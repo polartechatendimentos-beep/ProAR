@@ -245,11 +245,11 @@ export function ProARFieldMobile() {
                 <div><strong>{data.summary.inProgress}</strong><span>Em andamento</span></div>
                 <div><strong>{data.summary.pending}</strong><span>Pendentes</span></div>
               </div>
-              <MobileWorkQueueInsights key={data.user.scope} orders={orders} scope={data.user.scope} manager={data.user.manager} today={todayISO()} onOpen={id=>setSelected(id)} onFilter={filter=>{setOrderFilter(filter);setQuery("");setVisibleLimit(100);setTab("ordens");}}/>
               <div className={styles.sectionHeading}><h2>Atendimentos em aberto</h2><button type="button" onClick={()=>setTab("agenda")}>Ver agenda <ArrowRight size={14}/></button></div>
               <p className={styles.subtitle}>Em andamento primeiro, depois atrasados e demais atendimentos.{openOrders.length>8?` Mostrando 8 de ${openOrders.length}.`:""}</p>
               {openOrders.length ? openOrders.slice(0, 8).map(order=><OrderCard key={order.id} order={order} onOpen={()=>setSelected(order.id)}/>) : <div className={styles.empty}>Nenhuma OS em aberto disponível para o seu perfil.</div>}
               <button type="button" className={styles.secondaryAction} onClick={()=>{setOrderFilter("open");setQuery("");setVisibleLimit(100);setTab("ordens");}}>Consultar todas as ordens em aberto <ArrowRight size={17}/></button>
+              <MobileWorkQueueInsights key={data.user.scope} orders={orders} scope={data.user.scope} manager={data.user.manager} today={todayISO()} onOpen={id=>setSelected(id)} onFilter={filter=>{setOrderFilter(filter);setQuery("");setVisibleLimit(100);setTab("ordens");}}/>
             </section>}
             {tab === "agenda" && <section className={styles.screen}>
               <p className={styles.eyebrow}>PLANEJAMENTO</p><h1 className={styles.title}>Agenda</h1>
