@@ -66,14 +66,17 @@
     flex-direction:column;gap:3px;font-size:clamp(9px,2.8vw,12px)!important
   }
   .proar-full-system .pdv-polartech .pdv-tabs>button>svg{flex:none}
-  .proar-full-system .pdv-polartech .pdv-command:has(h3):not(:has(.pdv-mobile-actions)),
-  .proar-full-system .pdv-polartech .pdv-context{display:none!important}
+  .proar-full-system .pdv-polartech .pdv-command:has(h3):not(:has(.pdv-mobile-actions)){display:none!important}
   .proar-full-system .bidding-restored :is(.procurement-save-form,.procurement-filter-row,.bidding-filters)>*{min-width:0}
   .proar-full-system .bidding-restored .procurement-save-form{display:grid!important;grid-template-columns:minmax(0,1fr)}
   .proar-full-system .bidding-restored .procurement-save-form :is(input,button){width:100%;max-width:100%}
 }
 .proar-full-system .pdv-mobile-price-table{display:none}
-@media(max-width:700px){.proar-full-system .pdv-mobile-price-table{display:grid}}
+/* Match the existing ERP breakpoint that hides the original price selector. */
+@media(max-width:767px){
+  .proar-full-system .pdv-polartech .pdv-context{display:none!important}
+  .proar-full-system .pdv-mobile-price-table{display:grid}
+}
 .agenda-quick-section{scroll-margin-top:90px}
 .agenda-quick-link{display:inline-flex;justify-content:center;align-items:center;min-height:44px;white-space:nowrap;color:var(--ux-text);text-decoration:underline;text-underline-offset:3px;font-size:12px}
 @media(max-width:700px){.agenda-quick-link{flex:1 0 100%!important;min-height:40px}}
@@ -84,4 +87,15 @@
   .proar-full-system .bidding-assistant-card header>div{min-width:0}
   .proar-full-system .bidding-analysis-preview input[type=file]{width:100%;max-width:100%;min-width:0}
   .proar-full-system .bidding-question{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+
+/* Anchor the open panel to the full-width company strip on phones. */
+@media(max-width:620px){
+  .proar-full-system .proar-company-strip{position:relative}
+  .proar-full-system .proar-company-strip .proar-appearance-slot,
+  .proar-full-system .proar-appearance-toolbar[data-embedded="true"]{position:static!important}
+  .proar-full-system .proar-company-strip .appearance-toolbar-controls{
+    inset:calc(100% + 5px) 6px auto auto;
+    width:min(380px,calc(100% - 12px))
+  }
 }
