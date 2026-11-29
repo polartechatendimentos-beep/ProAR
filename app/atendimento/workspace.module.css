@@ -686,3 +686,20 @@
   .workspace .chatHeader>div,.workspace .composer .sendBar>*{min-width:0;overflow-wrap:anywhere}
   .workspace .content .composer textarea{font-size:16px!important}
 }
+
+@media screen and (forced-colors:none){
+  .workspace .header,.workspace .rail .brandMark{
+    background:var(--kbd-blue-sheen);
+    box-shadow:inset 0 1px #abd5f135;
+  }
+  .workspace.workspace .content :is(.queueTitle,.chatHeader,.assistantTitle){
+    background-image:linear-gradient(125deg,color-mix(in srgb,var(--kbd-blue-reference) 15%,transparent),transparent 76%)!important;
+  }
+  .workspace:not(.workspaceDark) .content :is(.queueTitle,.chatHeader,.assistantTitle){
+    background-image:linear-gradient(125deg,var(--kbd-blue-light-surface),transparent 76%)!important;
+  }
+  .workspace.workspace .content :is(.queueTabs,.tabs,.mobileNav,.contextTabs) button:is([aria-pressed=true],[aria-current=page]){
+    background:var(--kbd-blue-action)!important;
+    box-shadow:inset 0 -2px var(--kbd-blue-frost);
+  }
+}

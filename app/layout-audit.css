@@ -99,3 +99,33 @@
     width:min(380px,calc(100% - 12px))
   }
 }
+
+/* Realces decorativos: sem alterar tamanhos, ações ou as cores dos estados da operação. */
+@media screen and (forced-colors:none){
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system .topbar.topbar-user-only{
+    background:var(--kbd-blue-sheen)!important;
+    box-shadow:inset 0 1px #c1e6ff29,0 6px 22px #0d253845!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.company-context.proar-company-strip,.os-list-panel>.panel-head,.customer-panel>.panel-head,.pdv-polartech>.sales-top,.bidding-hero,.management-hero,.pmoc-workspace>.pmoc-hero){
+    background-image:linear-gradient(125deg,color-mix(in srgb,var(--kbd-blue-reference) 25%,transparent),transparent 76%)!important;
+    box-shadow:inset 0 1px #abd5f12b;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.primary-btn,.os-primary-button):not(:disabled){
+    background:var(--kbd-blue-action)!important;
+    box-shadow:inset 0 1px #d8efff44;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.primary-btn,.os-primary-button):not(:disabled):hover{
+    background:linear-gradient(132deg,#406b8e,#315875 64%,#2b4e6b)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.service-order-flow,.pdv-tabs) button[aria-pressed="true"]{
+    box-shadow:inset 0 -2px var(--ux-cyan),inset 0 1px #abd5f122;
+  }
+  :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.company-context.proar-company-strip,.os-list-panel>.panel-head,.customer-panel>.panel-head,.pdv-polartech>.sales-top,.bidding-hero,.management-hero,.pmoc-workspace>.pmoc-hero){
+    background-image:linear-gradient(125deg,var(--kbd-blue-light-surface),transparent 76%)!important;
+  }
+}

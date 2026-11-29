@@ -62,3 +62,15 @@
   .public-map-page>header :is(h1,p,span) {color:var(--kbd-text)!important}
   .manager-root .manager-login-card {background:var(--kbd-card)!important;color:var(--kbd-text)!important;border-color:var(--kbd-line)!important}
 }
+
+/* Acabamento PolarTech: o azul da referência fica entre ardósia e aço, sem saturar o fundo. */
+:root{
+  --kbd-blue-reference:#345c7c;
+  --kbd-blue-frost:#abd5f1;
+  --kbd-blue-depth:#21374b;
+  --kbd-blue-surface:#2b4356;
+  --kbd-blue-sheen:linear-gradient(118deg,#345c7c 0%,#2b4861 56%,#233747 100%);
+  --kbd-blue-action:linear-gradient(132deg,#3b6688 0%,#345c7c 48%,#2b4e6b 100%);
+  --kbd-blue-light-surface:#eaf3fb;
+  --kbd-blue-light-edge:#527a9b;
+}
