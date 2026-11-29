@@ -77,3 +77,11 @@
 .agenda-quick-section{scroll-margin-top:90px}
 .agenda-quick-link{display:inline-flex;justify-content:center;align-items:center;min-height:44px;white-space:nowrap;color:var(--ux-text);text-decoration:underline;text-underline-offset:3px;font-size:12px}
 @media(max-width:700px){.agenda-quick-link{flex:1 0 100%!important;min-height:40px}}
+@media(max-width:700px){
+  .proar-full-system .bidding-assistant-grid{grid-template-columns:minmax(0,1fr)}
+  .proar-full-system .bidding-assistant-card{min-width:0}
+  .proar-full-system .bidding-assistant-card header{flex-wrap:wrap}
+  .proar-full-system .bidding-assistant-card header>div{min-width:0}
+  .proar-full-system .bidding-analysis-preview input[type=file]{width:100%;max-width:100%;min-width:0}
+  .proar-full-system .bidding-question{display:grid;grid-template-columns:minmax(0,1fr)}
+}
