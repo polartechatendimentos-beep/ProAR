@@ -676,3 +676,13 @@
   .workspace .nextChat {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
   .workspace .nextChat button {grid-column:2;justify-self:start}
 }
+
+/* Keep the queue, conversation and customer sheet reachable without side scrolling. */
+@media(max-width:700px){
+  .workspace .mobileNav button{min-width:0;min-height:44px;padding-inline:5px;white-space:normal}
+  .workspace .headerActions{flex-wrap:wrap}
+  .workspace .operator,.workspace .company{min-width:0;overflow-wrap:anywhere}
+  .workspace .queue{min-height:0}
+  .workspace .chatHeader>div,.workspace .composer .sendBar>*{min-width:0;overflow-wrap:anywhere}
+  .workspace .content .composer textarea{font-size:16px!important}
+}
