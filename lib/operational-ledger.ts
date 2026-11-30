@@ -1,3 +1,4 @@
+import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -145,6 +146,8 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for (const [module, records] of Object.entries(modules)) if (!Array.isArray(records)) throw new OperationError(`Lista inválida: ${module}.`);
   validateRecords(list(old.customers), list(next.customers), "Clientes", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "clientes.editar" : permission) });
   validateRecords(list(old.serviceOrders), list(next.serviceOrders), "OS", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "os.editar" : permission) });
+  const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
+  if(creationIdentityIssue)throw new OperationError(creationIdentityIssue,409,"OS_CREATION_IDENTITY");
   const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional"]);
   for (const module of new Set([...Object.keys(oldModules), ...Object.keys(modules)])) {
     if (managed.has(module) || module === "Auditoria") continue;
