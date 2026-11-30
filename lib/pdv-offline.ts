@@ -7,9 +7,15 @@ export const pdvNeedsReview=(status:unknown)=>status===PDV_REVIEW_STATUS;
 export const pdvDraftIdValid=(id:unknown):id is string=>typeof id==="string"&&/^PDV-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const pdvDraftKey=(companyId:string,username:string)=>`proar:pdv-drafts:v1:${encodeURIComponent(companyId)}:${encodeURIComponent(username)}`;
 export const newPdvDraftId=()=>`PDV-${crypto.randomUUID()}`;
-type DraftLine={id:string;quantity:number;unitPrice:number;priceOverride?:true};
+type DraftLine={id:string;quantity:number;unitPrice:number;priceOverride?:true;priceOverrideReason?:string};
 export const PDV_MAX_UNIT_PRICE=10_000_000;
 export const PDV_PRICE_PERMISSION="comercial.preco.alterar";
+export const PDV_PRICE_REASON_MIN=8;
+export const PDV_PRICE_REASON_MAX=240;
+export function normalizePdvPriceOverrideReason(raw:unknown):string {
+  const reason=typeof raw==="string"?raw.replace(/\s+/g," ").trim():"";
+  return reason.length>=PDV_PRICE_REASON_MIN&&reason.length<=PDV_PRICE_REASON_MAX?reason:"";
+}
 export const validPdvUnitPrice=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value)&&value>0&&value<=PDV_MAX_UNIT_PRICE&&Math.abs(Math.round(value*100)-value*100)<0.002;
 type DraftPayment={method:string;amount:number};
 export type PdvProposal={items:DraftLine[];customerId:string;structureId:string;discount:number;paymentMethod:string;plannedPayments?:DraftPayment[]};
@@ -65,7 +71,9 @@ export function validatePdvProposal(data:PdvRecord,customers:PdvRecord[],product
       if(record.kind!=="Produto"||!canOverridePrice)reject("Seu perfil não pode alterar o preço deste produto. Restaure o valor do catálogo ou solicite liberação.");
       const override=item.unitPrice;
       if(!validPdvUnitPrice(override))throw new PdvDraftValidationError("Informe um preço unitário positivo, com até duas casas decimais.");
-      return {id,productId:id,description:String(record.name??id),quantity,unitValue:money(override)/100,kind:record.kind,priceRule:"Preço ajustado no PDV",priceOverride:true as const,catalogUnitValue:money(pricing.unitPrice)/100};
+      const reason=normalizePdvPriceOverrideReason(item.priceOverrideReason);
+      if(!reason)reject(`Informe o motivo do ajuste de preço (${PDV_PRICE_REASON_MIN} a ${PDV_PRICE_REASON_MAX} caracteres).`);
+      return {id,productId:id,description:String(record.name??id),quantity,unitValue:money(override)/100,kind:record.kind,priceRule:"Preço ajustado no PDV",priceOverride:true as const,catalogUnitValue:money(pricing.unitPrice)/100,priceOverrideReason:reason};
     }
     if(typeof item?.unitPrice!=="number"||!Number.isFinite(item.unitPrice)||money(item.unitPrice)!==money(pricing.unitPrice))reject("Preço do catálogo mudou. Recarregue os preços do rascunho e confira o total.");
     return {id,productId:id,description:String(record.name??id),quantity,unitValue:money(pricing.unitPrice)/100,kind:record.kind,priceRule:pricing.minimumQuantity? `Atacado a partir de ${pricing.minimumQuantity}`:"Varejo"};

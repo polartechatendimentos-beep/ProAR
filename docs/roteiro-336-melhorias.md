@@ -12,9 +12,11 @@ Este roteiro corresponde à planilha entregue à PolarTech em 30/11/2026. É uma
 | 065 e 084 | Onda 1: conflito no formulário, sugestão sujeita à confirmação do banco e próximo passo no cartão. |
 | 066 | Controle existente: bloqueio definitivo no servidor com revisão de base. Manter o teste de concorrência na homologação. |
 | 098 | Onda 1: rascunho, fila, revisão e confirmação estão diferenciados na operação de OS desktop/mobile. Outros módulos ainda precisam de conferência. |
-| 049 | Onda 1 (parcial): fila de conversas carregadas sem resposta no Atendimento. Telemetria do recebimento, processamento e envio continua pendente. |
+| 049 | Ondas 1 e 3 (parcial): fila de conversas carregadas sem resposta e evidências de entrada registrada, processamento, envio e entrega. Falhas anteriores ao registro da entrada, ligação causal de resposta e cobertura de conversas não carregadas continuam pendentes. |
 | 161–164 | Onda 2: registra parcelas por meio e troco somente em dinheiro; no PDV web, mantém o rascunho até receber o pedido correto do banco. Não confirma depósito, autorização da maquininha ou nota. Conciliação com provedor e recuperação pelo atalho mobile de OS ainda são etapas separadas. |
-| 165 | Onda 2 (parcial): alteração de preço por perfil no carrinho com trilha, preservando catálogo. A coleta de motivo explícito precisa de revisão antes de concluir este item. |
+| 165 | Ondas 2 e 3: alteração de preço por perfil no carrinho com motivo interno auditável, preservando catálogo e reenvio. Não aparece no comprovante. |
+| 129 | Onda 3: lista de visitas previstas de PMOC, distinguindo atraso, remarcação e evidência insuficiente. Associação explícita à OS do mesmo local; reserva não comprova execução. |
+| 171 e 187 | Onda 3: miniatura compartilhada entre cadastro e PDV; foto própria tem precedência. Ilustração local representa só a categoria, sem prometer marca ou modelo. |
 | 225 | Prévia fiscal independente (#342): conferência por campo e correção do contrato de envio do código nacional da NFS-e. Testes com dados fictícios não equivalem à homologação de SEFIN. |
 
 ## Catálogo
