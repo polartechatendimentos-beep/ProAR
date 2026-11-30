@@ -106,7 +106,7 @@ export default function Atendimento() {
   const supervisorAges=new Map(supervisorOverdue.map(entry=>[entry.chat.phone,entry.elapsedMinutes]));
   const filtered = supervisorOnly&&queue?.actor.admin ? supervisorOverdue.map(entry=>entry.chat) : sortChatQueue(matching.filter(item=>!waitingOnly||needsAttention(item,queueClock)),queueClock);
   const queueSummary=chatdeskSummary(queue?.items||[],queueClock);
-  const nextChat=useMemo(()=>nextUnansweredChat(filtered,queueClock),[filtered,queueClock]);
+  const nextChat=nextUnansweredChat(filtered,queueClock);
   const filteredHistory = (queue?.history || []).filter(item => (!historyFilter.trim() || item.recipient.toLowerCase().includes(historyFilter.trim().toLowerCase())) && (!historyDate || new Date(item.createdAt).toISOString().slice(0, 10) === historyDate));
   const assistant = localTriage(chat?.messages.filter(item => item.direction === "in").at(-1)?.text || "");
   const quickReplies = (queue?.settings.quickReplies ?? defaultChatQuickReplies).filter(reply=>reply.sector==="Todos" || reply.sector===chat?.sector);
