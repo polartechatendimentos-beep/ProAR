@@ -55,9 +55,9 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
         setNotice(message);await refresh();return;
       }
       if(!orderSubmissionConfirmed(pending,body))throw new Error("O servidor não confirmou completamente esta operação. O identificador original foi mantido.");
-      await clearOrderDraft(scope,id);
-      await onRefreshOnline();await refresh();
-      setNotice(`O.S. ${id}: envio confirmado pelo servidor.`);
+      const cleared=await clearOrderDraft(scope,id).then(()=>true,()=>false);
+      await Promise.allSettled([Promise.resolve().then(onRefreshOnline),refresh()]);
+      setNotice(`O.S. ${id}: envio confirmado pelo servidor.${cleared?"":" Não foi possível limpar a cópia neste aparelho."}`);
     }catch(error){
       const message=error instanceof Error?error.message:"Não foi possível confirmar o envio.";
       if(status===401||status===403){setNotice(message);return;}
