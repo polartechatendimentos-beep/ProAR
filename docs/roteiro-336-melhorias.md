@@ -13,6 +13,9 @@ Este roteiro corresponde à planilha entregue à PolarTech em 30/11/2026. É uma
 | 066 | Controle existente: bloqueio definitivo no servidor com revisão de base. Manter o teste de concorrência na homologação. |
 | 098 | Onda 1: rascunho, fila, revisão e confirmação estão diferenciados na operação de OS desktop/mobile. Outros módulos ainda precisam de conferência. |
 | 049 | Onda 1 (parcial): fila de conversas carregadas sem resposta no Atendimento. Telemetria do recebimento, processamento e envio continua pendente. |
+| 161–164 | Onda 2: registra parcelas por meio e troco somente em dinheiro; no PDV web, mantém o rascunho até receber o pedido correto do banco. Não confirma depósito, autorização da maquininha ou nota. Conciliação com provedor e recuperação pelo atalho mobile de OS ainda são etapas separadas. |
+| 165 | Onda 2 (parcial): alteração de preço por perfil no carrinho com trilha, preservando catálogo. A coleta de motivo explícito precisa de revisão antes de concluir este item. |
+| 225 | Prévia fiscal independente (#342): conferência por campo e correção do contrato de envio do código nacional da NFS-e. Testes com dados fictícios não equivalem à homologação de SEFIN. |
 
 ## Catálogo
 
@@ -414,4 +417,3 @@ Este roteiro corresponde à planilha entregue à PolarTech em 30/11/2026. É uma
 - **334 · P2 · médio** — Medir desempenho em equipamentos reais de campo. Verificação: Monitorar tempo para abrir próxima OS em 4G e tempo para imprimir no balcão.
 - **335 · P2 · médio** — Criar fluxo seguro de atendimento ao erro. Verificação: Código para suporte, passos de resolução e possibilidade de anexar registro sem PII.
 - **336 · P2 · médio** — Documentar responsável e rota de contingência por integração. Verificação: Cada dependência crítica tem dono, manual de falha e condições de retomada.
-

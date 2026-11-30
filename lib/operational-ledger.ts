@@ -1,4 +1,5 @@
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
+import {summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -6,7 +7,7 @@ import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
 import { validateProcurementData, priceComposition, qualificationReadiness, brazilDay } from "./procurement-readiness.ts";
 import { prepareOrderSignatures, safeSignatureImage } from "./service-order-signatures.ts";
 import { expandTechnicalSheet } from "./catalog-quantity-pricing.ts";
-import {PdvDraftValidationError,PDV_REVIEW_STATUS,pdvDraftIdValid,pdvNeedsReview,validatePdvProposal} from "./pdv-offline.ts";
+import {PDV_PRICE_PERMISSION,PdvDraftValidationError,PDV_REVIEW_STATUS,pdvDraftIdValid,pdvNeedsReview,validatePdvProposal} from "./pdv-offline.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-assign-module-variable */
 // Dynamic records retain the fields of the historical ERP snapshots.
 export type ErpRecord = Record<string, any>;
@@ -136,7 +137,7 @@ function auditChanges(before: ErpRecord[], after: ErpRecord[], module: string, a
 }
 
 /** Validate a complete request against the persisted version, never trusting client totals or audit actors. */
-export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString()): ErpState {
+export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string): ErpState {
   if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.customers) || !Array.isArray(incoming.serviceOrders) || !incoming.moduleRecords || typeof incoming.moduleRecords !== "object" || Array.isArray(incoming.moduleRecords)) throw new OperationError("A base enviada está incompleta.");
   const old: ErpState = previous || { customers: [], serviceOrders: [], moduleRecords: {} };
   const next: ErpState = structuredClone(incoming);
@@ -509,15 +510,42 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const sale of list(modules.Vendas)) {
     const before = list(oldModules.Vendas).find(item=>item.id===sale.id);
+    if (pdvNeedsReview(sale.status) && sale.pdvPayments !== undefined && !same(before,sale)) {
+      throw new OperationError("O pedido ainda aguarda conferência. Registre os pagamentos na confirmação online.");
+    }
+    if (!same(before,sale) && !pdvNeedsReview(sale.status) && !canceled(sale) && (sale.pdvPayments !== undefined || before?.pdvPayments !== undefined)) {
+      const breakdown = summarizePdvPayments(sale.pdvPayments, sale.value);
+      if (!breakdown.complete) throw new OperationError("A soma das formas de pagamento deve corresponder ao total da venda.");
+      sale.pdvPayments = breakdown.net;
+      if (breakdown.net.length) sale.paymentMethod = breakdown.net[0].method;
+      if (breakdown.net.some(item=>item.method==="Boleto")) {
+        const customer=list(next.customers).find(item=>item.id===sale.customerId);
+        if(customer&&Number(customer.creditLimit||0)>0&&Number(customer.balancePosted||0)+Number(sale.value)>Number(customer.creditLimit))throw new OperationError("Limite de crédito excedido para o pedido.");
+      }
+    }
     const tracked = stock.some(row=>row.saleId===sale.id && /^(SALE-STOCK-|CONSUMPTION-)/.test(String(row.id)));
     if(before && !pdvNeedsReview(before.status) && pdvNeedsReview(sale.status))throw new OperationError("Não devolva um pedido confirmado para conferência. Cancele com motivo, se necessário.");
-    if(pdvNeedsReview(before?.status)&&!pdvNeedsReview(sale.status)&&!canceled(sale)){
+    const confirmsPending = pdvNeedsReview(before?.status) && !pdvNeedsReview(sale.status) && !canceled(sale);
+    const newPdv = !before && sale.category === "Venda PDV" && sale.status === "Pedido confirmado";
+    const manualLines = list(sale.purchaseItems).filter(item=>item.priceOverride===true);
+    const changedManual = manualLines.some(item=>!list(before?.purchaseItems).some(old=>old.priceOverride===true&&String(old.productId||old.id)===String(item.productId||item.id)&&old.unitValue===item.unitValue&&old.catalogUnitValue===item.catalogUnitValue));
+    const removedAdjustment = list(before?.purchaseItems).some(old=>old.priceOverride===true&&list(sale.purchaseItems).some(item=>String(item.productId||item.id)===String(old.productId||old.id)&&item.priceOverride!==true));
+    const validatedDraft = !before && pdvNeedsReview(sale.status) && sale.id===validatedPendingPdvId;
+    if (!same(before,sale)&&!canceled(sale)&&(changedManual||removedAdjustment)&&!newPdv&&!confirmsPending&&!validatedDraft)throw new OperationError("Ajuste o preço no carrinho antes de confirmar a venda.");
+    if (confirmsPending || newPdv) {
       if(sale.status!=="Pedido confirmado")throw new OperationError("Conclua o pedido somente após a conferência online.");
-      const items=list(sale.purchaseItems).map(item=>({id:item.productId||item.id,quantity:item.quantity,unitPrice:item.unitValue}));
+      const items=list(sale.purchaseItems).map(item=>({id:item.productId||item.id,quantity:item.quantity,unitPrice:item.unitValue,priceOverride:item.priceOverride}));
       const declaredDiscount=items.reduce((sum,item)=>sum+cents(Number(item.unitPrice)*Number(item.quantity)),0)-cents(sale.value);
       try {
-        const review=validatePdvProposal({items,customerId:sale.customerId,structureId:sale.structureId,discount:cash(declaredDiscount),paymentMethod:sale.paymentMethod},list(next.customers),list(modules.Produtos),list(modules.Serviços),list(modules["Unidades e setores"]));
-        if(review.discount>0)requireAction(actor,"comercial.desconto.liberar");
+        const review=validatePdvProposal({items,customerId:sale.customerId,structureId:sale.structureId,discount:cash(declaredDiscount),paymentMethod:sale.paymentMethod,plannedPayments:sale.pdvPayments},list(next.customers),list(modules.Produtos),list(modules.Serviços),list(modules["Unidades e setores"]),actor.can(PDV_PRICE_PERMISSION));
+        if(confirmsPending&&review.discount>0)requireAction(actor,"comercial.desconto.liberar");
+        if(review.value!==sale.value)throw new OperationError("O total da venda mudou. Confira os itens e pagamentos.");
+        const validated = new Map(review.purchaseItems.map(item=>[item.id,item]));
+        sale.purchaseItems=list(sale.purchaseItems).map(item=>{
+          const check=validated.get(String(item.productId||item.id));
+          const {priceOverride:_override,catalogUnitValue:_reference,...rest}=item;
+          return check?.priceOverride ? {...rest,priceOverride:true,catalogUnitValue:check.catalogUnitValue,priceRule:check.priceRule}:rest;
+        });
       }catch(error){
         if(error instanceof PdvDraftValidationError)throw new OperationError(error.message,422,error.code);
         throw error;
@@ -577,10 +605,17 @@ export type OperationalCommand = { idempotencyKey: string; action: string; recor
 export function applyOperationalCommand(state: ErpState, command: OperationalCommand, actor: Actor, now = new Date().toISOString()) {
   if (!/^[a-zA-Z0-9_-]{8,100}$/.test(command.idempotencyKey || "")) throw new OperationError("Identificador idempotente inválido.");
   const fingerprint = JSON.stringify({ action: command.action, recordId: command.recordId, data: command.data });
-  if(command.action==="pdv-sync-draft")requireAction(actor,"comercial.editar");
+  const isPdvSync=command.action==="pdv-sync-draft";
+  if(isPdvSync){
+    requireAction(actor,"comercial.editar");
+    if(!pdvDraftIdValid(command.recordId)||command.recordId!==command.idempotencyKey)throw new OperationError("Identificador do rascunho inválido.");
+  }
   const existing = state._operations?.[command.idempotencyKey];
   if (existing) {
     if (existing.fingerprint !== fingerprint) throw new OperationError("Identificador já usado para outra operação.", 409);
+    if(isPdvSync&&!list(state.moduleRecords?.Vendas).some(row=>row.id===command.recordId)){
+      throw new OperationError("O envio existe na auditoria, mas o pedido não está no histórico atual. Preserve o rascunho e confira a venda com o responsável.",409,"PDV_DRAFT_RECONCILE");
+    }
     return { state, replay: true };
   }
   const next = structuredClone(state);
@@ -595,19 +630,20 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   const operationId = `OP-${command.idempotencyKey}`;
   switch (command.action) {
     case "pdv-sync-draft": {
-      if(!pdvDraftIdValid(command.recordId)||command.recordId!==command.idempotencyKey)throw new OperationError("Identificador do rascunho inválido.");
       if(record){
         // The normal online sale may have reached the DB before its response was lost.
         // The same ID and exact business fields allow recovery without rewriting it.
-        const expectedLines=(items:unknown)=>list(items).map(item=>[String(item.productId||item.id),Number(item.quantity),cents(item.unitValue??item.unitPrice)]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+        const expectedLines=(items:unknown)=>list(items).map(item=>[String(item.productId||item.id),Number(item.quantity),cents(item.unitValue??item.unitPrice),item.priceOverride===true]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
         const expectedDiscount=expectedLines(data.items).reduce((sum,item)=>sum+Math.round(Number(item[1])*Number(item[2])),0)-cents(record.value);
-        if(list(data.items).length>0&&same(expectedLines(record.purchaseItems),expectedLines(data.items))&&String(record.customerId||"")===String(data.customerId||"")&&String(record.structureId||"")===String(data.structureId||"")&&String(record.paymentMethod||"")===String(data.paymentMethod||"")&&expectedDiscount===cents(data.discount)){
+        const submitted = summarizePdvPayments(data.plannedPayments, Number(record.value));
+        const paymentMatches = record.pdvPayments === undefined || (submitted.complete && same(record.pdvPayments, submitted.net));
+        if(paymentMatches&&list(data.items).length>0&&same(expectedLines(record.purchaseItems),expectedLines(data.items))&&String(record.customerId||"")===String(data.customerId||"")&&String(record.structureId||"")===String(data.structureId||"")&&String(record.paymentMethod||"")===String(data.paymentMethod||"")&&expectedDiscount===cents(data.discount)){
           return {state,replay:true};
         }
         throw new OperationError("Este identificador já consta no histórico com dados diferentes. Confira o pedido antes de descartar a cópia local.",409);
       }
       try{
-        const sale=validatePdvProposal(data,list(state.customers),list(modules.Produtos),list(modules.Serviços),list(modules["Unidades e setores"]));
+        const sale=validatePdvProposal(data,list(state.customers),list(modules.Produtos),list(modules.Serviços),list(modules["Unidades e setores"]),actor.can(PDV_PRICE_PERMISSION));
         if(sale.discount>0&&!actor.can("comercial.desconto.liberar"))throw new PdvDraftValidationError("Este desconto exige autorização. Remova o desconto ou solicite liberação.");
         records.push({id:command.recordId,name:`Venda • ${sale.client}`,...sale,status:PDV_REVIEW_STATUS,category:"Venda PDV",description:`Subtotal R$ ${sale.subtotal.toFixed(2).replace(".",",")} • desconto R$ ${sale.discount.toFixed(2).replace(".",",")}`, createdAt:now,date:now.slice(0,10)});
       }catch(error){
@@ -693,7 +729,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   const effectiveActor: Actor = command.action === "approval-decide"
     ? { ...actor, can: permission => actor.can(permission) || ["compras.editar","comercial.editar"].includes(permission) }
     : actor;
-  const prepared = prepareOperationalState(state, next, effectiveActor, now);
+  const prepared = prepareOperationalState(state, next, effectiveActor, now, command.action==="pdv-sync-draft"?command.recordId:undefined);
   prepared._operations[command.idempotencyKey] = { fingerprint, createdAt: now, user: actor.username };
   return { state: prepared, replay: false };
 }
