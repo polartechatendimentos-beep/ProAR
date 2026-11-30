@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCheck2, FileClock, FileText, Landmark, ReceiptText, RefreshCw, Settings, ShieldCheck } from "lucide-react";
+import { fiscalCorrection, fiscalPreflight } from "@/lib/fiscal-preflight";
+import type { FiscalValidationIssue } from "@/lib/fiscal-validation";
 import { notifyError, notifySuccess } from "@/lib/ui-feedback";
 
 type FiscalRecord = Record<string, any>;
@@ -31,6 +33,25 @@ export function FiscalWorkspace({
   const [loading,setLoading]=useState(true);
   const [dfeLoading,setDfeLoading]=useState(false);
   const [dfe,setDfe]=useState<FiscalRecord[]>([]);
+  const [reviewing,setReviewing]=useState(false);
+  const reviewPanel=useRef<HTMLElement>(null);
+  const [review,setReview]=useState<{kind:"NF-e"|"NFC-e"|"NFS-e";id:string;issues?:FiscalValidationIssue[];error?:string}|null>(null);
+  const reviewCandidate=async(kind:"NF-e"|"NFC-e"|"NFS-e",item:FiscalRecord)=>{
+    if(!config || reviewing)return;
+    const id=String(item.id);
+    setReviewing(true);
+    setReview({kind,id});
+    try{
+      const response=await fetch("/api/state",{cache:"no-store"});
+      if(!response.ok)throw new Error();
+      const data=await response.json();
+      if(!Array.isArray(data?.state?.customers))throw new Error();
+      const result=fiscalPreflight(kind==="NFS-e"?"NFSE":kind==="NFC-e"?"NFCE":"NFE",item,data.state.customers,modules.Produtos??[],config);
+      setReview({kind,id,issues:result.issues});
+    }catch{
+      setReview({kind,id,error:"Não foi possível verificar os cadastros. Confira sua sessão e tente novamente. Nada foi transmitido."});
+    }finally{setReviewing(false);}
+  };
 
   const loadConfig=async()=>{
     setLoading(true);
@@ -45,6 +66,10 @@ export function FiscalWorkspace({
     }finally{setLoading(false);}
   };
   useEffect(()=>{void loadConfig();},[]);
+  const activeReviewId=review?.kind===tab?review.id:undefined;
+  useEffect(()=>{
+    if(activeReviewId)reviewPanel.current?.focus();
+  },[activeReviewId]);
 
   const sales=modules.Vendas??[];
   const finance=modules.Financeiro??[];
@@ -92,7 +117,7 @@ export function FiscalWorkspace({
       <article className={certificateOk?"ok":"warning"}><ShieldCheck size={19}/><div><small>CERTIFICADO A1</small><strong>{loading?"...":certificateOk?"Válido":"Verificar"}</strong><span>{config?.certificate?.daysToExpiry!=null?`${config.certificate.daysToExpiry} dia(s) restantes`:"configuração fiscal"}</span></div></article>
     </div>
 
-    <nav className="fiscal-tabs">{(["Visão geral","NF-e","NFC-e","NFS-e","DF-e"] as const).map(item=><button key={item} className={tab===item?"active":""} onClick={()=>setTab(item)}>{item}</button>)}</nav>
+    <nav className="fiscal-tabs">{(["Visão geral","NF-e","NFC-e","NFS-e","DF-e"] as const).map(item=><button key={item} className={tab===item?"active":""} onClick={()=>{setTab(item);setReview(null);}}>{item}</button>)}</nav>
 
     {tab==="Visão geral"&&<div className="fiscal-grid">
       <article><div className="fiscal-card-icon"><FileText size={20}/></div><div><small>MODELO 55</small><h3>NF-e</h3><p>Venda de mercadorias, devoluções, complementares e demais operações fiscais com produtos.</p><button onClick={()=>setTab("NF-e")}>Abrir NF-e</button></div></article>
@@ -107,7 +132,17 @@ export function FiscalWorkspace({
 
     {(tab==="NF-e"||tab==="NFC-e"||tab==="NFS-e")&&<div className="fiscal-list-panel">
       <header><div><small>FILA DE EMISSÃO • {tab.toUpperCase()}</small><h3>{tab==="NFS-e"?"Ordens de serviço elegíveis":"Vendas elegíveis"}</h3><p>Os documentos passam obrigatoriamente pela pré-validação fiscal antes da transmissão.</p></div><span>{candidateRows.length} pendente(s)</span></header>
-      {candidateRows.length?<div className="table-wrap"><table><thead><tr><th>ORIGEM</th><th>CLIENTE</th><th>DESCRIÇÃO</th><th>VALOR</th><th>SITUAÇÃO</th></tr></thead><tbody>{candidateRows.map(item=><tr key={item.id}><td><b>{item.id}</b></td><td>{item.client||"—"}</td><td>{item.service||item.name||item.description||"—"}</td><td>{Number(item.total??item.value??0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</td><td><span className="fiscal-state pending">Preparar emissão</span></td></tr>)}</tbody></table></div>:<div className="fiscal-empty"><CheckCircle2 size={24}/><b>Nenhum documento pendente nesta fila.</b><span>Novas operações elegíveis aparecerão automaticamente aqui.</span></div>}
+      {!loading&&!config&&<p role="alert">Não foi possível ler as configurações fiscais. Volte à Visão geral e selecione Atualizar para tentar novamente.</p>}
+      {review?.kind===tab&&<section ref={reviewPanel} tabIndex={-1} className="fiscal-flow-note" aria-label={`Validação de ${review.id}`} aria-live="polite" aria-busy={reviewing}>
+        <FileCheck2 size={17} aria-hidden="true"/><div><h4>Validação de {review.id}</h4>
+          {reviewing&&<p>Conferindo os dados salvos, sem transmitir…</p>}
+          {review.error&&<p role="alert">{review.error}</p>}
+          {review.issues&&<><p>{review.issues.some(issue=>issue.severity==="error")?"Corrija as pendências antes de solicitar a emissão.":"Nenhum impedimento encontrado nesta conferência."} Esta conferência não transmite nem autoriza o documento.</p>
+            {!!review.issues.length&&<ul>{review.issues.map(issue=>{const correction=fiscalCorrection(issue);return <li key={issue.field}><strong>{issue.severity==="error"?"Corrigir":"Conferir"}: {correction.label}.</strong> {issue.message} <small>Onde editar: {correction.where}.</small></li>;})}</ul>}
+          </>}
+        </div>
+      </section>}
+      {candidateRows.length?<div className="table-wrap"><table><thead><tr><th>ORIGEM</th><th>CLIENTE</th><th>DESCRIÇÃO</th><th>VALOR</th><th>SITUAÇÃO</th></tr></thead><tbody>{candidateRows.map(item=><tr key={item.id}><td><b>{item.id}</b></td><td>{item.client||"—"}</td><td>{item.service||item.name||item.description||"—"}</td><td>{Number(item.total??item.value??0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</td><td><button type="button" className="outline-btn" disabled={!config||loading||reviewing} aria-label={`Validar ${tab} de ${item.id}`} onClick={()=>void reviewCandidate(tab,item)}><FileCheck2 size={14}/> Validar {tab}</button></td></tr>)}</tbody></table></div>:<div className="fiscal-empty"><CheckCircle2 size={24}/><b>Nenhum documento pendente nesta fila.</b><span>Novas operações elegíveis aparecerão automaticamente aqui.</span></div>}
       <div className="fiscal-flow-note"><ShieldCheck size={17}/><span><b>Fluxo protegido</b><small>Pré-validar → Transmitir → Processando/Autorizada/Rejeitada → armazenar XML, protocolo e representação fiscal.</small></span></div>
     </div>}
 
