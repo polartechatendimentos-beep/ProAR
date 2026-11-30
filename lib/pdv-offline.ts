@@ -1,15 +1,26 @@
 import {quantityPrice} from "./catalog-quantity-pricing.ts";
+import {pdvMethods,summarizePdvPayments} from "./pdv-payments.ts";
+export {pdvMethods} from "./pdv-payments.ts";
 
 export const PDV_REVIEW_STATUS="Aguardando conferência";
 export const pdvNeedsReview=(status:unknown)=>status===PDV_REVIEW_STATUS;
 export const pdvDraftIdValid=(id:unknown):id is string=>typeof id==="string"&&/^PDV-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const pdvDraftKey=(companyId:string,username:string)=>`proar:pdv-drafts:v1:${encodeURIComponent(companyId)}:${encodeURIComponent(username)}`;
 export const newPdvDraftId=()=>`PDV-${crypto.randomUUID()}`;
-type DraftLine={id:string;quantity:number;unitPrice:number};
+type DraftLine={id:string;quantity:number;unitPrice:number;priceOverride?:true;priceOverrideReason?:string};
+export const PDV_MAX_UNIT_PRICE=10_000_000;
+export const PDV_PRICE_PERMISSION="comercial.preco.alterar";
+export const PDV_PRICE_REASON_MIN=8;
+export const PDV_PRICE_REASON_MAX=240;
+export function normalizePdvPriceOverrideReason(raw:unknown):string {
+  const reason=typeof raw==="string"?raw.replace(/\s+/g," ").trim():"";
+  return reason.length>=PDV_PRICE_REASON_MIN&&reason.length<=PDV_PRICE_REASON_MAX?reason:"";
+}
+export const validPdvUnitPrice=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value)&&value>0&&value<=PDV_MAX_UNIT_PRICE&&Math.abs(Math.round(value*100)-value*100)<0.002;
 type DraftPayment={method:string;amount:number};
 export type PdvProposal={items:DraftLine[];customerId:string;structureId:string;discount:number;paymentMethod:string;plannedPayments?:DraftPayment[]};
 export type PdvDraft<T>={id:string;updatedAt:string;form:T;proposal:PdvProposal;attempted:boolean};
-export const pdvMethods=["PIX","Dinheiro","Cartão de débito","Cartão de crédito","Boleto","Outros"];
+
 export function readPdvDrafts<T>(storage:Pick<Storage,"getItem">, key:string):PdvDraft<T>[] {
   const raw=storage.getItem(key);
   if(!raw)return [];
@@ -34,7 +45,7 @@ type PdvRecord=Record<string,unknown>;
 export class PdvDraftValidationError extends Error{readonly code="PDV_DRAFT_REVIEW"}
 const identifier=(value:unknown)=>typeof value==="string"&&value.length<=150?value:"";
 const money=(value:number)=>Math.round(value*100);
-export function validatePdvProposal(data:PdvRecord,customers:PdvRecord[],products:PdvRecord[],services:PdvRecord[],structures:PdvRecord[]){
+export function validatePdvProposal(data:PdvRecord,customers:PdvRecord[],products:PdvRecord[],services:PdvRecord[],structures:PdvRecord[],canOverridePrice=false){
   const reject=(message:string):never=>{throw new PdvDraftValidationError(message)};
   if(!Array.isArray(data.items)||data.items.length<1||data.items.length>100)throw new PdvDraftValidationError("Informe entre 1 e 100 itens no pedido.");
   const customerId=identifier(data.customerId),structureId=identifier(data.structureId);
@@ -56,21 +67,29 @@ export function validatePdvProposal(data:PdvRecord,customers:PdvRecord[],product
     if(!Number.isFinite(base)||base<0||base>10_000_000)reject("Preço indisponível no catálogo atual.");
     const minimum=Number(record.wholesaleMinimumQuantity||0);
     const pricing=quantityPrice(base,quantity,record.wholesalePrice!=null&&minimum>0?[{minimumQuantity:minimum,unitPrice:Number(record.wholesalePrice)}]:[]);
+    if(item?.priceOverride===true){
+      if(record.kind!=="Produto"||!canOverridePrice)reject("Seu perfil não pode alterar o preço deste produto. Restaure o valor do catálogo ou solicite liberação.");
+      const override=item.unitPrice;
+      if(!validPdvUnitPrice(override))throw new PdvDraftValidationError("Informe um preço unitário positivo, com até duas casas decimais.");
+      const reason=normalizePdvPriceOverrideReason(item.priceOverrideReason);
+      if(!reason)reject(`Informe o motivo do ajuste de preço (${PDV_PRICE_REASON_MIN} a ${PDV_PRICE_REASON_MAX} caracteres).`);
+      return {id,productId:id,description:String(record.name??id),quantity,unitValue:money(override)/100,kind:record.kind,priceRule:"Preço ajustado no PDV",priceOverride:true as const,catalogUnitValue:money(pricing.unitPrice)/100,priceOverrideReason:reason};
+    }
     if(typeof item?.unitPrice!=="number"||!Number.isFinite(item.unitPrice)||money(item.unitPrice)!==money(pricing.unitPrice))reject("Preço do catálogo mudou. Recarregue os preços do rascunho e confira o total.");
     return {id,productId:id,description:String(record.name??id),quantity,unitValue:money(pricing.unitPrice)/100,kind:record.kind,priceRule:pricing.minimumQuantity? `Atacado a partir de ${pricing.minimumQuantity}`:"Varejo"};
   });
   const subtotal=purchaseItems.reduce((sum,row)=>sum+money(row.unitValue*row.quantity),0);
   const discount=typeof data.discount==="number"?money(data.discount):-1;
   if(!Number.isSafeInteger(subtotal)||!Number.isSafeInteger(discount)||discount<0||discount>subtotal)reject("O desconto excede o total ou está inválido.");
-  const paymentMethod=pdvMethods.includes(String(data.paymentMethod))?String(data.paymentMethod):"";
+  const paymentMethod=pdvMethods.some(method=>method===data.paymentMethod)?String(data.paymentMethod):"";
   if(!paymentMethod)reject("Informe a forma de pagamento pretendida.");
   const value=(subtotal-discount)/100;
-  const plannedPayments=Array.isArray(data.plannedPayments)?data.plannedPayments.slice(0,pdvMethods.length).flatMap(item=>{
-    const method=item&&pdvMethods.includes(item.method)?String(item.method):"";
-    const amount=item&&typeof item.amount==="number"&&Number.isFinite(item.amount)&&item.amount>0&&item.amount<=10_000_000?money(item.amount)/100:0;
-    return method&&amount?[{method,amount,status:"Não verificado"}]:[];
-  }):[];
-  if(paymentMethod==="Boleto"&&customer&&Number(customer.creditLimit||0)>0&&Number(customer.balancePosted||0)+value>Number(customer.creditLimit))reject("Limite de crédito excedido para o pedido.");
+  const rawPayments=data.plannedPayments===undefined?[]:data.plannedPayments;
+  const summary=summarizePdvPayments(rawPayments,value);
+  if(!Array.isArray(rawPayments)||!summary.valid||summary.overpaid)throw new PdvDraftValidationError("Confira as formas de pagamento pretendidas e os valores antes de sincronizar.");
+  // A rascunho can be incomplete; preserve the entered amounts, not net amounts or receipt claims.
+  const plannedPayments=rawPayments.flatMap(item=>item.amount>0?[{method:String(item.method),amount:money(item.amount)/100,status:"Não verificado"}]:[]);
+  if((paymentMethod==="Boleto"||plannedPayments.some(item=>item.method==="Boleto"))&&customer&&Number(customer.creditLimit||0)>0&&Number(customer.balancePosted||0)+value>Number(customer.creditLimit))reject("Limite de crédito excedido para o pedido.");
   return {client:String(customer?.name||"Consumidor final"),...(customer?{customerId}:{}),...(structure?{structureId,unit:String(structure.name??"")}:{}),purchaseItems,subtotal:subtotal/100,discount:discount/100,paymentMethod,pdvPaymentIntent:plannedPayments,value};
 }
-export const enteredPdvPayments=(payments:DraftPayment[])=>payments.filter(item=>pdvMethods.includes(item.method)&&Number.isFinite(item.amount)&&item.amount>=0).map(({method,amount})=>({method,amount}));
+export const enteredPdvPayments=(payments:DraftPayment[])=>payments.filter(item=>pdvMethods.some(method=>method===item.method)&&Number.isFinite(item.amount)&&item.amount>=0).map(({method,amount})=>({method,amount}));

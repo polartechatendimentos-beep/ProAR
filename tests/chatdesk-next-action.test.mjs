@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { firstUnansweredChatMessage, nextUnansweredChat, chatWaitingLabel } from "../lib/chatdesk-next-action.ts";
+import { firstUnansweredChatMessage, nextUnansweredChat, unansweredChats, chatWaitingLabel } from "../lib/chatdesk-next-action.ts";
 import { chatQueueSummary } from "../lib/chatdesk-local.ts";
 const stamp = minute => `2026-11-27T01:${String(minute).padStart(2,"0")}:00.000Z`;
 const message = (direction,minute,more={})=>({id:`m-${minute}`, direction, text:"Teste", at:stamp(minute), ...more});
@@ -23,4 +23,19 @@ test("a lista parcial preserva a primeira mensagem sem resposta, exclui encerrad
   assert.equal(next.elapsedMinutes,18);
   assert.equal(nextUnansweredChat([answered,ended,blocked],Date.parse(stamp(20))),null);
   assert.equal(chatWaitingLabel(1500),"há 1 dia");
+});
+
+test("supervisão ordena espera pública, respeita o limite e não reclassifica histórico respondido",()=>{
+  const now=Date.parse(stamp(30));
+  const entries=unansweredChats([
+    chatQueueSummary(chat("005",[message("in",26)])),
+    chatQueueSummary(chat("003",[message("in",0),message("out",20,{actor:"local-assistant",status:"accepted"})])),
+    chatQueueSummary(chat("002",[message("in",1),message("out",12,{status:"accepted",deliveryStatus:"failed"})])),
+    chatQueueSummary(chat("001",[message("in",2),message("in",29)])),
+    chatQueueSummary(chat("004",[message("in",31)])),
+    chatQueueSummary(chat("006",[message("in",15)])),
+  ],now);
+  assert.deepEqual(entries.map(({chat,elapsedMinutes})=>[chat.phone,elapsedMinutes]),[["002",29],["001",28],["006",15],["005",4]]);
+  assert.deepEqual(entries.filter(row=>row.elapsedMinutes>=15).map(row=>row.chat.phone),["002","001","006"]);
+  assert.deepEqual(unansweredChats([],Infinity),[]);
 });
