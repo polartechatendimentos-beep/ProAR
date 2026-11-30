@@ -1,0 +1,8 @@
+.queue{margin-block-end:.75rem}
+.count{color:inherit;font-size:.8em;font-weight:400}
+.item{border-block-start:1px solid var(--ux-border,#52687f);padding:.65rem 0}
+.item summary{cursor:pointer;overflow-wrap:anywhere}
+.badge{display:inline-block;margin:.25rem .4rem;padding:.18rem .45rem;border:1px solid currentColor;border-radius:.4rem;font-size:.78rem;font-weight:700;background:#e4edf7;color:#173d60}
+.badge[data-tone="attention"]{background:#fff0c6;color:#613400}
+.badge[data-tone="progress"]{background:#d0f4ed;color:#064f46}
+.next{font-weight:600}
