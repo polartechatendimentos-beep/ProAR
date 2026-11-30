@@ -14,6 +14,7 @@ test("prazo vencido sem visita é mostrado, e OS futura explícita é remarcada 
  assert.equal(rescheduled.due,"2026-11-01");
  assert.equal(rescheduled.plannedOn,"2026-12-20");
  assert.equal(rescheduled.lastConfirmed,undefined);
+ assert.equal(pmocVisitAssessment({...plan,plannedVisitOrderId:"OS-1"},[{...order,status:"Pendente"}],today).status,"Vencida");
 });
 test("outra unidade e cancelamentos nunca são prova, mesmo quando vinculados",()=>{
  const candidate={...plan,plannedVisitOrderId:"OS-1"};

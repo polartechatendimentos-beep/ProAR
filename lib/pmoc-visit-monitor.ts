@@ -48,7 +48,7 @@ export function pmocVisitAssessment(plan:PmocVisitPlan,orders:readonly PmocVisit
   const due=nextPmocDate({...plan,startsAt:start,lastServiceAt:lastConfirmed});
   if(expires&&due&&due>expires)return null; // Do not invent a visit after the plan ends.
   const late=Boolean(due&&due<today);
-  const rescheduled=Boolean(late&&plannedOn&&plannedOn>=today&&(!expires||plannedOn<=expires)&&!osEvidence&&linked&&!/concluid|finalizad|encerrad|faturad/.test(norm(linked.status)));
+  const rescheduled=Boolean(late&&plannedOn&&plannedOn>=today&&(!expires||plannedOn<=expires)&&!osEvidence&&linked&&/agendad|programad|remarcad|confirmad/.test(norm(linked.status)));
   const status:PmocVisitStatus=rescheduled?"Remarcada":late?"Vencida":!lastConfirmed||!due?"Sem histórico confirmável":"Em dia";
   return {plan,linked,due,plannedOn,lastConfirmed,status,
     evidence: lastConfirmed ? osEvidence&&osEvidence>=lastConfirmed?"Execução registrada na OS":"Data informada no plano" : "Sem histórico confirmável",
