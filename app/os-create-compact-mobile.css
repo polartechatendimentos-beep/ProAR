@@ -65,3 +65,45 @@
     padding-inline: 4px !important; font-size: 12px !important;
   }
 }
+
+/* The first tab follows the order of decisions: client, service, location, technician. */
+.os-create-layer .os-create-general{grid-template-columns:minmax(0,1fr)!important}
+.os-create-layer .os-create-general .os-create-left{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px
+}
+.os-create-layer .os-create-service>.os-create-card-head:not(:first-child){margin-top:10px}
+.os-create-layer .os-create-schedule-summary{display:none}
+.os-create-layer .os-create-schedule-close,.os-create-layer .os-create-schedule-summary button{
+  color:var(--ux-text,#f7f9fb);background:var(--ux-soft,#344b5d);border:1px solid var(--ux-border2,#7792a8);
+  border-radius:8px;padding:5px 8px;min-height:40px;font-size:11px
+}
+.os-create-layer .os-create-optional>summary{
+  display:flex;align-items:center;gap:7px;cursor:pointer;min-height:44px;font-weight:750;color:#d2e7f7;list-style:none
+}
+.os-create-layer .os-create-optional>summary::-webkit-details-marker{display:none}
+.os-create-layer .os-create-optional>summary::after{content:"+";margin-left:auto;font-weight:800}
+.os-create-layer .os-create-optional[open]>summary::after{content:"−"}
+.os-create-layer .os-create-optional[open]>summary{margin-bottom:8px}
+.os-create-layer .os-create-optional .os-switch-row{margin-top:10px}
+.os-create-layer .os-create-inline-error{
+  border:1px solid #cc7782!important;border-radius:8px;margin:5px 0 0;padding:7px 9px;
+  color:#ffdce0!important;background:#4b2934!important;font-size:12px!important;line-height:1.4
+}
+.os-create-layer .os-create-inline-error strong{color:inherit!important}
+.os-create-layer .os-create-save-error{margin:4px 10px;flex:0 0 auto}
+.os-create-layer [aria-invalid="true"]{outline:2px solid #e17e8b!important;outline-offset:2px}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-inline-error{
+  color:#781c2f!important;background:#fff0f2!important;border-color:#b25163!important
+}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-optional>summary{color:var(--ux-text,#182a39)}
+@media(max-width:760px){
+  .os-create-layer .os-create-general .os-create-left{grid-template-columns:minmax(0,1fr);gap:8px}
+}
+@media(max-width:620px){
+  .os-create-layer .os-create-schedule[data-compact="true"] .os-create-schedule-fields{display:none}
+  .os-create-layer .os-create-schedule[data-compact="true"] .os-create-schedule-summary{
+    display:flex;align-items:center;justify-content:space-between;gap:8px
+  }
+  .os-create-layer .os-create-schedule-summary span{display:flex;align-items:center;gap:6px}
+  .os-create-layer .os-create-schedule-summary button{min-height:44px;white-space:normal}
+}

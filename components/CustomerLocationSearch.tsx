@@ -32,12 +32,14 @@ type Props = {
   structures: StructureOption[];
   value?: string;
   disabled?: boolean;
+  invalid?: boolean;
+  errorId?: string;
   onSelect: (customer: CustomerOption, selection: HierarchySelection, label: string) => void;
 };
 
 const normalize = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLocaleLowerCase("pt-BR");
 
-export function CustomerLocationSearch({ customers, structures, value = "", disabled = false, onSelect }: Props) {
+export function CustomerLocationSearch({ customers, structures, value = "", disabled = false, invalid = false, errorId, onSelect }: Props) {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
 
@@ -107,6 +109,8 @@ export function CustomerLocationSearch({ customers, structures, value = "", disa
         <Search size={15} aria-hidden="true" />
         <input
           aria-label="Buscar local de atendimento, unidade ou cliente"
+          aria-invalid={invalid||undefined}
+          aria-describedby={errorId}
           autoComplete="off"
           disabled={disabled}
           value={query}
