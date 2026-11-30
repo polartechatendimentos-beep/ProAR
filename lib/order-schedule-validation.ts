@@ -59,3 +59,36 @@ export function assertOrderScheduleChanges(previous:Row[],incoming:Row[],staff:R
   }
  }
 }
+
+/** Snapshot-based suggestions only. The revision-checked server remains authoritative. */
+export function exploreOrderSchedule<T extends Row>(orders:readonly T[], staff:readonly Row[], input:{date:string;time:string;tech:string;durationMinutes:number;creationRequestId?:string}) {
+ const allocation = (value:unknown) => {
+  const m=text(value).match(timePattern);
+  return m ? Number(m[1])*60+Number(m[2]) : -1;
+ };
+ const empty={overlaps:[] as T[], nextTime:null as string|null};
+ const minutes=input.durationMinutes||legacyMinutes, start=allocation(input.time), tech=nameKey(input.tech);
+ if(!validAgendaDate(input.date)||start<0||!tech||placeholder.test(tech)||!Number.isInteger(minutes)||minutes<1||start+minutes>1440)return empty;
+ const aliases=new Set(staff.filter(row=>nameKey(row.name)===tech).map(row=>text(row.id)).filter(Boolean));
+ const intervals=orders.flatMap(order=>{
+  if((input.creationRequestId&&order.creationRequestId===input.creationRequestId)||text(order.date)!==input.date||!active(order)||
+     !(nameKey(order.tech)===tech||aliases.has(text(order.employeeId))||aliases.has(text(order.techId))))return [];
+  const from=allocation(order.time);
+  if(from<0)return [];
+  const duration=Number(durationOf(order));
+  const to=Math.min(1440,from+(Number.isInteger(duration)&&duration>0&&duration<=1440?duration:legacyMinutes));
+  return [{order,from,to}];
+ }).sort((a,b)=>a.from-b.from);
+ const overlaps=intervals.filter(({from,to})=>start<to&&from<start+minutes).map(x=>x.order);
+ if(!overlaps.length)return empty;
+ // Don't recommend times outside the standard daytime search window; staff can still pick a custom time.
+ const dayEnd=18*60;
+ let slot=Math.ceil(start/15)*15;
+ for(const {from,to} of intervals){
+  if(to<=slot)continue;
+  if(slot+minutes<=from)break;
+  slot=Math.ceil(to/15)*15;
+ }
+ const nextTime=slot+minutes<=dayEnd ? [Math.floor(slot/60),slot%60].map(v=>String(v).padStart(2,"0")).join(":") : null;
+ return {overlaps,nextTime};
+}

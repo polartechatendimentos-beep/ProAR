@@ -4,7 +4,7 @@ import { CompanyReportLetterhead } from "@/components/CompanyReportLetterhead";
 import {CustomerAddressFields} from "@/components/CustomerAddressFields";
 import type {CustomerAddress} from "@/lib/customer-address";
 import {ServiceOrderReportPreview} from "../components/ServiceOrderReportPreview";
-import {prepareOrderWorkspaceSave,orderStatusTone,workspaceDraftKey,newOrderSchedulingIssue,type OrderScheduleSeed} from "../lib/order-workspace-state";
+import {prepareOrderWorkspaceSave,orderStatusTone,workspaceDraftKey,type OrderScheduleSeed} from "../lib/order-workspace-state";
 import {OperationalAgenda} from "../components/OperationalAgenda";
 import {BiddingDocumentsWorkspace} from "@/components/BiddingDocumentsWorkspace";
 
@@ -12,7 +12,9 @@ import { createPortal } from "react-dom";
 
 import { EMPLOYEE_ACCESS_MODULES, EMPLOYEE_ACCESS_PROFILES, employeeAccessPreset, employeeAccessRole } from "@/lib/employee-access-presets";
 import { employeePasswordIssue } from "@/lib/employee-password-validation";
-import { orderCreationIssue } from "@/lib/order-create-validation";
+import { orderCreationProblem, orderScheduleProblem, shortOrderSchedule, type OrderCreateProblem, type OrderCreateField } from "@/lib/order-create-validation";
+import { clearOrderCreateDraft, orderCreateDraftKey, parseOrderCreateDraft, writeOrderCreateDraft, type OrderCreateFields } from "@/lib/order-create-draft";
+import { exploreOrderSchedule } from "@/lib/order-schedule-validation";
 import { orderSectorLocationOptions, orderSectorUnitSelection } from "@/lib/order-location-options";
 import { isQuoteApproved, validOperationalRecordId } from "@/lib/operational-follow-through";
 import {readDesktopAccessCache,writeDesktopAccessCache} from "@/lib/desktop-access-cache";
@@ -3738,7 +3740,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: AuthenticatedUser) => void }
   </main>;
 }
 
-function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, structures, catalogRecords, supplierRecords, employeeRecords, equipmentRecords, serviceOrders, close, onSave, onCreateCustomer, canCreateCustomer, onCreateStructure }: { title: string; offlineOrderDraft?:boolean; initialOrderSeed?:OrderScheduleSeed; customers: Customer[]; structures: ModuleRecord[]; catalogRecords: ModuleRecord[]; supplierRecords: ModuleRecord[]; employeeRecords: ModuleRecord[]; equipmentRecords: ModuleRecord[]; serviceOrders:ServiceOrder[]; close: () => void; onSave: (data: ModalSave) => void | Promise<void>; canCreateCustomer:boolean; onCreateCustomer:(draft:CustomerDraft & {address:string;organizationType:Customer["organizationType"]})=>Promise<Customer|null>; onCreateStructure: (draft: StructureDraft & { client: string }) => Promise<ModuleRecord|null> | Promise<ModuleRecord | null> }) {
+function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrderSeed, customers, structures, catalogRecords, supplierRecords, employeeRecords, equipmentRecords, serviceOrders, close, onSave, onCreateCustomer, canCreateCustomer, onCreateStructure }: { title: string; orderDraftScope?:string; offlineOrderDraft?:boolean; initialOrderSeed?:OrderScheduleSeed; customers: Customer[]; structures: ModuleRecord[]; catalogRecords: ModuleRecord[]; supplierRecords: ModuleRecord[]; employeeRecords: ModuleRecord[]; equipmentRecords: ModuleRecord[]; serviceOrders:ServiceOrder[]; close: () => void; onSave: (data: ModalSave) => void | Promise<void>; canCreateCustomer:boolean; onCreateCustomer:(draft:CustomerDraft & {address:string;organizationType:Customer["organizationType"]})=>Promise<Customer|null>; onCreateStructure: (draft: StructureDraft & { client: string }) => Promise<ModuleRecord|null> | Promise<ModuleRecord | null> }) {
   const isLinkedStructure = title.startsWith("Nova unidade, filial ou setor") || title.startsWith("Novo setor") || title.startsWith("Nova sala") || title.startsWith("Nova sala ou ambiente");
   const isNewOrder = title === "Nova ordem de serviço";
   const isNewCustomer = title === "Novo cliente";
@@ -4078,22 +4080,146 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
     setSelectedEquipmentIds([]);
   };
   const [orderSaveBusy,setOrderSaveBusy]=useState(false),[orderSaveError,setOrderSaveError]=useState("");
+  const [orderProblem,setOrderProblem]=useState<OrderCreateProblem|null>(null);
+  const [orderScrolled,setOrderScrolled]=useState(false),[scheduleEditing,setScheduleEditing]=useState(false);
+  const orderFormRef=useRef<HTMLElement>(null);
+  const scheduleSummary=shortOrderSchedule(date,time);
+  const editOrderSchedule=(open:boolean)=>{
+    setScheduleEditing(open);
+    window.requestAnimationFrame(()=>orderFormRef.current?.querySelector<HTMLElement>(open?"#os-create-date":".os-create-schedule-summary button")?.focus({preventScroll:true}));
+  };
+  const scheduleCollapsed=Boolean(scheduleSummary&&orderScrolled&&!scheduleEditing&&orderProblem?.field!=="date"&&orderProblem?.field!=="time");
+  const clearOrderProblem=(field:OrderCreateField)=>setOrderProblem(current=>current?.field===field?null:current);
+  const inputProblem=(field:OrderCreateField)=>orderProblem?.field===field?{"aria-invalid":true,"aria-describedby":`os-create-error-${field}`}:undefined;
+  const fieldProblem=(field:OrderCreateField)=>orderProblem?.field===field?<p role="alert" className="os-create-inline-error" id={`os-create-error-${field}`}>{orderProblem.message}</p>:null;
+  useEffect(()=>{
+    if(!orderProblem||orderTab!=="Geral")return;
+    const frame=window.requestAnimationFrame(()=>{
+      const field=orderFormRef.current?.querySelector<HTMLElement>(`[data-os-field="${orderProblem.field}"]`);
+      const input=field?.querySelector<HTMLElement>("input,textarea,select");
+      if(!field||!input)return;
+      field.scrollIntoView({block:"center",inline:"nearest"});
+      input.focus({preventScroll:true});
+    });
+    return()=>window.cancelAnimationFrame(frame);
+  },[orderProblem,orderTab]);
+
   const [reviewStatus,setReviewStatus]=useState<"Agendada"|"Rascunho"|null>(null);
   const orderSaveLock=useRef(false);
   const newOrderRequestId=useRef<string|null>(null);
+  const orderFormDraft: OrderCreateFields = {
+    selectedClient, selectedClientId, unit, sector, room, hierarchyLocation, orderAddressOverride, tech, date, time, description,
+    orderPriority:orderPriority||"Normal", orderServiceType, orderChecklist, orderTag, orderExternalCode, orderCheckInRequirement,
+    orderEstimatedDuration, orderPmocRepeat, orderNpsEnabled, orderWhatsappEnabled, orderWhatsappReminderEnabled, orderWhatsappStatusEnabled,
+    orderReminderHours, orderDiscount, selectedEquipmentIds, selectedCatalogIds, catalogQuantities,
+  };
+  const orderFormSnapshot=isNewOrder?JSON.stringify(orderFormDraft):"";
+  const orderInitialSnapshot=useRef(orderFormSnapshot);
+  const orderDraftKey=orderCreateDraftKey(isNewOrder?orderDraftScope:"");
+  const [initialDraft]=useState(()=>{
+    if(!orderDraftKey||typeof window==="undefined")return {raw:null,draft:null,error:false};
+    let raw:string|null=null;
+    try{raw=localStorage.getItem(orderDraftKey);return {raw,draft:raw?parseOrderCreateDraft(raw):null,error:false};}
+    catch{return {raw,draft:null,error:true};}
+  });
+  const orderDraftRaw=useRef(initialDraft.raw);
+  const orderDraftLastSnapshot=useRef("");
+  const [awaitingDraftChoice,setAwaitingDraftChoice]=useState(Boolean(initialDraft.draft||initialDraft.raw));
+  const [draftNotice,setDraftNotice]=useState<"saved"|"error"|null>(initialDraft.error?"error":null);
+  const keepOrderDraft=useCallback((force=false)=>{
+    if(!isNewOrder||awaitingDraftChoice||!orderDraftKey)return false;
+    if(!force&&orderDraftLastSnapshot.current===orderFormSnapshot)return Boolean(orderDraftRaw.current);
+    if(!force&&!orderDraftRaw.current&&orderFormSnapshot===orderInitialSnapshot.current)return false;
+    try{
+      const id=(newOrderRequestId.current ??= crypto.randomUUID());
+      orderDraftRaw.current=writeOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current,id,JSON.parse(orderFormSnapshot) as OrderCreateFields);
+      orderDraftLastSnapshot.current=orderFormSnapshot;
+      setDraftNotice("saved");
+      return true;
+    }catch{
+      setDraftNotice("error");
+      return false;
+    }
+  },[isNewOrder,awaitingDraftChoice,orderDraftKey,orderFormSnapshot]);
+  useEffect(()=>{keepOrderDraft();},[keepOrderDraft]);
+  const restoreOrderDraft=()=>{
+    const draft=initialDraft.draft;
+    if(!draft)return;
+    if(serviceOrders.some(order=>order.creationRequestId===draft.id)){
+      // The response to a previous submission may have been lost.
+      if(orderDraftRaw.current)try{clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current);}catch{}
+      close();
+      return;
+    }
+    const field=draft.fields;
+    newOrderRequestId.current=draft.id;
+    orderDraftLastSnapshot.current=JSON.stringify(field);
+    setSelectedClient(field.selectedClient);
+    setSelectedClientId(field.selectedClientId);
+    setUnit(field.unit);
+    setSector(field.sector);
+    setRoom(field.room);
+    setHierarchyLocation(field.hierarchyLocation);
+    setOrderAddressOverride(field.orderAddressOverride);
+    setTech(field.tech);
+    setDate(field.date);
+    setTime(field.time);
+    setDescription(field.description);
+    setOrderPriority(field.orderPriority);
+    setOrderServiceType(field.orderServiceType);
+    setOrderChecklist(field.orderChecklist);
+    setOrderTag(field.orderTag);
+    setOrderExternalCode(field.orderExternalCode);
+    setOrderCheckInRequirement(field.orderCheckInRequirement);
+    setOrderEstimatedDuration(field.orderEstimatedDuration);
+    setOrderPmocRepeat(field.orderPmocRepeat);
+    setOrderNpsEnabled(field.orderNpsEnabled);
+    setOrderWhatsappEnabled(field.orderWhatsappEnabled);
+    setOrderWhatsappReminderEnabled(field.orderWhatsappReminderEnabled);
+    setOrderWhatsappStatusEnabled(field.orderWhatsappStatusEnabled);
+    setOrderReminderHours(field.orderReminderHours);
+    setOrderDiscount(field.orderDiscount);
+    setSelectedEquipmentIds(field.selectedEquipmentIds);
+    setSelectedCatalogIds(field.selectedCatalogIds);
+    setCatalogQuantities(field.catalogQuantities);
+
+    setQuickCustomerOpen(false);
+    setAwaitingDraftChoice(false);setDraftNotice("saved");
+  };
+  const discardOrderFormDraft=()=>{
+    let pending=Boolean(initialDraft.draft);
+    try{pending=Boolean(initialDraft.draft&&localStorage.getItem(desktopOsQueuePrefix(orderDraftScope)+initialDraft.draft.id));}catch{}
+    if(!window.confirm(pending?"Descartar este formulário? O pedido em Ordens guardadas neste aparelho continua na fila. Confira antes de criar outra OS.":"Descartar o rascunho não enviado neste aparelho?"))return;
+    try{
+      if(!orderDraftRaw.current||!clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current))throw new Error();
+      orderDraftRaw.current=null;setDraftNotice(null);setAwaitingDraftChoice(false);
+    }catch{setDraftNotice("error");}
+  };
+
   const getScheduleWarnings=()=>{
     const [hours,minutes]=time.split(":").map(Number),start=hours*60+minutes,end=start+durationMinutes;
     const appointments=serviceOrders.filter(item=>item.date===date&&normalizeRelation(item.tech)===normalizeRelation(tech)&&tech.trim()&&!/cancelad|conclu[ií]d|finalizad/i.test(item.status));
     const timed=appointments.flatMap(item=>{const match=String(item.time||"").match(/^([01]\d|2[0-3]):([0-5]\d)$/);if(!match)return[];const itemStart=Number(match[1])*60+Number(match[2]),itemDuration=Number(item.estimatedDurationMinutes)||120;return[{item,start:itemStart,end:itemStart+itemDuration}];});
-    return {overlaps:timed.filter(row=>start<row.end&&row.start<end),travel:timed.filter(row=>{const gap=start>=row.end?start-row.end:row.start>=end?row.start-end:-1;return gap>=0&&gap<30&&orderAddress.trim()&&row.item.address?.trim()&&normalizeRelation(orderAddress)!==normalizeRelation(row.item.address);})};
+    const {overlaps,nextTime}=exploreOrderSchedule(serviceOrders,employeeRecords,{date,time,tech,durationMinutes,creationRequestId:newOrderRequestId.current??undefined});
+    return {overlaps,nextTime,travel:timed.filter(row=>{const gap=start>=row.end?start-row.end:row.start>=end?row.start-end:-1;return gap>=0&&gap<30&&orderAddress.trim()&&row.item.address?.trim()&&normalizeRelation(orderAddress)!==normalizeRelation(row.item.address);})};
   };
   const saveNewOrder = async (status: "Agendada" | "Rascunho",confirmed=false) => {
     if(orderSaveLock.current||quickSectorBusy||quickCustomerLock.current)return;
-    const issue=orderCreationIssue({client:selectedClient,date,financialStatus:selectedClientData?.financialStatus,draft:status==="Rascunho"});
-    if(issue){setOrderSaveError(issue);setOrderTab("Geral");return;}
-    const scheduleIssue=status==="Agendada"?newOrderSchedulingIssue({time,tech,description,catalogCount:selectedOrderItems.length}):null;
-    if(scheduleIssue){setOrderSaveError(scheduleIssue);setOrderTab("Geral");return;}
+    const issue=orderCreationProblem({client:selectedClient,date,financialStatus:selectedClientData?.financialStatus,draft:status==="Rascunho"})
+      ?? (status==="Agendada"?orderScheduleProblem({time,tech,description,catalogCount:selectedOrderItems.length}):null);
+    setOrderSaveError("");
+    if(issue){
+      setReviewStatus(null);setOrderProblem(issue);setOrderTab("Geral");
+      if(issue.field==="date"||issue.field==="time")setScheduleEditing(true);
+      return;
+    }
+    setOrderProblem(null);
     if(!confirmed){setReviewStatus(status);return;}
+    if(status==="Agendada"&&getScheduleWarnings().overlaps.length){setReviewStatus(status);return;}
+    if(orderDraftKey&&!keepOrderDraft(true)){
+      setOrderSaveError("Não foi possível guardar a identificação do envio neste aparelho. Confira o armazenamento ou feche e reabra a Nova OS se houver outra aba aberta.");
+      return;
+    }
     orderSaveLock.current=true;setOrderSaveBusy(true);setOrderSaveError("");
     try{await onSave({
       creationRequestId:(newOrderRequestId.current ??= crypto.randomUUID()),
@@ -4114,7 +4240,9 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
       whatsappUpdatesEnabled:orderWhatsappEnabled, whatsappAppointmentReminderEnabled:orderWhatsappReminderEnabled, whatsappStatusUpdatesEnabled:orderWhatsappStatusEnabled,
       appointmentReminderHours:orderReminderHours, equipmentIds:selectedEquipmentIds, discount:orderDiscount, servicesTotal:orderServicesTotal, productsTotal:orderProductsTotal,
       ...(hierarchyLocation || {}),
-    });}catch(error){setOrderSaveError(error instanceof Error?error.message:"Não foi possível salvar. Os campos preenchidos foram mantidos.");}
+    });
+    if(orderDraftRaw.current)try{clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current);}catch{/* Reopening checks the creation token. */}
+    }catch(error){setOrderSaveError(error instanceof Error?error.message:"Não foi possível salvar. Os campos preenchidos foram mantidos.");}
     finally{orderSaveLock.current=false;setOrderSaveBusy(false);}
   };
   const [quickSectorBusy,setQuickSectorBusy]=useState(false);
@@ -4159,8 +4287,15 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
     finally{quickCustomerLock.current=false;setQuickCustomerBusy(false);}
   };
   const requestClose = () => {
-    if(formSaving)return;
-    if(formDirty&&!window.confirm("Você tem dados não salvos. Deseja realmente sair sem salvar?"))return;
+    if(formSaving||orderSaveBusy||quickSectorBusy||quickCustomerBusy)return;
+    if(isNewOrder){
+      const hasChanges=orderFormSnapshot!==orderInitialSnapshot.current || Boolean(orderDraftRaw.current);
+      if(!awaitingDraftChoice){
+        const saved=hasChanges&&keepOrderDraft(true);
+        if((quickCustomerOpen||quickSectorOpen)&&formDirty&&!window.confirm("O cadastro rápido não confirmado não será guardado. Deseja fechar?"))return;
+        if(hasChanges&&!saved&&!window.confirm("Não foi possível guardar o formulário neste aparelho. Deseja fechar mesmo assim?"))return;
+      }
+    }else if(formDirty&&!window.confirm("Você tem dados não salvos. Deseja realmente sair sem salvar?"))return;
     setFormDirty(false);
     close();
   };
@@ -4181,40 +4316,64 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
     try{await onSave(payload);}finally{setFormSaving(false);}
   };
   useEffect(()=>{
-    if(!formDirty)return;
+    if(!formDirty||(isNewOrder&&draftNotice==="saved"&&!quickCustomerOpen&&!quickSectorOpen))return;
     const beforeUnload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
     window.addEventListener("beforeunload",beforeUnload);
     return()=>window.removeEventListener("beforeunload",beforeUnload);
-  },[formDirty]);
+  },[formDirty,isNewOrder,draftNotice,quickCustomerOpen,quickSectorOpen]);
+  const savedDraftOrder=awaitingDraftChoice&&initialDraft.draft?serviceOrders.find(order=>order.creationRequestId===initialDraft.draft?.id):undefined;
+  if(isNewOrder&&awaitingDraftChoice&&typeof document!=="undefined")return createPortal(
+    <div className="modal-layer os-create-layer" role="dialog" aria-modal="true" aria-labelledby="os-create-resume-title">
+      <button className="modal-backdrop" onClick={requestClose} aria-label="Fechar janela"/>
+      <section className="modal os-review-card os-create-resume">
+        <span>NOVA ORDEM DE SERVIÇO</span>
+        <h2 id="os-create-resume-title">{savedDraftOrder?"Esta OS já foi registrada":initialDraft.draft?"Retomar rascunho neste aparelho?":"Não foi possível recuperar o rascunho"}</h2>
+        <p>{savedDraftOrder?`A OS ${savedDraftOrder.id} já está na lista. Não é necessário criar outra.`:initialDraft.draft?`${initialDraft.draft.fields.selectedClient||"Cliente ainda não selecionado"}. Este formulário não reserva horário nem cria uma OS por si só.`:"Você pode fechar esta tela ou descartar o arquivo local e começar de novo."}</p>
+        {draftNotice==="error"&&initialDraft.draft&&<p className="os-create-inline-error" role="alert">O rascunho pode ter mudado em outra aba. Feche e reabra para atualizar.</p>}
+        <div className="os-review-actions">
+          <button type="button" className="outline-btn" onClick={requestClose}>Fechar</button>
+          {!savedDraftOrder&&<button type="button" className="outline-btn" onClick={discardOrderFormDraft}>Descartar rascunho</button>}
+          {initialDraft.draft&&<button type="button" autoFocus className="primary-btn" onClick={restoreOrderDraft}>{savedDraftOrder?"Entendi":"Continuar rascunho"}</button>}
+        </div>
+      </section>
+    </div>,document.body);
   if (isNewOrder) return typeof document === "undefined" ? null : createPortal(<>
     <div className="modal-layer os-create-layer" role="dialog" aria-modal="true" aria-label="Cadastrar nova ordem de serviço" onInputCapture={()=>setFormDirty(true)} onChangeCapture={()=>setFormDirty(true)}>
       <button className="modal-backdrop" onClick={requestClose} aria-label="Fechar janela"/>
-      <section className={`modal os-create-modal${compactOrderForm?" os-create-modal-compact":""}`}>
+      <section ref={orderFormRef} className={`modal os-create-modal${compactOrderForm?" os-create-modal-compact":""}`}>
         <header className="os-create-header">
           <div className="os-create-title"><span className="os-create-icon"><Wrench size={17}/></span><div><div><h2>Nova ordem de serviço</h2><em>OS • NOVA</em></div><p>Cliente, local, serviço, equipamentos, valores e equipe de campo em um único fluxo.</p></div></div>
           <div className="os-create-head-actions"><button type="button" className="os-compact-toggle" aria-pressed={compactOrderForm} onClick={()=>setCompactOrderForm(value=>{const next=!value;try{localStorage.setItem("proar:os-create-compact",next?"1":"0");}catch{}return next;})}>{compactOrderForm?"Modo padrão":"Modo compacto"}</button><button type="button" className="os-ai-action" aria-label="Sugerir com IA" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={14}/><span className="os-ai-label">Sugerir com IA</span></button><button type="button" className="icon-only" onClick={requestClose} aria-label="Fechar"><X size={17}/></button></div>
         </header>
 
-        <section className="os-create-card os-create-schedule" aria-label="Data e horário do atendimento" >
-          <div className="os-create-card-head"><span><CalendarDays size={15}/> Data e horário do atendimento</span></div>
-          <div className="os-create-location-grid">
-            <label>Data<input id="os-create-date" type="date" value={date} disabled={orderSaveBusy} onInput={event=>{setDate(event.currentTarget.value);setOrderSaveError("");}} onChange={event=>{setDate(event.target.value);setOrderSaveError("");}}/></label>
-            <label>Horário<input id="os-create-time" type="time" value={time} disabled={orderSaveBusy} onInput={event=>setTime(event.currentTarget.value)} onChange={event=>setTime(event.target.value)}/></label>
+        <section className="os-create-card os-create-schedule" aria-label="Data e horário do atendimento" data-compact={scheduleCollapsed}>
+          <div className="os-create-schedule-summary"><span><CalendarDays size={15} aria-hidden="true"/><b>{scheduleSummary}</b></span><button type="button" onClick={()=>editOrderSchedule(true)} aria-controls="os-create-schedule-fields" aria-expanded={false}>Editar data e horário</button></div>
+          <div id="os-create-schedule-fields" className="os-create-schedule-fields">
+            <div className="os-create-card-head"><span><CalendarDays size={15}/> Data e horário do atendimento</span>{scheduleEditing&&scheduleSummary&&orderScrolled&&<button type="button" className="os-create-schedule-close" onClick={()=>editOrderSchedule(false)}>Recolher</button>}</div>
+            <div className="os-create-location-grid">
+              <label data-os-field="date">Data<input id="os-create-date" type="date" value={date} disabled={orderSaveBusy} {...inputProblem("date")} onInput={event=>{setDate(event.currentTarget.value);clearOrderProblem("date");}} onChange={event=>{setDate(event.target.value);clearOrderProblem("date");}}/>{fieldProblem("date")}</label>
+              <label data-os-field="time">Horário<input id="os-create-time" type="time" value={time} disabled={orderSaveBusy} {...inputProblem("time")} onInput={event=>{setTime(event.currentTarget.value);clearOrderProblem("time");}} onChange={event=>{setTime(event.target.value);clearOrderProblem("time");}}/>{fieldProblem("time")}</label>
+            </div>
           </div>
         </section>
-        <nav className="os-create-tabs" aria-label="Etapas da nova ordem">
+        <nav inert={orderSaveBusy} className="os-create-tabs" aria-label="Etapas da nova ordem">
           <button type="button" className={orderTab === "Geral" ? "active" : ""} aria-pressed={orderTab === "Geral"} onClick={() => setOrderTab("Geral")}><FileText size={14}/><span className="os-tab-full">1. Geral & Agendamento</span><span className="os-tab-short">Geral</span></button>
           <button type="button" className={orderTab === "Equipamentos" ? "active" : ""} aria-pressed={orderTab === "Equipamentos"} onClick={() => setOrderTab("Equipamentos")}><Boxes size={14}/><span className="os-tab-full">2. Equipamentos ({selectedEquipmentIds.length})</span><span className="os-tab-short">Equip.</span></button>
           <button type="button" className={orderTab === "Valores" ? "active" : ""} aria-pressed={orderTab === "Valores"} onClick={() => setOrderTab("Valores")}><CircleDollarSign size={14}/><span className="os-tab-full">3. Peças & Valores</span><span className="os-tab-short">Valores</span></button>
           <button type="button" className={orderTab === "Anexos" ? "active" : ""} aria-pressed={orderTab === "Anexos"} onClick={() => setOrderTab("Anexos")}><ImagePlus size={14}/><span className="os-tab-full">4. Anexos & Fotos</span><span className="os-tab-short">Anexos</span></button>
-        <button type="button" className={orderTab === "Configurações" ? "active" : ""} aria-pressed={orderTab === "Configurações"} onClick={()=>setOrderTab("Configurações")}><Settings size={14}/><span className="os-tab-full">5. Preferências</span><span className="os-tab-short">Ajustes</span></button></nav>
+        <button type="button" className={orderTab === "Configurações" ? "active" : ""} aria-pressed={orderTab === "Configurações"} onClick={()=>setOrderTab("Configurações")}><Settings size={14}/><span className="os-tab-full">5. Ajustes</span><span className="os-tab-short">Ajustes</span></button></nav>
 
-        <div className="os-create-body">
+        <div inert={orderSaveBusy} className="os-create-body" onScroll={event=>{
+          const top=event.currentTarget.scrollTop;
+          if(top>64)setOrderScrolled(true);
+          else if(top<20)setOrderScrolled(false);
+        }}>
           {orderTab === "Geral" && <div className="os-create-general">
             <div className="os-create-left">
               <article className="os-create-card">
-                <div className="os-create-card-head"><span><UserRound size={15}/> Cliente & Local do Serviço</span><em>* Obrigatório</em></div>
-                <label>Local de atendimento<CustomerLocationSearch disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} customers={customers} structures={structures} value={hierarchyLocation?.room||hierarchyLocation?.unit||hierarchyLocation?.sector||selectedClient} onSelect={(customer,selection)=>{setSelectedClientId(customer.id);setSelectedClient(customer.name);chooseModalLocation(selection);setQuickSectorOpen(false);setQuickSectorFeedback("");}} /></label>
+                <div className="os-create-card-head"><span><UserRound size={15}/> Cliente</span><em>* Obrigatório</em></div>
+                <label data-os-field="customer">Cliente ou local de atendimento<CustomerLocationSearch invalid={orderProblem?.field==="customer"} errorId={orderProblem?.field==="customer"?"os-create-error-customer":undefined} disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} customers={customers} structures={structures} value={hierarchyLocation?.room||hierarchyLocation?.unit||hierarchyLocation?.sector||selectedClient} onSelect={(customer,selection)=>{clearOrderProblem("customer");setSelectedClientId(customer.id);setSelectedClient(customer.name);chooseModalLocation(selection);setQuickSectorOpen(false);setQuickSectorFeedback("");}} /></label>
+                {fieldProblem("customer")}
                 <button type="button" className="inline-create-link" disabled={!canCreateCustomer||orderSaveBusy||quickSectorBusy||quickCustomerBusy} title={canCreateCustomer?"Cadastrar sem sair da OS":"Seu perfil não permite cadastrar clientes"} onClick={()=>{setQuickCustomerError("");setQuickCustomerOpen(value=>!value);}}><Plus size={13}/> Cadastrar cliente</button>
                 {quickCustomerOpen&&<section className="os-inline-customer" aria-label="Cadastrar cliente diretamente na OS" aria-busy={quickCustomerBusy}>
                   <div><b>Novo cliente principal</b><p>Os dados da OS serão mantidos. Salve o cliente para selecioná-lo.</p></div>
@@ -4230,6 +4389,17 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
                   <div className="os-inline-customer-actions"><button type="button" className="outline-btn" disabled={quickCustomerBusy} onClick={()=>setQuickCustomerOpen(false)}>Cancelar cadastro</button><button type="button" className="primary-btn" disabled={quickCustomerBusy||orderSaveBusy||quickSectorBusy} onClick={()=>void createCustomerFromOrder()}>{quickCustomerBusy?"Salvando cliente…":"Salvar cliente e selecionar"}</button></div>
                 </section>}
 
+              </article>
+              <article className="os-create-card os-create-service" data-os-field="service">
+                <div className="os-create-card-head"><span><ClipboardList size={15}/> Serviço solicitado</span><button type="button" className="os-create-ai" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={13}/> Melhorar com IA</button></div>
+                <label htmlFor="os-create-service-text">Descrição do serviço ou item do catálogo</label>
+                <textarea id="os-create-service-text" className="os-create-description" value={description} {...inputProblem("service")} onInput={event=>{setDescription(event.currentTarget.value);if(event.currentTarget.value.trim())clearOrderProblem("service");}} onChange={event=>setDescription(event.target.value)} placeholder="Ex.: higienizar dois aparelhos de ar-condicionado"/>
+                {fieldProblem("service")}
+                <div className="os-create-card-head"><span><Wrench size={15}/> Catálogo de serviços</span><button type="button" className="os-create-ai" onClick={() => { setServicePickerIds(selectedCatalogIds.filter(id => serviceRecords.some(item => item.id === id))); setServiceSearch(""); setServicePickerOpen(true); }}><Plus size={13}/> Selecionar serviços</button></div>
+                {selectedServices.length>0&&<div className="os-selected-chips">{selectedServices.map(item=><span key={item.id}><Wrench size={12}/>{item.name}<button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setSelectedCatalogIds(current=>current.filter(id=>id!==item.id))}><X size={11}/></button></span>)}</div>}
+              </article>
+              <article className="os-create-card os-create-location">
+                <div className="os-create-card-head"><span><MapPin size={15}/> Local e endereço do atendimento</span></div>
                 {selectedClientData && <div className="os-location-lineage" aria-live="polite"><div><small>CLIENTE / PAGADOR</small><strong>{selectedClientData.name}</strong></div><div><small>SECRETARIA / ÓRGÃO</small><strong>{hierarchyLocation?.sector||"Não informado"}</strong></div><div><small>LOCAL DE EXECUÇÃO</small><strong>{hierarchyLocation?.unit||hierarchyLocation?.room||selectedClientData.address||"Endereço principal"}</strong></div></div>}
                 {selectedClientData && <div className="os-client-confirm"><div><span>{selectedClientData.doc || "Documento não informado"}</span><strong className={selectedClientData.financialStatus === "Bloqueado" ? "blocked" : ""}>{selectedClientData.financialStatus || "Liberado"}</strong></div><b>{orderAddress || "Endereço principal não informado"}</b><small>{selectedClientData.contact || "Responsável não informado"} • {selectedClientData.phone || "Telefone não informado"}</small></div>}
                 <div className="os-create-location-grid os-location-dependent" data-customer-selected={Boolean(selectedClient)} aria-label="Estrutura do local">
@@ -4246,39 +4416,21 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
               <article className="os-create-card">
                 <div className="os-create-card-head"><span><UsersRound size={15}/> Técnico / Equipe Responsável</span></div>
                 <div className="os-assignment-toggle"><button type="button" className="active">Colaborador</button><button type="button" disabled title="Cadastre equipes no módulo de funcionários para habilitar">Equipe de Campo</button></div>
-                <label>Técnico empenhado<select value={tech} onChange={event => setTech(event.target.value)}><option value="">Sem técnico atribuído • definir depois</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select></label>
+                <label data-os-field="technician">Técnico empenhado<select value={tech} {...inputProblem("technician")} onChange={event=>{setTech(event.target.value);clearOrderProblem("technician");}}><option value="">Sem técnico atribuído • definir depois</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select>{fieldProblem("technician")}</label>
               </article>
-
-              <article className="os-create-card">
-                <div className="os-create-card-head"><span><CalendarDays size={15}/> Duração e lembretes</span></div>
-                <div className="os-create-location-grid">
-
-
-                  <label>Duração estimada<input type="time" value={orderEstimatedDuration} onChange={event => setOrderEstimatedDuration(event.target.value)}/></label>
-                  <label>Lembrete WhatsApp<select value={orderReminderHours} onChange={event => setOrderReminderHours(Number(event.target.value))}><option value={2}>2 horas antes</option><option value={6}>6 horas antes</option><option value={12}>12 horas antes</option><option value={24}>24 horas antes</option><option value={48}>48 horas antes</option></select></label>
-                </div>
-                <label className="os-switch-row"><input type="checkbox" checked={orderPmocRepeat} onChange={event => setOrderPmocRepeat(event.target.checked)}/><span><b>Repetir tarefa / revisão PMOC</b><small>Mantém o vínculo com a rotina periódica já existente na OS.</small></span></label>
-              </article>
-            </div>
-
-            <div className="os-create-right">
-              <article className="os-create-card">
-                <div className="os-create-card-head"><span><ClipboardList size={15}/> Descrição do Serviço a Ser Realizado</span><button type="button" className="os-create-ai" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={13}/> Melhorar com IA</button></div>
-                <textarea className="os-create-description" value={description} onChange={event => setDescription(event.target.value)} placeholder="Descreva o escopo técnico, sintomas relatados, orientações e observações do atendimento..."/>
-              </article>
-
-
-
-              <article className="os-create-card">
-                <div className="os-create-card-head"><span><Wrench size={15}/> Serviços da Ordem</span><button type="button" className="os-create-ai" onClick={() => { setServicePickerIds(selectedCatalogIds.filter(id => serviceRecords.some(item => item.id === id))); setServiceSearch(""); setServicePickerOpen(true); }}><Plus size={13}/> Selecionar serviços</button></div>
-                {selectedServices.length ? <div className="os-selected-chips">{selectedServices.map(item => <span key={item.id}><Wrench size={12}/>{item.name}<button type="button" onClick={() => setSelectedCatalogIds(current => current.filter(id => id !== item.id))}><X size={11}/></button></span>)}</div> : <div className="os-create-empty">Nenhum serviço selecionado. A descrição da solicitação será mantida mesmo sem item de catálogo.</div>}
-              </article>
-
-
             </div>
           </div>}
 
-          {orderTab === "Configurações" && <div className="os-create-tab-panel"><article className="os-create-card">
+          {orderTab === "Configurações" && <div className="os-create-tab-panel">
+              <details className="os-create-card os-create-optional">
+                <summary><Bell size={15} aria-hidden="true"/> Duração, lembretes e recorrência</summary>
+                <div className="os-create-location-grid">
+                  <label>Duração estimada<input type="time" value={orderEstimatedDuration} onChange={event=>setOrderEstimatedDuration(event.target.value)}/></label>
+                  <label>Lembrete WhatsApp<select value={orderReminderHours} onChange={event=>setOrderReminderHours(Number(event.target.value))}><option value={2}>2 horas antes</option><option value={6}>6 horas antes</option><option value={12}>12 horas antes</option><option value={24}>24 horas antes</option><option value={48}>48 horas antes</option></select></label>
+                </div>
+                <label className="os-switch-row"><input type="checkbox" checked={orderPmocRepeat} onChange={event=>setOrderPmocRepeat(event.target.checked)}/><span><b>Repetir tarefa / revisão PMOC</b><small>Mantém o vínculo com a rotina periódica já existente na OS.</small></span></label>
+              </details>
+              <article className="os-create-card">
                 <div className="os-create-card-head"><span><Tag size={15}/> Classificação do Atendimento</span></div>
                 <div className="os-classification-grid">
                   <label>Tipo de serviço<select value={orderServiceType} onChange={event => setOrderServiceType(event.target.value)}><option>Manutenção preventiva (PMOC)</option><option>Manutenção corretiva</option><option>Instalação / infraestrutura</option><option>Higienização</option><option>Vistoria / orçamento</option><option>Atendimento técnico</option></select></label>
@@ -4326,15 +4478,16 @@ function Modal({ title, offlineOrderDraft=false, initialOrderSeed, customers, st
           </div>}
         </div>
 
-        {orderSaveError&&<p role="alert" style={{color:"#991b1b",background:"#fef2f2",border:"1px solid #f87171",padding:12,margin:"0 20px"}}><strong>Não foi salvo.</strong> {orderSaveError}</p>}
+        {draftNotice&&<p role="status" className={draftNotice==="error"?"os-create-local-state os-create-inline-error":"os-create-local-state"}>{draftNotice==="saved"?"Rascunho neste aparelho • OS ainda não confirmada":"Rascunho não atualizado. Confira o armazenamento ou se a Nova OS está aberta em outra aba."}</p>}
+        {orderSaveError&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>Envio sem confirmação.</strong> {orderSaveError}</p>}
         <footer className="os-create-footer">
-          <div className="os-create-footer-secondary"><button type="button" className="outline-btn os-create-cancel" onClick={requestClose}>Cancelar</button><button type="button" className="outline-btn os-create-draft-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Rascunho")} aria-label={offlineOrderDraft?"Revisar rascunho neste aparelho":"Revisar rascunho"}>{offlineOrderDraft?"Rascunho neste aparelho":"Rascunho"}</button></div>
+          <div className="os-create-footer-secondary"><button type="button" className="outline-btn os-create-cancel" onClick={requestClose}>{draftNotice==="saved"?"Fechar":"Cancelar"}</button><button type="button" className="outline-btn os-create-draft-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Rascunho")} aria-label={offlineOrderDraft?"Revisar rascunho neste aparelho":"Revisar rascunho"}>{offlineOrderDraft?"Rascunho neste aparelho":"Rascunho"}</button></div>
           <div className="os-create-footer-summary"><span className="os-create-item-count">{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</span><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong><button type="button" className="primary-btn os-create-schedule-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Agendada")}>{orderSaveBusy ? <><svg className="h-4 w-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/></svg>Salvando...</> : <><CheckCircle2 size={15}/>{offlineOrderDraft?"Revisar e guardar pedido":"Revisar e agendar OS"}</>}</button></div>
         </footer>
-        {reviewStatus&&<div className="os-review-overlay" role="dialog" aria-modal="true" aria-labelledby="os-review-title"><section className="os-review-card"><span>CONFERÊNCIA FINAL • ORDEM DE SERVIÇO</span><h2 id="os-review-title">Confira os dados antes de salvar</h2><div className="os-review-grid"><div><small>CLIENTE</small><strong>{selectedClient||"Não informado"}</strong></div><div><small>UNIDADE / SETOR</small><strong>{[unit,sector,room].filter(Boolean).join(" • ")||"Endereço do cliente"}</strong></div><div className="wide"><small>ENDEREÇO DO ATENDIMENTO</small><strong>{orderAddress||"Não informado"}</strong></div><div><small>DATA E HORÁRIO</small><strong>{date?new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR"):"Não definida"}{reviewStatus==="Agendada"?` • ${time||"Sem horário"}`:" • Rascunho"}</strong></div><div><small>TÉCNICO</small><strong>{tech||"A definir"}</strong></div><div className="wide"><small>SERVIÇO</small><strong>{description||selectedOrderItems.map(item=>item.name).join(", ")||"Não informado"}</strong></div><div><small>ITENS E EQUIPAMENTOS</small><strong>{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</strong></div><div><small>VALOR ESTIMADO</small><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div></div>{reviewStatus==="Agendada"&&(()=>{const warnings=getScheduleWarnings();return <>{warnings.overlaps.length>0&&<div className="os-review-warning"><b>Conflito de agenda</b>{warnings.overlaps.map(({item})=><small key={item.id}>O técnico já tem a OS {item.id} às {item.time} • {item.address||item.client}.</small>)}</div>}{warnings.travel.length>0&&<div className="os-review-warning travel"><b>Confira o deslocamento</b>{warnings.travel.map(({item})=><small key={item.id}>Há menos de 30 minutos entre endereços diferentes envolvendo a OS {item.id}. Confira a rota antes de confirmar.</small>)}</div>}</>;})()}<div className="os-review-actions"><button type="button" className="outline-btn" disabled={orderSaveBusy} onClick={()=>setReviewStatus(null)}>Voltar e corrigir</button><button type="button" className="primary-btn" disabled={orderSaveBusy} onClick={()=>{const status=reviewStatus;setReviewStatus(null);if(status)void saveNewOrder(status,true);}}>{orderSaveBusy?"Salvando…":offlineOrderDraft?"Guardar neste aparelho":reviewStatus==="Agendada"?"Confirmar e agendar":"Confirmar e salvar rascunho"}</button></div></section></div>}
+        {reviewStatus&&<div className="os-review-overlay" role="dialog" aria-modal="true" aria-labelledby="os-review-title"><section className="os-review-card"><span>CONFERÊNCIA FINAL • ORDEM DE SERVIÇO</span><h2 id="os-review-title">Confira os dados antes de salvar</h2><div className="os-review-grid"><div><small>CLIENTE</small><strong>{selectedClient||"Não informado"}</strong></div><div><small>UNIDADE / SETOR</small><strong>{[unit,sector,room].filter(Boolean).join(" • ")||"Endereço do cliente"}</strong></div><div className="wide"><small>ENDEREÇO DO ATENDIMENTO</small><strong>{orderAddress||"Não informado"}</strong></div><div><small>DATA E HORÁRIO</small><strong>{date?new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR"):"Não definida"}{reviewStatus==="Agendada"?` • ${time||"Sem horário"}`:" • Rascunho"}</strong></div><div><small>TÉCNICO</small><strong>{tech||"A definir"}</strong></div><div className="wide"><small>SERVIÇO</small><strong>{description||selectedOrderItems.map(item=>item.name).join(", ")||"Não informado"}</strong></div><div><small>ITENS E EQUIPAMENTOS</small><strong>{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</strong></div><div><small>VALOR ESTIMADO</small><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div></div>{reviewStatus==="Agendada"&&(()=>{const warnings=getScheduleWarnings();return <>{warnings.overlaps.length>0&&<div className="os-review-warning"><b>Conflito de agenda</b>{warnings.overlaps.map(item=><small key={item.id}>O técnico já tem a OS {item.id} às {item.time} • {item.address||item.client}.</small>)}{!offlineOrderDraft&&warnings.nextTime?<><button type="button" className="outline-btn" onClick={()=>{if(warnings.nextTime){setTime(warnings.nextTime);setOrderSaveError("");}}}>Usar {warnings.nextTime}</button><small>Sugestão pela agenda atual. O horário só é reservado após a confirmação do banco.</small></>:<small>Escolha outro horário ou técnico antes de enviar.</small>}</div>}{warnings.travel.length>0&&<div className="os-review-warning travel"><b>Confira o deslocamento</b>{warnings.travel.map(({item})=><small key={item.id}>Há menos de 30 minutos entre endereços diferentes envolvendo a OS {item.id}. Confira a rota antes de confirmar.</small>)}</div>}</>;})()}<div className="os-review-actions"><button type="button" className="outline-btn" disabled={orderSaveBusy} onClick={()=>setReviewStatus(null)}>Voltar e corrigir</button><button type="button" className="primary-btn" disabled={orderSaveBusy||(reviewStatus==="Agendada"&&getScheduleWarnings().overlaps.length>0)} onClick={()=>{const status=reviewStatus;setReviewStatus(null);if(status)void saveNewOrder(status,true);}}>{orderSaveBusy?"Salvando…":offlineOrderDraft?"Guardar neste aparelho":reviewStatus==="Agendada"?"Confirmar e agendar":"Confirmar e salvar rascunho"}</button></div></section></div>}
       </section>
     </div>
-    {servicePickerOpen && <div className="service-picker-layer" role="dialog" aria-modal="true" aria-label="Selecionar serviços"><button type="button" className="service-picker-backdrop" aria-label="Fechar seleção de serviços" onClick={() => setServicePickerOpen(false)}/><section className="service-picker"><header><div><span>CATÁLOGO DE SERVIÇOS</span><h3>Selecionar vários serviços</h3><p>Pesquise e marque todos os itens necessários para esta ordem.</p></div><button type="button" aria-label="Fechar" onClick={() => setServicePickerOpen(false)}><X size={17}/></button></header><label className="service-picker-search"><Search size={17}/><input autoFocus value={serviceSearch} onChange={event => setServiceSearch(event.target.value)} placeholder="Pesquisar por nome ou categoria..."/><small>{visibleServiceOptions.length} resultado(s)</small></label><div className="service-picker-grid">{visibleServiceOptions.map(item => <label key={item.id} className={servicePickerIds.includes(item.id) ? "selected" : ""}><input type="checkbox" checked={servicePickerIds.includes(item.id)} onChange={() => setServicePickerIds(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])}/><span><Wrench size={17}/></span><div><b>{item.name}</b><small>{item.category || item.description || "Serviço cadastrado"}</small></div><CheckCircle2 size={16}/></label>)}</div>{!visibleServiceOptions.length && <div className="catalog-empty"><Search size={18}/><span>Nenhum serviço encontrado para esta pesquisa.</span></div>}<footer><span><b>{servicePickerIds.length}</b> serviço(s) marcado(s)</span><div><button type="button" className="outline-btn" onClick={() => setServicePickerOpen(false)}>Cancelar</button><button type="button" className="primary-btn" onClick={() => { setSelectedCatalogIds(current => [...current.filter(id => !serviceRecords.some(item => item.id === id)), ...servicePickerIds]); setServicePickerIds([]); setServicePickerOpen(false); }}><CheckCircle2 size={15}/> Aplicar seleção</button></div></footer></section></div>}
+    {servicePickerOpen && <div className="service-picker-layer" role="dialog" aria-modal="true" aria-label="Selecionar serviços"><button type="button" className="service-picker-backdrop" aria-label="Fechar seleção de serviços" onClick={() => setServicePickerOpen(false)}/><section className="service-picker"><header><div><span>CATÁLOGO DE SERVIÇOS</span><h3>Selecionar vários serviços</h3><p>Pesquise e marque todos os itens necessários para esta ordem.</p></div><button type="button" aria-label="Fechar" onClick={() => setServicePickerOpen(false)}><X size={17}/></button></header><label className="service-picker-search"><Search size={17}/><input autoFocus value={serviceSearch} onChange={event => setServiceSearch(event.target.value)} placeholder="Pesquisar por nome ou categoria..."/><small>{visibleServiceOptions.length} resultado(s)</small></label><div className="service-picker-grid">{visibleServiceOptions.map(item => <label key={item.id} className={servicePickerIds.includes(item.id) ? "selected" : ""}><input type="checkbox" checked={servicePickerIds.includes(item.id)} onChange={() => setServicePickerIds(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])}/><span><Wrench size={17}/></span><div><b>{item.name}</b><small>{item.category || item.description || "Serviço cadastrado"}</small></div><CheckCircle2 size={16}/></label>)}</div>{!visibleServiceOptions.length && <div className="catalog-empty"><Search size={18}/><span>Nenhum serviço encontrado para esta pesquisa.</span></div>}<footer><span><b>{servicePickerIds.length}</b> serviço(s) marcado(s)</span><div><button type="button" className="outline-btn" onClick={() => setServicePickerOpen(false)}>Cancelar</button><button type="button" className="primary-btn" onClick={() => { setSelectedCatalogIds(current => [...current.filter(id => !serviceRecords.some(item => item.id === id)), ...servicePickerIds]); setServicePickerIds([]); if(servicePickerIds.length)clearOrderProblem("service");setServicePickerOpen(false); }}><CheckCircle2 size={15}/> Aplicar seleção</button></div></footer></section></div>}
   </>, document.body);
 
   return <div className="modal-layer" role="dialog" aria-modal="true" aria-label={title} onInputCapture={()=>setFormDirty(true)} onChangeCapture={()=>setFormDirty(true)}><button className="modal-backdrop" onClick={requestClose} aria-label="Fechar janela"/><div className={`modal ${isNewCustomer ? "customer-create-modal" : ""}`}><div className="modal-head"><div><span>{isLinkedStructure ? "ESTRUTURA DO CLIENTE • LIMITE DE 20" : "CADASTRO PROAR"}</span><h2>{isLinkedStructure ? "Nova unidade, filial ou setor" : title}</h2>{isLinkedStructure && <p>Este registro será vinculado a <strong>{parentCustomer}</strong>.</p>}</div><button onClick={requestClose} aria-label="Fechar"><X size={18}/></button></div><div className="form-grid">
@@ -5234,7 +5387,10 @@ export default function Home() {
   };
   const recordSaveLock=useRef(false);
   const saveRecord = async (data: ModalSave) => {
-    if(recordSaveLock.current)return;
+    if(recordSaveLock.current){
+      if(data.title==="Nova ordem de serviço")throw new Error("Outro registro está sendo salvo. Aguarde e tente novamente.");
+      return;
+    }
     recordSaveLock.current=true;
     try{
     if (data.title.startsWith("Nova unidade, filial ou setor") || data.title.startsWith("Novo setor") || data.title.startsWith("Nova sala") || data.title.startsWith("Nova sala ou ambiente")) {
@@ -5877,7 +6033,7 @@ export default function Home() {
       <div className="page-content">{planBlocked ? <section className="mobile-module-blocked"><LockKeyhole size={28}/><h2>Módulo não contratado</h2><p>Este módulo não faz parte do plano ativo desta empresa. A liberação é feita pelo ProAR Manager conforme o contrato.</p><button className="primary-btn" onClick={()=>setCurrent(effectiveEntitledModules?.[0]||"Painel inicial")}>Voltar para módulos liberados</button></section> : mobileBlocked ? <section className="mobile-module-blocked"><ShieldCheck size={28}/><h2>Módulo disponível no computador</h2><p>No celular e tablet o ProAR é focado na operação de trabalho. Para gestão administrativa completa, utilize a versão desktop.</p><button className="primary-btn" onClick={()=>setCurrent("Painel inicial")}>Voltar para operação</button></section> : current === "PMOC e conformidade" ? null : current === "Integridade do Sistema" ? <IntegrityAudit/> : current === "Atividades" ? <ActivityCenter records={moduleRecords["Auditoria operacional"] ?? []}/> : current === "Painel inicial" && mobileExperience ? <MobileToday manager={mobileManager}/> : current === "Painel inicial" ? <DashboardWorkspace onNavigate={setCurrent} onPendingSelect={openPending} serviceOrders={serviceOrders} modules={moduleRecords} role={authenticatedUser.role} isAdmin={authenticatedUser.role==="Administrador" || Boolean(authenticatedUser.permissions?.includes("*"))} /> : current === "Central de pendências" ? <OperationsActionCenter serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} modules={moduleRecords as unknown as Record<string,Record<string,unknown>[]>} onNavigate={setCurrent} onPendingSelect={openPending}/> : current === "Clientes" ? <Customers onOpen={name => { setModal(""); window.setTimeout(() => setModal(name), 0); }} onDelete={deleteCustomer} onUpdate={updateCustomer} onUpdateStructure={saveCustomerStructure} onDeleteStructure={deleteCustomerStructure} canEdit={hasAction("Clientes","Editar")} customers={customerRecords} structures={moduleRecords["Unidades e setores"] ?? []} serviceOrders={serviceOrders} modules={moduleRecords}/> : current === "Agenda" ? <Agenda companyId={activeCompany.id} serviceOrders={serviceOrders} onOpen={(name,seed)=>{setOrderSeed(seed);setModal(name);}} onSelect={setSelectedOrder} onScheduleUpdate={hasAction("Ordens de serviço","Editar")?updateServiceOrder:undefined} customers={customerRecords} staff={moduleRecords["Funcionários"]||[]}/> : current === "Obras" ? <HousesWorkModule companyId={activeCompany.id} company={activeCompany} responsibleUser={authenticatedUser.displayName}/> : current === "Licitações" ? <LicitacoesWorkspace company={activeCompany} modules={moduleRecords} customers={customerRecords} orders={serviceOrders} onSaveRecord={(moduleName,record)=>saveConfirmedModuleRecord(moduleName,record)} onDeleteRecord={deleteModuleRecord} onReadyToInvoice={record=>saveConfirmedModuleRecord("Empenhos",{...record,status:"Pronto para faturar"},[{moduleName:"Financeiro",record:{id:`FAT-${record.id}`,name:`Faturamento • ${record.name}`,client:record.client,description:`Aguardando emissão de Nota Fiscal • ${record.empenhoProcess || "processo não informado"}`,createdAt:new Date().toLocaleString("pt-BR"),status:"Pronto para faturar",date:new Date().toISOString().slice(0,10),value:record.value??0,category:"Faturamento público",transactionType:"Receber",empenhoId:record.id}}])} onOpenTender={item=>setModal(`Análise de edital • ${item.numeroControlePNCP || item.objetoCompra || "Licitação"}`)}/> : current === "Orçamentos" ? <BudgetPDV key={localScope+":"+(focusedBudgetId||"budget-default")} offlineScope={localScope} offline={!online||databaseMode!=="online"} canCreateOffline={hasAction("Orçamentos","Criar")} focusedId={focusedBudgetId} customers={customerRecords} structures={moduleRecords["Unidades e setores"] ?? []} catalog={[...(moduleRecords.Produtos ?? []),...(moduleRecords.Serviços ?? [])]} budgets={moduleRecords.Orçamentos ?? []} onSave={async record => { const action=(moduleRecords.Orçamentos??[]).some(item=>item.id===record.id)?"Editar":"Criar"; return hasAction("Orçamentos",action) && await persistSharedState(customerRecords,serviceOrders,appendAudit({...moduleRecords,Orçamentos:[record,...(moduleRecords.Orçamentos??[]).filter(item=>item.id!==record.id)]},"Orçamento salvo",record.id,"Orçamento registrado após confirmação.",{moduleName:"Orçamentos",recordId:record.id}),false); }} onConvert={convertBudget} onDelete={record => deleteModuleRecord("Orçamentos",record)} onCreateCustomer={createQuickCustomer} onCreateStructure={createQuickStructure}/> : current === "Vendas" ? <SalesPDV bankAvailable={databaseMode==="online"} key={pdvDraftKey(activeCompany.id,authenticatedUser.username)} draftStoreKey={pdvDraftKey(activeCompany.id,authenticatedUser.username)} canEdit={hasAction("Vendas","Criar")||hasAction("Vendas","Editar")||Boolean(authenticatedUser.permissions?.includes("comercial.editar"))} onSyncDraft={(command,isMounted)=>runOperationalCommand({...command,data:{...command.data,companyId:activeCompany.id}},isMounted)} customers={customerRecords} structures={moduleRecords["Unidades e setores"] ?? []} records={[...(moduleRecords.Produtos ?? []),...(moduleRecords.Serviços ?? [])]} sales={moduleRecords.Vendas ?? []} onSave={record => saveConfirmedModuleRecord("Vendas",record)} onDelete={record=>deleteModuleRecord("Vendas",record)}/> : current === "Relatórios" ? <Reports modules={moduleRecords} customers={customerRecords} serviceOrders={serviceOrders} company={activeCompany}/> : current === "Diagnósticos" ? <DiagnosticManagementDashboard serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} equipment={(moduleRecords["Equipamentos"] ?? []) as unknown as Record<string,unknown>[]}/> : current === "Fiscal" ? <FiscalWorkspace modules={moduleRecords} serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} company={activeCompany} onNavigate={setCurrent}/> : current === "Base Técnica" ? <TechnicalBasePanel/> : current === "Configurações" ? <SettingsModule companies={companies} activeCompany={activeCompany} onCompaniesChange={updateCompanies} onSelectCompany={selectCompany} isAdministrator={Boolean(authenticatedUser.role === "Administrador" || authenticatedUser.permissions?.includes("*"))}/> : current === "Aprovações" ? <ApprovalCenter records={moduleRecords["Aprovações"] ?? []} canApprove={Boolean(authenticatedUser.role === "Administrador" || authenticatedUser.permissions?.includes("*") || authenticatedUser.permissions?.includes("aprovacoes.aprovar") || authenticatedUser.permissions?.includes("Aprovações"))} onOperation={runOperationalCommand}/> : current === "Financeiro" ? <FinancialModule records={moduleRecords.Financeiro ?? []} modules={moduleRecords} onOperation={runOperationalCommand} onOpen={setModal} onIssueInvoice={(record,invoiceNumber)=>{const commitment=(moduleRecords.Empenhos??[]).find(item=>item.id===record.empenhoId);const related=commitment?[{moduleName:"Empenhos",record:{...commitment,status:"Faturado"}}]:[];return saveConfirmedModuleRecord("Financeiro",{...record,status:"Em aberto",transactionType:"Receber",invoiceNumber,invoiceIssuedAt:new Date().toISOString()},related)}}/> : current === "Funcionários" ? <EmployeesWorkspace records={moduleRecords["Funcionários"] ?? []} serviceOrders={serviceOrders} onOpen={setModal} onUpdate={(moduleName,record)=>saveConfirmedModuleRecord(moduleName,record)} onDelete={deleteModuleRecord} canEdit={hasAction("Funcionários","Editar")} canManageLogin={Boolean(authenticatedUser.role==="Administrador"||authenticatedUser.permissions?.includes("*"))}/> : current === "Ordens de serviço" ? <>{osLocal.scope===osDraftScope&&osDraftScope&&<DesktopOsDrafts key={osDraftScope} drafts={osLocal.drafts} error={osLocal.error} busy={osLocalBusy} online={online} canCreate={hasAction("Ordens de serviço","Criar")} technicians={[...new Set((moduleRecords.Funcionários||[]).filter(item=>item.name&&!/inativ/i.test(item.status||"")).map(item=>item.name))]} onSend={draft=>void transmitOsDraft(draft)} onDiscard={discardOsDraft} onRevise={(id,fields)=>{if(activeQueueScope.current!==localScope||desktopSyncLock.current)throw new Error("Não é possível ajustar este pedido agora.");reviseDesktopOsDraft(localStorage,osDraftScope,id,fields);refreshOsDrafts();}}/>}<ServiceOrders onOpen={setModal} onSelect={setSelectedOrder} onDelete={deleteOrder} onUpdate={updateServiceOrder} serviceOrders={serviceOrders} customers={customerRecords} company={activeCompany} role={authenticatedUser.role}/></> : <>{(current === "Compras" || current === "Estoque") && <InventoryOperations mode={current} modules={moduleRecords} onOperation={runOperationalCommand}/>}<GenericModule name={current} onOpen={setModal} onDelete={deleteModuleRecord} onUpdate={updateModuleRecord} onConvert={convertBudget} companyCnpj={activeCompany.cnpj} canEdit={hasAction(current,"Editar")} records={moduleRecords[current] ?? []} allModules={moduleRecords} serviceOrders={serviceOrders}/></>}</div>
       <footer><span>© {new Date().getFullYear()} ProAR Gestão de Serviços</span><span><ShieldCheck size={12}/> Gestão segura e inteligente para prestadores de serviços.</span></footer>
     </main>
-    {modal && <div data-testid={modal === "Novo cliente" ? "customer-new-dialog" : undefined}><Modal offlineOrderDraft={!online||databaseMode!=="online"} initialOrderSeed={orderSeed} title={modal} customers={customerRecords} structures={moduleRecords["Unidades e setores"] ?? []} catalogRecords={[...(moduleRecords["Serviços"] ?? []).map(item=>({...item,kind:"Serviço" as const})), ...(moduleRecords["Produtos"] ?? []).map(item=>({...item,kind:"Produto" as const}))]} supplierRecords={moduleRecords["Fornecedores"] ?? []} employeeRecords={moduleRecords["Funcionários"] ?? []} equipmentRecords={moduleRecords["Equipamentos"] ?? []} serviceOrders={serviceOrders} close={() => {setModal("");setOrderSeed(undefined);}} onSave={saveRecord} canCreateCustomer={hasAction("Clientes","Criar")} onCreateCustomer={createOrderCustomer} onCreateStructure={createOrderStructure}/></div>}
+    {modal && <div data-testid={modal === "Novo cliente" ? "customer-new-dialog" : undefined}><Modal key={modal+":"+localScope} orderDraftScope={hasAction("Ordens de serviço","Criar")?localScope:""} offlineOrderDraft={!online||databaseMode!=="online"} initialOrderSeed={orderSeed} title={modal} customers={customerRecords} structures={moduleRecords["Unidades e setores"] ?? []} catalogRecords={[...(moduleRecords["Serviços"] ?? []).map(item=>({...item,kind:"Serviço" as const})), ...(moduleRecords["Produtos"] ?? []).map(item=>({...item,kind:"Produto" as const}))]} supplierRecords={moduleRecords["Fornecedores"] ?? []} employeeRecords={moduleRecords["Funcionários"] ?? []} equipmentRecords={moduleRecords["Equipamentos"] ?? []} serviceOrders={serviceOrders} close={() => {setModal("");setOrderSeed(undefined);}} onSave={saveRecord} canCreateCustomer={hasAction("Clientes","Criar")} onCreateCustomer={createOrderCustomer} onCreateStructure={createOrderStructure}/></div>}
     {selectedOrder && <OrderDetail order={selectedOrder} customerPhone={(customerRecords.find(customer => customer.id === selectedOrder.customerId) || customerRecords.find(customer => customer.name === selectedOrder.client))?.phone} company={activeCompany} catalog={[...(moduleRecords["Serviços"] ?? []), ...(moduleRecords["Produtos"] ?? [])]} contracts={(moduleRecords.Certames ?? []) as PublicContractRecord[]} customers={customerRecords} employees={moduleRecords["Funcionários"] ?? []} structures={moduleRecords["Unidades e setores"] ?? []} equipment={moduleRecords["Equipamentos"] ?? []} errorCodes={[...(moduleRecords["Códigos HVAC"] ?? []), ...(moduleRecords["Códigos de erro"] ?? []), ...(moduleRecords["ErrorCode"] ?? [])]} manuals={[...(moduleRecords["Base Técnica"] ?? []), ...(moduleRecords["Manuais Técnicos"] ?? []), ...(moduleRecords["Manuais HVAC"] ?? []), ...(moduleRecords["DiagnosticManual"] ?? [])]} close={() => setSelectedOrder(null)} onUpdate={updateServiceOrder} onDelete={deleteOrder} onSyncEquipmentDiagnostic={async (equipmentId, entry) => {
     const currentEquipment=(moduleRecords["Equipamentos"] ?? []).find(item=>item.id===equipmentId);
     if(!currentEquipment)return false;

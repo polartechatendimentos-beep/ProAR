@@ -703,3 +703,11 @@
     box-shadow:inset 0 -2px var(--kbd-blue-frost);
   }
 }
+
+.supervisorQueue {display:grid;gap:7px;margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.supervisorQueue div,.supervisorQueue label {display:grid;gap:3px}
+.supervisorQueue small {font-size:11px;line-height:1.35}
+.supervisorQueue label {font-size:11px}
+.supervisorQueue select,.supervisorQueue button {min-height:36px}
+.supervisorQueue button[aria-pressed="true"] {font-weight:700;outline:2px solid currentColor;outline-offset:-2px}
+@media(max-width:760px){.supervisorQueue select,.supervisorQueue button {min-height:44px}}

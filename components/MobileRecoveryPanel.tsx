@@ -7,9 +7,10 @@ import {prepareMobileShell} from "@/lib/mobile-shell";
 import {loadDayPackage,loadOfflineSnapshot,saveDayHistories,saveDayPackage} from "@/lib/mobile-day-cache";
 import {createDayPackage,rememberOfflineLease,clearOfflineLease,draftRecoveryState,type MobileDayData,type CachedHistory,type MobileDayPackage,type MobileOfflineSnapshot} from "@/lib/mobile-day-policy";
 import {orderSubmissionConfirmed,orderSubmissionFailure} from "@/lib/mobile-order-submission";
+import {mobileOsQueueDisplay} from "@/lib/os-sync-display";
 import {isOpenMobileOrder} from "@/lib/mobile-field";
 import styles from "./ProARFieldMobile.module.css";
-const labels={DRAFT:"Rascunho local • ainda não enviado",PENDING:"Preparado • aguardando envio",AWAITING_CONFIRMATION:"Enviado • confirmação pendente",BLOCKED:"Bloqueado • precisa de revisão"};
+
 type QueueRow=Awaited<ReturnType<typeof fieldQueueSummary>>[number];
 export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,onSessionExpired,onRefreshOnline,data}:{data?:MobileDayData;scope:string;orderIds:string[];readAt:string;onResume:(draft:OrderDraft)=>void;onCentral:()=>void;onSessionExpired:()=>void;onRefreshOnline:()=>Promise<void>}){
   const [drafts,setDrafts]=useState<OrderDraft[]>([]),[queue,setQueue]=useState<QueueRow[]>([]),[pack,setPack]=useState<MobileDayPackage|null>(null),[snapshot,setSnapshot]=useState<MobileOfflineSnapshot|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
@@ -32,29 +33,35 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
   }
   async function retryPending(draft:OrderDraft){
     const pending=draft.pendingSubmission,id=pending?.command.orderId;
-    if(!pending||!id||busy)return;
+    if(!pending||!id||busy||pending.blocked||(!pending.sentAt&&["start","finish"].includes(pending.command.action)))return;
     if(!navigator.onLine||data?.connected!==true){setNotice("Conecte e atualize os dados antes de reenviar esta O.S.");return;}
     if(!orderIds.includes(id)){setNotice("Esta O.S. não está mais autorizada para o usuário atual. O rascunho foi preservado.");return;}
     setBusy(true);setNotice(`Reenviando a operação original de ${id}…`);
     let status:number|undefined;
+    let sent=pending;
     try{
+      if(!pending.sentAt){
+        const sentAt=Date.now(),candidate={...pending,sentAt};
+        await saveOrderDraft(scope,id,{...draft,pendingSubmission:candidate,savedAt:sentAt});
+        sent=candidate;
+      }
       const response=await fetch("/api/mobile/orders",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(pending.command),signal:AbortSignal.timeout(45000)});
       status=response.status;const body=await response.json().catch(()=>({}));
       if(status===401||status===403){onSessionExpired();throw new Error(body.error||"A sessão ou a permissão precisa ser atualizada.");}
       if(!response.ok){
         const conflict=body?.conflict;
         const message=conflict? `${body.error||"A O.S. mudou no servidor."} Versão local: ${conflict.expectedVersion}; versão atual: ${conflict.currentVersion}. Revise antes de reenviar.` : String(body?.error||"Envio não confirmado.");
-        await saveOrderDraft(scope,id,{...draft,pendingSubmission:orderSubmissionFailure(pending,message,status),savedAt:Date.now()});
+        await saveOrderDraft(scope,id,{...draft,pendingSubmission:orderSubmissionFailure(sent,message,status),savedAt:Date.now()});
         setNotice(message);await refresh();return;
       }
       if(!orderSubmissionConfirmed(pending,body))throw new Error("O servidor não confirmou completamente esta operação. O identificador original foi mantido.");
-      await clearOrderDraft(scope,id);
-      await onRefreshOnline();await refresh();
-      setNotice(`O.S. ${id}: envio confirmado pelo servidor.`);
+      const cleared=await clearOrderDraft(scope,id).then(()=>true,()=>false);
+      await Promise.allSettled([Promise.resolve().then(onRefreshOnline),refresh()]);
+      setNotice(`O.S. ${id}: envio confirmado pelo servidor.${cleared?"":" Não foi possível limpar a cópia neste aparelho."}`);
     }catch(error){
       const message=error instanceof Error?error.message:"Não foi possível confirmar o envio.";
       if(status===401||status===403){setNotice(message);return;}
-      await saveOrderDraft(scope,id,{...draft,pendingSubmission:orderSubmissionFailure(pending,message,status),savedAt:Date.now()}).catch(()=>{});
+      await saveOrderDraft(scope,id,{...draft,pendingSubmission:orderSubmissionFailure(sent,message,status),savedAt:Date.now()}).catch(()=>{});
       setNotice(message);await refresh();
     }finally{setBusy(false);}
   }
@@ -87,7 +94,8 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
   }
   function diagnostic(){const value={version:1,generatedAt:new Date().toISOString(),online:navigator.onLine,orders:pack?.data.orders.length||0,histories:Object.keys(pack?.histories||{}).length,drafts:drafts.length,blocked:drafts.filter(d=>draftRecoveryState(d)==="BLOCKED").length,pending:drafts.filter(d=>Boolean(d.pendingSubmission)).length,fleetQueue:queue.length,expiresAt:pack?.validUntil||null};const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="proar-mobile-diagnostico.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   return <section className={styles.detailCard} aria-label="Central de sincronização"><h2>Central de sincronização e recuperação</h2>
-    <p>Os dados abaixo são deste aparelho, empresa e usuário. Uma OS só é concluída após confirmação do servidor.</p>
+    <p>Os dados abaixo são deste aparelho, empresa e usuário. Salvar aqui não conclui uma O.S. A conclusão depende do servidor.</p>
+    <p role="status">{data?.connected===true?"Conectado ao ProAR. Você pode conferir e enviar operações pendentes.":"Sem confirmação de conexão com o ProAR. Você ainda pode consultar e retomar registros locais."}</p>
     <button type="button" className={styles.secondaryAction} onClick={()=>void refresh()}>Atualizar estado local</button>
     <button type="button" className={styles.secondaryAction} onClick={diagnostic}>Baixar diagnóstico de sincronização • sem dados de clientes</button>
     {data&&<details className={styles.requirementsList}><summary>Escolher OS de qualquer data para uso offline</summary><p>Selecionadas: {selectedIds.length}/200. A seleção substitui o pacote anterior; os rascunhos são preservados.</p>{data.orders.filter(o=>isOpenMobileOrder(o.status)).slice(0,200).map(o=><label key={o.id} className={styles.checkLabel}><input type="checkbox" checked={selectedIds.includes(o.id)} onChange={e=>setSelectedIds(ids=>e.target.checked?[...ids,o.id]:ids.filter(id=>id!==o.id))}/>{o.id} • {o.client} • {o.date||"Sem data"}</label>)}{data.orders.filter(o=>isOpenMobileOrder(o.status)).length>200&&<p>Mostrando as primeiras 200 OS abertas autorizadas.</p>}<button type="button" className={styles.primaryAction} disabled={busy||!selectedIds.length} onClick={()=>void prepareSelected()}>Preparar seleção no aparelho</button></details>}
@@ -100,13 +108,29 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
       const expected=pending?.command.expectedVersion??local?.version;
       const current=Number(order.fieldVersion||0);
       const changed=Number.isFinite(expected)&&Number(expected)!==current;
-      const status=pending?.blocked||changed?"Conflito ou revisão necessária":pending?.sentAt?"Confirmação do servidor pendente":pending?"Aguardando envio":local?"Rascunho salvo neste aparelho":data?.connected?"Carregada do servidor":"Disponível na cópia offline";
-      return <article key={order.id} className={styles.supportItem}><strong>{order.id} • {order.client}</strong><p>{status}{expected!==undefined? ` • versão local ${expected}, servidor ${current}`:""}</p>{pending?.error&&<p>{pending.error}</p>}{pending&&!pending.blocked&&<button type="button" className={styles.secondaryAction} disabled={busy||data?.connected!==true||!orderIds.includes(order.id)} onClick={()=>void retryPending(local!)}>Reenviar operação original</button>}{(pending?.blocked||changed)&&<p>Não substituímos dados automaticamente. Abra a O.S. para comparar e revisar antes de salvar.</p>}</article>;
+      const status=mobileOsQueueDisplay({blocked:Boolean(pending?.blocked),changed,pending:Boolean(pending),sent:Boolean(pending?.sentAt),requiresEditor:["start","finish"].includes(pending?.command.action||""),local:Boolean(local),connected:data?.connected===true,authorized:orderIds.includes(order.id),busy});
+      return <article key={order.id} className={styles.supportItem}><strong>{order.id} • {order.client}</strong><p>{status.label}{expected!==undefined? ` • versão local ${expected}, ${data?.connected?"servidor":"cópia offline"} ${current}`:""}</p>{pending?.error&&<p>{pending.error}</p>}{status.hint&&<p>{status.hint}</p>}{status.showRetry&&local&&<button type="button" className={styles.secondaryAction} disabled={!status.canRetry} onClick={()=>void retryPending(local)}>Reenviar operação original</button>}</article>;
     })}{(data?.orders||snapshot?.data.orders||[]).length>100&&<p>Mostrando as primeiras 100 O.S. O pacote offline conserva a lista completa autorizada.</p>}</details>
     {notice&&<p role="status" className={styles.warning}>{notice}</p>}
     <MobileCloudDrafts key={scope} scope={scope} drafts={drafts} orderIds={orderIds} canEdit={data?.user.canEdit===true} onResume={onResume} onRefresh={()=>void refresh()}/>
     <h3>OS neste aparelho • {drafts.length}</h3>{!drafts.length&&<p>Nenhum rascunho recuperável neste usuário.</p>}
-    {drafts.map((draft,index)=>{const id=draft.orderSnapshot?.id||draft.pendingSubmission?.command.orderId||"",state=draftRecoveryState(draft),canResume=Boolean(id&&draft.orderSnapshot&&(orderIds.includes(id)||draft.pendingSubmission));return <article key={`${id}-${index}`} className={styles.supportItem}><strong>{id||"Rascunho sem identificação"}</strong><p>{labels[state]} • salvo em {new Date(draft.savedAt).toLocaleString("pt-BR")}</p>{draft.pendingSubmission?.error&&<p>{draft.pendingSubmission.error}</p>}<p>{(draft.beforePhotos?.length||0)+(draft.afterPhotos?.length||0)+(draft.before?1:0)+(draft.after?1:0)} foto(s) no rascunho.</p><button type="button" className={styles.secondaryAction} disabled={!canResume} onClick={()=>onResume(draft)}>Retomar e revisar OS</button>{!canResume&&<p>A OS não está na lista autorizada atual; o rascunho permanece no aparelho.</p>}</article>;})}
+    {drafts.map((draft,index)=>{
+      const pending=draft.pendingSubmission,id=draft.orderSnapshot?.id||pending?.command.orderId||"";
+      const authorized=orderIds.includes(id),canResume=Boolean(id&&draft.orderSnapshot&&(authorized||pending));
+      const order=(data?.orders||snapshot?.data.orders||[]).find(row=>row.id===id);
+      const expected=pending?.command.expectedVersion??draft.version;
+      const changed=Boolean(order&&Number.isFinite(expected)&&Number(expected)!==Number(order.fieldVersion||0));
+      const status=mobileOsQueueDisplay({blocked:Boolean(pending?.blocked),changed,pending:Boolean(pending),sent:Boolean(pending?.sentAt),requiresEditor:["start","finish"].includes(pending?.command.action||""),local:true,connected:data?.connected===true,authorized,busy});
+      return <article key={`${id}-${index}`} className={styles.supportItem}>
+        <strong>{id||"Rascunho sem identificação"}</strong>
+        <p>{status.label} • salvo em {new Date(draft.savedAt).toLocaleString("pt-BR")}</p>
+        {pending?.error&&<p>{pending.error}</p>}{status.hint&&<p>{status.hint}</p>}
+        <p>{(draft.beforePhotos?.length||0)+(draft.afterPhotos?.length||0)+(draft.before?1:0)+(draft.after?1:0)} foto(s) no rascunho.</p>
+        {status.showRetry&&<button type="button" className={styles.secondaryAction} disabled={!status.canRetry} onClick={()=>void retryPending(draft)}>Reenviar operação original</button>}
+        <button type="button" className={styles.secondaryAction} disabled={!canResume} onClick={()=>onResume(draft)}>Retomar e revisar OS</button>
+        {!canResume&&<p>Não foi possível retomar esta OS com os dados autorizados atuais. O rascunho permanece no aparelho.</p>}
+      </article>;
+    })}
     <h3>Frota e jornada • {queue.length} registro(s)</h3>{queue.map(row=><p key={row.id}>{row.state==="FAILED"?"Bloqueado para revisão":row.state==="SYNCING"?"Envio em andamento":"Aguardando envio"} • {row.attempts} tentativa(s){row.error?` • ${row.error}`:""}</p>)}{queue.length>0&&<button type="button" className={styles.secondaryAction} onClick={onCentral}>Abrir Central de campo para sincronizar</button>}
   </section>;
 }
