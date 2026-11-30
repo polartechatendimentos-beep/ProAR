@@ -20,21 +20,21 @@ export function firstUnansweredChatMessage(messages: readonly ChatMessage[]): st
   return pending;
 }
 
-export function nextUnansweredChat(items: readonly ChatConversation[], nowMs: number) {
-  let next: { chat: ChatConversation; since: string; elapsedMinutes: number } | null = null;
-  let earliest = Infinity;
-  for (const chat of items) {
-    if (chat.stage === "Concluído" || chat.optOut) continue;
+export function unansweredChats(items: readonly ChatConversation[], nowMs: number) {
+  if (!Number.isFinite(nowMs)) return [];
+  return items.flatMap(chat => {
+    if (chat.stage === "Concluído" || chat.optOut) return [];
     const projected = chat.queueActivity?.unansweredSince;
     const since = projected === undefined ? firstUnansweredChatMessage(chat.messages) : projected;
     const at = since ? Date.parse(since) : NaN;
-    if (!since || !Number.isFinite(at) || at > nowMs) continue;
-    if (at < earliest || (at === earliest && next && chat.phone.localeCompare(next.chat.phone) < 0)) {
-      earliest = at;
-      next = { chat, since, elapsedMinutes: Math.floor((nowMs-at)/60_000) };
-    }
-  }
-  return next;
+    if (!since || !Number.isFinite(at) || at > nowMs) return [];
+    return [{ chat, since, elapsedMinutes: Math.floor((nowMs-at)/60_000), at }];
+  }).sort((a,b) => a.at-b.at || a.chat.phone.localeCompare(b.chat.phone));
+}
+
+export function nextUnansweredChat(items: readonly ChatConversation[], nowMs: number) {
+  const next = unansweredChats(items,nowMs)[0];
+  return next ? { chat:next.chat, since:next.since, elapsedMinutes:next.elapsedMinutes } : null;
 }
 
 export function chatWaitingLabel(minutes: number) {

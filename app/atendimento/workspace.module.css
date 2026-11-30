@@ -703,3 +703,21 @@
     box-shadow:inset 0 -2px var(--kbd-blue-frost);
   }
 }
+
+.supervisorQueue {display:grid;gap:7px;margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.supervisorQueue div,.supervisorQueue label {display:grid;gap:3px}
+.supervisorQueue small {font-size:11px;line-height:1.35}
+.supervisorQueue label {font-size:11px}
+.supervisorQueue select,.supervisorQueue button {min-height:36px}
+.supervisorQueue button[aria-pressed="true"] {font-weight:700;outline:2px solid currentColor;outline-offset:-2px}
+@media(max-width:760px){.supervisorQueue select,.supervisorQueue button {min-height:44px}}
+
+.messageEvidence {border-bottom:1px solid var(--line);padding:6px 12px;font-size:12px}
+.messageEvidence summary {cursor:pointer;padding:5px 0;font-weight:700}
+.messageEvidenceGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px 0}
+.messageEvidenceGrid article {border:1px solid var(--line);border-inline-start-width:4px;border-radius:7px;padding:6px;display:grid;gap:3px}
+.messageEvidenceGrid article[data-tone="confirmed"] {border-inline-start-color:#13a17d}
+.messageEvidenceGrid article[data-tone="pending"] {border-inline-start-color:#d99822}
+.messageEvidenceGrid article[data-tone="failed"] {border-inline-start-color:#cc4e56}
+.messageEvidenceGrid article small,.messageEvidenceGrid time {font-size:10px;color:var(--muted)}
+.messageEvidence p {margin:2px 0 4px;font-size:11px}
