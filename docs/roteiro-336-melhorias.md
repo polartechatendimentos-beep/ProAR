@@ -20,7 +20,7 @@ Este roteiro corresponde à planilha entregue à PolarTech em 30/11/2026. É uma
 | 225 | Prévia fiscal independente (#342): conferência por campo e correção do contrato de envio do código nacional da NFS-e. Testes com dados fictícios não equivalem à homologação de SEFIN. |
 
 | 273 | Em homologação: página e trecho do edital separados da evidência por item; conferência na revisão do documento, com pendências explícitas e revalidação no servidor antes de enviar ou aprovar. |
-| 275 | Parcial: valida o mínimo para um atestado com unidades explícitas, incluindo conversão entre TR e BTU/h. Trecho que só demonstra split não comprova VRF/VRV. Não soma atestados e não decide habilitação. |
+| 275 | Em homologação: compara um atestado ou soma até seis execuções por exigência quando a cláusula de autorização é registrada. Cada fonte exige documento aprovado, revisão atual, trecho, obra e unidade; não conta duplicatas e não presume equivalência de split com VRF/VRV. O resultado não é habilitação oficial. |
 
 ## Catálogo
 

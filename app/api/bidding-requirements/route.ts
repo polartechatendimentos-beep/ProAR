@@ -8,7 +8,7 @@ import {loadBiddingDocument,biddingTenderOptions} from "@/lib/bidding-document-s
 import {DOCUMENT_CATEGORIES} from "@/lib/bidding-documents";
 import {getOpenAiCredential,safeCompanyId} from "@/lib/openai-credential";
 import {calculateBiddingFinancialRatios,type FinancialInputs,type FinancialRatio} from "@/lib/bidding-financial-audit";
-import {isEvidencePage,reviewBiddingRequirement,type TenderRequirement as Requirement} from "@/lib/bidding-requirement-review";
+import {EXTRA_ATESTADOS_LIMIT,isEvidencePage,requirementDocumentIds,reviewRequirementEvidence,type EvidenceLink,type TenderRequirement as Requirement} from "@/lib/bidding-requirement-review";
 export const runtime="nodejs";
 export const maxDuration=60;
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Robots-Tag":"noindex"}});
@@ -20,19 +20,35 @@ const readList=(value:unknown):Requirement[]=>{
  if(!Array.isArray(value)||value.length>100)throw new Error("Informe até 100 exigências do edital.");
  return value.map((raw,index)=>{
   if(!raw||typeof raw!=="object")throw new Error("Exigência inválida.");
-  const item=raw as Record<string,unknown>,description=String(item.description||"").trim(),category=String(item.category||"Outros"),threshold=String(item.threshold||"").trim(),unit=String(item.unit||"").trim(),documentId=String(item.documentId||"");
+  const item=raw as Record<string,unknown>,description=String(item.description||"").trim(),category=String(item.category||"Outros"),threshold=String(item.threshold||"").trim(),unit=String(item.unit||"").trim();
   if(description.length<4||description.length>500)throw new Error("Cada exigência deve ter de 4 a 500 caracteres.");
   if(!DOCUMENT_CATEGORIES.includes(category as typeof DOCUMENT_CATEGORIES[number]))throw new Error("Categoria inválida.");
   if(threshold.length>80||unit.length>40)throw new Error("Limite excedido em quantidade ou unidade.");
   const sourcePage=Number(item.sourcePage||0),sourceQuote=String(item.sourceQuote||"").trim(),phase=String(item.phase||""),dueDate=String(item.dueDate||"");
    if(item.sourcePage!==undefined&&item.sourcePage!==""&&!isEvidencePage(sourcePage))throw new Error("Página de referência do edital inválida.");
-   const evidencePage=item.evidencePage===undefined||item.evidencePage===""?undefined:Number(item.evidencePage);
-   const evidenceQuote=String(item.evidenceQuote||"").trim();
-   const evidenceRevision=Number.isSafeInteger(item.evidenceRevision)&&Number(item.evidenceRevision)>0?Number(item.evidenceRevision):undefined;
-   if(evidencePage!==undefined&&!isEvidencePage(evidencePage)||evidenceQuote.length>500)throw new Error("Referência da evidência inválida.");
    if(sourceQuote.length>500||phase.length>60||dueDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))))throw new Error("Referência ou prazo inválido.");
-   const t=(item.technicalEvidence||{}) as Record<string,unknown>,technicalEvidence={issuer:String(t.issuer||"").trim().slice(0,200),service:String(t.service||"").trim().slice(0,500),quantity:String(t.quantity||"").trim().slice(0,80),unit:String(t.unit||"").trim().slice(0,40),startDate:String(t.startDate||"").slice(0,10),endDate:String(t.endDate||"").slice(0,10),professionalRecord:String(t.professionalRecord||"").trim().slice(0,120)};
-   return {id:/^[0-9a-f-]{36}$/.test(String(item.id||""))?String(item.id):randomUUID(),category,description,threshold,unit,documentId,sourcePage:sourcePage||undefined,sourceQuote:sourceQuote||undefined,evidencePage:documentId?evidencePage:undefined,evidenceQuote:documentId?evidenceQuote||undefined:undefined,evidenceRevision:documentId?evidenceRevision:undefined,phase:phase||undefined,dueDate:dueDate||undefined,technicalEvidence:category==="Atestado técnico"?technicalEvidence:undefined};
+   const parseEvidence=(link:Record<string,unknown>):EvidenceLink=>{
+     const documentId=String(link.documentId||"").trim(), evidencePage=link.evidencePage===undefined||link.evidencePage===""?undefined:Number(link.evidencePage);
+     const evidenceQuote=String(link.evidenceQuote||"").trim(),workKey=String(link.workKey||"").trim();
+     const evidenceRevision=Number.isSafeInteger(link.evidenceRevision)&&Number(link.evidenceRevision)>0?Number(link.evidenceRevision):undefined;
+     if(documentId.length>120||evidencePage!==undefined&&!isEvidencePage(evidencePage)||evidenceQuote.length>500||workKey.length>120)throw new Error("Referência da evidência inválida.");
+     const t=(link.technicalEvidence||{}) as Record<string,unknown>,technicalEvidence={issuer:String(t.issuer||"").trim().slice(0,200),service:String(t.service||"").trim().slice(0,500),quantity:String(t.quantity||"").trim().slice(0,80),unit:String(t.unit||"").trim().slice(0,40),startDate:String(t.startDate||"").slice(0,10),endDate:String(t.endDate||"").slice(0,10),professionalRecord:String(t.professionalRecord||"").trim().slice(0,120)};
+     return {documentId,evidencePage:documentId?evidencePage:undefined,evidenceQuote:documentId?evidenceQuote||undefined:undefined,evidenceRevision:documentId?evidenceRevision:undefined,workKey:workKey||undefined,technicalEvidence:category==="Atestado técnico"?technicalEvidence:undefined};
+   };
+   let additionalEvidence:EvidenceLink[]|undefined,sumRule:Requirement["sumRule"];
+   if(item.additionalEvidence!==undefined){
+     if(category!=="Atestado técnico"||!Array.isArray(item.additionalEvidence)||item.additionalEvidence.length>EXTRA_ATESTADOS_LIMIT)throw new Error("Limite ou categoria inválida para evidência adicional.");
+     additionalEvidence=item.additionalEvidence.map(link=>{
+       if(!link||typeof link!=="object"||Array.isArray(link))throw new Error("Referência da evidência adicional inválida.");
+       return parseEvidence(link as Record<string,unknown>);
+     });
+     if(additionalEvidence.length){
+       const rule=(item.sumRule||{}) as Record<string,unknown>,page=rule.page===undefined?undefined:Number(rule.page),quote=String(rule.quote||"").trim();
+       if(page!==undefined&&!isEvidencePage(page)||quote.length>500)throw new Error("Referência do edital para o somatório inválida.");
+       sumRule={page,quote};
+     }
+   }
+   return {id:/^[0-9a-f-]{36}$/.test(String(item.id||""))?String(item.id):randomUUID(),category,description,threshold,unit,...parseEvidence(item),sourcePage:sourcePage||undefined,sourceQuote:sourceQuote||undefined,phase:phase||undefined,dueDate:dueDate||undefined,additionalEvidence:additionalEvidence?.length?additionalEvidence:undefined,sumRule};
  });
 };
 export async function GET(request:NextRequest){
@@ -96,8 +112,8 @@ export async function POST(request:NextRequest){
   const reviewStoredRequirements=async(requirements:Requirement[])=>{
    const docs=new Map<string,Awaited<ReturnType<typeof loadBiddingDocument>>>();
    for(const [index,req] of requirements.entries()){
-    if(req.documentId&&!docs.has(req.documentId))docs.set(req.documentId,await loadBiddingDocument(c.db,c.company,req.documentId));
-    const result=reviewBiddingRequirement(req,docs.get(req.documentId),tenderId);
+    for(const id of requirementDocumentIds(req))if(!docs.has(id))docs.set(id,await loadBiddingDocument(c.db,c.company,id));
+    const result=reviewRequirementEvidence(req,id=>docs.get(id),tenderId);
     if(result.pending.length)return "Exigência "+(index+1)+": "+result.pending[0];
    }
    return "";
@@ -149,8 +165,8 @@ export async function POST(request:NextRequest){
   }else{
    if(!hasPermission(access.session,"licitacoes.editar"))return json({error:"Sem permissão para editar exigências."},403);
    const requirements=readList(body.requirements);
-   for(const req of requirements)if(req.documentId){
-    const doc=await loadBiddingDocument(c.db,c.company,req.documentId);
+   for(const id of new Set(requirements.flatMap(requirementDocumentIds))){
+    const doc=await loadBiddingDocument(c.db,c.company,id);
     if(!doc||!doc.uploaded||doc.tenderId&&doc.tenderId!==tenderId)return json({error:"Documento vinculado não pertence a esta empresa ou a este edital."},422);
    }
    next={companyId:c.company,tenderId,_revision:revision+1,updatedAt:now,updatedBy:actor,requirements,approval:undefined,financialAudit:undefined};
