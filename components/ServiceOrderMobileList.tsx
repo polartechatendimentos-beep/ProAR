@@ -1,3 +1,4 @@
+import { orderCardNextStep } from "@/lib/order-card-next-step";
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronRight, Ellipsis, UserRound } from "lucide-react";
 
@@ -33,7 +34,7 @@ export function ServiceOrderMobileList<T extends OrderSummary>({orders, onOpen, 
   renderActions: (order: T) => ReactNode;
 }) {
   return <ul className="os-mobile-list" aria-label="Lista de ordens de serviço">
-    {orders.map(order => <li className="os-mobile-card" key={order.id}>
+    {orders.map(order => {const next=orderCardNextStep(order);return <li className="os-mobile-card" key={order.id}>
       <button type="button" className="os-mobile-open" onClick={() => onOpen(order)} aria-label={`Abrir ${order.id} de ${order.client}. Situação: ${order.status || "Sem situação"}`}>
         <span className="os-mobile-card-head">
           <strong className="os-mobile-client">{order.client || "Cliente não informado"}</strong>
@@ -46,12 +47,13 @@ export function ServiceOrderMobileList<T extends OrderSummary>({orders, onOpen, 
           <span><UserRound size={14} aria-hidden="true"/>{order.tech || "Sem técnico"}</span>
           <span className="os-mobile-id">{order.id}</span>
         </span>
+        {next&&<span className="os-mobile-next-step"><strong>Próximo passo:</strong> {next}</span>}
         <ChevronRight className="os-mobile-arrow" size={18} aria-hidden="true"/>
       </button>
       <details className="os-mobile-actions">
         <summary aria-label={`Mais ações para ${order.id}`}><Ellipsis size={19} aria-hidden="true"/><span>Mais ações</span></summary>
         {renderActions(order)}
       </details>
-    </li>)}
+    </li>;})}
   </ul>;
 }

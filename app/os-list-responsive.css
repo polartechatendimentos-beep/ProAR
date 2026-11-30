@@ -99,3 +99,8 @@
   .os-mobile-action-label{display:inline}
   .os-mobile-open:focus-visible,.os-mobile-actions>summary:focus-visible,.os-mobile-indicators>summary:focus-visible{outline:2px solid var(--ux-accent);outline-offset:-2px}
 }
+@media (max-width: 800px){
+  .proar-full-system .os-mobile-open .os-mobile-next-step{display:block;margin-top:3px;color:var(--ux-text,#dcecff);font-size:.75rem;}
+  .proar-full-system .os-mobile-next-step strong{font-weight:700}
+  :root[data-proar-system-theme="light"] .proar-full-system .os-mobile-open .os-mobile-next-step{color:#294963;}
+}
