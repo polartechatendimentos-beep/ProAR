@@ -8,10 +8,10 @@ import {loadBiddingDocument,biddingTenderOptions} from "@/lib/bidding-document-s
 import {DOCUMENT_CATEGORIES} from "@/lib/bidding-documents";
 import {getOpenAiCredential,safeCompanyId} from "@/lib/openai-credential";
 import {calculateBiddingFinancialRatios,type FinancialInputs,type FinancialRatio} from "@/lib/bidding-financial-audit";
+import {isEvidencePage,reviewBiddingRequirement,type TenderRequirement as Requirement} from "@/lib/bidding-requirement-review";
 export const runtime="nodejs";
 export const maxDuration=60;
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Robots-Tag":"noindex"}});
-type Requirement={id:string;category:string;description:string;threshold:string;unit:string;documentId:string;sourcePage?:number;sourceQuote?:string;phase?:string;dueDate?:string;technicalEvidence?:{issuer:string;service:string;quantity:string;unit:string;startDate:string;endDate:string;professionalRecord:string}};
 type Approval={status:"pending"|"approved"|"rejected";submittedAt:string;submittedBy:string;reviewedAt?:string;reviewedBy?:string;note?:string};
 type FinancialAuditRecord=FinancialInputs&{ratios:FinancialRatio[];updatedAt:string;updatedBy:string};
 type Stored={companyId:string;tenderId:string;_revision:number;updatedAt:string;updatedBy:string;requirements:Requirement[];approval?:Approval;financialAudit?:FinancialAuditRecord};
@@ -25,10 +25,14 @@ const readList=(value:unknown):Requirement[]=>{
   if(!DOCUMENT_CATEGORIES.includes(category as typeof DOCUMENT_CATEGORIES[number]))throw new Error("Categoria inválida.");
   if(threshold.length>80||unit.length>40)throw new Error("Limite excedido em quantidade ou unidade.");
   const sourcePage=Number(item.sourcePage||0),sourceQuote=String(item.sourceQuote||"").trim(),phase=String(item.phase||""),dueDate=String(item.dueDate||"");
-   if(sourcePage&&!Number.isSafeInteger(sourcePage))throw new Error("Página de referência inválida.");
+   if(item.sourcePage!==undefined&&item.sourcePage!==""&&!isEvidencePage(sourcePage))throw new Error("Página de referência do edital inválida.");
+   const evidencePage=item.evidencePage===undefined||item.evidencePage===""?undefined:Number(item.evidencePage);
+   const evidenceQuote=String(item.evidenceQuote||"").trim();
+   const evidenceRevision=Number.isSafeInteger(item.evidenceRevision)&&Number(item.evidenceRevision)>0?Number(item.evidenceRevision):undefined;
+   if(evidencePage!==undefined&&!isEvidencePage(evidencePage)||evidenceQuote.length>500)throw new Error("Referência da evidência inválida.");
    if(sourceQuote.length>500||phase.length>60||dueDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))))throw new Error("Referência ou prazo inválido.");
    const t=(item.technicalEvidence||{}) as Record<string,unknown>,technicalEvidence={issuer:String(t.issuer||"").trim().slice(0,200),service:String(t.service||"").trim().slice(0,500),quantity:String(t.quantity||"").trim().slice(0,80),unit:String(t.unit||"").trim().slice(0,40),startDate:String(t.startDate||"").slice(0,10),endDate:String(t.endDate||"").slice(0,10),professionalRecord:String(t.professionalRecord||"").trim().slice(0,120)};
-   return {id:/^[0-9a-f-]{36}$/.test(String(item.id||""))?String(item.id):randomUUID(),category,description,threshold,unit,documentId,sourcePage:sourcePage||undefined,sourceQuote:sourceQuote||undefined,phase:phase||undefined,dueDate:dueDate||undefined,technicalEvidence:category==="Atestado técnico"?technicalEvidence:undefined};
+   return {id:/^[0-9a-f-]{36}$/.test(String(item.id||""))?String(item.id):randomUUID(),category,description,threshold,unit,documentId,sourcePage:sourcePage||undefined,sourceQuote:sourceQuote||undefined,evidencePage:documentId?evidencePage:undefined,evidenceQuote:documentId?evidenceQuote||undefined:undefined,evidenceRevision:documentId?evidenceRevision:undefined,phase:phase||undefined,dueDate:dueDate||undefined,technicalEvidence:category==="Atestado técnico"?technicalEvidence:undefined};
  });
 };
 export async function GET(request:NextRequest){
@@ -89,6 +93,15 @@ export async function POST(request:NextRequest){
   const revision=Number(old?._revision||0);
   if(Number(body.expectedRevision||0)!==revision)return json({error:"As exigências foram alteradas em outra sessão. Atualize antes de salvar."},409);
   const actor=access.session.username,now=new Date().toISOString();
+  const reviewStoredRequirements=async(requirements:Requirement[])=>{
+   const docs=new Map<string,Awaited<ReturnType<typeof loadBiddingDocument>>>();
+   for(const [index,req] of requirements.entries()){
+    if(req.documentId&&!docs.has(req.documentId))docs.set(req.documentId,await loadBiddingDocument(c.db,c.company,req.documentId));
+    const result=reviewBiddingRequirement(req,docs.get(req.documentId),tenderId);
+    if(result.pending.length)return "Exigência "+(index+1)+": "+result.pending[0];
+   }
+   return "";
+  };
   let next:Stored;
   if(body.action==="financial-audit"){
     if(!old)return json({error:"Salve primeiro a matriz deste edital."},404);
@@ -111,18 +124,8 @@ export async function POST(request:NextRequest){
    if(requiresFinancial&&!old.financialAudit)return json({error:"Complete a auditoria econômico-financeira exigida nesta matriz antes de enviar."},422);
    if(old.financialAudit?.ratios.some(ratio=>ratio.status==="below"||ratio.status==="undefined"))return json({error:"Há índice abaixo do mínimo informado ou sem denominador válido. Revise o balanço e o edital."},422);
    if(requiresFinancial)for(const id of old.financialAudit?.documentIds||[]){const doc=await loadBiddingDocument(c.db,c.company,id);if(!doc||!doc.uploaded||doc.review!=="approved"||doc.validUntil&&doc.validUntil<now.slice(0,10))return json({error:"A auditoria financeira tem documento pendente ou vencido."},422);}
-   for(const req of old.requirements){
-    if(!req.documentId)return json({error:"Vincule uma evidência para cada exigência antes de enviar à aprovação gerencial."},422);
-    const doc=await loadBiddingDocument(c.db,c.company,req.documentId);
-    if(!doc||!doc.uploaded||doc.tenderId&&doc.tenderId!==tenderId||doc.review!=="approved"||doc.validUntil&&doc.validUntil<now.slice(0,10))return json({error:"Há evidência ausente, não aprovada, vencida ou vinculada a outro edital."},422);
-    if(req.category==="Atestado técnico"){
-     const evidence=req.technicalEvidence,actual=Number(String(evidence?.quantity||"").replace(",", ".")),required=Number(String(req.threshold||"").replace(",", "."));
-     if(!evidence?.issuer||!evidence.service||!evidence.unit||!evidence.startDate||!evidence.endDate||!evidence.professionalRecord||!Number.isFinite(actual)||actual<=0)return json({error:"Complete emitente, serviço, quantidade, unidade, período e CREA/CFT ou ART/CAT/TRT do atestado."},422);
-     if(evidence.endDate<evidence.startDate)return json({error:"Período do atestado inválido."},422);
-     if(Number.isFinite(required)&&required>0&&req.unit&&evidence.unit.trim().toLocaleLowerCase("pt-BR")!==req.unit.trim().toLocaleLowerCase("pt-BR"))return json({error:"A unidade comprovada do atestado difere da unidade exigida."},422);
-     if(Number.isFinite(required)&&required>0&&actual<required)return json({error:"A quantidade registrada no atestado é menor que o mínimo digitado para este edital."},422);
-    }
-   }
+   const pending=await reviewStoredRequirements(old.requirements);
+   if(pending)return json({error:pending},422);
    next={...old,_revision:revision+1,updatedAt:now,updatedBy:actor,approval:{status:"pending",submittedAt:now,submittedBy:actor}};
   }else if(body.action==="decision"){
    if(!old)return json({error:"Salve primeiro as exigências deste edital."},404);
@@ -137,10 +140,11 @@ export async function POST(request:NextRequest){
      if(old.financialAudit?.ratios.some(ratio=>ratio.status==="below"||ratio.status==="undefined"))return json({error:"Revise os índices econômico-financeiros antes da aprovação."},422);
      for(const id of old.financialAudit?.documentIds||[]){const doc=await loadBiddingDocument(c.db,c.company,id);if(!doc||!doc.uploaded||doc.review!=="approved"||doc.validUntil&&doc.validUntil<now.slice(0,10))return json({error:"Um documento financeiro do dossiê está pendente ou vencido."},422);}
     }
-    if(decision==="approved")for(const req of old.requirements){
-    const doc=req.documentId?await loadBiddingDocument(c.db,c.company,req.documentId):null;
-    if(!doc||doc.review!=="approved"||!doc.uploaded||doc.validUntil&&doc.validUntil<now.slice(0,10))return json({error:"O dossiê tem evidência pendente ou vencida. Reenvie para análise após corrigir."},422);
-   }
+    if(decision==="approved"){
+     if(!old.requirements.length)return json({error:"Nenhuma exigência cadastrada para aprovação."},422);
+     const pending=await reviewStoredRequirements(old.requirements);
+     if(pending)return json({error:pending},422);
+    }
    next={...old,_revision:revision+1,updatedAt:now,updatedBy:actor,approval:{...old.approval,status:decision,reviewedAt:now,reviewedBy:actor,note}};
   }else{
    if(!hasPermission(access.session,"licitacoes.editar"))return json({error:"Sem permissão para editar exigências."},403);
@@ -157,5 +161,5 @@ export async function POST(request:NextRequest){
   else{const result=await routeRest(c.db,old?"proar_state?id=eq."+encodeURIComponent(key)+"&payload->>_revision=eq."+revision+"&select=payload":"proar_state?on_conflict=id&select=payload",{method:old?"PATCH":"POST",headers:{Prefer:old?"return=representation":"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(old?{payload:next,updated_at:next.updatedAt}:{id:key,payload:next,updated_at:next.updatedAt})});saved=result.ok&&(await result.json()).length>0;}
   if(!saved)return json({error:"Exigências não salvas. Atualize e tente novamente."},409);
   return json({saved:true,revision:next._revision,requirements:next.requirements,approval:next.approval||null,financialAudit:next.financialAudit||null});
- }catch(error){return json({error:error instanceof Error&&/Exigência|exigência|Categoria|Limite|quantidade|Documento|edital|Vínculo/.test(error.message)?error.message:"Não foi possível salvar as exigências. Os dados anteriores foram preservados."},422);}
+ }catch(error){return json({error:error instanceof Error&&/Exigência|exigência|Categoria|Limite|quantidade|Documento|edital|Vínculo|evidência/.test(error.message)?error.message:"Não foi possível salvar as exigências. Os dados anteriores foram preservados."},422);}
 }
