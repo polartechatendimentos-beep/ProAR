@@ -12,7 +12,12 @@ export async function POST(request: NextRequest) {
   if (!access.ok) return NextResponse.json({ error: access.error }, { status: access.status });
   const user = access.session;
   const body = await request.json();
-  const validation = validateFiscalPayload({ ...body, kind: "NFSE" });
+  const validation = validateFiscalPayload({
+    ...body,
+    kind: "NFSE",
+    // The OS form supplies the configured national code in nfse; validate the same field sent to SEFIN.
+    service: { ...body?.service, serviceCode: String(body?.nfse?.serviceCode ?? "") },
+  });
   if (!validation.valid) return NextResponse.json({ error:"Pré-validação fiscal reprovada.", validation }, { status:422 });
   const providerUrl = process.env.PROAR_SEFIN_NACIONAL_ADAPTER_URL;
   const providerToken = process.env.PROAR_SEFIN_NACIONAL_ADAPTER_TOKEN;
