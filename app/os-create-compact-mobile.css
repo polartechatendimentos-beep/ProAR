@@ -107,3 +107,12 @@
   .os-create-layer .os-create-schedule-summary span{display:flex;align-items:center;gap:6px}
   .os-create-layer .os-create-schedule-summary button{min-height:44px;white-space:normal}
 }
+
+/* Form recovery is separate from the queue of orders already reviewed for sending. */
+.os-create-layer .os-create-local-state{flex:0 0 auto;margin:3px 12px;padding:5px 9px;border-inline-start:3px solid currentColor;color:#a7cbea;font-size:.75rem;line-height:1.35}
+.os-create-layer .os-create-local-state.os-create-inline-error{color:#fecaca}
+.os-create-layer .os-create-resume{position:relative;width:min(490px,calc(100% - 24px));height:auto;margin:auto;max-height:calc(100dvh - 24px);overflow:auto}
+.os-create-resume>p{margin:7px 0 12px;color:#c0d3e6;line-height:1.45}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-local-state{color:#315677}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-local-state.os-create-inline-error{color:#a5263a}
+.os-create-layer .os-create-resume.os-review-card{background:#0b1727;color:#eef6ff}
