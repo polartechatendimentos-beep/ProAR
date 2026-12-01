@@ -1,3 +1,4 @@
+import { registrationNameKey } from "./registration-uppercase.ts";
 export type CustomerStructureCustomer = {
   id: string;
   name: string;
@@ -17,7 +18,7 @@ export type CustomerStructureRecord = {
 };
 
 const belongsToCustomer = (record: CustomerStructureRecord, customer: CustomerStructureCustomer) =>
-  record.customerId ? record.customerId === customer.id : record.client === customer.name;
+  record.customerId ? record.customerId === customer.id : registrationNameKey(record.client) === registrationNameKey(customer.name);
 
 const normalizeLevel = (value?: string) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
 const isPublicCustomer = (customer: CustomerStructureCustomer) => /^(prefeitura|municipio)\b/.test(normalizeLevel(customer.name)) || /prefeitura|orgao publico|autarquia|fundacao|entidade publica/i.test(normalizeLevel(customer.organizationType));
@@ -69,7 +70,7 @@ export function prepareCustomerStructureSave(
   if (!name) throw new Error("Informe o nome da estrutura.");
 
   const existing = draft.id ? structures.find(item => item.id === draft.id) : undefined;
-  const legacyOwnerConfirmed = existing && !existing.customerId && existing.client === customer.name && customers?.filter(item => normalizeLevel(item.name) === normalizeLevel(customer.name)).length === 1 && customers.some(item => item.id === customer.id);
+  const legacyOwnerConfirmed = existing && !existing.customerId && registrationNameKey(existing.client) === registrationNameKey(customer.name) && customers?.filter(item => normalizeLevel(item.name) === normalizeLevel(customer.name)).length === 1 && customers.some(item => item.id === customer.id);
   if (existing && existing.customerId !== customer.id && !legacyOwnerConfirmed) {
     throw new Error("A estrutura existente não possui vínculo confirmado com este cliente. Regularize o cadastro antes de editar.");
   }
@@ -114,7 +115,7 @@ export function prepareCustomerStructureInactivation(
   const existing = structures.find(item => item.id === id);
   if (!existing) throw new Error("A estrutura não existe mais. Atualize o cadastro.");
   const uniqueOwner = customers.filter(item => normalizeLevel(item.name) === normalizeLevel(customer.name));
-  if (existing.customerId ? existing.customerId !== customer.id : existing.client !== customer.name || uniqueOwner.length !== 1 || uniqueOwner[0].id !== customer.id) {
+  if (existing.customerId ? existing.customerId !== customer.id : registrationNameKey(existing.client) !== registrationNameKey(customer.name) || uniqueOwner.length !== 1 || uniqueOwner[0].id !== customer.id) {
     throw new Error("Não foi possível confirmar o cliente desta estrutura.");
   }
   if (!reason.trim()) throw new Error("Informe o motivo da inativação.");

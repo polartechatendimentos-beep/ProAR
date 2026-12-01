@@ -1,3 +1,4 @@
+import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
@@ -145,6 +146,14 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   const oldModules = old.moduleRecords || {};
   const modules = next.moduleRecords!;
   for (const [module, records] of Object.entries(modules)) if (!Array.isArray(records)) throw new OperationError(`Lista inválida: ${module}.`);
+  // Restrict normalization to new or actually edited text fields. Background stock
+  // updates and writes to other modules must not turn into a catalog migration.
+  const oldCustomerById = new Map(list(old.customers).map(row => [row.id, row]));
+  next.customers = list(next.customers).map(row => normalizeRegistration(row, CUSTOMER_NAME_FIELDS, oldCustomerById.get(row.id)));
+  if (modules.Produtos) {
+    const oldProductById = new Map(list(oldModules.Produtos).map(row => [row.id, row]));
+    modules.Produtos = list(modules.Produtos).map(row => normalizeRegistration(row, PRODUCT_TEXT_FIELDS, oldProductById.get(row.id)));
+  }
   validateRecords(list(old.customers), list(next.customers), "Clientes", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "clientes.editar" : permission) });
   validateRecords(list(old.serviceOrders), list(next.serviceOrders), "OS", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "os.editar" : permission) });
   const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
