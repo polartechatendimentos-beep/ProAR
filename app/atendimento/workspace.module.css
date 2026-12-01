@@ -780,3 +780,8 @@
  .broadcastGrid {grid-template-columns:1fr}
  .broadcastAudience {align-items:flex-start;flex-direction:column}
 }
+
+.flowDraftLabel{display:block;margin:0 0 .3rem;font-weight:700}
+.flowDraftHint{margin:.8rem 0}
+.flowDraftButtons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
+.flowDraftAction{display:inline-flex;min-height:44px;align-items:center;gap:.4rem}
