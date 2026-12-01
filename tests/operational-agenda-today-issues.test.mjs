@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
+import * as mobileActions from '../lib/agenda-mobile-actions.ts';
 import * as calendar from '../lib/agenda-calendar.ts';
 import * as insights from '../lib/agenda-insights.ts';
 import * as workspace from '../lib/order-workspace-state.ts';
@@ -17,6 +18,7 @@ const src=readFileSync(new URL('../components/OperationalAgenda.tsx',import.meta
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
 const today='2026-11-27';
 const modules={
+ '../lib/agenda-mobile-actions':mobileActions,
  '../lib/agenda-calendar':{...calendar,agendaToday:()=>today},
  '../lib/agenda-insights':insights,
  '../lib/order-workspace-state':workspace,
@@ -25,10 +27,11 @@ const modules={
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
+let narrow=false;
 const mod={exports:{}};
-runInNewContext(js,{exports:mod.exports,module:mod,require:name=>modules[name]??require(name)});
+runInNewContext(js,{exports:mod.exports,module:mod,require:name=>name==="react"?{...React,useSyncExternalStore:()=>narrow}:modules[name]??require(name)});
 const row=(id,changes={})=>({id,client:'Cliente teste',unit:'Unidade teste',service:'Instalação',address:'Rua teste',status:'Agendada',tone:'blue',date:today,time:'08:30',tech:'Técnico A',...changes});
-const markup=(orders,editable=true)=>renderToStaticMarkup(React.createElement(mod.exports.OperationalAgenda,{companyId:'synthetic',orders,onCreate(){},onSelect(){},onScheduleUpdate:editable?async()=>true:undefined}));
+const markup=(orders,editable=true,props={})=>renderToStaticMarkup(React.createElement(mod.exports.OperationalAgenda,{companyId:'synthetic',orders,onCreate(){},onSelect(){},onScheduleUpdate:editable?async()=>true:undefined,...props}));
 const block=html=>html.match(/<section class="todayIssues"[\s\S]*?<\/section>/)?.[0]||'';
 
 test('Agenda real destaca hoje, distingue as duas pendências e mantém os demais casos fora do bloco',()=>{
@@ -57,4 +60,30 @@ test('Agenda não mostra ação de edição sem callback e não cria bloco vazio
  assert.doesNotMatch(html,/Corrigir programação de OS-ABRIR/);
  assert.equal(block(markup([row('OS-OK')])), '');
  assert.equal(block(markup([row('OS-OUTRA',{companyId:'other',time:''})])), '');
+});
+
+test('mobile Agenda renders day list before its collapsed overview, with filter controls inside a drawer',()=>{
+ narrow=true;
+ try{
+  const html=markup([row('OS-GOOD',{customerId:'C1',address:'Rua Brasil, 22 - Mirassol'}),row('OS-MISSING',{address:'Unidade principal'})],true,{canContact:true,customers:[{id:'C1',name:'Cliente teste',phone:'(17) 99123-4567'}]});
+  assert.match(html,/<dialog[^>]+aria-label="Filtros da Agenda"[\s\S]*aria-label="Buscar na agenda"[\s\S]*Ver atendimentos/);
+  assert.ok(html.indexOf('class="list"')<html.indexOf('Resumo da Agenda'));
+  assert.match(html,/href="\/mobile\?os=OS-GOOD"/);
+  assert.match(html,/https:\/\/www.google.com\/maps\/dir\/\?api=1&amp;destination=Rua%20Brasil/);
+  assert.match(html,/https:\/\/wa.me\/5517991234567/);
+  assert.equal((html.match(/www.google.com\/maps\/dir\//g)||[]).length,1);
+  assert.match(html,/Completar endereço/);
+  const locked=markup([row('OS-GOOD',{customerId:'C1'})],false,{customers:[{id:'C1',phone:'(17) 99123-4567'}]});
+  assert.doesNotMatch(locked,/wa.me|href="\/mobile\?os=/);
+  assert.match(locked,/Ver endereço/);
+ }finally{narrow=false;}
+});
+test('Agenda quick-action helper rejects placeholders, ambiguous street numbers, invalid phones and non-authorized field IDs',()=>{
+ for(const address of ['Unidade principal','Rua Sete','Rua 7 de Setembro','Rua Sem Nome, s/n','Rua Sem Nome, CEP 15130-000'])assert.equal(mobileActions.agendaRouteUrl(address),null,address);
+ assert.match(mobileActions.agendaRouteUrl('Rua Geraldo Ribeiro de Andrade 171'),/171$/);
+ assert.equal(mobileActions.agendaWhatsAppUrl('123'),null);
+ const href=mobileActions.agendaFieldUrl('#OS-123');
+ assert.equal(mobileActions.authorizedAgendaFieldOrder(href.split('?')[1],[{id:'#OS-123'}],true),'#OS-123');
+ assert.equal(mobileActions.authorizedAgendaFieldOrder(href.split('?')[1],[{id:'#OS-123'}],false),null);
+ assert.equal(mobileActions.authorizedAgendaFieldOrder(href.split('?')[1],[{id:'#OS-456'}],true),null);
 });

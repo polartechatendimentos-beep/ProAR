@@ -1,3 +1,5 @@
+import type { ChatCompanyProfile } from "./chatdesk-company-profile";
+import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { firstUnansweredChatMessage } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
 
@@ -26,10 +28,10 @@ export type ServiceIntake = {
   lastQuestion?: string;
   responses?: {key:string; text:string; at:string}[];
 };
-export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
+export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatConversation = { tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
-export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
+export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 export type ChatAutomationFlow = { id:string; name:string; enabled:boolean; keywords:string[]; matchMode:"any"|"all"; sector:"Todos"|ChatSector; response:string; targetSector?:ChatSector; targetStage?:ChatStage; addTags?:string[] };
 export function validateChatAutomationFlows(value:unknown):ChatAutomationFlow[]{
@@ -321,7 +323,7 @@ export function eventReplyPlan(messages: ChatMessage[], eventId: string, activat
     reply = "Oi! Como posso ajudar com seu ar-condicionado?";
   }
   if (recent.some(message => (message.assistantReplyKey === key || message.text.endsWith(reply))
-    && (!nudge || now - Date.parse(message.at) < 60_000 || message.status === "processing" || message.status === "unknown"))) return null;
+    && (!nudge || now - Date.parse(message.at) < 60_000 || ["processing","dispatching","unknown"].includes(message.status||"")))) return null;
   if (recent.length && !triage.urgent && !leakTopic && !installationTopic && recent.some(message => !message.assistantReplyKey)) return null;
   const handoff = key === "leak:complete" || key === "installation:111";
   return { key, reply: handoff ? "Obrigado! Deixei seu atendimento para a equipe conferir e dar continuidade." : bots.length ? reply.replace(/^Olá!\s*/, "") : reply, first: bots.length === 0, handoff, nudge };
@@ -676,6 +678,11 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     }
     default: throw new Error("Operação inválida.");
   }
+  if (["claim", "transfer", "send", "consent"].includes(command.action)
+    || (command.action==="bot"&&command.paused) || (command.action==="stage"&&next.stage==="Concluído")) {
+    delete next.assistantHandoffAt;
+    next.messages=cancelPendingAutomaticReplies(next).messages;
+  }
   next.requests = [...next.requests, command.requestId].slice(-1500); next.updatedAt = now;
   return { chat: next, replay: false };
 }
@@ -721,7 +728,7 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
   const outboundAt = Date.parse(lastOutbound?.at || "");
   const deliveryIssue = open && recentDay(outboundAt, nowMs) && lastOutbound
     ? lastOutbound.deliveryStatus === "failed" || lastOutbound.status === "disconnected" ? "failed"
-      : !lastOutbound.deliveryStatus && (lastOutbound.status === "unknown" || (lastOutbound.status === "processing" && nowMs - outboundAt >= 2 * 60_000)) ? "uncertain"
+      : !lastOutbound.deliveryStatus && (lastOutbound.status === "unknown" || (["processing","dispatching"].includes(lastOutbound.status||"") && nowMs - outboundAt >= 2 * 60_000)) ? "uncertain"
         : null
     : null;
   return { waiting, urgent, followUp, handoff, deliveryIssue, waitingMinutes: Math.floor(elapsed / 60000), band: !open ? 4 : urgent ? 0 : followUp || handoff || deliveryIssue ? 1 : waiting ? 2 : 3 };

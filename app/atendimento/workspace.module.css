@@ -721,3 +721,62 @@
 .messageEvidenceGrid article[data-tone="failed"] {border-inline-start-color:#cc4e56}
 .messageEvidenceGrid article small,.messageEvidenceGrid time {font-size:10px;color:var(--muted)}
 .messageEvidence p {margin:2px 0 4px;font-size:11px}
+
+/* Atendimento: acesso claro, atalhos principais e administração sob demanda. */
+.initialView {display:grid;place-items:center;min-height:clamp(320px,64dvh,680px);padding:20px 4px}
+.initialView .loginEmpty {width:min(100%,520px);margin:0;padding:clamp(24px,6vw,52px) clamp(16px,5vw,36px);color:var(--ink)}
+.initialView :is(h2,p) {color:var(--ink)}
+.initialView h2 {text-wrap:balance}
+.initialView .emptyIcon {background:var(--blue-soft);color:var(--blue);border-color:var(--line)}
+.landingActions {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;margin:6px 0}
+.workspace.workspace .landingActions :is(button,a) {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 15px;border:1px solid var(--desk-control)!important;border-radius:9px;font-size:13px;font-weight:700;text-decoration:none}
+.workspace.workspace .landingActions .primaryCta {background:var(--desk-action)!important;color:var(--kbd-on-action)!important}
+.workspace.workspace .landingActions .primaryCta:hover {background:var(--desk-action-hover)!important}
+.workspace.workspace .landingActions .secondaryCta {background:var(--surface)!important;color:var(--ink)!important}
+.workspace.workspace .landingActions .secondaryCta:hover {background:var(--desk-hover)!important}
+.workspace.workspace :is(.landingActions :is(button,a),.adminTools :is(summary,button,a)):focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.areaBar {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;margin-bottom:12px}
+.areaBar .tabs {margin:0}
+.adminTools {border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);min-width:176px}
+.adminTools summary {display:flex;align-items:center;gap:8px;min-height:46px;padding:7px 12px;list-style:none;font-size:13px;font-weight:750;cursor:pointer}
+.adminTools summary::-webkit-details-marker {display:none}
+.adminTools summary svg:last-child {margin-inline-start:auto}
+.adminTools[open] summary svg:last-child {transform:rotate(90deg)}
+.adminTools nav {display:grid;gap:4px;padding:8px;border-top:1px solid var(--line)}
+.workspace.workspace .adminTools nav :is(button,a) {min-height:40px;width:100%;display:flex;justify-content:flex-start;align-items:center;gap:7px;padding:7px 8px;border:1px solid transparent;background:var(--surface)!important;color:var(--ink)!important;border-radius:7px;text-decoration:none;white-space:nowrap;font-size:12px}
+.workspace.workspace .adminTools nav :is(button,a):is(:hover,[aria-current=page]) {background:var(--desk-hover)!important;border-color:var(--line)}
+@media(max-width:700px) {
+  .areaBar {grid-template-columns:minmax(0,1fr)}
+  .areaBar .tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .areaBar .tabs button {min-height:44px;justify-content:center;padding-inline:3px;white-space:normal}
+  .adminTools {min-width:0}
+}
+
+.crmPipelineHeader{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.crmPipelineHeader h2,.crmPipelineHeader p{margin-block:0 5px}
+.crmPipelineHeader button,.crmCardActions button,.crmPipelineReview button{min-height:44px;padding:8px 12px}
+.crmPipeline{display:grid;grid-auto-columns:minmax(200px,1fr);grid-auto-flow:column;gap:10px;overflow-x:auto;margin:14px 0;padding:0 0 8px}
+.crmPipeline>section{background:var(--surface,#f3f7fb);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.crmPipeline h3{display:flex;justify-content:space-between;gap:6px;margin:0 0 9px;font-size:.89rem}
+.crmPipeline article{display:grid;gap:8px;padding:10px;margin-bottom:8px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere;color:var(--ink)}
+.crmPipeline article a{color:var(--blue);font-size:.82rem;text-decoration:underline}
+.crmCardActions{display:flex;flex-wrap:wrap;gap:6px}
+.crmPipelineReview,.crmConversationStages{border:1px solid var(--line);border-radius:9px;margin-top:12px;padding:12px}
+.crmPipelineReview button{margin:4px 8px 0 0}
+@media(max-width:600px){.crmPipeline{grid-auto-columns:minmax(184px,87%)}.crmPipelineReview button{width:100%;margin-inline:0}}
+/* Transmissões: rascunho e simulação, sem envio. */
+.broadcastDraft h2 {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.broadcastDraft h2 small {font-size:12px;color:var(--muted);padding:4px 8px;border:1px solid var(--line);border-radius:7px}
+.broadcastGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-block:16px}
+.broadcastGrid>div {min-width:0;padding:12px;border:1px solid var(--line);border-radius:9px}
+.broadcastGrid label {font-weight:700}
+.broadcastGrid textarea {display:block;resize:vertical;width:100%;margin:8px 0}
+.broadcastGrid h3,.broadcastAudience h3 {margin:0 0 6px;font-size:14px}
+.broadcastDraft .broadcastPreview {white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;padding:12px;background:var(--surface-soft);min-height:86px;margin:0}
+.broadcastAudience {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.broadcastAudience button {min-height:44px;flex:none}
+.broadcastStatus:not(:empty) {margin-top:12px;padding:10px;border-left:3px solid var(--blue);background:var(--surface-soft)}
+@media(max-width:680px){
+ .broadcastGrid {grid-template-columns:1fr}
+ .broadcastAudience {align-items:flex-start;flex-direction:column}
+}

@@ -1,3 +1,4 @@
+import { validateChatCompanyProfile } from "./chatdesk-company-profile";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { sessionFromRequest, hasPermission } from "./permissions";
@@ -61,12 +62,16 @@ export async function changeChat(companyId: string, phone: string, transform: (c
   }
   throw new Error("Outro colaborador atualizou este atendimento. Atualize e tente novamente.");
 }
-export async function listChats(companyId: string, actor: ChatActor, offset: number) {
+export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
   const db = await chatDb(companyId);
-  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc&limit=101&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
+  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
   if (!response.ok) throw new Error("Fila indisponível.");
   const rows = await response.json() as { payload: ChatConversation }[];
-  return { items: rows.slice(0, 100).map(row => row.payload).filter(chat => chat.companyId === companyId && canReadChat(actor, chat)).map(chatQueueSummary), hasMore: rows.length > 100, nextOffset: offset + Math.min(rows.length, 100) };
+  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId && canReadChat(actor, chat)).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
+}
+export async function listChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
+  const page = await listFullVisibleChats(companyId, actor, offset, pageSize);
+  return { ...page, items: page.items.map(chatQueueSummary) };
 }
 const settingsId = (companyId: string) => `chatdesk-settings:${createHash("sha256").update(companyId).digest("hex")}`;
 export async function chatSettings(companyId: string): Promise<LocalChatSettings> {
@@ -76,14 +81,14 @@ export async function chatSettings(companyId: string): Promise<LocalChatSettings
   const rows = await response.json();
   const stored = rows[0]?.payload;
   if (stored && stored.companyId !== companyId) throw new Error("Configuração inválida.");
-  if (stored) return {...stored,quickReplies:stored.quickReplies || defaultChatQuickReplies,flows:validateChatAutomationFlows(stored.flows)};
+  if (stored) return {...stored,profile:validateChatCompanyProfile(stored.profile),quickReplies:stored.quickReplies || defaultChatQuickReplies,flows:validateChatAutomationFlows(stored.flows)};
   const companyResponse = await supabaseRest(`proar_companies?select=id,trade_name,legal_name&id=eq.${encodeURIComponent(companyId)}&limit=1`);
   if (!companyResponse.ok) throw new Error("Não foi possível carregar a identificação da empresa.");
   const companies = await companyResponse.json();
   if (companies[0]?.id !== companyId) throw new Error("Empresa não identificada.");
   return { companyId, revision: 0, botEnabled: false, companyName: String(companies[0].trade_name || companies[0].legal_name || "").slice(0, 100), greeting: "", quickReplies: defaultChatQuickReplies, flows: [] };
 }
-export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown }) {
+export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown }) {
   await assertActiveWhatsAppCompany(companyId);
   const db = await chatDb(companyId);
   const previous = await chatSettings(companyId);
@@ -106,7 +111,8 @@ export async function saveChatSettings(companyId: string, input: { revision: num
   const followUpEnabled=opt.enabled===true && Boolean(botTestPhone) && businessHours.length>0;
   const followUp={enabled:followUpEnabled,delayMinutes,enabledAt:followUpEnabled
     ? (previous.followUp?.enabled && previous.followUp.enabledAt && previous.botTestPhone===botTestPhone ? previous.followUp.enabledAt : new Date().toISOString()) : ""};
-  const payload = { companyId, revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };
+  const profile = input.profile===undefined ? previous.profile : validateChatCompanyProfile(input.profile);
+  const payload = { companyId, ...(profile ? {profile} : {}), revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };
   const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), settingsId(companyId), previous.revision ? previous as unknown as Record<string, unknown> : null, payload);
   if (!result.ok) throw new Error("Não foi possível salvar. Atualize a configuração e tente novamente.");
   return payload;

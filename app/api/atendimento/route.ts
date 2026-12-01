@@ -4,7 +4,7 @@ import { applyChatCommand, canReadChat, localTriage, localOrderDraft } from "../
 import { assertActiveWhatsAppCompany } from "../../../lib/evolution-tenant";
 import { completeChatSend } from "../../../lib/chatdesk-delivery";
 import { dispatchEvolutionJob, evolutionSendHistory } from "../../../lib/evolution-jobs";
-import { hasPermission } from "../../../lib/permissions";
+import { hasPermission, sessionFromRequest } from "../../../lib/permissions";
 import { databaseFetch } from "../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../lib/tenant-rest";
 
@@ -12,7 +12,9 @@ export const runtime = "nodejs";
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 export async function GET(request: NextRequest) {
   const access = chatAccess(request);
-  if (!access) return reply({ error: "Entre com um usuário autorizado desta empresa." }, 403);
+  if (!access) return sessionFromRequest(request)
+    ? reply({ error: "Esta conta não tem acesso à Central desta empresa." }, 403)
+    : reply({ error: "Entre no ProAR para acessar a Central de Atendimento." }, 401);
   try {
     await assertActiveWhatsAppCompany(access.companyId);
     const phone = request.nextUrl.searchParams.get("phone");
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest) {
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply({ error: "Solicitação inválida." }, 400);
     if (body.action === "settings") {
       if (!access.actor.admin) return reply({ error: "Somente o administrador configura o assistente." }, 403);
-      const settings = await saveChatSettings(access.companyId, { revision: Number(body.revision), botEnabled: body.botEnabled === true, botTestPhone: body.botTestPhone, companyName: String(body.companyName || ""), greeting: String(body.greeting || ""), quickReplies: body.quickReplies, flows: body.flows, businessHours:body.businessHours, followUp:body.followUp });
+      const settings = await saveChatSettings(access.companyId, { revision: Number(body.revision), botEnabled: body.botEnabled === true, botTestPhone: body.botTestPhone, companyName: String(body.companyName || ""), greeting: String(body.greeting || ""), quickReplies: body.quickReplies, flows: body.flows, businessHours:body.businessHours, followUp:body.followUp, profile:body.profile });
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");

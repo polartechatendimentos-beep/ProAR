@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, CalendarDays, ChartNoAxesCombined, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3, FileChartColumn, FileText, Filter, MoreHorizontal, ShieldCheck, ShoppingBag, ShoppingCart, TrendingUp, UsersRound, WalletCards, Zap } from "lucide-react";
 import {sortOrdersByTime} from "../lib/daily-usability";
+import { dashboardOrderPeriodStart, matchesDashboardOrderScope, type DashboardOrderFilter, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
 import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
@@ -9,7 +10,7 @@ import { deriveOperationalActions, type OperationalAction } from "@/lib/action-c
 type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
 type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
 
-export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect }: { onNavigate: (s: string) => void; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void }) {
+export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter }: { onNavigate: (s: string) => void; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void }) {
   const [period, setPeriod] = useState("Este mês");
   const [periodRestored, setPeriodRestored] = useState(false);
   useEffect(() => {
@@ -41,21 +42,11 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
     }).catch(()=>{if(!controller.signal.aborted)setAttendanceError(true);});
     return ()=>controller.abort();
   },[isAdmin,todayIso]);
-  const startOfPeriod = (() => {
-    const date = new Date(today);
-    if (period === "Hoje") return todayIso;
-    if (period === "Semana") { date.setDate(today.getDate() - ((today.getDay() + 6) % 7)); return date.toISOString().slice(0,10); }
-    if (period === "Ano") return `${today.getFullYear()}-01-01`;
-    return `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-01`;
-  })();
-  const periodOrders = serviceOrders.filter(order => {
-    const inPeriod = Boolean(order.date && order.date >= startOfPeriod && order.date <= todayIso);
-    const techOk = technician === "Todos" || order.tech === technician;
-    const statusOk = status === "Todos" || order.status === status;
-    return inPeriod && techOk && statusOk;
-  });
+  const startOfPeriod = dashboardOrderPeriodStart(todayIso,period);
+  const scopeFor = (filters:DashboardOrderFilter):DashboardOrderScope => ({filters,today:todayIso,since:startOfPeriod,technician,status});
+  const countFor = (filters:DashboardOrderFilter) => serviceOrders.filter(order=>matchesDashboardOrderScope(order,scopeFor(filters))).length;
   const todayOrders = sortOrdersByTime(serviceOrders.filter(order => order.date === todayIso && (technician === "Todos" || order.tech === technician) && (status === "Todos" || order.status === status)));
-  const overdueOrders = serviceOrders.filter(order => order.date && order.date < todayIso && !/conclu[ií]d|cancelad/i.test(order.status) && (technician === "Todos" || order.tech === technician) && (status === "Todos" || order.status === status));
+  const overdueCount=countFor("Atrasadas");
   const workItems = deriveOperationalActions(serviceOrders, modules).slice(0, 8);
   const financialRecords = (modules.Financeiro ?? []).filter(record => {
     const date = String(record.date || record.firstDueDate || "").slice(0,10);
@@ -108,11 +99,11 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
     { label:"Relatórios", module:"Relatórios", icon:FileChartColumn },
   ];
   const dashboardStats = [
-    { icon: ClipboardList, value: String(periodOrders.filter(order => !/conclu[ií]d|cancelad/i.test(order.status)).length).padStart(2, "0"), label: "OS em aberto", note: `${todayOrders.length} programada(s) para hoje`, tone: "blue", trend: period, module:"Ordens de serviço" },
-    { icon: Activity, value: String(periodOrders.filter(order => /Em andamento/i.test(order.status)).length).padStart(2, "0"), label: "Em andamento", note: "Atendimentos ativos no período", tone: "cyan", trend: period, module:"Ordens de serviço" },
-    { icon: CheckCircle2, value: String(periodOrders.filter(order => /Conclu[ií]da/i.test(order.status)).length).padStart(2, "0"), label: "Concluídas", note: "Concluídas no período selecionado", tone: "green", trend: period, module:"Ordens de serviço" },
-    { icon: AlertTriangle, value: String(overdueOrders.length).padStart(2, "0"), label: "Atrasadas", note: overdueOrders.length ? "Exigem ação imediata" : "Nenhuma pendência", tone: "red", trend: "Agora", module:"Central de pendências" },
-  ];
+    { icon: ClipboardList, filter:"Em aberto", label: "OS em aberto", note: "Por data agendada no período", tone: "blue", trend: period },
+    { icon: Activity, filter:"Em andamento", label: "Em andamento", note: "Por data agendada no período", tone: "cyan", trend: period },
+    { icon: CheckCircle2, filter:"Concluídas", label: "Concluídas", note: "Por data agendada no período", tone: "green", trend: period },
+    { icon: AlertTriangle, filter:"Atrasadas", label: "Atrasadas", note: overdueCount ? "Abertas com data anterior a hoje" : "Nenhuma OS atrasada", tone: "red", trend: "Até ontem" },
+  ] as const;
   return <>
     <section className="role-shortcuts" aria-label="Atalhos do perfil">
       {roleShortcuts.map(({label,module,icon:Icon})=><button key={module} onClick={()=>onNavigate(module)}><Icon size={16}/><span>{label}</span><ChevronRight size={14}/></button>)}
@@ -127,11 +118,12 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
       <label>Situação<select value={status} onChange={event=>setStatus(event.target.value)}>{statuses.map(item=><option key={item}>{item}</option>)}</select></label>
       <button className="outline-btn" onClick={()=>{setTechnician("Todos");setStatus("Todos");}}>Limpar filtros</button>
     </section>}
-    <section className="stat-grid">{dashboardStats.map(({icon: Icon, module, ...s}) => <article className={`stat-card ${s.tone}`} key={s.label} role="button" tabIndex={0} onClick={()=>onNavigate(module)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onNavigate(module)}}}>
-      <div className="stat-top"><div className={`stat-icon ${s.tone}`}><Icon size={21} strokeWidth={1.8}/></div><span className={`trend ${s.tone}`}>{s.trend}</span></div>
-      <div className="stat-value"><strong>{s.value}</strong><span>{s.label}</span></div><small>{s.note}</small>
-      <button aria-label={`Detalhes de ${s.label}`} onClick={event=>{event.stopPropagation();onNavigate(module)}}><ChevronRight size={15}/></button>
-    </article>)}</section>
+    <section className="stat-grid" aria-label="Indicadores das ordens de serviço">{dashboardStats.map(({icon: Icon, filter, label, note, tone, trend}) => {
+      const content=<><span className="stat-top"><span className={`stat-icon ${tone}`}><Icon size={21} strokeWidth={1.8} aria-hidden="true"/></span><span className={`trend ${tone}`}>{trend}</span></span>
+        <span className="stat-value"><strong>{String(countFor(filter)).padStart(2,"0")}</strong><span>{label}</span></span><small>{note}</small></>;
+      const className=`stat-card dashboard-order-card ${tone}`;
+      return onOrderFilter ? <button type="button" className={className} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} key={filter}>{content}</article>;
+    })}</section>
     <section className="content-grid">
       <div className="panel orders-panel">
         <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>

@@ -24,7 +24,8 @@ test("/mobile owns a dedicated touch shell",async()=>{
   assert.ok(routes.includes('html[data-proar-experience="mobile"] .mobile-today'));
   assert.ok(routes.includes('html[data-proar-experience="mobile"] .mobile-route-summary'));
 
-  assert.ok(page.includes('{name:"Obras",label:"Obras",icon:Building2}'));
+  assert.ok(page.includes('{name:"Vendas",label:"PDV",icon:ShoppingBag}'));
+  assert.ok(page.includes('aria-controls="proar-modules-sidebar" aria-expanded={open} onClick={toggle}'));
   assert.ok(!page.includes('{name:"Configurações",label:"Mais",icon:MoreHorizontal}'));
 });
 

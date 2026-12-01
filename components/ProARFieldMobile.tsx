@@ -1,5 +1,6 @@
 "use client";
 
+import {authorizedAgendaFieldOrder} from "../lib/agenda-mobile-actions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -82,6 +83,7 @@ export function ProARFieldMobile() {
   const setFavoriteFilter=(favorite:OrderFilter)=>preferences.update({favorite});
   const setGroupOrders=(group:boolean)=>preferences.update({group});
   const [showMoreOrderFilters,setShowMoreOrderFilters]=useState(false);
+  const agendaLinkHandled=useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [executionSavedFor,setExecutionSavedFor]=useState<string|null>(null);
   const [day, setDay] = useState(todayISO);
@@ -118,6 +120,13 @@ export function ProARFieldMobile() {
       }
       setLoginRequired(false);
       setData(result as FieldData);setOfflineCopy(false);setOfflineNotice("");
+      if(!agendaLinkHandled.current){
+        agendaLinkHandled.current=true;
+        const requested=new URLSearchParams(window.location.search).has("os");
+        const allowed=authorizedAgendaFieldOrder(window.location.search,result.orders,result.user.canEdit);
+        if(allowed){setSelected(allowed);setTab("ordens");}
+        else if(requested)setError("Esta OS não está disponível para execução no seu perfil.");
+      }
       try{
         const snapshot=createOfflineSnapshot(result as FieldData,Date.now());await clearOtherOfflineSnapshots(snapshot.scope);await saveOfflineSnapshot(snapshot);
         if(run!==generation.current||controller.signal.aborted)return;
@@ -172,6 +181,19 @@ export function ProARFieldMobile() {
   const current = orders.find(order => order.id === selected)||pendingOrders.find(order=>order.id===selected)||(recovery?.scope===data?.user.scope&&recovery?.order.id===selected?recovery.order:undefined);
   const editingOrder=Boolean(current&&data?.user.canEdit&&isOpenMobileOrder(current.status));
   const supervision=mobileSupervision(orders,todayISO());
+  const fieldKpiToday=todayISO();
+  const fieldKpis=[
+    {filter:"open",label:"Em aberto"},
+    {filter:"active",label:"Em andamento"},
+    ...(data?.user.manager?[{filter:"completed",label:"Concluídas"} as const]:[]),
+    {filter:"overdue",label:"Atrasadas"},
+  ] as const;
+  function openFieldOrderFilter(filter:OrderFilter) {
+    setOrderFilter(filter);setQuery("");setVisibleLimit(100);
+    if(filter==="overdue" || filter==="upcoming" || filter==="unassigned") setShowMoreOrderFilters(true);
+    setSelected(null);setTab("ordens");
+  }
+
   const firstName = data?.user.displayName?.split(" ")[0] || "equipe";
   const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
     { id:"inicio", label:"Início", icon:Home },
@@ -241,15 +263,14 @@ export function ProARFieldMobile() {
                 <span>ordens em aberto • todas as datas</span>
                 <div className={styles.heroBottom}><span>Somente OS em aberto</span><span>{todayISO().split("-").reverse().join("/")}</span></div>
               </div>
-              <div className={styles.metrics}>
-                <div><strong>{data.summary.inProgress}</strong><span>Em andamento</span></div>
-                <div><strong>{data.summary.pending}</strong><span>Pendentes</span></div>
+              <div className={`${styles.metrics} ${styles.homeKpis}`} aria-label="Indicadores das ordens de serviço">
+                {fieldKpis.map(({filter,label})=><button key={filter} type="button" onClick={()=>openFieldOrderFilter(filter)}><strong>{filterFieldOrders(orders,"",filter,fieldKpiToday).length}</strong><span>{label}</span><ArrowRight size={15} aria-hidden="true"/></button>)}
               </div>
               <div className={styles.sectionHeading}><h2>Atendimentos em aberto</h2><button type="button" onClick={()=>setTab("agenda")}>Ver agenda <ArrowRight size={14}/></button></div>
               <p className={styles.subtitle}>Em andamento primeiro, depois atrasados e demais atendimentos.{openOrders.length>8?` Mostrando 8 de ${openOrders.length}.`:""}</p>
               {openOrders.length ? openOrders.slice(0, 8).map(order=><OrderCard key={order.id} order={order} onOpen={()=>setSelected(order.id)}/>) : <div className={styles.empty}>Nenhuma OS em aberto disponível para o seu perfil.</div>}
-              <button type="button" className={styles.secondaryAction} onClick={()=>{setOrderFilter("open");setQuery("");setVisibleLimit(100);setTab("ordens");}}>Consultar todas as ordens em aberto <ArrowRight size={17}/></button>
-              <MobileWorkQueueInsights key={data.user.scope} orders={orders} scope={data.user.scope} manager={data.user.manager} today={todayISO()} onOpen={id=>setSelected(id)} onFilter={filter=>{setOrderFilter(filter);setQuery("");setVisibleLimit(100);setTab("ordens");}}/>
+              <button type="button" className={styles.secondaryAction} onClick={()=>openFieldOrderFilter("open")}>Consultar todas as ordens em aberto <ArrowRight size={17}/></button>
+              <MobileWorkQueueInsights key={data.user.scope} orders={orders} scope={data.user.scope} manager={data.user.manager} today={todayISO()} onOpen={id=>setSelected(id)} onFilter={openFieldOrderFilter}/>
             </section>}
             {tab === "agenda" && <section className={styles.screen}>
               <p className={styles.eyebrow}>PLANEJAMENTO</p><h1 className={styles.title}>Agenda</h1>

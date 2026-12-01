@@ -91,7 +91,7 @@ test("digest integration exposes only the tenant-authenticated production GET an
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/);
   assert.match(page, /fetch\("\/api\/atendimento\/pendencias"/);
   assert.match(page, /!hasItems && data\.complete/);
-  assert.match(home, /queue\?\.actor\.admin && <Link href="\/atendimento\/pendencias"/);
+  assert.match(home, /queue\.actor\.admin\s*&&\s*<details\b[^>]*>[\s\S]*?<Link href="\/atendimento\/pendencias"[\s\S]*?<\/details>/);
 });
 
 test("an attachment-only turn explicitly left for staff is actionable without revealing its text", () => {

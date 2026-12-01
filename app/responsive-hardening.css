@@ -751,7 +751,7 @@ html[data-proar-experience="mobile"] .orders-panel tbody td:nth-child(n+5):not(:
 }
 
 
-/* The full ERP keeps all permitted modules on phones/tablets. Field shortcuts belong to /mobile. */
+/* The full ERP keeps all permitted modules; its quick navigation is enabled only at the phone breakpoint below. */
 .proar-full-system{--proar-mobile-nav-space:0px}
 .proar-full-system .mobile-nav{display:none!important}
 
@@ -793,3 +793,37 @@ html[data-proar-experience="mobile"] .orders-panel tbody td:nth-child(n+5):not(:
     justify-content:center!important;
   }
 }
+
+/* Full ERP stays on the current route; /mobile renders its own independent field shell. */
+@media (max-width:800px) {
+  .proar-full-system.has-mobile-nav { --proar-mobile-nav-space:76px; }
+  .proar-full-system.has-mobile-nav .mobile-nav {
+    display:grid!important;
+    grid-template-columns:repeat(var(--proar-mobile-nav-items,5),minmax(0,1fr));
+    bottom:calc(8px + env(safe-area-inset-bottom));
+    min-height:60px;
+  }
+  .proar-full-system.has-mobile-nav .page-content {
+    padding-bottom:calc(var(--proar-mobile-nav-space) + env(safe-area-inset-bottom))!important;
+  }
+  .proar-full-system.has-mobile-nav .mobile-nav button { min-height:44px; min-width:0; color:#bdcee1; font-size:11px; font-weight:650; }
+  .proar-full-system.has-mobile-nav .mobile-nav button.active { color:#a6efff; }
+  /* Diagnostic views keep local tabs available without a competing bottom bar. */
+  .proar-full-system.has-mobile-nav .diagnostic-bottom-nav { position:static; }
+}
+.proar-full-system .mobile-nav button:focus-visible,
+.app-shell .dashboard-order-card:focus-visible { outline:2px solid #72d5ff; outline-offset:2px; }
+.app-shell .dashboard-order-card { display:block; width:100%; text-align:left; font:inherit; }
+.app-shell button.dashboard-order-card { cursor:pointer; }
+.app-shell .dashboard-order-card .stat-value span { color:#e1edf9; font-size:13px; }
+.app-shell .dashboard-order-card small { display:block; margin-top:5px; color:#bdcee1; font-size:11px; padding-inline-end:18px; }
+.app-shell .dashboard-order-card .stat-top .trend { color:#c8e9ff; background:#273d59; font-size:10px; }
+.app-shell .dashboard-order-card.red .stat-top .trend { color:#ffd6de; background:#542938; }
+.app-shell .dashboard-order-arrow { position:absolute; right:13px; bottom:12px; color:#bae8ff; }
+.os-dashboard-filter { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:10px 0; padding:10px; border:1px solid var(--app-border); border-radius:10px; }
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card :is(.stat-value strong,.stat-value span) { color:var(--kbd-light-text)!important; }
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card small { color:var(--kbd-light-muted)!important; }
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card .dashboard-order-arrow { color:var(--kbd-light-accent)!important; }
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card .stat-top .trend { background:var(--kbd-light-soft); color:var(--kbd-light-accent)!important; }
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card.red .stat-top .trend { background:#fce8ed; color:#86263d!important; }
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card:focus-visible { outline-color:var(--kbd-light-accent)!important; }

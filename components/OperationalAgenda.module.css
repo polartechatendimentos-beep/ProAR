@@ -262,3 +262,32 @@
 .agenda .todayIssues li button{flex:none;min-height:36px}
 .agenda .todayIssues summary{cursor:pointer;padding:6px 0;min-height:30px;font-size:12px;text-decoration:underline}
 .agenda .todayIssues :is(button,summary):focus-visible{outline:2px solid var(--kbd-focus,#155ed1);outline-offset:2px}
+
+.eventWrapper{min-width:0}
+.quickCardActions,.mobileFilterBar,.mobileOverview,.mobileOrderDate{display:none}
+@media(max-width:700px){
+ .agenda .hero{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px}
+ .agenda .hero h2,.agenda .hero p,.agenda .hero .fullscreenButton,.agenda .hint{display:none}
+ .agenda .hero .kicker{margin:0;font-size:10px!important}
+ .agenda .hero .primary{width:auto;min-height:38px;padding:4px 8px;font-size:11px!important;white-space:nowrap}
+ .agenda .toolbar{margin:7px 0 5px;gap:4px}
+ .agenda .navigation strong{width:auto;flex:1;margin:0;font-size:11px!important}
+ .agenda .navigation button,.agenda .modes button{min-height:34px}
+ .agenda .mobileFilterBar{display:flex;justify-content:flex-start;margin:0 0 7px}
+ .agenda .mobileFilterBar button{min-height:38px}
+ .agenda .mobileOverview{display:block;margin-top:10px}
+ .agenda .mobileOverview summary{cursor:pointer;padding:8px;font-size:12px;font-weight:700}
+ .agenda .list article{grid-template-columns:minmax(0,1fr);gap:0}
+ .agenda .list .dateBadge{display:none}
+ .agenda .mobileOrderDate{display:inline}
+ .agenda .list .event{gap:4px}
+ .agenda .list .event{padding:9px}
+ .agenda .quickCardActions{display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 0}
+ .agenda .quickCardActions :is(a,button){display:inline-flex;gap:4px;align-items:center;padding:4px 7px;border:1px solid var(--ux-border,#b6cce2);border-radius:7px;background:var(--ux-card,#fff);color:var(--ux-text,#153b62)!important;min-height:40px;font-size:11px!important;font-weight:650;text-decoration:none}
+ .agenda .filterDrawer{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:80dvh;margin:0;padding:14px;border:1px solid var(--ux-border,#b6cce2);border-radius:16px 16px 0 0;background:var(--ux-card,#fff);color:var(--ux-text,#153b62);overflow:auto}
+ .agenda .filterDrawer::backdrop{background:#071a30a6}
+ .agenda .filterDrawer :is(header,footer){display:flex;justify-content:space-between;align-items:center;gap:6px}
+ .agenda .filterDrawer .filters{margin:8px 0}
+ .agenda .filterDrawer footer{margin-top:10px}
+ .agenda .quickCardActions :is(a,button):focus-visible,.agenda .filterDrawer button:focus-visible{outline:2px solid var(--kbd-focus,#155ed1);outline-offset:2px}
+}
