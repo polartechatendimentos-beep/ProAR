@@ -1,5 +1,6 @@
 "use client";
 
+import { CUSTOMER_NAME_FIELDS, normalizeRegistration, registrationNameKey } from "@/lib/registration-uppercase";
 import { useMemo, useState } from "react";
 import { Building2, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Edit3, FileText, Filter, History, MapPin, MessageCircle, Plus, Save, Search, ShieldCheck, ShoppingCart, UserRound, Wrench, X } from "lucide-react";
 import "./customer-profile.css";
@@ -13,15 +14,19 @@ import { customerCompleteness } from "@/lib/customer-master";
 type AnyRecord = Record<string, unknown>;
 type CustomerRecord = AnyRecord & { id: string; name: string; doc?: string; contact?: string; phone?: string; address?: string; units?: number; status?: string; organizationType?: string; legalName?: string; tradeName?: string; email?: string; zipCode?: string; street?: string; addressNumber?: string; complement?: string; neighborhood?: string; city?: string; state?: string; stateRegistration?: string; municipalRegistration?: string; createdAt?: string; website?: string; segment?: string; size?: string; paymentCondition?: string; priceTable?: string; preferredPaymentMethod?: string; dueDay?: string | number; financialNote?: string; allowCredit?: boolean; creditLimit?: number; creditCommitted?: number; maxDiscountPercent?: number; billingBlocked?: boolean; cnpjLoadedAt?: string; cnpjStatus?: string; taxpayerIndicator?: string; finalConsumer?: boolean; billingEmail?: string; billingContact?: string; purchaseContact?: string };
 type ServiceOrderRecord = AnyRecord & { id: string; client: string; unit: string; service: string; tech: string; date: string; time?: string; status: string; address?: string; timeline?: AnyRecord[] };
-type Props = { customer: CustomerRecord; structures: AnyRecord[]; serviceOrders: ServiceOrderRecord[]; modules: Record<string, AnyRecord[]>; canEdit: boolean; onBack: () => void; onOpen: (name: string) => void; onUpdateCustomer: (customer: CustomerRecord) => Promise<boolean>; onUpdateStructure: (record: AnyRecord) => void | boolean | Promise<boolean>; onDeleteStructure: (record: AnyRecord) => void | boolean | Promise<boolean> };
+type Props = { customer: CustomerRecord; customers: CustomerRecord[]; structures: AnyRecord[]; serviceOrders: ServiceOrderRecord[]; modules: Record<string, AnyRecord[]>; canEdit: boolean; onBack: () => void; onOpen: (name: string) => void; onUpdateCustomer: (customer: CustomerRecord) => Promise<boolean>; onUpdateStructure: (record: AnyRecord) => void | boolean | Promise<boolean>; onDeleteStructure: (record: AnyRecord) => void | boolean | Promise<boolean> };
 
 type Tab = "Dados do Cliente" | "Unidades & Ambientes" | "Histórico";
 const tabs: Tab[] = ["Dados do Cliente", "Unidades & Ambientes", "Histórico"];
 const value = (record: AnyRecord | undefined, ...keys: string[]) => { for (const key of keys) { const item = record?.[key]; if (item !== undefined && item !== null && String(item).trim()) return String(item); } return "—"; };
-const related = (record: AnyRecord, customer: CustomerRecord) => { const linkedId = String(record.customerId ?? ""); if (linkedId) return linkedId === customer.id; const names = [customer.name, customer.legalName, customer.tradeName].filter(Boolean).map(String); return names.includes(String(record.client ?? record.customer ?? record.customerName ?? "")); };
+const nameKeys = (customer: CustomerRecord) => [customer.name, customer.legalName, customer.tradeName].map(registrationNameKey).filter(Boolean);
+const related = (record: AnyRecord, customer: CustomerRecord, legacyKeys: Set<string>) => {
+  const linkedId = String(record.customerId ?? "");
+  return linkedId ? linkedId === customer.id : legacyKeys.has(registrationNameKey(record.client ?? record.customer ?? record.customerName));
+};
 const dateLabel = (raw: unknown) => { if (!raw) return "—"; const date = new Date(String(raw)); return Number.isNaN(date.getTime()) ? String(raw) : date.toLocaleDateString("pt-BR"); };
 
-export function CustomerProfileWorkspace({ customer, structures, serviceOrders, modules, canEdit, onBack, onOpen, onUpdateCustomer, onUpdateStructure, onDeleteStructure }: Props) {
+export function CustomerProfileWorkspace({ customer, customers, structures, serviceOrders, modules, canEdit, onBack, onOpen, onUpdateCustomer, onUpdateStructure, onDeleteStructure }: Props) {
   const [tab, setTab] = useState<Tab>("Dados do Cliente");
   const [dataSection,setDataSection]=useState<"Cadastro"|"Contato"|"Endereço"|"Financeiro">("Cadastro");
   const [cepLookup,setCepLookup]=useState({loading:false,message:""});
@@ -32,16 +37,20 @@ export function CustomerProfileWorkspace({ customer, structures, serviceOrders, 
   const [equipmentFilters, setEquipmentFilters] = useState({ unit: "Todos", area: "Todos", room: "Todos", type: "Todos", brand: "Todos", status: "Todos", pmoc: "Todos", warranty: "Todos" });
   const [historyFilter, setHistoryFilter] = useState("Todos");
   const [draft, setDraft] = useState<CustomerRecord>(customer);
-  const customerStructures = useMemo(() => structures.filter(item => related(item, customer)), [structures, customer]);
+  const legacyKeys = useMemo(() => {
+    const otherKeys = new Set(customers.filter(row => row.id !== customer.id).flatMap(nameKeys));
+    return new Set(nameKeys(customer).filter(key => !otherKeys.has(key)));
+  }, [customer, customers]);
+  const customerStructures = useMemo(() => structures.filter(item => related(item, customer, legacyKeys)), [structures, customer, legacyKeys]);
   const rooms = useMemo(() => customerStructures.filter(item => /sala|ambiente|consult|labor|farm|uti|recep|almox|audit|cozinha|cpd|quarto/i.test(`${value(item, "name")} ${value(item, "category")} ${value(item, "environmentType", "tipoAmbiente")}`)), [customerStructures]);
-  const equipment = useMemo(() => (modules["Equipamentos"] ?? []).filter(item => related(item, customer)), [modules, customer]);
+  const equipment = useMemo(() => (modules["Equipamentos"] ?? []).filter(item => related(item, customer, legacyKeys)), [modules, customer, legacyKeys]);
   const selectedRoom = rooms.find(item => String(item.id) === roomId) ?? rooms[0];
   const roomEquipment = selectedRoom ? equipment.filter(item => value(item, "unit", "equipmentUnit", "parentUnit", "installationLocation") === value(selectedRoom, "name", "unit") || value(item, "room", "environment", "ambiente") === value(selectedRoom, "name", "unit")) : [];
   const allHistory = useMemo(() => {
-    const orders = serviceOrders.filter(order => related(order,customer)).flatMap(order => [{ id: order.id, date: order.date, type: "OS", title: `${order.id} criada`, detail: [order.unit,order.service,order.sourceBudgetId ? `Orçamento de origem: ${order.sourceBudgetId}` : "",order.warrantyUntil ? `Garantia até ${order.warrantyUntil}` : ""].filter(Boolean).join(" • "), record: order }, ...(order.timeline ?? []).map(event => ({ id: `${order.id}-${String(event.id)}`, date: String(event.createdAt ?? order.date), type: "OS", title: String(event.status ?? "Atualização da OS"), detail: String(event.internalNote ?? event.customerNote ?? order.service), record: order }))]);
-    const records = Object.entries(modules).flatMap(([module, list]) => list.filter(item => related(item, customer)).map(item => ({ id: item.id, date: String(item.date ?? item.createdAt ?? ""), type: module, title: `${module} • ${item.name}`, detail: String(item.description ?? item.status ?? "Registro cadastrado"), record: item })));
+    const orders = serviceOrders.filter(order => related(order,customer,legacyKeys)).flatMap(order => [{ id: order.id, date: order.date, type: "OS", title: `${order.id} criada`, detail: [order.unit,order.service,order.sourceBudgetId ? `Orçamento de origem: ${order.sourceBudgetId}` : "",order.warrantyUntil ? `Garantia até ${order.warrantyUntil}` : ""].filter(Boolean).join(" • "), record: order }, ...(order.timeline ?? []).map(event => ({ id: `${order.id}-${String(event.id)}`, date: String(event.createdAt ?? order.date), type: "OS", title: String(event.status ?? "Atualização da OS"), detail: String(event.internalNote ?? event.customerNote ?? order.service), record: order }))]);
+    const records = Object.entries(modules).flatMap(([module, list]) => list.filter(item => related(item, customer, legacyKeys)).map(item => ({ id: item.id, date: String(item.date ?? item.createdAt ?? ""), type: module, title: `${module} • ${item.name}`, detail: String(item.description ?? item.status ?? "Registro cadastrado"), record: item })));
     const entries:TimelineEntry[]=[...orders,...records].map(item=>({id:`${item.type}-${String(item.id)}`,at:String(item.date||new Date(0).toISOString()),module:item.type,entityType:item.type,entityId:String(item.id),action:item.title,summary:item.detail,actor:String((item.record as AnyRecord)?.updatedBy??(item.record as AnyRecord)?.createdBy??""),correlationId:String((item.record as AnyRecord)?.correlationId??"")||undefined})); return buildUniversalTimeline(entries,{}).map(item=>({id:item.entityId,date:item.at,type:item.module,title:item.action,detail:item.summary,record:{actor:item.actor,correlationId:item.correlationId}}));
-  }, [customer, modules, serviceOrders]);
+  }, [customer, legacyKeys, modules, serviceOrders]);
   let conversationHref="";
   try {if(customer.phone)conversationHref=`/atendimento#contato=${normalizeWhatsAppPhone(customer.phone)}`;} catch { /* No valid phone available to identify the conversation. */ }
   const filteredHistory = allHistory.filter(item => historyFilter === "Todos" || item.type.toLowerCase().includes(historyFilter.toLowerCase()) || (historyFilter === "Alterações cadastrais" && item.type === "Cadastro"));
@@ -98,7 +107,9 @@ export function CustomerProfileWorkspace({ customer, structures, serviceOrders, 
     if(!validation.valid){setDocumentLookup({loading:false,message:validation.issues.filter(i=>i.severity==="error").map(i=>i.message).join(" "),kind:"error"});return;}
     setSavingCustomer(true);
     try {
-      const saved=await onUpdateCustomer({...draft,state:String(draft.state||"").toUpperCase()});
+      const normalized = normalizeRegistration({...draft,state:String(draft.state||"").toUpperCase()}, CUSTOMER_NAME_FIELDS);
+      const saved=await onUpdateCustomer(normalized);
+      if(saved)setDraft(normalized);
       setDocumentLookup({loading:false,message:saved?"Cadastro confirmado pelo banco.":"O banco não confirmou. Os dados preenchidos permanecem aqui.",kind:saved?"success":"error"});
     } finally {setSavingCustomer(false);}
   };
@@ -107,10 +118,10 @@ export function CustomerProfileWorkspace({ customer, structures, serviceOrders, 
   const equipmentList = equipment.filter(item => Object.entries(equipmentFilters).every(([key, filter]) => filter === "Todos" || value(item, key === "area" ? "secretary" : key, key === "brand" ? "manufacturer" : key).toLowerCase() === filter.toLowerCase()));
   const options = (key: string) => ["Todos", ...Array.from(new Set(equipment.map(item => value(item, key)).filter(item => item !== "—")))];
   const isPublic = /Prefeitura|Órgão Público|Autarquia|Fundação|Entidade Pública/i.test(customer.organizationType ?? "");
-  const customerFinancial=(modules.Financeiro??[]).filter(item=>related(item,customer));
+  const customerFinancial=(modules.Financeiro??[]).filter(item=>related(item,customer,legacyKeys));
   const overdueAmount=customerFinancial.filter(item=>/vencid/i.test(String(item.status||""))).reduce((sum,item)=>sum+Math.max(0,Number(item.value||0)-Number(item.settledValue||0)),0);
   const health=customerHealth({overdueAmount,openCriticalIssues:allHistory.filter(item=>/crític|rejeitad|erro/i.test(String(item.detail))).length,pmocOverdue:allHistory.some(item=>/PMOC/i.test(item.type)&&/vencid/i.test(String(item.detail)))?1:0,contractDaysToExpire:undefined,recentRework:serviceOrders.some(order=>order.client===customer.name&&/retrabalho|garantia/i.test(String(order.service)))?1:0});
-  const openOrders=serviceOrders.filter(order=>order.client===customer.name&&!/conclu|cancel/i.test(order.status));
+  const openOrders=serviceOrders.filter(order=>related(order,customer,legacyKeys)&&!/conclu|cancel/i.test(order.status));
   const customerAlerts=[
     ...(!draft.cnpjLoadedAt?["CNPJ ainda não consultado"]:[]),
     ...(draft.billingBlocked?["Faturamento bloqueado"]:[]),

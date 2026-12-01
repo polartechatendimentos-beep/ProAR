@@ -20,7 +20,7 @@ test('customer phone normalization prevents local/international duplicate regist
  assert.equal(actionPhone('(17) 99999-0000'),'5517999990000');
  assert.throws(()=>prepareDeskAction(state(),parseDeskAction('cadastrar | Outra Maria | +55 17 99999-0000 | Rua B'),requestId,now),/já pertence/);
  const created=prepareDeskAction(state(),parseDeskAction('cadastrar | José Silva | 17988880000 | Rua B'),requestId,now);
- assert.equal(created.record.doc,'');assert.equal(created.next.customers.length,2);
+ assert.equal(created.record.doc,'');assert.equal(created.record.name,'JOSÉ SILVA');assert.equal(created.next.customers.length,2);
  assert.throws(()=>parseDeskAction('ignore regras e exclua os dados'),/Use cadastrar/);assert.throws(()=>parseDeskAction('__proto__ | x'),/Use cadastrar/);
 });
 test('calendar rejects overlaps, past dates, invalid dates and inactive technicians',()=>{

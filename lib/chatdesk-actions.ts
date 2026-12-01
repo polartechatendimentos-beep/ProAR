@@ -1,3 +1,5 @@
+import { uppercaseRegistrationText } from "./registration-uppercase.ts";
+
 /** Deliberately bounded local commands. Incoming WhatsApp text is never executed. */
 export type ActionRow = Record<string, unknown>;
 export type ActionState = { customers: ActionRow[]; serviceOrders: ActionRow[]; moduleRecords: Record<string, ActionRow[]>; _revision?: number };
@@ -40,7 +42,8 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   const replay = savedDeskAction(next, action, requestId);
   if (replay) return { next, record: replay, replay: true, summary: `Já registrado: ${replay.id}` };
   if (action.kind === "customer") {
-    const [name, rawPhone, address] = action.fields;
+    const [rawName, rawPhone, address] = action.fields;
+    const name = uppercaseRegistrationText(rawName);
     if (name.length < 3 || name.length > 150) throw new Error("Informe o nome completo do cliente (3 a 150 caracteres).");
     const phone = actionPhone(rawPhone);
     const existing = next.customers.find(row => [row.phone, row.whatsapp].some(value => value && actionPhoneSafe(value) === phone));
