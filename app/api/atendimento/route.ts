@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
-import { applyChatCommand, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
+import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
 import { assertActiveWhatsAppCompany } from "../../../lib/evolution-tenant";
 import { completeChatSend } from "../../../lib/chatdesk-delivery";
 import { dispatchEvolutionJob, evolutionSendHistory } from "../../../lib/evolution-jobs";
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");
-    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || "") };
+    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined };
     if (command.action === "linkOrder") {
       if (!hasPermission(access.session, "os.visualizar")) return reply({ error: "Sem permissão para consultar OS." }, 403);
       const db = await chatDb(access.companyId);
@@ -63,6 +63,9 @@ export async function POST(request: NextRequest) {
       const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
       return result.replay ? null : result.chat;
     });
+    if (command.action === "markAnswered" && committed.chat) {
+      return reply({ saved: true, item: chatQueueSummary(committed.chat) });
+    }
     if (!committed.changed) return reply({ replay: true, message: "Esta solicitação já foi registrada. Confira o histórico." });
     if (command.action === "send") {
       const outbound = committed.chat!.messages.find(message => message.id === command.requestId)!;
@@ -76,5 +79,5 @@ export async function POST(request: NextRequest) {
       return reply({ status, message: status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : "Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
     }
     return reply({ saved: true });
-  } catch (error) { return reply({ error: error instanceof Error ? error.message : "Não foi possível salvar o atendimento." }, 400); }
+  } catch (error) { return reply({ error: error instanceof Error ? error.message : "Não foi possível salvar o atendimento." }, error instanceof ChatPendingChanged ? 409 : 400); }
 }

@@ -1,6 +1,6 @@
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
-import { firstUnansweredChatMessage } from "./chatdesk-next-action.ts";
+import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
 
 export const chatSectors = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"] as const;
@@ -29,7 +29,7 @@ export type ServiceIntake = {
   responses?: {key:string; text:string; at:string}[];
 };
 export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
-export type ChatConversation = { tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -645,7 +645,13 @@ export function localOrderDraft(chat: ChatConversation) {
   return { client: chat.name, phone: chat.phone, sector: chat.sector, symptoms: chat.messages.filter(message => message.direction === "in").slice(-5).map(message => message.text).join("\n").slice(0, 2500), notes: "Rascunho de solicitação. Confirmar cliente, equipamento, local e agenda antes de abrir a OS. Nenhum diagnóstico ou peça foi confirmado." };
 }
 export function canReadChat(actor: ChatActor, chat: ChatConversation) { return actor.admin || actor.sectors.includes(chat.sector); }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string }, now: string) {
+export class ChatPendingChanged extends Error {}
+export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, nowMs: number) {
+  return (actor.admin || (actor.sectors.includes(chat.sector) && actor.writeSectors.includes(chat.sector)))
+    && (!chat.assignee || actor.admin || chat.assignee === actor.username)
+    && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
+}
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -653,6 +659,15 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
   const next = structuredClone(chat);
   const event = (text: string) => next.messages.push({ id: command.requestId, direction: "event", actor: actor.username, at: now, text });
   switch (command.action) {
+    case "markAnswered": {
+      const inbound = latestChatInbound(next);
+      if (!inbound || inbound.id !== command.inboundId || !canMarkChatAnswered(actor, next, Date.parse(now))) {
+        throw new ChatPendingChanged("A pendência mudou ou pertence a outro atendente. Atualize e confira a conversa.");
+      }
+      next.markedAsAnswered = { at: now, inboundId: inbound.id };
+      event(`${actor.displayName} marcou a pendência como respondida internamente, sem enviar mensagem.`);
+      break;
+    }
     case "claim": if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Atendimento já atribuído. Solicite transferência ao responsável."); next.assignee = actor.username; next.botPaused = true; delete next.assistantHandoffAt; next.stage = "Em atendimento"; event(`${actor.displayName} assumiu o atendimento.`); break;
     case "transfer": {
       if (!chatSectors.includes(command.sector as ChatSector)) throw new Error("Selecione um setor válido.");
@@ -715,12 +730,12 @@ const lastHumanReplyAt = (chat: ChatConversation) => chat.messages.findLast(mess
 const recentDay = (at: number, now: number) => Number.isFinite(at) && Number.isFinite(now) && now >= at && now - at < 24 * 60 * 60_000;
 
 export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
-  const lastCustomer = chat.queueActivity?.incoming || chat.messages.findLast(message => message.direction === "in");
+  const lastCustomer = latestChatInbound(chat);
   const humanReplyAt = chat.queueActivity ? chat.queueActivity.humanReplyAt : lastHumanReplyAt(chat);
   const lastOutbound = chat.queueActivity ? chat.queueActivity.lastOutbound : chat.messages.findLast(message => message.direction === "out");
   const customerAt = Date.parse(lastCustomer?.at || "");
   const open = chat.stage !== "Concluído";
-  const waiting = open && Number.isFinite(customerAt) && (!humanReplyAt || customerAt > Date.parse(humanReplyAt));
+  const waiting = open && !isChatManuallyAnswered(chat) && Number.isFinite(customerAt) && (!humanReplyAt || customerAt > Date.parse(humanReplyAt));
   const elapsed = waiting && Number.isFinite(nowMs) ? Math.max(0, nowMs - customerAt) : 0;
   const urgent = Boolean(waiting && (chat.intake?.urgent || chat.queueActivity?.urgent || (lastCustomer && localTriage(lastCustomer.text).urgent)));
   const followUp = Boolean(waiting && lastCustomer && recentDay(customerAt, nowMs) && customerFollowUp.test(normalized(lastCustomer.text)));
@@ -742,5 +757,5 @@ export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   const incoming = chat.messages.findLast(message => message.direction === "in");
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }

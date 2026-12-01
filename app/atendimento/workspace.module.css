@@ -785,3 +785,15 @@
 .flowDraftHint{margin:.8rem 0}
 .flowDraftButtons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}
 .flowDraftAction{display:inline-flex;min-height:44px;align-items:center;gap:.4rem}
+
+/* Internal queue dismissal; never replaces the card's open-conversation action. */
+.nextChatActions,.chatHeaderActions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workspace .nextChat>.nextChatActions {flex:0 1 auto}
+.queueCard {position:relative;min-width:0}
+.workspace .queueCard>.contact {width:100%}
+.workspace .queueCard:has(.queueDismiss)>.contact {padding-right:48px}
+.workspace.workspace .queueDismiss {position:absolute;top:8px;right:8px;display:grid;place-items:center;width:36px;height:36px;padding:0;background:var(--desk-ghost);color:var(--ink);border-color:var(--desk-control)}
+@media (max-width: 620px) {
+  .workspace .nextChat>.nextChatActions {grid-column:2}
+  .workspace .chatHeader {flex-wrap:wrap}
+}

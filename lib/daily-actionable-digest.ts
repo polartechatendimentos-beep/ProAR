@@ -1,3 +1,4 @@
+import {chatDismissalIndex} from "./chatdesk-next-action.ts";
 import { createHash } from "node:crypto";
 import { agendaToday, shiftAgendaDate, validAgendaDate } from "./agenda-calendar.ts";
 import { localTriage, type ChatConversation } from "./chatdesk-local.ts";
@@ -85,9 +86,10 @@ export function dailyActionableDigest(input: { chats: ChatConversation[]; quotes
       .sort((a,b) => a.epoch-b.epoch || a.sequence-b.sequence);
     const latestReplyIndex = messages.findLastIndex(message => recordedReply(message)
       && (!chat.assistantHandoffAt || message.actor !== "local-assistant"));
+    const dismissedThrough = chatDismissalIndex(chat);
     const inbound = chat.stage === "Concluído" || chat.optOut ? undefined : messages.findLast((message, index) => {
       const body = normal(message.text).replace(/[\p{Emoji_Presentation}\uFE0F]/gu, "").trim();
-      return message.direction === "in" && index > latestReplyIndex && message.epoch >= dayStart
+      return message.direction === "in" && message.sequence > dismissedThrough && index > latestReplyIndex && message.epoch >= dayStart
         && body.length > 0 && !localTriage(body).optOut
         && ((!courtesyOnly.test(body) && !attachmentOnly.test(body)) || Boolean(chat.assistantHandoffAt && message.mediaKind));
     });
