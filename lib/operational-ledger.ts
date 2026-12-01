@@ -1,6 +1,8 @@
+import {PDV_SETTLEMENT_METHODS,isPdvTermTitle,openReceivableCents,validPdvDate,type Receivable} from "./pdv-receivables.ts";
+import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables.ts";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
-import {summarizePdvPayments} from "./pdv-payments.ts";
+import {PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -310,6 +312,56 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       if (reminderDate && !reminders.some(item=>item.serviceOrderId===order.id && item.date===reminderDate)) reminders.push({ id:`REM-OS-${order.id}-${reminderDate}`, name:`Retorno preventivo • ${order.client}`, client:order.client, serviceOrderId:order.id, status:"Pendente", date:reminderDate, description:order.reminderMessage || "Entrar em contato para manutenção preventiva / pós-venda.", createdAt:now, automation:"OS concluída → lembrete futuro" });
     }
   }
+  // Receivable installments belong to each confirmed term sale and are derived here
+  // in the same transaction as stock and never carries a cash settlement.
+  const termOrigin = "PDV a prazo";
+  const termTitles = (rows: ErpRecord[]) => rows.filter(row=>row.sourceType===termOrigin || String(row.id).startsWith(PDV_TERM_TITLE_PREFIX));
+  const previousTitles = termTitles(list(oldModules.Financeiro));
+  const sales = list(modules.Vendas);
+  for (const title of termTitles(financial)) {
+    const oldTitle = previousTitles.find(row=>row.id===title.id);
+    if (!oldTitle || ["saleId","sourceType","name","category","client","customerId","transactionType","value","date","dueDate","competenceDate","purchaseId","serviceOrderId","empenhoId","installmentNumber","installmentCount"].some(key=>!same(oldTitle[key],title[key]))) {
+      throw new OperationError("O título a prazo é gerado pela venda. Cancele e refaça a venda para alterar seus dados.");
+    }
+    const sale = sales.find(row=>row.id===title.saleId);
+    if (!sale || (canceled(title)&&!canceled(sale))) throw new OperationError("Cancele a venda no PDV para cancelar a conta a receber vinculada.");
+    if (canceled(oldTitle)&&!canceled(title)) throw new OperationError("Conta a receber de venda cancelada não pode ser reaberta.");
+  }
+  for (const sale of sales) {
+    const previousSale = list(oldModules.Vendas).find(row=>row.id===sale.id);
+    const titles = previousTitles.filter(row=>row.saleId===sale.id);
+    if (titles.length) {
+      if (sale.pdvTermStartDate !== previousSale?.pdvTermStartDate || !same(sale.pdvTerms,previousSale?.pdvTerms) || sale.customerId !== titles[0].customerId || cents(sale.value) !== cents(previousSale?.value) || !same(sale.pdvPayments,previousSale?.pdvPayments) || sale.paymentMethod!==previousSale?.paymentMethod) throw new OperationError("Parcelas, vencimentos, cliente e valores da venda a prazo não podem ser alterados. Cancele e refaça o pedido.");
+      if (canceled(previousSale || {}) && !canceled(sale)) throw new OperationError("Venda a prazo cancelada não pode ser reaberta. Crie uma nova venda.");
+      if (canceled(sale) && !canceled(previousSale || {})) {
+        if (titles.some(title=>cents(title.settledValue)>0)) throw new OperationError("Estorne as baixas das parcelas a prazo antes de cancelar a venda.");
+        for (const title of titles) {
+          const linked = financial.find(row=>row.id===title.id)!;
+          Object.assign(linked,{status:"Cancelado",changeReason:sale.changeReason || sale.cancellationReason});
+        }
+      }
+      continue;
+    }
+    if (sale.pdvTermStartDate !== undefined) throw new OperationError("A data da venda a prazo é definida pelo servidor.");
+    if (pdvNeedsReview(sale.status) || canceled(sale)) continue;
+    const breakdown = summarizePdvPayments(sale.pdvPayments,sale.value);
+    if (breakdown.deferred<=0 && sale.paymentMethod!==PDV_TERM_METHOD) continue;
+    if (sale.category!=="Venda PDV" || sale.status!=="Pedido confirmado" || (previousSale && !pdvNeedsReview(previousSale.status)) || !breakdown.complete || breakdown.deferred<=0) throw new OperationError("Confirme uma nova venda no PDV com o valor a prazo preenchido.");
+    const customer = list(next.customers).find(row=>row.id===sale.customerId);
+    if (!customer || customer.status==="Inativo" || customer.financialStatus==="Bloqueado") throw new OperationError("Selecione um cliente cadastrado e liberado para vender a prazo.");
+    const used = termTitles(financial).filter(row=>row.customerId===customer.id&&!canceled(row)).reduce((sum,row)=>sum+Math.max(0,cents(row.value)-cents(previousTitles.find(old=>old.id===row.id)?.settledValue)),0);
+    if (Number(customer.creditLimit||0)>0 && cents(customer.balancePosted)+used+cents(breakdown.deferred)>cents(customer.creditLimit)) throw new OperationError("Limite de crédito excedido para o valor a prazo.");
+    const competenceDate=brazilDay(new Date(now));
+    const terms=pdvTermsFrom(sale.pdvTerms);
+    const schedule=terms?pdvTermSchedule(breakdown.deferred,terms,competenceDate):[];
+    if (!terms || !schedule.length) throw new OperationError("Confira o número de parcelas e os dias de vencimento da venda a prazo.");
+    sale.client=customer.name;
+    sale.pdvTerms=terms;
+    sale.pdvTermStartDate=competenceDate;
+    for (const {number,value,dueDate} of schedule) {
+      financial.push({id:`${PDV_TERM_TITLE_PREFIX}${sale.id}-${number}`,name:`Conta a receber • ${sale.id} • ${number}/${schedule.length}`,client:customer.name,customerId:customer.id,saleId:sale.id,sourceType:termOrigin,category:"Venda a prazo",transactionType:"Receber",status:"Em aberto",installmentNumber:number,installmentCount:schedule.length,value,settledValue:0,date:dueDate,dueDate,competenceDate,createdAt:now,paymentMethod:PDV_TERM_METHOD});
+    }
+  }
   assertAppendOnly(list(oldModules["Conciliações"]), list(modules["Conciliações"]), "Conciliações");
   for (const record of financial) {
     const oldRecord = list(oldModules.Financeiro).find(item => item.id === record.id);
@@ -419,6 +471,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     }
   }
   for (const catalogItem of [...products, ...list(modules.Serviços)]) {
+    if(catalogItem.tablePrices!==undefined&&(catalogItem.kind!=="Produto"||!validProductTablePrices(catalogItem.tablePrices)))throw new OperationError(`Tabela de preços inválida em ${catalogItem.name}. Informe preços positivos com até duas casas decimais.`);
     const wholesalePrice = catalogItem.wholesalePrice;
     const minimumQuantity = catalogItem.wholesaleMinimumQuantity;
     if ((wholesalePrice != null || minimumQuantity != null) && (!Number.isFinite(Number(wholesalePrice)) || Number(wholesalePrice) < 0 || !Number.isFinite(Number(minimumQuantity)) || Number(minimumQuantity) <= 0)) {
@@ -541,19 +594,21 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const removedAdjustment = list(before?.purchaseItems).some(old=>old.priceOverride===true&&list(sale.purchaseItems).some(item=>String(item.productId||item.id)===String(old.productId||old.id)&&item.priceOverride!==true));
     const validatedDraft = !before && pdvNeedsReview(sale.status) && sale.id===validatedPendingPdvId;
     if (!same(before,sale)&&!canceled(sale)&&(changedManual||removedAdjustment)&&!newPdv&&!confirmsPending&&!validatedDraft)throw new OperationError("Ajuste o preço no carrinho antes de confirmar a venda.");
+    if (before&&!pdvNeedsReview(before.status)&&!canceled(sale)&&sale.category==="Venda PDV"&&sale.priceTable!==before.priceTable&&!(sale.priceTable==="Padrão"&&before.priceTable===undefined))throw new OperationError("A tabela de preços da venda confirmada não pode ser alterada.");
     if (confirmsPending || newPdv) {
       if(sale.status!=="Pedido confirmado")throw new OperationError("Conclua o pedido somente após a conferência online.");
       const items=list(sale.purchaseItems).map(item=>({id:item.productId||item.id,quantity:item.quantity,unitPrice:item.unitValue,priceOverride:item.priceOverride,priceOverrideReason:item.priceOverrideReason}));
       const declaredDiscount=items.reduce((sum,item)=>sum+cents(Number(item.unitPrice)*Number(item.quantity)),0)-cents(sale.value);
       try {
-        const review=validatePdvProposal({items,customerId:sale.customerId,structureId:sale.structureId,discount:cash(declaredDiscount),paymentMethod:sale.paymentMethod,plannedPayments:sale.pdvPayments},list(next.customers),list(modules.Produtos),list(modules.Serviços),list(modules["Unidades e setores"]),actor.can(PDV_PRICE_PERMISSION));
+        const review=validatePdvProposal({items,customerId:sale.customerId,structureId:sale.structureId,discount:cash(declaredDiscount),paymentMethod:sale.paymentMethod,plannedPayments:sale.pdvPayments,terms:sale.pdvTerms,priceTable:sale.priceTable},list(next.customers),list(modules.Produtos),list(modules.Serviços),list(modules["Unidades e setores"]),actor.can(PDV_PRICE_PERMISSION));
         if(confirmsPending&&review.discount>0)requireAction(actor,"comercial.desconto.liberar");
         if(review.value!==sale.value)throw new OperationError("O total da venda mudou. Confira os itens e pagamentos.");
+        sale.priceTable=review.priceTable;
         const validated = new Map(review.purchaseItems.map(item=>[item.id,item]));
         sale.purchaseItems=list(sale.purchaseItems).map(item=>{
           const check=validated.get(String(item.productId||item.id));
           const {priceOverride:_override,catalogUnitValue:_reference,priceOverrideReason:_reason,...rest}=item;
-          return check?.priceOverride ? {...rest,priceOverride:true,catalogUnitValue:check.catalogUnitValue,priceRule:check.priceRule,priceOverrideReason:check.priceOverrideReason}:rest;
+          return check?.priceOverride ? {...rest,priceOverride:true,catalogUnitValue:check.catalogUnitValue,priceRule:check.priceRule,priceOverrideReason:check.priceOverrideReason}:{...rest,priceRule:check?.priceRule??rest.priceRule};
         });
       }catch(error){
         if(error instanceof PdvDraftValidationError)throw new OperationError(error.message,422,error.code);
@@ -647,7 +702,8 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
         const expectedDiscount=expectedLines(data.items).reduce((sum,item)=>sum+Math.round(Number(item[1])*Number(item[2])),0)-cents(record.value);
         const submitted = summarizePdvPayments(data.plannedPayments, Number(record.value));
         const paymentMatches = record.pdvPayments === undefined || (submitted.complete && same(record.pdvPayments, submitted.net));
-        if(paymentMatches&&list(data.items).length>0&&same(expectedLines(record.purchaseItems),expectedLines(data.items))&&String(record.customerId||"")===String(data.customerId||"")&&String(record.structureId||"")===String(data.structureId||"")&&String(record.paymentMethod||"")===String(data.paymentMethod||"")&&expectedDiscount===cents(data.discount)){
+        const termMatches=record.pdvTerms===undefined || same(pdvTermsFrom(data.terms),record.pdvTerms);
+        if(paymentMatches&&termMatches&&normalizePdvPriceTable(record.priceTable)===normalizePdvPriceTable(data.priceTable)&&list(data.items).length>0&&same(expectedLines(record.purchaseItems),expectedLines(data.items))&&String(record.customerId||"")===String(data.customerId||"")&&String(record.structureId||"")===String(data.structureId||"")&&String(record.paymentMethod||"")===String(data.paymentMethod||"")&&expectedDiscount===cents(data.discount)){
           return {state,replay:true};
         }
         throw new OperationError("Este identificador já consta no histórico com dados diferentes. Confira o pedido antes de descartar a cópia local.",409);
@@ -665,6 +721,16 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
     case "settle": {
       requireAction(actor, "financeiro.baixar");
       const principal = cents(data.principal);
+      if (data.pdvSaleId!==undefined) {
+        requireAction(actor,"comercial.editar");
+        requireAction(actor,"financeiro.visualizar");
+        const source=typeof data.pdvSaleId==="string"?list(modules.Vendas).find(row=>row.id===data.pdvSaleId):undefined;
+        const title=record as Receivable;
+        if(!source||canceled(source)||pdvNeedsReview(source.status)||!isPdvTermTitle(title,source.id)) throw new OperationError("A parcela não pertence a uma venda a prazo confirmada.");
+        if(!command.expectedRecord||principal<=0||principal>openReceivableCents(title)||typeof data.principal!=="number"||Math.abs(data.principal*100-principal)>0.001||cents(data.interest)!==0||cents(data.discount)!==0) throw new OperationError("Informe um valor recebido que não ultrapasse o saldo da parcela.");
+        if(!PDV_SETTLEMENT_METHODS.some(method=>method===data.method)||!validPdvDate(data.paymentDate)||data.paymentDate>brazilDay(new Date(now)))throw new OperationError("Confira a forma de pagamento e a data do recebimento.");
+        if(!list(modules["Contas financeiras"]).some(row=>row.id===data.accountId&&row.status==="Ativo"))throw new OperationError("Selecione uma conta financeira ativa para o recebimento.");
+      }
       record!.settlementHistory = [...list(record!.settlementHistory), { id: operationId, principal: cash(principal), value: cash(principal + cents(data.interest) - cents(data.discount)), interest: cash(cents(data.interest)), discount: cash(cents(data.discount)), accountId: data.accountId, method: data.method, paymentDate: data.paymentDate || now.slice(0, 10), createdAt: now }];
       break;
     }

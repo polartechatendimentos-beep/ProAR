@@ -1,0 +1,117 @@
+"use client";
+import {useEffect,useRef,useState,type ReactNode} from "react";
+import Link from "next/link";
+import styles from "./workspace.module.css";
+
+type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
+type Board={items:Item[];capabilities:{draft:boolean;convert:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
+type Confirmation={item:Item;action:"draft"|"convert"};
+const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
+const knownStages=Object.keys(stageLabels);
+function displayStage(item:Item){
+ if(item.stage!=="converted")return item.stage;
+ const status=String(item.orderStatus||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ if(/cancelada|cancelado/.test(status))return "closed";
+ if(/concluida|finalizada|encerrada/.test(status))return "completed";
+ if(/em andamento|em execucao|em deslocamento/.test(status))return "executing";
+ if(/agendada|agendado|cliente confirmado/.test(status))return "scheduled";
+ return "converted";
+}
+
+
+export function ChatCrmPipeline({companyId,onOpenConversation,children}:{companyId:string;onOpenConversation:(phone:string)=>void;children?:ReactNode}){
+ const [board,setBoard]=useState<Board|null>(null);
+ const [error,setError]=useState("");
+ const [status,setStatus]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [refresh,setRefresh]=useState(0);
+ const [offsets,setOffsets]=useState([0]);
+ const [denied,setDenied]=useState(false);
+ const offset=offsets.at(-1)??0;
+ const [confirmation,setConfirmation]=useState<Confirmation|null>(null);
+ const locked=useRef(false);
+ const readRequest=useRef<AbortController|null>(null);
+ const writeRequest=useRef<AbortController|null>(null);
+ const live=useRef(true);
+ useEffect(()=>{live.current=true;return ()=>{live.current=false;writeRequest.current?.abort();};},[]);
+ useEffect(()=>{
+  if(busy)return;
+  let active=true;
+  async function read(){
+   if(readRequest.current)return;
+   const abort=new AbortController();readRequest.current=abort;
+   try{
+    const response=await fetch("/api/atendimento/crm?offset="+String(offset),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:abort.signal});
+    const data=await response.json();
+    if(!active||abort.signal.aborted)return;
+    if(!response.ok){
+     if(response.status===401||response.status===403){setDenied(true);setBoard(null);setConfirmation(null);}
+     throw new Error(data.error||"Não foi possível carregar o funil.");
+    }
+    if(data.companyId&&data.companyId!==companyId){setDenied(true);setBoard(null);setConfirmation(null);throw new Error("A empresa mudou. Atualize o Atendimento.");}
+    setDenied(false);setBoard(data);setError("");
+   }catch(err){if(active&&!abort.signal.aborted)setError(err instanceof Error?err.message:"O funil está indisponível.");}
+   finally{if(readRequest.current===abort)readRequest.current=null;}
+  }
+  void read();
+  const timer=window.setInterval(()=>{if(!document.hidden)void read();},20000);
+  return ()=>{active=false;window.clearInterval(timer);readRequest.current?.abort();readRequest.current=null;};
+ },[companyId,refresh,busy,offset]);
+
+ async function commit(){
+  if(!confirmation||locked.current)return;
+  const {item,action}=confirmation;
+  const abort=new AbortController();writeRequest.current=abort;
+  locked.current=true;setBusy(true);setError("");setStatus("");
+  try{
+   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action==="convert"?{budgetId:item.budgetId}:{})}),signal:abort.signal});
+   const data=await response.json();
+   if(!live.current||abort.signal.aborted)return;
+   if(!response.ok||data.saved!==true){
+    if(response.status===401||response.status===403){setDenied(true);setBoard(null);setConfirmation(null);}
+    throw new Error(data.error||"O banco não confirmou a alteração. Atualize o funil antes de repetir.");
+   }
+   setStatus(data.message||(action==="draft"?"Orçamento em rascunho salvo, sem envio ao cliente.":"OS aberta, sem agendamento ou cobrança."));
+   setConfirmation(null);
+  }catch(err){if(live.current&&!abort.signal.aborted)setError(err instanceof Error?err.message:"Alteração não confirmada.");}
+  finally{if(live.current&&!abort.signal.aborted){setBusy(false);setRefresh(v=>v+1);}locked.current=false;}
+ }
+
+ const actual=[...new Set((board?.items??[]).map(displayStage))];
+ const stages=[...knownStages.filter(stage=>actual.includes(stage)),...actual.filter(stage=>!knownStages.includes(stage))];
+ return <section className={styles.crmPanel}>
+  <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
+   <button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Atualizar funil</button></header>
+  {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+  {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
+  {board&&board.items.length===0&&<p>Nenhuma oportunidade visível para este perfil.</p>}
+  {(board?.hasMore||offsets.length>1)&&<nav className={styles.crmCardActions} aria-label="Páginas do funil">
+    <button type="button" disabled={busy||Boolean(confirmation)||offsets.length<=1} onClick={()=>{setBoard(null);setOffsets(previous=>previous.slice(0,-1));}}>Página anterior</button>
+    <span>Página {offsets.length}</span>
+    <button type="button" disabled={busy||Boolean(confirmation)||!board?.hasMore||typeof board.nextOffset!=="number"||board.nextOffset<=offset} onClick={()=>{const next=board?.nextOffset;if(typeof next==="number"&&next>offset){setBoard(null);setOffsets(previous=>[...previous,next]);}}}>Próxima página</button>
+  </nav>}
+  {board&&board.items.length>0&&<div className={styles.crmPipeline} aria-label="Oportunidades por etapa">
+   {stages.map(stage=><section key={stage} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{board.items.filter(entry=>displayStage(entry)===stage).length}</small></h3>
+    {board.items.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
+     <strong>{item.customerName||"Contato do WhatsApp"}</strong>
+     {item.service&&<small>{item.service}</small>}
+     {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
+     {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
+     <div className={styles.crmCardActions}>
+      <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
+      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
+      {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
+     </div>
+    </article>)}
+   </section>)}
+  </div>}
+  {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
+   <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
+   <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
+   <p>{confirmation.action==="draft"?"Salvar sem preço definido. Revise itens e valores em Orçamentos antes de enviar ao cliente.":"A OS ficará aberta e vinculada ao orçamento. Nenhum horário, cobrança ou envio será criado."}</p>
+   <button type="button" disabled={busy} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
+   <button type="button" disabled={busy} onClick={()=>setConfirmation(null)}>Cancelar</button>
+  </section>}
+  {!denied&&children}
+ </section>;
+}

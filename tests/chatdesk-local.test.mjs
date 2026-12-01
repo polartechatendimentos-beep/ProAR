@@ -59,8 +59,8 @@ test('a customer opt-out blocks even scheduled outbox sends before any provider 
  assert.equal((await dispatch('a','reminder:R1','5517999990000','test')).status,'blocked-optout');assert.equal(recorded.payload.status,'blocked-optout');assert.equal(recorded.payload.companyId,'a');
 });
 test('anonymous central and forged webhook requests stop before database or parsing',async()=>{
- let reads=0;const code=await source('../app/api/atendimento/route.ts');const api=runInNewContext(code+'\n({GET,POST})',{NextResponse:{json:(body,options={})=>({body,status:options.status??200})},chatAccess:()=>null,assertActiveWhatsAppCompany:()=>{reads++;}});
- assert.equal((await api.GET({})).status,403);assert.equal((await api.POST({headers:new Headers({'sec-fetch-site':'cross-site'})})).status,403);assert.equal(reads,0);
+ let reads=0, signedIn=false;const code=await source('../app/api/atendimento/route.ts');const api=runInNewContext(code+'\n({GET,POST})',{NextResponse:{json:(body,options={})=>({body,status:options.status??200})},chatAccess:()=>null,sessionFromRequest:()=>signedIn?{}:null,assertActiveWhatsAppCompany:()=>{reads++;}});
+ assert.equal((await api.GET({})).status,401);signedIn=true;assert.equal((await api.GET({})).status,403);assert.equal((await api.POST({headers:new Headers({'sec-fetch-site':'cross-site'})})).status,403);assert.equal(reads,0);
  const webhookCode=await source('../app/api/whatsapp/web/events/[companyId]/route.ts');const webhook=runInNewContext(webhookCode+'\nPOST',{NextResponse:{json:(body,options={})=>({body,status:options.status??200})},validChatWebhookToken:()=>false,requiredSecret:()=> 's'.repeat(32)});
  assert.equal((await webhook({headers:new Headers(),text:()=>{throw Error('must not parse');}},{params:Promise.resolve({companyId:'a'})})).status,401);
 });

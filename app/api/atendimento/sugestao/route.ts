@@ -22,7 +22,7 @@ export async function POST(request:NextRequest){
    return NextResponse.json({saved:true},{headers:{'Cache-Control':'private, no-store'}});
   }
   const mode=String(body.mode||'responder');if(!['responder','completar','melhorar','cordial','direto'].includes(mode))throw new Error('Modo inválido.');
-  const suggestion=await suggestChatReply(access.companyId,chat.messages.filter(m=>m.direction==='in'||m.direction==='out'),String(body.draft||'').slice(0,3000),mode,(settings.quickReplies||[]).filter(row=>row.sector==='Todos'||row.sector===chat.sector).map(row=>row.text));
+  const suggestion=await suggestChatReply(access.companyId,chat.messages.filter(m=>m.direction==='in'||m.direction==='out'),String(body.draft||'').slice(0,3000),mode,(settings.quickReplies||[]).filter(row=>row.sector==='Todos'||row.sector===chat.sector).map(row=>row.text),settings.profile);
   return NextResponse.json({suggestion,reviewRequired:true},{headers:{'Cache-Control':'private, no-store'}});
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:'Sugestão indisponível.'},{status:503});}
 }

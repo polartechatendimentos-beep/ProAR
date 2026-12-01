@@ -1,4 +1,44 @@
-export const pdvMethods = ["PIX", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Boleto", "Outros"] as const;
+export const PDV_TERM_METHOD = "A prazo";
+export const PDV_TERM_TITLE_PREFIX = "FIN-PDV-TERM-";
+export const PDV_TERM_MAX_INSTALLMENTS = 36;
+export const PDV_TERM_MAX_DAYS = 365;
+export type PdvTerms = { installments: number; firstDueInDays: number; intervalDays: number };
+export const DEFAULT_PDV_TERMS: PdvTerms = {installments:1,firstDueInDays:30,intervalDays:30};
+export const pdvMethods = ["PIX", "Dinheiro", "Cartão de débito", "Cartão de crédito", "Boleto", PDV_TERM_METHOD, "Outros"] as const;
+
+export function pdvSaleDay(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit"}).format(now);
+}
+
+export function pdvTermsFrom(raw: unknown): PdvTerms | null {
+  if (raw === undefined) return {...DEFAULT_PDV_TERMS};
+  if (!raw || typeof raw !== "object") return null;
+  const {installments,firstDueInDays,intervalDays}=raw as PdvTerms;
+  const valid=(n:number,max:number)=>Number.isInteger(n)&&n>=1&&n<=max;
+  if (!valid(installments,PDV_TERM_MAX_INSTALLMENTS) || !valid(firstDueInDays,PDV_TERM_MAX_DAYS)) return null;
+  if (installments>1 && !valid(intervalDays,PDV_TERM_MAX_DAYS)) return null;
+  return {installments,firstDueInDays,intervalDays:installments===1?DEFAULT_PDV_TERMS.intervalDays:intervalDays};
+}
+
+export function pdvTermSchedule(amount: number, terms: PdvTerms, saleDay = pdvSaleDay()) {
+  const validated=pdvTermsFrom(terms);
+  const total=cents(amount);
+  if (!validated || total<validated.installments) return [];
+  const {installments,firstDueInDays,intervalDays}=validated;
+  const base=new Date(saleDay+"T00:00:00Z");
+  if (!Number.isFinite(base.valueOf())) return [];
+  const baseValue=Math.floor(total/installments), extra=total%installments;
+  return Array.from({length:installments},(_,i)=>{
+    const date=new Date(base);
+    date.setUTCDate(date.getUTCDate()+firstDueInDays+i*intervalDays);
+    return {number:i+1,value:(baseValue+(i<extra?1:0))/100,dueDate:date.toISOString().slice(0,10)};
+  });
+}
+
+export function pdvTermAmount(raw: unknown) {
+  const row = Array.isArray(raw) ? raw.find(item => item?.method === PDV_TERM_METHOD) : undefined;
+  return Math.max(0, cents(row?.amount)) / 100;
+}
 export type PdvPayment = { method: string; amount: number };
 
 function cents(value: unknown) {
@@ -32,5 +72,6 @@ export function summarizePdvPayments(raw: unknown, total: number) {
     const amount = row.method === "Dinheiro" ? (cents(row.amount) - cents(change)) / 100 : row.amount;
     return amount > 0 ? [{ method: row.method, amount }] : [];
   });
-  return { valid, paid: paid / 100, remaining, overpaid, change, net, complete: valid && !remaining && !overpaid };
+  const deferred = pdvTermAmount(net);
+  return { valid, paid: paid / 100, deferred, immediate: Math.max(0, paid - cents(deferred) - cents(change)) / 100, remaining, overpaid, change, net, complete: valid && !remaining && !overpaid };
 }

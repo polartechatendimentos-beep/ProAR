@@ -1,8 +1,10 @@
 "use client";
+import { ChatCrmPipeline } from "./ChatCrmPipeline";
+import { CompanyAttendanceProfile } from "./CompanyAttendanceProfile";
 import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, MessageSquare, LayoutGrid, Bell, Bot, Plug, RefreshCw, Inbox, Search, Headphones, Building2, UserRound, ShieldCheck, Send, StickyNote, ChevronRight, Maximize2, Minimize2, Moon, Sun, Workflow } from "lucide-react";
+import { ArrowLeft, MessageSquare, LayoutGrid, Bell, Bot, Plug, RefreshCw, Inbox, Search, Headphones, Building2, UserRound, ShieldCheck, Send, StickyNote, ChevronRight, Maximize2, Minimize2, Moon, Sun, Workflow, Settings2 } from "lucide-react";
 import { ChatdeskCustomerContext } from "../../components/ChatdeskCustomerContext";
 import { ChatdeskSystemActions } from "../../components/ChatdeskSystemActions";
 import { WhatsAppWebConnection } from "../../components/WhatsAppWebConnection";
@@ -12,11 +14,14 @@ import {latestChatEvidence} from "../../lib/chatdesk-message-evidence";
 import {chatdeskSummary} from "../../lib/chatdesk-summary";
 import {chatWaitingLabel, nextUnansweredChat, unansweredChats} from "../../lib/chatdesk-next-action";
 import styles from "./workspace.module.css";
+import { BroadcastDraftPanel } from "./BroadcastDraftPanel";
 import { useAttendancePalette } from "./useAttendancePalette";
 
 type HistoryItem = { status: string; recipient: string; createdAt: string; error?: string };
 type Queue = { companyId: string; actor: ChatActor; items: ChatConversation[]; hasMore: boolean; nextOffset: number; settings: LocalChatSettings; history: HistoryItem[] };
 const tabs = ["Atendimentos", "CRM", "Automações", "Lembretes", "Assistente local", "Ações no sistema", "Conexão"] as const;
+const mainTabs = ["Atendimentos", "CRM", "Ações no sistema", "Automações"] as const;
+const adminTabs = ["Lembretes", "Assistente local", "Conexão"] as const;
 const tabIcons = { Atendimentos: MessageSquare, CRM: LayoutGrid, Automações: Workflow, Lembretes: Bell, "Assistente local": Bot, "Ações no sistema": Bot, Conexão: Plug };
 const initials = (name: string) => name.split(" ").filter(Boolean).slice(0, 2).map(word => word[0]).join("").toUpperCase();
 const stamp = (value: string) => new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -53,6 +58,8 @@ export default function Atendimento() {
   const [feedback, setFeedback] = useState("");
   const [mediaSelection,setMediaSelection]=useState<{id:string;phone:string}|null>(null);
   const [mediaResult,setMediaResult]=useState<{id:string;phone:string;text:string}|null>(null);
+  const [signedOut,setSignedOut]=useState(false);
+  const [accessDenied,setAccessDenied]=useState(false);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<LocalChatSettings | null>(null);
@@ -60,47 +67,88 @@ export default function Atendimento() {
   const [historyFilter, setHistoryFilter] = useState("");
   const [historyDate, setHistoryDate] = useState("");
   const [consentReason, setConsentReason] = useState("");
+  const queueScope = useRef("");
+  const viewGeneration = useRef(0);
+  const queueRequest = useRef(0);
   const selection = useRef("");
+  const queueSearch = useRef<HTMLInputElement>(null);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const companyId = queue?.companyId || "";
   const requestHeaders = useCallback((): Record<string, string> => companyId ? { "X-Proar-Company-ID": companyId } : {}, [companyId]);
+  const resetQueueView = useCallback(() => {
+    viewGeneration.current++;
+    selection.current=""; pending.current=null;
+    setSelected(""); setChat(null); setQueue(null); setSettings(null);
+    setText(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
+    setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
+    setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
+    setSector("Todos"); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
+  },[]);
   const loadQueue = useCallback(async (offset = 0) => {
+    const run=++queueRequest.current;
     try {
       const response = await fetch(`/api/atendimento?offset=${offset}`, { cache: "no-store", headers: requestHeaders() });
+      if (run!==queueRequest.current) return;
+      if (response.status===401 || response.status===403) {
+        const denied=response.status===403;
+        const error=denied?await response.json().catch(()=>null) as {error?:string}|null:null;
+        if (run!==queueRequest.current) return;
+        queueScope.current="";
+        resetQueueView();
+        setLoadError(denied?(error?.error || "Este perfil não tem acesso à central de atendimento da empresa."):"");
+        setSignedOut(!denied);
+        setAccessDenied(denied);
+        return;
+      }
       const data: Queue & { error?: string } = await response.json();
+      if (run!==queueRequest.current) return;
       if (!response.ok) throw new Error(data.error || "Central indisponível.");
-      setQueue(previous => ({ ...data, items: offset && previous ? [...new Map([...previous.items, ...data.items].map(item => [item.phone, item])).values()] : data.items }));
+      const nextScope=JSON.stringify([data.companyId,data.actor.username,data.actor.admin]);
+      const switched=Boolean(queueScope.current && queueScope.current!==nextScope);
+      if (switched) {
+        resetQueueView();
+        if(new URLSearchParams(window.location.hash.slice(1)).has("contato")) window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
+      }
+      queueScope.current=nextScope;
+      setSignedOut(false); setAccessDenied(false);
+      setQueue(previous => ({ ...data, items: !switched && offset && previous ? [...new Map([...previous.items, ...data.items].map(item => [item.phone, item])).values()] : data.items }));
       setSettings(previous => previous || data.settings);
       setQueueClock(Date.now());
       setLoadError("");
-    } catch (error) { setLoadError(error instanceof Error ? error.message : "Falha ao carregar."); }
-    finally { setLoading(false); }
-  }, [requestHeaders]);
+    } catch (error) {
+      if (run===queueRequest.current) setLoadError(error instanceof Error ? error.message : "Falha ao carregar.");
+    } finally {
+      if (run===queueRequest.current) setLoading(false);
+    }
+  }, [requestHeaders,resetQueueView]);
   const loadChat = useCallback(async (phone: string) => {
     if (!phone) return;
+    const scope=viewGeneration.current;
     try {
       const response = await fetch(`/api/atendimento?phone=${encodeURIComponent(phone)}`, { cache: "no-store", headers: requestHeaders() });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Atendimento indisponível.");
-      if (selection.current === phone) setChat(data.chat);
-    } catch (error) { if (selection.current === phone) { setChat(null); setFeedback(error instanceof Error ? error.message : "Falha ao carregar."); } }
+      if (scope===viewGeneration.current && selection.current === phone) setChat(data.chat);
+    } catch (error) { if (scope===viewGeneration.current && selection.current === phone) { setChat(null); setFeedback(error instanceof Error ? error.message : "Falha ao carregar."); } }
   }, [requestHeaders]);
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void loadQueue(); }, [loadQueue]);
+  useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
   function selectConversation(phone: string) { selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setNote(false); setChat(null); setText(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
+    if(!companyId)return;
     const phone=new URLSearchParams(window.location.hash.slice(1)).get("contato");
     if(!phone || !/^55[1-9]\d{9,10}$/.test(phone))return;
     selection.current=phone;
     setSelected(phone);
     setMobilePane("conversa");
     void loadChat(phone);
-  },[loadChat]);
+  },[loadChat,companyId]);
   useEffect(() => {
+    if(signedOut || accessDenied) return;
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
-  }, [loadQueue, loadChat, selected]);
+  }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
   const matching = useMemo(() => (queue?.items || []).filter(item => (!mine || item.assignee === queue?.actor.username) && (sector === "Todos" || item.sector === sector) && `${item.name} ${item.phone} ${item.orderId || ""} ${item.messages.at(-1)?.text || ""}`.toLowerCase().includes(search.toLowerCase())),[queue,mine,sector,search]);
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
   const supervisorOverdue=supervisorWaiting.filter(entry=>entry.elapsedMinutes>=responseTime);
@@ -116,6 +164,7 @@ export default function Atendimento() {
   const evidence=chat&&queue?.actor.admin?latestChatEvidence(chat.messages):null;
   const canWrite = Boolean(queue?.actor.admin || (chat && queue?.actor.writeSectors.includes(chat.sector)));
   async function command(action: string, extra: Record<string, unknown> = {}) {
+    const scope=viewGeneration.current;
     if (!chat || !queue) return;
     const body = { phone: chat.phone, action, ...extra };
     const key = JSON.stringify(body);
@@ -123,16 +172,17 @@ export default function Atendimento() {
     setBusy(true); setFeedback("");
     try {
       const response = await fetch("/api/atendimento", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ ...body, requestId: pending.current.id }) });
-      const data = await response.json();
+      const data = await response.json(); if(scope!==viewGeneration.current)return;
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
       if (data.saved || data.status === "accepted") { pending.current = null; if (action === "note" || action === "send") setText(""); }
       if (action === "transfer") { selectConversation(""); } else await loadChat(chat.phone);
       await loadQueue();
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
-    finally { setBusy(false); }
+    } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
+    finally { if(scope===viewGeneration.current)setBusy(false); }
   }
   async function startConversation(event: FormEvent<HTMLFormElement>) {
+    const scope=viewGeneration.current;
     event.preventDefault();
     if (startBusy || !queue) return;
     setStartBusy(true); setStartNotice("");
@@ -142,84 +192,95 @@ export default function Atendimento() {
         headers: { ...requestHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ phone: newPhone }),
       });
-      const data: {error?:string;phone?:string;exists?:boolean;message?:string;optOut?:boolean} = await response.json();
+      const data: {error?:string;phone?:string;exists?:boolean;message?:string;optOut?:boolean} = await response.json(); if(scope!==viewGeneration.current)return;
       if (!response.ok || !data.exists || !data.phone) throw new Error(data.error || "O WhatsApp não confirmou o número.");
       setStartNotice((data.message || "Número confirmado.") + (data.optOut ? " Atenção: cliente solicitou não receber mensagens." : ""));
       setNewPhone("");
       setSearch("");
       setSector("Todos"); setMine(false); setWaitingOnly(false);
       await loadQueue();
+      if(scope!==viewGeneration.current)return;
       selectConversation(data.phone);
-    } catch (error) {
+    } catch (error) { if(scope!==viewGeneration.current)return;
       setStartNotice(error instanceof Error ? error.message : "Não foi possível consultar o WhatsApp.");
-    } finally { setStartBusy(false); }
+    } finally { if(scope===viewGeneration.current)setStartBusy(false); }
   }
   async function moveCrmStage(phone: string, stage: typeof chatStages[number]) {
+    const scope=viewGeneration.current;
     const requestId = crypto.randomUUID();
     try {
       const response = await fetch("/api/atendimento", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ phone, action: "stage", stage, requestId }) });
-      const data = await response.json();
+      const data = await response.json(); if(scope!==viewGeneration.current)return;
       if (!response.ok) throw new Error(data.error || "Não foi possível mover o atendimento.");
       setFeedback(`Atendimento movido para ${stage}.`);
       await loadQueue();
       if (selected === phone) await loadChat(phone);
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Não foi possível mover o atendimento."); }
+    } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Não foi possível mover o atendimento."); }
   }
   async function runMediaTrial(id:string,phone:string) {
+    const scope=viewGeneration.current;
     setBusy(true);
     try {
       const response=await fetch("/api/atendimento/teste-midia",{method:"POST",headers:{...requestHeaders(),"Content-Type":"application/json"},body:JSON.stringify({id,confirmSynthetic:true})});
-      const data=await response.json();
+      const data=await response.json(); if(scope!==viewGeneration.current)return;
       setMediaResult({id,phone,text:response.ok ? data.text : data.error || "Análise indisponível."});
       void loadChat(phone);
-    } catch {setMediaResult({id,phone,text:"Não consegui concluir o teste. Não vou reenviar automaticamente."});}
-    finally {setMediaSelection(null);setBusy(false);}
+    } catch {if(scope!==viewGeneration.current)return;setMediaResult({id,phone,text:"Não consegui concluir o teste. Não vou reenviar automaticamente."});}
+    finally {if(scope===viewGeneration.current){setMediaSelection(null);setBusy(false);}}
   }
   async function toggleBotEnabled() {
+    const scope=viewGeneration.current;
     if (!settings) return;
     const next = { ...settings, botEnabled: !settings.botEnabled };
     setBusy(true);
     try {
       const response = await fetch("/api/atendimento", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ ...next, action: "settings" }) });
-      const data = await response.json(); if (!response.ok) throw new Error(data.error || "Não foi possível atualizar o assistente.");
+      const data = await response.json(); if(scope!==viewGeneration.current)return; if (!response.ok) throw new Error(data.error || "Não foi possível atualizar o assistente.");
       setSettings(data.settings); setFeedback(`Assistente ${data.settings.botEnabled ? "ativado" : "desativado"} para novas mensagens.`);
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Não foi possível atualizar o assistente."); }
-    finally { setBusy(false); }
+    } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Não foi possível atualizar o assistente."); }
+    finally { if(scope===viewGeneration.current)setBusy(false); }
   }
   async function saveSettings() {
+    const scope=viewGeneration.current;
     if (!settings) return;
     setBusy(true);
     try {
       const response = await fetch("/api/atendimento", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ ...settings, action: "settings" }) });
-      const data = await response.json(); if (!response.ok) throw new Error(data.error);
+      const data = await response.json(); if(scope!==viewGeneration.current)return; if (!response.ok) throw new Error(data.error);
       setSettings(data.settings); setFeedback("Configuração da empresa salva."); void loadQueue();
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Não foi possível salvar."); }
-    finally { setBusy(false); }
+    } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Não foi possível salvar."); }
+    finally { if(scope===viewGeneration.current)setBusy(false); }
   }
   async function configureInbound() {
+    const scope=viewGeneration.current;
     setBusy(true);
     try {
       const response = await fetch("/api/atendimento/recebimento", { method: "POST", headers: requestHeaders() });
-      const data = await response.json(); if (!response.ok) throw new Error(data.error);
+      const data = await response.json(); if(scope!==viewGeneration.current)return; if (!response.ok) throw new Error(data.error);
       setFeedback("Recebimento de mensagens e confirmações de entrega ativado nesta empresa.");
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Recebimento indisponível."); }
-    finally { setBusy(false); }
+    } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Recebimento indisponível."); }
+    finally { if(scope===viewGeneration.current)setBusy(false); }
   }
   return <main className={`${styles.workspace} ${darkMode ? styles.workspaceDark : ""} ${focused ? styles.workspaceFocused : ""}`} aria-busy={loading || busy}>
-    <aside className={styles.rail} aria-label="Navegação ProAR"><Link className={styles.brandMark} href="/" title="Voltar ao ProAR">P<span className={styles.srOnly}>ProAR</span></Link><span className={styles.railDivider}/><button className={tab === "Atendimentos" ? styles.railActive : ""} title="Atendimentos" aria-label="Atendimentos" onClick={() => setTab("Atendimentos")}><MessageSquare size={21}/></button><button className={tab === "CRM" ? styles.railActive : ""} title="CRM" aria-label="CRM" onClick={() => setTab("CRM")}><LayoutGrid size={20}/></button>{queue?.actor.admin && <button title="Conexão WhatsApp" aria-label="Conexão WhatsApp" onClick={() => setTab("Conexão")}><Plug size={21}/></button>}<Link className={styles.railBack} href="/" title="Voltar ao sistema" aria-label="Voltar ao sistema"><ArrowLeft size={20}/></Link></aside>
+    <aside className={styles.rail} aria-label="Navegação ProAR"><Link className={styles.brandMark} href="/" title="Voltar ao ProAR">P<span className={styles.srOnly}>ProAR</span></Link><span className={styles.railDivider}/><Link className={styles.railBack} href="/" title="Voltar ao sistema" aria-label="Voltar ao sistema"><ArrowLeft size={20}/></Link></aside>
     <div className={styles.content}>
-    <header className={styles.header}><div><div className={styles.breadcrumb}><Link href="/">ProAR</Link><ChevronRight size={12}/><span>Relacionamento com o cliente</span></div><h1>Central de atendimento</h1><p>Organize conversas, acompanhe sua equipe e dê continuidade a cada solicitação.</p></div><div className={styles.headerActions}><span className={styles.company}><Building2 size={15}/>{settings?.companyName || "Sua empresa"}</span><div className={styles.operator}><span className={styles.avatar}>{queue ? initials(queue.actor.displayName) : <UserRound size={17}/>}</span><span><b>{queue?.actor.displayName || (loading ? "Carregando…" : "Acesse sua conta")}</b><small>{queue?.actor.role || "Acesso por empresa"}</small></span></div><button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-pressed={darkMode} aria-label={darkMode?"Ativar tema claro":"Ativar tema escuro"} title={darkMode?"Mudar para tema claro":"Mudar para tema escuro"}>{darkMode?<Sun size={16}/>:<Moon size={16}/>}<span>{darkMode?"Claro":"Escuro"}</span></button><button className={styles.focusToggle} aria-pressed={focused} onClick={()=>setFocused(value=>!value)} title={focused?"Reduzir painel (Esc)":"Ampliar painel"}>{focused?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{focused?"Reduzir":"Ampliar"}</span></button><button className={styles.refresh} disabled={busy || loading} title="Atualizar atendimentos" onClick={() => void loadQueue()}><RefreshCw size={16}/><span>Atualizar</span></button></div></header>
-    <nav className={styles.tabs} aria-label="Áreas da central">{tabs.filter(item => queue?.actor.admin || !["Lembretes", "Assistente local", "Conexão"].includes(item)).map(item => { const Icon = tabIcons[item]; return <button key={item} aria-current={tab === item ? "page" : undefined} onClick={() => setTab(item)}><Icon size={17} aria-hidden="true"/>{item === "Assistente local" ? "Assistente" : item}{item === "Atendimentos" && queue && <span className={styles.tabCount}>{queue.items.length}</span>}</button>; })}{queue?.actor.admin && <Link href="/atendimento/pendencias" className={styles.privateBadge}><Bell size={14}/> Pendências do dia</Link>}<span className={styles.privateBadge}><ShieldCheck size={14}/> Ambiente da empresa</span></nav>
-    {loadError && <p className={styles.loadError} role="alert">{loadError}</p>}
-    {feedback && <p className={styles.feedback} role="status">{feedback}</p>}
-    {!queue && <section className={styles.loginEmpty}><span className={styles.emptyIcon}><Headphones size={30}/></span><h2>{loading ? "Preparando sua central" : "Seu atendimento começa aqui"}</h2><p>{loading ? "Carregando as configurações da empresa e suas permissões de atendimento." : "Entre com sua conta para acessar as conversas, os lembretes e as configurações da sua empresa."}</p>{!loading && <Link href="/">Acessar o ProAR <ChevronRight size={15}/></Link>}</section>}
+    <header className={styles.header}><div><div className={styles.breadcrumb}><Link href="/">ProAR</Link><ChevronRight size={12}/><span>Relacionamento com o cliente</span></div><h1>Central de atendimento</h1><p>Organize conversas, acompanhe sua equipe e dê continuidade a cada solicitação.</p></div><div className={styles.headerActions}><span className={styles.company}><Building2 size={15}/>{settings?.companyName || "Sua empresa"}</span><div className={styles.operator}><span className={styles.avatar}>{queue ? initials(queue.actor.displayName) : <UserRound size={17}/>}</span><span><b>{queue?.actor.displayName || (loading ? "Carregando…" : "Acesse sua conta")}</b><small>{queue?.actor.role || "Acesso por empresa"}</small></span></div><button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-pressed={darkMode} aria-label={darkMode?"Ativar tema claro":"Ativar tema escuro"} title={darkMode?"Mudar para tema claro":"Mudar para tema escuro"}>{darkMode?<Sun size={16}/>:<Moon size={16}/>}<span>{darkMode?"Claro":"Escuro"}</span></button>{queue&&<button className={styles.focusToggle} aria-pressed={focused} onClick={()=>setFocused(value=>!value)} title={focused?"Reduzir painel (Esc)":"Ampliar painel"}>{focused?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{focused?"Reduzir":"Ampliar"}</span></button>}{queue&&<button className={styles.refresh} disabled={busy || loading} title="Atualizar atendimentos" onClick={() => void loadQueue()}><RefreshCw size={16}/><span>Atualizar</span></button>}</div></header>
+    {queue&&<div className={styles.areaBar}><nav className={styles.tabs} aria-label="Áreas da central">{mainTabs.filter(item=>item!=="Automações"||queue.actor.admin).map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={tab===item?"page":undefined} onClick={()=>setTab(item)}><Icon size={17} aria-hidden="true"/>{item}{item==="Atendimentos"&&<span className={styles.tabCount}>{queue.items.length}</span>}</button>;})}</nav>
+      {queue.actor.admin&&<details className={styles.adminTools}><summary><Settings2 size={16} aria-hidden="true"/> Administração <ChevronRight size={14} aria-hidden="true"/></summary><nav aria-label="Ferramentas administrativas">
+        {adminTabs.map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={tab===item?"page":undefined} onClick={()=>setTab(item)}><Icon size={15} aria-hidden="true"/>{item==="Assistente local"?"Assistente":item==="Conexão"?"Conexão WhatsApp":item}</button>;})}
+        <Link href="/atendimento/pendencias"><Bell size={15} aria-hidden="true"/> Pendências do dia</Link>
+      </nav></details>}
+    </div>}
+    {queue&&loadError&&<p className={styles.loadError} role="alert">{loadError}</p>}
+    {queue&&feedback&&<p className={styles.feedback} role="status">{feedback}</p>}
+    {!queue&&<div className={styles.initialView}><section className={styles.loginEmpty} aria-label="Acesso à central"><span className={styles.emptyIcon}><Headphones size={30} aria-hidden="true"/></span><h2>{loading?"Preparando sua central":signedOut?"Entre para acessar o atendimento":accessDenied?"Acesso não liberado":"Não foi possível carregar a central"}</h2><p>{loading?"Carregando as configurações da empresa e suas permissões de atendimento.":signedOut?"Use sua conta do ProAR para abrir as conversas e ferramentas da sua empresa.":accessDenied?loadError:"Tente carregar novamente. Se o problema continuar, volte ao ProAR."}</p>{!loading&&<div className={styles.landingActions}>{signedOut?<Link className={styles.primaryCta} href="/">Entrar no ProAR <ChevronRight size={16} aria-hidden="true"/></Link>:<><button className={styles.primaryCta} type="button" onClick={()=>void loadQueue()}>Tentar novamente <RefreshCw size={16} aria-hidden="true"/></button><Link className={styles.secondaryCta} href="/">Voltar ao ProAR</Link></>}</div>}</section></div>}
     {queue && tab === "Atendimentos" && <>{nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
       <span className={styles.nextChatIcon} aria-hidden="true"><MessageSquare size={17}/></span>
       <div><h2>Conversa mais antiga sem resposta</h2><p><strong>{nextChat.chat.name || "Contato sem nome"}</strong> · {nextChat.chat.sector} · {chatWaitingLabel(nextChat.elapsedMinutes)}</p>
         {queue.hasMore && <small>Entre as conversas carregadas com os filtros atuais.</small>}</div>
       <button type="button" onClick={()=>selectConversation(nextChat.chat.phone)}>Abrir conversa <ChevronRight size={15} aria-hidden="true"/></button>
     </section>}<nav className={styles.mobileNav} aria-label="Visão do atendimento"><button aria-pressed={mobilePane==="fila"} onClick={()=>setMobilePane("fila")}>Fila {filtered.length}</button><button disabled={!selected} aria-pressed={mobilePane==="conversa"} onClick={()=>setMobilePane("conversa")}>Conversa</button><button disabled={!chat} aria-pressed={mobilePane==="ficha"} onClick={()=>{setAssistantOpen(true);setMobilePane("ficha");}}>Ficha</button></nav><div data-pane={mobilePane} className={`${styles.desk} ${!chat ? styles.deskIdle : ""} ${!assistantOpen ? styles.deskCollapsed : ""}`}>
-      <aside className={styles.queue}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{filtered.length}</span></h2></div><Inbox size={20}/></div><div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Aguardando</button></div><label className={styles.searchField}><Search size={16}/><input aria-label="Buscar atendimento" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone ou OS"/></label>{(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
+      <aside className={styles.queue}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{filtered.length}</span></h2></div><Inbox size={20}/></div><div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Aguardando</button></div><label className={styles.searchField}><Search size={16}/><input ref={queueSearch} aria-label="Buscar atendimento" value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone ou OS"/></label>{(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
           <label htmlFor="chatdesk-new-phone">Nova conversa por número</label>
           <div className={styles.newContactRow}>
             <input id="chatdesk-new-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="(17) 99999-9999" value={newPhone} maxLength={22} onChange={event=>{setNewPhone(event.target.value);setStartNotice("");}} required/>
@@ -237,7 +298,7 @@ export default function Atendimento() {
         {filtered.map(item => <button key={item.phone} className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { selectConversation(item.phone); setTab("Atendimentos"); }}><strong>{item.name}</strong>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{(()=>{const priority=chatQueuePriority(item,queueClock);return <>{priority.urgent ? <small className={styles.urgentBadge}>Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}>A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}>Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}>Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>;})()}<small>{item.sector} • {item.stage}</small><span>{item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small></button>)}
         {queue.hasMore && <button disabled={busy} onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais atendimentos</button>}
       </aside>
-      <section className={styles.conversation} aria-label="Conversa">{!chat ? <div className={styles.chatEmpty}><Inbox size={36} aria-hidden="true"/><span className={styles.eyebrow}>CENTRAL DE TRABALHO</span><h2>{selected?"Abrindo atendimento…":"Sua fila, em um só lugar"}</h2><p>{selected?"Aguarde o carregamento. Se houver falha, confira o aviso acima e selecione novamente a conversa.":"Selecione uma conversa para responder, consultar o cliente ou programar o próximo serviço."}</p>{!selected&&<><div className={styles.queueSummary} aria-label="Resumo dos atendimentos carregados"><article><strong>{queueSummary.waiting}</strong><span>Aguardando resposta</span></article><article><strong>{queueSummary.unassigned}</strong><span>Sem responsável</span></article><article><strong>{queueSummary.today}</strong><span>Atualizados hoje</span></article></div><small>Indicadores dos registros carregados{queue.hasMore?" • há mais atendimentos para carregar":""}.</small></>}</div> : <>
+      <section className={styles.conversation} aria-label="Conversa">{!chat ? <div className={styles.chatEmpty}><Inbox size={36} aria-hidden="true"/><span className={styles.eyebrow}>CENTRAL DE TRABALHO</span><h2>{selected?"Abrindo atendimento…":"Sua fila, em um só lugar"}</h2><p>{selected?"Aguarde o carregamento. Se houver falha, confira o aviso acima e selecione novamente a conversa.":"Selecione uma conversa para responder, consultar o cliente ou programar o próximo serviço."}</p>{!selected&&<><div className={styles.queueSummary} aria-label="Resumo dos atendimentos carregados"><article><strong>{queueSummary.waiting}</strong><span>Aguardando resposta</span></article><article><strong>{queueSummary.unassigned}</strong><span>Sem responsável</span></article><article><strong>{queueSummary.today}</strong><span>Atualizados hoje</span></article></div><div className={styles.landingActions}>{nextChat?<button type="button" className={styles.primaryCta} onClick={()=>selectConversation(nextChat.chat.phone)}>Abrir próxima conversa <ChevronRight size={16} aria-hidden="true"/></button>:<button type="button" className={styles.primaryCta} onClick={()=>{setMobilePane("fila");queueSearch.current?.focus();}}>Buscar conversa <Search size={16} aria-hidden="true"/></button>}{queue.actor.admin&&!queue.items.length?<button type="button" className={styles.secondaryCta} onClick={()=>setTab("Conexão")}>Configurar WhatsApp</button>:<button type="button" className={styles.secondaryCta} onClick={()=>setTab("CRM")}>Ver CRM</button>}</div><small>Indicadores dos registros carregados{queue.hasMore?" • há mais atendimentos para carregar":""}.</small></>}</div> : <>
         <header className={styles.chatHeader}><div><h2>{chat.name}</h2><p>+{chat.phone} • {chat.sector} • {chat.assignee || "Sem responsável"}</p></div><button disabled={busy || !canWrite} onClick={() => void command("claim")}>Assumir atendimento</button></header>
         <div className={styles.actions}><select aria-label="Etapa do atendimento" disabled={busy || !canWrite} value={chat.stage} onChange={event => void command("stage", { stage: event.target.value })}>{chatStages.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Transferir para setor" disabled={busy || !canWrite} value="" onChange={event => { if (event.target.value) void command("transfer", { sector: event.target.value }); }}><option value="">Transferir para…</option>{chatSectors.filter(item => item !== chat.sector).map(item => <option key={item}>{item}</option>)}</select></div>
         {chat.optOut && <p className={styles.warning}>O cliente pediu a interrupção das mensagens. O envio está bloqueado.</p>}
@@ -264,11 +325,14 @@ export default function Atendimento() {
   ["Serviço",chat.intake.service],["Problema relatado",chat.intake.symptom],["Desde quando",chat.intake.since],["Município",chat.intake.city],["Bairro",chat.intake.district],["Unidade",chat.intake.site],["Endereço",chat.intake.address],["Sala ou setor",chat.intake.room],["Equipamento",chat.intake.appliance],["Capacidade",chat.intake.capacity],["Tubulação de cobre",chat.intake.infrastructure],["Período indicado",chat.intake.preference],["Anexo recebido",chat.intake.media]
 ] as const).filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{chat.intake.lastQuestion&&<p><strong>Última pergunta:</strong> {chat.intake.lastQuestion}</p>}{!!chat.intake.responses?.length&&<details><summary>Respostas recentes aceitas pelo WhatsApp</summary><ul>{chat.intake.responses.map((answer,index)=><li key={answer.at+":"+index}>{answer.text}</li>)}</ul></details>}{chat.intake.pending.length>0&&<p><strong>Dados que faltam:</strong> {chat.intake.pending.join(", ")}.</p>}<p>Dados informados na conversa, ainda sujeitos à conferência da equipe.</p></div>}<button disabled={!canWrite || busy} onClick={() => void command("bot", { paused: !chat.botPaused })}>{chat.botPaused ? "Liberar para assistente" : "Pausar assistente"}</button>{chat.optOut && queue.actor.admin && <details><summary>Registrar nova autorização do cliente</summary><label>Como o cliente autorizou a retomada?<textarea value={consentReason} maxLength={500} onChange={event => setConsentReason(event.target.value)}/></label><button disabled={busy || consentReason.trim().length < 10} onClick={() => void command("consent", { text: consentReason })}>Registrar autorização e manter assistente pausado</button></details>}</section></>:<div className={styles.assistantEmpty}><p>Selecione uma conversa para consultar o cliente, vincular uma OS ou revisar uma sugestão do assistente.</p></div>}</aside>
     </div></>}
-    {queue && tab === "CRM" && <section className={styles.crmPanel}><h2>Funil dos atendimentos</h2><p>Arraste um cartão para atualizar a etapa ou selecione para abrir a conversa.</p><div className={styles.kanban}>{chatStages.map(stage => <section key={stage} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const phone = event.dataTransfer.getData("text/plain"); if (phone) void moveCrmStage(phone, stage); }}><h3>{stage} <small>{queue.items.filter(item => item.stage === stage).length}</small></h3>{queue.items.filter(item => item.stage === stage).map(item => { const priority = chatQueuePriority(item, queueClock); const lastMessage = item.messages.at(-1); const canMove = queue.actor.admin || queue.actor.writeSectors.includes(item.sector); return <button key={item.phone} draggable={canMove} onDragStart={event => { event.dataTransfer.setData("text/plain", item.phone); event.dataTransfer.effectAllowed = "move"; }} onClick={() => { selectConversation(item.phone); setTab("Atendimentos"); }}><b>{item.name}</b><small>{item.sector} • {priority.waiting ? `Aguardando ${priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}` : "Em dia"}</small><span>{lastMessage?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small><small>{item.orderId ? `OS ${item.orderId}` : "Sem OS vinculada"}</small></button>})}</section>)}</div>{queue.hasMore && <button onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais cartões</button>}</section>}
+    {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}}>
+      <details className={styles.crmConversationStages}><summary>Etapas internas da conversa</summary><p>Arrastar aqui altera apenas a triagem do atendimento, não o orçamento nem a OS.</p><div className={styles.kanban}>{chatStages.map(stage => <section key={stage} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const phone = event.dataTransfer.getData("text/plain"); if (phone) void moveCrmStage(phone, stage); }}><h3>{stage} <small>{queue.items.filter(item => item.stage === stage).length}</small></h3>{queue.items.filter(item => item.stage === stage).map(item => { const priority = chatQueuePriority(item, queueClock); const lastMessage = item.messages.at(-1); const canMove = queue.actor.admin || queue.actor.writeSectors.includes(item.sector); return <button key={item.phone} draggable={canMove} onDragStart={event => { event.dataTransfer.setData("text/plain", item.phone); event.dataTransfer.effectAllowed = "move"; }} onClick={() => { selectConversation(item.phone); setTab("Atendimentos"); }}><b>{item.name}</b><small>{item.sector} • {priority.waiting ? `Aguardando ${priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}` : "Em dia"}</small><span>{lastMessage?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small><small>{item.orderId ? `OS ${item.orderId}` : "Sem OS vinculada"}</small></button>})}</section>)}</div>{queue.hasMore && <button onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais cartões</button>}</details>
+    </ChatCrmPipeline>}
     {queue && tab === "Ações no sistema" && <ChatdeskSystemActions key={companyId} companyId={companyId} phone={chat?.phone} name={chat?.name}/>}
     {queue?.actor.admin && tab === "Lembretes" && <section className={styles.panel}><h2>Histórico de mensagens e lembretes</h2><p>Tentativas registradas exclusivamente nesta empresa. Aceitação pelo servidor não comprova entrega.</p><div className={styles.historyFilters}><label>Telefone<input type="search" value={historyFilter} onChange={event => setHistoryFilter(event.target.value)} placeholder="Filtrar destinatário"/></label><label>Data<input type="date" value={historyDate} onChange={event => setHistoryDate(event.target.value)}/></label><button type="button" onClick={() => { setHistoryFilter(""); setHistoryDate(""); }}>Limpar filtros</button></div>{!filteredHistory.length && <p>{queue.history.length ? "Nenhum registro corresponde aos filtros." : "Nenhuma tentativa registrada."}</p>}<div className={styles.tableWrap}><table><thead><tr><th>Data</th><th>Destinatário</th><th>Estado</th><th>Observação</th></tr></thead><tbody>{filteredHistory.map((item, index) => <tr key={`${item.createdAt}-${index}`}><td>{stamp(item.createdAt)}</td><td>{item.recipient}</td><td>{statusLabel(item.status)}</td><td>{item.error || "—"}</td></tr>)}</tbody></table></div></section>}
+    {queue?.actor.admin&&companyId&&<div hidden={tab!=="Automações"}><BroadcastDraftPanel key={JSON.stringify([companyId,queue.actor.username])} companyId={companyId}/></div>}
     {queue?.actor.admin && tab === "Automações" && settings && <ChatAutomationBuilder flows={settings.flows||[]} onChange={flows=>setSettings({...settings,flows})} onSave={()=>void saveSettings()} saving={busy}/>}
-    {queue?.actor.admin && tab === "Assistente local" && settings && <section className={styles.panel}><span className={styles.badge}>REGRAS E MODELOS DE RESPOSTA</span><h2>Assistente da empresa</h2><div className={styles.botSwitch}><span><b>Respostas automáticas para mensagens novas</b><small>{settings.botEnabled ? "Ativo" : "Desativado"}</small></span><button type="button" aria-pressed={settings.botEnabled} disabled={busy} onClick={() => void toggleBotEnabled()}>{settings.botEnabled ? "Desativar" : "Ativar"}</button></div><p>Responde quando uma nova mensagem chega, sem ativar lembretes. Não responde ao histórico nem confirma defeitos, preços ou horários.</p><label>Nome da empresa nas respostas<input maxLength={100} value={settings.companyName} onChange={event => setSettings({ ...settings, companyName: event.target.value })}/></label><label>Saudação opcional<textarea maxLength={500} value={settings.greeting} onChange={event => setSettings({ ...settings, greeting: event.target.value })}/></label><label>Número de teste (opcional)<input type="tel" maxLength={40} value={settings.botTestPhone || ""} onChange={event => setSettings({ ...settings, botTestPhone: event.target.value })}/></label><p>Com um número de teste, somente ele recebe respostas automáticas. Salve deixando o campo vazio para liberar o atendimento aos clientes.</p><fieldset className={styles.replyEditor}><legend>Expediente da equipe (horário de Brasília)</legend><p>Configure os dias atendidos. Deixe fechados os dias sem expediente. O aviso não promete atendimento imediato.</p>{(["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"]).map((day,index)=>{
+    {queue?.actor.admin && tab === "Assistente local" && settings && <section className={styles.panel}><span className={styles.badge}>REGRAS E MODELOS DE RESPOSTA</span><h2>Assistente da empresa</h2><div className={styles.botSwitch}><span><b>Respostas automáticas para mensagens novas</b><small>{settings.botEnabled ? "Ativo" : "Desativado"}</small></span><button type="button" aria-pressed={settings.botEnabled} disabled={busy} onClick={() => void toggleBotEnabled()}>{settings.botEnabled ? "Desativar" : "Ativar"}</button></div><p>Responde quando uma nova mensagem chega, sem ativar lembretes. Não responde ao histórico nem confirma defeitos, preços ou horários.</p><label>Nome da empresa nas respostas<input maxLength={100} value={settings.companyName} onChange={event => setSettings({ ...settings, companyName: event.target.value })}/></label><label>Saudação opcional<textarea maxLength={500} value={settings.greeting} onChange={event => setSettings({ ...settings, greeting: event.target.value })}/></label><CompanyAttendanceProfile key={companyId+":"+settings.revision} value={settings.profile} onChange={profile=>setSettings({...settings,profile})}/><label>Número de teste (opcional)<input type="tel" maxLength={40} value={settings.botTestPhone || ""} onChange={event => setSettings({ ...settings, botTestPhone: event.target.value })}/></label><p>Com um número de teste, somente ele recebe respostas automáticas. Salve deixando o campo vazio para liberar o atendimento aos clientes.</p><fieldset className={styles.replyEditor}><legend>Expediente da equipe (horário de Brasília)</legend><p>Configure os dias atendidos. Deixe fechados os dias sem expediente. O aviso não promete atendimento imediato.</p>{(["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"]).map((day,index)=>{
       const row=settings.businessHours?.find(item=>item.day===index);
       return <div key={day} className={styles.replyEditorRow}><strong>{day}</strong>
         <label>Abertura<input aria-label={day+" abertura"} type="time" value={row?.opens||""} onChange={event=>setSettings({...settings,businessHours:[...(settings.businessHours||[]).filter(item=>item.day!==index),{day:index,opens:event.target.value,closes:row?.closes||""}]})}/></label>

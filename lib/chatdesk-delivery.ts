@@ -3,7 +3,7 @@ export type DeliveryStatus = "failed" | "delivered" | "read";
 export type DeliveryReceipt = { providerMessageId: string; deliveryStatus: DeliveryStatus };
 export type PendingDeliveryReceipt = DeliveryReceipt & { at: number };
 
-type DeliveryMessage = { id: string; direction: string; status?: string; at: string; providerMessageId?: string; deliveryStatus?: DeliveryStatus };
+type DeliveryMessage = { id: string; direction: string; status?: string; at: string; dispatchAt?: string; providerMessageId?: string; deliveryStatus?: DeliveryStatus };
 type DeliveryConversation = { messages: DeliveryMessage[]; pendingDeliveryReceipts?: PendingDeliveryReceipt[] };
 
 const rank: Record<DeliveryStatus, number> = { failed: 1, delivered: 2, read: 3 };
@@ -30,7 +30,7 @@ export function applyChatDeliveryReceipt<T extends DeliveryConversation>(
   }
   // A callback can win the race against the send response. Buffer only
   // while this exact conversation has a recent pending ProAR send.
-  if (!current.messages.some(message => message.direction === "out" && message.status === "processing" && Date.parse(message.at) >= now - receiptWindow)) return null;
+  if (!current.messages.some(message => message.direction === "out" && ["processing","dispatching"].includes(message.status||"") && Date.parse(message.dispatchAt || message.at) >= now - receiptWindow)) return null;
   const pending = unexpired(current, now);
   const existing = pending.find(item => item.providerMessageId === receipt.providerMessageId);
   const deliveryStatus = strongest(existing?.deliveryStatus, receipt.deliveryStatus);

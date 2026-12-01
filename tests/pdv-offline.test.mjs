@@ -84,3 +84,27 @@ test("PDV entry uses durable browser recovery before checkout, tenant-scoped syn
   assert.match(route,/command\.data\?\.companyId!==company/);
   assert.match(fiscal,/sales\.filter\(item=>!item\.invoiceNumber&&item\.status!=="Aguardando conferência"/);
 });
+
+test("PDV has one tender picker and keeps total and change in the cart", async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const app=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+  const checkout=app.slice(app.indexOf("function SalesPDV"),app.indexOf("const moduleStatuses"));
+  const cart=checkout.slice(checkout.indexOf('<aside className="pdv-cart'));
+  assert.equal((checkout.match(/onClick=\{\(\)=>addPayment\(/g)||[]).length,1);
+  assert.match(cart,/onClick=\{openPaymentPanel\}[^<]*><CreditCard[^>]*\/>Escolher pagamento/);
+  assert.match(cart,/TOTAL DA VENDA/);
+  assert.match(cart,/TROCO EM DINHEIRO/);
+  assert.doesNotMatch(checkout.match(/className="pdv-payment-check"[^\n]*/)?.[0]??"",/<span>(?:Total da venda|Troco em dinheiro)/i);
+});
+
+test("mobile cart shortcut shares the same cart, and Undo is limited to unsaved line removals",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const app=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+  const css=await readFile(new URL("../app/pdv-polartech.css",import.meta.url),"utf8");
+  const pdv=app.slice(app.indexOf("function SalesPDV("),app.indexOf("const moduleStatuses"));
+  assert.equal((pdv.match(/href="#polartech-carrinho"/g)||[]).length,1);
+  assert.match(pdv,/!editingSale\|\|pdvNeedsReview\(editingSale\.status\)\)setUndoneLine\(line\)/);
+  assert.match(pdv,/setTimeout\(\(\)=>setUndoneLine\(null\),5000\)/);
+  assert.match(pdv,/onClick=\{undoCartRemoval\}>Desfazer/);
+  assert.match(css,/\.pdv-cart-dock:not\(:empty\)\{position:fixed;[^}]+--proar-mobile-nav-space/);
+});

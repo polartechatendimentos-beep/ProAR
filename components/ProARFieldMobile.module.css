@@ -296,3 +296,17 @@
   }
   .app:not(.sunlightMode) .primaryAction:not(:disabled){background:var(--kbd-blue-action)}
 }
+
+.homeKpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.homeKpis button {
+  display:grid; grid-template-columns:1fr auto; gap:4px 8px; align-items:center;
+  min-height:68px; padding:10px 12px; text-align:left; border-radius:12px;
+  background:var(--field-card,#10253f); color:var(--field-text,#eff7ff);
+  border:1px solid var(--field-control,#315982); cursor:pointer;
+}
+.homeKpis button strong { grid-column:1; font-size:20px; }
+.homeKpis button span { grid-column:1; color:inherit; font-size:12px; }
+.homeKpis button svg { grid-column:2; grid-row:1 / 3; color:var(--field-accent,#72d5ff); }
+.homeKpis button:focus-visible,.bottomNav button:focus-visible { outline:2px solid var(--field-accent,#72d5ff); outline-offset:2px; }
+.bottomNav { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.bottomNav button[aria-current="page"] { font-weight:850; text-decoration:underline; text-underline-offset:3px; }

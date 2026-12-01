@@ -1,3 +1,4 @@
+import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting} from "../lib/chatdesk-company-profile.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -5,7 +6,8 @@ import {stripTypeScriptTypes} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import {canReplyToNewInbound, chatWebhookToken, validChatWebhookToken, parseEvolutionInbound, parseEvolutionDelivery} from '../lib/chatdesk-events.ts';
 import {applyChatDeliveryReceipt, completeChatSend} from "../lib/chatdesk-delivery.ts";
-import {localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
+import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
+import {applyChatCommand, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
 import {tenantSlugFromHost} from "../lib/tenant-host.ts";
 
 test('first-response eligibility excludes old, future, media-only, and courtesy messages', () => {
@@ -32,11 +34,12 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const chats = new Map(), jobs = [];
   const now = Math.floor(Date.now() / 1000) - 4;
   let bookingFailure = false, appointmentHandled = false, failReservation = false, failDispatch = false;
+  let beforeConnectorGate, afterConnectorGate;
   let settings = {botEnabled: true, botActivatedAt: new Date((now-30)*1000).toISOString(), botTestPhone: pilotPhone, companyName:'Empresa de teste'};
   const env = {PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'};
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
-    process:{env}, structuredClone, validChatWebhookToken, parseEvolutionInbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
+    process:{env}, structuredClone, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
@@ -46,7 +49,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
       if(next) chats.set(phone,next);
       return {changed:!!next,chat:next??previous};
     },
-    dispatchEvolutionJob:async (...args)=>{jobs.push(args);if(failDispatch)throw new Error('Envio incerto');return {status:'accepted',messageId:`fixture-accepted-${jobs.length}`};},
+    dispatchEvolutionJob:async (...args)=>{await beforeConnectorGate?.();if(args[4]&&!await args[4]())return {status:"blocked-context"};await afterConnectorGate?.();jobs.push(args);if(failDispatch)throw new Error('Envio incerto');return {status:'accepted',messageId:`fixture-accepted-${jobs.length}`};},
   });
   function webhook(body, token=chatWebhookToken(tenant,secret)) {
     return handle({headers:new Headers({'x-proar-webhook-secret':token}), text:async()=>JSON.stringify(body)}, {params:Promise.resolve({companyId:tenant})});
@@ -236,6 +239,40 @@ test('authenticated arrival can answer immediately with the reminders switch off
   await inbound('do-not-retry',pilotPhone,instant(),'Quero instalar um ar');
   assert.equal(jobs.length,23);
   assert.equal(chatQueuePriority(chatQueueSummary(chats.get(pilotPhone)),Date.now()).deliveryIssue,'uncertain');
+  const actor={username:"humano",displayName:"Equipe",role:"Atendente",admin:true,writeSectors:[],sectors:[]};
+  const operator=(command)=>chats.set(pilotPhone,applyChatCommand(chats.get(pilotPhone),actor,command,new Date().toISOString()).chat);
+  failDispatch=false;chats.delete(pilotPhone);
+  const before=jobs.length;
+  beforeConnectorGate=()=>{
+    operator({requestId:"b3a5d6a5-bcbb-4f1f-a786-97dbabb931c4",action:"claim"});
+    // Releasing again does not replay the already cancelled inbound turn.
+    operator({requestId:"b3a5d6a5-bcbb-4f1f-a786-97dbabb931c5",action:"bot",paused:false});
+  };
+  await inbound("hold-before-connector",pilotPhone,instant(),"Quero instalar um ar");
+  beforeConnectorGate=undefined;
+  await inbound("hold-before-connector",pilotPhone,instant(),"Quero instalar um ar");
+  assert.equal(jobs.length,before);
+  const blocked=chats.get(pilotPhone).messages.find(m=>m.id==="local:hold-before-connector");
+  assert.equal(blocked.direction,"event");
+  assert.equal(blocked.status,"blocked-human");
+  assert.match(blocked.text,/não enviada/);
+
+  chats.delete(pilotPhone);
+  afterConnectorGate=()=>{
+    const dispatching=chats.get(pilotPhone).messages.find(m=>m.id==="local:hold-after-connector");
+    assert.equal(dispatching.status,"dispatching");
+    operator({requestId:"b3a5d6a5-bcbb-4f1f-a786-97dbabb931c6",action:"send",text:"Vou atender por aqui."});
+  };
+  await inbound("hold-after-connector",pilotPhone,instant(),"Quero instalar um ar");
+  afterConnectorGate=undefined;
+  await inbound("hold-after-connector",pilotPhone,instant(),"Quero instalar um ar");
+  assert.equal(jobs.length,before+1);
+  const after=chats.get(pilotPhone);
+  assert.equal(after.assignee,actor.username);
+  assert.equal(after.messages.find(m=>m.id==="local:hold-after-connector").status,"accepted");
+  assert.equal(after.messages.find(m=>m.actor===actor.username&&m.direction==="out").status,"processing");
+  assert.equal(after.intake.lastQuestion,undefined);
+
 
 
 });

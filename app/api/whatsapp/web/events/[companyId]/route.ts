@@ -1,3 +1,5 @@
+import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting } from "../../../../../../lib/chatdesk-company-profile";
+import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
 import { NextRequest, NextResponse } from "next/server";
 import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionDelivery, canReplyToNewInbound } from "../../../../../../lib/chatdesk-events";
@@ -28,18 +30,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const settings = await chatSettings(companyId);
     for (const event of events) {
       const triage = localTriage(event.text);
+      const sector = configuredChatDepartment(settings.profile, triage.sector);
       const pilot = Boolean(settings.botEnabled && settings.botActivatedAt && settings.botTestPhone && settings.botTestPhone === event.phone
         && process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED === "true");
       const freshPilot = pilot && canReplyToNewInbound({activatedAt:settings.botActivatedAt!,testPhone:settings.botTestPhone,eventAt:event.at,phone:event.phone,text:event.text,acceptNewTurns:true});
       const result = await changeChat(companyId, event.phone, previous => {
         if (previous?.messages.some(message => message.id === event.id && message.direction === "in")) return null;
         if (previous && previous.messages.length >= 1500) throw new Error("Histórico cheio.");
-        const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector: triage.sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
+        const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
         next.optOut ||= triage.optOut;
         const contextualDetail = settings.botEnabled && settings.botActivatedAt && (!settings.botTestPhone || settings.botTestPhone === event.phone)
           && triage.sector === "Geral" && previous?.messages.some(message => message.direction === "out" && message.actor === "local-assistant"
             && Date.now() - Date.parse(message.at) < 30 * 60_000);
-        if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = triage.sector;
+        if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
         if (next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
         next.messages.push({ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
         if (freshPilot && !next.optOut) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
@@ -61,7 +64,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (!freshPilot || !mayReply || chat?.assignee || (chat?.botPaused && !chat.assistantHandoffAt) || chat?.optOut) throw error;
         agendaFailed = true;
       }
-      const recentBot = chat?.messages.some(message => message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000);
+      const recentBot = chat?.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000);
       if ((appointmentHandled && !freshPilot) || !mayReply || !chat || !settings.botEnabled || chat.optOut || (chat.botPaused && (!freshPilot || !chat.assistantHandoffAt)) || chat.assignee) continue;
       if (settings.botActivatedAt) {
         if (process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED !== "true" || !canReplyToNewInbound({
@@ -75,15 +78,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (!current || current.assignee || (current.botPaused && (!freshPilot || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (repairReservation && current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
         const flow = matchChatAutomation(settings.flows,event.text,current.sector);
-        const plan = current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
+        const basePlan = current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
           ? pilot ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
             : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
-          : current.messages.some(message => message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
+          : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
-        if (!plan) return null;
+        const faq = !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
+          ? companyProfileFaq(settings.profile,event.text) : null;
+        // The FAQ only replaces a valid response for a new message; it does not bypass freshness or ownership.
+        if (!basePlan) return null;
+        const plan = faq ? {...basePlan,...faq,handoff:false} : basePlan;
         const introduction = settings.botActivatedAt
-          ? `Assistente virtual${settings.companyName ? ` da ${settings.companyName}` : ""}.\n`
+          ? configuredChatGreeting(settings.profile,settings.companyName)+"\n"
           : `*Assistente automático${settings.companyName ? ` — ${settings.companyName}` : ""}:*\n`;
         const notice = freshPilot && !triage.urgent ? businessHoursNotice(settings.businessHours) : null;
         const showNotice = notice && !current.messages.some(message=>message.hoursNoticeFor===notice.key);
@@ -92,7 +99,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         const next = structuredClone(current);
         const at = new Date().toISOString();
         if (flow) {
-          if(flow.targetSector)next.sector=flow.targetSector;
+          if(flow.targetSector)next.sector=configuredChatDepartment(settings.profile,flow.targetSector);
           if(flow.targetStage)next.stage=flow.targetStage;
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
@@ -106,13 +113,23 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const reservedMessage = reserved.chat?.messages.find(message => message.id === botId);
       if (!reserved.changed || !reservedMessage) continue;
       let status = "unknown", providerMessageId: string | undefined;
-      try { const sent = await dispatchEvolutionJob(companyId, `chatbot:${event.phone}:${event.id}`, event.phone, reservedMessage.text); status = sent.status; if (sent.status === "accepted") providerMessageId = sent.messageId; } catch { /* Keep an auditable uncertain result. */ }
+      const expectedHandoffAt=reserved.chat?.assistantHandoffAt &&
+        (reserved.chat.assistantHandoffAt===reservedMessage.at||reservedMessage.assistantReplyKey?.startsWith("suplemento:"))
+        ?reserved.chat.assistantHandoffAt:undefined;
+      try {
+        const sent=await dispatchEvolutionJob(companyId,`chatbot:${event.phone}:${event.id}`,event.phone,reservedMessage.text,async()=>
+          (await changeChat(companyId,event.phone,current=>authorizeAutomaticDelivery(current,botId,expectedHandoffAt))).changed);
+        status=sent.status;
+        if(sent.status==="accepted")providerMessageId=sent.messageId;
+      }catch { /* Keep an auditable uncertain result. */ }
       await changeChat(companyId, event.phone, current => {
+        if(status==="blocked-context"||status==="blocked-optout")return markAutomaticReplyBlocked(current,botId,status);
         const next = completeChatSend(current, botId, status, providerMessageId);
-        if (freshPilot && status === "accepted" && next) {
+        if (freshPilot && status === "accepted" && next && !next.assignee && !next.optOut && next.stage!=="Concluído"
+          && (expectedHandoffAt ? next.assistantHandoffAt===expectedHandoffAt : !next.botPaused)) {
           const newerTurn = next.messages.findLast(message => message.direction === "in")?.id !== event.id;
           const updated = recordIntakeReply(next.intake, reservedMessage.assistantReplyKey || "", reservedMessage.text, reservedMessage.at,
-            Boolean(next.botPaused && !reservedMessage.assistantReplyKey?.startsWith("suplemento:")));
+            Boolean(expectedHandoffAt && !reservedMessage.assistantReplyKey?.startsWith("suplemento:")));
           if (updated && newerTurn && next.intake) updated.lastQuestion = next.intake.lastQuestion;
           next.intake = updated;
         }

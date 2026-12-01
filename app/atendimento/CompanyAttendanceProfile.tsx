@@ -1,0 +1,31 @@
+"use client";
+
+import {useState} from "react";
+import {defaultChatCompanyProfile,profileDepartments,profileTones,type ChatCompanyProfile} from "@/lib/chatdesk-company-profile";
+import styles from "./workspace.module.css";
+
+const toneLabels={direto:"Direto",acolhedor:"Acolhedor",formal:"Formal"};
+
+export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyProfile;onChange:(profile:ChatCompanyProfile)=>void}){
+  const profile=value??defaultChatCompanyProfile();
+  const [catalog,setCatalog]=useState(()=>profile.catalog.join("\n"));
+  return <fieldset className={styles.replyEditor} aria-label="Perfil de atendimento da empresa">
+    <legend>Perfil de atendimento da empresa</legend>
+    <p>Estas informações são utilizadas nas respostas desta empresa. Mantenha os dados do catálogo atualizados, sem cadastrar dados de clientes neste perfil.</p>
+    <label>Tom de voz<select value={profile.tone} onChange={event=>{
+      const tone=profileTones.find(item=>item===event.target.value);
+      if(tone)onChange({...profile,tone});
+    }}>{profileTones.map(tone=><option key={tone} value={tone}>{toneLabels[tone]}</option>)}</select></label>
+    <label>Área de atendimento<input value={profile.serviceArea} maxLength={350} placeholder="Ex.: Mirassol, Bálsamo e região" onChange={event=>onChange({...profile,serviceArea:event.target.value})}/></label>
+    <label>Serviços autorizados para informar no chat<textarea rows={4} maxLength={1819} value={catalog} placeholder={"Um serviço por linha\nEx.: Higienização de ar-condicionado"} onChange={event=>{
+      setCatalog(event.target.value);
+      onChange({...profile,catalog:event.target.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)});
+    }}/></label>
+    <small>Até 20 serviços. Não inclua preços, garantias ou promessas de prazo nesses nomes.</small>
+    <div role="group" aria-label="Setores para triagem automática">
+      <strong>Setores para triagem automática</strong>
+      {profileDepartments.map(sector=><label key={sector}><input type="checkbox" checked={profile.departments.includes(sector)} disabled={sector==="Geral"} onChange={event=>onChange({...profile,departments:event.target.checked?[...profile.departments,sector]:profile.departments.filter(item=>item!==sector)})}/>{sector}</label>)}
+      <small>Geral recebe os pedidos sem setor ativo. As permissões da equipe não mudam.</small>
+    </div>
+  </fieldset>;
+}
