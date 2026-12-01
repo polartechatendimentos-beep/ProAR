@@ -2,6 +2,30 @@ import type { ChatConversation, ChatMessage } from "./chatdesk-local.ts";
 
 const replied = new Set(["accepted", "sent", "delivered", "read", "played"]);
 
+// Keep a receipt for a specific inbound message, not a blanket mute. Ingestion
+// order also handles a new message with the same or an older provider timestamp.
+export function chatDismissalIndex(chat: ChatConversation) {
+  return chat.markedAsAnswered ? chat.messages.findLastIndex(message =>
+    message.direction === "in" && message.id === chat.markedAsAnswered?.inboundId) : -1;
+}
+
+export function latestChatInbound(chat: ChatConversation) {
+  return chat.queueActivity?.incoming || chat.messages.findLast(message => message.direction === "in");
+}
+
+export function isChatManuallyAnswered(chat: ChatConversation) {
+  const incoming = latestChatInbound(chat);
+  return Boolean(incoming && chat.markedAsAnswered?.inboundId === incoming.id);
+}
+
+export function isClosingThanks(message?: ChatMessage) {
+  if (!message || message.direction !== "in" || message.mediaKind || [...message.text.trim()].length > 30) return false;
+  const words = message.text.normalize("NFD").replace(/\p{M}|[\uFE0F]/gu, "").toLowerCase()
+    .replace(/[😊🙂🙏👍!.]+$/u, "").trim();
+  // "Ok", "sim" and isolated emoji may confirm an appointment; don't classify them.
+  return /^(?:muito )?obrigad[oa](?: mesmo)?$|^(?:eu (?:que )?)?agradeco$|^valeu(?: mesmo)?$/.test(words);
+}
+
 export function firstUnansweredChatMessage(messages: readonly ChatMessage[]): string | null {
   // The message array is in ingestion order. Sort by provider time while keeping
   // insertion order for messages that carry the same timestamp.
@@ -25,7 +49,7 @@ export function unansweredChats(items: readonly ChatConversation[], nowMs: numbe
   return items.flatMap(chat => {
     if (chat.stage === "Concluído" || chat.optOut) return [];
     const projected = chat.queueActivity?.unansweredSince;
-    const since = projected === undefined ? firstUnansweredChatMessage(chat.messages) : projected;
+    const since = projected === undefined ? firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)) : projected;
     const at = since ? Date.parse(since) : NaN;
     if (!since || !Number.isFinite(at) || at > nowMs) return [];
     return [{ chat, since, elapsedMinutes: Math.floor((nowMs-at)/60_000), at }];
