@@ -1,40 +1,9 @@
 "use client";
 
-type CompanyPrintProfile = {
-  legalName?: string;
-  tradeName?: string;
-  cnpj?: string;
-  stateRegistration?: string;
-  municipalRegistration?: string;
-  address?: string;
-  zipCode?: string;
-  city?: string;
-  state?: string;
-  phone?: string;
-  whatsapp?: string;
-  email?: string;
-  logo?: string;
-};
+import { reportCompanyProfile, type ReportCompanyProfile } from "@/lib/report-company-profile";
 
-export function CompanyReportLetterhead({ company }: { company: CompanyPrintProfile }) {
-  const companyName = company.legalName?.trim() || company.tradeName?.trim() || "Empresa";
-  const logoSource = company.logo?.trim() || "/proar-logo.png";
-  const address = [
-    company.address?.trim(),
-    company.zipCode?.trim() ? `CEP ${company.zipCode.trim()}` : "",
-    [company.city?.trim(), company.state?.trim()].filter(Boolean).join("/")
-  ].filter(Boolean).join(" • ");
-  const registrations = [
-    company.cnpj?.trim() ? `CNPJ ${company.cnpj.trim()}` : "",
-    company.stateRegistration?.trim() ? `IE ${company.stateRegistration.trim()}` : "",
-    company.municipalRegistration?.trim() ? `IM ${company.municipalRegistration.trim()}` : ""
-  ].filter(Boolean).join(" • ");
-  const contacts = [
-    company.phone?.trim() ? `Tel. ${company.phone.trim()}` : "",
-    company.whatsapp?.trim() ? `WhatsApp ${company.whatsapp.trim()}` : "",
-    company.email?.trim()
-  ].filter(Boolean).join(" | ");
-
+export function CompanyReportLetterhead({ company }: { company: ReportCompanyProfile }) {
+  const { name: companyName, logo, initials, address, registrations, contacts } = reportCompanyProfile(company);
   return <>
     <style jsx global>{`
       .proar-company-letterhead { display: none; }
@@ -44,17 +13,21 @@ export function CompanyReportLetterhead({ company }: { company: CompanyPrintProf
         body { margin: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .app-shell { display: block !important; min-height: 0 !important; height: auto !important; background: #fff !important; }
         .proar-company-letterhead {
-          display: flex !important; align-items: center; justify-content: space-between; gap: 8mm;
+          display: flex !important; align-items: center; justify-content: flex-start; gap: 4mm;
           width: 100%; min-height: 25mm; box-sizing: border-box; padding: 0 0 5mm; margin: 0 0 7mm;
-          border-bottom: 1.2pt solid #35bce7; color: #17365a !important; background: #fff !important;
+          border-bottom: 0.7pt solid #d9e2ee; color: #17365a !important; background: #fff !important;
           page-break-inside: avoid; break-inside: avoid;
         }
-        .proar-company-letterhead-logo { display: flex; align-items: center; justify-content: flex-start; flex: 0 0 36%; min-width: 0; }
-        .proar-company-letterhead-logo img { display: block; max-width: 48mm; max-height: 23mm; object-fit: contain; object-position: left center; }
+        .proar-company-letterhead-logo { display: flex; align-items: center; justify-content: flex-start; flex: 0 0 32mm; width: 32mm; padding-right: 4mm; border-right: 0.7pt solid #d9e2ee; min-width: 0; }
+        .proar-company-letterhead-logo img { display: block; max-width: 28mm; max-height: 23mm; object-fit: contain; object-position: left center; }
         .proar-company-letterhead-fallback { color: #17365a !important; font-size: 15pt; font-weight: 800; line-height: 1.1; }
-        .proar-company-letterhead-data { display: grid; flex: 1; justify-items: end; gap: 1.2mm; min-width: 0; text-align: right; color: #17365a !important; font-family: Arial, sans-serif; }
+        .proar-company-letterhead-data { display: grid; flex: 1; justify-items: start; gap: 1.2mm; min-width: 0; text-align: left; color: #17365a !important; font-family: Arial, sans-serif; }
         .proar-company-letterhead-data strong { color: #17365a !important; font-size: 9.5pt; font-weight: 800; line-height: 1.2; }
         .proar-company-letterhead-data small { color: #36516e !important; font-size: 7.2pt; line-height: 1.25; overflow-wrap: anywhere; }
+        .proar-company-letterhead-badge { border-radius: 2mm; padding: 4mm; background: #112846 !important; color: #fff !important; border-bottom: 1.3pt solid #26b0da; font: 700 9pt Arial, sans-serif; }
+        .app-shell:has(.proar-company-letterhead):not(:has([role="dialog"])):not(:has(.print-service-order)) > .main .page-content :is(.reports-page,.financial-module,.management-module,.os-list-panel),
+        .app-shell:has(.proar-company-letterhead):not(:has([role="dialog"])):not(:has(.print-service-order)) > .main .page-content :is(.reports-page,.financial-module,.management-module,.os-list-panel) *,
+        .app-shell .proar-company-letterhead, .app-shell .proar-company-letterhead * { visibility: visible !important; }
         .proar-skip-link, [data-testid="proar-sidebar"], .topbar, .connectivity-banner,
         .app-shell > .main > footer, .app-shell > .main > .sync-progress,
         .app-shell > .main > .database-contingency, .appearance-control, .appearance-launcher,
@@ -76,14 +49,15 @@ export function CompanyReportLetterhead({ company }: { company: CompanyPrintProf
     `}</style>
     <header className="proar-company-letterhead" aria-label={`Papel timbrado de ${companyName}`}>
       <div className="proar-company-letterhead-logo">
-        <img src={logoSource} alt={company.tradeName?.trim() || companyName} />
+        {logo ? <img src={logo} alt={company.tradeName?.trim() || companyName} /> : <span className="proar-company-letterhead-fallback">{initials}</span>}
       </div>
       <div className="proar-company-letterhead-data">
         <strong>{companyName}</strong>
         {registrations && <small>{registrations}</small>}
-        {address && <small>{address}</small>}
-        {contacts && <small>{contacts}</small>}
+        {address && <small>Endereço: {address}</small>}
+        {contacts && <small>Contato: {contacts}</small>}
       </div>
+      <span className="proar-company-letterhead-badge">RELATÓRIO</span>
     </header>
   </>;
 }
