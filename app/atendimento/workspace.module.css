@@ -797,3 +797,55 @@
   .workspace .nextChat>.nextChatActions {grid-column:2}
   .workspace .chatHeader {flex-wrap:wrap}
 }
+
+/* Visual signals for the queue. The status text stays visible in both themes. */
+.workspace.workspace .nextChat {
+  border-inline-start:4px solid #f59e0b;
+  background:linear-gradient(95deg,rgba(245,158,11,.14),transparent 85%),var(--surface);
+}
+.workspace .nextChatIcon {background:#fef0c7;color:#854400}
+.workspace.workspaceDark .nextChatIcon {background:#50361a;color:#ffd180}
+.workspace .queueCard {--queue-accent:var(--line)}
+.workspace .queueCard[data-tone="critical"] {--queue-accent:#f43f5e}
+.workspace .queueCard[data-tone="waiting"] {--queue-accent:#f59e0b}
+.workspace .queueCard[data-tone="active"] {--queue-accent:#38bdf8}
+.workspace .queueCard[data-tone="opportunity"] {--queue-accent:#10b981}
+.workspace.workspace .queueCard > .contact {
+  display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:9px;
+  min-height:84px!important;padding:9px!important;border-inline-start:4px solid var(--queue-accent)!important;
+}
+.workspace.workspace .queueCard:has(.queueDismiss) > .contact {padding-inline-end:46px!important}
+.contactBody {min-width:0}
+.workspace .contactBody > span {overflow-wrap:anywhere}
+.workspace .contact .contactAvatar,.workspace .contactAvatar {
+  width:38px;height:38px;display:grid;place-items:center;flex:none;margin:0;
+  max-height:none;border-radius:50%;font-size:12px;font-weight:750;
+  color:#fff!important;background:#24588b;
+}
+.workspace .contactAvatar[data-hue="1"] {background:#17654d}
+.workspace .contactAvatar[data-hue="2"] {background:#604588}
+.workspace .contactAvatar[data-hue="3"] {background:#884530}
+.workspace .contactAvatar[data-hue="4"] {background:#34606f}
+.workspace .chatIdentity {display:flex;align-items:center;gap:9px;min-width:0}
+.workspace .chatIdentity > div {min-width:0}
+.workspace .chatIdentity :is(h2,strong) {overflow-wrap:anywhere}
+.workspace .header .company {background:#0b1628!important;border-color:#3b86ab!important;color:#e8f7ff!important}
+.workspace .header .company svg {color:#7dd3fc!important;flex:none}
+.workspace .supervisorQueue {margin-top:6px}
+.workspace .supervisorQueue > button {justify-self:start}
+.workspace.workspace .chatHeaderActions .claimAction {background:var(--desk-action)!important;border-color:var(--desk-control)!important;color:var(--kbd-on-action)!important}
+.workspace.workspace .chatHeaderActions button:not(.claimAction) {background:#e7f8ef!important;border-color:#6eaf8e!important;color:#116044!important}
+.workspace.workspaceDark .chatHeaderActions button:not(.claimAction) {background:#11382e!important;border-color:#3b9477!important;color:#c0f5df!important}
+.workspace.workspaceDark .messages .incoming {background:#132338!important;border-color:#42617e!important;color:#e8f3ff!important}
+.workspace.workspaceDark .messages .outgoing {background:#0c3b5e!important;border-color:#3e789c!important;color:#eef9ff!important}
+.workspace:not(.workspaceDark) .messages .incoming {background:#f1f6fc!important;border-color:#b9cde3!important;color:#183a59!important}
+.workspace:not(.workspaceDark) .messages .outgoing {background:#dbf4e9!important;border-color:#8abca8!important;color:#184738!important}
+.workspace.workspace .composer [data-compose-mode][aria-pressed="true"],
+.workspace.workspace .composerNote .sendBar > button {font-weight:750}
+.workspace.workspace .composer [data-compose-mode="message"][aria-pressed="true"] {background:var(--desk-action)!important;border-color:var(--desk-control)!important;color:var(--kbd-on-action)!important}
+.workspace.workspace .composer [data-compose-mode="note"][aria-pressed="true"],
+.workspace.workspace .composerNote .sendBar > button {background:#ffe1a3!important;border-color:#bd7b17!important;color:#593406!important}
+.workspace.workspaceDark .composer [data-compose-mode="note"][aria-pressed="true"],
+.workspace.workspaceDark .composerNote .sendBar > button {background:#5c3a14!important;border-color:#f59e0b!important;color:#ffecbf!important}
+@media(min-width:1101px) {.workspace .desk {grid-template-columns:300px minmax(0,1fr) minmax(245px,280px)}.workspace .deskCollapsed {grid-template-columns:300px minmax(0,1fr) 58px}}
+.workspace .contact .contactBody {display:block;min-width:0;margin:0;max-height:none;overflow:visible}
