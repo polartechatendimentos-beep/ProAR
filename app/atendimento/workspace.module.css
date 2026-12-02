@@ -841,11 +841,11 @@
 .workspace:not(.workspaceDark) .messages .incoming {background:#f1f6fc!important;border-color:#b9cde3!important;color:#183a59!important}
 .workspace:not(.workspaceDark) .messages .outgoing {background:#dbf4e9!important;border-color:#8abca8!important;color:#184738!important}
 .workspace.workspace .composer [data-compose-mode][aria-pressed="true"],
-.workspace.workspace .composerNote .sendBar > button {font-weight:750}
+.workspace.workspace .content .composer.composerNote .sendBar > button {font-weight:750}
 .workspace.workspace .composer [data-compose-mode="message"][aria-pressed="true"] {background:var(--desk-action)!important;border-color:var(--desk-control)!important;color:var(--kbd-on-action)!important}
 .workspace.workspace .composer [data-compose-mode="note"][aria-pressed="true"],
-.workspace.workspace .composerNote .sendBar > button {background:#ffe1a3!important;border-color:#bd7b17!important;color:#593406!important}
+.workspace.workspace .content .composer.composerNote .sendBar > button {background:#ffe1a3!important;border-color:#bd7b17!important;color:#593406!important}
 .workspace.workspaceDark .composer [data-compose-mode="note"][aria-pressed="true"],
-.workspace.workspaceDark .composerNote .sendBar > button {background:#5c3a14!important;border-color:#f59e0b!important;color:#ffecbf!important}
+.workspace.workspaceDark .content .composer.composerNote .sendBar > button {background:#5c3a14!important;border-color:#f59e0b!important;color:#ffecbf!important}
 @media(min-width:1101px) {.workspace .desk {grid-template-columns:300px minmax(0,1fr) minmax(245px,280px)}.workspace .deskCollapsed {grid-template-columns:300px minmax(0,1fr) 58px}}
 .workspace .contact .contactBody {display:block;min-width:0;margin:0;max-height:none;overflow:visible}
