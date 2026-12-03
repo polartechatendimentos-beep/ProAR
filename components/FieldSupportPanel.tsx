@@ -38,8 +38,8 @@ export function FieldSupportPanel({visible,showSosButton}:{visible:boolean;showS
   return <>
     {showSosButton&&data?.employee&&<button className={styles.sosButton} disabled={busy} onClick={()=>void run(sos)}>SOS • Pedir ajuda</button>}
     {data?.manager&&sosEvents.length>0&&<div role="alert" className={styles.error}>{sosEvents.length} pedido(s) SOS aguardando atendimento na Central.</div>}
-    <section hidden={!visible} className={styles.screen}>
-      <p className={styles.eyebrow}>CENTRAL DE CAMPO</p><h1 className={styles.title}>{data?.manager?"Gestão e operação":"Frota e jornada"}</h1>
+    {visible&&<section className={styles.screen}>
+      <h2 className={styles.title}>{data?.manager?"Gestão e operação":"Frota e jornada"}</h2>
       {notice&&<p role="status" className={styles.warning}>{notice}</p>}
       {!data&&<div className={styles.empty}>A central exige login e vínculo do usuário com um funcionário ativo. A gestão pode consultar conforme suas permissões.</div>}
       {data&&<>
@@ -61,6 +61,6 @@ export function FieldSupportPanel({visible,showSosButton}:{visible:boolean;showS
         </>}
         {data.manager&&<article className={styles.detailCard}><h2>Ajustes aguardando análise</h2>{requests.map(item=><div key={String(item.id)} className={styles.supportItem}><strong>{String(item.employeeName)} • {String(item.date)} • {String(item.requestedTime)}</strong><p>{String(item.reason)}</p>{["approved","rejected"].map(decision=><button key={decision} disabled={busy} className={styles.secondaryAction} onClick={()=>{const reason=window.prompt("Justificativa da decisão (a marcação original será preservada):");if(reason)void run(()=>save("adjustment-decision",{adjustmentId:item.id,decision,reason}));}}>{decision==="approved"?"Aprovar ajuste":"Rejeitar ajuste"}</button>)}</div>)}</article>}
       </>}
-    </section>
+    </section>}
   </>;
 }
