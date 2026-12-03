@@ -11,6 +11,7 @@ import "./catalog-pricing.css";
 import "./proar520-layout-a11y.css";
 import "./form-density.css";
 import "./attendance-color-system.css";
+import "./dashboard-accents.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 

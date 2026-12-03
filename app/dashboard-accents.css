@@ -1,0 +1,101 @@
+/* Semantic accents for the initial dashboard. Keep shell and card surfaces intact. */
+:root:not([data-proar-high-contrast="true"]) .dashboard-accents {
+  --dash-cyan: #67d8ff;
+  --dash-violet: #b7b4ff;
+  --dash-emerald: #5de5b3;
+  --dash-amber: #f9cb66;
+  --dash-rose: #ff839b;
+  --dash-neutral: #a5b9d0;
+}
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .dashboard-accents {
+  --dash-cyan: #005f81;
+  --dash-violet: #5242a4;
+  --dash-emerald: #006548;
+  --dash-amber: #7c4f00;
+  --dash-rose: #a21d3d;
+  --dash-neutral: #41576f;
+}
+.dashboard-accents [data-dashboard-accent="cyan"] { --dash-accent: var(--dash-cyan); }
+.dashboard-accents [data-dashboard-accent="violet"] { --dash-accent: var(--dash-violet); }
+.dashboard-accents [data-dashboard-accent="emerald"] { --dash-accent: var(--dash-emerald); }
+.dashboard-accents [data-dashboard-accent="amber"] { --dash-accent: var(--dash-amber); }
+.dashboard-accents [data-dashboard-accent="rose"] { --dash-accent: var(--dash-rose); }
+.dashboard-accents [data-dashboard-accent="neutral"] { --dash-accent: var(--dash-neutral); }
+
+.app-shell .dashboard-accents .role-shortcuts { gap: 12px; margin-bottom: 16px; }
+.app-shell .dashboard-accents .role-shortcuts button {
+  min-height: 65px;
+  min-width: 0;
+  padding: 9px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.app-shell .dashboard-accents .role-shortcuts .shortcut-icon {
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+}
+.dashboard-accents .shortcut-label { min-width: 0; overflow-wrap: anywhere; }
+.dashboard-accents .shortcut-label small { display: block; font-size: 11px; font-weight: 600; margin-top: 2px; }
+.dashboard-accents .shortcut-arrow { flex: none; }
+.app-shell .dashboard-accents .command-row { flex-wrap: wrap; gap: 10px; overflow: visible; }
+.app-shell .dashboard-accents .periods { min-width: 0; flex-wrap: wrap; }
+.app-shell .dashboard-accents .periods button { min-height: 34px; font-size: 12px; }
+.app-shell .dashboard-accents .live-status { font-size: 12px; font-weight: 700; }
+.app-shell .dashboard-accents .dashboard-order-card { min-height: 132px; }
+.app-shell .dashboard-accents .stat-value { flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.app-shell .dashboard-accents .stat-value strong {
+  font-size: clamp(22px, 2.3vw, 32px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.08;
+}
+.app-shell .dashboard-accents .stat-card small { line-height: 1.35; }
+.dashboard-accents .panel-head h2 { line-height: 1.25; }
+
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button {
+  border-color: color-mix(in srgb, var(--dash-accent) 38%, transparent) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button:hover {
+  border-color: var(--dash-accent) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents :is(
+  .shortcut-label small, .shortcut-arrow, .live-status, .dashboard-order-arrow,
+  .dashboard-order-card .stat-value span, .dashboard-order-card .stat-value strong,
+  .financial .section-kicker, .alerts .section-kicker
+) { color: var(--dash-accent) !important; }
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents :is(
+  .shortcut-icon, .dashboard-order-card .stat-icon, .dashboard-order-card .stat-top .trend
+) {
+  color: var(--dash-accent) !important;
+  background: color-mix(in srgb, var(--dash-accent) 11%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dash-accent) 26%, transparent);
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .dashboard-order-card {
+  border-block-start: 3px solid var(--dash-accent) !important;
+}
+/* Replace old diffuse status glows with a single crisp status line. */
+.dashboard-accents .dashboard-order-card::before { display: none; }
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .live-status i {
+  background: var(--dash-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dash-accent) 15%, transparent);
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .finance-total {
+  border-inline-start: 3px solid var(--dash-accent);
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .due-today {
+  color: var(--dash-amber);
+  background: color-mix(in srgb, var(--dash-amber) 12%, transparent);
+}
+
+@media (max-width: 520px) {
+  .app-shell .dashboard-accents .command-row { justify-content: space-between; }
+  .app-shell .dashboard-accents .periods { width: 100%; }
+  .app-shell .dashboard-accents .periods button { flex: 1 1 auto; padding-inline: 8px; }
+  .app-shell .dashboard-accents .dashboard-order-card { min-height: 122px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .dashboard-accents .dashboard-order-card,
+  .app-shell .dashboard-accents .dashboard-order-card:hover { transition: none; transform: none; }
+}

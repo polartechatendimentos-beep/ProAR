@@ -10,7 +10,7 @@ import { deriveOperationalActions, type OperationalAction } from "@/lib/action-c
 type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
 type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
 
-export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter }: { onNavigate: (s: string) => void; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void }) {
+export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void }) {
   const [period, setPeriod] = useState("Este mês");
   const [periodRestored, setPeriodRestored] = useState(false);
   useEffect(() => {
@@ -78,39 +78,41 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
   const technicians = ["Todos", ...Array.from(new Set(serviceOrders.map(order=>order.tech).filter(Boolean)))];
   const statuses = ["Todos", ...Array.from(new Set(serviceOrders.map(order=>order.status).filter(Boolean)))];
   const roleShortcuts = /t[eé]cnico/i.test(role || "") ? [
-    { label:"Minha agenda", module:"Agenda", icon:CalendarDays },
-    { label:"Ordens de serviço", module:"Ordens de serviço", icon:ClipboardList },
-    { label:"Equipamentos", module:"Equipamentos", icon:Boxes },
-    { label:"PMOC", module:"PMOC e conformidade", icon:ShieldCheck },
+    { label:"Minha agenda", module:"Agenda", accent:"cyan", caption:"Horários e visitas", icon:CalendarDays },
+    { label:"Ordens de serviço", module:"Ordens de serviço", accent:"cyan", caption:"Abrir e acompanhar", icon:ClipboardList },
+    { label:"Equipamentos", module:"Equipamentos", accent:"emerald", caption:"Histórico e cadastro", icon:Boxes },
+    { label:"PMOC", module:"PMOC e conformidade", accent:"emerald", caption:"Planos e certificados", icon:ShieldCheck },
   ] : /finance/i.test(role || "") ? [
-    { label:"Financeiro", module:"Financeiro", icon:WalletCards },
-    { label:"Central de pendências", module:"Central de pendências", icon:Bell },
-    { label:"Compras", module:"Compras", icon:ShoppingCart },
-    { label:"Relatórios", module:"Relatórios", icon:FileChartColumn },
+    { label:"Financeiro", module:"Financeiro", accent:"emerald", caption:"Caixa e lançamentos", icon:WalletCards },
+    { label:"Central de pendências", module:"Central de pendências", accent:"amber", caption:"O que precisa de atenção", icon:Bell },
+    { label:"Compras", module:"Compras", accent:"amber", caption:"Pedidos e fornecedores", icon:ShoppingCart },
+    { label:"Relatórios", module:"Relatórios", accent:"violet", caption:"PDF e indicadores", icon:FileChartColumn },
   ] : /vendedor/i.test(role || "") ? [
-    { label:"Clientes", module:"Clientes", icon:UsersRound },
-    { label:"Orçamentos", module:"Orçamentos", icon:FileText },
-    { label:"Vendas", module:"Vendas", icon:ShoppingBag },
-    { label:"Central de pendências", module:"Central de pendências", icon:Bell },
+    { label:"Clientes", module:"Clientes", accent:"emerald", caption:"Cadastros e histórico", icon:UsersRound },
+    { label:"Orçamentos", module:"Orçamentos", accent:"violet", caption:"Propostas e aprovações", icon:FileText },
+    { label:"Vendas", module:"Vendas", accent:"cyan", caption:"PDV e recebimentos", icon:ShoppingBag },
+    { label:"Central de pendências", module:"Central de pendências", accent:"amber", caption:"O que precisa de atenção", icon:Bell },
   ] : [
-    { label:"Central de pendências", module:"Central de pendências", icon:Bell },
-    { label:"Ordens de serviço", module:"Ordens de serviço", icon:ClipboardList },
-    { label:"Financeiro", module:"Financeiro", icon:WalletCards },
-    { label:"Relatórios", module:"Relatórios", icon:FileChartColumn },
+    { label:"Central de pendências", module:"Central de pendências", accent:"amber", caption:"O que precisa de atenção", icon:Bell },
+    { label:"Ordens de serviço", module:"Ordens de serviço", accent:"cyan", caption:"Abrir e acompanhar", icon:ClipboardList },
+    { label:"Financeiro", module:"Financeiro", accent:"emerald", caption:"Caixa e lançamentos", icon:WalletCards },
+    { label:"Relatórios", module:"Relatórios", accent:"violet", caption:"PDF e indicadores", icon:FileChartColumn },
   ];
   const dashboardStats = [
-    { icon: ClipboardList, filter:"Em aberto", label: "OS em aberto", note: "Por data agendada no período", tone: "blue", trend: period },
-    { icon: Activity, filter:"Em andamento", label: "Em andamento", note: "Por data agendada no período", tone: "cyan", trend: period },
-    { icon: CheckCircle2, filter:"Concluídas", label: "Concluídas", note: "Por data agendada no período", tone: "green", trend: period },
-    { icon: AlertTriangle, filter:"Atrasadas", label: "Atrasadas", note: overdueCount ? "Abertas com data anterior a hoje" : "Nenhuma OS atrasada", tone: "red", trend: "Até ontem" },
+    { icon: ClipboardList, filter:"Em aberto", label: "OS em aberto", note: "Por data agendada no período", tone: "blue", accent: "cyan", trend: period },
+    { icon: Activity, filter:"Em andamento", label: "Em andamento", note: "Por data agendada no período", tone: "cyan", accent: "violet", trend: period },
+    { icon: CheckCircle2, filter:"Concluídas", label: "Concluídas", note: "Por data agendada no período", tone: "green", accent: "emerald", trend: period },
+    { icon: AlertTriangle, filter:"Atrasadas", label: "Atrasadas", note: overdueCount ? "Abertas com data anterior a hoje" : "Nenhuma OS atrasada", tone: "red", accent: overdueCount ? "rose" : "neutral", trend: "Até ontem" },
   ] as const;
-  return <>
-    <section className="role-shortcuts" aria-label="Atalhos do perfil">
-      {roleShortcuts.map(({label,module,icon:Icon})=><button key={module} onClick={()=>onNavigate(module)}><Icon size={16}/><span>{label}</span><ChevronRight size={14}/></button>)}
-    </section>
+  const dataLabels = {synced:"Dados sincronizados",syncing:"Sincronizando dados",offline:"Dados locais",pending:"Aguardando sincronização"};
+  const visibleShortcuts = roleShortcuts.filter(item=>canNavigate(item.module));
+  return <div className="dashboard-accents">
+    {visibleShortcuts.length > 0 && <section className="role-shortcuts" aria-label="Atalhos do perfil">
+      {visibleShortcuts.map(({label,module,icon:Icon,accent,caption})=><button type="button" key={module} data-dashboard-accent={accent} onClick={()=>onNavigate(module)}><span className="shortcut-icon"><Icon size={17} aria-hidden="true"/></span><span className="shortcut-label">{label}<small>{caption}</small></span><ChevronRight className="shortcut-arrow" size={15} aria-hidden="true"/></button>)}
+    </section>}
     <section className="command-row">
-      <div className="periods">{["Hoje", "Semana", "Este mês", "Ano"].map(p => <button className={period === p ? "active" : ""} onClick={() => setPeriod(p)} key={p}>{p}</button>)}</div>
-      <div className="live-status"><i/><span>Dados atualizados agora</span></div>
+      <div className="periods">{["Hoje", "Semana", "Este mês", "Ano"].map(p => <button type="button" aria-pressed={period===p} className={period === p ? "active" : ""} onClick={() => setPeriod(p)} key={p}>{p}</button>)}</div>
+      <div className="live-status" role="status" data-dashboard-accent={dataStatus==="synced"?"emerald":dataStatus==="offline"?"amber":"cyan"}><i/><span>{dataLabels[dataStatus]}</span></div>
       <button className={`filter-btn ${filtersOpen?"active":""}`} onClick={()=>setFiltersOpen(value=>!value)} aria-expanded={filtersOpen}><Filter size={14}/> Mais filtros <ChevronDown size={13}/></button>
     </section>
     {filtersOpen && <section className="dashboard-filters" aria-label="Filtros do painel">
@@ -118,14 +120,14 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
       <label>Situação<select value={status} onChange={event=>setStatus(event.target.value)}>{statuses.map(item=><option key={item}>{item}</option>)}</select></label>
       <button className="outline-btn" onClick={()=>{setTechnician("Todos");setStatus("Todos");}}>Limpar filtros</button>
     </section>}
-    <section className="stat-grid" aria-label="Indicadores das ordens de serviço">{dashboardStats.map(({icon: Icon, filter, label, note, tone, trend}) => {
+    <section className="stat-grid" aria-label="Indicadores das ordens de serviço">{dashboardStats.map(({icon: Icon, filter, label, note, tone, accent, trend}) => {
       const content=<><span className="stat-top"><span className={`stat-icon ${tone}`}><Icon size={21} strokeWidth={1.8} aria-hidden="true"/></span><span className={`trend ${tone}`}>{trend}</span></span>
         <span className="stat-value"><strong>{String(countFor(filter)).padStart(2,"0")}</strong><span>{label}</span></span><small>{note}</small></>;
       const className=`stat-card dashboard-order-card ${tone}`;
-      return onOrderFilter ? <button type="button" className={className} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} key={filter}>{content}</article>;
+      return onOrderFilter ? <button type="button" className={className} data-dashboard-accent={accent} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} data-dashboard-accent={accent} key={filter}>{content}</article>;
     })}</section>
     <section className="content-grid">
-      <div className="panel orders-panel">
+      <div className="panel orders-panel" data-dashboard-accent="cyan">
         <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>
         <div className="table-wrap"><table><thead><tr><th>ORDEM</th><th>CLIENTE / UNIDADE</th><th>SERVIÇO</th><th>TÉCNICO</th><th>HORÁRIO</th><th>SITUAÇÃO</th><th /></tr></thead><tbody>
           {todayOrders.map(o => <tr key={o.id}><td><b className="order-id">{o.id}</b></td><td><div className="client-cell"><span>{o.avatar}</span><div><strong>{o.client}</strong><small>{o.unit}</small></div></div></td><td>{o.service}</td><td><div className="tech"><span>{o.tech.split(" ").map(x => x[0]).slice(0,2).join("")}</span>{o.tech}</div></td><td><div className="time"><Clock3 size={12}/><b>{o.time}</b></div></td><td><span className={`status ${o.tone}`}><i/> {o.status}</span></td><td><button className="more" aria-label={`Abrir ${o.id}`} onClick={()=>onPendingSelect({id:o.id,recordId:o.id,title:o.id,detail:o.client,module:"Ordens de serviço",tone:"blue",priority:2,category:"OS"})}><ChevronRight size={16}/></button></td></tr>)}
@@ -133,16 +135,16 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
         {!todayOrders.length && <div className="linked-empty"><CalendarDays size={22}/><h4>Nenhum atendimento para hoje</h4><p>As ordens com data agendada aparecerão aqui.</p></div>}
       </div>
       <aside className="side-stack">
-        <div className="panel financial">
+        <div className="panel financial" data-dashboard-accent="emerald">
           <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
-          <div className="finance-total"><small>RESULTADO PREVISTO</small><strong>{moneyDashboard(predictedResult)}</strong><span><TrendingUp size={12}/> {period}</span></div>
+          <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{moneyDashboard(predictedResult)}</strong><span><TrendingUp size={12}/> {period}</span></div>
           <div className="finance-split"><div><span className="money-icon green"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{moneyDashboard(receivableOpen)}</strong></div><div><span className="money-icon red"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{moneyDashboard(payableOpen)}</strong></div></div>
           <div className="finance-split" aria-label="Situação dos vencimentos">
             <div><span className="money-icon red"><Clock3 size={16}/></span><small>Vencidos</small><strong>{overdueFinancialCount}</strong></div>
-            <div><span className="money-icon green"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{dueTodayFinancialCount}</strong></div>
+            <div><span className="money-icon due-today"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{dueTodayFinancialCount}</strong></div>
           </div>
         </div>
-        <div className="panel alerts">
+        <div className="panel alerts" data-dashboard-accent="amber">
           <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Somente o que precisa de atenção agora.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{workItems.length} ação(ões)</button></div>
           {isAdmin&&<a className="outline-btn compact" href="/atendimento/pendencias">
             {attendance&&attendance.day===todayIso?(`${attendance.total} conversa(s) sem resposta${attendance.complete?"":" • consulta parcial"}`):attendanceError?"Conferir fila do WhatsApp":"Conferindo fila do WhatsApp…"}
@@ -151,5 +153,5 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
         </div>
       </aside>
     </section>
-  </>;
+  </div>;
 }
