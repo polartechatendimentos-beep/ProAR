@@ -1,0 +1,158 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, CalendarDays, ChartNoAxesCombined, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3, FileChartColumn, FileText, Filter, MoreHorizontal, ShieldCheck, ShoppingBag, ShoppingCart, TrendingUp, UsersRound, WalletCards, Zap } from "lucide-react";
+import {sortOrdersByTime} from "../lib/daily-usability";
+import { dashboardOrderPeriodStart, matchesDashboardOrderScope, type DashboardOrderFilter, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
+import { orderVisualTone } from "@/lib/proar-visual-status";
+import { agendaToday } from "@/lib/agenda-calendar";
+import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
+import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
+
+type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
+type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
+
+export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void }) {
+  const [period, setPeriod] = useState("Este mês");
+  const [periodRestored, setPeriodRestored] = useState(false);
+  useEffect(() => {
+    try {
+      const savedPeriod = window.localStorage.getItem("proar.dashboard.period");
+      if (savedPeriod && ["Hoje", "Semana", "Este mês", "Ano"].includes(savedPeriod)) setPeriod(savedPeriod);
+    } catch { /* Preferência indisponível: mantém o padrão da tela. */ }
+    setPeriodRestored(true);
+  }, []);
+  useEffect(() => {
+    if (!periodRestored) return;
+    try { window.localStorage.setItem("proar.dashboard.period", period); }
+    catch { /* O painel segue funcional mesmo sem armazenamento local. */ }
+  }, [period, periodRestored]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [technician, setTechnician] = useState("Todos");
+  const [status, setStatus] = useState("Todos");
+  const today = new Date();
+  const todayIso = agendaToday(today);
+  const [attendance,setAttendance]=useState<{day:string; total:number; complete:boolean}|null>(null);
+  const [attendanceError,setAttendanceError]=useState(false);
+  useEffect(()=>{
+    if(!isAdmin)return;
+    const controller=new AbortController();
+    void fetch("/api/atendimento/pendencias",{signal:controller.signal,cache:"no-store"}).then(async response=>{
+      if(!response.ok)throw new Error("Fila indisponível");
+      const digest=await response.json() as DailyActionableDigest;
+      if(!controller.signal.aborted)setAttendance({day:digest.today,total:digest.conversations.total,complete:digest.complete});
+    }).catch(()=>{if(!controller.signal.aborted)setAttendanceError(true);});
+    return ()=>controller.abort();
+  },[isAdmin,todayIso]);
+  const startOfPeriod = dashboardOrderPeriodStart(todayIso,period);
+  const scopeFor = (filters:DashboardOrderFilter):DashboardOrderScope => ({filters,today:todayIso,since:startOfPeriod,technician,status});
+  const countFor = (filters:DashboardOrderFilter) => serviceOrders.filter(order=>matchesDashboardOrderScope(order,scopeFor(filters))).length;
+  const todayOrders = sortOrdersByTime(serviceOrders.filter(order => order.date === todayIso && (technician === "Todos" || order.tech === technician) && (status === "Todos" || order.status === status)));
+  const overdueCount=countFor("Atrasadas");
+  const workItems = deriveOperationalActions(serviceOrders, modules).slice(0, 8);
+  const financialRecords = (modules.Financeiro ?? []).filter(record => {
+    const date = String(record.date || record.firstDueDate || "").slice(0,10);
+    return !date || (date >= startOfPeriod && date <= todayIso);
+  });
+  const isPayable = (record: DashboardRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
+  const outstandingFinancial = (record: DashboardRecord) => /cancelad/i.test(record.status || "") ? 0 : Math.max(0, Number(record.value || 0) - Number(record.settledValue || 0));
+  const receivableOpen = financialRecords.filter(record => !isPayable(record)).reduce((sum,record)=>sum+outstandingFinancial(record),0);
+  const payableOpen = financialRecords.filter(record => isPayable(record)).reduce((sum,record)=>sum+outstandingFinancial(record),0);
+  const predictedResult = receivableOpen - payableOpen;
+  const moneyDashboard = (value:number) => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  const dashboardDateOnly = (value: unknown) => {
+    const raw = String(value || "").trim();
+    const iso = /^([0-9]{4}-[0-9]{2}-[0-9]{2})/.exec(raw)?.[1];
+    if (iso) return iso;
+    const br = /^([0-9]{2})[/]([0-9]{2})[/]([0-9]{4})/.exec(raw);
+    return br ? `${br[3]}-${br[2]}-${br[1]}` : "";
+  };
+  const openFinancialRecords = (modules.Financeiro ?? []).filter(record =>
+    outstandingFinancial(record) > 0 && !/paga|recebida|cancelad/i.test(record.status || "")
+  );
+  const overdueFinancialCount = openFinancialRecords.filter(record =>
+    dashboardDateOnly(record.dueDate || record.date || record.firstDueDate) < todayIso
+      && Boolean(dashboardDateOnly(record.dueDate || record.date || record.firstDueDate))
+  ).length;
+  const dueTodayFinancialCount = openFinancialRecords.filter(record =>
+    dashboardDateOnly(record.dueDate || record.date || record.firstDueDate) === todayIso
+  ).length;
+  const technicians = ["Todos", ...Array.from(new Set(serviceOrders.map(order=>order.tech).filter(Boolean)))];
+  const statuses = ["Todos", ...Array.from(new Set(serviceOrders.map(order=>order.status).filter(Boolean)))];
+  const roleShortcuts = /t[eé]cnico/i.test(role || "") ? [
+    { label:"Minha agenda", module:"Agenda", accent:"cyan", caption:"Horários e visitas", icon:CalendarDays },
+    { label:"Ordens de serviço", module:"Ordens de serviço", accent:"cyan", caption:"Abrir e acompanhar", icon:ClipboardList },
+    { label:"Equipamentos", module:"Equipamentos", accent:"emerald", caption:"Histórico e cadastro", icon:Boxes },
+    { label:"PMOC", module:"PMOC e conformidade", accent:"emerald", caption:"Planos e certificados", icon:ShieldCheck },
+  ] : /finance/i.test(role || "") ? [
+    { label:"Financeiro", module:"Financeiro", accent:"emerald", caption:"Caixa e lançamentos", icon:WalletCards },
+    { label:"Central de pendências", module:"Central de pendências", accent:"amber", caption:"O que precisa de atenção", icon:Bell },
+    { label:"Compras", module:"Compras", accent:"amber", caption:"Pedidos e fornecedores", icon:ShoppingCart },
+    { label:"Relatórios", module:"Relatórios", accent:"violet", caption:"PDF e indicadores", icon:FileChartColumn },
+  ] : /vendedor/i.test(role || "") ? [
+    { label:"Clientes", module:"Clientes", accent:"emerald", caption:"Cadastros e histórico", icon:UsersRound },
+    { label:"Orçamentos", module:"Orçamentos", accent:"violet", caption:"Propostas e aprovações", icon:FileText },
+    { label:"Vendas", module:"Vendas", accent:"cyan", caption:"PDV e recebimentos", icon:ShoppingBag },
+    { label:"Central de pendências", module:"Central de pendências", accent:"amber", caption:"O que precisa de atenção", icon:Bell },
+  ] : [
+    { label:"Central de pendências", module:"Central de pendências", accent:"amber", caption:"O que precisa de atenção", icon:Bell },
+    { label:"Ordens de serviço", module:"Ordens de serviço", accent:"cyan", caption:"Abrir e acompanhar", icon:ClipboardList },
+    { label:"Financeiro", module:"Financeiro", accent:"emerald", caption:"Caixa e lançamentos", icon:WalletCards },
+    { label:"Relatórios", module:"Relatórios", accent:"violet", caption:"PDF e indicadores", icon:FileChartColumn },
+  ];
+  const dashboardStats = [
+    { icon: ClipboardList, filter:"Em aberto", label: "OS em aberto", note: "Por data agendada no período", tone: "blue", accent: "cyan", trend: period },
+    { icon: Activity, filter:"Em andamento", label: "Em andamento", note: "Por data agendada no período", tone: "cyan", accent: "violet", trend: period },
+    { icon: CheckCircle2, filter:"Concluídas", label: "Concluídas", note: "Por data agendada no período", tone: "green", accent: "emerald", trend: period },
+    { icon: AlertTriangle, filter:"Atrasadas", label: "Atrasadas", note: overdueCount ? "Abertas com data anterior a hoje" : "Nenhuma OS atrasada", tone: "red", accent: overdueCount ? "rose" : "neutral", trend: "Até ontem" },
+  ] as const;
+  const dataLabels = {synced:"Dados sincronizados",syncing:"Sincronizando dados",offline:"Dados locais",pending:"Aguardando sincronização"};
+  const visibleShortcuts = roleShortcuts.filter(item=>canNavigate(item.module));
+  return <div className="dashboard-accents">
+    {visibleShortcuts.length > 0 && <section className="role-shortcuts" aria-label="Atalhos do perfil">
+      {visibleShortcuts.map(({label,module,icon:Icon,accent,caption})=><button type="button" key={module} data-dashboard-accent={accent} onClick={()=>onNavigate(module)}><span className="shortcut-icon"><Icon size={17} aria-hidden="true"/></span><span className="shortcut-label">{label}<small>{caption}</small></span><ChevronRight className="shortcut-arrow" size={15} aria-hidden="true"/></button>)}
+    </section>}
+    <section className="command-row">
+      <div className="periods">{["Hoje", "Semana", "Este mês", "Ano"].map(p => <button type="button" aria-pressed={period===p} className={period === p ? "active" : ""} onClick={() => setPeriod(p)} key={p}>{p}</button>)}</div>
+      <div className="live-status" role="status" data-dashboard-accent={dataStatus==="synced"?"emerald":dataStatus==="offline"?"amber":"cyan"}><i/><span>{dataLabels[dataStatus]}</span></div>
+      <button className={`filter-btn ${filtersOpen?"active":""}`} onClick={()=>setFiltersOpen(value=>!value)} aria-expanded={filtersOpen}><Filter size={14}/> Mais filtros <ChevronDown size={13}/></button>
+    </section>
+    {filtersOpen && <section className="dashboard-filters" aria-label="Filtros do painel">
+      <label>Técnico<select value={technician} onChange={event=>setTechnician(event.target.value)}>{technicians.map(item=><option key={item}>{item}</option>)}</select></label>
+      <label>Situação<select value={status} onChange={event=>setStatus(event.target.value)}>{statuses.map(item=><option key={item}>{item}</option>)}</select></label>
+      <button className="outline-btn" onClick={()=>{setTechnician("Todos");setStatus("Todos");}}>Limpar filtros</button>
+    </section>}
+    <section className="stat-grid" aria-label="Indicadores das ordens de serviço">{dashboardStats.map(({icon: Icon, filter, label, note, tone, accent, trend}) => {
+      const content=<><span className="stat-top"><span className={`stat-icon ${tone}`}><Icon size={21} strokeWidth={1.8} aria-hidden="true"/></span><span className={`trend ${tone}`}>{trend}</span></span>
+        <span className="stat-value"><strong>{String(countFor(filter)).padStart(2,"0")}</strong><span>{label}</span></span><small>{note}</small></>;
+      const className=`stat-card dashboard-order-card ${tone}`;
+      return onOrderFilter ? <button type="button" className={className} data-dashboard-accent={accent} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} data-dashboard-accent={accent} key={filter}>{content}</article>;
+    })}</section>
+    <section className="content-grid">
+      <div className="panel orders-panel" data-dashboard-accent="cyan">
+        <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>
+        <div className="table-wrap"><table><thead><tr><th>ORDEM</th><th>CLIENTE / UNIDADE</th><th>SERVIÇO</th><th>TÉCNICO</th><th>HORÁRIO</th><th>SITUAÇÃO</th><th /></tr></thead><tbody>
+          {todayOrders.map(o => <tr key={o.id}><td><b className="order-id">{o.id}</b></td><td><div className="client-cell"><span>{o.avatar}</span><div><strong>{o.client}</strong><small>{o.unit}</small></div></div></td><td>{o.service}</td><td><div className="tech"><span>{o.tech.split(" ").map(x => x[0]).slice(0,2).join("")}</span>{o.tech}</div></td><td><div className="time"><Clock3 size={12}/><b>{o.time}</b></div></td><td><span className={`status ${o.tone}`} data-proar-tone={orderVisualTone(o.status)}><i aria-hidden="true"/> {o.status}</span></td><td><button className="more" aria-label={`Abrir ${o.id}`} onClick={()=>onPendingSelect({id:o.id,recordId:o.id,title:o.id,detail:o.client,module:"Ordens de serviço",tone:"blue",priority:2,category:"OS"})}><ChevronRight size={16}/></button></td></tr>)}
+        </tbody></table></div>
+        {!todayOrders.length && <div className="linked-empty"><CalendarDays size={22}/><h4>Nenhum atendimento para hoje</h4><p>As ordens com data agendada aparecerão aqui.</p></div>}
+      </div>
+      <aside className="side-stack">
+        <div className="panel financial" data-dashboard-accent="emerald">
+          <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
+          <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{moneyDashboard(predictedResult)}</strong><span><TrendingUp size={12}/> {period}</span></div>
+          <div className="finance-split"><div><span className="money-icon green" data-dashboard-accent="emerald"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{moneyDashboard(receivableOpen)}</strong></div><div><span className="money-icon red" data-dashboard-accent="rose"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{moneyDashboard(payableOpen)}</strong></div></div>
+          <div className="finance-split" aria-label="Situação dos vencimentos">
+            <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos</small><strong>{overdueFinancialCount}</strong></div>
+            <div><span className="money-icon" data-dashboard-accent="amber"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{dueTodayFinancialCount}</strong></div>
+          </div>
+        </div>
+        <div className="panel alerts" data-dashboard-accent="amber">
+          <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Somente o que precisa de atenção agora.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{workItems.length} ação(ões)</button></div>
+          {isAdmin&&<a className="outline-btn compact" href="/atendimento/pendencias">
+            {attendance&&attendance.day===todayIso?(`${attendance.total} conversa(s) sem resposta${attendance.complete?"":" • consulta parcial"}`):attendanceError?"Conferir fila do WhatsApp":"Conferindo fila do WhatsApp…"}
+          </a>}
+          {workItems.length ? <div className="workday-list">{workItems.map(item=><button key={item.id} className={item.tone} onClick={()=>onPendingSelect(item)}><i/><span><b>{item.title}</b><small>{item.detail}</small></span><ChevronRight size={15}/></button>)}</div> : <div className="linked-empty"><CheckCircle2 size={22}/><h4>Tudo certo por aqui</h4><p>Não há ações operacionais pendentes.</p></div>}
+        </div>
+      </aside>
+    </section>
+  </div>;
+}

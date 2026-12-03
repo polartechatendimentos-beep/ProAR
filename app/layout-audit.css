@@ -1,0 +1,131 @@
+/* Shared ERP shell: controls occupy their own space rather than overlay module content. */
+.proar-full-system .proar-company-strip{
+  display:flex!important;align-items:center;gap:8px;min-height:44px;min-width:0;
+  padding-block:3px;box-sizing:border-box
+}
+.proar-company-identity{
+  display:flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;flex-wrap:wrap
+}
+.proar-company-identity svg{flex:none}
+.proar-company-identity>span,.proar-company-identity small{min-width:0;overflow-wrap:anywhere}
+.proar-company-mobile{display:none}
+.proar-appearance-slot{position:relative;flex:none;margin-left:auto}
+.proar-full-system .proar-appearance-toolbar[data-embedded="true"]{
+  position:relative!important;inset:auto!important;max-width:none!important;
+  width:auto;display:block!important;padding:0!important;margin:0;border:0!important;
+  background:transparent!important;box-shadow:none;z-index:76!important
+}
+.proar-full-system .proar-appearance-toolbar[data-embedded="true"] .appearance-toolbar-trigger{
+  min-height:40px;white-space:nowrap;box-shadow:none
+}
+.proar-full-system .proar-appearance-toolbar[data-embedded="true"] .appearance-toolbar-controls{
+  position:absolute;inset:calc(100% + 6px) 0 auto auto;width:min(380px,calc(100vw - 36px));
+  max-height:min(450px,65dvh);overflow:auto;z-index:76;
+  display:flex;align-items:stretch;flex-direction:column
+}
+@media(max-width:620px){
+  .proar-full-system .topbar.topbar-user-only{align-items:center!important}
+  .proar-full-system .topbar .headline{flex:1 1 auto;max-width:none}
+  .proar-full-system .topbar .headline-copy h1{
+    white-space:normal;overflow-wrap:normal;hyphens:auto;text-overflow:clip;
+    font-size:clamp(14px,4vw,17px)!important;line-height:1.16
+  }
+  .proar-full-system .top-actions .header-field-link{display:none!important}
+  .proar-full-system .proar-company-strip{margin-inline:10px;padding-inline:7px}
+  .proar-company-identity{gap:3px 6px}
+  .proar-company-identity>span{line-height:1.15}
+  .proar-company-identity small{font-size:10px;line-height:1.15}
+  .proar-company-taxid{display:none}
+  .proar-full-system .proar-company-mobile{
+    flex:none;display:inline-grid;place-items:center;width:42px;height:44px;
+    border-radius:9px;border:1px solid var(--ux-border);color:var(--ux-text)
+  }
+  .proar-appearance-slot{margin-left:0}
+  .proar-full-system .proar-appearance-toolbar[data-embedded="true"] .appearance-toolbar-trigger{
+    min-height:44px;padding-inline:9px
+  }
+}
+
+/* Compact operational modules: preserve controls without making the first screen a dashboard. */
+@media(max-width:700px){
+  .proar-full-system .pmoc-workspace .pmoc-kpis{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important
+  }
+  .proar-full-system .pmoc-workspace .pmoc-kpis article{
+    gap:7px!important;min-width:0;min-height:72px!important;padding:8px!important
+  }
+  .proar-full-system .pmoc-workspace .pmoc-kpi-icon{flex:none;width:25px;height:25px}
+  .proar-full-system .pmoc-workspace .pmoc-kpi-icon>svg{width:14px;height:14px}
+  .proar-full-system .pmoc-workspace .pmoc-kpis small{overflow-wrap:anywhere;letter-spacing:.04em!important}
+  .proar-full-system .pmoc-workspace .pmoc-kpis p{overflow-wrap:anywhere}
+  .proar-full-system .pdv-polartech .pdv-tabs{
+    display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px
+  }
+  .proar-full-system .pdv-polartech .pdv-tabs>button{
+    min-height:44px;min-width:0;white-space:normal;line-height:1.16;padding:3px!important;
+    flex-direction:column;gap:3px;font-size:clamp(9px,2.8vw,12px)!important
+  }
+  .proar-full-system .pdv-polartech .pdv-tabs>button>svg{flex:none}
+  .proar-full-system .pdv-polartech .pdv-command:has(h3):not(:has(.pdv-mobile-actions)){display:none!important}
+  .proar-full-system .bidding-restored :is(.procurement-save-form,.procurement-filter-row,.bidding-filters)>*{min-width:0}
+  .proar-full-system .bidding-restored .procurement-save-form{display:grid!important;grid-template-columns:minmax(0,1fr)}
+  .proar-full-system .bidding-restored .procurement-save-form :is(input,button){width:100%;max-width:100%}
+}
+.proar-full-system .pdv-mobile-price-table{display:none}
+/* Match the existing ERP breakpoint that hides the original price selector. */
+@media(max-width:767px){
+  .proar-full-system .pdv-polartech .pdv-context{display:none!important}
+  .proar-full-system .pdv-mobile-price-table{display:grid}
+}
+.agenda-quick-section{scroll-margin-top:90px}
+.agenda-quick-link{display:inline-flex;justify-content:center;align-items:center;min-height:44px;white-space:nowrap;color:var(--ux-text);text-decoration:underline;text-underline-offset:3px;font-size:12px}
+@media(max-width:700px){.agenda-quick-link{flex:1 0 100%!important;min-height:40px}}
+@media(max-width:700px){
+  .proar-full-system .bidding-assistant-grid{grid-template-columns:minmax(0,1fr)}
+  .proar-full-system .bidding-assistant-card{min-width:0}
+  .proar-full-system .bidding-assistant-card header{flex-wrap:wrap}
+  .proar-full-system .bidding-assistant-card header>div{min-width:0}
+  .proar-full-system .bidding-analysis-preview input[type=file]{width:100%;max-width:100%;min-width:0}
+  .proar-full-system .bidding-question{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+
+/* Anchor the open panel to the full-width company strip on phones. */
+@media(max-width:620px){
+  .proar-full-system .proar-company-strip{position:relative}
+  .proar-full-system .proar-company-strip .proar-appearance-slot,
+  .proar-full-system .proar-appearance-toolbar[data-embedded="true"]{position:static!important}
+  .proar-full-system .proar-company-strip .appearance-toolbar-controls{
+    inset:calc(100% + 5px) 6px auto auto;
+    width:min(380px,calc(100% - 12px))
+  }
+}
+
+/* Realces decorativos: sem alterar tamanhos, ações ou as cores dos estados da operação. */
+@media screen and (forced-colors:none){
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system .topbar.topbar-user-only{
+    background:var(--kbd-blue-sheen)!important;
+    box-shadow:inset 0 1px #c1e6ff29,0 6px 22px #0d253845!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.company-context.proar-company-strip,.os-list-panel>.panel-head,.customer-panel>.panel-head,.pdv-polartech>.sales-top,.bidding-hero,.management-hero,.pmoc-workspace>.pmoc-hero){
+    background-image:linear-gradient(125deg,color-mix(in srgb,var(--kbd-blue-reference) 25%,transparent),transparent 76%)!important;
+    box-shadow:inset 0 1px #abd5f12b;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.primary-btn,.os-primary-button):not(:disabled){
+    background:var(--kbd-blue-action)!important;
+    box-shadow:inset 0 1px #d8efff44;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.primary-btn,.os-primary-button):not(:disabled):hover{
+    background:linear-gradient(132deg,#406b8e,#315875 64%,#2b4e6b)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.service-order-flow,.pdv-tabs) button[aria-pressed="true"]{
+    box-shadow:inset 0 -2px var(--ux-cyan),inset 0 1px #abd5f122;
+  }
+  :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system
+    :is(.company-context.proar-company-strip,.os-list-panel>.panel-head,.customer-panel>.panel-head,.pdv-polartech>.sales-top,.bidding-hero,.management-hero,.pmoc-workspace>.pmoc-hero){
+    background-image:linear-gradient(125deg,var(--kbd-blue-light-surface),transparent 76%)!important;
+  }
+}

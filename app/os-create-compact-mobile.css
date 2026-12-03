@@ -1,0 +1,118 @@
+/* Scoped to the New OS dialog in the full system, including mobile browsers. */
+.os-create-layer .os-create-tabs .os-tab-short { display: none; }
+.budget-saved article[aria-current="true"] { outline: 2px solid #3892eb; outline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .modal-layer.os-create-layer {
+    padding: 0 !important;
+    align-items: stretch;
+    justify-items: stretch;
+  }
+  .os-create-layer .os-create-modal {
+    width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    box-sizing: border-box;
+    overflow: hidden !important;
+    border-radius: 0 !important;
+    display: flex;
+    flex-direction: column;
+  }
+  .os-create-layer .os-create-header { padding: 6px 10px !important; gap: 6px; }
+  .os-create-layer .os-create-icon { display: none; }
+  .os-create-layer .os-create-title h2 { font-size: 17px !important; line-height: 1.2; }
+  .os-create-layer .os-create-head-actions { gap: 4px; }
+  .os-create-layer .os-create-head-actions .os-ai-label { display: none; }
+  .os-create-layer .os-create-head-actions .os-ai-action,
+  .os-create-layer .os-create-head-actions .icon-only {
+    min-width: 44px !important; min-height: 44px !important; justify-content: center; padding: 0 !important;
+  }
+  .os-create-layer .os-create-head-actions .os-compact-toggle { display: none; }
+  .os-create-layer .os-create-schedule {
+    margin: 3px 8px !important;
+    padding: 6px 9px !important;
+  }
+  .os-create-layer .os-create-schedule .os-create-card-head { margin-bottom: 4px !important; }
+  .os-create-layer .os-create-schedule .os-create-location-grid { display: grid; gap: 7px; grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .os-create-layer .os-create-schedule .os-create-location-grid > label { gap: 3px; }
+  .os-create-layer .os-create-schedule input { width: 100%; min-width: 0; min-height: 42px !important; font-size: 16px !important; }
+  .os-create-layer .os-create-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 0 5px !important; gap: 2px; overflow: visible; }
+  .os-create-layer .os-create-tabs button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: auto !important; min-width: 0 !important; min-height: 44px;
+    gap: 2px !important; font-size: 10px !important; padding: 2px 0 !important; color: #aac0d5;
+  }
+  .os-create-layer .os-create-tabs .os-tab-full { display: none !important; }
+  .os-create-layer .os-create-tabs .os-tab-short { display: block !important; }
+  .os-create-layer .os-create-body {
+    flex: 1 1 0; min-height: 0; padding: 8px !important;
+    scrollbar-gutter: auto; overflow-y: auto !important;
+  }
+  .os-create-layer .os-create-body .os-create-card { padding: 10px !important; }
+  .os-create-layer .os-location-dependent[data-customer-selected="false"] .os-dependent-select { display: none; }
+  .os-create-layer .os-create-footer {
+    flex: 0 0 auto;
+    display: grid !important; grid-template-columns: minmax(0,1fr) minmax(0,1.35fr); align-items: stretch;
+    gap: 6px !important; padding: 6px 8px max(6px, env(safe-area-inset-bottom)) !important;
+  }
+  .os-create-layer .os-create-footer .os-create-cancel,
+  .os-create-layer .os-create-footer .os-create-item-count,
+  .os-create-layer .os-create-footer .os-create-footer-summary > strong { display: none !important; }
+  .os-create-layer .os-create-footer .os-create-footer-summary { margin: 0; }
+  .os-create-layer .os-create-footer .os-create-schedule-action,
+  .os-create-layer .os-create-footer .os-create-draft-action {
+    min-width: 0 !important; width: 100% !important; min-height: 44px;
+    padding-inline: 4px !important; font-size: 12px !important;
+  }
+}
+
+/* The first tab follows the order of decisions: client, service, location, technician. */
+.os-create-layer .os-create-general{grid-template-columns:minmax(0,1fr)!important}
+.os-create-layer .os-create-general .os-create-left{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px
+}
+.os-create-layer .os-create-service>.os-create-card-head:not(:first-child){margin-top:10px}
+.os-create-layer .os-create-schedule-summary{display:none}
+.os-create-layer .os-create-schedule-close,.os-create-layer .os-create-schedule-summary button{
+  color:var(--ux-text,#f7f9fb);background:var(--ux-soft,#344b5d);border:1px solid var(--ux-border2,#7792a8);
+  border-radius:8px;padding:5px 8px;min-height:40px;font-size:11px
+}
+.os-create-layer .os-create-optional>summary{
+  display:flex;align-items:center;gap:7px;cursor:pointer;min-height:44px;font-weight:750;color:#d2e7f7;list-style:none
+}
+.os-create-layer .os-create-optional>summary::-webkit-details-marker{display:none}
+.os-create-layer .os-create-optional>summary::after{content:"+";margin-left:auto;font-weight:800}
+.os-create-layer .os-create-optional[open]>summary::after{content:"−"}
+.os-create-layer .os-create-optional[open]>summary{margin-bottom:8px}
+.os-create-layer .os-create-optional .os-switch-row{margin-top:10px}
+.os-create-layer .os-create-inline-error{
+  border:1px solid #cc7782!important;border-radius:8px;margin:5px 0 0;padding:7px 9px;
+  color:#ffdce0!important;background:#4b2934!important;font-size:12px!important;line-height:1.4
+}
+.os-create-layer .os-create-inline-error strong{color:inherit!important}
+.os-create-layer .os-create-save-error{margin:4px 10px;flex:0 0 auto}
+.os-create-layer [aria-invalid="true"]{outline:2px solid #e17e8b!important;outline-offset:2px}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-inline-error{
+  color:#781c2f!important;background:#fff0f2!important;border-color:#b25163!important
+}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-optional>summary{color:var(--ux-text,#182a39)}
+@media(max-width:760px){
+  .os-create-layer .os-create-general .os-create-left{grid-template-columns:minmax(0,1fr);gap:8px}
+}
+@media(max-width:620px){
+  .os-create-layer .os-create-schedule[data-compact="true"] .os-create-schedule-fields{display:none}
+  .os-create-layer .os-create-schedule[data-compact="true"] .os-create-schedule-summary{
+    display:flex;align-items:center;justify-content:space-between;gap:8px
+  }
+  .os-create-layer .os-create-schedule-summary span{display:flex;align-items:center;gap:6px}
+  .os-create-layer .os-create-schedule-summary button{min-height:44px;white-space:normal}
+}
+
+/* Form recovery is separate from the queue of orders already reviewed for sending. */
+.os-create-layer .os-create-local-state{flex:0 0 auto;margin:3px 12px;padding:5px 9px;border-inline-start:3px solid currentColor;color:#a7cbea;font-size:.75rem;line-height:1.35}
+.os-create-layer .os-create-local-state.os-create-inline-error{color:#fecaca}
+.os-create-layer .os-create-resume{position:relative;width:min(490px,calc(100% - 24px));height:auto;margin:auto;max-height:calc(100dvh - 24px);overflow:auto}
+.os-create-resume>p{margin:7px 0 12px;color:#c0d3e6;line-height:1.45}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-local-state{color:#315677}
+:root[data-proar-system-theme="light"] .os-create-layer .os-create-local-state.os-create-inline-error{color:#a5263a}
+.os-create-layer .os-create-resume.os-review-card{background:#0b1727;color:#eef6ff}

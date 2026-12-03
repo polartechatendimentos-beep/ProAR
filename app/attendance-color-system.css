@@ -1,0 +1,517 @@
+/* Aliases de tema do ERP; a paleta real está em proar-keyboard-palette.css. */
+:root, :root[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) {
+  --ux-bg:var(--kbd-bg);--ux-surface:var(--kbd-surface);--ux-card:var(--kbd-card);
+  --ux-soft:var(--kbd-soft);--ux-border:var(--kbd-line);--ux-border2:var(--kbd-control);
+  --ux-hover:var(--kbd-hover);--ux-primary:var(--kbd-action);--ux-primary2:var(--kbd-action-hover);
+  --ux-cyan:var(--kbd-accent);--ux-text:var(--kbd-text);--ux-muted:var(--kbd-muted);
+  --ux-header:var(--kbd-header);--ux-rail:var(--kbd-rail);
+  --ux-accent:var(--kbd-action);--ux-focus:var(--kbd-accent);
+  --ux-good:#72d6ae;--ux-warn:#fbbf24;--ux-danger:#fb7185;
+}
+:root[data-proar-system-theme="dark"] {color-scheme:dark}
+:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) {
+  --ux-bg:var(--kbd-light-bg);--ux-surface:var(--kbd-light-surface);--ux-card:var(--kbd-light-card);
+  --ux-soft:var(--kbd-light-soft);--ux-border:var(--kbd-light-line);--ux-border2:var(--kbd-light-control);
+  --ux-hover:var(--kbd-light-hover);--ux-primary:var(--kbd-light-action);--ux-primary2:var(--kbd-light-action-hover);
+  --ux-cyan:var(--kbd-light-accent);--ux-text:var(--kbd-light-text);--ux-muted:var(--kbd-light-muted);
+  --ux-header:var(--kbd-light-header);--ux-rail:var(--kbd-light-rail);
+  --ux-accent:var(--kbd-light-action);--ux-focus:var(--kbd-light-accent);
+  --ux-good:#087e60;--ux-warn:#815609;--ux-danger:#a42f44;
+  color-scheme:light;
+}
+.proar-full-system,
+.proar-full-system :is(.app-shell,.main,.page-content) {
+  background:var(--ux-bg)!important;
+  color:var(--ux-text)!important;
+}
+.proar-full-system.proar-full-system .topbar {
+  background:var(--ux-header)!important;
+  color:#f4f9ff!important;
+  border-color:#3b7890!important;
+  box-shadow:0 8px 28px #071a2a33!important;
+}
+.proar-full-system .topbar :is(h1,h2,h3,p,small,label,span,a,button) {color:inherit}
+.proar-full-system .company-context {
+  background:var(--kbd-surface)!important;
+  color:#e6f5ff!important;
+  border-color:#5b8da8!important;
+}
+.proar-full-system .sidebar {
+  background:var(--ux-rail)!important;
+  color:#eaf3ff!important;
+  border-color:#294761!important;
+}
+.proar-full-system .sidebar :is(p,small,label,.nav-label,.nav-group-title) {color:#b6c8dd!important}
+.proar-full-system .sidebar :is(.nav-item.active,.nav-item[aria-current="page"],button.active) {
+  background:var(--kbd-action)!important;
+  color:#fff!important;
+  border-color:#5a9bcd!important;
+}
+.proar-full-system :is(.panel,.module-page,.module-hero,.management-hero,.settings-card,.settings-nav,.erp-card,.detail-header,.orders-panel,.customer-panel,.pmoc-panel,.os-tracking-panel,.os-status-panel,.os-contract-panel,.assistance-panel,.order-items-panel,.houses-hero,.bidding-hero,.budget-pdv-hero,.settings-health,.settings-security-note,.settings-switch) {
+  background:var(--ux-card)!important;
+  color:var(--ux-text)!important;
+  border-color:var(--ux-border)!important;
+}
+.proar-full-system :is(.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.report-filter-bar,.bidding-filters,.tabs,.tab-bar,.management-tabs,.os-tabs,.settings-nav) {
+  background:var(--ux-surface)!important;
+  color:var(--ux-text)!important;
+  border-color:var(--ux-border)!important;
+}
+.proar-full-system :is(.management-tabs,.tabs,.tab-bar,.os-tabs,.settings-nav) button {color:var(--ux-muted)!important}
+.proar-full-system :is(.management-tabs,.tabs,.tab-bar,.os-tabs,.settings-nav) button:is(.active,[aria-selected="true"],[aria-current="page"]) {
+  background:var(--ux-primary)!important;
+  color:#fff!important;
+  border-color:#6ca8d6!important;
+}
+.proar-full-system :is(.module-summary article,.finance-kpis article,.bidding-summary article,.tender-kpis article,.stat-card) {
+  border-color:var(--ux-border)!important;
+  background:var(--ux-card)!important;
+  color:var(--ux-text)!important;
+}
+.proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) {gap:12px!important}
+.proar-full-system :is(.module-summary article,.finance-kpis article,.bidding-summary article,.tender-kpis article,.stat-card) :is(h2,h3,p,span,small,label) {color:var(--ux-muted)!important}
+.proar-full-system :is(.module-summary article,.finance-kpis article,.bidding-summary article,.tender-kpis article,.stat-card) :is(strong,b) {color:var(--ux-text)!important}
+.proar-full-system :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+  border-color:var(--ux-border2)!important;
+  background:var(--ux-surface)!important;
+  color:var(--ux-text)!important;
+}
+.proar-full-system :is(input,textarea)::placeholder {color:var(--ux-muted)!important;opacity:.82}
+.proar-full-system select option {background:var(--ux-card);color:var(--ux-text)}
+.proar-full-system :is(.list-search,.wide-search,.budget-search,.pdv-search,.service-picker-search,.finance-search,.bidding-filters>label:first-child) {
+  border-color:var(--ux-border2)!important;background:var(--ux-surface)!important;color:var(--ux-muted)!important;
+}
+.proar-full-system :is(input,select,textarea):focus-visible {
+  outline:3px solid var(--ux-cyan)!important;
+  outline-offset:2px!important;
+  border-color:var(--ux-cyan)!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ux-cyan) 18%,transparent)!important;
+}
+.proar-full-system :is(.primary-btn,.os-primary-button,.settle-button) {
+  background:var(--ux-primary)!important;color:#fff!important;border-color:transparent!important;
+}
+.proar-full-system :is(.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button) {
+  border-color:var(--ux-border2)!important;background:var(--ux-soft)!important;color:var(--ux-text)!important;
+}
+.proar-full-system :is(.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button):hover {
+  background:var(--ux-hover)!important;border-color:var(--ux-cyan)!important;color:var(--ux-text)!important;
+}
+.proar-full-system :is(table,thead,tbody,tr,td,th) {
+  border-color:var(--ux-border)!important;
+}
+.proar-full-system table {background:var(--ux-card)!important;color:var(--ux-text)!important}
+.proar-full-system thead {background:var(--ux-soft)!important}
+.proar-full-system th {color:var(--ux-muted)!important}
+.proar-full-system td {color:var(--ux-text)!important}
+.proar-full-system tbody tr:hover {background:var(--ux-hover)!important}
+.proar-full-system :is(.modal,.modal-card,.dialog,.dialog-card,.proar-side-drawer) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+.proar-full-system :is(.modal,.modal-card,.dialog,.dialog-card,.proar-side-drawer) :is(h1,h2,h3,h4,p,small,label,span,td,th) {color:inherit}
+.proar-full-system .os-workspace,
+.proar-full-system :is(.os-workspace-header,.os-tabs,.os-card,.os-location-summary,.os-quick-links button) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+.proar-full-system :is(.os-status.green,.proar-deadline[data-tone="normal"]) {background:#d8f4e9!important;color:#116146!important}
+.proar-full-system :is(.os-status.red,.proar-deadline[data-tone="urgent"]) {background:#ffe1e6!important;color:#8f2337!important}
+.proar-full-system :is(.os-status.amber,.proar-deadline[data-tone="soon"]) {background:#fff0c2!important;color:#745100!important}
+.proar-full-system :is(.work-routes,.compact-address,.pdv-context,.pdv-payment-check,.work-block-summary button) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+.proar-full-system footer {color:var(--ux-muted)!important;border-color:var(--ux-border)!important}
+.proar-full-system :is(button,a,[role="button"],input,select,textarea):focus-visible {outline-color:var(--ux-cyan)!important;outline-offset:2px!important}
+.proar-full-system .proar-appearance-toolbar,
+.proar-full-system .appearance-toolbar-controls,
+.proar-full-system .proar-appearance-toolbar .appearance-toolbar-trigger {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system :is(.panel,.module-page,.module-hero,.management-hero,.settings-card,.settings-nav,.erp-card,.detail-header,.orders-panel,.customer-panel,.pmoc-panel,.os-tracking-panel,.os-status-panel,.os-contract-panel,.assistance-panel,.order-items-panel,.houses-hero,.bidding-hero,.budget-pdv-hero,.settings-health,.settings-security-note,.settings-switch,.os-workspace,.os-workspace-header,.os-tabs,.os-card,.os-location-summary,.work-routes,.compact-address,.pdv-context,.pdv-payment-check) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system :is(table,thead,tr,td,th,.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.report-filter-bar,.bidding-filters,.tabs,.tab-bar,.management-tabs,.settings-nav,.os-tabs) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system :is(th,.module-summary article p,.finance-kpis article p,.bidding-summary article p,.tender-kpis article p,.stat-card p) {color:var(--ux-muted)!important}
+html[data-proar-system-theme="light"] .proar-full-system :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border2)!important}
+html[data-proar-system-theme="light"] .proar-full-system .sidebar {background:var(--ux-rail)!important;color:#eaf3ff!important}
+
+
+/* Central de pendências: contraste alinhado ao tema do Atendimento. */
+.proar-full-system .top-actions .header-tool-button {
+  background:var(--kbd-action)!important;
+  color:#f4f9ff!important;
+  border-color:#73a9c8!important;
+}
+.proar-full-system .top-actions .header-tool-button svg {color:#f4f9ff!important;stroke:#f4f9ff!important}
+.proar-full-system .top-actions .header-tool-button:hover:not(:disabled) {
+  background:var(--kbd-action-hover)!important;border-color:#a4d7f0!important;color:#fff!important;
+}
+.proar-full-system .top-actions .header-tool-button:focus-visible {
+  outline:3px solid #b9e8ff!important;outline-offset:2px!important;
+}
+.proar-full-system .top-actions .header-tool-button>i {
+  background:#071a2c!important;color:#fff!important;border:1px solid #75b8dd;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .header-popover.pending-popover {
+  background:var(--ux-surface)!important;color:#eaf3ff!important;border-color:var(--ux-border2)!important;
+  box-shadow:0 18px 45px #0008!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-popover-title {
+  background:var(--ux-surface)!important;color:#eaf3ff!important;border-bottom:1px solid var(--ux-border);
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-popover-title :is(b,span) {
+  color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-popover-title span {
+  background:#244b6b!important;color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-result-list button {
+  background:#15334d!important;color:#eaf3ff!important;border:1px solid #355a77!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-result-list button :is(b,span,em) {
+  color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-result-list button span {
+  color:#c4d8e9!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-result-list button em {
+  color:#9cc9e5!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .pending-popover .header-result-list button:hover {
+  background:#1b4969!important;border-color:#77b7da!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .header-popover.pending-popover {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border2)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-popover-title {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-bottom:1px solid #d1dfea;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-popover-title :is(b,span) {
+  color:var(--ux-text)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-popover-title span {
+  background:#e6f1f8!important;color:#15598e!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-result-list button {
+  background:#f2f7fb!important;color:var(--ux-text)!important;border:1px solid #d1dfea!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-result-list button :is(b,span,em) {
+  color:var(--ux-text)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-result-list button span {
+  color:var(--ux-muted)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-result-list button em {
+  color:#315d7b!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system .pending-popover .header-result-list button:hover {
+  background:#e6f1f8!important;border-color:#176ec0!important;
+}
+
+
+/* Auditoria global de contraste: tema escuro, indicadores e cadastros. */
+html[data-proar-system-theme="dark"] .proar-full-system :is(
+  .operations-health,
+  .operations-summary article,
+  .operation-action,
+  .customer-tab-content,
+  .units-content,
+  .detail-tabs,
+  .management-flow,
+  .finance-control-strip article,
+  .report-card,
+  .purchase-item-row,
+  .xml-registration-review,
+  .permission-matrix,
+  .order-item-list article,
+  .selected-service-grid article,
+  .catalog-check-list label,
+  .kind-selector label,
+  .signature-box,
+  .signature-pad,
+  .upload-box,
+  .work-meta>span,
+  .budget-quick-drawer,
+  .budget-quick-form footer,
+  .budget-customer-results,
+  .service-picker,
+  .service-picker-grid label,
+  .management-stats article,
+  .module-summary article,
+  .finance-kpis article,
+  .report-kpis article,
+  .activity-kpis article,
+  .pending-kpis article,
+  .operations-kpis article,
+  .dashboard-kpis article,
+  .work-today-kpis article,
+  .houses-kpis article,
+  .block-section,
+  .work-today-panel,
+  .report-filter-bar,
+  .report-active-filter,
+  .pdv-catalog>button,
+  .payment-grid button,
+  .status-filter,
+  .context-report-menu,
+  .customer-search-control
+) {
+  background-color:var(--ux-card,#102136)!important;
+  color:var(--ux-text,#eaf3ff)!important;
+  border-color:var(--ux-border,var(--ux-border))!important;
+  box-shadow:none;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operations-summary article.critical {
+  background:#351d2b!important;border-color:#8e4054!important;color:#ffe7ed!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operations-summary article.attention {
+  background:#382e18!important;border-color:#8a7131!important;color:#fff0c2!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operations-summary article.follow {
+  background:#17314c!important;border-color:#3c6b93!important;color:#e4f2ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operations-summary article :is(small,strong,span) {
+  color:inherit!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operations-summary article span,
+html[data-proar-system-theme="dark"] .proar-full-system .operation-main :is(p,small),
+html[data-proar-system-theme="dark"] .proar-full-system .operations-health {
+  color:#c4d8e9!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operations-health :is(svg,b,span) {
+  color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operation-action :is(h3,p,small,b,span,time) {
+  color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system .operation-meta :is(b,span,time) {
+  background:#24435e!important;color:#dceeff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system :is(
+  .form-grid label,.form-grid legend,.customer-tab-content label,
+  .settings-form label,.settings-card label,.registration-form label,
+  .catalog-edit-form label,.budget-quick-form label,.payment-type-options label,
+  .public-contract-fields label,.os-contract-selector label,.preventive-fields label,
+  .reminder-fields label,.status-filter,.field-label,.form-label
+) {
+  color:#c4d8e9!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system :is(input,select,textarea) {
+  color:#eaf3ff!important;
+  -webkit-text-fill-color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system :is(input,select,textarea)::placeholder {
+  color:#a9bfd3!important;opacity:1!important;-webkit-text-fill-color:#a9bfd3!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system :is(.form-grid input,.form-grid select,.form-grid textarea,.customer-tab-content input,.customer-tab-content select,.customer-tab-content textarea) {
+  background:#0d1b2c!important;border-color:var(--ux-border2)!important;color:#eaf3ff!important;
+}
+html[data-proar-system-theme="dark"] .proar-full-system :is(.form-grid input,.form-grid select,.form-grid textarea,.customer-tab-content input,.customer-tab-content select,.customer-tab-content textarea):focus {
+  border-color:var(--ux-cyan)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ux-cyan) 18%,transparent)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system :is(
+  .operations-health,.operations-summary article,.operation-action,
+  .customer-tab-content,.units-content,.detail-tabs,.management-flow,
+  .finance-control-strip article,.report-card,.purchase-item-row,
+  .xml-registration-review,.permission-matrix,.order-item-list article,
+  .selected-service-grid article,.catalog-check-list label,.kind-selector label,
+  .signature-box,.signature-pad,.upload-box,.budget-quick-drawer,
+  .budget-customer-results,.service-picker,.management-stats article,
+  .module-summary article,.finance-kpis article,.report-kpis article,
+  .activity-kpis article,.pending-kpis article,.operations-kpis article,
+  .dashboard-kpis article,.work-today-kpis article,.houses-kpis article,
+  .block-section,.work-today-panel,.report-filter-bar,.report-active-filter,
+  .pdv-catalog>button,.payment-grid button,.status-filter,.context-report-menu,
+  .customer-search-control
+) {
+  background-color:#fff!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+html[data-proar-system-theme="light"] .proar-full-system :is(
+  .operations-summary article :is(small,strong,span),
+  .operation-action :is(h3,p,small,b,span,time),
+  .form-grid label,.customer-tab-content label,.settings-form label,
+  .registration-form label,.catalog-edit-form label,.budget-quick-form label
+) {color:#354f68!important}
+html[data-proar-system-theme="light"] .proar-full-system :is(input,select,textarea)::placeholder {
+  color:#64788d!important;opacity:1!important;-webkit-text-fill-color:#64788d!important;
+}
+
+
+/* Final contrast pass: enforce the Atendimento palette across every ERP module. */
+html body .proar-full-system {
+  background:var(--ux-bg)!important;
+  color:var(--ux-text)!important;
+}
+html body .proar-full-system :is(main,.main,[role="main"],.page-content) {
+  background-color:var(--ux-bg)!important;
+  color:var(--ux-text)!important;
+}
+html body .proar-full-system :is(h1,h2,h3,h4,h5,h6,legend,summary,th) {
+  color:var(--ux-text)!important;
+}
+html body .proar-full-system :is(p,small,label,dt,dd,figcaption,caption,li) {
+  color:var(--ux-muted)!important;
+}
+html body .proar-full-system :is(div,span,em,time) {
+  color:inherit;
+}
+html body .proar-full-system a:not([class*="button"]):not([role="button"]) {
+  color:var(--ux-cyan)!important;
+}
+html body .proar-full-system :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="toolbar"],
+  [class*="popover"],[data-surface]
+) {
+  background-color:var(--ux-card)!important;
+  color:var(--ux-text)!important;
+  border-color:var(--ux-border)!important;
+}
+html body .proar-full-system :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="popover"],[data-surface]
+) :is(h1,h2,h3,h4,h5,h6,strong,b) {color:var(--ux-text)!important}
+html body .proar-full-system :is(
+  [class*="card"],[class*="panel"],[class*="workspace"],[class*="popover"],[data-surface]
+) :is(p,small,label,span,em,time,td,dd) {color:var(--ux-muted)!important}
+
+/* Consistent navy inputs, readable placeholders, and a visible focus ring. */
+html body .proar-full-system :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,textarea,[contenteditable="true"]
+),
+html body .modal-layer[role="dialog"] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,textarea,[contenteditable="true"]
+) {
+  background:var(--ux-surface)!important;
+  color:var(--ux-text)!important;
+  border-color:var(--ux-border2)!important;
+  caret-color:var(--ux-cyan)!important;
+  color-scheme:dark;
+}
+html body .proar-full-system :is(input,textarea,[contenteditable="true"])::placeholder,
+html body .modal-layer[role="dialog"] :is(input,textarea,[contenteditable="true"])::placeholder {
+  color:var(--ux-muted)!important;
+  opacity:1!important;
+}
+html body .proar-full-system :is(input[type="checkbox"],input[type="radio"]) {
+  accent-color:var(--ux-primary)!important;
+}
+html body .proar-full-system :is(button,a,[role="button"],input,select,textarea,[contenteditable="true"]):focus-visible,
+html body .modal-layer[role="dialog"] :is(button,a,[role="button"],input,select,textarea):focus-visible {
+  outline:3px solid var(--ux-cyan)!important;
+  outline-offset:2px!important;
+  box-shadow:0 0 0 3px #23a8ff30!important;
+}
+html body .proar-full-system button:not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([class*="warning"]):not([class*="green"]):not([class*="red"]):not([class*="amber"]) {
+  background-color:var(--ux-soft)!important;
+  color:var(--ux-text)!important;
+  border-color:var(--ux-border2)!important;
+}
+html body .proar-full-system button:not(:disabled):hover {
+  background-color:var(--ux-hover)!important;
+  border-color:var(--ux-cyan)!important;
+  color:var(--ux-text)!important;
+}
+html body .proar-full-system :is(table,thead,tbody,tr,td,th) {border-color:var(--ux-border)!important}
+html body .proar-full-system table {background:var(--ux-card)!important;color:var(--ux-text)!important}
+html body .proar-full-system thead {background:var(--ux-soft)!important}
+html body .proar-full-system td {color:var(--ux-text)!important}
+html body .proar-full-system tbody tr:nth-child(even) {background-color:#13263c!important}
+html body .proar-full-system tbody tr:hover {background-color:var(--ux-hover)!important}
+
+/* Portaled dialogs sit under body; apply the same visual tokens outside the app shell. */
+html body .modal-layer[role="dialog"] {color:var(--ux-text)!important}
+html body .modal-layer[role="dialog"] :is(.modal,.modal-card,.dialog,.dialog-card,[class*="modal-panel"]) {
+  background:var(--ux-card)!important;
+  color:var(--ux-text)!important;
+  border-color:var(--ux-border)!important;
+}
+html body .modal-layer[role="dialog"] :is(h1,h2,h3,h4,h5,h6,strong,b,legend,summary) {color:var(--ux-text)!important}
+html body .modal-layer[role="dialog"] :is(p,small,label,span,li,td,dd) {color:var(--ux-muted)!important}
+html body .modal-layer[role="dialog"] :is(.primary-btn,.os-primary-button,.primary,.submit-button,[type="submit"]) {
+  background:linear-gradient(105deg,#176ec0,#087f94)!important;
+  color:#fff!important;
+  border-color:#23a8ff!important;
+}
+html body .proar-full-system :is([data-tone="success"],.status-success,.badge-success,.text-success) {color:#8ce4bd!important}
+html body .proar-full-system :is([data-tone="warning"],.status-warning,.badge-warning,.text-warning) {color:#ffd47a!important}
+html body .proar-full-system :is([data-tone="danger"],[data-tone="error"],.status-danger,.badge-danger,.text-danger) {color:#ff9eae!important}
+html body .proar-full-system :is([data-tone="info"],.status-info,.badge-info,.text-info) {color:#8ed6ff!important}
+
+/* The light appearance keeps the same blue/cyan identity with dark readable text. */
+html[data-proar-system-theme="light"] body .proar-full-system {
+  background:var(--ux-bg)!important;color:var(--ux-text)!important;
+}
+html[data-proar-system-theme="light"] body .proar-full-system :is(main,.main,[role="main"],.page-content) {
+  background-color:var(--ux-bg)!important;color:var(--ux-text)!important;
+}
+html[data-proar-system-theme="light"] body .proar-full-system :is(h1,h2,h3,h4,h5,h6,legend,summary,th) {color:var(--ux-text)!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is(p,small,label,dt,dd,figcaption,caption,li) {color:var(--ux-muted)!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is([class*="card"],[class*="panel"],[class*="workspace"],[class*="toolbar"],[class*="popover"],[data-surface]) {
+  background-color:#fff!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+}
+html[data-proar-system-theme="light"] body .proar-full-system :is([class*="card"],[class*="panel"],[class*="workspace"],[class*="popover"],[data-surface]) :is(h1,h2,h3,h4,h5,h6,strong,b,td) {color:var(--ux-text)!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is([class*="card"],[class*="panel"],[class*="workspace"],[class*="popover"],[data-surface]) :is(p,small,label,span,em,time,dd) {color:var(--ux-muted)!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea,[contenteditable="true"]
+),
+html[data-proar-system-theme="light"] body .modal-layer[role="dialog"] :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea,[contenteditable="true"]
+) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border2)!important;color-scheme:light;
+}
+html[data-proar-system-theme="light"] body .proar-full-system :is(input,textarea,[contenteditable="true"])::placeholder,
+html[data-proar-system-theme="light"] body .modal-layer[role="dialog"] :is(input,textarea,[contenteditable="true"])::placeholder {color:#64788d!important}
+html[data-proar-system-theme="light"] body .proar-full-system button:not([class*="primary"]):not([class*="danger"]):not([class*="success"]):not([class*="warning"]):not([class*="green"]):not([class*="red"]):not([class*="amber"]) {
+  background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border2)!important;
+}
+html[data-proar-system-theme="light"] body .proar-full-system tbody tr:nth-child(even) {background:#f3f7fb!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is([data-tone="success"],.status-success,.badge-success,.text-success) {color:#087e60!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is([data-tone="warning"],.status-warning,.badge-warning,.text-warning) {color:#8b6200!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is([data-tone="danger"],[data-tone="error"],.status-danger,.badge-danger,.text-danger) {color:#a63145!important}
+html[data-proar-system-theme="light"] body .proar-full-system :is([data-tone="info"],.status-info,.badge-info,.text-info) {color:#176ec0!important}
+
+@media screen {
+  .proar-full-system .financial-module {
+    --fin-bg:var(--ux-bg);--fin-surface:var(--ux-surface);--fin-card:var(--ux-card);
+    --fin-soft:var(--ux-soft);--fin-border:var(--ux-border);--fin-border-light:var(--ux-border2);
+    --fin-hover:var(--ux-hover);--fin-primary:var(--ux-primary);--fin-cyan:var(--ux-cyan);
+    color:var(--ux-text)!important;
+  }
+  .proar-full-system :is(.dashboard-hero,.fiscal-hero,.bidding-hero,.budget-pdv-hero,.management-hero) {
+    background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+  }
+  .proar-full-system :is(.dashboard-hero,.fiscal-hero,.bidding-hero,.budget-pdv-hero,.management-hero) :is(h1,h2,h3,p) {
+    color:var(--ux-text)!important;
+  }
+  .proar-full-system :is(.fiscal-kpis article,.fiscal-grid>article,.fiscal-config-summary,.purchase-editor,.purchase-payment,.xml-registration-review,
+                         .preventive-engine,.permission-matrix,.report-kpis article,.purchase-item-row) {
+    background:var(--ux-card)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+  }
+  .proar-full-system :is(.fiscal-kpis article,.fiscal-grid>article,.fiscal-config-summary,.purchase-editor,.purchase-payment,.xml-registration-review,
+                         .preventive-engine,.permission-matrix,.report-kpis article,.purchase-item-row) :is(h2,h3,h4,p,b,strong,label,small) {
+    color:var(--ux-text);
+  }
+  .proar-full-system :is(.fiscal-tabs,.fiscal-card-icon,.permission-head,.permission-labels,.pdv-context,.purchase-total,.appearance-toolbar-controls) {
+    background:var(--ux-soft)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+  }
+  .proar-full-system .fiscal-tabs button {color:var(--ux-muted)}
+  .proar-full-system .fiscal-tabs button.active {background:var(--ux-primary);border-color:var(--ux-primary);color:var(--kbd-on-action)}
+  .proar-full-system .sidebar :is(.nav-item.active,.nav-item[aria-current="page"],button.active),
+  .proar-full-system .topbar :is(a,button,[tabindex]):focus-visible {outline-color:var(--kbd-accent)!important}
+}
+
+@media screen {
+  .proar-full-system .topbar.topbar-user-only .top-actions-user-only {
+    background:var(--kbd-surface)!important;border-color:var(--kbd-control)!important;color:var(--kbd-text)!important;
+  }
+  .proar-full-system .topbar.topbar-user-only :is(.eyebrow span,.eyebrow b,.eyebrow i,.eyebrow svg,.profile small) {
+    color:var(--kbd-muted)!important;
+  }
+  .proar-full-system .financial .finance-total {
+    background:var(--kbd-header)!important;color:var(--kbd-on-action)!important;
+  }
+  .proar-full-system :is(.orders-panel,.alerts) .linked-empty {
+    background:var(--ux-surface)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important;
+  }
+}
