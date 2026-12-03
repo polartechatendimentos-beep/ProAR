@@ -358,10 +358,10 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
   return <section className={`os-workspace os-embedded ${hideBody?"os-body-hidden":""}`} aria-busy={saving} inert={saving} aria-label={`Área de trabalho da ${draft.id}`}>
     <header className="os-workspace-header">
       <div className="os-title-block"><button className="os-icon-button" onClick={() => onClose?.()} aria-label="Voltar"><X size={17}/></button><div><span className="os-kicker">ORDEM DE SERVIÇO</span><h2>{draft.id}</h2><p>{selectedCustomerName || "Cliente não informado"}</p></div></div>
-      <div className="os-header-actions"><small className="os-shared-save-state" role="status">{saving?"Salvando…":dirty?"Alterações não salvas":"Sem alterações pendentes"}</small><span className={`os-status ${orderStatusTone(draft.status)}`}><i/> {draft.status}</span><button className="os-primary-button" disabled={!canEdit || saving || !dirty} onClick={() => void save()}><Save size={15}/> {saving ? "Salvando..." : "Salvar OS"}</button></div>
+      <div className="os-header-actions"><small className="os-shared-save-state" data-pending={dirty||saving} role="status">{saving?"Salvando…":dirty?"Alterações não salvas":""}</small><span className={`os-status ${orderStatusTone(draft.status)}`}><i/> {draft.status}</span><button className="os-primary-button" disabled={!canEdit || saving || !dirty} onClick={() => void save()}><Save size={15}/> {saving ? "Salvando..." : "Salvar OS"}</button></div>
     </header>
 
-    <div className={`os-location-section ${locationExpanded?"expanded":""}`}><button type="button" className="os-location-toggle" aria-expanded={locationExpanded} aria-controls="os-location-fields" onClick={()=>setLocationExpanded(value=>!value)}>Cliente e local • {selectedCustomerName} <span>{locationExpanded?"Recolher":"Alterar"}</span></button>
+    <div className={`os-location-section ${locationExpanded?"expanded":""}`}><button type="button" className="os-location-toggle" aria-expanded={locationExpanded} aria-controls="os-location-fields" onClick={()=>setLocationExpanded(value=>!value)}>Cliente e local <span>{locationExpanded?"Recolher":"Alterar"}</span></button>
     <div className="os-location-bar" id="os-location-fields">
       <label>Cliente<CustomerSearchSelect customers={customerOptions} value={selectedCustomerId} valueMode="id" disabled={!canEdit} locationId={String(draft.structureId || draft.roomId || draft.sectorId || draft.unitId || "")} onLocationChange={selection=>setDraft(current=>({...current,...selection,environment:undefined,equipmentIds:[],equipmentId:undefined,equipmentLabelCode:undefined}))} onChange={(value,selected)=>setDraft(current=>({...current,...orderCustomerPatch(current,value,selected as unknown as RecordItem)}))} /></label>
       <ChevronRight size={15}/><label className={municipal?"municipal-legacy-location":""}>Unidade / setor<select disabled={!canEdit || saving} value={selectedUnitName} onChange={event => setField("unit", event.target.value)}><option value="">{selectedUnitName || "Selecione a unidade de execução"}</option>{customerStructures.map(item => <option key={text(item, "id", "name")} value={text(item, "name", "unit")}>{text(item, "name", "unit")}</option>)}</select></label>
@@ -370,7 +370,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     </div>
 
     </div>
-    <nav className="os-tabs" aria-label="Abas da ordem de serviço">{tabs.map(tab => <button key={tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav>
+    <nav className="os-tabs" aria-label="Abas da ordem de serviço">{tabs.map(tab => <button key={tab} className={activeTab === tab ? "active" : ""} aria-current={activeTab === tab ? "page" : undefined} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav>
     {notice && <div className={`os-notice ${/^(Não|Informe|Conflito|Para concluir|Esta OS|Gravação)/.test(notice)?"os-notice-error":""}`} role={/^(Não|Informe|Conflito|Para concluir|Esta OS|Gravação)/.test(notice)?"alert":"status"}>{notice.startsWith("✓")&&<Check size={15}/>} {notice}</div>}
 
     {activeTab === "Resumo" && <div className="os-summary-grid">
