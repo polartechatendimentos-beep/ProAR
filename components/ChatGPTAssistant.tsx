@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Bot, Eraser, LoaderCircle, MessageCircle, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Bot, Eraser, ImagePlus, LoaderCircle, MessageCircle, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import styles from "./ChatGPTAssistant.module.css";
 
-type Message = { role: "user" | "assistant"; content: string };
+type PhotoAttachment = { id: string; name: string; dataUrl: string; bytes: number };
+type Message = { role: "user" | "assistant"; content: string; photos?: PhotoAttachment[] };
 type TrainingEntry = { id: string; topic: string; question: string; answer: string; updatedAt: string; updatedBy: string };
 const suggestions = ["Como usar a agenda do ProAR?", "Revise este texto para um cliente", "Resuma estas informações", "Explique este problema de climatização"];
 
@@ -13,6 +14,8 @@ export function ChatGPTAssistant() {
   const [topic, setTopic] = useState("ProAR");
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [photos, setPhotos] = useState<PhotoAttachment[]>([]);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [available, setAvailable] = useState(false);
@@ -29,6 +32,7 @@ export function ChatGPTAssistant() {
   const [trainingNotice, setTrainingNotice] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, open]);
   useEffect(() => {
@@ -46,19 +50,67 @@ export function ChatGPTAssistant() {
     return () => { active = false; };
   }, []);
 
+  const addPhotos = async (fileList: FileList | null) => {
+    const files = fileList ? Array.from(fileList) : [];
+    if (!files.length) return;
+    setError("");
+    if (photos.length + files.length > 3) { setError("Anexe até três fotos por análise."); return; }
+    setPhotoBusy(true);
+    let next = [...photos];
+    let totalBytes = next.reduce((sum, photo) => sum + photo.bytes, 0);
+    try {
+      for (const file of files) {
+        if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) throw new Error("Use fotos JPG, PNG, WEBP ou GIF.");
+        if (file.size > 12_000_000) throw new Error("Cada foto original deve ter até 12 MB.");
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 2000 / bitmap.width, 2000 / bitmap.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) { bitmap.close(); throw new Error("Não foi possível preparar a foto neste navegador."); }
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        let blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.84));
+        if (!blob) throw new Error("Não foi possível preparar a foto.");
+        if (blob.size > 1_400_000) blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.72));
+        if (!blob || blob.size > 1_400_000) throw new Error("Uma foto continua grande depois da redução. Envie uma imagem menor.");
+        totalBytes += blob.size;
+        if (totalBytes > 2_600_000) throw new Error("O conjunto de fotos passou de 2,6 MB. Remova uma foto ou reduza o tamanho.");
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Falha ao ler a foto."));
+          reader.onerror = () => reject(new Error("Falha ao ler a foto."));
+          reader.readAsDataURL(blob);
+        });
+        next = [...next, { id: Date.now().toString(36) + Math.random().toString(36).slice(2), name: file.name.slice(0, 100), dataUrl, bytes: blob.size }];
+        setPhotos(next);
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível carregar a foto."); }
+    finally {
+      setPhotoBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = "";
+    }
+  };
+
   const send = async (text = draft) => {
-    const content = text.trim();
-    if (!content || busy) return;
+    const typedContent = text.trim();
+    const selectedPhotos = photos;
+    if ((!typedContent && !selectedPhotos.length) || busy || photoBusy) return;
+    const content = typedContent || "Analise as fotos anexadas para ajudar o técnico. Descreva o que está visível, o que não é possível confirmar pela imagem e quais verificações seguras são recomendadas.";
     setError("");
     setDraft("");
-    const next = [...messages, { role: "user" as const, content }];
+    setPhotos([]);
+    const next = [...messages, { role: "user" as const, content, photos: selectedPhotos }];
     setMessages(next);
     setBusy(true);
     try {
       const response = await fetch("/api/ai-assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: content, topic, history: messages.slice(-8) }),
+        body: JSON.stringify({ message: content, topic, history: messages.slice(-8).map(({ role, content: itemContent }) => ({ role, content: itemContent })), images: selectedPhotos.map(({ dataUrl }) => ({ dataUrl })) }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível responder.");
@@ -66,7 +118,8 @@ export function ChatGPTAssistant() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Falha ao consultar o ChatGPT.");
       setMessages(current => current.filter((item, index) => !(index === current.length - 1 && item.role === "user" && item.content === content)));
-      setDraft(content);
+      setDraft(typedContent);
+      setPhotos(selectedPhotos);
     } finally { setBusy(false); }
   };
 
@@ -136,7 +189,7 @@ export function ChatGPTAssistant() {
       <header className={styles.header}>
         <div className={styles.identity}><span className={styles.mark}><Sparkles size={17}/></span><div><h2>Assistente ChatGPT</h2><p>Ajuda e rascunhos para sua operação</p></div></div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.iconButton} title="Nova conversa" aria-label="Limpar conversa" onClick={() => { setMessages([]); setError(""); setDraft(""); }}><Eraser size={15}/></button>
+          <button type="button" className={styles.iconButton} title="Nova conversa" aria-label="Limpar conversa" onClick={() => { setMessages([]); setError(""); setDraft(""); setPhotos([]); }}><Eraser size={15}/></button>
           <button type="button" className={styles.iconButton} title="Fechar" aria-label="Fechar assistente" onClick={() => setOpen(false)}><X size={17}/></button>
         </div>
       </header>
@@ -157,17 +210,20 @@ export function ChatGPTAssistant() {
       
         {!configured && <p className={styles.error} role="status">A chave da OpenAI ainda não está configurada para esta empresa. Um administrador deve acessar Configurações → Inteligência Artificial.</p>}
         {!messages.length && <div className={styles.welcome}><strong>Olá! Como posso ajudar?</strong>Posso explicar como usar o sistema, revisar mensagens, resumir textos e ajudar com dúvidas de climatização. Cole apenas as informações necessárias.</div>}
-        {messages.map((message, index) => <div key={`${index}-${message.role}`} className={`${styles.message} ${message.role === "user" ? styles.user : styles.assistant}`}>{message.content}</div>)}
+        {messages.map((message, index) => <div key={`${index}-${message.role}`} className={`${styles.message} ${message.role === "user" ? styles.user : styles.assistant}`}>{message.photos?.length ? <div className={styles.messagePhotos}>{message.photos.map(photo => <img key={photo.id} src={photo.dataUrl} alt={`Foto enviada: ${photo.name}`} loading="lazy" />)}</div> : null}{message.content}</div>)}
         {!messages.length && <div className={styles.prompts}>{suggestions.map(item => <button type="button" key={item} onClick={() => void send(item)}>{item}</button>)}</div>}
         {busy && <div className={`${styles.message} ${styles.assistant}`}><LoaderCircle size={14} className="spin"/> Consultando...</div>}
         <div ref={endRef}/>
       </>}
       </div>
       {error && !trainingOpen && <p className={styles.error} role="alert">{error}</p>}
-      <p className={styles.notice}>{trainingOpen ? "Somente administradores podem ensinar ou remover exemplos. Melhorar texto com IA usa a credencial OpenAI da empresa." : "A IA não consulta cadastros nem altera ou envia dados. Revise as respostas antes de usá-las. A conversa não é salva no ProAR."}</p>
+      <p className={styles.notice}>{trainingOpen ? "Somente administradores podem ensinar ou remover exemplos. Melhorar texto com IA usa a credencial OpenAI da empresa." : "A IA não consulta cadastros nem altera dados. Fotos enviadas são analisadas pela OpenAI e podem aumentar o custo; evite rostos e documentos pessoais. Revise as respostas antes de usá-las."}</p>
       {!trainingOpen && <form className={styles.composer} onSubmit={event => { event.preventDefault(); void send(); }}>
-        <textarea ref={inputRef} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={handleKeyDown} placeholder={configured ? "Escreva sua pergunta..." : "Configure a chave da OpenAI primeiro"} maxLength={2500} aria-label="Pergunte ao Assistente ChatGPT" disabled={!configured} />
-        <button type="submit" className={styles.send} disabled={!configured || busy || !draft.trim()} aria-label="Enviar pergunta"><Send size={17}/></button>
+        <input ref={photoInputRef} className={styles.photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event => void addPhotos(event.currentTarget.files)} aria-label="Selecionar fotos para análise" />
+        {photos.length > 0 && <div className={styles.photoTray}>{photos.map(photo => <div className={styles.photoPreview} key={photo.id}><img src={photo.dataUrl} alt={`Prévia: ${photo.name}`} /><button type="button" aria-label={`Remover foto ${photo.name}`} title="Remover foto" onClick={() => setPhotos(current => current.filter(item => item.id !== photo.id))}><X size={12}/></button></div>)}</div>}
+        <button type="button" className={styles.photoButton} onClick={() => photoInputRef.current?.click()} disabled={!configured || busy || photoBusy || photos.length >= 3} aria-label="Anexar foto" title={photoBusy ? "Preparando foto..." : "Anexar foto"}><ImagePlus size={18}/></button>
+        <textarea ref={inputRef} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={handleKeyDown} placeholder={configured ? (photos.length ? "Descreva o que o técnico quer verificar..." : "Escreva a dúvida ou anexe uma foto...") : "Configure a chave da OpenAI primeiro"} maxLength={2500} aria-label="Pergunte ao Assistente ChatGPT" disabled={!configured || photoBusy} />
+        <button type="submit" className={styles.send} disabled={!configured || busy || photoBusy || (!draft.trim() && !photos.length)} aria-label="Enviar pergunta ou fotos"><Send size={17}/></button>
       </form>}
     </section> : available ? <button type="button" className={styles.launcher} onClick={() => { setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0); }} aria-label="Abrir Assistente ChatGPT"><Bot size={18}/><span>ChatGPT</span><MessageCircle size={15}/></button> : null}
   </div>;
