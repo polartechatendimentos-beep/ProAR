@@ -106,7 +106,7 @@ export function FiscalWorkspace({
 
   return <section className="fiscal-workspace">
     <div className="fiscal-hero">
-      <div><span><ReceiptText size={14}/> CENTRAL FISCAL</span><h2>Fiscal e documentos eletrônicos</h2><p>Pré-validação, emissão, acompanhamento e documentos destinados em uma única área.</p></div>
+      <div><span><ReceiptText size={14}/> CENTRAL FISCAL</span><p>Pré-validação, emissão, acompanhamento e documentos destinados em uma única área.</p></div>
       <button className="outline-btn" onClick={()=>onNavigate("Configurações")}><Settings size={15}/> Configurações fiscais</button>
     </div>
 

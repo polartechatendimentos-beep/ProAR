@@ -1,9 +1,9 @@
 /* One semantic color vocabulary. Never set the system, panel or menu background here. */
-.app-shell {
+:is(.app-shell,.proar-ui-surface) {
   --proar-cyan:#67d8ff; --proar-violet:#b7b4ff; --proar-emerald:#5de5b3;
   --proar-amber:#f9cb66; --proar-rose:#ffa0b3; --proar-neutral:#c1cede;
 }
-:root[data-proar-system-theme="light"] .app-shell {
+:root[data-proar-system-theme="light"] .app-shell, .proar-ui-surface[data-proar-appearance="light"] {
   --proar-cyan:#005f81; --proar-violet:#5242a4; --proar-emerald:#006548;
   --proar-amber:#7c4f00; --proar-rose:#a21d3d; --proar-neutral:#41576f;
 }
@@ -82,4 +82,54 @@
   .app-shell .topbar .proar-module-title-icon{width:25px;height:25px;border-radius:7px}
   .app-shell .topbar .proar-module-title-icon svg{width:15px;height:15px}
   .app-shell .topbar .headline-copy .proar-module-title{gap:6px}
+}
+
+/* Atendimento and field screens use the same icon/title primitive without inheriting ERP chrome. */
+.proar-ui-surface .proar-module-title {
+ display:flex;align-items:center;gap:9px;line-height:1.15;min-width:0;font-weight:810;
+}
+.proar-ui-surface .proar-module-title .proar-module-title-text {
+ min-width:0;overflow-wrap:anywhere;color:inherit!important;
+}
+.proar-ui-surface .proar-module-title .proar-module-title-icon {
+ display:inline-grid;place-items:center;width:32px;height:32px;border:1px solid currentColor;
+ border-radius:8px;flex:none;
+}
+.proar-ui-attendance .proar-module-title-icon {
+ --proar-cyan:#9ee7ff;--proar-amber:#ffe1a0;color:var(--proar-accent)!important;
+}
+.proar-ui-field:not([data-proar-accessible="true"]) .proar-module-title-icon,
+.proar-ui-surface:not([data-proar-accessible="true"]) .proar-module-title-icon svg {color:var(--proar-accent)!important}
+.proar-ui-field:not([data-proar-accessible="true"]) [data-proar-field-card] [data-proar-field-state] {
+ color:var(--proar-accent)!important;
+ background:color-mix(in srgb,var(--proar-accent) 11%,transparent)!important;
+ border:1px solid color-mix(in srgb,var(--proar-accent) 40%,transparent);
+}
+.proar-ui-field [data-proar-field-card] [data-proar-field-client]{
+ font-size:16px!important;font-weight:800;line-height:1.22;margin-top:3px;overflow-wrap:anywhere;
+}
+.proar-ui-field [data-proar-field-card] [data-proar-field-service]{
+ font-size:14px!important;font-weight:650;margin-top:0;line-height:1.32;overflow-wrap:anywhere;
+}
+@media(max-width:420px){
+ .proar-ui-surface .proar-module-title .proar-module-title-icon{width:28px;height:28px}
+ .proar-ui-surface .proar-module-title .proar-module-title-icon svg{width:16px;height:16px}
+}
+
+/* Identificação da empresa: o mesmo padrão em todo o shell do ERP. */
+.proar-full-system .company-context.proar-company-strip .proar-company-identity {
+  font: 600 .8125rem/1.4 var(--font-geist-sans), system-ui, sans-serif;
+  color: var(--ux-text);
+}
+.proar-full-system .company-context.proar-company-strip .proar-company-identity :is(span, small) {
+  font: inherit !important;
+  color: inherit !important;
+  letter-spacing: normal;
+}
+.proar-full-system .company-context.proar-company-strip .proar-company-identity small::before {
+  color: inherit;
+  opacity: .65;
+}
+.proar-full-system .company-context.proar-company-strip .proar-company-taxid {
+  display: inline;
 }

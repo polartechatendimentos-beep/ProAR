@@ -10,6 +10,8 @@ import {
   ClipboardList, CloudOff, Home, MapPin, Menu, RefreshCw,
   Search, ShieldCheck, Smartphone, UserRound, Wifi,
 } from "lucide-react";
+import {ProarModuleTitle} from "./ProarModuleTitle";
+import {orderVisualTone} from "@/lib/proar-visual-status";
 import {MobileLogin} from "./MobileLogin";
 import {useMobilePreferences} from "./useMobilePreferences";
 import {MobileWorkQueueInsights} from "./MobileWorkQueueInsights";
@@ -53,10 +55,12 @@ function displayTime(value: string) {
   return /^\d{2}:\d{2}/.test(value) ? value.slice(0, 5) : value || "A definir";
 }
 function OrderCard({ order, onOpen, compact=false }: { order: FieldOrder; onOpen: () => void; compact?:boolean }) {
-  return <button type="button" className={`${styles.orderCard} ${compact?styles.orderCompact:""} ${styles[`${fieldOrderTone(order,todayISO())}Card`]}`} onClick={onOpen} aria-label={`Consultar ${order.id}`}>
-    <span className={styles.orderTop}><strong>{order.id}</strong><span className={`${styles.status} ${statusTone(order.status)}`}>{order.status || "Sem status"}</span></span>
-    <span className={styles.orderTitle}>{order.service || "Atendimento técnico"}</span>
-    <span className={styles.orderClient}>{order.client || "Cliente não identificado"}</span>
+  const today=todayISO(),late=filterFieldOrders([order],"","overdue",today).length>0;
+  const state=late?"Atrasada":order.status||"Sem status";
+  return <button type="button" className={`${styles.orderCard} ${compact?styles.orderCompact:""} ${styles[`${fieldOrderTone(order,todayISO())}Card`]}`} onClick={onOpen} aria-label={`Consultar ${order.id} • ${order.client||"Cliente não identificado"} • ${order.service||"Atendimento técnico"}`} data-proar-field-card="">
+    <span className={styles.orderTop}><strong>{order.id}</strong><span className={`${styles.status} ${statusTone(state)}`} data-proar-field-state="" data-proar-tone={orderVisualTone(state)}>{state}</span></span>
+    <strong className={styles.orderClient} data-proar-field-client="">{order.client || "Cliente não identificado"}</strong>
+    <span className={styles.orderTitle} data-proar-field-service="">{order.service || "Atendimento técnico"}</span>
     <span className={styles.orderMuted}>{[order.unit, order.equipmentIds.length ? `${order.equipmentIds.length} equipamento(s)` : ""].filter(Boolean).join(" · ")}</span>
     <span className={styles.orderBottom}><span><CalendarDays size={14}/>{formatDate(order.date)} · {displayTime(order.time)}</span><ChevronRight size={18}/></span>
   </button>;
@@ -203,7 +207,7 @@ export function ProARFieldMobile() {
     { id:"acervo", label:"Acervo", icon:BookOpen },
     { id:"mais", label:"Mais", icon:Menu },
   ];
-  return <div data-mobile-text={preferences.value.textScale} data-mobile-theme={appearance.resolved} className={`${styles.app} ${sunlightMode ? styles.sunlightMode : ""}`}>
+  return <div data-mobile-text={preferences.value.textScale} data-mobile-theme={appearance.resolved} data-proar-appearance={appearance.resolved} data-proar-accessible={sunlightMode?"true":undefined} className={`proar-ui-surface proar-ui-field ${styles.app} ${sunlightMode ? styles.sunlightMode : ""}`}>
     <div className={styles.shell}>
       <header className={styles.header}>
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
@@ -224,6 +228,7 @@ export function ProARFieldMobile() {
           {pendingOrders.length>0&&!current&&<section className={styles.pendingPanel}><h2>{pendingOrders.length} envio(s) aguardando confirmação</h2><p>Retome cada envio para sincronizar ou consultar a confirmação, sem duplicar o registro.</p>{pendingOrders.map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Retomar envio • {order.id}</button>)}</section>}
           {!current&&<button type="button" className={styles.secondaryAction} onClick={()=>{setSelected(null);setTab("mais");}}>Central de sincronização • pacote offline e rascunhos</button>}
           <details className={styles.journeyPanel}><summary>{current?"Jornada de trabalho":"Ponto e jornada • entrada, pausa e saída"}</summary><MobilePunchClock scope={data.user.scope} employeeId={data.user.employeeId} employeeName={data.user.employeeName} manager={data.user.manager}/><details className={styles.journeyPanel}><summary>Acompanhamento de rota • GPS informado e visível</summary><MobileRouteControls /></details></details>
+          {tab==="central"&&!current&&<div className={styles.screen}><ProarModuleTitle icon={ShieldCheck} moduleName="Central de pendências" className={styles.title}>Central de campo</ProarModuleTitle></div>}
           {tab === "central" && !current && data.user.manager && <section className={styles.detailCard}><h2>Supervisão • ordens autorizadas</h2><p>Resumo da última leitura do servidor. Envios locais aparecem separadamente e não representam a fila dos outros aparelhos.</p><div className={styles.metrics}>{Object.entries({"Em aberto":supervision.open,"Atrasadas":supervision.overdue,"Com check-in":supervision.active,"Hoje":supervision.today}).map(([label,count])=><div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div><p>{pendingOrders.length} envio(s) pendente(s) neste aparelho e usuário.</p></section>}
           {tab==="acervo"&&!current&&<MobileTechnicalLibrary key={data.user.scope} scope={data.user.scope}/>}
           <FieldSupportPanel visible={tab === "central" && !current} showSosButton={!current}/>
@@ -232,7 +237,7 @@ export function ProARFieldMobile() {
           {current ? <section className={styles.screen}>
             <button type="button" className={styles.back} onClick={()=>{setSelected(null);setExecutionSavedFor(null);}}><ArrowLeft size={18}/> Voltar</button>
             <div className={styles.osIdentity}>
-              <div className={styles.osTitleRow}><h1 className={styles.title}>{current.id}</h1><span className={`${styles.status} ${statusTone(current.status)}`}>{current.status || "Sem status"}</span></div>
+              <div className={styles.osTitleRow}><ProarModuleTitle icon={ClipboardList} moduleName="Ordens de serviço" className={styles.title}>{current.id}</ProarModuleTitle><span className={`${styles.status} ${statusTone(current.status)}`}>{current.status || "Sem status"}</span></div>
               <h2>{current.service || "Atendimento técnico"}</h2>
               <p><strong>{current.client || "Cliente não informado"}</strong> · {formatDate(current.date)} · {displayTime(current.time)}</p>
               {current.address&&<div className={styles.osRoute}><p>{current.address}</p><a className={styles.secondaryAction} href={mapApp==="waze"?`https://www.waze.com/ul?q=${encodeURIComponent(current.address)}&navigate=yes`:`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(current.address)}`} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> Abrir rota</a></div>}
@@ -255,7 +260,7 @@ export function ProARFieldMobile() {
           </section> : <>
             {tab === "inicio" && <section className={styles.screen}>
               <p className={styles.eyebrow}>PAINEL OPERACIONAL</p>
-              <h1 className={styles.title}>Olá, {firstName}<span className={styles.titleAccent}>.</span></h1>
+              <ProarModuleTitle icon={Home} moduleName="Painel inicial" className={styles.title}>Olá, {firstName}</ProarModuleTitle>
               <p className={styles.subtitle}>Seus atendimentos em aberto conectados ao ProAR.</p>
               <div className={styles.hero}>
                 <span className={styles.heroTop}><Smartphone size={18}/> PROAR MOBILE · DADOS REAIS</span>
@@ -273,7 +278,7 @@ export function ProARFieldMobile() {
               <MobileWorkQueueInsights key={data.user.scope} orders={orders} scope={data.user.scope} manager={data.user.manager} today={todayISO()} onOpen={id=>setSelected(id)} onFilter={openFieldOrderFilter}/>
             </section>}
             {tab === "agenda" && <section className={styles.screen}>
-              <p className={styles.eyebrow}>PLANEJAMENTO</p><h1 className={styles.title}>Agenda</h1>
+              <p className={styles.eyebrow}>PLANEJAMENTO</p><ProarModuleTitle icon={CalendarDays} moduleName="Agenda" className={styles.title}>Agenda</ProarModuleTitle>
               <p className={styles.subtitle}>Atendimentos agendados no ProAR.</p>
               <div className={styles.sectionHeading}><button type="button" aria-pressed={agendaMode==="day"} onClick={()=>setAgendaMode("day")}>Dia</button><button type="button" aria-pressed={agendaMode==="week"} onClick={()=>setAgendaMode("week")}>Semana</button></div>{agendaMode==="week"&&<p>Semana de {formatDate(week[0]||day)} a {formatDate(week[6]||day)}</p>}
               <label className={styles.dayPicker}>Selecionar data <input type="date" value={day} onChange={event=>setDay(event.target.value)}/></label>
@@ -281,7 +286,7 @@ export function ProARFieldMobile() {
               {agendaOrders.length ? agendaOrders.map(order=><OrderCard key={order.id} order={order} onOpen={()=>setSelected(order.id)}/>) : <div className={styles.empty}>Nenhum atendimento para {agendaMode==="week"?"esta semana":formatDate(day)}.</div>}
             </section>}
             {tab === "ordens" && <section className={styles.screen}>
-              <p className={styles.eyebrow}>OPERAÇÃO</p><h1 className={styles.title}>Ordens de serviço</h1>
+              <p className={styles.eyebrow}>OPERAÇÃO</p><ProarModuleTitle icon={ClipboardList} moduleName="Ordens de serviço" className={styles.title}>Ordens de serviço</ProarModuleTitle>
               <div className={styles.orderStats} aria-label="Resumo de ordens">
                 <span><strong>{filterFieldOrders(orders,"","open",todayISO()).length}</strong>Abertas</span>
                 <span><strong>{filterFieldOrders(orders,"","active",todayISO()).length}</strong>Em andamento</span>
@@ -297,7 +302,7 @@ export function ProARFieldMobile() {
               {filtered.length>visibleLimit&&<button className={styles.secondaryAction} type="button" onClick={()=>setVisibleLimit(limit=>limit+100)}>Carregar mais OS ({filtered.length-visibleLimit} restantes)</button>}
             </section>}
             {tab === "mais" && <section className={styles.screen}>
-              <p className={styles.eyebrow}>PERFIL E CONTROLE</p><h1 className={styles.title}>Mais</h1>
+              <p className={styles.eyebrow}>PERFIL E CONTROLE</p><ProarModuleTitle icon={Menu} moduleName="Configurações" className={styles.title}>Mais</ProarModuleTitle>
               <button type="button" className={styles.primaryAction} onClick={()=>setTab("acervo")}>Abrir Acervo Técnico</button>
               <section className={styles.detailCard}><h2>Leitura e preferências</h2><label className={styles.formLabel}>Tamanho do texto<select value={preferences.value.textScale} onChange={e=>preferences.update({textScale:e.target.value==="large"?"large":"normal"})}><option value="normal">Padrão</option><option value="large">Ampliado</option></select></label><p>Filtro favorito, ordenação, agrupamento e densidade são guardados neste navegador por empresa e usuário.</p>{preferences.notice&&<p role="status">{preferences.notice}</p>}</section>
               <MobileThemeControl theme={appearance.theme} onChange={appearance.changeTheme} notice={appearance.storageNotice}/>

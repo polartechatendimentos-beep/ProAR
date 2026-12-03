@@ -34,7 +34,7 @@ export function DiagnosticManagementDashboard({serviceOrders,equipment}:Props){
   const topBrands=[...byBrand.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
 
   return <section className="module-page diagnostic-management">
-    <div className="module-heading"><div><span className="section-kicker"><Stethoscope size={13}/> QUALIDADE TÉCNICA</span><h2>Painel de Diagnósticos</h2><p>Visão gerencial de diagnósticos, reincidências e rastreabilidade técnica.</p></div></div>
+    <div className="module-heading"><div><span className="section-kicker"><Stethoscope size={13}/> QUALIDADE TÉCNICA</span><p>Visão gerencial de diagnósticos, reincidências e rastreabilidade técnica.</p></div></div>
     <div className="diag-kpis">
       <article><Activity/><small>Diagnósticos</small><strong>{rows.length}</strong><span>{last30.length} nos últimos 30 dias</span></article>
       <article><CheckCircle2/><small>Referência confirmada</small><strong>{confirmed.length}</strong><span>com manual/referência validada</span></article>
