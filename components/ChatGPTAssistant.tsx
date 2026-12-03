@@ -7,6 +7,8 @@ import styles from "./ChatGPTAssistant.module.css";
 type PhotoAttachment = { id: string; name: string; dataUrl: string; bytes: number };
 type Message = { role: "user" | "assistant"; content: string; photos?: PhotoAttachment[] };
 type TrainingEntry = { id: string; topic: string; question: string; answer: string; updatedAt: string; updatedBy: string };
+type LearningSuggestion = { id: string; topic: string; question: string; answer: string; createdAt: string; createdBy: string };
+type LearningDraft = { question: string; answer: string };
 const suggestions = ["Como usar a agenda do ProAR?", "Revise este texto para um cliente", "Resuma estas informações", "Explique este problema de climatização"];
 
 export function ChatGPTAssistant() {
@@ -22,6 +24,9 @@ export function ChatGPTAssistant() {
   const [configured, setConfigured] = useState(false);
   const [trainingOpen, setTrainingOpen] = useState(false);
   const [trainingEntries, setTrainingEntries] = useState<TrainingEntry[]>([]);
+  const [learningSuggestions, setLearningSuggestions] = useState<LearningSuggestion[]>([]);
+  const [learningDraft, setLearningDraft] = useState<LearningDraft | null>(null);
+  const [learningPrivacyReviewed, setLearningPrivacyReviewed] = useState(false);
   const [canManageTraining, setCanManageTraining] = useState(false);
   const [trainingTopic, setTrainingTopic] = useState("Atendimento");
   const [trainingQuestion, setTrainingQuestion] = useState("");
@@ -47,10 +52,73 @@ export function ChatGPTAssistant() {
     void fetch("/api/ai-knowledge", { cache: "no-store" }).then(async response => {
       if (!response.ok) return;
       const result = await response.json();
-      if (active) { setTrainingEntries(Array.isArray(result.entries) ? result.entries : []); setCanManageTraining(result.canManage === true); }
+      if (active) {
+        setTrainingEntries(Array.isArray(result.entries) ? result.entries : []);
+        const canManage = result.canManage === true;
+        setCanManageTraining(canManage);
+        if (canManage) void fetch("/api/ai-knowledge/suggestions", { cache: "no-store" })
+          .then(async pending => { if (pending.ok) { const queue = await pending.json(); if (active) setLearningSuggestions(Array.isArray(queue.suggestions) ? queue.suggestions : []); } })
+          .catch(() => {});
+      }
     }).catch(() => {});
     return () => { active = false; };
   }, []);
+
+  const openLearningSuggestion = (answerIndex: number) => {
+    const source = [...messages.slice(0, answerIndex)].reverse().find(item => item.role === "user");
+    if (!source || source.photos?.length) {
+      setError("Para aprender com esta resposta, use uma dúvida em texto sem dados pessoais nem fotos de clientes.");
+      return;
+    }
+    setLearningDraft({ question: source.content, answer: messages[answerIndex]?.content || "" });
+    setLearningPrivacyReviewed(false);
+    setTrainingError("");
+    setTrainingNotice("");
+  };
+
+  const submitLearningSuggestion = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!learningDraft || !learningPrivacyReviewed || trainingBusy) return;
+    setTrainingBusy(true); setError(""); setTrainingError(""); setTrainingNotice("");
+    try {
+      const response = await fetch("/api/ai-knowledge/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, question: learningDraft.question.trim(), answer: learningDraft.answer.trim(), privacyReviewed: true }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível enviar a sugestão.");
+      setLearningDraft(null);
+      setLearningPrivacyReviewed(false);
+      setError("");
+      setTrainingNotice("Sugestão enviada à fila de revisão. Ela só entra no aprendizado depois da aprovação de um administrador.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Falha ao enviar a sugestão."); }
+    finally { setTrainingBusy(false); }
+  };
+
+  const reviewLearningSuggestion = async (suggestion: LearningSuggestion, decision: "approve" | "reject") => {
+    if (trainingBusy) return;
+    setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
+    try {
+      const response = await fetch("/api/ai-knowledge/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "review", id: suggestion.id, decision }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível revisar a sugestão.");
+      setLearningSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []);
+      if (decision === "approve") {
+        const knowledge = await fetch("/api/ai-knowledge", { cache: "no-store" });
+        if (knowledge.ok) {
+          const latest = await knowledge.json();
+          setTrainingEntries(Array.isArray(latest.entries) ? latest.entries : []);
+        }
+      }
+      setTrainingNotice(decision === "approve" ? "Resposta aprovada e adicionada ao aprendizado da empresa." : "Sugestão recusada.");
+    } catch (reason) { setTrainingError(reason instanceof Error ? reason.message : "Falha ao revisar."); }
+    finally { setTrainingBusy(false); }
+  };
 
   const addPhotos = async (fileList: FileList | null) => {
     const files = fileList ? Array.from(fileList) : [];
@@ -218,7 +286,7 @@ export function ChatGPTAssistant() {
           <button type="button" className={styles.iconButton} title="Fechar" aria-label="Fechar assistente" onClick={() => setOpen(false)}><X size={17}/></button>
         </div>
       </header>
-      <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Técnicos</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option><option>Laudos</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { setTrainingOpen(value => !value); setTrainingError(""); setTrainingNotice(""); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
+      <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Técnicos</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option><option>Laudos</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { const nextOpen = !trainingOpen; setTrainingOpen(nextOpen); setTrainingError(""); setTrainingNotice(""); if (nextOpen && canManageTraining) void fetch("/api/ai-knowledge/suggestions", { cache: "no-store" }).then(async response => { if (response.ok) { const result = await response.json(); setLearningSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []); } }).catch(() => {}); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
       <div className={styles.messages} aria-live="polite">
         {trainingOpen ? <div className={styles.training}>
           <div className={styles.welcome}><strong>Ensinar a IA com uma resposta aprovada</strong>Registre uma dúvida e a resposta que a equipe deseja usar. O assistente consultará exemplos relacionados para redigir novas respostas.</div>
@@ -231,19 +299,36 @@ export function ChatGPTAssistant() {
           {trainingError && <p className={styles.error} role="alert">{trainingError}</p>}{trainingNotice && <p className={styles.trainingNotice} role="status">{trainingNotice}</p>}
           <div className={styles.trainingActions}><button type="button" className={styles.trainingSecondary} onClick={() => { setTrainingBulkOpen(value => !value); setTrainingError(""); setTrainingNotice(""); }}>{trainingBulkOpen ? "Fechar importação em lote" : "Importar lote JSON"}</button></div>
           {trainingBulkOpen && <div className={styles.trainingForm}><p>Importe até 100 exemplos por vez. Formato: uma lista de objetos com <code>topic</code>, <code>question</code> e <code>answer</code>. Dúvidas repetidas serão recusadas.</p><label className={styles.trainingField}>Exemplos em JSON<textarea value={trainingBulkText} onChange={event => setTrainingBulkText(event.target.value)} maxLength={500000} rows={8} placeholder={'[{"topic":"Atendimento","question":"...","answer":"..."}]'} /></label><button type="button" className={styles.trainingPrimary} onClick={() => void importTrainingBatch()} disabled={trainingBusy || !trainingBulkText.trim()}>{trainingBusy ? "Importando..." : "Importar até 100 exemplos"}</button></div>}
+          <section className={styles.learningQueue}>
+            <strong>Sugestões das conversas ({learningSuggestions.length})</strong>
+            <p>Revise cada exemplo antes de incluí-lo. Os dados de contato mais comuns são removidos automaticamente; confirme também nomes, endereços e informações do cliente.</p>
+            {learningSuggestions.length ? learningSuggestions.map(suggestion => <article key={suggestion.id} className={styles.trainingItem}>
+              <div><span>{suggestion.topic} · enviado por {suggestion.createdBy}</span><strong>{suggestion.question}</strong><p>{suggestion.answer}</p></div>
+              <div className={styles.trainingItemActions}><button type="button" className={styles.trainingPrimary} disabled={trainingBusy} onClick={() => void reviewLearningSuggestion(suggestion, "approve")}>Aprovar</button><button type="button" className={styles.trainingSecondary} disabled={trainingBusy} onClick={() => void reviewLearningSuggestion(suggestion, "reject")}>Recusar</button></div>
+            </article>) : <p className={styles.trainingEmpty}>Nenhuma sugestão aguardando revisão.</p>}
+          </section>
           <div className={styles.trainingList}><strong>Exemplos aprovados ({trainingEntries.length}/1600)</strong>{trainingEntries.length ? trainingEntries.map(entry => <article key={entry.id} className={styles.trainingItem}><div><span>{entry.topic}</span><strong>{entry.question}</strong><p>{entry.answer}</p></div><div className={styles.trainingItemActions}><button type="button" className={styles.iconButton} aria-label="Editar exemplo" title="Editar" onClick={() => editTraining(entry)}><Pencil size={14}/></button><button type="button" className={styles.iconButton} aria-label="Remover exemplo" title="Remover" disabled={trainingBusy} onClick={() => void removeTraining(entry.id)}><Trash2 size={14}/></button></div></article>) : <p className={styles.trainingEmpty}>Ainda não há exemplos. Os exemplos aprovados ficam restritos à empresa ativa.</p>}</div>
-          <p className={styles.trainingFootnote}>Não inclua dados pessoais de clientes. Salvar exemplos não chama a API. Melhorar texto e pedir respostas ao ChatGPT envia o conteúdo necessário à OpenAI e pode gerar custo; a IA não aprende automaticamente com conversas nem altera o modelo.</p>
+          <p className={styles.trainingFootnote}>Exemplos aprovados ficam restritos à empresa. Sugestões de conversas exigem revisão e aprovação de administrador; elas não treinam o modelo automaticamente. Melhorar texto e pedir respostas ao ChatGPT envia o conteúdo necessário à OpenAI e pode gerar custo.</p>
         </div> : <>
       
+        {learningDraft && <form className={styles.learningDraft} onSubmit={submitLearningSuggestion}>
+          <strong>Revisar sugestão de aprendizado</strong>
+          <p>Envie somente uma dúvida e uma resposta reutilizáveis. Não inclua nomes, contatos, endereços, números de documentos, fotos ou dados específicos de clientes.</p>
+          <label className={styles.trainingField}>Dúvida<textarea value={learningDraft.question} onChange={event => setLearningDraft(current => current ? { ...current, question: event.target.value } : current)} maxLength={600} rows={3} required /></label>
+          <label className={styles.trainingField}>Resposta<textarea value={learningDraft.answer} onChange={event => setLearningDraft(current => current ? { ...current, answer: event.target.value } : current)} maxLength={1600} rows={5} required /></label>
+          <label className={styles.learningPrivacy}><input type="checkbox" checked={learningPrivacyReviewed} onChange={event => setLearningPrivacyReviewed(event.target.checked)} />Revisei e removi dados pessoais e informações identificáveis do cliente.</label>
+          <div className={styles.trainingActions}><button className={styles.trainingPrimary} type="submit" disabled={!learningPrivacyReviewed || trainingBusy}>Enviar para revisão</button><button className={styles.trainingSecondary} type="button" onClick={() => setLearningDraft(null)}>Cancelar</button></div>
+        </form>}
         {!configured && <p className={styles.error} role="status">A chave da OpenAI ainda não está configurada para esta empresa. Um administrador deve acessar Configurações → Inteligência Artificial.</p>}
         {!messages.length && <div className={styles.welcome}><strong>Olá! Como posso ajudar?</strong>Posso explicar como usar o sistema, revisar mensagens, resumir textos e ajudar com dúvidas de climatização. Cole apenas as informações necessárias.</div>}
-        {messages.map((message, index) => <div key={`${index}-${message.role}`} className={`${styles.message} ${message.role === "user" ? styles.user : styles.assistant}`}>{message.photos?.length ? <div className={styles.messagePhotos}>{message.photos.map(photo => <img key={photo.id} src={photo.dataUrl} alt={`Foto enviada: ${photo.name}`} loading="lazy" />)}</div> : null}{message.content}</div>)}
+        {messages.map((message, index) => <div key={`${index}-${message.role}`} className={`${styles.message} ${message.role === "user" ? styles.user : styles.assistant}`}>{message.photos?.length ? <div className={styles.messagePhotos}>{message.photos.map(photo => <img key={photo.id} src={photo.dataUrl} alt={`Foto enviada: ${photo.name}`} loading="lazy" />)}</div> : null}{message.content}{message.role === "assistant" && messages.slice(0, index).some(item => item.role === "user") && <button type="button" className={styles.learnFromConversation} onClick={() => openLearningSuggestion(index)}>Sugerir para o aprendizado</button>}</div>)}
         {!messages.length && <div className={styles.prompts}>{suggestions.map(item => <button type="button" key={item} onClick={() => void send(item)}>{item}</button>)}</div>}
         {busy && <div className={`${styles.message} ${styles.assistant}`}><LoaderCircle size={14} className="spin"/> Consultando...</div>}
         <div ref={endRef}/>
       </>}
       </div>
       {error && !trainingOpen && <p className={styles.error} role="alert">{error}</p>}
+      {!trainingOpen && trainingNotice && <p className={styles.trainingNotice} role="status">{trainingNotice}</p>}
       <p className={styles.notice}>{trainingOpen ? "Somente administradores podem ensinar ou remover exemplos. Melhorar texto com IA usa a credencial OpenAI da empresa." : "A IA não consulta cadastros nem altera dados. Fotos enviadas são analisadas pela OpenAI e podem aumentar o custo; evite rostos e documentos pessoais. Revise as respostas antes de usá-las."}</p>
       {!trainingOpen && <form className={styles.composer} onSubmit={event => { event.preventDefault(); void send(); }}>
         <input ref={photoInputRef} className={styles.photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event => void addPhotos(event.currentTarget.files)} aria-label="Selecionar fotos para análise" />
