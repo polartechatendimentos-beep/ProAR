@@ -51,7 +51,7 @@ export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onP
 
   return <section className="operations-center module-page">
     <div className="management-hero">
-      <div><span className="section-kicker"><Bell size={12}/> CENTRAL OPERACIONAL</span><h2>Pendências e próximas ações</h2><p>Prioridades consolidadas de OS, financeiro, estoque, PMOC, fiscal, compras e comercial.</p></div>
+      <div><span className="section-kicker"><Bell size={12} aria-hidden="true"/> PRIORIDADES DA EQUIPE</span></div>
       <div className="operations-health"><CheckCircle2 size={18}/><span><b>{summary.total}</b> ação(ões) identificada(s)</span></div>
     </div>
     <div className="operations-summary">

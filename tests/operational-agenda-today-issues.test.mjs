@@ -9,6 +9,7 @@ import * as insights from '../lib/agenda-insights.ts';
 import * as workspace from '../lib/order-workspace-state.ts';
 import * as usability from '../lib/daily-usability.ts';
 import * as suggestions from '../lib/agenda-scheduling-suggestions.ts';
+import * as visualStatus from '../lib/proar-visual-status.ts';
 
 const require=createRequire(import.meta.url);
 const ts=require('typescript');
@@ -24,6 +25,7 @@ const modules={
  '../lib/order-workspace-state':workspace,
  '../lib/daily-usability':usability,
  '../lib/agenda-scheduling-suggestions':suggestions,
+ '../lib/proar-visual-status':visualStatus,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
@@ -86,4 +88,13 @@ test('Agenda quick-action helper rejects placeholders, ambiguous street numbers,
  assert.equal(mobileActions.authorizedAgendaFieldOrder(href.split('?')[1],[{id:'#OS-123'}],true),'#OS-123');
  assert.equal(mobileActions.authorizedAgendaFieldOrder(href.split('?')[1],[{id:'#OS-123'}],false),null);
  assert.equal(mobileActions.authorizedAgendaFieldOrder(href.split('?')[1],[{id:'#OS-456'}],true),null);
+});
+
+test('Agenda põe cliente e serviço antes da unidade e separa o tipo da situação',()=>{
+ const html=markup([row('OS-IDENTIDADE',{customerId:'C1',client:'Nome antigo',unit:'Prefeitura / escola',room:'Sala 4',service:'Higienização completa',status:'Agendada'})],false,{customers:[{id:'C1',name:'CLIENTE ATUAL'}]});
+ const content=html.match(/data-agenda-service="cleaning"[\s\S]*?<\/button>/)?.[0]||'';
+ assert.match(content, /data-agenda-service="cleaning" data-proar-tone="emerald"/);
+ assert.match(content, /eventClient">CLIENTE ATUAL<\/strong><span class="eventService">Higienização completa<\/span><small class="eventContext">Prefeitura \/ escola • Sala 4<\/small>/);
+ assert.match(content, /eventStatus statusScheduled" data-proar-tone="cyan"/);
+ assert.match(html,/aria-current="date"/);
 });

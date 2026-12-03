@@ -92,7 +92,7 @@ export function ActivityCenter({ records }: { records: AuditRecord[] }) {
 
   return <section className="activity-center">
     <div className="activity-hero">
-      <div><span><Activity size={14}/> RASTREABILIDADE</span><h2>Central de atividades</h2><p>Histórico claro das alterações e operações realizadas no ProAR.</p></div>
+      <div><span><Activity size={14} aria-hidden="true"/> RASTREABILIDADE</span></div>
       <div className="activity-today"><Clock3 size={18}/><span><small>HOJE</small><strong>{todayCount}</strong></span></div>
     </div>
     <div className="activity-toolbar">
