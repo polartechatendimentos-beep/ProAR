@@ -58,3 +58,28 @@
 :root:not([data-proar-high-contrast="true"]) .app-shell :is(.management-tabs,.tabs,.tab-bar,.os-tabs) button[aria-selected="true"] {
   box-shadow:inset 0 -2px 0 var(--proar-cyan);
 }
+
+/* The shared page heading owns the module name. Section headings stay contextual. */
+.app-shell .topbar .headline-copy .proar-module-title {
+  display:flex;align-items:center;gap:9px;min-width:0;
+  font-size:clamp(18px,1.65vw,25px)!important;font-weight:810;line-height:1.15;
+}
+.app-shell .topbar .proar-module-title-text {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.app-shell .topbar .proar-module-title-icon {
+  flex:none;display:grid;place-items:center;width:31px;height:31px;border-radius:8px;
+  border:1px solid currentColor;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .topbar .proar-module-title .proar-module-title-icon {
+  --proar-cyan:#9ee7ff;--proar-violet:#e3d8ff;--proar-emerald:#a1f2d3;
+  --proar-amber:#ffe1a0;--proar-rose:#ffc3d2;--proar-neutral:#dceafb;
+  color:var(--proar-accent)!important;
+  background:color-mix(in srgb,var(--proar-accent) 10%,transparent);
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .topbar .proar-module-title .proar-module-title-icon svg {
+  color:var(--proar-accent)!important;
+}
+@media(max-width:700px){
+  .app-shell .topbar .proar-module-title-icon{width:25px;height:25px;border-radius:7px}
+  .app-shell .topbar .proar-module-title-icon svg{width:15px;height:15px}
+  .app-shell .topbar .headline-copy .proar-module-title{gap:6px}
+}

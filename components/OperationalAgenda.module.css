@@ -291,3 +291,84 @@
  .agenda .filterDrawer footer{margin-top:10px}
  .agenda .quickCardActions :is(a,button):focus-visible,.agenda .filterDrawer button:focus-visible{outline:2px solid var(--kbd-focus,#155ed1);outline-offset:2px}
 }
+
+/* Information order: customer, service, then operational detail. No shell recoloring. */
+.agenda.agenda .event {text-align:left;justify-items:start}
+.agenda .eventIdentity,.agenda .eventMeta {
+ display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;width:100%;text-align:left;
+}
+.agenda .eventIdentity {overflow-wrap:anywhere;align-self:start}
+.agenda.agenda .event .eventClient {
+ font-size:15px!important;font-weight:820;line-height:1.22;
+ color:var(--ux-text,#eef6ff)!important;
+}
+.agenda.agenda .event .eventService {
+ font-size:13px!important;font-weight:690;line-height:1.32;
+ color:var(--ux-text,#eef6ff)!important;
+}
+.agenda.agenda .event :is(.eventContext,.eventAddress) {
+ color:var(--ux-muted,#b6c8dd)!important;font-size:11px!important;line-height:1.32;
+}
+.agenda.agenda .event.compact .eventClient {font-size:13px!important}
+.agenda.agenda .event.compact .eventService {font-size:12px!important}
+.agenda.agenda .event .eventTime {
+ display:flex;flex-wrap:wrap;justify-content:flex-start;row-gap:2px;
+ font-size:11px!important;color:var(--ux-text,#eef6ff)!important;
+}
+.agenda.agenda .event .eventTime small{color:var(--ux-muted,#b6c8dd)!important}
+.agenda.agenda .dayTitle b{color:var(--ux-text,#eef6ff)!important}
+.agenda.agenda .today .dayTitle b{color:#fff!important}
+.agenda.agenda .dayTitle>span,.agenda.agenda .dayTitle small,.agenda.agenda .free,.agenda.agenda .hint{
+ color:var(--ux-muted,#b6c8dd)!important;
+}
+.agenda.agenda .dayTitle small,.agenda.agenda .free{font-size:11px!important}
+.agenda.agenda .dayTitle>span{font-size:11px!important;font-weight:650}
+.agenda.agenda .stats>[data-proar-tone] b{font-size:27px!important;line-height:1.15;font-variant-numeric:tabular-nums}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .stats>[data-proar-tone]{
+ box-shadow:inset 0 3px 0 var(--proar-accent);
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .stats>[data-proar-tone] b{
+ color:var(--proar-accent)!important;
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event[data-agenda-service]{
+ box-shadow:inset 3px 0 0 var(--proar-accent);
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not([data-agenda-service="other"]) .eventService{
+ color:var(--proar-accent)!important;
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventStatus[data-proar-tone]{
+ color:var(--proar-accent)!important;
+ background:color-mix(in srgb,var(--proar-accent) 11%,transparent)!important;
+ border-color:color-mix(in srgb,var(--proar-accent) 42%,transparent);
+ font-size:10px!important;
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventStatus i{background:transparent!important}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventStatus i:after{
+ content:"";display:block;width:7px;height:7px;border-radius:50%;background:var(--proar-accent);top:auto;
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .serviceLegend .legendItem[data-proar-tone] i {
+ background:var(--proar-accent)!important;
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .serviceLegend .legendItem[aria-pressed="true"] {
+ box-shadow:inset 0 0 0 1px var(--proar-accent);
+}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .nowMarker span{color:var(--proar-cyan)!important}
+:global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.stats>[data-proar-tone]){
+ background:var(--ux-card)!important;
+}
+:global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.stats>[data-proar-tone] span,.event .technicianBadge){
+ color:var(--ux-muted)!important;
+}
+:global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .serviceLegend{
+ background:var(--ux-card);border-color:var(--ux-border);
+}
+:global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .serviceLegend :is(.legendItem,.legendClear),
+:global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .serviceLegend>span{
+ color:var(--ux-text)!important;
+}
+@media(max-width:700px) {
+ .agenda.agenda .hero .kicker{font-size:9px!important}
+ .agenda.agenda .list .event{display:flex;align-items:flex-start;gap:6px;text-align:left}
+ .agenda .eventMeta{flex-direction:row;align-items:center;flex-wrap:wrap;gap:5px 7px}
+ .agenda .eventMeta .eventTechnician{width:auto}
+}
