@@ -95,7 +95,7 @@ export function ChatGPTAssistant() {
     if (!trainingQuestion.trim() || !trainingAnswer.trim() || busy || trainingBusy) return;
     setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
     try {
-      const message = \`Melhore a redação da resposta aprovada abaixo para ficar clara, profissional e natural para um cliente da PolarTech. Preserve o sentido e todos os valores e condições informados. Não acrescente fatos, preços, garantias ou promessas. Retorne somente a resposta revisada.\\n\\nDúvida: \${trainingQuestion.trim()}\\nResposta aprovada para revisar: \${trainingAnswer.trim()}\`;
+      const message = `Melhore a redação da resposta aprovada abaixo para ficar clara, profissional e natural para um cliente da PolarTech. Preserve o sentido e todos os valores e condições informados. Não acrescente fatos, preços, garantias ou promessas. Retorne somente a resposta revisada.\n\nDúvida: ${trainingQuestion.trim()}\nResposta aprovada para revisar: ${trainingAnswer.trim()}`;
       const response = await fetch("/api/ai-assistant", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, topic: trainingTopic, history: [] }),
@@ -117,7 +117,7 @@ export function ChatGPTAssistant() {
     if (!window.confirm("Remover este exemplo da memória da IA?")) return;
     setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
     try {
-      const response = await fetch(\`/api/ai-knowledge?id=\${encodeURIComponent(id)}\`, { method: "DELETE" });
+      const response = await fetch(`/api/ai-knowledge?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível remover o exemplo.");
       setTrainingEntries(Array.isArray(result.entries) ? result.entries : []);
@@ -140,7 +140,7 @@ export function ChatGPTAssistant() {
           <button type="button" className={styles.iconButton} title="Fechar" aria-label="Fechar assistente" onClick={() => setOpen(false)}><X size={17}/></button>
         </div>
       </header>
-      <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { setTrainingOpen(value => !value); setTrainingError(""); setTrainingNotice(""); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
+      <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option><option>Laudos</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { setTrainingOpen(value => !value); setTrainingError(""); setTrainingNotice(""); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
       <div className={styles.messages} aria-live="polite">
         {trainingOpen ? <div className={styles.training}>
           <div className={styles.welcome}><strong>Ensinar a IA com uma resposta aprovada</strong>Registre uma dúvida e a resposta que a equipe deseja usar. O assistente consultará exemplos relacionados para redigir novas respostas.</div>
