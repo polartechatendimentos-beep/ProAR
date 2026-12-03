@@ -72,21 +72,25 @@
   background: color-mix(in srgb, var(--dash-accent) 11%, transparent) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dash-accent) 26%, transparent);
 }
-:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .dashboard-order-card {
-  border-block-start: 3px solid var(--dash-accent) !important;
-}
-/* Replace old diffuse status glows with a single crisp status line. */
+/* Inset stripe keeps the established card border and works on all themes. */
 .dashboard-accents .dashboard-order-card::before { display: none; }
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .dashboard-order-card::before {
+  display: block;
+  inset: 0 0 auto;
+  width: auto;
+  height: 3px;
+  border-radius: 0;
+  filter: none;
+  opacity: 1;
+  background: var(--dash-accent);
+  pointer-events: none;
+}
 :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .live-status i {
   background: var(--dash-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--dash-accent) 15%, transparent);
 }
 :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .finance-total {
   border-inline-start: 3px solid var(--dash-accent);
-}
-:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .due-today {
-  color: var(--dash-amber);
-  background: color-mix(in srgb, var(--dash-amber) 12%, transparent);
 }
 
 @media (max-width: 520px) {
@@ -98,4 +102,22 @@
 @media (prefers-reduced-motion: reduce) {
   .app-shell .dashboard-accents .dashboard-order-card,
   .app-shell .dashboard-accents .dashboard-order-card:hover { transition: none; transform: none; }
+}
+
+/* The selected period stays visible even when the core theme normalizes buttons. */
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .periods button[aria-pressed="true"] {
+  color: var(--dash-cyan) !important;
+  box-shadow: inset 0 0 0 1px var(--dash-cyan);
+  font-weight: 800;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents :is(
+  .shortcut-icon, .money-icon, .dashboard-order-card .stat-icon, .financial .section-kicker, .alerts .section-kicker
+) svg { color: var(--dash-accent) !important; }
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .money-icon[data-dashboard-accent] {
+  color: var(--dash-accent);
+  background: color-mix(in srgb, var(--dash-accent) 12%, transparent);
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents :is(.role-shortcuts button,.periods button):focus-visible {
+  outline: 2px solid var(--dash-cyan);
+  outline-offset: 2px;
 }

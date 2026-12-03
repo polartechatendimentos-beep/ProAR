@@ -138,10 +138,10 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
         <div className="panel financial" data-dashboard-accent="emerald">
           <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
           <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{moneyDashboard(predictedResult)}</strong><span><TrendingUp size={12}/> {period}</span></div>
-          <div className="finance-split"><div><span className="money-icon green"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{moneyDashboard(receivableOpen)}</strong></div><div><span className="money-icon red"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{moneyDashboard(payableOpen)}</strong></div></div>
+          <div className="finance-split"><div><span className="money-icon green" data-dashboard-accent="emerald"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{moneyDashboard(receivableOpen)}</strong></div><div><span className="money-icon red" data-dashboard-accent="rose"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{moneyDashboard(payableOpen)}</strong></div></div>
           <div className="finance-split" aria-label="Situação dos vencimentos">
-            <div><span className="money-icon red"><Clock3 size={16}/></span><small>Vencidos</small><strong>{overdueFinancialCount}</strong></div>
-            <div><span className="money-icon due-today"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{dueTodayFinancialCount}</strong></div>
+            <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos</small><strong>{overdueFinancialCount}</strong></div>
+            <div><span className="money-icon" data-dashboard-accent="amber"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{dueTodayFinancialCount}</strong></div>
           </div>
         </div>
         <div className="panel alerts" data-dashboard-accent="amber">
