@@ -19,6 +19,9 @@ Este roteiro corresponde à planilha entregue à PolarTech em 30/11/2026. É uma
 | 171 e 187 | Onda 3: miniatura compartilhada entre cadastro e PDV; foto própria tem precedência. Ilustração local representa só a categoria, sem prometer marca ou modelo. |
 | 225 | Prévia fiscal independente (#342): conferência por campo e correção do contrato de envio do código nacional da NFS-e. Testes com dados fictícios não equivalem à homologação de SEFIN. |
 
+| 273 | Em homologação: página e trecho do edital separados da evidência por item; conferência na revisão do documento, com pendências explícitas e revalidação no servidor antes de enviar ou aprovar. |
+| 275 | Parcial: valida o mínimo para um atestado com unidades explícitas, incluindo conversão entre TR e BTU/h. Trecho que só demonstra split não comprova VRF/VRV. Não soma atestados e não decide habilitação. |
+
 ## Catálogo
 
 ### Painel e pendências
