@@ -1,7 +1,9 @@
 'use client';
 import {ArrowLeft, BookOpen, Calculator, Droplets, FileText, Search, Star, Stethoscope, Tags} from 'lucide-react';
 import {ProarModuleTitle} from './ProarModuleTitle';
+import {MobileAcervoQueryAssistant} from './MobileAcervoQueryAssistant';
 import {MobileErrorAssistant} from './MobileErrorAssistant';
+import {lookupTechnicalQuestion,technicalCodeGuidance,type TechnicalCodeRecord} from '@/lib/mobile-technical-query';
 import {useEffect,useState} from 'react';
 import {convertTechnicalUnit,technicalDifference,technicalSources,technicalCodes,refrigerants,refrigerantKeys,ptReference,referenceTemperature,searchTechnicalCodes,type RefrigerantKey} from '@/lib/mobile-technical-library';
 import styles from './ProARFieldMobile.module.css';
@@ -18,7 +20,7 @@ type SourceId=keyof typeof technicalSources;
 const sourceRows=Object.entries(technicalSources) as [SourceId,(typeof technicalSources)[SourceId]][];
 const codeBrands=[...new Set(technicalCodes.map(row=>row.brand))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
 export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}:{scope:string;compact?:boolean;initialTab?:string;onResult?:(value:string)=>void}){
- const [tab,setTab]=useState(initialTab??(compact?'fluids':'home')),[query,setQuery]=useState(''),[sourceBrand,setSourceBrand]=useState(''),[sourceQuery,setSourceQuery]=useState(''),[fluid,setFluid]=useState('R-410A'),[brand,setBrand]=useState('Daikin'),[family,setFamily]=useState(''),[code,setCode]=useState(''),[pressure,setPressure]=useState(''),[unit,setUnit]=useState<'psi'|'bar'>('psi');
+ const [tab,setTab]=useState(initialTab??(compact?'fluids':'home')),[query,setQuery]=useState(''),[submittedQuery,setSubmittedQuery]=useState(''),[sourceBrand,setSourceBrand]=useState(''),[sourceQuery,setSourceQuery]=useState(''),[fluid,setFluid]=useState('R-410A'),[brand,setBrand]=useState('Daikin'),[family,setFamily]=useState(''),[code,setCode]=useState(''),[pressure,setPressure]=useState(''),[unit,setUnit]=useState<'psi'|'bar'>('psi');
  const [conversion,setConversion]=useState<'psi-bar'|'bar-psi'|'f-c'|'c-f'|'btu-kw'|'kw-btu'>('psi-bar'),[value,setValue]=useState(''),[mode,setMode]=useState<'superheat'|'subcool'>('superheat'),[line,setLine]=useState(''),[saturation,setSaturation]=useState(''),[result,setResult]=useState('');
  const [calcMethod,setCalcMethod]=useState<"pt"|"manual">("pt"),[calcFluid,setCalcFluid]=useState("R-410A"),[calcPressure,setCalcPressure]=useState(""),[calcUnit,setCalcUnit]=useState<"psi"|"bar">("psi");
  const [favorites,setFavorites]=useState<{scope:string;ids:string[]}>({scope:'',ids:[]}),[notice,setNotice]=useState('');
@@ -35,6 +37,7 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  const ptSaturation=calcKey&&Number.isFinite(calcPressurePsi)?referenceTemperature(calcPressurePsi,calcKey):null;
  const effectiveSaturation=calcMethod==="pt"?ptSaturation:number(saturation);
  const q=searchKey(query);
+ const answer=submittedQuery?lookupTechnicalQuestion(submittedQuery):null;
  const matchingTools=toolSections.filter(section=>!q||searchKey(section.label+' '+section.hint+' '+section.terms).includes(q));
  const getSourceBrands=(id:SourceId)=>codeBrands.filter(brand=>technicalCodes.some(c=>c.source===id&&c.brand===brand));
  const sourceMatches=(id:SourceId,text:string)=>{
@@ -48,6 +51,31 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  function openSection(section:string){setTab(section);setResult('');requestAnimationFrame(()=>document.getElementById('field-acervo-title')?.scrollIntoView({block:'start'}));}
  function openReference(row:(typeof technicalCodes)[number]){setBrand(row.brand);setFamily(row.family);setCode(row.code);openSection('codes');}
  function source(id:keyof typeof technicalSources){const s=technicalSources[id];return <div className={styles.librarySource}><a href={s.url} target="_blank" rel="noopener noreferrer">Abrir fonte: {s.title} ↗</a><button type="button" aria-pressed={ids.includes(id)} onClick={()=>favorite(id)}>{ids.includes(id)?'★ Favorito':'☆ Favoritar'}</button><small>Conferido em {s.checkedAt}. Documento externo exige conexão.</small></div>}
+ function meaning(row:TechnicalCodeRecord){
+  const guidance=technicalCodeGuidance(row);
+  return <><p><strong>O que significa:</strong> {row.meaning}</p><p>{guidance.limit}</p><p><strong>Próximo passo:</strong> {guidance.next}</p></>;
+ }
+ function answerCard(){
+  if(!answer)return null;
+  const {brand:foundBrand,code:foundCode,rows,ambiguous,specificity}=answer;
+  const selected=rows[0];
+  const highlighted=selected?.source==='greeGTop'&&specificity==='reference'&&rows[1]?.source==='greeDiamondTop';
+  const summary=highlighted?rows.slice(0,2):specificity==='reference'&&rows.length>1?[]:rows.slice(0,1);
+  return <article className={styles.libraryAnswer} aria-label="Resposta do Acervo">
+    <h2>{!ambiguous&&foundCode&&foundBrand?`${foundBrand} · ${foundCode}`:'Resposta do Acervo'}</h2>
+    {ambiguous?<p>Encontrei mais de uma marca ou código. Consulte um equipamento por vez.</p>:
+    !foundBrand?<p>Qual é a marca do aparelho? Inclua a marca ou o modelo da etiqueta na pergunta.</p>:
+    !foundCode?<p>Não identifiquei o código do visor. Digite a marca e o código como aparecem no equipamento.</p>:
+    !selected?<p>Não encontrei uma referência para essa combinação na base atual. Confira o código e o modelo na etiqueta e consulte o manual específico.</p>:<>
+      {summary.length>0&&<><p><strong>{highlighted?'Exemplos documentados':'Referência documentada'}:</strong> {summary.map(row=>row.family.split(' — ')[0]).join(' e ')}.</p>{meaning(selected)}
+      <ul className={styles.libraryAnswerSources}>{summary.map(row=>{const s=technicalSources[row.source as SourceId];return <li key={row.id}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title} ↗</a></li>})}</ul></>}
+      {!summary.length&&<p>O significado depende da linha. Compare as referências abaixo antes de aplicar qualquer orientação.</p>}
+      <p><strong>{specificity==='model'?'Confira se o manual cobre a versão e o mercado do equipamento.':'Qual é o modelo exato na etiqueta? Assim você confirma se a referência serve para esse aparelho.'}</strong></p>
+      <div className={styles.libraryAnswerActions}>{rows.map(row=><button type="button" key={row.id} className={styles.secondaryAction} onClick={()=>openReference(row)}>Ver {row.family}</button>)}</div>
+    </>}
+    {!ambiguous&&!selected&&!foundCode&&<MobileAcervoQueryAssistant key={submittedQuery} question={submittedQuery} onOpen={openSection}/>}
+  </article>;
+ }
  return <section className={compact?styles.detailCard:styles.screen}>{compact?<><h3>Calculadora de campo</h3><p>Registre os dados medidos e, se desejar, anexe o cálculo ao diagnóstico da OS.</p></>:<>
  <header id="field-acervo-title" className={styles.libraryHeader}>
    {tab!=='home'&&<button type="button" className={styles.back} onClick={()=>openSection('home')}><ArrowLeft size={18} aria-hidden="true"/> Voltar ao acervo</button>}
@@ -55,10 +83,14 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
    {tab==='home'&&<p className={styles.subtitle}>Escolha uma ferramenta ou busque pelo equipamento.</p>}
  </header>
  {tab==='home'&&<>
-   <label className={styles.librarySearch}><Search size={19} aria-hidden="true"/><input type="search" aria-label="Buscar no Acervo Técnico" value={query} maxLength={100} placeholder="Marca, modelo, código ou ferramenta" onChange={e=>setQuery(e.target.value)}/></label>
+   <form className={styles.libraryQuestion} onSubmit={e=>{e.preventDefault();setSubmittedQuery(query.trim());}}>
+     <label className={styles.librarySearch}><Search size={19} aria-hidden="true"/><input type="search" aria-label="Buscar no Acervo Técnico" value={query} maxLength={240} placeholder="Ex.: o que significa E4 no ar Gree?" onChange={e=>{setQuery(e.target.value);setSubmittedQuery('')}}/></label>
+     <button type="submit" className={styles.primaryAction} disabled={!q}>Consultar</button>
+   </form>
+   <div aria-live="polite">{answerCard()}</div>
    <div className={styles.libraryTiles} role="group" aria-label="Ferramentas do acervo">{matchingTools.map(({id,label,hint,icon:Icon,tone})=>
     <button key={id} data-proar-tone={tone} type="button" onClick={()=>openSection(id)}><Icon size={22} aria-hidden="true"/><strong>{label}</strong><small>{hint}</small></button>)}</div>
-   {q&&<div className={styles.libraryResults} aria-label="Resultados da busca">
+   {q&&!answer&&<div className={styles.libraryResults} aria-label="Resultados da busca">
     {!matchingTools.length&&!matchingSources.length&&!matchingCodes.length&&<p role="status">Sem resultado na base atual. Tente pela marca, pelo código ou por outro termo.</p>}
     {matchingCodes.length>0&&<><h2>Códigos e linhas documentadas</h2><p>Confira se a linha corresponde à etiqueta do equipamento antes de usar a referência.</p>
       {matchingCodes.slice(0,6).map(row=><button type="button" className={styles.secondaryAction} key={row.id} onClick={()=>openReference(row)}>{row.code} • {row.brand} • {row.family}</button>)}
@@ -85,7 +117,7 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  <div className={styles.libraryTable}><table><caption>Trecho de referência — pressão de saturação</caption><thead><tr><th>°C</th>{keys.map(k=><th key={k}>{k==='r407cLiquid'?'Líquido / bolha':k==='r407cVapor'?'Vapor / orvalho':fluid==='R-410A'?'Líquido':'Saturação'} ({unit==='psi'?'psig':'bar(g)'})</th>)}</tr></thead><tbody>{ptReference.map(row=><tr key={row.f}><td>{((row.f-32)*5/9).toFixed(1)}</td>{keys.map(k=><td key={k}>{(unit==='bar'?row[k]*0.0689475729:row[k]).toFixed(2)}</td>)}</tr>)}</tbody></table></div>
  <label className={styles.formLabel}>Pressão medida ({unit==='psi'?'psig':'bar(g)'}) • estimativa limitada ao trecho<input inputMode="decimal" value={pressure} onChange={e=>setPressure(e.target.value)}/></label>{pressure&&keys.map(k=>{const t=referenceTemperature(pressurePsi,k);return <p key={k}>{k==='r407cVapor'?'Orvalho':k==='r407cLiquid'?'Bolha':'Saturação'}: {t===null?'fora da faixa disponível; consulte a fonte completa':`${t.toFixed(2)} °C — interpolação linear aproximada`}</p>})}<p>Superaquecimento usa referência de vapor/orvalho; sub-resfriamento usa líquido/bolha. Não extrapolamos fora do trecho.</p>{source('pt')}{source('safety')}</article>}
  {tab==='codes'&&<article className={styles.detailCard}><h2>Consultar código por marca e modelo/linha</h2><label className={styles.formLabel}>Marca<select value={brand} onChange={e=>{setBrand(e.target.value);setFamily('')}}>{['Daikin','LG','Samsung','Midea','Carrier','Elgin','TCL','Gree'].map(b=><option key={b}>{b}</option>)}</select></label><label className={styles.formLabel}>Modelo / linha confirmada<select value={family} onChange={e=>setFamily(e.target.value)}><option value="">Selecione a linha do manual</option>{[...new Set(technicalCodes.filter(c=>c.brand===brand).map(c=>c.family))].map(f=><option key={f}>{f}</option>)}</select></label><label className={styles.formLabel}>Código exibido<input value={code} maxLength={20} placeholder="Ex.: U4, E1 ou PISCA 1X" autoCapitalize="characters" onChange={e=>setCode(e.target.value)}/></label>
- <p>{technicalCodes.length} registros em {[...new Set(technicalCodes.map(c=>c.brand))].length} marcas. A cobertura é limitada às linhas e fontes selecionáveis. Artigos gerais não confirmam compatibilidade de modelo.</p>{!family?<p className={styles.warning}>Selecione uma linha com manual validado. Não aplicamos um código de outra marca ou modelo.</p>:!matches.length?<p>Nenhum código validado encontrado nessa linha. Consulte o manual específico.</p>:matches.map(c=><div className={styles.supportItem} key={c.id}><strong>{c.brand} • {c.family} • {c.code}</strong><p>{c.meaning}</p>{"kind" in c&&<small>{c.kind==="status"?"Aviso / funcionamento — não é defeito confirmado":c.kind==="protection"?"Proteção — requer investigação":"Indicação de falha — causa não confirmada"}</small>}{"models" in c&&c.models&&<p>Modelos documentados: {c.models.join(", ")}</p>}{source(c.source as keyof typeof technicalSources)}<button type="button" className={styles.secondaryAction} aria-pressed={ids.includes(c.id)} onClick={()=>favorite(c.id)}>{ids.includes(c.id)?'★ Salvo':'☆ Favoritar código'}</button></div>)}{family&&<MobileErrorAssistant key={`${brand}:${family}:${code}`} brand={brand} family={family} code={code}/>}<p>Código indica uma condição a investigar; não comprova sozinho defeito de uma peça.</p></article>}
+ <p>{technicalCodes.length} registros em {[...new Set(technicalCodes.map(c=>c.brand))].length} marcas. A cobertura é limitada às linhas e fontes selecionáveis. Artigos gerais não confirmam compatibilidade de modelo.</p>{!family?<p className={styles.warning}>Selecione uma linha com manual validado. Não aplicamos um código de outra marca ou modelo.</p>:!matches.length?<p>Nenhum código validado encontrado nessa linha. Consulte o manual específico.</p>:matches.map(c=><div className={styles.supportItem} key={c.id}><strong>{c.brand} • {c.family} • {c.code}</strong>{meaning(c)}{"kind" in c&&<small>{c.kind==="status"?"Aviso / funcionamento — não é defeito confirmado":c.kind==="protection"?"Proteção — requer investigação":"Indicação de falha — causa não confirmada"}</small>}{"models" in c&&c.models&&<p>Modelos documentados: {c.models.join(", ")}</p>}{source(c.source as keyof typeof technicalSources)}<button type="button" className={styles.secondaryAction} aria-pressed={ids.includes(c.id)} onClick={()=>favorite(c.id)}>{ids.includes(c.id)?'★ Salvo':'☆ Favoritar código'}</button></div>)}{family&&<MobileErrorAssistant key={`${brand}:${family}:${code}`} brand={brand} family={family} code={code}/>}<p>Código indica uma condição a investigar; não comprova sozinho defeito de uma peça.</p></article>}
  {tab==='manuals'&&<article className={styles.detailCard}><h2>Manuais e fontes</h2>
    <p>Arquivos externos exigem internet. Confira a marca e a linha no próprio manual.</p>
    <label className={styles.formLabel}>Fabricante<select value={sourceBrand} onChange={e=>setSourceBrand(e.target.value)}><option value="">Todos</option>{codeBrands.map(brand=><option key={brand}>{brand}</option>)}</select></label>
