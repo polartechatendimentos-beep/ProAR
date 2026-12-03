@@ -185,6 +185,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     </div>
     <label id={`field-${order.id}-diagnosis`} className={styles.formLabel}>{diagnosisFieldLabel}<small>{isCorrectiveOrDiagnostic?"Descreva o sintoma, o que foi verificado e a causa provável (se identificada).":"Registre o estado do equipamento antes do serviço e qualquer irregularidade observada."}</small><textarea value={diagnosis} onChange={event=>setDiagnosis(event.target.value)} maxLength={4000} placeholder={isCorrectiveOrDiagnostic?"Sintoma relatado:\nVerificações realizadas:\nCausa provável ou situação:":"Estado inicial:\nIrregularidades observadas:"}/></label>
     <label id={`field-${order.id}-executedService`} className={styles.formLabel}>Serviço executado<textarea value={report} onChange={event=>setReport(event.target.value)} maxLength={8000} placeholder="Ex.: limpeza realizada, dreno desobstruído, teste funcional concluído."/></label>
+    <LocalFieldAssistant diagnosis={diagnosis} report={report} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onApply={(target,value)=>target==="condition"?setDiagnosis(value):setReport(value)}/>
     <details className={styles.osDisclosure}><summary>Observações, medições e modelo</summary>
     <label className={styles.formLabel}>Modelo de relatório<select value={template} onChange={e=>setTemplate(e.target.value)}><option value="">Selecionar modelo</option>{reportTemplates.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label><button type="button" className={styles.secondaryAction} disabled={!template||busy} onClick={()=>{const chosen=reportTemplates.find(item=>item.id===template);if(chosen)setReport(previous=>[previous,chosen.text].filter(Boolean).join("\n\n").slice(0,8000));}}>Inserir modelo para preencher</button>
     <label className={styles.formLabel}>Observações adicionais • opcional<textarea maxLength={4000} value={observations} onChange={e=>setObservations(e.target.value)}/></label>
@@ -218,7 +219,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     {mediaBusy&&<p role="status">Preparando as fotos selecionadas. Aguarde antes de salvar ou concluir.</p>}
     {!review&&<details className={styles.osDisclosure}><summary>Outras ações da OS</summary>
     <FieldAttendanceControls order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
-    <LocalFieldAssistant diagnosis={diagnosis} report={report} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onApply={setReport}/>
+
     <FieldServicePicker order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} send={sendExtra}/>
     <FieldOrderTools scope={scope} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     </details>}
