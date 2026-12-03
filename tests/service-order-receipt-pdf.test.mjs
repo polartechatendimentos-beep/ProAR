@@ -15,3 +15,17 @@ test('long reports paginate without moving signatures beyond the printable page'
  const doc=buildServiceOrderReceiptPdf(receipt,[]);assert.ok(doc.getNumberOfPages()>2);assert.equal(Object.keys(doc.internal.collections.addImage_images).length,2);
  for(const page of doc.internal.pages.filter(Boolean)){assert.ok(page.some(line=>line.includes('Página'))||page.some(line=>line.includes('Pág')));}
 });
+
+test("o PDF da OS agendada usa o papel timbrado e distingue diagnóstico de execução",()=>{
+ const receipt=pdfReceiptFixture();
+ receipt.company={tradeName:"Outra empresa",legalName:"Razão social da unidade",city:"Cidade de teste",state:"SP",phone:"(17) 2000-0000",logo:images[2]};
+ receipt.completedAt="";receipt.status="Agendada";receipt.scheduledDate="2026-12-07 • 08:30";receipt.diagnosis="";receipt.report="";
+ const pdf=buildServiceOrderReceiptPdf(receipt,[]);
+ assert.equal(pdf.getNumberOfPages(),1);
+ assert.equal(Object.keys(pdf.internal.collections.addImage_images).length,3);
+ const commands=pdf.internal.pages[1].join("\n");
+ for(const expected of ["RAZÃO SOCIAL DA UNIDADE","DADOS DO CLIENTE E LOCAL","DADOS DO ATENDIMENTO","07/12/2026","08:30","Agendada","DIAGNÓSTICO TÉCNICO","SERVIÇO EXECUTADO","ASSINATURAS DO ATENDIMENTO"])
+   assert.ok(commands.includes(expected),`Faltou: ${expected}`);
+ assert.match(commands,/Página 1 de 1/);
+ assert.doesNotMatch(commands,/Conclusão:/);
+});
