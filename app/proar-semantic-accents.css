@@ -283,3 +283,50 @@
     color:#f8fcff!important;
   }
 }
+
+/* Handset PDV: the system header already identifies Vendas. Keep operational
+   warnings visible, and reserve a real column for every catalog thumbnail. */
+@media (max-width:767px){
+  .proar-full-system .pdv-polartech .sales-top .pdv-brand,
+  .proar-full-system .pdv-polartech .sales-top:has(.pdv-connection[data-online="true"]),
+  .proar-full-system .pdv-polartech .pdv-offline-strip[data-quiet="true"] {
+    display:none!important;
+  }
+  .proar-full-system .pdv-polartech .sales-top {
+    justify-content:flex-start;
+    min-height:0!important;
+    padding:6px 10px!important;
+  }
+  .proar-full-system .pdv-polartech .sales-mode-tabs {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px;
+  }
+  .proar-full-system .pdv-polartech :is(.sales-mode-tabs,.pdv-tabs)>button {
+    min-height:44px!important;
+    min-width:0!important;
+    padding-inline:4px!important;
+    white-space:normal;
+    line-height:1.2;
+  }
+  .proar-full-system .pdv-polartech .pdv-tabs>button {flex:1 0 0}
+  .proar-full-system .pdv-polartech .pdv-find .pdv-search input {
+    background:transparent!important;
+    border:0!important;
+    box-shadow:none!important;
+    font-size:16px!important;
+  }
+  .app-shell .pdv-polartech .pdv-catalog>button {
+    grid-template-columns:44px minmax(0,1fr) 44px!important;
+    gap:8px!important;
+  }
+  .app-shell .pdv-polartech .pdv-catalog>button>.pdv-catalog-thumb {
+    width:44px!important;
+    height:44px!important;
+    overflow:hidden;
+  }
+  .app-shell .pdv-polartech .pdv-catalog .pdv-catalog-meta strong {
+    overflow-wrap:anywhere;
+    -webkit-line-clamp:unset;
+  }
+}
