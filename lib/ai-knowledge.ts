@@ -26,7 +26,7 @@ export async function readAiKnowledge(companyId: string): Promise<AiKnowledgeEnt
   return Array.isArray(entries) ? entries.filter((entry): entry is AiKnowledgeEntry =>
     Boolean(entry && typeof entry === "object" && typeof (entry as AiKnowledgeEntry).id === "string"
       && typeof (entry as AiKnowledgeEntry).question === "string" && typeof (entry as AiKnowledgeEntry).answer === "string")
-  ).slice(0, 100) : [];
+  ).slice(0, 600) : [];
 }
 
 export async function writeAiKnowledge(companyId: string, entries: AiKnowledgeEntry[]): Promise<boolean> {
@@ -36,7 +36,7 @@ export async function writeAiKnowledge(companyId: string, entries: AiKnowledgeEn
   const response = await databaseFetch(`${db.url}/rest/v1/proar_state?on_conflict=id`, {
     method: "POST",
     headers: { ...tenantHeaders(db.key), Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({ id: stateId(companyId), payload: { entries: entries.slice(0, 100), updatedAt: now }, updated_at: now }),
+    body: JSON.stringify({ id: stateId(companyId), payload: { entries: entries.slice(0, 600), updatedAt: now }, updated_at: now }),
     cache: "no-store",
   });
   return response.ok;
