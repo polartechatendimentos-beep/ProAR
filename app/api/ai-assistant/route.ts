@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
   }
   if (!message && !images.length) return reply({ error: "Escreva sua dúvida ou anexe uma foto." }, 400);
   if (message.length > 2500) return reply({ error: "Escreva uma pergunta de até 2.500 caracteres." }, 400);
-  const promptMessage = message || "Analise as fotos anexadas para ajudar o técnico. Descreva somente o que é visível, separe observações de hipóteses, indique o que não pode ser confirmado pela imagem e sugira verificações seguras.");
+  const promptMessage = message || "Analise as fotos anexadas para ajudar o técnico. Descreva somente o que é visível, separe observações de hipóteses, indique o que não pode ser confirmado pela imagem e sugira verificações seguras.";
   const allowedTopics = new Set(["ProAR", "Climatização", "Atendimento", "Comercial", "Licitações", "Relatórios", "Laudos"]);
   const topic = typeof body.topic === "string" && allowedTopics.has(body.topic) ? body.topic : "ProAR";
   const history: ChatMessage[] = Array.isArray(body.history)
