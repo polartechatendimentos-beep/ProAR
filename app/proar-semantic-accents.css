@@ -275,3 +275,11 @@
 .proar-full-system .pdv-polartech .pdv-amount-tile>strong {color:var(--ux-text)!important}
 :root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .pdv-polartech .pdv-amount-tile>strong {color:var(--proar-cyan)!important}
 :root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .pdv-polartech .pdv-customer-change>strong {color:var(--proar-emerald)!important}
+@media(max-width:900px){
+  :root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .pdv-polartech .pdv-cart-jump {
+    background:#18577d!important;border-color:#4183a6!important;color:#f8fcff!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .pdv-polartech .pdv-cart-jump :is(span,b,svg) {
+    color:#f8fcff!important;
+  }
+}
