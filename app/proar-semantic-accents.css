@@ -133,3 +133,63 @@
 .proar-full-system .company-context.proar-company-strip .proar-company-taxid {
   display: inline;
 }
+
+/* OS list: reuse the dashboard's semantic accents without repainting the shell. */
+.proar-full-system .service-orders {
+  --os-list-primary:var(--proar-cyan);
+  --os-list-cta:#18577d;
+  --os-list-cta-hover:#14668f;
+  --os-list-cta-text:#f8fcff;
+}
+.proar-full-system .service-orders .module-summary>article:nth-child(1) {--os-list-tone:var(--proar-cyan)}
+.proar-full-system .service-orders .module-summary>article:nth-child(2) {--os-list-tone:var(--proar-violet)}
+.proar-full-system .service-orders .module-summary>article:nth-child(3) {--os-list-tone:var(--proar-emerald)}
+.proar-full-system .service-orders .module-summary>article:nth-child(4) {--os-list-tone:var(--proar-amber)}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .module-summary>article {
+  background:var(--ux-card)!important;
+  border-color:var(--ux-border)!important;
+  box-shadow:inset 0 2px var(--os-list-tone);
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .module-summary>article>span,
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .service-order-flow>button>span {
+  color:var(--os-list-tone,var(--proar-accent))!important;
+  background:color-mix(in srgb,var(--os-list-tone,var(--proar-accent)) 12%,var(--ux-card))!important;
+  border:1px solid color-mix(in srgb,var(--os-list-tone,var(--proar-accent)) 34%,var(--ux-card));
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .module-summary>article>span svg,
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .module-summary>article strong {
+  color:var(--os-list-tone)!important;
+}
+.app-shell.proar-full-system .service-orders .module-summary>article em {
+  color:var(--ux-muted)!important;
+  font-size:11px!important;font-style:normal;line-height:1.3;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .service-order-flow>button {
+  background:var(--ux-card)!important;border-color:var(--ux-border)!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .service-order-flow>button[aria-pressed="true"] {
+  background:color-mix(in srgb,var(--proar-accent) 11%,var(--ux-card))!important;
+  border-color:var(--proar-accent)!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-toolbar .os-list-create {
+  background:var(--os-list-cta)!important;color:var(--os-list-cta-text)!important;border-color:transparent!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-toolbar .os-list-create:hover {
+  background:var(--os-list-cta-hover)!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-toolbar .os-list-create :is(svg,span) {
+  color:var(--os-list-cta-text)!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel :is(.client-cell>span,.tech>span) {
+  background:color-mix(in srgb,var(--os-list-primary) 12%,var(--ux-card))!important;
+  color:var(--os-list-primary)!important;
+  font-size:10px!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel .order-id {color:var(--os-list-primary)!important}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel .review-date {color:var(--proar-amber)!important}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel .quick-order-actions button {
+  color:var(--ux-text)!important;background:var(--ux-card)!important;border-color:var(--ux-border)!important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel .quick-order-actions button:hover {border-color:currentColor!important}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel .quick-order-actions button.whatsapp-action {color:var(--proar-emerald)!important}
+:root:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .service-orders .os-list-panel .quick-order-actions button.delete-action {color:var(--proar-rose)!important}
