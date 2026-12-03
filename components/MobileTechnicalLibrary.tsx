@@ -1,4 +1,6 @@
 'use client';
+import {BookOpen} from 'lucide-react';
+import {ProarModuleTitle} from './ProarModuleTitle';
 import {MobileErrorAssistant} from './MobileErrorAssistant';
 import {useEffect,useState} from 'react';
 import {convertTechnicalUnit,technicalDifference,technicalSources,technicalCodes,refrigerants,refrigerantKeys,ptReference,referenceTemperature,searchTechnicalCodes,type RefrigerantKey} from '@/lib/mobile-technical-library';
@@ -21,7 +23,7 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab="fluids",
  const ptSaturation=calcKey&&Number.isFinite(calcPressurePsi)?referenceTemperature(calcPressurePsi,calcKey):null;
  const effectiveSaturation=calcMethod==="pt"?ptSaturation:number(saturation);
  function source(id:keyof typeof technicalSources){const s=technicalSources[id];return <div className={styles.librarySource}><a href={s.url} target="_blank" rel="noopener noreferrer">Abrir fonte: {s.title} ↗</a><button type="button" aria-pressed={ids.includes(id)} onClick={()=>favorite(id)}>{ids.includes(id)?'★ Favorito':'☆ Favoritar'}</button><small>Conferido em {s.checkedAt}. Documento externo exige conexão.</small></div>}
- return <section className={compact?styles.detailCard:styles.screen}>{compact?<><h3>Calculadora de campo</h3><p>Registre os dados medidos e, se desejar, anexe o cálculo ao diagnóstico da OS.</p></>:<><p className={styles.eyebrow}>CONHECIMENTO EM CAMPO</p><h1 className={styles.title}>Acervo técnico</h1><p className={styles.subtitle}>Fontes identificadas, consulta por linha de equipamento e cálculos com unidades explícitas.</p>
+ return <section className={compact?styles.detailCard:styles.screen}>{compact?<><h3>Calculadora de campo</h3><p>Registre os dados medidos e, se desejar, anexe o cálculo ao diagnóstico da OS.</p></>:<><p className={styles.eyebrow}>CONHECIMENTO EM CAMPO</p><ProarModuleTitle icon={BookOpen} moduleName="Base Técnica" className={styles.title}>Acervo técnico</ProarModuleTitle><p className={styles.subtitle}>Fontes identificadas, consulta por linha de equipamento e cálculos com unidades explícitas.</p>
  <div className={styles.filterChips} role="group" aria-label="Seções do acervo">{[['diagnostic','Diagnóstico guiado'],['fluids','Fluidos / tabela P–T'],['codes','Códigos de falha'],['manuals','Manuais e favoritos'],['tools','Calculadoras']].map(([id,label])=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>{setTab(id);setResult('')}}>{label}</button>)}</div>
  {notice&&<p role="status">{notice}</p>}</>}
  {tab==='diagnostic'&&<article className={styles.detailCard}><h2>Diagnóstico guiado do aparelho</h2><p>Registre o sintoma, confira o modelo, organize evidências e anexe um resumo à O.S. O roteiro apoia a análise; não confirma sozinho a causa nem indica troca de peça.</p>

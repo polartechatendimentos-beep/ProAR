@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import {Bell} from "lucide-react";
+import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import type { ConversationBottlenecks, DailyActionableDigest } from "../../../lib/daily-actionable-digest";
 import styles from "../workspace.module.css";
 import { useAttendancePalette } from "../useAttendancePalette";
@@ -46,10 +48,10 @@ export default function DailyPendingDigestPage() {
     { heading: `Visitas de ${dayLabel(data.tomorrow)} sem presença confirmada`, ...data.visits, href: "/?tab=agenda", link: "Abrir agenda" },
   ] : [];
   const hasItems = sections.some(item => item.total > 0);
-  return <main className={`${styles.workspace} ${darkMode ? styles.workspaceDark : ""}`}>
+  return <main data-proar-appearance={darkMode?"dark":"light"} className={`proar-ui-surface proar-ui-attendance ${styles.workspace} ${darkMode ? styles.workspaceDark : ""}`}>
     <div className={styles.content}>
       <header className={styles.header}>
-        <div><Link href="/atendimento">Voltar ao Atendimento</Link><h1>Pendências do dia</h1><p>Conferência da empresa para fechar o expediente. Nenhuma mensagem é enviada por esta tela.</p></div>
+        <div><Link href="/atendimento">Voltar ao Atendimento</Link><ProarModuleTitle moduleName="Central de pendências" icon={Bell}>Pendências do dia</ProarModuleTitle><p>Conferência da empresa para fechar o expediente. Nenhuma mensagem é enviada por esta tela.</p></div>
         <button className={styles.refresh} disabled={!data && !error} onClick={() => { setData(null); setError(""); setRefresh(current => current + 1); }}>Atualizar pendências</button>
       </header>
       {error && <section className={styles.panel} role="alert"><p>{error}</p></section>}
