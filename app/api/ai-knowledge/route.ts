@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
   if (question.length < 3 || question.length > 600) return reply({ error: "Informe uma dúvida de 3 a 600 caracteres." }, 400);
   if (answer.length < 3 || answer.length > 1600) return reply({ error: "Informe uma resposta aprovada de 3 a 1.600 caracteres." }, 400);
   const entries = await readAiKnowledge(ctx.companyId);
-  if (entries.length >= 600) return reply({ error: "A base chegou ao limite de 600 exemplos. Remova exemplos antigos antes de adicionar outro." }, 409);
+  if (entries.length >= 1600) return reply({ error: "A base chegou ao limite de 1.600 exemplos. Remova exemplos antigos antes de adicionar outro." }, 409);
   const now = new Date().toISOString();
   const entry: AiKnowledgeEntry = { id: randomUUID(), topic, question, answer, createdAt: now, updatedAt: now, updatedBy: String(ctx.session.displayName || ctx.session.username || "Administrador").slice(0, 100) };
   if (!await writeAiKnowledge(ctx.companyId, [entry, ...entries])) return reply({ error: "Não foi possível salvar o exemplo de treinamento." }, 502);
