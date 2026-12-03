@@ -94,6 +94,11 @@
 }
 
 @media (max-width: 520px) {
+  .app-shell .dashboard-accents .role-shortcuts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .app-shell .dashboard-accents .role-shortcuts button { padding-inline: 7px; gap: 5px; }
+  .app-shell .dashboard-accents .role-shortcuts .shortcut-icon { flex-basis: 26px; height: 26px; }
+  .app-shell .dashboard-accents .shortcut-arrow { display: none; }
+  .app-shell .dashboard-accents .live-status { display: flex; margin-inline-start: 3px; }
   .app-shell .dashboard-accents .command-row { justify-content: space-between; }
   .app-shell .dashboard-accents .periods { width: 100%; }
   .app-shell .dashboard-accents .periods button { flex: 1 1 auto; padding-inline: 8px; }
