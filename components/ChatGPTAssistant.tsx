@@ -90,7 +90,8 @@ export function ChatGPTAssistant() {
       if (!response.ok) throw new Error(result.error || "Não foi possível enviar a sugestão.");
       setLearningDraft(null);
       setLearningPrivacyReviewed(false);
-      setError("Sugestão enviada à fila de revisão. Ela só entra no aprendizado depois da aprovação de um administrador.");
+      setError("");
+      setTrainingNotice("Sugestão enviada à fila de revisão. Ela só entra no aprendizado depois da aprovação de um administrador.");
     } catch (reason) { setTrainingError(reason instanceof Error ? reason.message : "Falha ao enviar a sugestão."); }
     finally { setTrainingBusy(false); }
   };
@@ -285,7 +286,7 @@ export function ChatGPTAssistant() {
           <button type="button" className={styles.iconButton} title="Fechar" aria-label="Fechar assistente" onClick={() => setOpen(false)}><X size={17}/></button>
         </div>
       </header>
-      <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Técnicos</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option><option>Laudos</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { setTrainingOpen(value => !value); setTrainingError(""); setTrainingNotice(""); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
+      <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Técnicos</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option><option>Laudos</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { const nextOpen = !trainingOpen; setTrainingOpen(nextOpen); setTrainingError(""); setTrainingNotice(""); if (nextOpen && canManageTraining) void fetch("/api/ai-knowledge/suggestions", { cache: "no-store" }).then(async response => { if (response.ok) { const result = await response.json(); setLearningSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []); } }).catch(() => {}); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
       <div className={styles.messages} aria-live="polite">
         {trainingOpen ? <div className={styles.training}>
           <div className={styles.welcome}><strong>Ensinar a IA com uma resposta aprovada</strong>Registre uma dúvida e a resposta que a equipe deseja usar. O assistente consultará exemplos relacionados para redigir novas respostas.</div>
