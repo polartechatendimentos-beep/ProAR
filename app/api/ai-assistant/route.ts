@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
     const overlap = [...queryWords].filter(word => entryWords.has(word)).length;
     return { entry, score: overlap + (entry.topic.toLowerCase() === topic.toLowerCase() ? 0.25 : 0) };
   }).filter(item => item.score > 0).sort((a, b) => b.score - a.score).filter(({ entry }) => {
-    const answerKey = entry.answer.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/\\s+/g, " ").trim();
+    const answerKey = entry.answer.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
     if (seenAnswerKeys.has(answerKey)) return false;
     seenAnswerKeys.add(answerKey);
     return true;
