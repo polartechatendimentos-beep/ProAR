@@ -1,6 +1,8 @@
 'use client';
-import {ArrowLeft, BookOpen, Calculator, Droplets, FileText, Search, Star, Stethoscope, Tags} from 'lucide-react';
+import {ArrowLeft, BookOpen, Calculator, CircuitBoard, Droplets, FileText, Lightbulb, Search, Star, Stethoscope, Tags} from 'lucide-react';
 import {ProarModuleTitle} from './ProarModuleTitle';
+import {AcervoComponentReferences,AcervoLedDecoder} from './MobileAcervoFieldTools';
+import {acervoEquipmentType,acervoModels,acervoTypes,findTechnicalSymptoms,parseFavoriteModels} from '@/lib/mobile-acervo-field';
 import {MobileAcervoQueryAssistant} from './MobileAcervoQueryAssistant';
 import {MobileErrorAssistant} from './MobileErrorAssistant';
 import {lookupTechnicalQuestion,technicalCodeGuidance,type TechnicalCodeRecord} from '@/lib/mobile-technical-query';
@@ -13,14 +15,18 @@ const toolSections=[
  {id:'diagnostic',label:'Diagnóstico guiado',hint:'Sintomas, evidências e medições',terms:'sintoma aparelho nao gela vazamento',icon:Stethoscope,tone:'violet'},
  {id:'fluids',label:'Fluidos e tabela P–T',hint:'Pressão e temperatura',terms:'gas refrigerante regua pt pressao saturacao r410a r32',icon:Droplets,tone:'emerald'},
  {id:'tools',label:'Calculadoras',hint:'Conversão e diferença térmica',terms:'conversao psi bar btu temperatura superaquecimento sub-resfriamento',icon:Calculator,tone:'cyan'},
+ {id:'leds',label:'Leitura de LEDs',hint:'Piscadas por modelo e por luz',terms:'led led piscadas luz painel piscando fujitsu',icon:Lightbulb,tone:'amber'},
+ {id:'components',label:'Referências de componentes',hint:'Sensores e documentação técnica',terms:'componentes sensor ntc resistencia placa pinagem',icon:CircuitBoard,tone:'violet'},
  {id:'favorites',label:'Favoritos',hint:'Suas consultas salvas',terms:'favorito favoritos salvos',icon:Star,tone:'amber'},
 ] as const;
 const searchKey=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
 type SourceId=keyof typeof technicalSources;
 const sourceRows=Object.entries(technicalSources) as [SourceId,(typeof technicalSources)[SourceId]][];
 const codeBrands=[...new Set(technicalCodes.map(row=>row.brand))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}:{scope:string;compact?:boolean;initialTab?:string;onResult?:(value:string)=>void}){
+export function MobileTechnicalLibrary({scope,compact=false,initialTab,canViewComponents=false,onResult}:{scope:string;compact?:boolean;initialTab?:string;canViewComponents?:boolean;onResult?:(value:string)=>void}){
  const [tab,setTab]=useState(initialTab??(compact?'fluids':'home')),[query,setQuery]=useState(''),[submittedQuery,setSubmittedQuery]=useState(''),[sourceBrand,setSourceBrand]=useState(''),[sourceQuery,setSourceQuery]=useState(''),[fluid,setFluid]=useState('R-410A'),[brand,setBrand]=useState('Daikin'),[family,setFamily]=useState(''),[code,setCode]=useState(''),[pressure,setPressure]=useState(''),[unit,setUnit]=useState<'psi'|'bar'>('psi');
+ const [equipmentType,setEquipmentType]=useState(''),[exactModel,setExactModel]=useState(''),[initialLedModel,setInitialLedModel]=useState('');
+ const [modelFavorites,setModelFavorites]=useState<{scope:string;ids:string[]}>({scope:'',ids:[]});
  const [conversion,setConversion]=useState<'psi-bar'|'bar-psi'|'f-c'|'c-f'|'btu-kw'|'kw-btu'>('psi-bar'),[value,setValue]=useState(''),[mode,setMode]=useState<'superheat'|'subcool'>('superheat'),[line,setLine]=useState(''),[saturation,setSaturation]=useState(''),[result,setResult]=useState('');
  const [calcMethod,setCalcMethod]=useState<"pt"|"manual">("pt"),[calcFluid,setCalcFluid]=useState("R-410A"),[calcPressure,setCalcPressure]=useState(""),[calcUnit,setCalcUnit]=useState<"psi"|"bar">("psi");
  const [favorites,setFavorites]=useState<{scope:string;ids:string[]}>({scope:'',ids:[]}),[notice,setNotice]=useState('');
@@ -28,6 +34,15 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  const key=`proar-technical-favorites-v1:${encodeURIComponent(scope)}`;
  useEffect(()=>{try{const ids=JSON.parse(localStorage.getItem(key)||'[]');setFavorites({scope,ids:Array.isArray(ids)?ids.filter((id:unknown)=>typeof id==='string'&&(Object.hasOwn(technicalSources,id)||technicalCodes.some(c=>c.id===id))).slice(0,50):[]});}catch{setNotice('Favoritos disponíveis apenas nesta sessão.')}},[key,scope]);
  const ids=favorites.scope===scope?favorites.ids:[];
+ const modelKey=`proar-technical-models-v1:${encodeURIComponent(scope)}`;
+ useEffect(()=>{try{setModelFavorites({scope,ids:parseFavoriteModels(localStorage.getItem(modelKey))});}catch{setModelFavorites({scope,ids:[]});}},[scope,modelKey]);
+ const modelIds=modelFavorites.scope===scope?modelFavorites.ids:[];
+ function toggleModel(id:string){
+  const updated=modelIds.includes(id)?modelIds.filter(item=>item!==id):[...modelIds,id].slice(-40);
+  setModelFavorites({scope,ids:updated});
+  try{localStorage.setItem(modelKey,JSON.stringify(updated));}catch{setNotice('Não foi possível salvar o modelo neste aparelho.');}
+ }
+
  function favorite(id:string){const next=ids.includes(id)?ids.filter(x=>x!==id):[...ids,id].slice(-50);setFavorites({scope,ids:next});try{localStorage.setItem(key,JSON.stringify(next));}catch{setNotice('Não foi possível salvar favoritos neste navegador.')}}
  const keys=refrigerantKeys[fluid]||[],matches=searchTechnicalCodes(brand,family,code);
  const number=(s:string)=>s.trim()?Number(s.replace(',','.')):NaN;
@@ -38,7 +53,12 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  const effectiveSaturation=calcMethod==="pt"?ptSaturation:number(saturation);
  const q=searchKey(query);
  const answer=submittedQuery?lookupTechnicalQuestion(submittedQuery):null;
- const matchingTools=toolSections.filter(section=>!q||searchKey(section.label+' '+section.hint+' '+section.terms).includes(q));
+ const matchingTools=toolSections.filter(section=>(section.id!=='components'||canViewComponents)&&(!q||searchKey(section.label+' '+section.hint+' '+section.terms).includes(q)));
+ const symptoms=findTechnicalSymptoms(submittedQuery);
+ const ledQuestion=/\b(?:leds?|piscad\w*|pisc\w*\s+\d+|luz\s+(?:fica\s+)?pisc\w*)\b/.test(searchKey(submittedQuery));
+ const codeRows=technicalCodes.filter(row=>row.brand===brand&&(!equipmentType||acervoEquipmentType(row)===equipmentType));
+ const scopedModels=acervoModels.filter(model=>model.brand===brand&&model.family===family&&model.destination==='codes');
+
  const getSourceBrands=(id:SourceId)=>codeBrands.filter(brand=>technicalCodes.some(c=>c.source===id&&c.brand===brand));
  const sourceMatches=(id:SourceId,text:string)=>{
    const models=technicalCodes.filter(c=>c.source===id).flatMap(c=>[c.brand,c.family,...('models' in c&&c.models ? c.models:[])]);
@@ -49,7 +69,15 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  const matchingCodes=q?technicalCodes.filter(c=>q.split(/\s+/).every(word=>searchKey([c.brand,c.family,c.code,...('models' in c&&c.models ? c.models:[])].join(' ')).includes(word))):[];
  const visibleSources=sourceRows.filter(([id])=>(!sourceBrand||getSourceBrands(id).includes(sourceBrand))&&sourceMatches(id,sourceQuery));
  function openSection(section:string){setTab(section);setResult('');requestAnimationFrame(()=>document.getElementById('field-acervo-title')?.scrollIntoView({block:'start'}));}
- function openReference(row:(typeof technicalCodes)[number]){setBrand(row.brand);setFamily(row.family);setCode(row.code);openSection('codes');}
+ function openReference(row:(typeof technicalCodes)[number]){setBrand(row.brand);setEquipmentType('');setFamily(row.family);setExactModel('');setCode(row.code);openSection('codes');}
+ function openModel(model:(typeof acervoModels)[number]){
+  if(model.destination==='leds'){setInitialLedModel(model.model);openSection('leds');return;}
+  setBrand(model.brand);setEquipmentType('');setFamily(model.family);setExactModel(model.id);setCode('');openSection('codes');
+ }
+ function openSymptom(symptom:(typeof symptoms)[number]){
+  setDiagReport('');setDiagSymptom(symptom.id==='risk'?'outro':symptom.id);setDiagNotes(submittedQuery);openSection('diagnostic');
+ }
+
  function source(id:keyof typeof technicalSources){const s=technicalSources[id];return <div className={styles.librarySource}><a href={s.url} target="_blank" rel="noopener noreferrer">Abrir fonte: {s.title} ↗</a><button type="button" aria-pressed={ids.includes(id)} onClick={()=>favorite(id)}>{ids.includes(id)?'★ Favorito':'☆ Favoritar'}</button><small>Conferido em {s.checkedAt}. Documento externo exige conexão.</small></div>}
  function meaning(row:TechnicalCodeRecord){
   const guidance=technicalCodeGuidance(row);
@@ -63,7 +91,10 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
   const summary=highlighted?rows.slice(0,2):specificity==='reference'&&rows.length>1?[]:rows.slice(0,1);
   return <article className={styles.libraryAnswer} aria-label="Resposta do Acervo">
     <h2>{!ambiguous&&foundCode&&foundBrand?`${foundBrand} · ${foundCode}`:'Resposta do Acervo'}</h2>
+    {symptoms.length>0&&<section aria-label="Sintomas na mensagem">{symptoms.map(symptom=><div key={symptom.id} className={symptom.id==='risk'?styles.warning:undefined}><p><strong>{symptom.title}:</strong> {symptom.detail}</p>{symptom.id!=='risk'&&<button type="button" className={styles.secondaryAction} onClick={()=>openSymptom(symptom)}>Abrir roteiro: {symptom.title}</button>}</div>)}</section>}
+    {ledQuestion&&<p><button type="button" className={styles.secondaryAction} onClick={()=>openSection('leds')}>Abrir decodificador de piscadas</button></p>}
     {ambiguous?<p>Encontrei mais de uma marca ou código. Consulte um equipamento por vez.</p>:
+    (!foundCode&&(symptoms.length>0||ledQuestion))?null:
     !foundBrand?<p>Qual é a marca do aparelho? Inclua a marca ou o modelo da etiqueta na pergunta.</p>:
     !foundCode?<p>Não identifiquei o código do visor. Digite a marca e o código como aparecem no equipamento.</p>:
     !selected?<p>Não encontrei uma referência para essa combinação na base atual. Confira o código e o modelo na etiqueta e consulte o manual específico.</p>:<>
@@ -73,7 +104,7 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
       <p><strong>{specificity==='model'?'Confira se o manual cobre a versão e o mercado do equipamento.':'Qual é o modelo exato na etiqueta? Assim você confirma se a referência serve para esse aparelho.'}</strong></p>
       <div className={styles.libraryAnswerActions}>{rows.map(row=><button type="button" key={row.id} className={styles.secondaryAction} onClick={()=>openReference(row)}>Ver {row.family}</button>)}</div>
     </>}
-    {!ambiguous&&!selected&&!foundCode&&<MobileAcervoQueryAssistant key={submittedQuery} question={submittedQuery} onOpen={openSection}/>}
+    {!ambiguous&&!selected&&!foundCode&&!symptoms.length&&!ledQuestion&&<MobileAcervoQueryAssistant key={submittedQuery} question={submittedQuery} onOpen={openSection}/>}
   </article>;
  }
  return <section className={compact?styles.detailCard:styles.screen}>{compact?<><h3>Calculadora de campo</h3><p>Registre os dados medidos e, se desejar, anexe o cálculo ao diagnóstico da OS.</p></>:<>
@@ -99,6 +130,8 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
    </div>}
  </>}
  {notice&&<p role="status">{notice}</p>}</>}
+ {tab==='leds'&&<AcervoLedDecoder initialModel={initialLedModel} saved={modelIds.includes('fujitsu-knca')} onFavorite={()=>toggleModel('fujitsu-knca')}/>}
+ {tab==='components'&&canViewComponents&&<AcervoComponentReferences/>}
  {tab==='diagnostic'&&<article className={styles.detailCard}><h2>Diagnóstico guiado do aparelho</h2><p>Registre o sintoma, confira o modelo, organize evidências e anexe um resumo à O.S. O roteiro apoia a análise; não confirma sozinho a causa nem indica troca de peça.</p>
  <label className={styles.formLabel}>Sintoma principal<select value={diagSymptom} onChange={e=>{setDiagSymptom(e.target.value);setDiagReport('')}}><option value="">Selecione o sintoma</option><option value="nao_gela">Não refrigera ou não aquece</option><option value="nao_liga">Não liga / desarma</option><option value="vazamento">Água ou gelo na unidade</option><option value="ruido">Ruído ou vibração</option><option value="codigo">Código ou luz piscando</option><option value="outro">Outro comportamento</option></select></label>
  {diagSymptom&&<div className={styles.warning}><strong>Roteiro de verificação</strong><p>{diagSymptom==='nao_gela'?'Confirme modo e setpoint, fluxo de ar e condição dos filtros; registre as temperaturas de retorno e insuflamento e compare as condições com o manual do modelo.':diagSymptom==='nao_liga'?'Registre o display, LEDs e qualquer código. Confirme as condições de alimentação somente conforme procedimento seguro e qualificação aplicável.':diagSymptom==='vazamento'?'Registre onde aparece água ou gelo e quando ocorre. Verifique visualmente bandeja, drenagem, isolamento e condições de instalação.':diagSymptom==='ruido'?'Identifique a unidade e a condição em que o ruído ocorre; registre áudio/vídeo e verifique visualmente fixações, contato e vibração.':diagSymptom==='codigo'?'Fotografe o display/LED e identifique as etiquetas das unidades interna e externa; selecione abaixo a linha correta antes de interpretar o código.':'Descreva quando o comportamento ocorre e quais condições foram observadas; compare com o manual específico do equipamento.'}</p></div>}
@@ -116,7 +149,12 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
  {tab==='fluids'&&<article className={styles.detailCard}><h2>Fluidos refrigerantes</h2><label className={styles.formLabel}>Fluido<select value={fluid} onChange={e=>setFluid(e.target.value)}>{refrigerants.map(r=><option key={r.id}>{r.id}</option>)}</select></label><p>Classificação informada nesta base: {refrigerants.find(r=>r.id===fluid)?.classification}. Confira a FDS e a identificação do equipamento. A tabela de saturação não define pressão de trabalho nem quantidade de carga.</p><label className={styles.formLabel}>Unidade de pressão manométrica<select value={unit} onChange={e=>setUnit(e.target.value as typeof unit)}><option value="psi">psig</option><option value="bar">bar(g)</option></select></label>
  <div className={styles.libraryTable}><table><caption>Trecho de referência — pressão de saturação</caption><thead><tr><th>°C</th>{keys.map(k=><th key={k}>{k==='r407cLiquid'?'Líquido / bolha':k==='r407cVapor'?'Vapor / orvalho':fluid==='R-410A'?'Líquido':'Saturação'} ({unit==='psi'?'psig':'bar(g)'})</th>)}</tr></thead><tbody>{ptReference.map(row=><tr key={row.f}><td>{((row.f-32)*5/9).toFixed(1)}</td>{keys.map(k=><td key={k}>{(unit==='bar'?row[k]*0.0689475729:row[k]).toFixed(2)}</td>)}</tr>)}</tbody></table></div>
  <label className={styles.formLabel}>Pressão medida ({unit==='psi'?'psig':'bar(g)'}) • estimativa limitada ao trecho<input inputMode="decimal" value={pressure} onChange={e=>setPressure(e.target.value)}/></label>{pressure&&keys.map(k=>{const t=referenceTemperature(pressurePsi,k);return <p key={k}>{k==='r407cVapor'?'Orvalho':k==='r407cLiquid'?'Bolha':'Saturação'}: {t===null?'fora da faixa disponível; consulte a fonte completa':`${t.toFixed(2)} °C — interpolação linear aproximada`}</p>})}<p>Superaquecimento usa referência de vapor/orvalho; sub-resfriamento usa líquido/bolha. Não extrapolamos fora do trecho.</p>{source('pt')}{source('safety')}</article>}
- {tab==='codes'&&<article className={styles.detailCard}><h2>Consultar código por marca e modelo/linha</h2><label className={styles.formLabel}>Marca<select value={brand} onChange={e=>{setBrand(e.target.value);setFamily('')}}>{['Daikin','LG','Samsung','Midea','Carrier','Elgin','TCL','Gree'].map(b=><option key={b}>{b}</option>)}</select></label><label className={styles.formLabel}>Modelo / linha confirmada<select value={family} onChange={e=>setFamily(e.target.value)}><option value="">Selecione a linha do manual</option>{[...new Set(technicalCodes.filter(c=>c.brand===brand).map(c=>c.family))].map(f=><option key={f}>{f}</option>)}</select></label><label className={styles.formLabel}>Código exibido<input value={code} maxLength={20} placeholder="Ex.: U4, E1 ou PISCA 1X" autoCapitalize="characters" onChange={e=>setCode(e.target.value)}/></label>
+ {tab==='codes'&&<article className={styles.detailCard}><h2>Consultar código por marca e modelo/linha</h2><label className={styles.formLabel}>Marca<select value={brand} onChange={e=>{setBrand(e.target.value);setEquipmentType('');setFamily('');setExactModel('')}}>{codeBrands.map(b=><option key={b}>{b}</option>)}</select></label>
+ <label className={styles.formLabel}>Tipo de equipamento<select value={equipmentType} onChange={e=>{setEquipmentType(e.target.value);setFamily('');setExactModel('')}}><option value="">Todos os tipos</option>{acervoTypes.map(type=><option key={type}>{type}</option>)}</select></label>
+ <label className={styles.formLabel}>Modelo / linha confirmada<select value={family} onChange={e=>{setFamily(e.target.value);setExactModel('')}}><option value="">Selecione a linha do manual</option>{[...new Set(codeRows.map(c=>c.family))].map(f=><option key={f}>{f}</option>)}</select></label>
+ {equipmentType&&!codeRows.length&&<p>Nenhuma linha catalogada para este tipo. Selecione Todos os tipos ou consulte o manual específico.</p>}
+ {scopedModels.length>0&&<><label className={styles.formLabel}>Modelo da etiqueta<select value={exactModel} onChange={e=>setExactModel(e.target.value)}><option value="">Selecione para salvar como favorito</option>{scopedModels.map(row=><option value={row.id} key={row.id}>{row.model}</option>)}</select></label>{exactModel&&<button type="button" className={styles.secondaryAction} aria-pressed={modelIds.includes(exactModel)} onClick={()=>toggleModel(exactModel)}>{modelIds.includes(exactModel)?'★ Modelo favorito':'☆ Favoritar modelo'}</button>}</>}
+ <button type="button" className={styles.secondaryAction} onClick={()=>openSection('leds')}>Só aparecem luzes? Consultar piscadas</button><label className={styles.formLabel}>Código exibido<input value={code} maxLength={20} placeholder="Ex.: U4, E1 ou PISCA 1X" autoCapitalize="characters" onChange={e=>setCode(e.target.value)}/></label>
  <p>{technicalCodes.length} registros em {[...new Set(technicalCodes.map(c=>c.brand))].length} marcas. A cobertura é limitada às linhas e fontes selecionáveis. Artigos gerais não confirmam compatibilidade de modelo.</p>{!family?<p className={styles.warning}>Selecione uma linha com manual validado. Não aplicamos um código de outra marca ou modelo.</p>:!matches.length?<p>Nenhum código validado encontrado nessa linha. Consulte o manual específico.</p>:matches.map(c=><div className={styles.supportItem} key={c.id}><strong>{c.brand} • {c.family} • {c.code}</strong>{meaning(c)}{"kind" in c&&<small>{c.kind==="status"?"Aviso / funcionamento — não é defeito confirmado":c.kind==="protection"?"Proteção — requer investigação":"Indicação de falha — causa não confirmada"}</small>}{"models" in c&&c.models&&<p>Modelos documentados: {c.models.join(", ")}</p>}{source(c.source as keyof typeof technicalSources)}<button type="button" className={styles.secondaryAction} aria-pressed={ids.includes(c.id)} onClick={()=>favorite(c.id)}>{ids.includes(c.id)?'★ Salvo':'☆ Favoritar código'}</button></div>)}{family&&<MobileErrorAssistant key={`${brand}:${family}:${code}`} brand={brand} family={family} code={code}/>}<p>Código indica uma condição a investigar; não comprova sozinho defeito de uma peça.</p></article>}
  {tab==='manuals'&&<article className={styles.detailCard}><h2>Manuais e fontes</h2>
    <p>Arquivos externos exigem internet. Confira a marca e a linha no próprio manual.</p>
@@ -129,7 +167,9 @@ export function MobileTechnicalLibrary({scope,compact=false,initialTab,onResult}
    <p>Salvos para este usuário neste aparelho. Abrir um documento externo requer conexão.</p>
    {sourceRows.filter(([id])=>ids.includes(id)).map(([id])=><div key={id}>{source(id)}</div>)}
    {technicalCodes.filter(c=>ids.includes(c.id)).map(c=><button type="button" className={styles.secondaryAction} key={c.id} onClick={()=>openReference(c)}>{c.code} • {c.brand} • {c.family}</button>)}
-   {!ids.length&&<p>Nenhuma referência favorita. Toque em Favoritar ao consultar um código ou manual.</p>}
+   {modelIds.length>0&&<h3>Meus modelos</h3>}
+   {acervoModels.filter(row=>modelIds.includes(row.id)).map(row=><div className={styles.libraryFavoriteModel} key={row.id}><button type="button" className={styles.secondaryAction} onClick={()=>openModel(row)}>{row.brand} · {row.model}</button><button type="button" className={styles.secondaryAction} aria-label={`Remover ${row.model} dos favoritos`} onClick={()=>toggleModel(row.id)}>Remover</button></div>)}
+   {!ids.length&&!modelIds.length&&<p>Nenhuma referência favorita. Toque em Favoritar ao consultar um código ou manual.</p>}
  </article>}
  {tab==='tools'&&<article className={styles.detailCard}><h2>Conversões técnicas</h2><label className={styles.formLabel}>Conversão<select value={conversion} onChange={e=>{setConversion(e.target.value as typeof conversion);setResult('')}}>{[['psi-bar','psi → bar'],['bar-psi','bar → psi'],['f-c','°F → °C'],['c-f','°C → °F'],['btu-kw','BTU/h → kW térmico'],['kw-btu','kW térmico → BTU/h']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><label className={styles.formLabel}>Valor<input inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/></label><button type="button" className={styles.secondaryAction} onClick={()=>{try{setResult(`Conversão: ${convertTechnicalUnit(number(value),conversion).toFixed(4)} ${({'psi-bar':'bar','bar-psi':'psi','f-c':'°C','c-f':'°F','btu-kw':'kW térmico','kw-btu':'BTU/h'})[conversion]}`)}catch(e){setResult((e as Error).message)}}}>Converter</button>
  <h3>Superaquecimento / sub-resfriamento</h3><label className={styles.formLabel}>Cálculo<select value={mode} onChange={e=>{setMode(e.target.value as typeof mode);setResult("")}}><option value="superheat">Superaquecimento — sucção menos saturação de vapor</option><option value="subcool">Sub-resfriamento — saturação de líquido menos linha líquida</option></select></label><label className={styles.formLabel}>Fonte da saturação<select value={calcMethod} onChange={e=>{setCalcMethod(e.target.value as typeof calcMethod);setResult("")}}><option value="pt">Tabela P–T verificada</option><option value="manual">Informar saturação manualmente</option></select></label>{calcMethod==="pt"&&<><label className={styles.formLabel}>Refrigerante<select value={calcFluid} onChange={e=>{setCalcFluid(e.target.value);setResult("")}}>{refrigerants.map(r=><option key={r.id}>{r.id}</option>)}</select></label><label className={styles.formLabel}>Unidade de pressão<select value={calcUnit} onChange={e=>setCalcUnit(e.target.value as typeof calcUnit)}><option value="psi">psig</option><option value="bar">bar(g)</option></select></label><label className={styles.formLabel}>{mode==="superheat"?"Pressão de sucção":"Pressão da linha líquida"} ({calcUnit==="psi"?"psig":"bar(g)"})<input inputMode="decimal" value={calcPressure} onChange={e=>setCalcPressure(e.target.value)}/></label></>}<label className={styles.formLabel}>Temperatura da linha correspondente (°C)<input inputMode="decimal" value={line} onChange={e=>setLine(e.target.value)}/></label>{calcMethod==="manual"&&<label className={styles.formLabel}>Temperatura de saturação correspondente (°C)<input inputMode="decimal" value={saturation} onChange={e=>setSaturation(e.target.value)}/></label>}{calcMethod==="pt"&&calcPressure.trim()&&<p>{ptSaturation===null?"Pressão fora da faixa publicada; não extrapolamos.":"Saturação interpolada: "+ptSaturation.toFixed(2)+" °C."}</p>}<button type="button" className={styles.secondaryAction} onClick={()=>{try{if(!line.trim()||effectiveSaturation===null||!Number.isFinite(effectiveSaturation))throw new Error("Informe pressão e temperatura dentro da faixa publicada.");const output=(mode==="superheat"?"Superaquecimento":"Sub-resfriamento")+": "+technicalDifference(mode,number(line),effectiveSaturation).toFixed(2)+" K de diferença. Compare com o procedimento e a meta do fabricante.";const details=calcMethod==="pt"?calcFluid+" • "+(mode==="superheat"?"sucção":"linha líquida")+" "+calcPressure+" "+(calcUnit==="psi"?"psig":"bar(g)")+" • linha "+line+" °C • saturação "+effectiveSaturation.toFixed(2)+" °C":(mode==="superheat"?"Superaquecimento":"Sub-resfriamento")+" • linha "+line+" °C • saturação informada "+effectiveSaturation.toFixed(2)+" °C";setResult(output);onResult?.(details+" — "+output)}catch(e){setResult((e as Error).message)}}}>Calcular diferença</button>{result&&<p role="status" className={styles.syncBanner}>{result}</p>}<p>Capacidade térmica em kW não é consumo elétrico. Conversões de pressão preservam a referência informada: não convertem pressão absoluta em manométrica.</p></article>}
