@@ -8,6 +8,7 @@ import {applyFieldOrder,technicianRole,fieldOrderFingerprint} from '../lib/mobil
 import {improveFieldOrder,mobileMutationActions,fieldEquipmentHistory} from '../lib/mobile-order-improvements.ts';
 import {fieldCustomerHistory,fieldOrderReceipt} from '../lib/mobile-order-records.ts';
 import {assignedToSession} from '../lib/mobile-field.ts';
+import {companyReportLogoFilter} from '../lib/company-report-logo.ts';
 import {FieldSupportError} from '../lib/field-support.ts';
 import {RouteError,validatePoint} from '../lib/work-routes.ts';
 import {OperationError,prepareOperationalState,independentOperationalRows} from '../lib/operational-ledger.ts';
@@ -20,6 +21,7 @@ function setup({session={username:'tecnico',role:'Técnico'},journey=true,initia
     NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,
+    companyReportLogoFilter,process:{env:{}},
     supabaseRest:async()=>({ok:true,json:async()=>[{trade_name:"Empresa de teste",cnpj:"documento de teste"}]}),
     PRIMARY_DATABASE_URL:'neon://test',commitNeonOperationalState:async(_id,_revision,payload)=>{saved=payload;context.state=payload;return payload;},
   });
