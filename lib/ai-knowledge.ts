@@ -11,12 +11,12 @@ export type AiKnowledgeEntry = {
   updatedAt: string;
   updatedBy: string;
 };
-const stateId = (companyId: string) => \`ai-knowledge-\${safeCompanyId(companyId)}\`;
+const stateId = (companyId: string) => `ai-knowledge-${safeCompanyId(companyId)}`;
 
 export async function readAiKnowledge(companyId: string): Promise<AiKnowledgeEntry[]> {
   const db = await resolveTenantDb(safeCompanyId(companyId));
   if (!db.url || !db.key) return [];
-  const response = await databaseFetch(\`\${db.url}/rest/v1/proar_state?id=eq.\${encodeURIComponent(stateId(companyId))}&select=payload\`, {
+  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(stateId(companyId))}&select=payload`, {
     headers: tenantHeaders(db.key),
     cache: "no-store",
   });
@@ -33,7 +33,7 @@ export async function writeAiKnowledge(companyId: string, entries: AiKnowledgeEn
   const db = await resolveTenantDb(safeCompanyId(companyId));
   if (!db.url || !db.key) return false;
   const now = new Date().toISOString();
-  const response = await databaseFetch(\`\${db.url}/rest/v1/proar_state?on_conflict=id\`, {
+  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?on_conflict=id`, {
     method: "POST",
     headers: { ...tenantHeaders(db.key), Prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ id: stateId(companyId), payload: { entries: entries.slice(0, 100), updatedAt: now }, updated_at: now }),
