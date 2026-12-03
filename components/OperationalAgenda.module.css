@@ -298,6 +298,9 @@
  display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;width:100%;text-align:left;
 }
 .agenda .eventIdentity {overflow-wrap:anywhere;align-self:start}
+.agenda.agenda .eventIdentity :is(.eventClient,.eventService,.eventContext,.eventAddress){text-align:left!important;justify-content:flex-start}
+.agenda.agenda .eventIdentity .eventAddress{display:flex;align-items:center;flex-direction:row;gap:4px}
+.agenda .eventIdentity .eventAddress svg{flex:none}
 .agenda.agenda .event .eventClient {
  font-size:15px!important;font-weight:820;line-height:1.22;
  color:var(--ux-text,#eef6ff)!important;
