@@ -4043,7 +4043,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const [recordName, setRecordName] = useState("");
   const [recordClient, setRecordClient] = useState("");
   const [hierarchyLocation,setHierarchyLocation]=useState<HierarchySelection | null>(null);
-  const [orderAddressOverride,setOrderAddressOverride]=useState<string|null>(null);
+  const [orderAddressOverride,setOrderAddressOverride]=useState<string|null>(initialOrderSeed?.addressUnconfirmed?"":null);
   const [doc, setDoc] = useState("");
   const [contact, setContact] = useState("");
   const [phone, setPhone] = useState("");
@@ -4387,7 +4387,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
 
   const [reviewStatus,setReviewStatus]=useState<"Agendada"|"Rascunho"|null>(null);
   const orderSaveLock=useRef(false);
-  const newOrderRequestId=useRef<string|null>(null);
+  const newOrderRequestId=useRef<string|null>(initialOrderSeed?.creationRequestId||null);
   const orderFormDraft: OrderCreateFields = {
     selectedClient, selectedClientId, unit, sector, room, hierarchyLocation, orderAddressOverride, tech, date, time, description,
     orderPriority:orderPriority||"Normal", orderServiceType, orderChecklist, orderTag, orderExternalCode, orderCheckInRequirement,
@@ -4495,6 +4495,9 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       return;
     }
     setOrderProblem(null);
+    if(initialOrderSeed?.quickSchedule&&status==="Agendada"&&!orderAddress.trim()){
+      setReviewStatus(null);setOrderTab("Geral");setOrderSaveError("Informe o endereço da visita para agendar, ou guarde como rascunho.");return;
+    }
     if(!confirmed){setReviewStatus(status);return;}
     if(status==="Agendada"&&getScheduleWarnings().overlaps.length){setReviewStatus(status);return;}
     if(orderDraftKey&&!keepOrderDraft(true)){
