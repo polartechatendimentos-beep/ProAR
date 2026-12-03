@@ -1,3 +1,4 @@
+import { orderVisualTone } from "@/lib/proar-visual-status";
 import { orderCardNextStep } from "@/lib/order-card-next-step";
 import type { ReactNode } from "react";
 import { CalendarDays, ChevronRight, Ellipsis, UserRound } from "lucide-react";
@@ -38,7 +39,7 @@ export function ServiceOrderMobileList<T extends OrderSummary>({orders, onOpen, 
       <button type="button" className="os-mobile-open" onClick={() => onOpen(order)} aria-label={`Abrir ${order.id} de ${order.client}. Situação: ${order.status || "Sem situação"}`}>
         <span className="os-mobile-card-head">
           <strong className="os-mobile-client">{order.client || "Cliente não informado"}</strong>
-          <span className="os-mobile-state" data-state={orderStatusStyle(order.status || "")}><i aria-hidden="true"/>{order.status || "Sem situação"}</span>
+          <span className="os-mobile-state" data-state={orderStatusStyle(order.status || "")} data-proar-tone={orderVisualTone(order.status)}><i aria-hidden="true"/>{order.status || "Sem situação"}</span>
         </span>
         {order.service && <span className="os-mobile-service">{order.service}</span>}
         {order.unit && !/^unidade principal$/i.test(order.unit.trim()) && <span className="os-mobile-unit">{order.unit}</span>}

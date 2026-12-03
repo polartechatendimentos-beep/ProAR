@@ -1,4 +1,5 @@
 import { isOpenMobileOrder } from "./mobile-field.ts";
+import type { ReportCompanyProfile } from "./report-company-profile.ts";
 import { readOrderSignatures } from "./service-order-signatures.ts";
 type Item=Record<string,unknown>;
 const text=(value:unknown,max:number)=>String(value??"").trim().slice(0,max);
@@ -8,7 +9,7 @@ export function fieldCustomerHistory(order:Item,orders:Item[]) {
   if(typeof order.customerId!=="string"||!order.customerId.trim())return [];
   return orders.filter(item=>item.id!==order.id&&item.customerId===order.customerId&&!isOpenMobileOrder(item.status)&&!/cancelad/i.test(String(item.status))).sort((a,b)=>String(b.checkOutAt||b.date||"").localeCompare(String(a.checkOutAt||a.date||""))).slice(0,10).map(item=>({id:text(item.id,100),date:text(item.checkOutAt||item.date,40),service:text(item.service,300),diagnosis:text(item.diagnosis,4000),report:text(item.executedService,8000),unit:text(item.unit,120)}));
 }
-export type ReceiptCompany={name:string;legalName?:string;document?:string;phone?:string;email?:string;address?:string;logo?:string};
+export type ReceiptCompany=ReportCompanyProfile;
 export function serviceOrderDocumentData(order:Item,company?:ReceiptCompany) {
   const photos=order.photos as Record<string,unknown>|undefined,signatures=readOrderSignatures(order);
   const stages=(["before","after"] as const).flatMap(stage=>{
@@ -17,7 +18,7 @@ export function serviceOrderDocumentData(order:Item,company?:ReceiptCompany) {
   });
   const extra=Object.entries(photos||{}).filter(([category])=>!["before","after","Antes","Depois"].includes(category)).flatMap(([category,items])=>(Array.isArray(items)?items:[]).filter(safeImage).map((src,index)=>({id:`extra-${category}-${index}`,label:`${category} ${index+1}`,src})));
   const all=[...stages,...extra].slice(0,30);
-  return {id:text(order.id,100),client:text(order.client,150),unit:text(order.unit,120),address:text(order.address,250),service:text(order.request||order.customerRequest||order.service,300),status:text(order.status,70),completedAt:text(order.checkOutAt,40),scheduledDate:text(order.date,32),diagnosis:text(order.diagnosis,4000),report:text(order.executedService,8000),signer:signatures.client.name,technician:text(signatures.technician.name||order.tech,120),signatures,company,photos:all};
+  return {id:text(order.id,100),client:text(order.client,150),unit:text(order.unit,120),address:text(order.address,250),contactPhone:text(order.whatsappPhone,40),service:text(order.request||order.customerRequest||order.service,300),status:text(order.status,70),completedAt:text(order.checkOutAt,40),scheduledDate:[text(order.date,32),text(order.time,16)].filter(Boolean).join(" • "),diagnosis:text(order.diagnosis,4000),report:text(order.executedService,8000),signer:signatures.client.name,technician:text(signatures.technician.name||order.tech,120),signatures,company,photos:all};
 }
 export function fieldOrderReceipt(order:Item,company?:ReceiptCompany) {
   if(isOpenMobileOrder(order.status)||/cancelad/i.test(String(order.status))||!order.checkOutAt)return null;

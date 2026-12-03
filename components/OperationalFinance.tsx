@@ -8,9 +8,10 @@ import { profitabilityPortfolio } from "@/lib/profitability-derivation";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { centsToMoney, moneyToCents } from "@/lib/money-input";
 import { formatBrazilDate } from "@/lib/date-format";
+import type { ReportCompanyProfile } from "@/lib/report-company-profile";
 import { notifyFeedback } from "@/lib/ui-feedback";
 
-type Props = { records: ErpRecord[]; modules: Record<string, ErpRecord[]>; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
+type Props = { company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
 const money = (value: number) => centsToMoney(moneyToCents(value)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const financialOriginLabel = (record: ErpRecord) => {
@@ -27,13 +28,14 @@ const financialOriginLabel = (record: ErpRecord) => {
   return record.id ? `Título: ${record.id}` : "Origem não informada";
 };
 
-export function OperationalFinance({ records, modules, onOpen, onOperation, onIssueInvoice }: Props) {
+export function OperationalFinance({ company, records, modules, onOpen, onOperation, onIssueInvoice }: Props) {
   const [view, setView] = useState("Títulos");
   const [filter, setFilter] = useState("Todos");
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState<{ action: string; record?: ErpRecord } | null>(null);
   const [data, setData] = useState<ErpRecord>({});
   const [saving, setSaving] = useState(false);
+  const [reportBusy,setReportBusy]=useState(false);
   const [notice, setNotice] = useState("");
   const initialModalData=useRef("");
   const accounts = modules["Contas financeiras"]?.length ? modules["Contas financeiras"] : defaultFinancialAccounts();
@@ -111,8 +113,33 @@ export function OperationalFinance({ records, modules, onOpen, onOperation, onIs
     finally { setSaving(false); }
   };
   const field = (key: string, value: string | number) => setData(current => ({ ...current, [key]: value }));
+  const downloadReport=async()=>{
+    setReportBusy(true);setNotice("");
+    try{
+      const {buildCompanySummaryPdf}=await import("@/lib/company-report-pdf");
+      let columns=["Indicador","Valor"], rows:string[][]=[];
+      const context=[{label:"Seção",value:view}];
+      if(view==="Títulos"){
+        context.push({label:"Tipo",value:filter},{label:"Busca",value:query.trim()||"Sem busca"});
+        columns=["Título / cliente","Vencimento","Saldo em aberto","Situação"];
+        rows=visible.map(record=>[[record.name,record.client].filter(Boolean).join(" • "),formatBrazilDate(record.dueDate||record.date),money(outstanding(record)),String(record.status||"—")]);
+      }else if(view==="Fluxo de caixa"){
+        rows=[["Receitas previstas",money(openTotal(false))],["Despesas previstas",money(openTotal(true))],["Entradas efetivas",money(incoming)],["Saídas efetivas",money(outgoing)],["Saldo realizado",money(balance)],...forecast.map(item=>[`Projeção ${item.days} dias`,money(item.total)])];
+      }else if(view==="Gestão"){
+        rows=[["Receitas lançadas",money(expectedRevenue)],["Despesas lançadas",money(expectedExpense)],["Resultado previsto",money(expectedRevenue-expectedExpense)],["Resultado realizado no razão",money(incoming-outgoing)],["Receita operacional",money(profitability.revenue)],["Custos identificados",money(profitability.totalCost)],["Resultado operacional",money(profitability.profit)],["Margem real",profitability.margin.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%"],["Total vencido a receber",money(overdueReceivables)],...aging.map(item=>[item.label,money(item.value)])];
+      }else if(view==="Contas e razão"){
+        columns=["Data / conta","Movimento","Origem","Valor"];
+        rows=[...accounts.map(account=>[String(account.name),"Saldo da conta","—",money(financialAccountBalance(account.id,ledger))]),...ledger.map(item=>[[formatBrazilDate(item.date||item.createdAt),accounts.find(account=>account.id===item.accountId)?.name||item.accountId].filter(Boolean).join(" • "),String(item.description||item.type||item.name||"—"),financialOriginLabel(item),money(item.signedValue)])];
+      }else{
+        columns=["Data","Usuário","Registro","Motivo"];
+        rows=[...(modules["Auditoria operacional"]||[])].reverse().filter(item=>["Financeiro","Contas financeiras","Conciliações"].includes(item.module)).map(item=>[formatBrazilDate(item.createdAt),String(item.displayName||item.user||"—"),[item.module,item.recordId].filter(Boolean).join(" • "),String(item.reason||"—")]);
+      }
+      buildCompanySummaryPdf({company,title:`Financeiro • ${view}`,context,columns,rows,rowTitle:view}).save("relatorio-financeiro-proar.pdf");
+    }catch{setNotice("Não foi possível gerar o relatório financeiro. Tente novamente.");}
+    finally{setReportBusy(false);}
+  };
   return <section className="module-page financial-module">
-    <div className="management-hero"><div><span className="section-kicker"><WalletCards size={12}/> CONTROLE FINANCEIRO</span><h2>Financeiro e fluxo de caixa</h2><p>Baixas, estornos, contas e documentos com rastreabilidade.</p></div><div className="management-actions"><button className="outline-btn" onClick={() => window.print()}><FileText size={14}/> Relatório</button><button className="primary-btn" onClick={() => onOpen("Novo registro • Financeiro")}><Plus size={15}/> Novo lançamento</button></div></div>
+    <div className="management-hero"><div><span className="section-kicker"><WalletCards size={12}/> CONTROLE FINANCEIRO</span><h2>Financeiro e fluxo de caixa</h2><p>Baixas, estornos, contas e documentos com rastreabilidade.</p></div><div className="management-actions"><button type="button" className="outline-btn" disabled={reportBusy} onClick={()=>void downloadReport()}><FileText size={14}/> {reportBusy?"Gerando PDF…":"Relatório em PDF"}</button><button className="primary-btn" onClick={() => onOpen("Novo registro • Financeiro")}><Plus size={15}/> Novo lançamento</button></div></div>
     {notice && <div className="public-contract-message" role="status">{notice}</div>}
     <div className="finance-kpis finance-kpis-remodeled">{kpis.map(([label,total,Icon,tone]) => <article key={String(label)} className={`finance-kpi ${tone}`}><div><small>{label}</small><strong>{money(Number(total))}</strong><span>{label === "VENCE HOJE" ? "Contas a pagar e receber vencem hoje" : ledger.length ? "Movimentações registradas" : "Razão disponível após a primeira operação confirmada"}</span></div><i><Icon size={20}/></i></article>)}</div>
     <div className="finance-navigation"><nav className="management-tabs finance-main-tabs">{tabs.map(([tab,Icon]) => <button key={String(tab)} className={view === tab ? "active" : ""} onClick={() => setView(String(tab))}><Icon size={15}/>{String(tab)}</button>)}</nav>{view === "Títulos" && <div className="finance-filter-tools"><nav className="management-tabs finance-sub-tabs">{["Todos","Recebimentos","Pagamentos"].map(tab => <button key={tab} className={filter === tab ? "active" : ""} onClick={() => setFilter(tab)}>{tab}</button>)}</nav><label className="finance-search"><Search size={14}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Filtrar por NF, cliente, origem..." /></label></div>}</div>

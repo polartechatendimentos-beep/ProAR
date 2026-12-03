@@ -1,19 +1,11 @@
 /* Semantic accents for the initial dashboard. Keep shell and card surfaces intact. */
-:root:not([data-proar-high-contrast="true"]) .dashboard-accents {
-  --dash-cyan: #67d8ff;
-  --dash-violet: #b7b4ff;
-  --dash-emerald: #5de5b3;
-  --dash-amber: #f9cb66;
-  --dash-rose: #ff839b;
-  --dash-neutral: #a5b9d0;
-}
-:root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .dashboard-accents {
-  --dash-cyan: #005f81;
-  --dash-violet: #5242a4;
-  --dash-emerald: #006548;
-  --dash-amber: #7c4f00;
-  --dash-rose: #a21d3d;
-  --dash-neutral: #41576f;
+.dashboard-accents {
+  --dash-cyan: var(--proar-cyan);
+  --dash-violet: var(--proar-violet);
+  --dash-emerald: var(--proar-emerald);
+  --dash-amber: var(--proar-amber);
+  --dash-rose: var(--proar-rose);
+  --dash-neutral: var(--proar-neutral);
 }
 .dashboard-accents [data-dashboard-accent="cyan"] { --dash-accent: var(--dash-cyan); }
 .dashboard-accents [data-dashboard-accent="violet"] { --dash-accent: var(--dash-violet); }
@@ -73,7 +65,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dash-accent) 26%, transparent);
 }
 /* Inset stripe keeps the established card border and works on all themes. */
-.dashboard-accents .dashboard-order-card::before { display: none; }
+:root:not([data-proar-high-contrast="true"]) .dashboard-accents .dashboard-order-card::before { display: none; }
 :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .dashboard-order-card::before {
   display: block;
   inset: 0 0 auto;
