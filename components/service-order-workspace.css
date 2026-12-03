@@ -148,11 +148,13 @@ body .order-detail-modal .os-embedded :is(.os-location-bar,.os-form-grid) label 
   font-size:13px!important;line-height:1.35;color:var(--os-text)!important;
 }
 body .order-detail-modal .os-embedded :is(.os-location-bar,.os-card) :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea) {
-  color:var(--os-text)!important;background:var(--os-field)!important;
+  color:var(--os-text)!important;-webkit-text-fill-color:currentColor!important;
+  color-scheme:inherit!important;background:var(--os-field)!important;
   border-color:var(--os-line)!important;font-size:14px!important;
 }
-body .order-detail-modal .os-embedded :is(input,textarea)::placeholder {color:var(--os-muted)!important;opacity:1}
+body .order-detail-modal .os-embedded :is(input,textarea)::placeholder {color:var(--os-muted)!important;-webkit-text-fill-color:currentColor!important;opacity:1}
 .order-detail-modal .os-embedded select option {background:var(--os-field);color:var(--os-text)}
+body .order-detail-modal .os-embedded .os-link-button {color:var(--os-accent)!important}
 body .order-detail-modal .os-embedded .os-location-summary {
   grid-column:1/-1;justify-self:start;margin:0;font-size:12px!important;
   background:var(--os-surface)!important;color:var(--os-muted)!important;
