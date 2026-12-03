@@ -12,6 +12,7 @@ import { prepareOperationalState, independentOperationalRows, OperationError, ty
 import { commitNeonOperationalState, PRIMARY_DATABASE_URL, databaseFetch, supabaseRest } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { improveFieldOrder, mobileMutationActions, fieldEquipmentHistory, type ImprovementCommand } from "../../../../lib/mobile-order-improvements";
+import { applyManualFieldStatus } from "@/lib/mobile-manual-status";
 import { assignedToSession } from "../../../../lib/mobile-field";
 
 import { fieldCustomerHistory, fieldOrderReceipt } from "../../../../lib/mobile-order-records";
@@ -24,9 +25,10 @@ export async function POST(request:NextRequest) {
   if(request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem não autorizada."},403);
   try{
     const raw=await request.text();if(raw.length>1200000)return reply({error:"Reduza o tamanho das imagens antes de enviar."},413);
-    let command:FieldOrderCommand|ImprovementCommand;try{command=JSON.parse(raw);}catch{throw new FieldSupportError("JSON inválido.",400);}
+    let command:FieldOrderCommand|ImprovementCommand|{action:"manual-status";requestId:string;orderId:string;expectedVersion:number;expectedToken:string;status?:unknown;reason?:unknown};try{command=JSON.parse(raw);}catch{throw new FieldSupportError("JSON inválido.",400);}
     if(!/^[A-Za-z0-9_-]{8,100}$/.test(command.requestId||"")||!Number.isInteger(command.expectedVersion)||command.expectedVersion<0)throw new FieldSupportError("Operação inválida.");
     if(!/^[a-f0-9]{64}$/.test(command.expectedToken||""))throw new FieldSupportError("Atualize os dados da OS antes de salvar.",409);
+    if(command.action==="manual-status" && !hasPermission(session,"os.status.alterar"))return reply({error:"Seu perfil não pode alterar o status manualmente."},403);
     const fingerprint=createHash("sha256").update(JSON.stringify({command,username:session.username})).digest("hex");
     for(let attempt=0;attempt<3;attempt++){
       const c=await routeContext(session);
@@ -53,7 +55,9 @@ export async function POST(request:NextRequest) {
         if(!point.reliable || Math.abs(Date.now()-Date.parse(point.capturedAt))>120000)throw new FieldSupportError("Atualize o sinal GPS com precisão de até 100 m.");
       }
       const improvement=mobileMutationActions.includes(command.action)?improveFieldOrder(order,state.moduleRecords?.Equipamentos || [],command as ImprovementCommand,{...session,employeeId:c.actor?.employeeId},hasPermission(session,"aprovacoes.aprovar"),new Date().toISOString(),state.moduleRecords?.Serviços||[]):null;
-      const nextOrder=improvement?.order || applyFieldOrder(order,command as FieldOrderCommand,{...session,employeeId:c.actor?.employeeId},new Date().toISOString(),state.moduleRecords?.Equipamentos || []);
+      const nextOrder=command.action==="manual-status"
+        ? applyManualFieldStatus(order,command as {status?:unknown;reason?:unknown;requestId:string},hasPermission(session,"os.status.alterar"),session.username,new Date().toISOString())
+        : improvement?.order || applyFieldOrder(order,command as FieldOrderCommand,{...session,employeeId:c.actor?.employeeId},new Date().toISOString(),state.moduleRecords?.Equipamentos || []);
       const incoming={...state,serviceOrders:state.serviceOrders!.map(item=>item.id===command.orderId?nextOrder:item),...(improvement?{moduleRecords:{...state.moduleRecords,Equipamentos:improvement.equipment}}:{})};
       // Only the server-built, customer/location-scoped equipment record gets this permission.
       const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")});

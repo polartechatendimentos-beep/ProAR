@@ -1,4 +1,5 @@
 "use client";
+import {manualFieldStatusChoices} from "@/lib/mobile-manual-status";
 import {FieldServicePicker} from "./FieldServicePicker";
 import {automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps, type FieldOrderStep} from "@/lib/mobile-order-steps";
 import {reportConsistency} from "@/lib/mobile-workflow-insights";
@@ -22,11 +23,14 @@ async function gps(){const cap=(window as unknown as {Capacitor?:{isNativePlatfo
   if(cap?.isNativePlatform?.()&&cap.isPluginAvailable?.("WorkRoute")&&cap.nativePromise)return cap.nativePromise("WorkRoute","position",{});
   return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({id:crypto.randomUUID(),capturedAt:new Date(p.timestamp).toISOString(),latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
 }
-export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove,initialStep,online=true}:{order:MobileFieldOrder;requiresJourney:boolean;scope:string;canApprove:boolean;initialStep?:FieldOrderStep;online?:boolean;onSaved:(result?:{orderId:string;completedAt:string},nextStep?:FieldOrderStep)=>Promise<void>}){
+export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove,canChangeStatus,initialStep,online=true}:{order:MobileFieldOrder;requiresJourney:boolean;scope:string;canApprove:boolean;canChangeStatus?:boolean;initialStep?:FieldOrderStep;online?:boolean;onSaved:(result?:{orderId:string;completedAt:string},nextStep?:FieldOrderStep)=>Promise<void>}){
   const [report,setReport]=useState(order.executedService||""),[diagnosis,setDiagnosis]=useState(order.diagnosis||""),[checklist,setChecklist]=useState(order.mobileChecklist||{});
   const [before,setBefore]=useState(""),[after,setAfter]=useState(""),[signature,setSignature]=useState(""),[signerName,setSignerName]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const [observations,setObservations]=useState(order.observations||""),[measurements,setMeasurements]=useState<FieldMeasurements>(order.measurements||{}),[beforePhotos,setBeforePhotos]=useState<string[]>([]),[afterPhotos,setAfterPhotos]=useState<string[]>([]),[equipmentLabelPhotos,setEquipmentLabelPhotos]=useState<string[]>([]),[equipmentLabelAbsent,setEquipmentLabelAbsent]=useState(Boolean(order.equipmentLabelAbsent)),[equipmentLabelAbsentReason,setEquipmentLabelAbsentReason]=useState(order.equipmentLabelAbsentReason||""),[template,setTemplate]=useState("");
   const [photoProcessing,setPhotoProcessing]=useState({before:false,after:false,equipmentLabel:false});
+  const [manualStatus,setManualStatus]=useState("");
+  const [statusReason,setStatusReason]=useState("");
+  const availableStatuses=canChangeStatus ? manualFieldStatusChoices({...order,fieldAttendancePaused:order.attendancePaused}) : [];
   const mediaBusy=photoProcessing.before||photoProcessing.after||photoProcessing.equipmentLabel;
   const [equipmentIds,setEquipmentIds]=useState(order.equipmentIds);
   const [step,setStep]=useState<FieldOrderStep>(order.checkInAt?(initialStep==="conclusao"?"conclusao":"execucao"):"chegada");
@@ -171,6 +175,14 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     </nav>
     {notice&&<p ref={noticeRef} role="alert" className={styles.warning}>{notice}</p>}
     <fieldset className={styles.editorFields} disabled={busy||confirmed||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)}>
+    {!review&&availableStatuses.length>0&&<details className={styles.osDisclosure}>
+      <summary>Alterar status da OS</summary>
+      <p>Atual: <strong>{order.status}</strong>. Esta ação não conclui, cancela ou agenda a OS. A justificativa fica no histórico interno.</p>
+      <label className={styles.formLabel}>Novo status<select value={manualStatus} onChange={e=>setManualStatus(e.target.value)}><option value="">Escolher status</option>{availableStatuses.map(status=><option key={status}>{status}</option>)}</select></label>
+      <label className={styles.formLabel}>Motivo da alteração<textarea value={statusReason} onChange={e=>setStatusReason(e.target.value)} maxLength={500}/></label>
+      {!online&&<p role="status">Conecte-se para confirmar a alteração.</p>}
+      <button type="button" className={styles.secondaryAction} disabled={!online||mediaBusy||!availableStatuses.includes(manualStatus)||statusReason.trim().length<5} onClick={()=>void sendExtra("manual-status",{status:manualStatus,reason:statusReason.trim()})}>Confirmar mudança de status</button>
+    </details>}
     <section hidden={step!=="chegada"||review} className={styles.osStepPanel} aria-label="Chegada">
       <h3>Check-in</h3>
       <p>{order.checkInAt?"Check-in registrado. Você já pode continuar a execução.":"Quando chegar ao local, registre o check-in para iniciar."}</p>
