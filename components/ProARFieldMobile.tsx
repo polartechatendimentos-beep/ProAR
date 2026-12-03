@@ -45,6 +45,12 @@ function formatDate(value: string) {
   const [y, m, d] = value.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
 }
+function displayCheckIn(value: string) {
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? "Horário não disponível" : new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo",
+  }).format(at);
+}
 function statusTone(value: string) {
   if (!isOpenMobileOrder(value) && !/cancelad/i.test(value)) return styles.statusDone;
   if (/andamento|execu[cç][aã]o|iniciad/i.test(value)) return styles.statusActive;
@@ -246,7 +252,7 @@ export function ProARFieldMobile() {
                   <div><dt>Unidade</dt><dd>{current.unit || "Não informada"}</dd></div>
                   <div><dt>Técnico responsável</dt><dd>{current.tech || "Não definido"}</dd></div>
                   <div><dt>Equipamentos vinculados</dt><dd>{current.equipmentIds.length ? current.equipmentIds.join(", ") : "Nenhum vínculo informado"}</dd></div>
-                  {current.checkInAt && <div><dt>Check-in registrado</dt><dd>{current.checkInAt}</dd></div>}
+                  {current.checkInAt && <div><dt>Check-in registrado</dt><dd><time dateTime={current.checkInAt}>{displayCheckIn(current.checkInAt)}</time></dd></div>}
                   {!isOpenMobileOrder(current.status)&&<><div><dt>Diagnóstico</dt><dd>{current.diagnosis||"Não informado"}</dd></div><div><dt>Serviço executado</dt><dd>{current.executedService||"Não informado"}</dd></div></>}
                 </dl>
                 {current.address&&<label className={styles.formLabel}>Aplicativo de navegação<select value={mapApp} onChange={event=>setMapApp(event.target.value)}><option value="google">Google Maps</option><option value="waze">Waze</option></select></label>}

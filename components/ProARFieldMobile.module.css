@@ -310,3 +310,25 @@
 .homeKpis button:focus-visible,.bottomNav button:focus-visible { outline:2px solid var(--field-accent,#72d5ff); outline-offset:2px; }
 .bottomNav { grid-template-columns:repeat(6,minmax(0,1fr)); }
 .bottomNav button[aria-current="page"] { font-weight:850; text-decoration:underline; text-underline-offset:3px; }
+
+/* Ação e estado com as cores semânticas do ProAR; modo Sol mantém seu contraste. */
+.osQuickLinks{display:flex;flex-wrap:wrap;gap:6px}
+.osQuickLinks button{min-height:44px;padding:5px 10px;font:inherit;font-size:.86em;border-radius:8px;border:1px solid var(--field-control);background:var(--field-card);color:var(--field-text);cursor:pointer}
+.app.sunlightMode .osQuickLinks button{background:#fff;color:#0b1830;border-color:#293b57}
+.app:not(.sunlightMode) [data-field-stage="chegada"]{--field-stage-tone:var(--proar-cyan)}
+.app:not(.sunlightMode) [data-field-stage="execucao"]{--field-stage-tone:var(--proar-violet)}
+.app:not(.sunlightMode) [data-field-stage="conclusao"]{--field-stage-tone:var(--proar-emerald)}
+.app:not(.sunlightMode) .osStepNav button[aria-current="step"]{
+ background:color-mix(in srgb,var(--field-stage-tone) 12%,var(--field-card))!important;
+ color:var(--field-text)!important;-webkit-text-fill-color:currentColor!important;
+ border-color:var(--field-stage-tone)!important;box-shadow:inset 0 -3px 0 var(--field-stage-tone)!important;
+}
+.app:not(.sunlightMode) .osActions{border-top:2px solid var(--field-stage-tone)!important}
+.app:not(.sunlightMode) .osQuickLinks button[data-field-quick="evidence"]{color:var(--proar-cyan)!important;border-inline-start:3px solid var(--proar-cyan)!important}
+.app:not(.sunlightMode) .osQuickLinks button[data-field-quick="check"]{color:var(--proar-violet)!important;border-inline-start:3px solid var(--proar-violet)!important}
+.app:not(.sunlightMode) .osQuickLinks button:focus-visible{outline:2px solid var(--proar-cyan);outline-offset:2px}
+.app:not(.sunlightMode) .orderEditor .syncBanner[data-field-sync]{background:var(--field-card)!important;border-inline-start:3px solid var(--proar-amber)!important;color:var(--field-text)!important}
+.app:not(.sunlightMode) .orderEditor .syncBanner[data-field-sync="confirmed"]{border-inline-start-color:var(--proar-emerald)!important}
+.app:not(.sunlightMode) .osChecklist .checkLabel:has(input:checked){border-inline-start:3px solid var(--proar-emerald)!important}
+.osChecklist .checkLabel{min-height:44px;margin-block:0}
+.orderEditor .osStepPanel .progressPanel h3{margin-top:2px}

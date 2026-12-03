@@ -283,3 +283,65 @@
     color:#f8fcff!important;
   }
 }
+
+/* Catalog follows the same palette and status vocabulary as the ERP.
+   Portal modals use the same theme tokens without changing other modules. */
+@media screen {
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual {
+    --cat-surface:var(--kbd-surface);
+    --cat-card:var(--kbd-card);
+    --cat-line:var(--kbd-line);
+    --cat-text:var(--kbd-text);
+    --cat-muted:var(--kbd-muted);
+  }
+  :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual {
+    --cat-surface:var(--kbd-light-surface);
+    --cat-card:var(--kbd-light-card);
+    --cat-line:var(--kbd-light-line);
+    --cat-text:var(--kbd-light-text);
+    --cat-muted:var(--kbd-light-muted);
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual:is(.modal),
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-detail-head,.entity-detail-tabs,.entity-detail-body,.modal-head,.modal-actions) {
+    background:var(--cat-surface)!important;
+    color:var(--cat-text)!important;
+    border-color:var(--cat-line)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-field,.entity-history-list article,.entity-empty,.management-stats article) {
+    background:var(--cat-card)!important;
+    border-color:var(--cat-line)!important;
+    color:var(--cat-text)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-detail-head,.modal-head) h2,
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-field,.management-stats) strong {
+    color:var(--cat-text)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-field,.management-stats) small,
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .entity-detail-head p {
+    color:var(--cat-muted)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-detail-head>div:nth-child(2)>span,.modal-head>div>span) {
+    color:var(--proar-cyan)!important;
+    -webkit-text-fill-color:currentColor!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .entity-avatar {
+    background:var(--cat-card)!important;
+    border:1px solid var(--cat-line)!important;
+    color:var(--proar-cyan)!important;
+    box-shadow:none;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual :is(.entity-detail-tabs,.management-tabs) button.active {
+    background:var(--cat-card)!important;
+    color:var(--proar-cyan)!important;
+    box-shadow:inset 0 -3px 0 var(--proar-cyan)!important;
+    -webkit-text-fill-color:currentColor!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .management-stats article>span {
+    background:var(--cat-surface)!important;
+    color:var(--proar-cyan)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .management-stats article:nth-child(2)>span {color:var(--proar-amber)!important}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .management-stats article:nth-child(3)>span {color:var(--proar-emerald)!important}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .workflow-status.done {color:var(--proar-emerald)!important}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .catalog-visual .workflow-status.blocked {color:var(--proar-rose)!important}
+}
