@@ -1,4 +1,4 @@
-export type EmployeeAccessAction = "Visualizar" | "Criar" | "Editar" | "Excluir";
+export type EmployeeAccessAction = "Visualizar" | "Criar" | "Editar" | "Excluir" | "Alterar status";
 export type EmployeeAccessMatrix = Record<string, EmployeeAccessAction[]>;
 export const EMPLOYEE_ACCESS_MODULES = ["Painel inicial","Atividades","Central de pendências","Agenda","Clientes","Equipamentos","Orçamentos","Vendas","Licitações","Ordens de serviço","PMOC e conformidade","Obras","Serviços","Produtos","Estoque","Compras","Fornecedores","Base Técnica","Financeiro","Fiscal","Aprovações","Funcionários","Relatórios","Diagnósticos","Integridade do Sistema","Configurações","Rotas"];
 export const EMPLOYEE_ACCESS_PROFILES = ["Técnico","Atendimento","Vendedor","Financeiro","Gestão","Estoquista","Consulta","Administrador"];

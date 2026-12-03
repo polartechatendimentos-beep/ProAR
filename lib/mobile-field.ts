@@ -16,6 +16,7 @@ export type MobileFieldOrder = {
   status: string;
   equipmentIds: string[];
   checkInAt: string;
+  manualStatusLocked?: true;
   fieldVersion: number;
   diagnosis: string;
   executedService: string;
@@ -121,6 +122,7 @@ export function mobileFieldOrders(
       attendancePaused:Boolean(order.fieldAttendancePaused),
       estimatedDurationMinutes:boundedInteger(order.estimatedDurationMinutes,1440),
       requests:Array.isArray(order.fieldRequests)?order.fieldRequests.filter(isRecord).slice(-50).map(item=>({id:short(item.id,100),kind:short(item.kind,50),note:short(item.note,2000),status:short(item.status,30),date:short(item.date,10),time:short(item.time,5),decidedBy:short(item.decidedBy,120),decisionNote:short(item.decisionNote,2000)})):[],
+      ...(order.checkOutAt ? {manualStatusLocked:true as const} : {}),
       events:Array.isArray(order.fieldEvents)?order.fieldEvents.filter(isRecord).slice(-100).map(item=>({id:short(item.id,100),kind:short(item.kind,50),note:short(item.note,2000),createdBy:short(item.createdBy,120),createdAt:short(item.createdAt,40)})):[],
       delay:isRecord(order.fieldDelay)?{minutes:boundedInteger((order.fieldDelay as Record<string,unknown>).minutes,1440),note:short((order.fieldDelay as Record<string,unknown>).note,2000)}:undefined,
       warranty:isRecord(order.fieldWarranty)?{days:boundedInteger((order.fieldWarranty as Record<string,unknown>).days,3650),terms:short((order.fieldWarranty as Record<string,unknown>).terms,2000)}:undefined,

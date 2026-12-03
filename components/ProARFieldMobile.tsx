@@ -45,6 +45,12 @@ function formatDate(value: string) {
   const [y, m, d] = value.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
 }
+function displayCheckIn(value: string) {
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? "Horário não disponível" : new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo",
+  }).format(at);
+}
 function statusTone(value: string) {
   if (!isOpenMobileOrder(value) && !/cancelad/i.test(value)) return styles.statusDone;
   if (/andamento|execu[cç][aã]o|iniciad/i.test(value)) return styles.statusActive;
@@ -218,7 +224,7 @@ export function ProARFieldMobile() {
         </div>
       </header>
       <main className={styles.content}>
-        {offlineNotice&&<p role="status" className={styles.syncBanner}>{offlineCopy?"Leitura offline • ":""}{offlineNotice}</p>}
+        {offlineNotice&&(tab!=="acervo"||current||offlineCopy)&&<p role="status" className={styles.syncBanner}>{offlineCopy?"Leitura offline • ":""}{offlineNotice}</p>}
         {!online && <div className={styles.warning}><CloudOff size={19}/>{current?"Offline: rascunho no aparelho. A conclusão depende da sincronização.":"Sem conexão. Você pode preencher o rascunho da OS neste aparelho. Você também pode deixar o envio preparado e sincronizar ao retornar a conexão. A conclusão só é confirmada pelo servidor."}</div>}
         {completion&&<div role="status" className={styles.successPanel}><h2>OS concluída • {completion.orderId}</h2><p>Confirmada no servidor em {new Date(completion.completedAt).toLocaleString("pt-BR")}.</p><FieldOrderReceipt orderId={completion.orderId}/><button type="button" className={styles.secondaryAction} onClick={()=>setCompletion(null)}>Fechar confirmação</button></div>}
         {error && !loginRequired && <div role="alert" className={styles.error}>{error}<button type="button" onClick={()=>void refresh()}>Tentar novamente</button><button type="button" onClick={()=>{setData(null);setSelected(null);setLoginRequired(true);}}>Entrar com outra conta</button></div>}
@@ -226,12 +232,12 @@ export function ProARFieldMobile() {
         {loading && !data && <div role="status" aria-label="Carregando atendimentos" className={styles.skeletonGrid}><p>Conectando aos atendimentos reais do ProAR...</p>{[1,2,3].map(i=><div key={i} className={styles.skeletonCard} aria-hidden="true"/>)}</div>}
         {data && <>
           {pendingOrders.length>0&&!current&&<section className={styles.pendingPanel}><h2>{pendingOrders.length} envio(s) aguardando confirmação</h2><p>Retome cada envio para sincronizar ou consultar a confirmação, sem duplicar o registro.</p>{pendingOrders.map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Retomar envio • {order.id}</button>)}</section>}
-          {!current&&<button type="button" className={styles.secondaryAction} onClick={()=>{setSelected(null);setTab("mais");}}>Central de sincronização • pacote offline e rascunhos</button>}
-          <details className={styles.journeyPanel}><summary>{current?"Jornada de trabalho":"Ponto e jornada • entrada, pausa e saída"}</summary><MobilePunchClock scope={data.user.scope} employeeId={data.user.employeeId} employeeName={data.user.employeeName} manager={data.user.manager}/><details className={styles.journeyPanel}><summary>Acompanhamento de rota • GPS informado e visível</summary><MobileRouteControls /></details></details>
+          {!current&&tab!=="acervo"&&<button type="button" className={styles.secondaryAction} onClick={()=>{setSelected(null);setTab("mais");}}>Central de sincronização • pacote offline e rascunhos</button>}
+          <details hidden={tab==="acervo"&&!current} className={styles.journeyPanel}><summary>{current?"Jornada de trabalho":"Ponto e jornada • entrada, pausa e saída"}</summary><MobilePunchClock scope={data.user.scope} employeeId={data.user.employeeId} employeeName={data.user.employeeName} manager={data.user.manager}/><details className={styles.journeyPanel}><summary>Acompanhamento de rota • GPS informado e visível</summary><MobileRouteControls /></details></details>
           {tab==="central"&&!current&&<div className={styles.screen}><ProarModuleTitle icon={ShieldCheck} moduleName="Central de pendências" className={styles.title}>Central de campo</ProarModuleTitle></div>}
           {tab === "central" && !current && data.user.manager && <section className={styles.detailCard}><h2>Supervisão • ordens autorizadas</h2><p>Resumo da última leitura do servidor. Envios locais aparecem separadamente e não representam a fila dos outros aparelhos.</p><div className={styles.metrics}>{Object.entries({"Em aberto":supervision.open,"Atrasadas":supervision.overdue,"Com check-in":supervision.active,"Hoje":supervision.today}).map(([label,count])=><div key={label}><strong>{count}</strong><span>{label}</span></div>)}</div><p>{pendingOrders.length} envio(s) pendente(s) neste aparelho e usuário.</p></section>}
-          {tab==="acervo"&&!current&&<MobileTechnicalLibrary key={data.user.scope} scope={data.user.scope}/>}
-          <FieldSupportPanel visible={tab === "central" && !current} showSosButton={!current}/>
+          {tab==="acervo"&&!current&&<MobileTechnicalLibrary key={data.user.scope} scope={data.user.scope} canViewComponents={Boolean(data.user.manager||data.user.linkedEmployee&&data.user.canEdit)}/>}
+          <FieldSupportPanel visible={tab === "central" && !current} showSosButton={!current&&tab!=="acervo"}/>
           {tab==="central"&&!current&&data.user.manager&&<section className={styles.detailCard}><h2>Solicitações e atrasos de atendimento</h2>{orders.filter(order=>order.requests?.some(item=>item.status==="Pendente")||order.delay).map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Revisar {order.id} • {order.delay?`Atraso ${order.delay.minutes} min`:"Solicitação pendente"}</button>)}{!orders.some(order=>order.requests?.some(item=>item.status==="Pendente")||order.delay)&&<p>Nenhuma solicitação ou atraso registrado.</p>}</section>}
           {tab==="central"&&!current&&data.user.canApprove&&<section className={styles.detailCard}><h2>Exceções de OS aguardando aprovação</h2>{orders.filter(order=>order.fieldExceptions?.some(item=>item.status==="Pendente")).map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Revisar {order.id} • {order.client}</button>)}{!orders.some(order=>order.fieldExceptions?.some(item=>item.status==="Pendente"))&&<p>Nenhuma solicitação pendente.</p>}</section>}
           {current ? <section className={styles.screen}>
@@ -246,7 +252,7 @@ export function ProARFieldMobile() {
                   <div><dt>Unidade</dt><dd>{current.unit || "Não informada"}</dd></div>
                   <div><dt>Técnico responsável</dt><dd>{current.tech || "Não definido"}</dd></div>
                   <div><dt>Equipamentos vinculados</dt><dd>{current.equipmentIds.length ? current.equipmentIds.join(", ") : "Nenhum vínculo informado"}</dd></div>
-                  {current.checkInAt && <div><dt>Check-in registrado</dt><dd>{current.checkInAt}</dd></div>}
+                  {current.checkInAt && <div><dt>Check-in registrado</dt><dd><time dateTime={current.checkInAt}>{displayCheckIn(current.checkInAt)}</time></dd></div>}
                   {!isOpenMobileOrder(current.status)&&<><div><dt>Diagnóstico</dt><dd>{current.diagnosis||"Não informado"}</dd></div><div><dt>Serviço executado</dt><dd>{current.executedService||"Não informado"}</dd></div></>}
                 </dl>
                 {current.address&&<label className={styles.formLabel}>Aplicativo de navegação<select value={mapApp} onChange={event=>setMapApp(event.target.value)}><option value="google">Google Maps</option><option value="waze">Waze</option></select></label>}
@@ -255,7 +261,7 @@ export function ProARFieldMobile() {
             {pendingOrders.some(order=>order.id===current.id)&&<p role="status" className={styles.syncBanner}><CloudOff size={16}/> Envio pendente nesta OS. A conclusão ainda não foi confirmada no servidor.</p>}
             {!isOpenMobileOrder(current.status)&&<p className={styles.disclaimer}>OS encerrada: consulta do histórico. Os dados de execução permanecem preservados.</p>}
             {!data.user.canEdit && <p role="alert" className={styles.warning}>Seu perfil não tem permissão para alterar esta OS. Solicite a liberação ao administrador.</p>}
-            {data.user.canEdit && isOpenMobileOrder(current.status) && <FieldOrderEditor key={`${current.id}:${current.fieldVersion}:${current.editToken}`} scope={data.user.scope} canApprove={data.user.canApprove} order={current} initialStep={executionSavedFor===current.id?"conclusao":undefined} online={online&&!offlineCopy} requiresJourney={/tecnico|prestador/i.test(data.user.role.normalize("NFD").replace(/[\u0300-\u036f]/g,""))} onSaved={async (result,nextStep)=>{if(nextStep==="conclusao")setExecutionSavedFor(current.id);if(result){setCompletion(result);setSelected(null);setExecutionSavedFor(null);setTab("ordens");setData(previous=>previous?{...previous,orders:previous.orders.filter(order=>order.id!==result.orderId)}:previous);}if(result){try{await removeDayOrder(data.user.scope,result.orderId);}catch{try{clearOfflineLease(sessionStorage);}catch{}}}await refresh();}}/>}
+            {data.user.canEdit && isOpenMobileOrder(current.status) && <FieldOrderEditor key={`${current.id}:${current.fieldVersion}:${current.editToken}`} scope={data.user.scope} canApprove={data.user.canApprove} canChangeStatus={Boolean(data.user.canChangeStatus)} order={current} initialStep={executionSavedFor===current.id?"conclusao":undefined} online={online&&!offlineCopy} requiresJourney={/tecnico|prestador/i.test(data.user.role.normalize("NFD").replace(/[\u0300-\u036f]/g,""))} onSaved={async (result,nextStep)=>{if(nextStep==="conclusao")setExecutionSavedFor(current.id);if(result){setCompletion(result);setSelected(null);setExecutionSavedFor(null);setTab("ordens");setData(previous=>previous?{...previous,orders:previous.orders.filter(order=>order.id!==result.orderId)}:previous);}if(result){try{await removeDayOrder(data.user.scope,result.orderId);}catch{try{clearOfflineLease(sessionStorage);}catch{}}}await refresh();}}/>}
 
           </section> : <>
             {tab === "inicio" && <section className={styles.screen}>

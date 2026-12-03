@@ -1,4 +1,5 @@
 "use client";
+import {manualFieldStatusChoices} from "@/lib/mobile-manual-status";
 import {FieldServicePicker} from "./FieldServicePicker";
 import {automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps, type FieldOrderStep} from "@/lib/mobile-order-steps";
 import {reportConsistency} from "@/lib/mobile-workflow-insights";
@@ -22,11 +23,14 @@ async function gps(){const cap=(window as unknown as {Capacitor?:{isNativePlatfo
   if(cap?.isNativePlatform?.()&&cap.isPluginAvailable?.("WorkRoute")&&cap.nativePromise)return cap.nativePromise("WorkRoute","position",{});
   return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({id:crypto.randomUUID(),capturedAt:new Date(p.timestamp).toISOString(),latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
 }
-export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove,initialStep,online=true}:{order:MobileFieldOrder;requiresJourney:boolean;scope:string;canApprove:boolean;initialStep?:FieldOrderStep;online?:boolean;onSaved:(result?:{orderId:string;completedAt:string},nextStep?:FieldOrderStep)=>Promise<void>}){
+export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove,canChangeStatus,initialStep,online=true}:{order:MobileFieldOrder;requiresJourney:boolean;scope:string;canApprove:boolean;canChangeStatus?:boolean;initialStep?:FieldOrderStep;online?:boolean;onSaved:(result?:{orderId:string;completedAt:string},nextStep?:FieldOrderStep)=>Promise<void>}){
   const [report,setReport]=useState(order.executedService||""),[diagnosis,setDiagnosis]=useState(order.diagnosis||""),[checklist,setChecklist]=useState(order.mobileChecklist||{});
   const [before,setBefore]=useState(""),[after,setAfter]=useState(""),[signature,setSignature]=useState(""),[signerName,setSignerName]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const [observations,setObservations]=useState(order.observations||""),[measurements,setMeasurements]=useState<FieldMeasurements>(order.measurements||{}),[beforePhotos,setBeforePhotos]=useState<string[]>([]),[afterPhotos,setAfterPhotos]=useState<string[]>([]),[equipmentLabelPhotos,setEquipmentLabelPhotos]=useState<string[]>([]),[equipmentLabelAbsent,setEquipmentLabelAbsent]=useState(Boolean(order.equipmentLabelAbsent)),[equipmentLabelAbsentReason,setEquipmentLabelAbsentReason]=useState(order.equipmentLabelAbsentReason||""),[template,setTemplate]=useState("");
   const [photoProcessing,setPhotoProcessing]=useState({before:false,after:false,equipmentLabel:false});
+  const [manualStatus,setManualStatus]=useState("");
+  const [statusReason,setStatusReason]=useState("");
+  const availableStatuses=canChangeStatus ? manualFieldStatusChoices({...order,fieldAttendancePaused:order.attendancePaused}) : [];
   const mediaBusy=photoProcessing.before||photoProcessing.after||photoProcessing.equipmentLabel;
   const [equipmentIds,setEquipmentIds]=useState(order.equipmentIds);
   const [step,setStep]=useState<FieldOrderStep>(order.checkInAt?(initialStep==="conclusao"?"conclusao":"execucao"):"chegada");
@@ -162,15 +166,23 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   function pointer(event:React.PointerEvent<HTMLCanvasElement>,start:boolean){const c=canvas.current;if(!c||busy||confirmed||mediaBusy||submissionRef.current||olderDraft||!draftReady)return;const rect=c.getBoundingClientRect(),ctx=c.getContext("2d")!,x=(event.clientX-rect.left)*c.width/rect.width,y=(event.clientY-rect.top)*c.height/rect.height;ctx.strokeStyle="#122b47";ctx.lineWidth=2;
     if(start){drawing.current=true;drew.current=false;c.setPointerCapture(event.pointerId);ctx.beginPath();ctx.moveTo(x,y);}else if(drawing.current){ctx.lineTo(x,y);ctx.stroke();drew.current=true;}}
   return <article className={`${styles.detailCard} ${styles.orderEditor}`}><h2>Atendimento</h2>
-    <p role="status" className={styles.syncBanner}>{confirmed?"Sincronizado • gravação confirmada no servidor.":pendingSubmission?"Envio preservado neste aparelho • aguardando confirmação.":draftNotice||"Preparando rascunho…"}</p>
+    <p role="status" className={styles.syncBanner} data-field-sync={confirmed?"confirmed":pendingSubmission?"pending":"draft"}>{confirmed?"Sincronizado • gravação confirmada no servidor.":pendingSubmission?"Envio preservado neste aparelho • aguardando confirmação.":draftNotice||"Preparando rascunho…"}</p>
     {olderDraft&&!pendingSubmission&&<section className={styles.reviewPanel}><h3>Comparar antes de recuperar</h3><p>A recuperação substitui os campos do rascunho em edição. Nada é enviado automaticamente.</p><div className={styles.photoComparison}><div><h4>Servidor atual</h4><p>Diagnóstico: {order.diagnosis||"Não informado"}</p><p>Serviço: {order.executedService||"Não informado"}</p></div><div><h4>Rascunho local</h4><p>Salvo em {new Date(olderDraft.savedAt).toLocaleString("pt-BR")}</p><p>Diagnóstico: {olderDraft.diagnosis||"Não informado"}</p><p>Serviço: {olderDraft.report||"Não informado"}</p><p>{(olderDraft.beforePhotos?.length||0)+Number(Boolean(olderDraft.before))} foto(s) antes e {(olderDraft.afterPhotos?.length||0)+Number(Boolean(olderDraft.after))} depois preservadas.</p></div></div></section>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{restoreDraft(olderDraft);setOlderDraft(null);}}>Recuperar rascunho para revisão</button>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{suppressDraft.current=true;void clearOrderDraft(scope,order.id).then(()=>{latestDraft.current=null;suppressDraft.current=false;setOlderDraft(null);setDraftNotice("Rascunho anterior descartado.");}).catch(()=>{suppressDraft.current=false;setNotice("Não foi possível descartar o rascunho.");});}}>Descartar rascunho anterior</button>}
     <nav ref={stageNav} className={styles.osStepNav} aria-label="Etapas da ordem de serviço">
-      {fieldOrderSteps.map((item,index)=><button key={item.id} type="button" aria-current={step===item.id?"step":undefined} disabled={item.id!=="chegada"&&!order.checkInAt} onClick={()=>changeStep(item.id)}>{index+1}. {item.label}</button>)}
+      {fieldOrderSteps.map((item,index)=><button key={item.id} type="button" aria-current={step===item.id?"step":undefined} data-field-stage={item.id} disabled={item.id!=="chegada"&&!order.checkInAt} onClick={()=>changeStep(item.id)}>{index+1}. {item.label}</button>)}
     </nav>
     {notice&&<p ref={noticeRef} role="alert" className={styles.warning}>{notice}</p>}
     <fieldset className={styles.editorFields} disabled={busy||confirmed||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)}>
+    {!review&&availableStatuses.length>0&&<details className={styles.osDisclosure}>
+      <summary>Alterar status da OS</summary>
+      <p>Atual: <strong>{order.status}</strong>. Esta ação não conclui, cancela ou agenda a OS. A justificativa fica no histórico interno.</p>
+      <label className={styles.formLabel}>Novo status<select value={manualStatus} onChange={e=>setManualStatus(e.target.value)}><option value="">Escolher status</option>{availableStatuses.map(status=><option key={status}>{status}</option>)}</select></label>
+      <label className={styles.formLabel}>Motivo da alteração<textarea value={statusReason} onChange={e=>setStatusReason(e.target.value)} maxLength={500}/></label>
+      {!online&&<p role="status">Conecte-se para confirmar a alteração.</p>}
+      <button type="button" className={styles.secondaryAction} disabled={!online||mediaBusy||!availableStatuses.includes(manualStatus)||statusReason.trim().length<5} onClick={()=>void sendExtra("manual-status",{status:manualStatus,reason:statusReason.trim()})}>Confirmar mudança de status</button>
+    </details>}
     <section hidden={step!=="chegada"||review} className={styles.osStepPanel} aria-label="Chegada">
       <h3>Check-in</h3>
       <p>{order.checkInAt?"Check-in registrado. Você já pode continuar a execução.":"Quando chegar ao local, registre o check-in para iniciar."}</p>
@@ -178,8 +190,14 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     <button type="button" className={styles.secondaryAction} onClick={()=>{const popup=window.open(`/api/mobile/orders/contact?orderId=${encodeURIComponent(order.id)}`,"_blank");if(popup)popup.opener=null;else setNotice("Permita a abertura de nova aba para acessar o WhatsApp.");}}><PhoneCall size={18} aria-hidden="true"/> WhatsApp</button>
     </section>
     <section hidden={step!=="execucao"||review} className={styles.osStepPanel} aria-label="Execução">
+    <div className={styles.osQuickLinks} role="group" aria-label="Atalhos da execução">
+      <button type="button" data-field-quick="evidence" onClick={()=>jumpTo("equipmentLabel")}>Etiqueta</button>
+      <button type="button" data-field-quick="evidence" onClick={()=>jumpTo("beforePhoto")}>Fotos antes</button>
+      {checklistItems.some(item=>!automaticFieldEvidence.has(item.key)&&item.required)&&<button type="button" data-field-quick="check" onClick={()=>jumpTo("serviceChecklist")}>Checklist</button>}
+    </div>
     <label id={`field-${order.id}-diagnosis`} className={styles.formLabel}>{diagnosisFieldLabel}<small>{isCorrectiveOrDiagnostic?"Descreva o sintoma, o que foi verificado e a causa provável (se identificada).":"Registre o estado do equipamento antes do serviço e qualquer irregularidade observada."}</small><textarea value={diagnosis} onChange={event=>setDiagnosis(event.target.value)} maxLength={4000} placeholder={isCorrectiveOrDiagnostic?"Sintoma relatado:\nVerificações realizadas:\nCausa provável ou situação:":"Estado inicial:\nIrregularidades observadas:"}/></label>
     <label id={`field-${order.id}-executedService`} className={styles.formLabel}>Serviço executado<textarea value={report} onChange={event=>setReport(event.target.value)} maxLength={8000} placeholder="Ex.: limpeza realizada, dreno desobstruído, teste funcional concluído."/></label>
+    <LocalFieldAssistant diagnosis={diagnosis} report={report} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onApply={(target,value)=>target==="condition"?setDiagnosis(value):setReport(value)}/>
     <details className={styles.osDisclosure}><summary>Observações, medições e modelo</summary>
     <label className={styles.formLabel}>Modelo de relatório<select value={template} onChange={e=>setTemplate(e.target.value)}><option value="">Selecionar modelo</option>{reportTemplates.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select></label><button type="button" className={styles.secondaryAction} disabled={!template||busy} onClick={()=>{const chosen=reportTemplates.find(item=>item.id===template);if(chosen)setReport(previous=>[previous,chosen.text].filter(Boolean).join("\n\n").slice(0,8000));}}>Inserir modelo para preencher</button>
     <label className={styles.formLabel}>Observações adicionais • opcional<textarea maxLength={4000} value={observations} onChange={e=>setObservations(e.target.value)}/></label>
@@ -189,7 +207,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     {(order.equipmentOptions || []).map(item=><label key={item.id} className={styles.checkLabel}><input type="checkbox" checked={equipmentIds.includes(item.id)} disabled={busy} onChange={event=>setEquipmentIds(event.target.checked?[...equipmentIds,item.id]:equipmentIds.filter(id=>id!==item.id))}/>{item.label}</label>)}
     {!order.equipmentOptions?.length&&!equipmentIds.length&&<p className={styles.warning}>Sem equipamentos cadastrados neste local. O vínculo é opcional.</p>}
     </details>
-    {checklistItems.some(item=>!automaticFieldEvidence.has(item.key))&&<div className={styles.osChecklist}><h3>Verificações do serviço</h3>
+    {checklistItems.some(item=>!automaticFieldEvidence.has(item.key))&&<div id={`field-${order.id}-serviceChecklist`} className={styles.osChecklist}><h3>Verificações do serviço</h3>
       <div className={styles.checklistGrid}>{checklistItems.filter(item=>!automaticFieldEvidence.has(item.key)&&item.required).map(item=><label id={`field-${order.id}-${item.key}`} key={item.key} className={styles.checkLabel}><input type="checkbox" checked={Boolean(done[item.key as keyof typeof done])} onChange={event=>setChecklist({...checklist,[item.key]:event.target.checked})}/>{item.label}</label>)}</div>
       {checklistItems.some(item=>!automaticFieldEvidence.has(item.key)&&!item.required)&&<details className={styles.osDisclosure}><summary>Verificações opcionais</summary>{checklistItems.filter(item=>!automaticFieldEvidence.has(item.key)&&!item.required).map(item=><label id={`field-${order.id}-${item.key}`} key={item.key} className={styles.checkLabel}><input type="checkbox" checked={Boolean(done[item.key as keyof typeof done])} onChange={event=>setChecklist({...checklist,[item.key]:event.target.checked})}/>{item.label}</label>)}</details>}
     </div>}
@@ -213,11 +231,11 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     {mediaBusy&&<p role="status">Preparando as fotos selecionadas. Aguarde antes de salvar ou concluir.</p>}
     {!review&&<details className={styles.osDisclosure}><summary>Outras ações da OS</summary>
     <FieldAttendanceControls order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
-    <LocalFieldAssistant diagnosis={diagnosis} report={report} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onApply={setReport}/>
+
     <FieldServicePicker order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} send={sendExtra}/>
     <FieldOrderTools scope={scope} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     </details>}
-    {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} role="group" aria-label="Próxima ação da OS">
+    {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} data-field-stage={step} role="group" aria-label="Próxima ação da OS">
       {step==="chegada"?<button id={`field-${order.id}-checkin`} className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Registrar execução":"Iniciar"}</button>
        :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){jumpTo("executedService");return;}if(!online){changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
        :<><p className={styles.osNextHint}>{pendingRequirements.length?`${pendingRequirements.length} pendência(s). O botão leva à primeira.`:"Revise os dados antes de confirmar a conclusão."}</p><button className={styles.finishAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(pendingRequirements.length)jumpTo(pendingRequirements[0].key);else setReview(true);}}>Concluir</button></>}

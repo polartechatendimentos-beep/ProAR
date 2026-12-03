@@ -5,7 +5,7 @@ type ProarSession = NonNullable<ReturnType<typeof readSession>>;
 
 export type Permission =
   | "obras.visualizar" | "obras.editar" | "obras.status.alterar"
-  | "os.visualizar" | "os.editar" | "os.cancelar" | "os.exportar"
+  | "os.visualizar" | "os.editar" | "os.cancelar" | "os.exportar" | "os.status.alterar"
   | "equipamentos.visualizar" | "equipamentos.editar"
   | "financeiro.visualizar" | "financeiro.editar" | "financeiro.baixar" | "financeiro.estornar"
   | "licitacoes.visualizar" | "licitacoes.editar" | "licitacoes.lance.registrar"
@@ -44,6 +44,7 @@ export function sessionFromRequest(request: NextRequest) {
 export function hasPermission(session: ProarSession | null, permission: Permission) {
   if (!session) return false;
   if (session.role === "Administrador" || session.permissions.includes("*")) return true;
+  if (permission === "os.status.alterar") return session.permissions.includes(permission) || session.permissions.some(item=>item.trim().toLocaleLowerCase("pt-BR")==="ordens de serviço:alterar status");
   if (permission === "comercial.preco.alterar") return session.permissions.includes(permission);
   const [module] = permission.split(".");
   // The employee matrix stores module:action labels. Match those exact actions
