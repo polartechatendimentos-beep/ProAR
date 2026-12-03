@@ -30,6 +30,8 @@ export function ChatGPTAssistant() {
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [trainingError, setTrainingError] = useState("");
   const [trainingNotice, setTrainingNotice] = useState("");
+  const [trainingBulkOpen, setTrainingBulkOpen] = useState(false);
+  const [trainingBulkText, setTrainingBulkText] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -144,6 +146,29 @@ export function ChatGPTAssistant() {
     finally { setTrainingBusy(false); }
   };
 
+  const importTrainingBatch = async () => {
+    if (!trainingBulkText.trim() || trainingBusy) return;
+    let parsed: unknown;
+    try { parsed = JSON.parse(trainingBulkText); }
+    catch { setTrainingError("O conteúdo não está em JSON válido."); return; }
+    const entries = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray((parsed as { entries?: unknown }).entries) ? (parsed as { entries: unknown[] }).entries : [];
+    if (!entries.length || entries.length > 100) { setTrainingError("Importe de 1 a 100 exemplos por lote."); return; }
+    setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
+    try {
+      const response = await fetch("/api/ai-knowledge/bulk", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível importar o lote.");
+      const saved = Array.isArray(result.entries) ? result.entries as TrainingEntry[] : [];
+      setTrainingEntries(current => [...saved, ...current]);
+      setTrainingBulkText("");
+      setTrainingNotice(`${result.savedCount} exemplos importados. Eles já podem orientar respostas quando forem pertinentes.`);
+    } catch (reason) { setTrainingError(reason instanceof Error ? reason.message : "Falha ao importar o lote."); }
+    finally { setTrainingBusy(false); }
+  };
+
   const refineTrainingAnswer = async () => {
     if (!trainingQuestion.trim() || !trainingAnswer.trim() || busy || trainingBusy) return;
     setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
@@ -204,6 +229,8 @@ export function ChatGPTAssistant() {
             <div className={styles.trainingActions}><button type="button" className={styles.trainingSecondary} onClick={() => void refineTrainingAnswer()} disabled={!configured || trainingBusy || !trainingQuestion.trim() || !trainingAnswer.trim()} title={!configured ? "Configure a chave OpenAI para usar a formulação de texto" : "A chamada à IA pode gerar custo de API"}><Sparkles size={14}/>{trainingBusy ? "Processando..." : "Melhorar texto com IA"}</button><button type="submit" className={styles.trainingPrimary} disabled={trainingBusy || !trainingQuestion.trim() || !trainingAnswer.trim()}>{trainingBusy ? "Salvando..." : editingTrainingId ? "Atualizar exemplo" : "Salvar exemplo"}</button>{editingTrainingId && <button type="button" className={styles.trainingSecondary} onClick={() => { setEditingTrainingId(""); setTrainingQuestion(""); setTrainingAnswer(""); }}>Cancelar</button>}</div>
           </form>
           {trainingError && <p className={styles.error} role="alert">{trainingError}</p>}{trainingNotice && <p className={styles.trainingNotice} role="status">{trainingNotice}</p>}
+          <div className={styles.trainingActions}><button type="button" className={styles.trainingSecondary} onClick={() => { setTrainingBulkOpen(value => !value); setTrainingError(""); setTrainingNotice(""); }}>{trainingBulkOpen ? "Fechar importação em lote" : "Importar lote JSON"}</button></div>
+          {trainingBulkOpen && <div className={styles.trainingForm}><p>Importe até 100 exemplos por vez. Formato: uma lista de objetos com <code>topic</code>, <code>question</code> e <code>answer</code>. Dúvidas repetidas serão recusadas.</p><label className={styles.trainingField}>Exemplos em JSON<textarea value={trainingBulkText} onChange={event => setTrainingBulkText(event.target.value)} maxLength={500000} rows={8} placeholder={'[{"topic":"Atendimento","question":"...","answer":"..."}]'} /></label><button type="button" className={styles.trainingPrimary} onClick={() => void importTrainingBatch()} disabled={trainingBusy || !trainingBulkText.trim()}>{trainingBusy ? "Importando..." : "Importar até 100 exemplos"}</button></div>}
           <div className={styles.trainingList}><strong>Exemplos aprovados ({trainingEntries.length}/1600)</strong>{trainingEntries.length ? trainingEntries.map(entry => <article key={entry.id} className={styles.trainingItem}><div><span>{entry.topic}</span><strong>{entry.question}</strong><p>{entry.answer}</p></div><div className={styles.trainingItemActions}><button type="button" className={styles.iconButton} aria-label="Editar exemplo" title="Editar" onClick={() => editTraining(entry)}><Pencil size={14}/></button><button type="button" className={styles.iconButton} aria-label="Remover exemplo" title="Remover" disabled={trainingBusy} onClick={() => void removeTraining(entry.id)}><Trash2 size={14}/></button></div></article>) : <p className={styles.trainingEmpty}>Ainda não há exemplos. Os exemplos aprovados ficam restritos à empresa ativa.</p>}</div>
           <p className={styles.trainingFootnote}>Não inclua dados pessoais de clientes. Salvar exemplos não chama a API. Melhorar texto e pedir respostas ao ChatGPT envia o conteúdo necessário à OpenAI e pode gerar custo; a IA não aprende automaticamente com conversas nem altera o modelo.</p>
         </div> : <>
