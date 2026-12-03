@@ -49,7 +49,7 @@ export function IntegrityAudit() {
   const dashboard=result?integrityDashboard(result):null;
   const formatTime = (value: string | null | undefined) => value ? new Date(value).toLocaleString("pt-BR") : "Sem informação";
   return <section className="integrity-page">
-    <div className="integrity-hero"><div><span className="integrity-kicker"><ShieldCheck size={14}/> CONTROLES DA EMPRESA</span><h2>Integridade do Sistema</h2><p>Diagnóstico somente leitura para localizar divergências operacionais na base carregada.</p><small><Database size={13}/> Base examinada: {result?.source || "aguardando consulta"} {result ? `• revisão ${result.revision}` : ""}</small></div><button className="primary-btn" onClick={() => void run()} disabled={loading}><RefreshCw size={15} className={loading ? "integrity-spin" : ""}/>{loading ? "Analisando base…" : "Executar diagnóstico"}</button></div>
+    <div className="integrity-hero"><div><span className="integrity-kicker"><ShieldCheck size={14}/> CONTROLES DA EMPRESA</span><h2>Diagnóstico de dados e operações</h2><p>Diagnóstico somente leitura para localizar divergências operacionais na base carregada.</p><small><Database size={13}/> Base examinada: {result?.source || "aguardando consulta"} {result ? `• revisão ${result.revision}` : ""}</small></div><button className="primary-btn" onClick={() => void run()} disabled={loading}><RefreshCw size={15} className={loading ? "integrity-spin" : ""}/>{loading ? "Analisando base…" : "Executar diagnóstico"}</button></div>
     {error && <div className="integrity-error" role="alert"><AlertTriangle size={17}/><span>{error}</span></div>}
     {loading && !result && <div className="integrity-empty" role="status">Consultando os dados persistidos no banco…</div>}
     {result && <>
