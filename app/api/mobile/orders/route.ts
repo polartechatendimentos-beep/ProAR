@@ -1,3 +1,4 @@
+import {companyReportLogoFilter} from "@/lib/company-report-logo";
 import { fieldServiceCatalog } from "../../../../lib/mobile-service-catalog";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -81,8 +82,9 @@ export async function GET(request:NextRequest){
       let company;
       try {
         for(const id of [...new Set([c.company,session.companyId].filter(Boolean))]){
-          const response=await supabaseRest(`proar_companies?select=trade_name,legal_name,cnpj,cpf,phone,whatsapp,email,address,city,state,zip_code,state_registration,municipal_registration,logo_path,brand_config&id=eq.${encodeURIComponent(id!)}&limit=1`);
-          if(response.ok){const row=(await response.json())[0];if(row){company={name:String(row.trade_name||row.legal_name||""),legalName:String(row.legal_name||""),document:String(row.cnpj||row.cpf||""),phone:String(row.phone||""),whatsapp:String(row.whatsapp||""),email:String(row.email||""),address:String(row.address||""),city:String(row.city||""),state:String(row.state||""),zipCode:String(row.zip_code||""),stateRegistration:String(row.state_registration||""),municipalRegistration:String(row.municipal_registration||""),logo:String(row.logo_path||row.brand_config?.logo||"").slice(0,8_000_001)};break;}}
+          const filter=companyReportLogoFilter(id!,{primaryId:process.env.PROAR_PRIMARY_COMPANY_ID,primarySlug:process.env.PROAR_PRIMARY_COMPANY_SLUG});if(!filter)continue;
+          const response=await supabaseRest(`proar_companies?select=trade_name,legal_name,cnpj,cpf,phone,whatsapp,email,address,city,state,zip_code,state_registration,municipal_registration,logo_path,brand_config&${filter}&limit=1`);
+          if(response.ok){const row=(await response.json())[0];if(row){company={name:String(row.trade_name||row.legal_name||""),legalName:String(row.legal_name||""),document:String(row.cnpj||row.cpf||""),phone:String(row.phone||""),whatsapp:String(row.whatsapp||""),email:String(row.email||""),address:String(row.address||""),city:String(row.city||""),state:String(row.state||""),zipCode:String(row.zip_code||""),stateRegistration:String(row.state_registration||""),municipalRegistration:String(row.municipal_registration||""),logo:String(row.logo_path??row.brand_config?.logo??"").slice(0,8_000_001)};break;}}
         }
       }catch{/* Company header is optional; never substitute another tenant's identity. */}
       const receipt=fieldOrderReceipt(order,company);return receipt?reply({receipt}):reply({error:"A OS ainda não possui conclusão confirmada."},409);
