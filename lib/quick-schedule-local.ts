@@ -1,0 +1,84 @@
+import {agendaToday,shiftAgendaDate,validAgendaDate,closedAgendaOrder} from "./agenda-calendar.ts";
+import {mentionsMultipleVisitSlots} from "./chatdesk-voice.ts";
+import {exploreOrderSchedule} from "./order-schedule-validation.ts";
+
+const fold=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const cleanup=(value:string,max=180)=>value.replace(/^[\s,;:–—-]+|[\s,;:.!?–—-]+$/g,"").slice(0,max).trim()||null;
+const weekdays=["domingo","segunda","terca","quarta","quinta","sexta","sabado"];
+const dateWords="(?:hoje|amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado)";
+const dayToken=new RegExp(`\\b${dateWords}(?:[- ]feira)?(?:\\s+que vem)?\\b`,"g");
+const hours=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const spTime=(date:Date)=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
+export const QUICK_SCHEDULE_DURATION=120; // Same initial duration as the OS review.
+export type QuickSlot={date:string;time:string;tech:string};
+export class QuickScheduleInputError extends Error {}
+export function parseQuickSchedule(text:string,now=new Date()){
+ const value=text.replace(/\s+/g," ").trim(), lower=fold(value), today=agendaToday(now);
+ if(/\b(?:reagend\w+|remarc\w+|alterar (?:a )?data|cancel\w+|os-\d+)\b/.test(lower))throw new QuickScheduleInputError("Para alterar uma visita, abra a OS existente na Agenda.");
+ const explicitDates=[...lower.matchAll(/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g)];
+ const relative=[...lower.matchAll(dayToken)];
+ if(mentionsMultipleVisitSlots(lower)||explicitDates.length+relative.length>1||/\b(?:duas visitas|duas ordens|em (?:dois|2) dias|em seguida.*(?:instal|retir|remov)|(?:retir|remov|desinstal)\w*\b.*\b(?:instalacao|instalar))\b/.test(lower))
+  throw new QuickScheduleInputError("Separe a solicitação em uma visita por vez e revise cada OS.");
+ let date:string|null=null;
+ if(explicitDates.length){
+  const raw=explicitDates[0][0];
+  if(/^\d{4}-/.test(raw))date=raw;
+  else {const [day,month,year]=raw.split("/");date=`${year?(year.length===2?"20"+year:year):today.slice(0,4)}-${month.padStart(2,"0")}-${day.padStart(2,"0")}`;}
+ }else if(relative.length){
+  const word=relative[0][0].split(/[- ]/)[0];
+  if(word==="hoje"||word==="amanha")date=shiftAgendaDate(today,word==="hoje"?0:1);
+  else {const dow=new Date(today+"T12:00:00Z").getUTCDay();const delta=(weekdays.indexOf(word)-dow+7)%7;date=delta===0&&!/que vem|proxim/.test(lower)?null:shiftAgendaDate(today,delta||7);}
+ }
+ const uncertainDate=Boolean(date&&(!validAgendaDate(date)||date<today))||Boolean(relative.length&&!date);
+ if(uncertainDate)date=null;
+ const timePattern=/\b(?:as\s+(\d{1,2})(?:[:h](\d{0,2}))?\b|(\d{1,2})(?::(\d{2})|h(\d{0,2}))\b)/;
+ const timeToken=timePattern.exec(lower);
+ let time=timeToken?`${(timeToken[1]||timeToken[3]).padStart(2,"0")}:${(timeToken[2]||timeToken[4]||timeToken[5]||"00").padStart(2,"0")}`:null;
+ if(time&&!hours.test(time))time=null;
+ const serviceToken=/\b(instalacao|instalar|higienizacao|higienizar|limpeza|manutencao|remocao|remover|retirada|desinstalacao|desinstalar|pmoc|visita tecnica|nao (?:esta )?gelando|pingando)\b/.exec(lower);
+ const service=serviceToken?(/instal/.test(serviceToken[0])&&!/desinstal/.test(serviceToken[0])?"Instalação":/higien|limpeza/.test(serviceToken[0])?"Higienização":/remo|retir|desinstal/.test(serviceToken[0])?"Remoção":serviceToken[0]==="pmoc"?"PMOC":"Manutenção corretiva"):null;
+ const streetToken=/\b(?:rua|avenida|av\.|alameda|travessa|estrada|rodovia|pra[cç]a)\s+[^;–—!?]{2,110}/i.exec(value);
+ const addressEnd=streetToken?Math.min(...[serviceToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>streetToken.index)):0;
+ const addressChunk=streetToken?value.slice(streetToken.index,Math.min(addressEnd,streetToken.index+streetToken[0].length)).split(/\s+-\s+|,\s*(?=(?:bairro|cidade)\b)/i)[0]:"";
+ const streetMatch=/^(.*?)(?:,\s*|\s+)(?:n[º°o]?\.?\s*)?(\d{1,6}[a-z]?)(?=\s*(?:,|$))/i.exec(addressChunk);
+ const addressTail=streetMatch?cleanup(addressChunk.slice(streetMatch[0].length),100):null;
+ const phoneMatch=/\b(?:telefone|celular|whatsapp)\s*[: ]*\s*((?:\+?55\s*)?\(?\d{2}\)?[\s-]*\d{4,5}[\s-]*\d{4})\b/i.exec(value);
+ const prefix=lower.match(/^(?:agendar|agende|marcar|marque|cliente)\s+(?:para\s+)?/)?.[0].length||0;
+ const boundaries=[serviceToken?.index,streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index].filter((idx):idx is number=>typeof idx==="number"&&idx>=prefix);
+ const nameSegment=value.slice(prefix,boundaries.length?Math.min(...boundaries):undefined).split(/\s+[-–—]\s+|[;,]/)[0].replace(/\s+(?:para|p\/|com)$/i,"");
+ const name=cleanup(nameSegment);
+ const notes=serviceToken?cleanup(value.slice(serviceToken.index+serviceToken[0].length,Math.min(...[streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>serviceToken.index))),400):null;
+ return {
+  fields:{client:{name:name&&/^[\p{L}][\p{L} .'’-]+$/u.test(name)?name:null,phone:phoneMatch?.[1]||null},
+   address:{street:cleanup(streetMatch?.[1]||addressChunk),number:streetMatch?.[2]||null,neighborhood:null,city:null,complement:addressTail},
+   appointment:{service,equipment:notes?.match(/\b(?:dois|duas|tr[eê]s|\d+)\s+(?:ar(?:es)?(?:[ -]condicionado[s]?)?|aparelhos?|splits?)\b/i)?.[0]||null,date,time,technician:null,urgency:/\burgente\b/.test(lower)?"Urgente":null,notes}},
+  uncertainDate,
+ };
+}
+export type QuickFields=ReturnType<typeof parseQuickSchedule>["fields"];
+
+type Row=Record<string,unknown>;
+const clockMinutes=(value:string)=>hours.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):-1;
+const formatTime=(minutes:number)=>[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,"0")).join(":");
+export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,requestedTime:string|null,now=new Date()):QuickSlot[]{
+ const today=agendaToday(now), dow=new Date(date+"T12:00:00Z").getUTCDay();
+ if(!validAgendaDate(date)||date<today||(dow===0||dow===6)||(!staff.length))return [];
+ const current=clockMinutes(spTime(now)), result:QuickSlot[]=[];
+ const activeStaff=staff.filter(row=>typeof row.id==="string"&&typeof row.name==="string"&&String(row.name).trim()&&/^ativ[oa]$/.test(fold(String(row.status||"").trim())));
+ const staffRows=activeStaff.filter(row=>/tecnic|instalad|mecanic|refriger|campo/.test(fold(String(row.employeeRole||row.category||row.accessProfile||""))));
+ for(const employee of staffRows){
+  const tech=String(employee.name).trim();
+  if(activeStaff.filter(row=>fold(String(row.name).trim())===fold(tech)).length!==1)continue;
+  const start=clockMinutes(String(employee.workdayStart||"")),end=clockMinutes(String(employee.workdayEnd||""));
+  if(start<0||end<=start)continue;
+  if(orders.some(row=>row.date===date&&!closedAgendaOrder({status:String(row.status||"")} as Parameters<typeof closedAgendaOrder>[0])&&!/rascunho/i.test(String(row.status||""))&&
+    (row.employeeId===employee.id||row.techId===employee.id||fold(String(row.tech||"").trim())===fold(tech))&&clockMinutes(String(row.time||""))<0))continue;
+  const min=requestedTime?clockMinutes(requestedTime):Math.ceil(Math.max(start,date===today?current+1:0)/30)*30;
+  for(let slot=min;slot>=start&&slot+QUICK_SCHEDULE_DURATION<=end;slot+=30){
+   if((date!==today||slot>current)&&!exploreOrderSchedule(orders,staff,{date,time:formatTime(slot),tech,durationMinutes:QUICK_SCHEDULE_DURATION}).overlaps.length)
+    result.push({date,time:formatTime(slot),tech});
+   if(requestedTime||result.filter(item=>item.tech===tech).length>=3)break;
+  }
+ }
+ return result.sort((a,b)=>a.time.localeCompare(b.time)||a.tech.localeCompare(b.tech,"pt-BR")).slice(0,4);
+}
