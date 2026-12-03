@@ -1383,7 +1383,25 @@ function OrderDetail({ order, focusAddress=false, customerPhone, company, catalo
   return typeof document==="undefined"?null:createPortal(<div className="modal-layer" role="dialog" aria-modal="true" aria-label={`Ordem ${order.id}`}>
     <button className="modal-backdrop" onClick={requestClose} aria-label="Fechar ordem"/>
       <div className="modal order-detail-modal">
-      <div className="modal-head order-detail-head"><div><span>ORDEM DE SERVIÇO</span><h2>{order.id} • {displayCustomerName}</h2><p>{displayOrderLocation}</p></div><div className="order-detail-actions">{dirty && <small className="order-dirty-indicator">Alterações não salvas</small>}<button className="outline-btn" onClick={()=>setDetailTab("Relatórios")}><FileText size={15}/> Visualizar relatório</button>{canEdit&&<button className="outline-btn google-calendar-sync-btn" disabled={dirty||googleCalendarSyncing||!currentOrder.date} onClick={()=>void syncGoogleCalendar()}><CalendarDays size={15}/>{googleCalendarSyncing?"Sincronizando...":currentOrder.googleCalendarEventId?"Atualizar Google Agenda":"Enviar ao Google Agenda"}</button>}{currentOrder.googleCalendarEventUrl&&<button className="outline-btn" onClick={()=>window.open(currentOrder.googleCalendarEventUrl,"_blank","noopener,noreferrer")}><ArrowRight size={14}/> Abrir evento</button>}{canEdit && onDelete && <button className="outline-btn danger" type="button" onClick={()=>onDelete(currentOrder)}><Trash2 size={15}/> Excluir OS</button>}<button onClick={requestClose} aria-label="Fechar"><X size={18}/></button></div></div>
+      <div className="modal-head order-detail-head">
+        <div className="order-detail-identity">
+          <span className="order-detail-icon" aria-hidden="true"><ClipboardList size={20}/></span>
+          <div><span className="order-detail-kicker">ORDEM DE SERVIÇO · {order.id}</span><h2>{displayCustomerName}</h2>
+          {displayOrderLocation!=="Local de atendimento não selecionado"&&<p>{displayOrderLocation}</p>}</div>
+        </div>
+        <div className="order-detail-actions">
+          <button type="button" className="outline-btn order-detail-report" aria-label="Visualizar relatório" onClick={()=>setDetailTab("Relatórios")}><FileText size={16}/> Relatório</button>
+          {(canEdit||currentOrder.googleCalendarEventUrl)&&<details className="order-detail-more" onKeyDown={event=>{if(event.key==="Escape"&&event.currentTarget.open){event.preventDefault();event.stopPropagation();event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();}}}>
+            <summary aria-label="Mais ações da ordem" title="Mais ações da ordem"><MoreHorizontal size={19}/></summary>
+            <div className="order-detail-menu">
+              {canEdit&&<button type="button" className="google-calendar-sync-btn" disabled={dirty||googleCalendarSyncing||!currentOrder.date} onClick={()=>void syncGoogleCalendar()}><CalendarDays size={15}/>{googleCalendarSyncing?"Sincronizando...":currentOrder.googleCalendarEventId?"Atualizar Google Agenda":"Enviar ao Google Agenda"}</button>}
+              {currentOrder.googleCalendarEventUrl&&<button type="button" onClick={()=>window.open(currentOrder.googleCalendarEventUrl,"_blank","noopener,noreferrer")}><ArrowRight size={14}/> Abrir evento</button>}
+              {canEdit&&onDelete&&<button className="danger" type="button" onClick={()=>onDelete(currentOrder)}><Trash2 size={15}/> Excluir OS</button>}
+            </div>
+          </details>}
+          <button type="button" className="order-detail-close" onClick={requestClose} aria-label="Fechar"><X size={20}/></button>
+        </div>
+      </div>
       {saveNotice && <div className={`order-save-notice ${saveNotice.startsWith("✓") ? "saved" : saveNotice.startsWith("Não") ? "error" : "saving"}`}>{saveNotice}</div>}
       <nav className="os-context-tabs" aria-label="Áreas da ordem">{["Ordem","Comunicação","Execução","PMOC","Contratos","Relatórios"].map(tab=><button key={tab} aria-current={detailTab===tab?"page":undefined} onClick={()=>setDetailTab(tab)}>{tab}</button>)}</nav>
       <ServiceOrderWorkspace focusAddress={focusAddress} order={currentOrder} companyId={company.id} baseOrder={confirmedBase} dirty={dirty} onChange={changeWorkspace} hideBody={detailTab!=="Ordem"} onShowEditor={()=>setDetailTab("Ordem")} onViewReport={()=>setDetailTab("Relatórios")} onClose={requestClose} customers={customers as unknown as Record<string, unknown>[]} employees={employees as unknown as Record<string, unknown>[]} structures={structures as unknown as Record<string, unknown>[]} equipment={equipment as unknown as Record<string, unknown>[]} errorCodes={errorCodes as unknown as Record<string, unknown>[]} manuals={manuals as unknown as Record<string, unknown>[]} catalogSource={catalog as unknown as Record<string, unknown>[]} canEdit={canEdit} onSave={async next => await saveChanges(next as ServiceOrder)} onSyncEquipmentDiagnostic={onSyncEquipmentDiagnostic} onToggleEquipmentLabel={onToggleEquipmentLabel} onLinkHistoricalOrder={onLinkHistoricalOrder} onAssignEquipmentLabel={onAssignEquipmentLabel} canManageLabels={canManageLabels} serviceOrders={serviceOrders}/>
