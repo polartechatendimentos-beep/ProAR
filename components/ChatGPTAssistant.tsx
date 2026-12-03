@@ -79,7 +79,7 @@ export function ChatGPTAssistant() {
   const submitLearningSuggestion = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!learningDraft || !learningPrivacyReviewed || trainingBusy) return;
-    setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
+    setTrainingBusy(true); setError(""); setTrainingError(""); setTrainingNotice("");
     try {
       const response = await fetch("/api/ai-knowledge/suggestions", {
         method: "POST",
@@ -92,7 +92,7 @@ export function ChatGPTAssistant() {
       setLearningPrivacyReviewed(false);
       setError("");
       setTrainingNotice("Sugestão enviada à fila de revisão. Ela só entra no aprendizado depois da aprovação de um administrador.");
-    } catch (reason) { setTrainingError(reason instanceof Error ? reason.message : "Falha ao enviar a sugestão."); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Falha ao enviar a sugestão."); }
     finally { setTrainingBusy(false); }
   };
 
