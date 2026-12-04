@@ -6,9 +6,8 @@ import styles from "./ProARFieldMobile.module.css";
 type Item=Record<string,unknown>;
 type SupportData={records:Item[];manager:boolean;scope:string;employee:{employeeId:string;name:string}|null;employees:{id:string;name:string}[]};
 async function post(command:QueuedFieldCommand){const response=await fetch("/api/mobile/support",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});const body=await response.json();if(!response.ok){const error=new Error(body.error||"Registro não confirmado.") as Error & {permanent:boolean};error.permanent=response.status<500;throw error;}}
-function position(){return new Promise<Item>((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy,capturedAt:new Date(p.timestamp).toISOString()}),reject,{enableHighAccuracy:true,timeout:10000,maximumAge:0}));}
 function FieldInput({label,value,onChange,type="text"}:{label:string;value:string;onChange:(value:string)=>void;type?:string}){return <label className={styles.formLabel}>{label}<input type={type} step={type==="number"?"any":undefined} min={type==="number"?0:undefined} value={value} onChange={event=>onChange(event.target.value)} required /></label>;}
-export function FieldSupportPanel({visible,showSosButton}:{visible:boolean;showSosButton:boolean}) {
+export function FieldSupportPanel({visible}:{visible:boolean}) {
   const [data,setData]=useState<SupportData|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[pending,setPending]=useState(0);
   const [vehicleId,setVehicleId]=useState(""),[km,setKm]=useState(""),[liters,setLiters]=useState(""),[amount,setAmount]=useState(""),[station,setStation]=useState(""),[fullTank,setFullTank]=useState(false),[notes,setNotes]=useState("");
   const [checks,setChecks]=useState<Record<string,string>>({}),[plate,setPlate]=useState(""),[vehicleName,setVehicleName]=useState(""),[employeeId,setEmployeeId]=useState(""),[maintenanceKm,setMaintenanceKm]=useState("");
@@ -28,22 +27,17 @@ export function FieldSupportPanel({visible,showSosButton}:{visible:boolean;showS
     catch(error){if(["fuel","checklist","point-adjustment"].includes(action)&&!(error as {permanent?:boolean})?.permanent){await queueFieldCommand(data.scope,command);setPending(await queueCount(data.scope));setNotice("Guardado no aparelho. Aguardando sincronização e validação do servidor.");return false;}throw error;}
   }
   async function run(task:()=>Promise<unknown>){setBusy(true);setNotice("");try{await task();}catch(error){setNotice(error instanceof Error?error.message:"Ação não confirmada.");}finally{setBusy(false);}}
-  async function sos(){if(!window.confirm("Enviar um pedido de ajuda à gestão da empresa com sua localização atual, se disponível?"))return;
-    let point:Item|undefined;try{point=await position();}catch{/* SOS remains useful even if permission or GPS fails. */}
-    await save("sos",{message:"Solicitação de ajuda pelo ProAR Mobile",...(point?{point}:{})});setNotice("SOS registrado na central da empresa. Aguarde o retorno da gestão.");
-  }
   const records=data?.records||[],vehicles=records.filter(item=>item.kind==="vehicle"),selectedVehicle=vehicleId||String(vehicles.find(item=>item.assignedEmployeeId===data?.employee?.employeeId)?.id||vehicles[0]?.id||"");
   const sosEvents=records.filter(item=>item.kind==="sos"&&!records.some(ack=>ack.kind==="sos-ack"&&ack.sosId===item.id&&ack.decision==="resolved"));
   const requests=records.filter(item=>item.kind==="point-adjustment"&&!records.some(decision=>decision.kind==="adjustment-decision"&&decision.adjustmentId===item.id));
   return <>
-    {showSosButton&&data?.employee&&<button className={styles.sosButton} disabled={busy} onClick={()=>void run(sos)}>SOS • Pedir ajuda</button>}
     {data?.manager&&sosEvents.length>0&&<div role="alert" className={styles.error}>{sosEvents.length} pedido(s) SOS aguardando atendimento na Central.</div>}
     {visible&&<section className={styles.screen}>
       <h2 className={styles.title}>{data?.manager?"Gestão e operação":"Frota e jornada"}</h2>
       {notice&&<p role="status" className={styles.warning}>{notice}</p>}
       {!data&&<div className={styles.empty}>A central exige login e vínculo do usuário com um funcionário ativo. A gestão pode consultar conforme suas permissões.</div>}
       {data&&<>
-        <p className={styles.disclaimer}>Atualização a cada 15 segundos. {pending} registro(s) na fila local. SOS e marcações de jornada exigem confirmação online.</p>
+        <p className={styles.disclaimer}>Atualização a cada 15 segundos. {pending} registro(s) na fila local. Marcações de jornada exigem confirmação online.</p>
         {data.manager&&<>
           <article className={styles.detailCard}><h2>SOS prioritários</h2>{sosEvents.length?sosEvents.map(item=><div key={String(item.id)} className={styles.supportItem}><strong>{String(item.employeeName)}</strong><p>{new Date(String(item.createdAt)).toLocaleString("pt-BR")}</p>{Boolean(item.point)&&<a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${(item.point as Item).latitude},${(item.point as Item).longitude}`)}`} target="_blank" rel="noopener noreferrer">Ver localização enviada no SOS</a>}<button disabled={busy} className={styles.secondaryAction} onClick={()=>{const reason=window.prompt("Qual providência foi tomada?");if(reason)void run(()=>save("sos-ack",{sosId:item.id,decision:"resolved",reason}));}}>Registrar atendimento do SOS</button></div>):<p>Nenhum SOS pendente.</p>}</article>
           <article className={styles.detailCard}><h2>Equipe em expediente</h2>{journeys.filter(item=>item.status!=="completed").map(item=>{const point=item.lastPoint as Item|undefined;return <div key={String(item.id)} className={styles.supportItem}><strong>{String(item.employeeName)} • {item.status==="paused"?"Em pausa":"Em expediente"}</strong>{item.status==="paused"?<p>Rastreamento interrompido durante a pausa.</p>:point?<><p>Último sinal: {new Date(String(point.capturedAt)).toLocaleString("pt-BR")} • precisão {Math.round(Number(point.accuracy))} m</p><a target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${point.latitude},${point.longitude}`)}`}>Ver última localização de trabalho</a></>:<p>Aguardando sinal de localização.</p>}</div>;})}</article>
