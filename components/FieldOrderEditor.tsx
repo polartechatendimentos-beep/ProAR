@@ -14,7 +14,7 @@ import { FieldPhotoCollection } from "./FieldPhotoCollection";
 import { fieldMeasurements, reportTemplates, type FieldMeasurements } from "@/lib/mobile-report-details";
 import { FieldAttendanceControls } from "./FieldAttendanceControls";
 import { FieldOrderTools } from "./FieldOrderTools";
-import { queueOrderSubmission, orderSubmissionFailure, orderSubmissionConfirmed, type PendingOrderSubmission } from "@/lib/mobile-order-submission";
+import { queueOrderSubmission, orderSubmissionFailure, orderSubmissionConfirmed, runAfterOrderConfirmation, type PendingOrderSubmission } from "@/lib/mobile-order-submission";
 import type { FieldOrderCommand } from "@/lib/mobile-workday";
 import styles from "./ProARFieldMobile.module.css";
 
@@ -112,23 +112,33 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   async function transmit(pending:PendingOrderSubmission) {
     if(!navigator.onLine){setNotice("Aguardando sincronização. O envio está salvo neste aparelho; a OS ainda não foi concluída no servidor.");return;}
     let sent=pending;
+    let completedAt:string|undefined;
     try {
       if(!sent.sentAt){
         const point=requiresJourney&&["start","finish"].includes(sent.command.action)?await gps() as FieldOrderCommand["point"]:undefined;
-        sent={...sent,command:{...sent.command,...(point?{point}:{})},sentAt:Date.now(),error:undefined};
-        await persistSubmission(sent);
+        const candidate={...sent,command:{...sent.command,...(point?{point}:{})},sentAt:Date.now(),error:undefined};
+        await persistSubmission(candidate);
+        sent=candidate;
       }
       const response=await fetch("/api/mobile/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(sent.command),signal:AbortSignal.timeout(45000)});
       const body=await response.json();
       if(!response.ok){const failed=orderSubmissionFailure(sent,body.error||"Envio não confirmado.",response.status);await persistSubmission(failed);setNotice(failed.error!);return;}
       if(!orderSubmissionConfirmed(sent,body))throw new Error("Resposta incompleta. Consulte novamente o mesmo envio para confirmar.");
-      suppressDraft.current=true;await clearOrderDraft(scope,order.id);submissionRef.current=undefined;setPendingSubmission(undefined);
-      setConfirmed(true);setNotice("OS confirmada no servidor.");
-      await onSaved(sent.command.action==="finish"?{orderId:order.id,completedAt:body.completedAt}:undefined,sent.command.action==="save"?"conclusao":undefined);
+      completedAt=body.completedAt||undefined;
     } catch(error) {
       const failed=orderSubmissionFailure(sent,error instanceof Error?error.message:"Resposta não recebida. Consulte novamente este envio.");
-      await persistSubmission(failed);setNotice(failed.error!);
+      await persistSubmission(failed);setNotice(failed.error!);return;
     }
+    // An authoritative receipt ends the submission. Local cleanup and refresh can fail
+    // independently, but must never rewrite an already-confirmed command as pending.
+    suppressDraft.current=true;latestDraft.current=null;submissionRef.current=undefined;setPendingSubmission(undefined);
+    setConfirmed(true);setNotice("OS confirmada no servidor.");
+    const result=await runAfterOrderConfirmation(
+      ()=>clearOrderDraft(scope,order.id),
+      ()=>onSaved(sent.command.action==="finish"&&completedAt?{orderId:order.id,completedAt}:undefined,sent.command.action==="save"?"conclusao":undefined),
+    );
+    if(!result.cleared)setNotice("OS confirmada no servidor. Não foi possível limpar a cópia deste aparelho.");
+    else if(!result.refreshed)setNotice("OS confirmada no servidor. Atualize a lista para ver o novo estado.");
   }
   async function retrySubmission(){
     if(operationLock.current||!submissionRef.current||submissionRef.current.blocked)return;
