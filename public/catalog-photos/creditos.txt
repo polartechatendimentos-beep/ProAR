@@ -1,0 +1,28 @@
+Fotos de referência do catálogo ProAR. Imagens externas sem vínculo com os serviços realizados pela PolarTech.
+As fotografias foram redimensionadas e convertidas para WebP. A licença de cada fotografia permanece a indicada abaixo.
+
+split.webp — Chachahua8, CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Aire_acondicionado_tipo_split.jpg
+https://creativecommons.org/licenses/by-sa/4.0/
+
+condensadora.webp — Pedalito, CC0 1.0
+https://commons.wikimedia.org/wiki/File:Klimasplitger%C3%A4t_Au%C3%9Feneinheiten.jpg
+https://creativecommons.org/publicdomain/zero/1.0/
+
+instalacao.webp — Shixart1985 (Nenad Stojković), CC BY 2.0
+https://commons.wikimedia.org/wiki/File:Air_conditioning_unit_installed_indoors_with_copper_pipes_and_electrical_connections_visible_from_the_rear_side_in_a_modern_space.jpg
+https://creativecommons.org/licenses/by/2.0/
+
+higienizacao.webp — Senior Airman Adam Enbal, U.S. Air Force, domínio público nos EUA
+https://commons.wikimedia.org/wiki/File:Dirty_Jobs-_RAF_Fairford_edition_(9851636).jpg
+
+manutencao.webp — Senior Airman Mark Colmenares, U.S. Air Force, domínio público nos EUA
+https://commons.wikimedia.org/wiki/File:Cool_under_pressure-_386th_ECES_HVAC_technicians_in_action_(9047739).jpg
+
+cobre.webp — MdeVicente, CC0 1.0
+https://commons.wikimedia.org/wiki/File:Tubo_cobre.png
+https://creativecommons.org/publicdomain/zero/1.0/
+
+capacitor.webp — Elcap, CC0 1.0
+https://commons.wikimedia.org/wiki/File:Motor-Start-Capacitor.jpg
+https://creativecommons.org/publicdomain/zero/1.0/

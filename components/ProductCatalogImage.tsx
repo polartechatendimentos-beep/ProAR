@@ -1,15 +1,19 @@
 "use client";
 
-import {useState} from "react";
-import {productIllustration,type ProductImageDetails} from "@/lib/product-illustrations";
+import { useState } from "react";
+import { catalogReferencePhoto, isCatalogPhoto } from "@/lib/catalog-photos";
+import type { ProductImageDetails } from "@/lib/product-illustrations";
 
-export function ProductCatalogImage({record,preview=false}:{record:ProductImageDetails;preview?:boolean}){
-  const [failed,setFailed]=useState("");
-  const original=record.catalogImage?.trim()||"";
-  const real=Boolean(original&&original!==failed);
-  const illustration=productIllustration(record);
-  return <span className={`product-catalog-media ${preview?"product-catalog-preview":""}`} data-illustration={!real} title={real?"Foto do catálogo":`Imagem ilustrativa • ${illustration.label}`}>
-    <img src={real?original:illustration.url} alt={preview?(real?`Foto de ${record.name||"item do catálogo"}`:`Imagem ilustrativa: ${illustration.label}`):""} loading={preview?"eager":"lazy"} onError={real?()=>setFailed(original):undefined}/>
-    {preview&&!real&&<small aria-live="polite">Ilustrativa · {illustration.label}</small>}
+export function ProductCatalogImage({ record, preview = false }: { record: ProductImageDetails; preview?: boolean }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const original = record.catalogImage?.trim() || "";
+  const reference = catalogReferencePhoto(record);
+  const own = isCatalogPhoto(original) && !failed.includes(original);
+  const url = own ? original : reference && !failed.includes(reference.url) ? reference.url : "";
+  const label = own ? "Foto do cadastro" : url && reference ? "Foto de referência • " + reference.label : "Sem foto";
+  return <span className={`product-catalog-media ${preview ? "product-catalog-preview" : ""}`} data-photo={url ? (own ? "own" : "reference") : "none"} title={label}>
+    {url ? <img src={url} alt={preview ? label : ""} loading={preview ? "eager" : "lazy"}
+      onError={() => setFailed(current => [...current, url])}/> : <span className="product-catalog-empty">Sem foto</span>}
+    {preview && url && !own && <a className="product-catalog-photo-credit" href="/catalog-photos/creditos.txt" target="_blank" rel="noopener noreferrer">Foto de referência · Créditos</a>}
   </span>;
 }
