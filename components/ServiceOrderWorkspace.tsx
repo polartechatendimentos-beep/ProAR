@@ -100,6 +100,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
   const [servicePrice, setServicePrice] = useState("0");
   const [draftReady, setDraftReady] = useState(false);
   const [online,setOnline]=useState(true);
+  const [deferred,setDeferred]=useState(false);
   const [persistedDraft,setPersistedDraft]=useState<WorkspaceOrder|null>(null);
   const [focusedEquipment,setFocusedEquipment]=useState("");
   useEffect(()=>{
@@ -114,7 +115,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     setFocusedEquipment("");
   },[activeTab,focusedEquipment]);
   const autosaveKey = workspaceDraftKey(companyId,order.id);
-  useEffect(()=>{if(!canEdit)return;let cancelled=false;void(async()=>{try{const raw=localStorage.getItem(autosaveKey);if(raw){const recovered=await restoreWorkspaceDraft(companyId,baseOrder,JSON.parse(raw));if(recovered&&!cancelled){onChange(recovered as WorkspaceOrder);setPersistedDraft(recovered as WorkspaceOrder);setNotice("Rascunho recuperado. Revise e salve para sincronizar.");}}}catch{}finally{if(!cancelled)setDraftReady(true);}})();return()=>{cancelled=true;};},[autosaveKey,companyId,baseOrder,onChange,canEdit]);
+  useEffect(()=>{if(!canEdit)return;let cancelled=false;void(async()=>{try{const raw=localStorage.getItem(autosaveKey);if(raw){const recovered=await restoreWorkspaceDraft(companyId,baseOrder,JSON.parse(raw));if(recovered&&!cancelled){onChange(recovered as WorkspaceOrder);setPersistedDraft(recovered as WorkspaceOrder);setDeferred(true);setNotice("Rascunho recuperado. Revise e salve para sincronizar.");}}}catch{}finally{if(!cancelled)setDraftReady(true);}})();return()=>{cancelled=true;};},[autosaveKey,companyId,baseOrder,onChange,canEdit]);
   useEffect(()=>{if(!draftReady||!canEdit||!dirty)return;let cancelled=false;const timer=window.setTimeout(()=>{void makeWorkspaceDraft(companyId,baseOrder,draft).then(value=>{if(!cancelled){localStorage.setItem(autosaveKey,JSON.stringify(value));setPersistedDraft(draft);}}).catch(()=>{if(!cancelled)setNotice("Rascunho local indisponível. Salve a OS no sistema para confirmar suas alterações.");});},800);return()=>{cancelled=true;window.clearTimeout(timer);};},[autosaveKey,baseOrder,companyId,canEdit,draft,draftReady,dirty]);
 
   const customerOptions = customers.map(item => ({
@@ -329,7 +330,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     if (!navigator.onLine) {
       try {
         localStorage.setItem(autosaveKey,JSON.stringify(await makeWorkspaceDraft(companyId,baseOrder,draft)));
-        setPersistedDraft(draft);setNotice("Aguardando sincronização. As alterações ficaram neste aparelho. Quando voltar a conexão, toque em Salvar OS.");
+        setPersistedDraft(draft);setDeferred(true);setNotice("Aguardando sincronização. As alterações ficaram neste aparelho. Quando voltar a conexão, toque em Salvar OS.");
       } catch {setNotice("Não foi possível guardar o rascunho neste aparelho. Mantenha a OS aberta e salve quando a conexão voltar.");}
       return;
     }
@@ -362,6 +363,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
       const targetEquipmentId = linkedEquipment[0]?.id;
       let diagnosticPending=false;
       if (latestDiagnostic && !(Array.isArray(baseOrder.diagnosticHistory)?baseOrder.diagnosticHistory as RecordItem[]:[]).some(item=>latestDiagnostic.id?item.id===latestDiagnostic.id:JSON.stringify(item)===JSON.stringify(latestDiagnostic)) && typeof targetEquipmentId === "string" && onSyncEquipmentDiagnostic) {try{await onSyncEquipmentDiagnostic(targetEquipmentId,latestDiagnostic);}catch{diagnosticPending=true;}}
+      setDeferred(false);
       try { localStorage.removeItem(autosaveKey); } catch {}
       setNotice(diagnosticPending?"OS salva. O diagnóstico no equipamento ainda precisa ser sincronizado.":"");
     } catch (reason) {
@@ -414,7 +416,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     if(!file||!canEdit||saving)return;
     setLabelPhotoPending(count=>count+1);
     try{const photo=await compressFieldPhoto(file,135000);setDraft(current=>updateEquipmentWork(current,id,title,key,photo));}
-    catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preparar a foto.");}
+    catch{setNotice("Não foi possível preparar a foto. Tente outra imagem em JPEG, PNG ou WebP.");}
     finally{setLabelPhotoPending(count=>count-1);}
   };
   function equipmentInstallation(){
@@ -457,7 +459,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
   return <section className={`os-workspace os-embedded ${hideBody?"os-body-hidden":""}`} aria-busy={saving} inert={saving} aria-label={`Área de trabalho da ${draft.id}`}>
     <header className="os-workspace-header">
       <div className="os-title-block"><button className="os-icon-button" onClick={() => onClose?.()} aria-label="Voltar"><X size={17}/></button><div><span className="os-kicker">ORDEM DE SERVIÇO</span><h2>{draft.id}</h2><p>{selectedCustomerName || "Cliente não informado"}</p></div></div>
-      <div className="os-header-actions"><small className="os-shared-save-state" data-pending={dirty||saving} role="status">{saving?"Salvando…":dirty?(persistedDraft===draft?"Aguardando sincronização":"Alterações não salvas"):""}</small><span className={`os-status ${orderStatusTone(draft.status)}`}><i/> {draft.status}</span><button className="os-primary-button" disabled={!canEdit || saving || labelPhotoPending>0 || !dirty} onClick={() => void save()}><Save size={15}/> {saving ? "Salvando..." : labelPhotoPending ? "Preparando foto…" : online ? "Salvar OS" : "Guardar neste aparelho"}</button></div>
+      <div className="os-header-actions"><small className="os-shared-save-state" data-pending={dirty||saving} role="status">{saving?"Salvando…":dirty?((!online||deferred)&&persistedDraft===draft?"Aguardando sincronização":"Alterações não salvas"):""}</small><span className={`os-status ${orderStatusTone(draft.status)}`}><i/> {draft.status}</span><button className="os-primary-button" disabled={!canEdit || saving || labelPhotoPending>0 || !dirty} onClick={() => void save()}><Save size={15}/> {saving ? "Salvando..." : labelPhotoPending ? "Preparando foto…" : online ? "Salvar OS" : "Guardar neste aparelho"}</button></div>
     </header>
 
     <div className={`os-location-section ${locationExpanded?"expanded":""}`}><button type="button" className="os-location-toggle" aria-expanded={locationExpanded} aria-controls="os-location-fields" onClick={()=>setLocationExpanded(value=>!value)}>Cliente e local <span>{locationExpanded?"Recolher":"Alterar"}</span></button>

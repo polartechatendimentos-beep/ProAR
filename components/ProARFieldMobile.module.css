@@ -362,7 +362,7 @@
 .app .acervoScreen .acervoLedLink{display:inline-flex;align-items:center;text-align:left;gap:8px;min-height:44px;white-space:normal;color:var(--acervo-led)!important;border-color:var(--acervo-led);background:color-mix(in srgb,var(--acervo-led) 10%,var(--field-card))}
 .acervoLedLink svg{flex:none;color:var(--acervo-led)}
 .acervoScreen .acervoCodeInput{color:var(--acervo-code);font-weight:800}
-.acervoScreen .acervoCodeInput input{border-color:var(--acervo-code);background:color-mix(in srgb,var(--acervo-code) 8%,var(--field-card));font-size:1rem}
+.app:not(.sunlightMode) .acervoScreen .acervoCodeInput input{border-color:var(--acervo-code)!important;background:color-mix(in srgb,var(--acervo-code) 8%,var(--field-card))!important;font-size:1rem}
 .acervoCodeInput input:focus-visible,.acervoFilters select:focus-visible,.acervoLedLink:focus-visible{outline:2px solid var(--acervo-filter);outline-offset:2px}
 .acervoScreen .acervoCoverage{padding-inline-start:10px;border-inline-start:2px solid var(--field-control);margin-block:12px}
 .acervoScreen .acervoCodeResult{margin:12px 0;padding:12px;border:1px solid var(--field-control);border-inline-start:4px solid var(--acervo-result);border-radius:12px;background:color-mix(in srgb,var(--acervo-result) 6%,var(--field-card));overflow-wrap:anywhere}
