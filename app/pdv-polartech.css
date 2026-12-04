@@ -483,12 +483,12 @@ html .app-shell .pdv-polartech.pdv-counter .pdv-workspace .pdv-catalog .pdv-cata
   --ux-hover:color-mix(in srgb,var(--pdv-tile) 75%,var(--counter-cyan));
   border-color:var(--counter-cyan)!important;color:var(--pdv-strong)!important;
 }
-html .app-shell .pdv-polartech.pdv-counter .pdv-cart .pdv-summary>button.finish-sale:not(:disabled){
-  --ux-soft:var(--counter-checkout);--ux-hover:var(--counter-checkout-hover);
+html .app-shell .pdv-polartech.pdv-counter #polartech-carrinho .pdv-summary>button.finish-sale:not(:disabled){
+  --ux-card:var(--counter-checkout);--ux-soft:var(--counter-checkout);--ux-hover:var(--counter-checkout-hover);
   background:var(--counter-checkout)!important;color:white!important;border-color:#66cc9e!important;
 }
-html .app-shell .pdv-polartech.pdv-counter .pdv-cart .pdv-summary>button.finish-sale:not(:disabled):hover{background:var(--counter-checkout-hover)!important}
-html .app-shell .pdv-polartech.pdv-counter .pdv-cart .pdv-summary>button.finish-sale:not(:disabled) svg{color:white!important}
+html .app-shell .pdv-polartech.pdv-counter #polartech-carrinho .pdv-summary>button.finish-sale:not(:disabled):hover{background:var(--counter-checkout-hover)!important}
+html .app-shell .pdv-polartech.pdv-counter #polartech-carrinho .pdv-summary>button.finish-sale:not(:disabled) svg{color:white!important}
 @media(forced-colors:active){
  .pdv-polartech.pdv-counter .pdv-catalog>button:hover{outline-color:Highlight}
 }
