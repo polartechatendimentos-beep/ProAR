@@ -550,8 +550,8 @@ html .app-shell .pdv-counter .pdv-history td .workflow-status{
   color:var(--history-state-fg)!important;background:var(--history-state-bg)!important;border:1px solid currentColor!important;
   font-size:.73rem!important;font-weight:750;line-height:1.15;padding:4px 7px!important;
 }
-.pdv-counter .pdv-history td .workflow-status.done{--history-state-fg:var(--history-confirmed-fg);--history-state-bg:var(--history-confirmed-bg)}
-.pdv-counter .pdv-history td .workflow-status.blocked{--history-state-fg:var(--history-cancel-fg);--history-state-bg:var(--history-cancel-bg)}
+html .app-shell .pdv-counter .pdv-history td .workflow-status.done{--history-state-fg:var(--history-confirmed-fg);--history-state-bg:var(--history-confirmed-bg)}
+html .app-shell .pdv-counter .pdv-history td .workflow-status.blocked{--history-state-fg:var(--history-cancel-fg);--history-state-bg:var(--history-cancel-bg)}
 .pdv-counter .pdv-history .record-actions{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
 html .app-shell .pdv-counter .pdv-history .record-actions button{
   min-width:35px;min-height:35px;color:var(--counter-cyan)!important;
