@@ -72,8 +72,13 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
 })()));
 self.addEventListener("message", event => {
   if (event.data === "SKIP_WAITING") return void self.skipWaiting();
-  const path = event.data?.type === "PREPARE_SYSTEM_SHELL" ? "/" : event.data?.type === "PREPARE_MOBILE_SHELL" ? "/mobile" : null;
+  const type=event.data?.type;
+  const path = type === "PREPARE_SYSTEM_SHELL" || type === "CHECK_SYSTEM_SHELL" ? "/" : type === "PREPARE_MOBILE_SHELL" || type === "CHECK_MOBILE_SHELL" ? "/mobile" : null;
   if (!path) return;
+  if(type === "CHECK_MOBILE_SHELL" || type === "CHECK_SYSTEM_SHELL"){
+    event.waitUntil(cachedShellAsset(path).then(local=>event.ports[0]?.postMessage({ok:Boolean(local)}),()=>event.ports[0]?.postMessage({ok:false})));
+    return;
+  }
   event.waitUntil(prepareShell(path).then(() => event.ports[0]?.postMessage({ok:true})).catch(async () => {
     const local=await cachedShellAsset(path).catch(()=>null);
     event.ports[0]?.postMessage({ok:Boolean(local)});

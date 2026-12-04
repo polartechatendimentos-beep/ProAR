@@ -51,3 +51,13 @@ test("no first-boot fallback is reported if the current shell was never prepared
  await f.event("message",{data:{type:"PREPARE_SYSTEM_SHELL"},ports:[{postMessage:value=>sent.push(value.ok)}]});
  assert.deepEqual(sent,[false]);
 });
+
+test("consultar prontidão não baixa arquivos nem confunde duas telas",async()=>{
+ const f=fixture(),sent=[];
+ f.setNetwork(()=>{throw new Error("verificação de prontidão não deve acessar a rede")});
+ const backup=await f.open("proar-shell-previous");
+ await backup.put("/",new Response("desktop cache"));
+ await f.event("message",{data:{type:"CHECK_SYSTEM_SHELL"},ports:[{postMessage:value=>sent.push(value.ok)}]});
+ await f.event("message",{data:{type:"CHECK_MOBILE_SHELL"},ports:[{postMessage:value=>sent.push(value.ok)}]});
+ assert.deepEqual(sent,[true,false]);
+});

@@ -23,6 +23,7 @@ import { exploreOrderSchedule } from "@/lib/order-schedule-validation";
 import { orderSectorLocationOptions, orderSectorUnitSelection } from "@/lib/order-location-options";
 import { isQuoteApproved, validOperationalRecordId } from "@/lib/operational-follow-through";
 import {readDesktopAccessCache,writeDesktopAccessCache} from "@/lib/desktop-access-cache";
+import {DesktopOfflineReadiness} from "@/components/DesktopOfflineReadiness";
 import { prepareSystemShell } from "@/lib/mobile-shell";
 import { DesktopOsDrafts } from "@/components/DesktopOsDrafts";
 import { desktopOsQueuePrefix,nextDesktopOsId,readDesktopOsDrafts,reviseDesktopOsDraft,saveDesktopOsDraft,syncDesktopOsDraft,type DesktopOsDraft } from "@/lib/desktop-os-offline";
@@ -6332,12 +6333,7 @@ export default function Home() {
         {online && <button type="button" onClick={()=>void pullFromDatabase()} disabled={syncing}><RefreshCw size={14}/> Testar novamente</button>}
       </div>}
 
-      {(current==="Vendas"||current==="Ordens de serviço"||current==="Painel inicial")&&databaseMode==="online"&&<details className="panel" style={{padding:12,marginBlock:8}}>
-        <summary><strong>Continuidade sem internet</strong>{systemShellStatus==="ready"&&lastSuccessfulSyncAt?" • aparelho preparado":""}</summary>
-        <p role="status">{systemShellStatus==="preparing"?"Preparando a tela neste aparelho…":systemShellStatus==="ready"&&lastSuccessfulSyncAt?`Tela preparada. Últimos dados: ${new Date(lastSuccessfulSyncAt).toLocaleString("pt-BR")}.`:systemShellStatus==="failed"?"Não foi possível preparar a tela. Tente novamente antes de sair da rede.":"Conecte-se para carregar a tela e os dados autorizados neste aparelho."}</p>
-        <button type="button" className="outline-btn" disabled={systemShellStatus==="preparing"} onClick={()=>void prepareOfflineSystem()}>Preparar este aparelho</button>
-        <p>Use em dispositivo confiável. Salvar um rascunho local não confirma venda, pagamento, imposto nem agendamento.</p>
-      </details>}
+      {(current==="Vendas"||current==="Ordens de serviço"||current==="Painel inicial"||!online)&&<DesktopOfflineReadiness key={localScope} company={desktopCompany} user={authenticatedUser} online={online} preparing={systemShellStatus==="preparing"} updatedAt={lastSuccessfulSyncAt} catalog={desktopQueueError?null:desktopPending.length} orders={osLocal.error?null:osLocal.scope===osDraftScope?osLocal.drafts.length:0} showSales={hasAction("Vendas","Visualizar")} onPrepare={()=>{void Promise.all([prepareOfflineSystem(),pullFromDatabase()]);}}/>}
       {(desktopPending.length>0 || legacyDesktopPending>0 || desktopQueueError)&&<details className="panel" style={{padding:12,marginBlock:8}}>
         <summary><strong>Alterações neste aparelho</strong> • {desktopPending.length} sem confirmação</summary>
         {desktopQueueError&&<p role="alert">{desktopQueueError}</p>}
