@@ -283,3 +283,41 @@
     color:#f8fcff!important;
   }
 }
+
+/* Keep the shared management lists readable at a glance. */
+:root:not([data-proar-high-contrast="true"]) .management-module {
+  --management-theme: var(--proar-cyan);
+  --management-attention: var(--proar-amber);
+  --management-money: var(--proar-emerald);
+}
+:root:not([data-proar-high-contrast="true"]) .management-module .management-stats > article {
+  --management-stat: var(--management-theme);
+  box-shadow: inset 3px 0 0 var(--management-stat);
+}
+:root:not([data-proar-high-contrast="true"]) .management-module .management-stats > article:nth-child(2) {
+  --management-stat: var(--management-attention);
+}
+:root:not([data-proar-high-contrast="true"]) .management-module .management-stats > article:nth-child(3) {
+  --management-stat: var(--management-money);
+}
+:root:not([data-proar-high-contrast="true"]) .management-module .management-stats > article > span {
+  color: var(--management-stat) !important;
+  background: color-mix(in srgb, var(--management-stat) 13%, transparent) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .management-module .management-stats strong {
+  font-size: clamp(1.15rem, 2.4vw, 1.55rem);
+  font-variant-numeric: tabular-nums;
+}
+:root:not([data-proar-high-contrast="true"]) .management-module .management-tabs > button.active {
+  box-shadow: inset 0 -3px 0 var(--management-theme);
+}
+:root:not([data-proar-high-contrast="true"]) .management-module td.product-catalog-title > strong {
+  font-size: .94rem;
+  font-weight: 780;
+  line-height: 1.3;
+}
+:root:not([data-proar-high-contrast="true"]) .management-module tr:has(> .product-catalog-title) > td:nth-child(5) b {
+  color: var(--management-money) !important;
+  font-size: .94rem;
+  font-variant-numeric: tabular-nums;
+}
