@@ -1,7 +1,7 @@
 import {expiryOfValidatedSession} from "@/lib/mobile-session-expiry";
 import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, hasPermission, sessionCompany } from "../../../../lib/permissions";
-import { resolveTenantDb, tenantHeaders } from "../../../../lib/tenant-rest";
+import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { databaseFetch } from "../../../../lib/supabase-rest";
 import { mobileFieldOrders, mobileFieldSummary } from "../../../../lib/mobile-field";
 import { routeContext } from "../../../../lib/work-route-store";
@@ -24,21 +24,29 @@ export async function GET(request: NextRequest) {
   try {
     const employeeContext = await routeContext(session);
     if (employeeContext.employee?.mobileAccessEnabled === false && !hasPermission(session,"rotas.visualizar")) return NextResponse.json({error:"Acesso mobile desativado para este funcionário."},{status:403,headers:privateHeaders});
-    const db = await resolveTenantDb(company.companyId);
-    if (!db.url || !db.key) throw new Error("TENANT_DATABASE_UNAVAILABLE");
+    const { db, company: canonicalCompanyId, state } = employeeContext;
     const primaryId = process.env.PROAR_PRIMARY_COMPANY_ID || "polartech-principal";
-    const keys = db.dedicated ? ["main"] : company.companyId === primaryId ? [company.companyId, "main", "polartech"] : [company.companyId];
+    const keys = !db.dedicated && canonicalCompanyId === primaryId ? ["main", "polartech"] : [];
     const records = new Map<string, Record<string, unknown>>();
-    let stateFound = false;
+    for (const order of Array.isArray(state.serviceOrders) ? state.serviceOrders : []) {
+      const id = String(order.id || "");
+      if (id && !records.has(id)) records.set(id, order);
+    }
+
+    const customerNames = new Map<string, string>();
+    for (const customer of Array.isArray(state.customers) ? state.customers : []) {
+      const id = String(customer.id ?? "").trim();
+      const name = typeof customer.name === "string" ? customer.name.trim() : "";
+      if (id && name && !customerNames.has(id)) customerNames.set(id, name);
+    }
     for (const key of keys) {
       const response = await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(key)}&select=payload`, {
         headers: tenantHeaders(db.key), cache: "no-store",
       });
       if (!response.ok) throw new Error("TENANT_STATE_READ_FAILED");
-      const rows = await response.json() as { payload?: { serviceOrders?: Record<string, unknown>[] } }[];
+      const rows = await response.json() as { payload?: { _companyId?: string; serviceOrders?: Record<string, unknown>[] } }[];
       for (const row of rows) {
-        if (!row.payload) continue;
-        stateFound = true;
+        if (!row.payload || (row.payload._companyId && row.payload._companyId !== canonicalCompanyId)) continue;
         for (const item of Array.isArray(row.payload.serviceOrders) ? row.payload.serviceOrders : []) {
           const id = String(item.id || "");
           if (id && !records.has(id)) records.set(id, item);
@@ -50,12 +58,25 @@ export async function GET(request: NextRequest) {
       displayName: session.displayName,
       role: session.role,
       employeeId: employeeContext.actor?.employeeId,
-    }).map(order=>({...order,editToken:fieldOrderFingerprint(records.get(order.id)!),technicianSignaturePreview:safeSignatureImage(assignedSignatureEmployee(records.get(order.id)!,employeeContext.state.moduleRecords?.Funcionários||[])?.employeeSignature),equipmentOptions:eligibleFieldEquipment(records.get(order.id)!,employeeContext.state.moduleRecords?.Equipamentos || []).map(item=>({id:String(item.id),label:String(item.physicalCode || item.name || item.serialNumber || item.id).slice(0,150)}))}));
+    }).map(order => {
+      const source = records.get(order.id)!;
+      const customerId = String(source.customerId ?? "").trim();
+      return {
+        ...order,
+        client: customerNames.get(customerId)?.slice(0, 150) || order.client,
+        editToken: fieldOrderFingerprint(source),
+        technicianSignaturePreview: safeSignatureImage(assignedSignatureEmployee(source, state.moduleRecords?.Funcionários || [])?.employeeSignature),
+        equipmentOptions: eligibleFieldEquipment(source, state.moduleRecords?.Equipamentos || []).map(item => ({
+          id: String(item.id),
+          label: String(item.physicalCode || item.name || item.serialNumber || item.id).slice(0, 150),
+        })),
+      };
+    });
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
     return NextResponse.json({
       offlineAccessUntil:expiryOfValidatedSession(request.cookies.get("proar_session")?.value||""),
       connected: true,
-      stateFound,
+      stateFound: true,
       mode: "operational",
       user: { displayName: session.displayName || session.username, role: session.role, canEdit:hasPermission(session,"os.editar"), canApprove:hasPermission(session,"aprovacoes.aprovar"), scope:`${company.companyId}:${session.username}`, linkedEmployee:Boolean(employeeContext.actor), employeeId:employeeContext.actor?.employeeId, employeeName:employeeContext.actor?.employeeName, manager:hasPermission(session,"rotas.visualizar") },
       orders,
