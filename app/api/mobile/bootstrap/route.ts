@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {expiryOfValidatedSession} from "@/lib/mobile-session-expiry";
 import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, hasPermission, sessionCompany } from "../../../../lib/permissions";
@@ -73,17 +74,26 @@ export async function GET(request: NextRequest) {
       };
     });
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    return NextResponse.json({
-      offlineAccessUntil:expiryOfValidatedSession(request.cookies.get("proar_session")?.value||""),
+    const snapshot = {
       connected: true,
       stateFound: true,
       mode: "operational",
       user: { displayName: session.displayName || session.username, role: session.role, canEdit:hasPermission(session,"os.editar"), canApprove:hasPermission(session,"aprovacoes.aprovar"), scope:`${company.companyId}:${session.username}`, linkedEmployee:Boolean(employeeContext.actor), employeeId:employeeContext.actor?.employeeId, employeeName:employeeContext.actor?.employeeName, manager:hasPermission(session,"rotas.visualizar") },
       orders,
       summary: mobileFieldSummary(orders, today),
-      lastReadAt: new Date().toISOString(),
       notice: "OS reais. Técnicos precisam de jornada ativa para atuar nos atendimentos.",
-    }, { headers: privateHeaders });
+    };
+    const token = request.cookies.get("proar_session")?.value || "";
+    const etag = '"' + createHash("sha256").update(token).update(today).update(JSON.stringify(snapshot)).digest("hex") + '"';
+    const headers = { ...privateHeaders, ETag: etag };
+    if (request.headers.get("if-none-match") === etag) {
+      return new NextResponse(null, { status: 304, headers });
+    }
+    return NextResponse.json({
+      ...snapshot,
+      offlineAccessUntil: expiryOfValidatedSession(token),
+      lastReadAt: new Date().toISOString(),
+    }, { headers });
   } catch {
     return NextResponse.json({
       error: "Não foi possível carregar as ordens de serviço. Nenhum dado demonstrativo foi exibido.",
