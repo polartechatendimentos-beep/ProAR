@@ -322,7 +322,7 @@ export function ProARFieldMobile() {
                 <div className={styles.heroBottom}><span>Somente OS em aberto</span><span>{todayISO().split("-").reverse().join("/")}</span></div>
               </div>
               <div className={`${styles.metrics} ${styles.homeKpis}`} aria-label="Indicadores das ordens de serviço">
-                {fieldKpis.map(({filter,label})=><button key={filter} type="button" onClick={()=>openFieldOrderFilter(filter)}><strong>{filterFieldOrders(orders,"",filter,fieldKpiToday).length}</strong><span>{label}</span><ArrowRight size={15} aria-hidden="true"/></button>)}
+                {fieldKpis.map(({filter,label})=><button key={filter} type="button" data-proar-tone={filter==="overdue"?"amber":filter==="completed"?"emerald":filter==="active"?"violet":"cyan"} onClick={()=>openFieldOrderFilter(filter)}><strong>{filterFieldOrders(orders,"",filter,fieldKpiToday).length}</strong><span>{label}</span><ArrowRight size={15} aria-hidden="true"/></button>)}
               </div>
               <div className={styles.sectionHeading}><h2>Atendimentos em aberto</h2><button type="button" onClick={()=>setTab("agenda")}>Ver agenda <ArrowRight size={14}/></button></div>
               <p className={styles.subtitle}>Em andamento primeiro, depois atrasados e demais atendimentos.{openOrders.length>8?` Mostrando 8 de ${openOrders.length}.`:""}</p>

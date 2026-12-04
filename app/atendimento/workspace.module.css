@@ -849,3 +849,17 @@
 .workspace.workspaceDark .content .composer.composerNote .sendBar > button {background:#5c3a14!important;border-color:#f59e0b!important;color:#ffecbf!important}
 @media(min-width:1101px) {.workspace .desk {grid-template-columns:300px minmax(0,1fr) minmax(245px,280px)}.workspace .deskCollapsed {grid-template-columns:300px minmax(0,1fr) 58px}}
 .workspace .contact .contactBody {display:block;min-width:0;margin:0;max-height:none;overflow:visible}
+
+/* Give the queue count and the next conversation a clear place in the hierarchy. */
+.workspace:not([data-proar-accessible="true"]) .queueTitle h2 > span {
+  background: color-mix(in srgb, var(--blue) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.workspace:not([data-proar-accessible="true"]) .nextChat {
+  border-inline-start: 4px solid #b17418;
+}
+.workspaceDark:not([data-proar-accessible="true"]) .nextChat {
+  border-inline-start-color: #f9cb66;
+}

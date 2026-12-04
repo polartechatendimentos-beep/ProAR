@@ -258,3 +258,26 @@ html[data-proar-system-theme="light"] .pdv-polartech .pdv-customer-change:not(:e
  .pdv-polartech .pdv-summary{position:static!important;box-shadow:none}
  .pdv-polartech .pdv-cart-head strong{scroll-margin-top:15px}
 }
+
+/* Keep item name, selling price and checkout total in the foreground. */
+:root:not([data-proar-high-contrast="true"]) .pdv-polartech .pdv-catalog > button {
+  --pdv-item-accent: var(--proar-cyan);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pdv-item-accent) 78%, transparent);
+}
+:root:not([data-proar-high-contrast="true"]) .pdv-polartech .pdv-catalog > button:has(.pdv-catalog-thumb.service) {
+  --pdv-item-accent: var(--proar-violet);
+}
+:root:not([data-proar-high-contrast="true"]) .pdv-polartech .pdv-catalog .pdv-catalog-meta > strong {
+  font-size: .93rem;
+  font-weight: 790;
+  line-height: 1.28;
+}
+:root:not([data-proar-high-contrast="true"]) .pdv-polartech .pdv-catalog .pdv-catalog-meta > b {
+  color: var(--proar-emerald) !important;
+  font-size: 1.07rem;
+  font-variant-numeric: tabular-nums;
+}
+:root:not([data-proar-high-contrast="true"]) .pdv-polartech .pdv-summary > .pdv-customer-totals {
+  box-shadow: inset 3px 0 0 var(--proar-emerald);
+  background: color-mix(in srgb, var(--pdv-raised) 92%, var(--proar-emerald)) !important;
+}

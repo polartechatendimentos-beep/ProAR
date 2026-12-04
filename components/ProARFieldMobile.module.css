@@ -378,3 +378,12 @@
 .acervoScreen [data-library-source] button[aria-pressed="true"]{color:var(--acervo-code);border-color:currentColor}
 .acervoScreen .libraryTiles button[data-proar-tone]{background:color-mix(in srgb,var(--proar-accent) 8%,var(--field-card))}
 .app.sunlightMode .acervoScreen .libraryTiles button[data-proar-tone]{background:#fff}
+
+.app:not([data-proar-accessible="true"]) .homeKpis > button[data-proar-tone] {
+  box-shadow: inset 3px 0 0 var(--proar-accent);
+}
+.app:not([data-proar-accessible="true"]) .homeKpis > button[data-proar-tone] > strong {
+  color: var(--proar-accent) !important;
+  font-size: 1.38rem;
+  font-variant-numeric: tabular-nums;
+}
