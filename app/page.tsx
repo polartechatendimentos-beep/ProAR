@@ -1272,12 +1272,12 @@ function OrderDetail({ order, focusAddress=false, customerPhone, company, catalo
   };
   const saveChanges = async (sourceOrder:ServiceOrder=currentOrder) => {
     if (!dirty || saving || !canEdit || /^cancelada$/i.test(confirmedBase.status)) throw new Error("Não há alterações disponíveis para salvar.");
-    setSaving(true); setSaveNotice("Salvando...");
+    setSaving(true); setSaveNotice("");
     try {
       const savedOrder=prepareOrderWorkspaceSave(confirmedBase as unknown as Record<string,unknown>,sourceOrder as unknown as Record<string,unknown>,{internalNote:internalUpdate,customerNote:customerUpdate,photos:statusPhotos,token:trackingToken(),phoneAvailable:Boolean(whatsappPhone),now:new Date().toISOString()}) as ServiceOrder;
       const confirmedOrder = await onUpdate(savedOrder) as ServiceOrder;
       if(!confirmedOrder||confirmedOrder.id!==sourceOrder.id)throw new Error("Gravação não confirmada para esta OS.");
-      setCurrentOrder(confirmedOrder); setConfirmedBase(confirmedOrder); setDirty(false); setSaveNotice("✓ Alterações salvas");
+      setCurrentOrder(confirmedOrder); setConfirmedBase(confirmedOrder); setDirty(false); setSaveNotice("✓ Salvo com sucesso.");
       if(confirmedOrder.googleCalendarSyncEnabled && confirmedOrder.date) await syncGoogleCalendar(confirmedOrder);
       return confirmedOrder;
     } catch (error) { setSaveNotice("Não foi possível salvar esta Ordem de Serviço. Verifique os dados e tente novamente."); throw error; }
@@ -1382,6 +1382,11 @@ function OrderDetail({ order, focusAddress=false, customerPhone, company, catalo
     update({ contractItems: [...(currentOrder.contractItems ?? []), { certameItemId:selectedContractItem.id, description:selectedContractItem.description, quantity, unitValue:selectedContractItem.unitValue }] });
     setContractItemId(""); setContractQuantity("1"); setSaveNotice("");
   };
+  useEffect(()=>{
+    if(saveNotice!=="✓ Salvo com sucesso.")return;
+    const timer=window.setTimeout(()=>setSaveNotice(""),3200);
+    return()=>window.clearTimeout(timer);
+  },[saveNotice]);
   const formatMoment = (value?: string) => value ? new Date(value).toLocaleString("pt-BR") : "";
   return typeof document==="undefined"?null:createPortal(<div className="modal-layer" role="dialog" aria-modal="true" aria-label={`Ordem ${order.id}`}>
     <button className="modal-backdrop" onClick={requestClose} aria-label="Fechar ordem"/>
@@ -1405,10 +1410,10 @@ function OrderDetail({ order, focusAddress=false, customerPhone, company, catalo
           <button type="button" className="order-detail-close" onClick={requestClose} aria-label="Fechar"><X size={20}/></button>
         </div>
       </div>
-      {saveNotice && <div className={`order-save-notice ${saveNotice.startsWith("✓") ? "saved" : saveNotice.startsWith("Não") ? "error" : "saving"}`}>{saveNotice}</div>}
+      {saveNotice && (!dirty||saveNotice!=="✓ Salvo com sucesso.") && <div role={saveNotice.startsWith("Não")?"alert":"status"} className={`order-save-notice ${saveNotice.startsWith("✓") ? "saved" : saveNotice.startsWith("Não") ? "error" : "saving"}`}>{saveNotice}</div>}
       <nav className="os-context-tabs" aria-label="Áreas da ordem">{["Ordem","Comunicação","Execução","PMOC","Contratos","Relatórios"].map(tab=><button key={tab} aria-current={detailTab===tab?"page":undefined} onClick={()=>setDetailTab(tab)}>{tab}</button>)}</nav>
       <ServiceOrderWorkspace focusAddress={focusAddress} order={currentOrder} companyId={company.id} baseOrder={confirmedBase} dirty={dirty} onChange={changeWorkspace} hideBody={detailTab!=="Ordem"} onShowEditor={()=>setDetailTab("Ordem")} onViewReport={()=>setDetailTab("Relatórios")} onClose={requestClose} customers={customers as unknown as Record<string, unknown>[]} employees={employees as unknown as Record<string, unknown>[]} structures={structures as unknown as Record<string, unknown>[]} equipment={equipment as unknown as Record<string, unknown>[]} errorCodes={errorCodes as unknown as Record<string, unknown>[]} manuals={manuals as unknown as Record<string, unknown>[]} catalogSource={catalog as unknown as Record<string, unknown>[]} canEdit={canEdit} onSave={async next => await saveChanges(next as ServiceOrder)} onSyncEquipmentDiagnostic={onSyncEquipmentDiagnostic} onToggleEquipmentLabel={onToggleEquipmentLabel} onLinkHistoricalOrder={onLinkHistoricalOrder} onAssignEquipmentLabel={onAssignEquipmentLabel} canManageLabels={canManageLabels} serviceOrders={serviceOrders}/>
-      <fieldset disabled={!canEdit || saving} className="order-detail-content os-complementary" data-area={detailTab}>
+      <fieldset disabled={!canEdit || saving} className="order-detail-content os-complementary" data-empty={detailTab==="Contratos"&&!availableContracts.length||undefined} data-area={detailTab}>
         <div className="order-overview" hidden={detailTab!=="none"}>
           <article><CalendarDays size={17}/><div><small>AGENDAMENTO</small><strong>{order.date ? new Date(`${order.date}T12:00:00`).toLocaleDateString("pt-BR") : "Sem data"} • {order.time || "A definir"}</strong></div></article>
           <article><UserCheck size={17}/><div><small>TÉCNICO RESPONSÁVEL</small><strong>{currentOrder.tech || "Não definido"}</strong></div></article>
@@ -1510,8 +1515,8 @@ function OrderDetail({ order, focusAddress=false, customerPhone, company, catalo
             <SignaturePad label="Assinatura do técnico responsável" value={currentOrder.technicianSignature} onChange={technicianSignature => update({ technicianSignature })}/>
           </div>
         </section>
+        {detailTab==="Contratos"&&!availableContracts.length&&<div className="os-area-empty"><FileText aria-hidden="true" size={20}/><div><strong>Nenhum contrato disponível</strong><p>Este cliente não tem um contrato disponível para vincular à OS.</p></div></div>}
       </fieldset>
-      {detailTab==="Contratos"&&!availableContracts.length&&<p className="os-area-empty">Nenhum contrato disponível para este cliente.</p>}
       {detailTab==="Relatórios"&&<ServiceOrderReportPreview key={confirmedBase.id} orderId={confirmedBase.id} company={company} dirty={dirty}/>}
 
       <article className="print-service-order">
@@ -5513,7 +5518,7 @@ export default function Home() {
     }
     wasOnline.current=online;
   },[online,localScope,authenticatedUser]);
-  const updateServiceOrder = async (updatedOrder: ServiceOrder) => {
+  const updateServiceOrder = async (updatedOrder: ServiceOrder,showSuccess=true) => {
     const previousOrder = serviceOrders.find(order => order.id === updatedOrder.id);
     if (!previousOrder) {
       showFeedback(`Falha ao salvar • a ordem ${updatedOrder.id || "selecionada"} não foi localizada na base atual.`, "error", 5000);
@@ -5636,7 +5641,7 @@ export default function Home() {
         showFeedback(`OS ${orderForPersistence.id} salva, mas houve falha ao sincronizar o acompanhamento público.`, "warning", 6000);
       }
     }
-    showFeedback(orderForPersistence.status === "Concluída" && orderForPersistence.reminderEnabled ? `OS ${orderForPersistence.id} salva com sucesso • conclusão confirmada e lembrete agendado.` : `Alteração salva com sucesso • OS ${orderForPersistence.id} confirmada no banco.`, "success");
+    if(showSuccess)showFeedback(orderForPersistence.status === "Concluída" && orderForPersistence.reminderEnabled ? `OS ${orderForPersistence.id} salva com sucesso • conclusão confirmada e lembrete agendado.` : `Alteração salva com sucesso • OS ${orderForPersistence.id} confirmada no banco.`, "success");
     return orderForPersistence;
   };
   const hasAction = (moduleName: string, action: "Visualizar" | "Criar" | "Editar" | "Excluir") => Boolean(authenticatedUser?.permissions?.includes("*") || authenticatedUser?.role === "Administrador" || authenticatedUser?.permissions?.includes(`${moduleName}:${action}`));
@@ -6355,7 +6360,7 @@ export default function Home() {
       <footer><span>© {new Date().getFullYear()} ProAR Gestão de Serviços</span><span><ShieldCheck size={12}/> Gestão segura e inteligente para prestadores de serviços.</span></footer>
     </main>
     {modal && <div data-testid={modal === "Novo cliente" ? "customer-new-dialog" : undefined}><Modal key={modal+":"+localScope} orderDraftScope={hasAction("Ordens de serviço","Criar")?localScope:""} offlineOrderDraft={!online||databaseMode!=="online"} initialOrderSeed={orderSeed} title={modal} customers={customerRecords} structures={moduleRecords["Unidades e setores"] ?? []} catalogRecords={[...(moduleRecords["Serviços"] ?? []).map(item=>({...item,kind:"Serviço" as const})), ...(moduleRecords["Produtos"] ?? []).map(item=>({...item,kind:"Produto" as const}))]} supplierRecords={moduleRecords["Fornecedores"] ?? []} employeeRecords={moduleRecords["Funcionários"] ?? []} equipmentRecords={moduleRecords["Equipamentos"] ?? []} serviceOrders={serviceOrders} close={() => {setModal("");setOrderSeed(undefined);}} onSave={saveRecord} canCreateCustomer={hasAction("Clientes","Criar")} onCreateCustomer={createOrderCustomer} onCreateStructure={createOrderStructure}/></div>}
-    {selectedOrder && <OrderDetail focusAddress={agendaAddressId===selectedOrder.id} order={selectedOrder} customerPhone={(selectedOrder.customerId ? customerRecords.find(customer => customer.id === selectedOrder.customerId) : findUniqueRegistrationName(customerRecords, selectedOrder.client))?.phone} company={activeCompany} catalog={[...(moduleRecords["Serviços"] ?? []), ...(moduleRecords["Produtos"] ?? [])]} contracts={(moduleRecords.Certames ?? []) as PublicContractRecord[]} customers={customerRecords} employees={moduleRecords["Funcionários"] ?? []} structures={moduleRecords["Unidades e setores"] ?? []} equipment={moduleRecords["Equipamentos"] ?? []} errorCodes={[...(moduleRecords["Códigos HVAC"] ?? []), ...(moduleRecords["Códigos de erro"] ?? []), ...(moduleRecords["ErrorCode"] ?? [])]} manuals={[...(moduleRecords["Base Técnica"] ?? []), ...(moduleRecords["Manuais Técnicos"] ?? []), ...(moduleRecords["Manuais HVAC"] ?? []), ...(moduleRecords["DiagnosticManual"] ?? [])]} close={() => {setSelectedOrder(null);setAgendaAddressId(null);}} onUpdate={updateServiceOrder} onDelete={deleteOrder} onSyncEquipmentDiagnostic={async (equipmentId, entry) => {
+    {selectedOrder && <OrderDetail focusAddress={agendaAddressId===selectedOrder.id} order={selectedOrder} customerPhone={(selectedOrder.customerId ? customerRecords.find(customer => customer.id === selectedOrder.customerId) : findUniqueRegistrationName(customerRecords, selectedOrder.client))?.phone} company={activeCompany} catalog={[...(moduleRecords["Serviços"] ?? []), ...(moduleRecords["Produtos"] ?? [])]} contracts={(moduleRecords.Certames ?? []) as PublicContractRecord[]} customers={customerRecords} employees={moduleRecords["Funcionários"] ?? []} structures={moduleRecords["Unidades e setores"] ?? []} equipment={moduleRecords["Equipamentos"] ?? []} errorCodes={[...(moduleRecords["Códigos HVAC"] ?? []), ...(moduleRecords["Códigos de erro"] ?? []), ...(moduleRecords["ErrorCode"] ?? [])]} manuals={[...(moduleRecords["Base Técnica"] ?? []), ...(moduleRecords["Manuais Técnicos"] ?? []), ...(moduleRecords["Manuais HVAC"] ?? []), ...(moduleRecords["DiagnosticManual"] ?? [])]} close={() => {setSelectedOrder(null);setAgendaAddressId(null);}} onUpdate={next=>updateServiceOrder(next,false)} onDelete={deleteOrder} onSyncEquipmentDiagnostic={async (equipmentId, entry) => {
     const currentEquipment=(moduleRecords["Equipamentos"] ?? []).find(item=>item.id===equipmentId);
     if(!currentEquipment)return false;
     const history=Array.isArray(currentEquipment.diagnosticHistory)?currentEquipment.diagnosticHistory as Record<string,unknown>[]:[];

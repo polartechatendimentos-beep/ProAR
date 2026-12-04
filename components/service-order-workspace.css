@@ -192,3 +192,62 @@ body .order-detail-modal :is(button,summary,input,select,textarea):focus-visible
 @media(max-width:700px){
   body .order-detail-modal .os-embedded .os-location-section:not(.expanded) .os-location-bar {display:none}
 }
+
+/* Execução e fechamento da OS no portal: mantenha as superfícies no mesmo tema. */
+body .order-detail-modal .os-complementary .field-execution {
+  margin:0!important;padding:12px!important;min-width:0;background:var(--os-bg)!important;
+  color:var(--os-text)!important;border:1px solid var(--os-line)!important;
+}
+body .order-detail-modal .field-execution :is(.check-actions button,.photo-evidence,.signature-pad){
+  color:var(--os-text)!important;background:var(--os-card)!important;border-color:var(--os-line)!important;
+}
+body .order-detail-modal .field-execution :is(.check-actions button,.photo-evidence,.signature-pad) :is(b,strong){
+  color:var(--os-text)!important;-webkit-text-fill-color:currentColor!important;
+}
+body .order-detail-modal .field-execution :is(.execution-head small,.execution-head span,.check-actions small,.photo-evidence small,.signature-pad small){
+  color:var(--os-muted)!important;-webkit-text-fill-color:currentColor!important;
+}
+body .order-detail-modal .field-execution :is(.check-actions button,.photo-evidence,.signature-pad) svg {color:var(--os-accent)!important}
+body .order-detail-modal .field-execution .check-actions button.done svg {color:var(--os-feedback)!important}
+body .order-detail-modal .field-execution .check-actions button:disabled {opacity:.72}
+body .order-detail-modal .field-execution .photo-evidence {min-height:92px!important;aspect-ratio:auto!important;height:auto!important;padding:12px!important}
+body .order-detail-modal .field-execution .photo-evidence:focus-within {outline:2px solid var(--os-accent);outline-offset:2px}
+body .order-detail-modal .field-execution .photo-evidence img {max-height:140px;object-fit:contain}
+body .order-detail-modal .field-execution .signature-pad>div {background:var(--os-card)!important;border-color:var(--os-line)!important}
+body .order-detail-modal .field-execution .signature-pad canvas {background:#fff!important}
+body .order-detail-modal .field-execution .signature-pad button {background:var(--os-field)!important;color:var(--os-text)!important}
+body .order-detail-modal .os-complementary[data-empty="true"] {min-height:0!important}
+body .order-detail-modal .os-area-empty {display:flex;align-items:flex-start;gap:10px;margin:10px 0;padding:12px!important;background:var(--os-card)!important;color:var(--os-text)!important;border:1px solid var(--os-line);border-radius:10px}
+body .order-detail-modal .os-area-empty svg {color:var(--os-accent);flex:none}
+body .order-detail-modal .os-area-empty p {color:var(--os-muted)!important;margin:4px 0 0}
+body .order-detail-modal .os-embedded .os-close-check dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:6px 10px;margin:8px 0}
+body .order-detail-modal .os-embedded .os-close-check dl :is(dt,dd) {margin:0;font-size:12px}
+body .order-detail-modal .os-embedded .os-close-check dt {color:var(--os-muted)!important}
+body .order-detail-modal .os-embedded .os-close-check dd {color:var(--os-text)!important;font-size:13px;font-weight:700}
+body .order-detail-modal .os-embedded .os-close-list > button {
+  display:grid!important;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;justify-items:start;
+  min-height:36px!important;padding:4px 7px!important;gap:7px;text-align:left!important;color:var(--os-text)!important;
+  background:var(--os-surface)!important;border:1px solid var(--os-line)!important;border-radius:8px;white-space:normal!important
+}
+body .order-detail-modal .os-close-list .os-close-mark {display:grid;place-items:center;width:18px;height:18px;border-radius:4px;color:var(--os-text)!important;background:var(--os-field)!important}
+body .order-detail-modal .os-close-list button.ok :is(.os-close-mark,small){color:var(--os-feedback)!important}
+body .order-detail-modal .os-close-list button.pending :is(.os-close-mark,small){color:var(--os-warning)!important}
+@media(max-width:560px){
+  body .order-detail-modal .os-context-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:visible!important}
+  body .order-detail-modal .os-context-tabs button{min-width:0;min-height:38px;padding:5px 2px!important;font-size:12px!important;white-space:normal!important;overflow-wrap:anywhere}
+  body .order-detail-modal .field-execution .evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  body .order-detail-modal .field-execution .photo-evidence{min-width:0;text-align:center}
+  body .order-detail-modal .field-execution .photo-evidence small{font-size:10px!important}
+}
+
+.os-label-evidence {display:grid;gap:9px;margin:12px 0 18px}
+.os-label-evidence .os-card-heading {margin:0;align-items:flex-start}
+.os-label-evidence p {margin:4px 0;line-height:1.4}
+.os-label-count {flex:none;padding:5px 8px;border-radius:6px;background:var(--os-active);color:var(--os-accent);font-weight:750}
+.os-label-asset {display:grid;gap:6px;padding:11px;border:1px solid var(--os-line);border-radius:9px;background:var(--os-surface);min-width:0}
+.os-label-asset header {display:flex;gap:6px 9px;justify-content:space-between;flex-wrap:wrap;overflow-wrap:anywhere}
+.os-label-asset img {width:min(100%,300px);height:100px;object-fit:contain;background:var(--os-field);border-radius:6px}
+.os-label-asset .os-label-camera {position:relative;display:inline-flex;gap:8px;place-self:start;min-height:40px;align-items:center;cursor:pointer}
+.os-label-asset .os-label-camera input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.os-label-asset .os-label-camera:focus-within {outline:2px solid var(--os-accent);outline-offset:2px}
+.os-label-asset label input:not([type=file]) {display:block;width:100%;margin-top:4px}
