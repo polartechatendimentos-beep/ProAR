@@ -97,3 +97,55 @@ export function validatePdvProposal(data:PdvRecord,customers:PdvRecord[],product
   return {client:String(customer?.name||"Consumidor final"),...(customer?{customerId}:{}),...(structure?{structureId,unit:String(structure.name??"")}:{}),purchaseItems,priceTable,subtotal:subtotal/100,discount:discount/100,paymentMethod,pdvPaymentIntent:plannedPayments,...(terms?{pdvTerms:terms}:{}),value};
 }
 export const enteredPdvPayments=(payments:DraftPayment[])=>payments.filter(item=>pdvMethods.some(method=>method===item.method)&&Number.isFinite(item.amount)&&item.amount>=0).map(({method,amount})=>({method,amount}));
+
+export const PDV_CART_BACKUP_TTL=48*60*60*1000;
+export type PdvCartBackup={id:string;updatedAt:number;priceTable:PdvPriceTable;lines:{id:string;quantity:number}[]};
+type PdvBackupStorage=Pick<Storage,"length"|"key"|"getItem"|"setItem"|"removeItem">;
+export function pdvCartBackupPrefix(draftStoreKey:string){
+  if(!/^proar:pdv-drafts:v1:[^:]+:[^:]+$/.test(draftStoreKey))throw new Error("Escopo do PDV indisponível.");
+  return draftStoreKey.replace(":pdv-drafts:v1:",":pdv-cart-backup:v1:")+":";
+}
+function cleanBackupLines(lines:unknown){
+  if(!Array.isArray(lines)||!lines.length||lines.length>100)throw new Error("Carrinho fora dos limites para recuperação.");
+  const ids=new Set<string>();
+  return lines.map(line=>{
+    const id=identifier(line?.id),quantity=line?.quantity;
+    if(!id||ids.has(id)||typeof quantity!=="number"||!Number.isFinite(quantity)||quantity<=0||quantity>1_000_000||Math.abs(Math.round(quantity*1000)-quantity*1000)>1e-6)throw new Error("Item inválido para recuperação.");
+    ids.add(id);return {id,quantity};
+  });
+}
+export function readPdvCartBackups(storage:PdvBackupStorage,prefix:string,now=Date.now()){
+  const result:PdvCartBackup[]=[];
+  for(let i=0;i<storage.length;i++){
+    const key=storage.key(i);
+    if(!key?.startsWith(prefix))continue;
+    const id=key.slice(prefix.length);
+    if(!pdvDraftIdValid(id))continue;
+    try{
+      const raw=JSON.parse(storage.getItem(key)||"null"),table=normalizePdvPriceTable(raw?.priceTable),stamp=raw?.updatedAt;
+      if(!table||typeof stamp!=="number"||!Number.isSafeInteger(stamp)||stamp>now||now-stamp>=PDV_CART_BACKUP_TTL||raw.id!==id)continue;
+      result.push({id,updatedAt:stamp,priceTable:table,lines:cleanBackupLines(raw.lines)});
+    }catch{/* A malformed backup must not hide valid backups or stop checkout. */}
+  }
+  return result.sort((a,b)=>b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
+}
+export function writePdvCartBackup(storage:PdvBackupStorage,prefix:string,id:string,lines:unknown,priceTable:unknown,now=Date.now()){
+  if(!pdvDraftIdValid(id))throw new Error("Identificador de recuperação inválido.");
+  const table=normalizePdvPriceTable(priceTable);
+  if(!table)throw new Error("Tabela de preços inválida.");
+  const backup:PdvCartBackup={id,updatedAt:now,lines:cleanBackupLines(lines),priceTable:table};
+  // Never serialize client, financial status, payment details, or price override fields.
+  storage.setItem(prefix+id,JSON.stringify(backup));
+  return backup;
+}
+export function removePdvCartBackup(storage:Pick<Storage,"removeItem">,prefix:string,id:string){
+  if(pdvDraftIdValid(id))storage.removeItem(prefix+id);
+}
+export function purgeExpiredPdvCartBackups(storage:PdvBackupStorage,prefix:string,now=Date.now()){
+  const remove:string[]=[];
+  for(let i=0;i<storage.length;i++){
+    const key=storage.key(i);if(!key?.startsWith(prefix)||!pdvDraftIdValid(key.slice(prefix.length)))continue;
+    try{const stamp=JSON.parse(storage.getItem(key)||"null")?.updatedAt;if(typeof stamp==="number"&&now-stamp>=PDV_CART_BACKUP_TTL)remove.push(key);}catch{/* preserve unexpected raw data */}
+  }
+  for(const key of remove)storage.removeItem(key);
+}

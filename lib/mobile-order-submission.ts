@@ -16,3 +16,13 @@ export function orderSubmissionFailure(pending: PendingOrderSubmission, message:
 export function orderSubmissionConfirmed(pending: PendingOrderSubmission, result: {saved?:boolean; orderId?:string; completedAt?:string|null; status?:string}) {
   return result.saved === true && result.orderId === pending.command.orderId && (pending.command.action !== "finish" || Boolean(result.completedAt && /conclu[ií]d|finalizad|encerrad/i.test(result.status || "")));
 }
+
+/** Cleanup and refresh may fail without invalidating a receipt already verified by the caller. */
+export async function runAfterOrderConfirmation(clear:()=>Promise<unknown>,refresh:()=>Promise<unknown>|void) {
+  const safely=async(action:()=>Promise<unknown>|void)=>{
+    try{await action();return true;}catch{return false;}
+  };
+  const cleared=await safely(clear);
+  const refreshed=await safely(refresh);
+  return {cleared,refreshed};
+}

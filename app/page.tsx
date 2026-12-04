@@ -1,6 +1,8 @@
 "use client";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, findUniqueRegistrationName, normalizeRegistration, uppercaseRegistrationText } from "@/lib/registration-uppercase";
 import {DEFAULT_PDV_TERMS,PDV_TERM_METHOD,PDV_TERM_MAX_DAYS,PDV_TERM_MAX_INSTALLMENTS,PDV_TERM_TITLE_PREFIX,pdvMethods,pdvTermAmount,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments,type PdvPayment,type PdvTerms} from "@/lib/pdv-payments";
+import {usePdvCartRecovery} from "@/components/usePdvCartRecovery";
+import type {PdvCartBackup} from "@/lib/pdv-offline";
 import {PDV_PRICE_PERMISSION,normalizePdvPriceOverrideReason,validPdvUnitPrice,enteredPdvPayments,newPdvDraftId,pdvDraftCommand,pdvDraftKey,pdvNeedsReview,readPdvDrafts,storePdvDraft,type PdvDraft} from "@/lib/pdv-offline";
 import { CompanyReportLetterhead } from "@/components/CompanyReportLetterhead";
 import { ChatGPTAssistant } from "@/components/ChatGPTAssistant";
@@ -21,6 +23,7 @@ import { exploreOrderSchedule } from "@/lib/order-schedule-validation";
 import { orderSectorLocationOptions, orderSectorUnitSelection } from "@/lib/order-location-options";
 import { isQuoteApproved, validOperationalRecordId } from "@/lib/operational-follow-through";
 import {readDesktopAccessCache,writeDesktopAccessCache} from "@/lib/desktop-access-cache";
+import {DesktopOfflineReadiness} from "@/components/DesktopOfflineReadiness";
 import { prepareSystemShell } from "@/lib/mobile-shell";
 import { DesktopOsDrafts } from "@/components/DesktopOsDrafts";
 import { desktopOsQueuePrefix,nextDesktopOsId,readDesktopOsDrafts,reviseDesktopOsDraft,saveDesktopOsDraft,syncDesktopOsDraft,type DesktopOsDraft } from "@/lib/desktop-os-offline";
@@ -2077,6 +2080,10 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
   const subtotal = centsToMoney(cart.reduce((sum, item) => sum + moneyToCents(item.price * item.quantity), 0));
   const mobileSale = typeof window !== "undefined" && (window.location.pathname==="/mobile" || window.location.pathname.startsWith("/mobile/"));
   const effectiveDiscount = centsToMoney(moneyToCents(mobileSale ? allowedMobileDiscount(discount,subtotal,5,false) : discount));
+  const recoverableCart=useMemo(()=>cart.map(({id,quantity})=>({id,quantity})),[cart]);
+  const cartRecovery=usePdvCartRecovery(draftStoreKey,canEdit&&!mobileSale&&!editingSale&&!currentDraft,recoverableCart,priceTable);
+  const availableCartCopies=cartRecovery.rows.filter(copy=>copy.id!==cartRecovery.currentId()&&!drafts.some(draft=>draft.id===copy.id)&&!sales.some(sale=>sale.id===copy.id));
+
   const shutdownCamera=useRef<()=>void>(()=>{});
   useEffect(()=>()=>shutdownCamera.current(),[scannerOpen]);
   const startMobileScan=async()=>{
@@ -2250,6 +2257,7 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
     setQuantityDrafts(current => ({ ...current, [item.id]: Number.isFinite(quantity) && quantity > 0 ? formatQuantity(Math.round(quantity * 1000) / 1000) : formatQuantity(item.quantity) }));
   };
   const resetSale=()=>{
+    cartRecovery.clear();
     setUndoneLine(null);
     setPriceEdit(null);setCart([]);setQuantityDrafts({});setDiscount(0);setPayments([]);setPayment("PIX");setTerms(DEFAULT_PDV_TERMS);setPriceTable("Padrão");setCustomer("");setSaleLocation(null);setUnit("");setActiveTab("itens");setEditingSale(null);setCurrentDraft("");
   };
@@ -2258,11 +2266,23 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
     const form={cart:cart.map(item=>({...item,image:undefined})),discount,customer,location:saleLocation,unit,payment,payments:enteredPdvPayments(payments),priceTable,...(hasTerm?{terms}:{})};
     return {id:row,updatedAt:new Date().toISOString(),proposal,form,attempted};
   };
+  const restoreWorkingCart=(copy:PdvCartBackup)=>{
+    if(!canEdit||mobileSale||saleBusy.current||editingSale||currentDraft||cart.length||drafts.some(item=>item.id===copy.id)||sales.some(sale=>sale.id===copy.id))return;
+    const restored:CartItem[]=[];
+    for(const line of copy.lines){
+      const item=quickSaleCatalog.find(row=>row.id===line.id);
+      if(!item){setNotice("Um item da cópia não está no catálogo disponível. A cópia foi preservada; atualize o catálogo antes de retomar.");return;}
+      restored.push({...item,quantity:line.quantity,price:resolvePdvUnitPrice(item,line.quantity,copy.priceTable).unitPrice});
+    }
+    cartRecovery.adopt(copy.id);
+    setPriceTable(copy.priceTable);setCart(restored);setQuantityDrafts({});setActiveTab("itens");
+    setNotice("Itens retomados. Confira preços e selecione cliente e pagamento novamente. Nenhuma venda foi confirmada.");
+  };
   const saveLocalDraft=()=>{
     if(!canEdit||!cart.length||editingSale||mobileSale)return;
     if(priceEditActive){setNotice("Aplique ou cancele a edição do preço antes de salvar.");return;}
     if(customer&&!selectedCustomer?.id){setNotice("Confira o cadastro do cliente antes de salvar o rascunho.");return;}
-    const row=currentDraft||newPdvDraftId();
+    const row=currentDraft||cartRecovery.currentId()||newPdvDraftId();
     try{
       setDrafts(storePdvDraft(localStorage,draftStoreKey,makeDraft(row),row));
       resetSale();
@@ -2272,6 +2292,7 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
   const resumeDraft=(row:PdvDraft<PdvResume>,replacePrices=false)=>{
     if(!canEdit||row.attempted||saleBusy.current)return;
     if(cart.length&&currentDraft!==row.id&&!window.confirm("Abrir este rascunho e descartar o carrinho atual não salvo?"))return;
+    cartRecovery.detach();
     const {form}=row;
     const draftTable=normalizePdvPriceTable(row.proposal.priceTable)??"Padrão";
     const refreshed=replacePrices?form.cart.map(item=>{
@@ -2321,7 +2342,7 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
     if (selectedCustomer?.creditLimit && (selectedCustomer.balancePosted ?? 0) + total > selectedCustomer.creditLimit && breakdown.net.some(entry=>entry.method==="Boleto")) { setNotice("Limite de crédito excedido para venda a prazo. Solicite liberação do financeiro."); return; }
     if(customer&&!selectedCustomer?.id){setNotice("Confira o cadastro do cliente antes de concluir o pedido.");return;}
     const recoverable=!editingSale&&!mobileSale;
-    const saleId=editingSale?.id??(recoverable?newPdvDraftId():`VEN-${Date.now().toString().slice(-6)}`);
+    const saleId=editingSale?.id??(recoverable?(cartRecovery.currentId()||newPdvDraftId()):`VEN-${Date.now().toString().slice(-6)}`);
     const sale: ModuleRecord = {
       ...(editingSale ?? {}), id:saleId, name:`Venda • ${customer || "Consumidor final"}`, client:customer || "Consumidor final", unit, paymentMethod:breakdown.net[0]?.method||payment, pdvPayments:breakdown.net, priceTable, pdvTerms:deferred>0?validatedTerms??undefined:undefined, value:total, status:pdvNeedsReview(editingSale?.status) ? "Pedido confirmado" : editingSale?.status || "Pedido confirmado", category:"Venda PDV", description:`Subtotal R$ ${subtotal.toLocaleString("pt-BR",{minimumFractionDigits:2})} • desconto R$ ${effectiveDiscount.toLocaleString("pt-BR",{minimumFractionDigits:2})}`, serviceOrderId:mobileOsLink || undefined, purchaseItems:cart.map(item=>({id:item.id,productId:item.id,description:item.name,quantity:item.quantity,unitValue:item.price,kind:item.kind,priceOverride:item.priceOverride,priceOverrideReason:item.priceOverrideReason,catalogUnitValue:item.catalogUnitValue,priceRule:item.priceOverride?"Preço ajustado no PDV":resolvePdvUnitPrice(item,item.quantity,priceTable).priceRule})), createdAt:editingSale?.createdAt ?? new Date().toLocaleString("pt-BR"), date:editingSale?.date ?? new Date().toISOString().slice(0,10),
     };
@@ -2333,7 +2354,7 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
     saleBusy.current=true;setSaving(true);
     try{
       if(recoverable){
-        try{setDrafts(storePdvDraft(localStorage,draftStoreKey,makeDraft(saleId,true),saleId));}
+        try{setDrafts(storePdvDraft(localStorage,draftStoreKey,makeDraft(saleId,true),saleId));cartRecovery.discard(saleId);}
         catch{setNotice("Não foi possível gravar a cópia de segurança neste computador. Não enviamos o pedido; mantenha o carrinho aberto.");return;}
       }
       if(!await onSave(sale)){
@@ -2355,6 +2376,7 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
   const editSavedSale = (sale: ModuleRecord) => {
     if(!canEdit||!online||saleBusy.current){setNotice("O histórico é somente leitura sem conexão.");return;}
     if(cart.length&&!window.confirm("Abrir este pedido e descartar o carrinho atual não salvo?"))return;
+    cartRecovery.detach();
     setUndoneLine(null);setPriceEdit(null);setCurrentDraft("");setSalesView("nova");setPayments(pdvNeedsReview(sale.status)?[]:sale.pdvPayments??[]);setTerms(sale.pdvTerms??DEFAULT_PDV_TERMS);setPriceTable(sale.priceTable??"Padrão");setQuantityDrafts({});
     setSaleLocation(null); setEditingSale(sale); setCustomer(sale.client === "Consumidor final" ? "" : sale.client); setUnit(sale.unit || ""); setPayment(sale.paymentMethod || "PIX");
     const match = sale.description?.match(/desconto R\$ ([\d.,]+)/i); setDiscount(match ? Number(match[1].replace(".","").replace(",",".")) || 0 : 0);
@@ -2395,6 +2417,8 @@ function SalesPDV({ customers, structures, records, sales, receivables, accounts
       <div><strong>{online?"Rascunhos locais":"PDV sem conexão"}</strong><p>{draftStoreAvailable?"Rascunhos ficam neste computador e não entram no caixa nem confirmam Pix, cartão, estoque ou nota.": "O armazenamento do navegador está indisponível. Não feche a tela se houver itens no carrinho."}</p></div>
       {drafts.map(row=><div className="row-actions" key={row.id}><span>{row.form.customer||"Consumidor final"} · {row.proposal.items.length} item(ns) · {new Date(row.updatedAt).toLocaleString("pt-BR")} {row.attempted?"· envio a conferir":""}</span><button className="outline-btn" type="button" disabled={!canEdit||!!syncing||row.attempted} onClick={()=>resumeDraft(row)}>Retomar</button><button className="outline-btn" type="button" disabled={!canEdit||!online||!!syncing||row.attempted} onClick={()=>resumeDraft(row,true)}>Recarregar preços</button><button className="outline-btn" type="button" disabled={!canEdit||!online||!!syncing||currentDraft===row.id} onClick={()=>void syncDraft(row)}>{syncing===row.id?"Conferindo…":row.attempted?"Conferir envio":"Sincronizar pedido"}</button><button className="outline-btn" type="button" disabled={!canEdit||!!syncing||row.attempted||currentDraft===row.id} onClick={()=>{if(window.confirm("Descartar este rascunho deste computador?"))try{setDrafts(storePdvDraft<PdvResume>(localStorage,draftStoreKey,null,row.id));}catch{setNotice("Não foi possível descartar o rascunho.");}}}>Descartar</button></div>)}
     </div>}
+    {!mobileSale&&!editingSale&&!currentDraft&&canEdit&&availableCartCopies.length>0&&<section className="panel pdv-notice" aria-label="Itens de carrinhos recuperáveis"><strong>Retomar carrinho interrompido</strong><p>O ProAR guarda itens e quantidades neste aparelho por 48 horas. Cliente e pagamento não são guardados nesta cópia.</p>{availableCartCopies.slice(0,5).map(copy=><div className="row-actions" key={copy.id}><span>{copy.lines.length} item(ns) • {new Date(copy.updatedAt).toLocaleString("pt-BR")}</span><button type="button" className="outline-btn" disabled={!!cart.length||saving||!!syncing} onClick={()=>restoreWorkingCart(copy)}>Retomar itens</button><button type="button" className="outline-btn" disabled={saving||!!syncing} onClick={()=>{if(window.confirm("Descartar esta cópia dos itens neste aparelho?"))cartRecovery.discard(copy.id);}}>Descartar cópia</button></div>)}</section>}
+    {cartRecovery.error&&<p className="pdv-notice" role="status">Não foi possível manter uma cópia automática deste carrinho. Não feche a tela antes de salvar o rascunho.</p>}
     {notice&&<div className="pdv-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={()=>setNotice("")}><X size={13}/></button></div>}
     {salesView === "historico" ? <CommercialRecordsManager title="Vendas" records={sales} onEdit={editSavedSale} onDelete={onDelete} onReceivables={receivables?setReceivableSale:undefined}/> : salesView === "caixa" ? <div className="panel pdv-cash-panel"><h3>Caixa</h3><p>Total das vendas confirmadas no caixa, sem incluir os valores a prazo. Consulte as baixas dessas parcelas em Financeiro.</p><strong>R$ {centsToMoney(sales.filter(item=>!/cancelad/i.test(item.status||"") && !pdvNeedsReview(item.status)).reduce((sum,item)=>sum+Math.max(0,moneyToCents(item.value??0)-moneyToCents(pdvTermAmount(item.pdvPayments))),0)).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div> : <>
     <div className="pdv-command">{mobileSale&&<div className="pdv-mobile-actions"><button onClick={()=>setScannerOpen(v=>!v)}><ScanBarcode size={15}/> Ler código</button><label>Vincular OS<input value={mobileOsLink} onChange={e=>setMobileOsLink(e.target.value)} placeholder="OS-0001"/></label>{cart.length>0&&<button onClick={()=>{const txt=receiptText({id:editingSale?.id||"VENDA",customer:customer||"Consumidor final",total,payment,items:cart.map(i=>({name:i.name,quantity:i.quantity}))});window.open(whatsappReceiptUrl(selectedCustomer?.phone||"",txt),"_blank","noopener,noreferrer")}}><MessageCircle size={15}/> Comprovante</button>}</div>}{scannerOpen&&<div className="pdv-mobile-scanner"><Camera size={18}/><b>Leitor por câmera</b><video ref={scannerVideoRef} playsInline muted/><small>{scannerNotice||"Aponte a câmera para EAN, UPC, Code 128 ou QR."}</small><button onClick={startMobileScan}>Iniciar câmera</button><button onClick={()=>{setScannerOpen(false);searchRef.current?.focus()}}>Busca manual</button></div>}
@@ -6309,12 +6333,7 @@ export default function Home() {
         {online && <button type="button" onClick={()=>void pullFromDatabase()} disabled={syncing}><RefreshCw size={14}/> Testar novamente</button>}
       </div>}
 
-      {(current==="Vendas"||current==="Ordens de serviço"||current==="Painel inicial")&&databaseMode==="online"&&<details className="panel" style={{padding:12,marginBlock:8}}>
-        <summary><strong>Continuidade sem internet</strong>{systemShellStatus==="ready"&&lastSuccessfulSyncAt?" • aparelho preparado":""}</summary>
-        <p role="status">{systemShellStatus==="preparing"?"Preparando a tela neste aparelho…":systemShellStatus==="ready"&&lastSuccessfulSyncAt?`Tela preparada. Últimos dados: ${new Date(lastSuccessfulSyncAt).toLocaleString("pt-BR")}.`:systemShellStatus==="failed"?"Não foi possível preparar a tela. Tente novamente antes de sair da rede.":"Conecte-se para carregar a tela e os dados autorizados neste aparelho."}</p>
-        <button type="button" className="outline-btn" disabled={systemShellStatus==="preparing"} onClick={()=>void prepareOfflineSystem()}>Preparar este aparelho</button>
-        <p>Use em dispositivo confiável. Salvar um rascunho local não confirma venda, pagamento, imposto nem agendamento.</p>
-      </details>}
+      {(current==="Vendas"||current==="Ordens de serviço"||current==="Painel inicial"||!online)&&<DesktopOfflineReadiness key={localScope} company={desktopCompany} user={authenticatedUser} online={online} preparing={systemShellStatus==="preparing"} updatedAt={lastSuccessfulSyncAt} catalog={desktopQueueError?null:desktopPending.length} orders={osLocal.error?null:osLocal.scope===osDraftScope?osLocal.drafts.length:0} showSales={hasAction("Vendas","Visualizar")} onPrepare={()=>{void Promise.all([prepareOfflineSystem(),pullFromDatabase()]);}}/>}
       {(desktopPending.length>0 || legacyDesktopPending>0 || desktopQueueError)&&<details className="panel" style={{padding:12,marginBlock:8}}>
         <summary><strong>Alterações neste aparelho</strong> • {desktopPending.length} sem confirmação</summary>
         {desktopQueueError&&<p role="alert">{desktopQueueError}</p>}

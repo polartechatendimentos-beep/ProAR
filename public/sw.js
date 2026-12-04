@@ -1,6 +1,7 @@
 // This cache contains public app code only. Operational data is never cached
 // by this worker: the signed-in app manages its own local copy and draft queue.
-const CACHE = "proar-shell-offline-day-v8";
+const CACHE = "proar-shell-offline-day-v9";
+const SHELL_CACHE_PREFIX = "proar-shell-";
 const SURFACES = new Set(["/", "/mobile"]);
 const ASSET = /^\/(?:_next\/static\/|brand\/|(?:manifest(?:-system)?\.webmanifest|icon-192\.png|icon-512\.png|proar-logo\.png)$)/;
 const NAVIGATION_TIMEOUT = 4500;
@@ -11,7 +12,7 @@ function knownAsset(url) {
 
 async function prepareShell(path) {
   const cache = await caches.open(CACHE);
-  const response = await fetch(path, {cache:"no-store", redirect:"error"});
+  const response = await fetch(path, {cache:"no-store", credentials:"omit", redirect:"error"});
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) throw new Error("App shell unavailable");
   const html = await response.clone().text();
   const assets = [...new Set([...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)].map(match => {
@@ -28,11 +29,40 @@ async function prepareShell(path) {
   await cache.put(path,response);
 }
 
+async function previousShellCaches() {
+  return (await caches.keys()).filter(key => key !== CACHE && key.startsWith(SHELL_CACHE_PREFIX)).reverse();
+}
+
+async function cachedShellAsset(request) {
+  const current = await (await caches.open(CACHE)).match(request);
+  if (current) return current;
+  for (const key of await previousShellCaches()) {
+    const backup = await caches.open(key);
+    if (!(await backup.match("/")) && !(await backup.match("/mobile"))) continue;
+    const saved = await backup.match(request);
+    if (saved) return saved;
+  }
+  return undefined;
+}
+
+async function pruneShellCaches() {
+  const previous=await previousShellCaches();
+  const preserve=new Set();
+  // Retain at most one usable previous package per surface. A failed update
+  // must not evict the only fully prepared version, including its JS and CSS.
+  for (const path of SURFACES) {
+    for (const key of previous) {
+      if (await (await caches.open(key)).match(path)) { preserve.add(key); break; }
+    }
+  }
+  await Promise.all(previous.filter(key=>!preserve.has(key)).map(key=>caches.delete(key)));
+}
+
 self.addEventListener("install", event => event.waitUntil(
   Promise.allSettled([...SURFACES].map(prepareShell)).then(() => self.skipWaiting())
 ));
 self.addEventListener("activate", event => event.waitUntil((async () => {
-  for (const key of await caches.keys()) if (key !== CACHE && key.startsWith("proar-shell-")) await caches.delete(key);
+  await pruneShellCaches();
   const cache = await caches.open(CACHE);
   for (const request of await cache.keys()) {
     const url = new URL(request.url);
@@ -42,9 +72,17 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
 })()));
 self.addEventListener("message", event => {
   if (event.data === "SKIP_WAITING") return void self.skipWaiting();
-  const path = event.data?.type === "PREPARE_SYSTEM_SHELL" ? "/" : event.data?.type === "PREPARE_MOBILE_SHELL" ? "/mobile" : null;
+  const type=event.data?.type;
+  const path = type === "PREPARE_SYSTEM_SHELL" || type === "CHECK_SYSTEM_SHELL" ? "/" : type === "PREPARE_MOBILE_SHELL" || type === "CHECK_MOBILE_SHELL" ? "/mobile" : null;
   if (!path) return;
-  event.waitUntil(prepareShell(path).then(() => event.ports[0]?.postMessage({ok:true})).catch(() => event.ports[0]?.postMessage({ok:false})));
+  if(type === "CHECK_MOBILE_SHELL" || type === "CHECK_SYSTEM_SHELL"){
+    event.waitUntil(cachedShellAsset(path).then(local=>event.ports[0]?.postMessage({ok:Boolean(local)}),()=>event.ports[0]?.postMessage({ok:false})));
+    return;
+  }
+  event.waitUntil(prepareShell(path).then(() => event.ports[0]?.postMessage({ok:true})).catch(async () => {
+    const local=await cachedShellAsset(path).catch(()=>null);
+    event.ports[0]?.postMessage({ok:Boolean(local)});
+  }));
 });
 
 async function navigate(request, path) {
@@ -55,8 +93,7 @@ async function navigate(request, path) {
     response = await fetch(request, {cache:"no-store", signal:controller.signal});
     if (response.status < 500) return response;
   } catch {} finally { clearTimeout(timer); }
-  const cache = await caches.open(CACHE);
-  return (await cache.match(path)) || response || Response.error();
+  return (await cachedShellAsset(path)) || response || Response.error();
 }
 
 self.addEventListener("fetch", event => {
@@ -70,7 +107,7 @@ self.addEventListener("fetch", event => {
   if (!knownAsset(url)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const saved = await cache.match(event.request);
+    const saved = await cachedShellAsset(event.request);
     if (saved && url.pathname.startsWith("/_next/static/")) return saved;
     try {
       const response = await fetch(event.request);
