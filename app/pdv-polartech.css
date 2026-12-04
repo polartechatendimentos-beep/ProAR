@@ -492,3 +492,99 @@ html .app-shell .pdv-polartech.pdv-counter #polartech-carrinho .pdv-summary>butt
 @media(forced-colors:active){
  .pdv-polartech.pdv-counter .pdv-catalog>button:hover{outline-color:Highlight}
 }
+
+/* Histórico de vendas: o mesmo balcão, com leitura de consulta em vez de vitrine. */
+.pdv-counter .pdv-history{
+  --history-head:#122c44;--history-confirmed-fg:#b5f6d4;--history-confirmed-bg:#0f3b31;
+  --history-pending-fg:#ffe0a3;--history-pending-bg:#483616;
+  --history-cancel-fg:#fec9d1;--history-cancel-bg:#502532;
+  background:var(--pdv-surface)!important;border-color:var(--pdv-border)!important;
+  border-radius:13px!important;overflow:hidden;min-width:0;
+}
+html[data-proar-system-theme="light"] .pdv-counter .pdv-history{
+  --history-head:#e0eff9;--history-confirmed-fg:#075238;--history-confirmed-bg:#d5f2e3;
+  --history-pending-fg:#73420a;--history-pending-bg:#fff0c9;
+  --history-cancel-fg:#8a2041;--history-cancel-bg:#ffdfe7;
+}
+html .app-shell .pdv-counter .pdv-history>header{
+  display:grid!important;grid-template-columns:minmax(215px,1fr) minmax(330px,1.2fr);
+  align-items:center!important;gap:12px;padding:13px!important;
+  background:var(--history-head)!important;border-bottom:1px solid var(--pdv-border)!important;
+}
+html .app-shell .pdv-counter .pdv-history>header h3{
+  color:var(--pdv-strong)!important;font-size:clamp(1.15rem,2vw,1.45rem)!important;margin:4px 0!important;
+}
+html .app-shell .pdv-counter .pdv-history>header p{color:var(--pdv-muted)!important;font-size:.83rem!important}
+html .app-shell .pdv-counter .pdv-history>header .section-kicker{color:var(--counter-cyan)!important;font-size:.69rem!important}
+.pdv-counter .pdv-history .commercial-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
+html .app-shell .pdv-counter .pdv-history .commercial-kpis>span{
+  min-width:0;min-height:55px;padding:7px 8px!important;background:var(--pdv-tile)!important;
+  border:1px solid var(--pdv-border)!important;border-inline-start:3px solid var(--counter-cyan)!important;border-radius:9px!important
+}
+html .app-shell .pdv-counter .pdv-history .commercial-kpis>span:nth-child(2){border-inline-start-color:var(--counter-violet)!important}
+html .app-shell .pdv-counter .pdv-history .commercial-kpis>span:nth-child(3){border-inline-start-color:var(--counter-mint)!important}
+html .app-shell .pdv-counter .pdv-history .commercial-kpis>span small{color:var(--pdv-muted)!important;font-size:.62rem!important;line-height:1.2}
+html .app-shell .pdv-counter .pdv-history .commercial-kpis>span b{
+  color:var(--pdv-strong)!important;font-size:clamp(.88rem,1.5vw,1.13rem)!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+html .app-shell .pdv-counter .pdv-history .commercial-manager-toolbar{
+  display:grid!important;grid-template-columns:minmax(0,1fr) minmax(150px,205px);gap:8px!important;
+  padding:11px 13px!important;background:var(--pdv-surface)!important;border:0!important;
+}
+html .app-shell .pdv-counter .pdv-history .commercial-manager-toolbar :is(label,select){
+  width:100%;min-width:0;min-height:44px!important;color:var(--pdv-strong)!important;border-color:var(--pdv-border)!important;
+}
+html .app-shell .pdv-counter .pdv-history .commercial-manager-toolbar input{min-width:0;width:100%!important;font-size:.9rem!important}
+.pdv-counter .pdv-history .table-wrap{padding:0 12px 12px}
+.pdv-counter .pdv-history table{width:100%;border-spacing:0;table-layout:auto}
+html .app-shell .pdv-counter .pdv-history :is(td,th){
+  text-align:start;padding:9px 8px!important;color:var(--pdv-strong)!important;border-bottom:1px solid var(--pdv-border)!important;
+}
+html .app-shell .pdv-counter .pdv-history th{background:var(--history-head)!important;color:var(--pdv-muted)!important;font-size:.69rem!important}
+.pdv-counter .pdv-history td:nth-child(2){min-width:145px;overflow-wrap:anywhere}
+.pdv-counter .pdv-history td:nth-child(5)>b{font-variant-numeric:tabular-nums;white-space:nowrap}
+html .app-shell .pdv-counter .pdv-history .table-description{color:var(--pdv-muted)!important}
+html .app-shell .pdv-counter .pdv-history td .workflow-status{
+  --history-state-fg:var(--history-pending-fg);--history-state-bg:var(--history-pending-bg);
+  max-width:100%;white-space:normal;text-align:center;
+  color:var(--history-state-fg)!important;background:var(--history-state-bg)!important;border:1px solid currentColor!important;
+  font-size:.73rem!important;font-weight:750;line-height:1.15;padding:4px 7px!important;
+}
+html .app-shell .pdv-counter .pdv-history td .workflow-status.done{--history-state-fg:var(--history-confirmed-fg);--history-state-bg:var(--history-confirmed-bg)}
+html .app-shell .pdv-counter .pdv-history td .workflow-status.blocked{--history-state-fg:var(--history-cancel-fg);--history-state-bg:var(--history-cancel-bg)}
+.pdv-counter .pdv-history .record-actions{display:flex;gap:4px;flex-wrap:wrap;min-width:0}
+html .app-shell .pdv-counter .pdv-history .record-actions button{
+  min-width:35px;min-height:35px;color:var(--counter-cyan)!important;
+}
+html .app-shell .pdv-counter .pdv-history .record-actions button.danger{
+  color:var(--counter-danger)!important;background:var(--pdv-tile)!important;border-color:var(--history-cancel-fg)!important;
+}
+html .app-shell .pdv-counter .pdv-history .record-actions button svg{color:inherit!important}
+@media(max-width:900px){
+ html .app-shell .pdv-counter .pdv-history>header{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:767px){
+ html .app-shell .pdv-counter .pdv-history .commercial-manager-toolbar{grid-template-columns:minmax(0,1fr);padding:8px!important}
+ html .app-shell .pdv-counter .pdv-history table{display:block;min-width:0!important}
+ .pdv-counter .pdv-history .table-wrap{padding:0 7px 8px;overflow:visible}
+ .pdv-counter .pdv-history thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .pdv-counter .pdv-history tbody{display:grid;gap:7px;width:100%}
+ html .app-shell .pdv-counter .pdv-history tr{
+   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:7px!important;gap:4px 6px;min-width:0;
+   background:var(--pdv-tile)!important;border:1px solid var(--pdv-border)!important;border-radius:9px;
+ }
+ html .app-shell .pdv-counter .pdv-history td{display:block;border:0!important;min-width:0!important;padding:3px!important;overflow-wrap:anywhere}
+ .pdv-counter .pdv-history td:nth-child(1){order:2}
+ .pdv-counter .pdv-history td:nth-child(2){grid-column:1/-1;order:0;font-size:.95rem}
+ .pdv-counter .pdv-history td:nth-child(3){order:1;grid-column:1/-1}
+ .pdv-counter .pdv-history td:nth-child(4){order:5}
+ .pdv-counter .pdv-history td:nth-child(5){order:3}
+ .pdv-counter .pdv-history td:nth-child(6){order:4}
+ .pdv-counter .pdv-history td:nth-child(7){order:6;grid-column:1/-1}
+ .pdv-counter .pdv-history td:nth-child(1)::before{content:"Número"}
+ .pdv-counter .pdv-history td:nth-child(4)::before{content:"Itens"}
+ .pdv-counter .pdv-history td:nth-child(5)::before{content:"Valor"}
+ .pdv-counter .pdv-history td:nth-child(6)::before{content:"Data"}
+ .pdv-counter .pdv-history td:nth-child(n)::before{display:block;color:var(--pdv-muted);font-size:.7rem}
+ html .app-shell .pdv-counter .pdv-history .record-actions button{min-width:44px;min-height:44px}
+}
