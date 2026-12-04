@@ -1,5 +1,5 @@
 import {companyReportLogoFilter} from "@/lib/company-report-logo";
-import { fieldServiceCatalog } from "../../../../lib/mobile-service-catalog";
+import { fieldCatalogReceipt,fieldServiceCatalog } from "../../../../lib/mobile-service-catalog";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { hasPermission, sessionFromRequest, type Permission } from "../../../../lib/permissions";
@@ -36,11 +36,11 @@ export async function POST(request:NextRequest) {
         if(replay!==fingerprint)throw new FieldSupportError("Identificador já usado em outra operação.",409);
         const confirmed=(state.serviceOrders||[]).find(item=>item.id===command.orderId);
         if(!confirmed||!assignedToSession(confirmed,{...session,employeeId:c.actor?.employeeId}))throw new FieldSupportError("OS não disponível para este perfil.",403);
-        return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,status:confirmed.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
+        return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,item:fieldCatalogReceipt(confirmed,command.action,"serviceId" in command?command.serviceId:undefined),status:confirmed.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
       }
       if(technicianRole(session.role))await activeJourneyContext(session);
       if(Object.keys(state._mobileFieldOps||{}).length>=10000)throw new FieldSupportError("Limite de auditoria mobile atingido. Solicite arquivamento.",409);
-      const order=(state.serviceOrders||[]).find(item=>item.id===command.orderId);if(!order)throw new FieldSupportError("OS não encontrada.",404);
+      const order=(state.serviceOrders||[]).find(item=>item.id===command.orderId);if(!order)throw new FieldSupportError("Esta OS não está disponível para edição no Mobile. Abra a ordem no ProAR principal ou fale com o responsável.",404);
       const actor={...session,employeeId:c.actor?.employeeId};
       if(!assignedToSession(order,actor))throw new FieldSupportError("OS não disponível para este perfil.",403);
       const currentVersion=Number(order.fieldVersion||0);
@@ -52,14 +52,14 @@ export async function POST(request:NextRequest) {
         const point=validatePoint(command.point,new Date().toISOString());
         if(!point.reliable || Math.abs(Date.now()-Date.parse(point.capturedAt))>120000)throw new FieldSupportError("Atualize o sinal GPS com precisão de até 100 m.");
       }
-      const improvement=mobileMutationActions.includes(command.action)?improveFieldOrder(order,state.moduleRecords?.Equipamentos || [],command as ImprovementCommand,{...session,employeeId:c.actor?.employeeId},hasPermission(session,"aprovacoes.aprovar"),new Date().toISOString(),state.moduleRecords?.Serviços||[]):null;
+      const improvement=mobileMutationActions.includes(command.action)?improveFieldOrder(order,state.moduleRecords?.Equipamentos || [],command as ImprovementCommand,{...session,employeeId:c.actor?.employeeId},hasPermission(session,"aprovacoes.aprovar"),new Date().toISOString(),state.moduleRecords?.Serviços||[],state.moduleRecords?.Produtos||[]):null;
       const nextOrder=improvement?.order || applyFieldOrder(order,command as FieldOrderCommand,{...session,employeeId:c.actor?.employeeId},new Date().toISOString(),state.moduleRecords?.Equipamentos || []);
       const incoming={...state,serviceOrders:state.serviceOrders!.map(item=>item.id===command.orderId?nextOrder:item),...(improvement?{moduleRecords:{...state.moduleRecords,Equipamentos:improvement.equipment}}:{})};
       // Only the server-built, customer/location-scoped equipment record gets this permission.
       const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")});
       const revision=Number(state._revision||0),payload={...validated,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
       const id=c.db.dedicated?"main":c.company;
-      const result={saved:true,version:nextOrder.fieldVersion,orderId:command.orderId,status:nextOrder.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
+      const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
       if(c.db.url===PRIMARY_DATABASE_URL){if(await commitNeonOperationalState(id,revision,payload,independentOperationalRows(c.company,payload,state)))return reply(result);}
       else{const filter=state._revision===undefined?"payload->>_revision=is.null":`payload->>_revision=eq.${revision}`;
         const response=await databaseFetch(`${c.db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&${filter}&select=payload`,{method:"PATCH",headers:{...tenantHeaders(c.db.key),Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:payload._updatedAt})});
@@ -77,6 +77,7 @@ export async function GET(request:NextRequest){
     const order=(state.serviceOrders||[]).find(item=>item.id===request.nextUrl.searchParams.get("orderId"));
     if(!order || !assignedToSession(order,{...session,employeeId:c.actor?.employeeId}))return reply({error:"OS não disponível para este perfil."},403);
     if(request.nextUrl.searchParams.get("view")==="service-catalog")return reply(fieldServiceCatalog(state.moduleRecords?.Serviços||[],request.nextUrl.searchParams.get("q")||"",Number(request.nextUrl.searchParams.get("offset")||0)));
+    if(request.nextUrl.searchParams.get("view")==="product-catalog")return reply(fieldServiceCatalog(state.moduleRecords?.Produtos||[],request.nextUrl.searchParams.get("q")||"",Number(request.nextUrl.searchParams.get("offset")||0)));
     if(request.nextUrl.searchParams.get("view")==="customer-history")return reply({history:fieldCustomerHistory(order,state.serviceOrders||[])});
     if(request.nextUrl.searchParams.get("view")==="receipt"){
       let company;
