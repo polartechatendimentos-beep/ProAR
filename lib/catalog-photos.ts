@@ -24,31 +24,58 @@ const normalize = (value: string) => value.normalize("NFD")
   .trim();
 
 export function catalogGeneratedPhoto(record: ProductImageDetails): CatalogGeneratedPhoto | null {
+  const category = normalize(record.category || "");
   const text = normalize([record.name, record.description, record.category].filter(Boolean).join(" "));
   const kind = normalize(record.kind || "");
   const service = kind === "servico" || kind === "servicos"
-    || /\b(servico|servicos)\b/.test(normalize(record.category || ""));
+    || /\b(servico|servicos)\b/.test(category);
 
   if (service) {
-    if (/higieniz|limpeza|lavagem/.test(text)) {
+    if (/higieniz|limpeza/.test(text)) {
       return image("/catalog-products/service-cleaning.webp", "Higienização de ar-condicionado");
     }
-    if (/\b(carga|recarga|completar|repor)\b/.test(text) && /\b(fluido|gas|refrigerante)\b/.test(text)) {
+    if (/brasag|solda|macarico/.test(text)) {
+      return toolCell(2, 2, "Ferramentas de brasagem");
+    }
+    if (/\b(carga|recarga|completar|repor)\b/.test(text)
+      && /\b(fluido|gas|refrigerante)\b/.test(text)) {
       return image("/catalog-products/service-refrigerant-charge.webp", "Carga de fluido refrigerante");
     }
-    if (/instal|infraestrutura/.test(text)) {
+    if (/dreno|drenagem|condensado/.test(text)) {
+      return image("/catalog-products/service-drainage.webp", "Instalação e manutenção de drenagem");
+    }
+    if (/eletric|cabo pp|disjuntor|rede eletrica/.test(text)) {
+      return image("/catalog-products/service-electrical.webp", "Serviço elétrico de climatização");
+    }
+    if (/remoc|desinstal|retirada|remanejamento|remanejo/.test(text)) {
+      return image("/catalog-products/service-removal.webp", "Remoção de ar-condicionado");
+    }
+    if (/preventiva|preventivo|pmoc/.test(text)) {
+      return image("/catalog-products/service-preventive-maintenance.webp", "Manutenção preventiva");
+    }
+    if (/corretiva|corretivo|troca de|substitu|reparo|conserto|comando eletrico|placa eletronica/.test(text)) {
+      return image("/catalog-products/service-corrective-repair.webp", "Manutenção corretiva");
+    }
+    if (/visita tecnica|diagnostico|estanqueidade|teste de/.test(text)) {
+      return image("/catalog-products/service-diagnostics.webp", "Diagnóstico técnico");
+    }
+    if (/rede frigorigen|tubulacao|tubo|cano|cobre/.test(text)) {
+      return image("/catalog-products/copper-tubing.webp", "Rede frigorígena de cobre");
+    }
+    if (/infraestrutura|instal/.test(text)) {
       return image("/catalog-products/service-installation.webp", "Instalação de ar-condicionado");
     }
-    if (/tubo|tubulacao|cano|cobre|frigorigena/.test(text)) {
-      return image("/catalog-products/copper-tubing.webp", "Tubulação frigorígena de cobre");
+    if (/manutenc/.test(text)) {
+      return image("/catalog-products/service-preventive-maintenance.webp", "Manutenção de ar-condicionado");
     }
   }
 
-  if (/\b(tubo|tubulacao|cano|bobina|linha|rede)\b/.test(text) && /\b(cobre|frigorigena)\b/.test(text)
-      && !/isolante|isolamento|kit/.test(text)) {
-    return image("/catalog-products/copper-tubing.webp", "Tubulação de cobre");
+  if (/tubo blind/.test(text) || (/isolad|isolamento/.test(text) && /tubo|linha|cobre/.test(text))) {
+    return image("/catalog-products/product-insulated-copper-line.webp", "Tubulação de cobre com isolamento");
   }
-
+  if (/\b(tubo|tubulacao|cano|bobina|linha|rede)\b/.test(text) && /\b(cobre|frigorigena)\b/.test(text)) {
+    return image("/catalog-products/copper-tubing.webp", "Tubulação frigorígena de cobre");
+  }
   if (/\b(bomba)\b/.test(text) && /\b(vacuo)\b/.test(text)) {
     return toolCell(1, 0, "Bomba de vácuo");
   }
