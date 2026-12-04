@@ -1,6 +1,8 @@
 import { isOpenMobileOrder } from "./mobile-field.ts";
 import type { ReportCompanyProfile } from "./report-company-profile.ts";
 import { readOrderSignatures } from "./service-order-signatures.ts";
+import {equipmentWorkRows,usesEquipmentWork,workPhotoKey} from "./order-equipment-checklist.ts";
+import {equipmentLabelCategory} from "./order-equipment-label-evidence.ts";
 type Item=Record<string,unknown>;
 const text=(value:unknown,max:number)=>String(value??"").trim().slice(0,max);
 const safeImage=(value:unknown):value is string=>typeof value==="string"&&value.length<=350000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
@@ -16,9 +18,18 @@ export function serviceOrderDocumentData(order:Item,company?:ReceiptCompany) {
     const all=[...(Array.isArray(photos?.[stage])?photos[stage] as unknown[]:[]),...(Array.isArray(photos?.[stage==="before"?"Antes":"Depois"])?photos[stage==="before"?"Antes":"Depois"] as unknown[]:[]),order[stage==="before"?"photoBefore":"photoAfter"]].filter(safeImage);
     return [...new Set(all)].slice(0,10).map((src,index)=>({id:`${stage}-${index}`,label:`${stage==="before"?"Antes":"Depois"} ${index+1}`,src}));
   });
-  const extra=Object.entries(photos||{}).filter(([category])=>!["before","after","Antes","Depois"].includes(category)).flatMap(([category,items])=>(Array.isArray(items)?items:[]).filter(safeImage).map((src,index)=>({id:`extra-${category}-${index}`,label:`${category} ${index+1}`,src})));
-  const all=[...stages,...extra].slice(0,30);
-  return {id:text(order.id,100),client:text(order.client,150),unit:text(order.unit,120),address:text(order.address,250),contactPhone:text(order.whatsappPhone,40),service:text(order.request||order.customerRequest||order.service,300),status:text(order.status,70),completedAt:text(order.checkOutAt,40),scheduledDate:[text(order.date,32),text(order.time,16)].filter(Boolean).join(" • "),diagnosis:text(order.diagnosis,4000),report:text(order.executedService,8000),signer:signatures.client.name,technician:text(signatures.technician.name||order.tech,120),signatures,company,photos:all};
+  const related=new Set<string>();
+  const equipmentWork=usesEquipmentWork(order)&&order.equipmentWork?equipmentWorkRows(order).map(asset=>{
+    related.add(equipmentLabelCategory(asset.id));
+    const rows=[{key:"label",label:"Etiqueta",src:asset.label.photo},...asset.steps.map(step=>{
+      related.add(workPhotoKey(asset.id,step.key));
+      return {key:step.key,label:step.label,src:step.photo};
+    })];
+    return {id:asset.id,title:asset.title,results:[`Etiqueta: ${asset.label.photo?"Foto registrada":asset.label.reason||"Pendente"}`,...asset.steps.map(step=>`${step.label}: ${step.waived?"Não se aplica — "+step.note:step.done?(step.note||"Foto registrada"):"Pendente"}`)], photos:rows.filter(row=>safeImage(row.src)).map(row=>({id:`equip-${asset.id}-${row.key}`,label:`${asset.title} · ${row.label}`,src:row.src}))};
+  }):[];
+  const extra=Object.entries(photos||{}).filter(([category])=>!related.has(category)&&!["before","after","Antes","Depois"].includes(category)).flatMap(([category,items])=>(Array.isArray(items)?items:[]).filter(safeImage).map((src,index)=>({id:`extra-${category}-${index}`,label:`${category} ${index+1}`,src})));
+  const all=[...equipmentWork.flatMap(asset=>asset.photos),...stages,...extra].slice(0,30);
+  return {id:text(order.id,100),client:text(order.client,150),unit:text(order.unit,120),address:text(order.address,250),contactPhone:text(order.whatsappPhone,40),service:text(order.request||order.customerRequest||order.service,300),status:text(order.status,70),completedAt:text(order.checkOutAt,40),scheduledDate:[text(order.date,32),text(order.time,16)].filter(Boolean).join(" • "),diagnosis:text(order.diagnosis,4000),report:text(order.executedService,8000),signer:signatures.client.name,technician:text(signatures.technician.name||order.tech,120),signatures,company,photos:all,equipmentWork:equipmentWork.map(({id,title,results,photos})=>({id,title,results,photoIds:photos.map(photo=>photo.id)}))};
 }
 export function fieldOrderReceipt(order:Item,company?:ReceiptCompany) {
   if(isOpenMobileOrder(order.status)||/cancelad/i.test(String(order.status))||!order.checkOutAt)return null;
