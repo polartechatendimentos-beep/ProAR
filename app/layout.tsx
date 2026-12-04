@@ -13,6 +13,7 @@ import "./form-density.css";
 import "./attendance-color-system.css";
 import "./proar-semantic-accents.css";
 import "./dashboard-accents.css";
+import "./visual-priority-system.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 

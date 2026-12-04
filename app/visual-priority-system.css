@@ -1,0 +1,56 @@
+/* PolarTech visual hierarchy: color supports decisions without recoloring the whole surface. */
+:root {
+  --proar-priority-focus: var(--ux-cyan, var(--kbd-accent));
+  --proar-priority-main: var(--ux-primary, var(--kbd-action));
+}
+.app-shell :is(form,.form-grid,.settings-form,.os-workspace,.module-page,.modal,.settings-card)
+  :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"])
+  :is([required],[aria-required="true"],[data-required="true"],[data-proar-priority="high"],[data-proar-priority="money"],
+      [name*="cliente" i],[name*="client" i],[name*="customer" i],[name*="valor" i],[name*="preco" i],
+      [name*="price" i],[name*="amount" i],[name*="total" i],[name*="status" i],[name*="data" i],[name*="date" i]) {
+  border-inline-start: 3px solid var(--proar-priority-focus) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell
+  :is(form,.form-grid,.settings-form,.os-workspace,.module-page,.modal,.settings-card)
+  :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"])
+  :is([required],[aria-required="true"],[data-required="true"],[data-proar-priority="high"],[data-proar-priority="money"],
+      [name*="cliente" i],[name*="client" i],[name*="customer" i],[name*="valor" i],[name*="preco" i],
+      [name*="price" i],[name*="amount" i],[name*="total" i],[name*="status" i],[name*="data" i],[name*="date" i]) {
+  background: color-mix(in srgb, var(--proar-priority-focus) 7%, var(--ux-surface)) !important;
+}
+.app-shell :is(form,.form-grid,.settings-form,.os-workspace,.module-page,.modal,.settings-card)
+  label:has(:is(input,select,textarea):focus-visible) {
+  color: var(--proar-priority-focus) !important;
+  font-weight: 800;
+}
+
+/* KPI cards use the existing semantic hues: cyan, violet, green, amber and rose. */
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article,
+.app-shell .stat-card {
+  --proar-kpi-accent: var(--proar-cyan, var(--kbd-accent));
+  border-inline-start: 3px solid var(--proar-kpi-accent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--proar-kpi-accent) 16%, transparent) !important;
+}
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article:nth-child(5n + 2) { --proar-kpi-accent: var(--proar-violet, #b7b4ff); }
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article:nth-child(5n + 3) { --proar-kpi-accent: var(--proar-emerald, #5de5b3); }
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article:nth-child(5n + 4) { --proar-kpi-accent: var(--proar-amber, #f9cb66); }
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article:nth-child(5n) { --proar-kpi-accent: var(--proar-rose, #ffa0b3); }
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article :is(svg,.icon) { color: var(--proar-kpi-accent) !important; }
+.app-shell :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > article :is(strong,b) { font-variant-numeric: tabular-nums; }
+
+/* Totals and the primary action remain the strongest signals in the screen. */
+.app-shell :is(.pdv-top-total,.pdv-summary,.budget-totals,.order-total,.payment-total,[data-proar-priority="money"]) {
+  border-color: color-mix(in srgb, var(--proar-priority-focus) 42%, var(--ux-border)) !important;
+}
+.app-shell :is(.pdv-top-total,.budget-totals,.order-total,.payment-total) :is(strong,b,[data-value]) {
+  color: var(--proar-priority-focus) !important;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button,.finish-sale,[data-primary-action="true"]) {
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--proar-priority-main) 28%, transparent);
+  font-weight: 800;
+}
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button,.finish-sale,[data-primary-action="true"]):hover:not(:disabled) { filter: brightness(1.12); }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell :is(.primary-btn,.os-primary-button,.settle-button,.finish-sale,[data-primary-action="true"]) { transition: none !important; }
+}
