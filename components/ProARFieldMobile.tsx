@@ -69,6 +69,9 @@ function OrderCard({ order, onOpen, compact=false }: { order: FieldOrder; onOpen
 export function ProARFieldMobile() {
   const appearance=useMobileTheme();
   const requestAbort=useRef<AbortController|null>(null),generation=useRef(0);
+  const snapshotTag = useRef("");
+  const lastFullSync = useRef(0);
+  const [syncUnavailable, setSyncUnavailable] = useState(false);
   const [offlineNotice,setOfflineNotice]=useState(""),[offlineCopy,setOfflineCopy]=useState(false),[recovery,setRecovery]=useState<{scope:string;order:FieldOrder}|null>(null);
   const [tab, setTab] = useState<Tab>("inicio");
   const [data, setData] = useState<FieldData | null>(null);
@@ -97,13 +100,16 @@ export function ProARFieldMobile() {
   const restoreOfflineSnapshot=useCallback(async()=>{
     const lease=readOfflineSnapshotLease(localStorage),cached=lease?await loadOfflineSnapshot(lease.scope):null;
     if(!lease||!cached||cached.preparedAt!==lease.preparedAt||cached.validUntil!==lease.validUntil)return false;
+    snapshotTag.current = "";
     setData({...cached.data,connected:false});setOfflineCopy(true);setLoginRequired(false);setOnline(false);setError("");
     setOfflineNotice(`Cópia local com ${cached.data.orders.length} OS, salva em ${new Date(cached.preparedAt).toLocaleString("pt-BR")}. Os dados ficam disponíveis até ${new Date(cached.validUntil).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})} ou até a sessão validada expirar.`);
     return true;
   },[]);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (background = false) => {
+    if (background && requestAbort.current) return;
     const run=++generation.current;requestAbort.current?.abort();const controller=new AbortController();requestAbort.current=controller;
-    setLoading(true); setError("");
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    if (!background) { setLoading(true); setError(""); }
     try {
       if (!navigator.onLine) {
         if(run!==generation.current)return;
@@ -112,16 +118,42 @@ export function ProARFieldMobile() {
         throw new Error("Este aparelho ainda não tem uma cópia offline válida. Entre com conexão para carregar as ordens de serviço.");
       }
       let response:Response;
-      try{response=await fetch("/api/mobile/bootstrap", { cache:"no-store", credentials:"same-origin",signal:controller.signal });}
-      catch(reason){if(run!==generation.current||controller.signal.aborted)return;if(await restoreOfflineSnapshot())return;throw reason;}
+      const tag = background && Date.now() - lastFullSync.current < 300000 ? snapshotTag.current : "";
+      try {
+        response = await fetch("/api/mobile/bootstrap", {
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller.signal,
+          headers: tag ? { "If-None-Match": tag } : undefined,
+        });
+      } catch (reason) {
+        if (run !== generation.current) return;
+        if (background) { setSyncUnavailable(true); return; }
+        if (await restoreOfflineSnapshot()) return;
+        throw reason;
+      }
+      if (run !== generation.current || controller.signal.aborted) return;
+      if (response.status === 304) {
+        setOnline(true);
+        setSyncUnavailable(false);
+        return;
+      }
       const result = await response.json();
       if(run!==generation.current||controller.signal.aborted)return;
       if (!response.ok) {
+        if (background && response.status !== 401 && response.status !== 403) {
+          setSyncUnavailable(true);
+          return;
+        }
         if(response.status>=500&&await restoreOfflineSnapshot())return;
         setLoginRequired(response.status === 401);
-        if(response.status===401||response.status===403){setData(null);setSelected(null);setRecovery(null);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}}
+        if(response.status===401||response.status===403){snapshotTag.current="";setData(null);setSelected(null);setRecovery(null);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}}
         throw new Error(result.error || "Não foi possível carregar os atendimentos.");
       }
+      snapshotTag.current = response.headers.get("etag") || "";
+      lastFullSync.current = Date.now();
+      setOnline(true);
+      setSyncUnavailable(false);
       setLoginRequired(false);
       setData(result as FieldData);setOfflineCopy(false);setOfflineNotice("");
       if(!agendaLinkHandled.current){
@@ -139,21 +171,30 @@ export function ProARFieldMobile() {
         setOfflineNotice(`${snapshot.data.orders.length} OS autorizadas salvas neste aparelho para uso offline por até 8 horas, respeitando o prazo da sessão.`);
       }catch{setOfflineNotice("Dados carregados do servidor; não foi possível confirmar a cópia offline. Seus rascunhos continuam separados.");}
     } catch (reason) {
-      if(run!==generation.current||controller.signal.aborted)return;
+      if (run !== generation.current) return;
+      if (background && (reason instanceof SyntaxError || controller.signal.aborted)) {
+        setSyncUnavailable(true);
+        return;
+      }
       if(!navigator.onLine){setData(null);setSelected(null);setRecovery(null);}
       if(navigator.onLine&&reason instanceof SyntaxError&&await restoreOfflineSnapshot())return;
       setError(reason instanceof Error ? reason.message : "Falha de conexão com o ProAR.");
     } finally {
-      if(run===generation.current)setLoading(false);
+      window.clearTimeout(timeout);
+      if(run===generation.current){
+        requestAbort.current = null;
+        setLoading(false);
+      }
     }
   }, [restoreOfflineSnapshot]);
   useEffect(() => {
     setOnline(navigator.onLine);
     const change = () => {setOnline(navigator.onLine);if(navigator.onLine)void refresh();};
-    const focus = () => { void refresh(); };
+    const focus = () => { if (document.visibilityState === "visible" && navigator.onLine) void refresh(true); };
     window.addEventListener("online", change);
     window.addEventListener("offline", change);
     window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", focus);
     void refresh();
     const expiryTimer=setInterval(()=>{if(!navigator.onLine){const valid=Boolean(readOfflineSnapshotLease(localStorage));if(!valid){setData(null);setSelected(null);setRecovery(null);setError("A leitura offline expirou. Conecte para validar a sessão.");}}},60000);
     return () => {
@@ -161,8 +202,18 @@ export function ProARFieldMobile() {
       window.removeEventListener("online", change);
       window.removeEventListener("offline", change);
       window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", focus);
     };
   }, [refresh]);
+  const signedIn = Boolean(data) && !loginRequired;
+  useEffect(() => {
+    if (!signedIn) return;
+    const timer = window.setInterval(() => {
+      if (navigator.onLine && document.visibilityState === "visible") void refresh(true);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [refresh, signedIn]);
+
   const orders = data?.orders ?? EMPTY_ORDERS;
   const pendingOrders=pendingState.scope===data?.user.scope?pendingState.orders:EMPTY_ORDERS;
   const filtered = useMemo(()=>filterFieldOrders(orders,query,orderFilter,todayISO()),[orders,query,orderFilter]);
@@ -176,7 +227,7 @@ export function ProARFieldMobile() {
     return()=>{cancelled=true;};
   },[pendingScope,selected,data?.lastReadAt]);
   async function signOutMobile(){
-    setError("");try{const response=await fetch("/api/auth",{method:"DELETE",credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Não foi possível encerrar a sessão. Tente novamente com conexão.");generation.current++;requestAbort.current?.abort();setLoading(false);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}try{if(data?.user.scope)await clearOfflineSnapshot(data.user.scope);}catch{}setData(null);setRecovery(null);setSelected(null);setCompletion(null);setExecutionSavedFor(null);setTab("inicio");setQuery("");setOrderFilter("open");setLoginRequired(true);}catch(error){setError(error instanceof Error?error.message:"Não foi possível sair.");}
+    setError("");try{const response=await fetch("/api/auth",{method:"DELETE",credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Não foi possível encerrar a sessão. Tente novamente com conexão.");generation.current++;requestAbort.current?.abort();requestAbort.current=null;snapshotTag.current="";setLoading(false);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}try{if(data?.user.scope)await clearOfflineSnapshot(data.user.scope);}catch{}setData(null);setRecovery(null);setSelected(null);setCompletion(null);setExecutionSavedFor(null);setTab("inicio");setQuery("");setOrderFilter("open");setLoginRequired(true);}catch(error){setError(error instanceof Error?error.message:"Não foi possível sair.");}
   }
   async function checkVersion(){try{const response=await fetch("/api/mobile/version",{cache:"no-store"});if(!response.ok)throw new Error();const result=await response.json();const changed=result.version!==MOBILE_RELEASE;setUpdateAvailable(changed);setVersionNotice(changed?"Nova versão disponível. Seus rascunhos permanecem neste aparelho.":"Você está usando a versão atual.");}catch{setVersionNotice("Não foi possível consultar a versão. Tente novamente com conexão.");}}
   const openOrders = useMemo(() => openFieldWorkQueue(orders,todayISO()), [orders]);
@@ -213,12 +264,13 @@ export function ProARFieldMobile() {
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
         <div className={styles.headerRight}>
           <button type="button" className={styles.iconButton} aria-label={sunlightMode ? "Desativar modo sol forte" : "Ativar modo sol forte"} aria-pressed={sunlightMode} title="Modo sol forte" onClick={()=>setSunlightMode(value=>!value)}><span aria-hidden="true">☀</span></button>
-          <span className={`${styles.connection} ${online && !error ? styles.connectionOn : styles.connectionOff}`}><span className={styles.connectionDot}/>{online && !error ? "Conectado" : "Sem sincronização"}</span>
+          <span className={`${styles.connection} ${online && !error && !syncUnavailable ? styles.connectionOn : styles.connectionOff}`}><span className={styles.connectionDot}/>{online && !error && !syncUnavailable ? "Conectado" : "Sem sincronização"}</span>
           <button type="button" className={styles.iconButton} aria-label="Atualizar dados" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={19} className={loading ? styles.spin : ""}/></button>
         </div>
       </header>
       <main className={styles.content}>
         {offlineNotice&&(tab!=="acervo"||current||offlineCopy)&&<p role="status" className={styles.syncBanner}>{offlineCopy?"Leitura offline • ":""}{offlineNotice}</p>}
+        {online && syncUnavailable && <p role="status" className={styles.warning}>A sincronização foi interrompida. Mostrando a última leitura enquanto o Mobile tenta reconectar.</p>}
         {!online && <div className={styles.warning}><CloudOff size={19}/>{current?"Offline: rascunho no aparelho. A conclusão depende da sincronização.":"Sem conexão. Você pode preencher o rascunho da OS neste aparelho. Você também pode deixar o envio preparado e sincronizar ao retornar a conexão. A conclusão só é confirmada pelo servidor."}</div>}
         {completion&&<div role="status" className={styles.successPanel}><h2>OS concluída • {completion.orderId}</h2><p>Confirmada no servidor em {new Date(completion.completedAt).toLocaleString("pt-BR")}.</p><FieldOrderReceipt orderId={completion.orderId}/><button type="button" className={styles.secondaryAction} onClick={()=>setCompletion(null)}>Fechar confirmação</button></div>}
         {error && !loginRequired && <div role="alert" className={styles.error}>{error}<button type="button" onClick={()=>void refresh()}>Tentar novamente</button><button type="button" onClick={()=>{setData(null);setSelected(null);setLoginRequired(true);}}>Entrar com outra conta</button></div>}
