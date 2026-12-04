@@ -34,3 +34,16 @@ test('não mistura fabricantes, não presume código ambíguo nem procura outro 
  assert.equal(lookupTechnicalQuestion('Samsung DF com ar em 24 graus').rows[0].kind,'status');
  assert.equal(lookupTechnicalQuestion('Daikin E4').rows[0].source,'daikin');
 });
+
+test('bloqueia versões e modelos desconhecidos na pergunta livre, sem recair na marca',()=>{
+ for(const question of ['Gree E4 no GTH24D3FI-OUTRO','Carrier E1 no 40KVQOD12C5','Carrier E1 no 40KVQOD12-C5','Gree E4 modelo: XP9','Gree E4 modelo XP9','Gree G-Top E4 no modelo GWH999BR']){
+  const result=lookupTechnicalQuestion(question);
+  assert.equal(result.unverifiedModel,true,question);
+  assert.equal(result.rows.length,0,question);
+ }
+ const result=lookupTechnicalQuestion('Gree E4 no GULD36ZD1 / A-S');
+ assert.equal(result.specificity,'model');
+ assert.equal(result.rows[0]?.source,'greeCompact');
+ assert.equal(lookupTechnicalQuestion('Gree E4 para ar de 12000 BTU').specificity,'reference');
+ assert.equal(lookupTechnicalQuestion('Gree E4 GTH24D3FI ou GTH36D3FI').ambiguous,true);
+});

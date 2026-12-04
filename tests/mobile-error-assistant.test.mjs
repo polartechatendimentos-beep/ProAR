@@ -17,11 +17,15 @@ test('same code does not cross manufacturer, unit type or family',()=>{
 test('AI requires exact code, symptoms, declared model and applicability confirmation',()=>{
  assert.equal(errorAssistantContext(carrier).canUseAI,true);
  for(const patch of [{model:''},{confirmed:false},{symptoms:''},{code:''},{code:'UNKNOWN'},{model:'40KVQB36'},{family:'Other'}])assert.equal(errorAssistantContext({...carrier,...patch}).canUseAI,false);
- assert.equal(errorAssistantContext({...carrier,model:'40KVQOD12C5'}).modelStatus,'listed');
+ assert.equal(errorAssistantContext({...carrier,model:'40KVQOD12C5'}).modelStatus,'not-listed');
+ assert.equal(errorAssistantContext({...carrier,model:'  40kvqod12  '}).modelStatus,'listed');
+ assert.deepEqual(guidedErrorQuestions({...carrier,model:'40KVQOD12C5'}),[]);
 });
 test('generic support articles are explicitly distinguished from model-list compatibility',()=>{
  const family=technicalCodes.find(c=>c.brand==='LG').family;
- assert.equal(errorAssistantContext({...carrier,brand:'LG',family,code:'CH05',model:'Modelo a conferir'}).modelStatus,'not-specific');
+ const generic={...carrier,brand:'LG',family,code:'CH05',model:'Modelo a conferir'};
+ assert.equal(errorAssistantContext(generic).modelStatus,'not-specific');
+ assert.equal(errorAssistantContext(generic).canUseAI,false);
 });
 test('AI output can only select curated questions, never arbitrary diagnosis or instructions',()=>{
  assert.deepEqual(parseErrorAssistantSelection('{"questionIds":["identity","sensor","sensor"]}').map(q=>q.id),['identity','sensor']);

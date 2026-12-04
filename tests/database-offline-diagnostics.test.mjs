@@ -21,6 +21,7 @@ test("company lookup converts database failures into controlled 503 JSON",async(
 test("client keeps cached data and recognizes provider quota contingency",async()=>{
   const source=await read("app/page.tsx");
   assert.match(source,/PROAR-DB-004/);
-  assert.match(source,/Limite de uso do banco excedido/);
+  assert.match(source,/ProAR temporariamente indisponível/);
+  assert.doesNotMatch(source,/Limite de uso do banco excedido/);
   assert.match(source,/readDesktopAccessCache/);
 });

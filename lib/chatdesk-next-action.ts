@@ -21,7 +21,7 @@ export function isChatManuallyAnswered(chat: ChatConversation) {
 export function isClosingThanks(message?: ChatMessage) {
   if (!message || message.direction !== "in" || message.mediaKind || [...message.text.trim()].length > 30) return false;
   const words = message.text.normalize("NFD").replace(/\p{M}|[\uFE0F]/gu, "").toLowerCase()
-    .replace(/[😊🙂🙏👍!.]+$/u, "").trim();
+    .replace(/[😊🙂🙏👍!.\s]+$/u, "").trim();
   // "Ok", "sim" and isolated emoji may confirm an appointment; don't classify them.
   return /^(?:muito )?obrigad[oa](?: mesmo)?$|^(?:eu (?:que )?)?agradeco$|^valeu(?: mesmo)?$/.test(words);
 }
