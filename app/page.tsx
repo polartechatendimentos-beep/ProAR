@@ -9,7 +9,7 @@ import { ChatGPTAssistant } from "@/components/ChatGPTAssistant";
 import {CustomerAddressFields} from "@/components/CustomerAddressFields";
 import type {CustomerAddress} from "@/lib/customer-address";
 import {ServiceOrderReportPreview} from "../components/ServiceOrderReportPreview";
-import {prepareOrderWorkspaceSave,orderStatusTone,workspaceDraftKey,type OrderScheduleSeed} from "../lib/order-workspace-state";
+import {prepareOrderWorkspaceSave,orderStatusTone,workspaceDraftKey,makeWorkspaceDraft,type OrderScheduleSeed} from "../lib/order-workspace-state";
 import {OperationalAgenda} from "../components/OperationalAgenda";
 import {BiddingDocumentsWorkspace} from "@/components/BiddingDocumentsWorkspace";
 
@@ -1241,6 +1241,14 @@ function OrderDetail({ order, focusAddress=false, customerPhone, company, catalo
   };
   const requestClose = () => {
     if(saving){setSaveNotice("Aguarde a confirmação do salvamento para fechar a OS.");return;}
+    if(dirty&&!navigator.onLine&&canEdit){
+      if(!window.confirm("Sem internet. Guardar as alterações neste aparelho e fechar a OS?"))return;
+      setSaving(true);
+      void makeWorkspaceDraft(company.id,confirmedBase as unknown as Record<string,unknown>,currentOrder as unknown as Record<string,unknown>)
+        .then(draft=>{localStorage.setItem(workspaceDraftKey(company.id,currentOrder.id),JSON.stringify(draft));close();})
+        .catch(()=>{setSaveNotice("Não foi possível guardar as alterações no aparelho. Mantenha a OS aberta e salve quando a conexão voltar.");setSaving(false);});
+      return;
+    }
     if (dirty && !window.confirm("Existem alterações não salvas nesta Ordem de Serviço. Clique em OK para sair sem salvar ou Cancelar para continuar editando.")) return;
     try{localStorage.removeItem(workspaceDraftKey(company.id,currentOrder.id));}catch{}
     close();

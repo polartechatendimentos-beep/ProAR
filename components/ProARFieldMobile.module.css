@@ -344,3 +344,37 @@
 
 .libraryFavoriteModel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;min-width:0;margin-block:8px}
 .libraryFavoriteModel button{min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:start}
+
+/* Acervo: cor identifica a ação, não muda o fundo da aplicação. */
+.acervoScreen {
+  --acervo-filter:#7dd3fc;--acervo-source:#99f6e4;--acervo-code:#fcd38c;
+  --acervo-result:#a7f3d0;--acervo-led:#d8b4fe;--acervo-danger:#fecdd3;
+}
+.app:is([data-mobile-theme="light"],.sunlightMode) .acervoScreen {
+  --acervo-filter:#0c5685;--acervo-source:#115c55;--acervo-code:#854a06;
+  --acervo-result:#126044;--acervo-led:#6935a4;--acervo-danger:#9e2147;
+}
+.acervoScreen .acervoCodePanel > h2{margin-block:0 14px;font-size:clamp(1.08rem,4.5vw,1.35rem);font-weight:800;align-items:flex-start}
+.acervoCodePanel > h2 svg{color:var(--acervo-filter);flex:none;margin-top:2px}
+.acervoFilters{min-width:0;border-inline-start:3px solid var(--acervo-filter);border-radius:10px;padding:1px 12px;background:color-mix(in srgb,var(--acervo-filter) 7%,transparent);margin-bottom:12px}
+.acervoScreen .acervoFilters .formLabel{color:var(--acervo-filter);font-weight:700}
+.acervoFilters select{min-width:0}
+.app .acervoScreen .acervoLedLink{display:inline-flex;align-items:center;text-align:left;gap:8px;min-height:44px;white-space:normal;color:var(--acervo-led)!important;border-color:var(--acervo-led);background:color-mix(in srgb,var(--acervo-led) 10%,var(--field-card))}
+.acervoLedLink svg{flex:none;color:var(--acervo-led)}
+.acervoScreen .acervoCodeInput{color:var(--acervo-code);font-weight:800}
+.acervoScreen .acervoCodeInput input{border-color:var(--acervo-code);background:color-mix(in srgb,var(--acervo-code) 8%,var(--field-card));font-size:1rem}
+.acervoCodeInput input:focus-visible,.acervoFilters select:focus-visible,.acervoLedLink:focus-visible{outline:2px solid var(--acervo-filter);outline-offset:2px}
+.acervoScreen .acervoCoverage{padding-inline-start:10px;border-inline-start:2px solid var(--field-control);margin-block:12px}
+.acervoScreen .acervoCodeResult{margin:12px 0;padding:12px;border:1px solid var(--field-control);border-inline-start:4px solid var(--acervo-result);border-radius:12px;background:color-mix(in srgb,var(--acervo-result) 6%,var(--field-card));overflow-wrap:anywhere}
+.acervoCodeResult header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--field-control);padding-bottom:8px}
+.acervoCodeResult header div{display:grid;gap:4px;flex:1 1 145px}
+.acervoCodeResult header small,.acervoMeaning{color:var(--acervo-result)}
+.acervoNext{color:var(--acervo-filter)}
+.acervoCodeBadge,.acervoCondition{font-weight:800;padding:4px 9px;border:1px solid currentColor;border-radius:8px;color:var(--acervo-code);background:color-mix(in srgb,currentColor 9%,transparent)}
+.acervoCondition{display:inline-block;margin-block:6px}
+.acervoCondition[data-kind="status"]{color:var(--acervo-filter)}
+.acervoCondition[data-kind="fault"]{color:var(--acervo-danger)}
+.acervoScreen [data-library-source] a{color:var(--acervo-source);text-decoration:underline;text-underline-offset:3px}
+.acervoScreen [data-library-source] button[aria-pressed="true"]{color:var(--acervo-code);border-color:currentColor}
+.acervoScreen .libraryTiles button[data-proar-tone]{background:color-mix(in srgb,var(--proar-accent) 8%,var(--field-card))}
+.app.sunlightMode .acervoScreen .libraryTiles button[data-proar-tone]{background:#fff}

@@ -84,15 +84,21 @@ export function buildServiceOrderReceiptPdf(receipt:FieldOrderReceipt,selectedPh
   if(receipt.signatures.technician.source==="employee-default")paragraph("Técnico: assinatura padrão cadastrada, aplicada automaticamente no fechamento da OS.",8);
   paragraph("As assinaturas e os nomes correspondem aos registros deste atendimento.",8);
   const photos=receipt.photos.filter(photo=>selectedPhotos.includes(photo.id));
-  photos.forEach((photo,index)=>{
-    room(111);section(index===0?"EVIDÊNCIAS FOTOGRÁFICAS SELECIONADAS":"EVIDÊNCIAS FOTOGRÁFICAS");
+  const drawPhoto=(photo:typeof photos[number])=>{
+    room(111);section("EVIDÊNCIA FOTOGRÁFICA");
     pdf.setFont("helvetica","bold");pdf.setFontSize(9);pdf.setTextColor(...blue);
     const label=pdf.splitTextToSize(clean(photo.label),width) as string[];pdf.text(label.slice(0,2),margin,y+3);y+=10;
     if(!image(photo.src,margin,y,width,90)){
       pdf.setFont("helvetica","normal");pdf.setFontSize(9);pdf.setTextColor(...muted);pdf.text("Imagem indisponível no registro.",margin,y+8);
     }
     y+=95;
-  });
+  };
+  for(const asset of receipt.equipmentWork??[]){
+    detail("CHECKLIST DO EQUIPAMENTO", [asset.title,...asset.results].join("\n"),[18,129,89]);
+    for(const photo of photos.filter(photo=>asset.photoIds.includes(photo.id)))drawPhoto(photo);
+  }
+  const groupedIds=new Set((receipt.equipmentWork??[]).flatMap(asset=>asset.photoIds));
+  for(const photo of photos.filter(photo=>!groupedIds.has(photo.id)))drawPhoto(photo);
   finishCompanyReportPdf(pdf,receipt.completedAt?"ProAR | Comprovante de atendimento — não substitui documento fiscal.":"ProAR | Relatório da ordem de serviço — não substitui documento fiscal.");
   pdf.setProperties({title:`Ordem de serviço ${receipt.id}`,subject:"Relatório técnico e comprovante de atendimento",author:receipt.company?.legalName||receipt.company?.name||"ProAR",creator:"ProAR"});
   return pdf;
