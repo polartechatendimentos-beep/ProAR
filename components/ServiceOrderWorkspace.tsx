@@ -11,11 +11,13 @@ import { HvacDiagnosticWorkspace } from "@/components/HvacDiagnosticWorkspace";
 import { EquipmentLabelControl } from "@/components/EquipmentLabelControl";
 import { isEquipmentLabelCode, normalizeEquipmentLabelCode } from "@/lib/equipment-label-associations";
 import {orderStatusOptions,orderStatusTone,orderReadiness,orderRevenueChanged,preserveWorkspaceAmounts,workspaceDraftKey,makeWorkspaceDraft,restoreWorkspaceDraft} from "../lib/order-workspace-state";
+import {applyEquipmentLabelPhoto,equipmentLabelProgress,type MissingEquipmentLabels} from "@/lib/order-equipment-label-evidence";
 import {orderLocation,orderCustomerPatch} from "../lib/order-location";
 import "./service-order-workspace.css";
 
 export type WorkspaceOrder = {
   id: string;
+  equipmentLabelMissing?:MissingEquipmentLabels;
   client: string;
   unit: string;
   service: string;
@@ -92,6 +94,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelNotice, setLabelNotice] = useState("");
   const [labelNotFound, setLabelNotFound] = useState(false);
+  const [labelPhotoPending,setLabelPhotoPending]=useState(0);
   const [newService, setNewService] = useState("");
   const [servicePrice, setServicePrice] = useState("0");
   const [draftReady, setDraftReady] = useState(false);
@@ -134,6 +137,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     return sameCustomer && (!linkedLocation || [draft.roomId, draft.sectorId, draft.unitId, draft.structureId].includes(linkedLocation));
   });
   const linkedEquipment = equipment.filter(item => selectedEquipmentIds.includes(String(item.id)));
+  const labelEvidence=equipmentLabelProgress(selectedEquipmentIds,photos,draft.equipmentLabelMissing,Boolean(draft.equipmentLabelAbsent));
   const suggestedEquipment = availableEquipment.filter(item => {
     const sameClient = text(item, "client", "customer", "customerName") === draft.client;
     const sameRoom = text(item, "room", "environment", "ambiente", "installationLocation") === selectedRoom;
@@ -184,7 +188,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
   const grossMargin = total - totalCost;
   const marginPercent = total > 0 ? (grossMargin / total) * 100 : 0;
   const guidedChecklist = mobileChecklist(String(draft.service || ""));
-  const guidedDone:Record<string,boolean> = {...((draft.mobileChecklist as Record<string,boolean>) || {}), equipmentLabel:Boolean((photos["Etiqueta"]||[]).length||draft.equipmentLabelAbsent)};
+  const guidedDone:Record<string,boolean> = {...((draft.mobileChecklist as Record<string,boolean>) || {}), equipmentLabel:labelEvidence.ready};
   const guidedProgress = checklistProgress(guidedChecklist,guidedDone);
   const materialsPending = catalog.filter(item => {
     const definition = catalogSource.find(row=>String(row.id)===item.id);
@@ -195,7 +199,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     { key:"diagnosis", label:"Diagnóstico técnico", ok:Boolean(String(draft.diagnosis || "").trim()) },
     { key:"executedService", label:"Serviço executado", ok:Boolean(String(draft.executedService || "").trim()) },
     { key:"photos", label:"Evidência fotográfica", ok:Boolean(draft.photoBefore||draft.photoAfter)||Object.values(photos).some(list => list.length > 0) },
-    { key:"equipmentLabel", label:"Foto da etiqueta ou marcar ausente", ok:Boolean((photos["Etiqueta"]||[]).length||draft.equipmentLabelAbsent) },
+    { key:"equipmentLabel", label:labelEvidence.total>1?`Etiquetas: ${labelEvidence.count} de ${labelEvidence.total} conferidas`:"Foto da etiqueta ou marcar ausente", ok:labelEvidence.ready },
     { key:"values", label:"Valores revisados", ok:Number.isFinite(total) && total >= 0 },
   ];
   const closeReady = closeChecks.every(item => item.ok);
@@ -298,10 +302,10 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     setNotice("Texto melhorado com IA local — revise antes de salvar.");
   };
   const save = async () => {
-    if (!canEdit || saving || !dirty) return;
+    if (!canEdit || saving || labelPhotoPending || !dirty) return;
     if (/conclu[ií]da/i.test(draft.status) && (!closeReady || !guidedProgress.ready)) {
-      const missingLabel=!((photos["Etiqueta"]||[]).length||draft.equipmentLabelAbsent);
-      setNotice(missingLabel?"Para concluir, fotografe a etiqueta do equipamento ou marque “Etiqueta ausente” na aba Fotos.":"Para concluir, revise diagnóstico, serviço executado, evidências e checklist de execução.");
+      const missingLabel=!labelEvidence.ready;
+      setNotice(missingLabel?"Para concluir, confira as etiquetas pendentes na aba Fotos. Se uma estiver ausente ou ilegível, informe o motivo na ficha do aparelho.":"Para concluir, revise diagnóstico, serviço executado, evidências e checklist de execução.");
       setActiveTab(missingLabel?"Fotos":"Diagnóstico");onShowEditor?.();
       return;
     }
@@ -337,6 +341,41 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     if (!file||!canEdit) return;
     try{const value=await compressFieldPhoto(file);setPhotos(current=>({...current,[category]:[...(current[category]||[]),value]}));if(category==="Etiqueta"){setField("equipmentLabelAbsent",false);setField("equipmentLabelAbsentReason","");}}catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preparar a foto.");}
   };
+  const saveEquipmentLabelPhoto=async(id:string,file?:File)=>{
+    if(!file||!canEdit||saving)return;
+    setLabelPhotoPending(count=>count+1);
+    try{
+      const photo=await compressFieldPhoto(file,240000);
+      setDraft(current=>applyEquipmentLabelPhoto(current as WorkspaceOrder & {equipmentIds?:string[];equipmentId?:string;photos?:Record<string,string[]>},id,photo));
+    }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preparar a foto da etiqueta.");}
+    finally{setLabelPhotoPending(count=>count-1);}
+  };
+  const setEquipmentLabelReason=(id:string,reason:string)=>setDraft(current=>{
+    const next={...current.equipmentLabelMissing,[id]:reason.slice(0,300)};
+    if(!reason.trim())delete next[id];
+    return {...current,equipmentLabelMissing:next};
+  });
+  const [showMissingLabel,setShowMissingLabel]=useState<string[]>([]);
+  function individualEquipmentLabels(){
+    if(!labelEvidence.total)return null;
+    return <section className="os-label-evidence" aria-label="Etiquetas por equipamento">
+      <div className="os-card-heading"><div><h3>Etiquetas por equipamento</h3><p>Fotografe a placa de identificação do aparelho certo. O QR de manutenção continua na aba Equipamentos.</p></div><span className="os-label-count">{labelEvidence.count} de {labelEvidence.total}</span></div>
+      {labelEvidence.legacy&&<p>O registro anterior sem vínculo foi mantido. Ele não identifica os aparelhos individualmente.</p>}
+      {labelEvidence.entries.map(({id,photo,reason},index)=>{
+        const linked=linkedEquipment.find(row=>String(row.id)===id);
+        const name=linked?text(linked,"name","model","brand"):id;
+        const title=[`Equipamento ${index+1}`,name].filter(Boolean).join(" · ");
+        return <article className="os-label-asset" key={id} aria-label={title}>
+          <header><strong>{title}</strong><small>{photo?"Foto anexada":reason?"Ausência registrada":"Pendente"}</small></header>
+          {linked&&<p>{[text(linked,"model"),text(linked,"serialNumber","serial"),text(linked,"room","environment")].filter(Boolean).join(" · ")||id}</p>}
+          {photo&&<img src={photo} alt={`Etiqueta de ${title}`}/>}
+          <label className="outline-btn os-label-camera"><Camera size={16} aria-hidden="true"/>{photo?"Substituir foto":"Adicionar foto da etiqueta"}<input aria-label={`Foto da etiqueta: ${title}`} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={!canEdit||saving} onChange={event=>{void saveEquipmentLabelPhoto(id,event.target.files?.[0]);event.target.value="";}}/></label>
+          {!photo&&<>{!(showMissingLabel.includes(id)||reason)&&<button disabled={!canEdit||saving} type="button" className="os-link-button" onClick={()=>setShowMissingLabel(old=>[...old,id])}>Etiqueta ausente ou ilegível</button>}
+            {(showMissingLabel.includes(id)||reason)&&<label>Motivo da ausência<input disabled={!canEdit||saving} maxLength={300} value={draft.equipmentLabelMissing?.[id]??""} placeholder="Ex.: placa ilegível" onChange={event=>setEquipmentLabelReason(id,event.target.value)}/></label>}</>}
+        </article>;
+      })}
+    </section>;
+  }
   const addService = () => {
     if (!newService.trim()) return;
     const item = { id: `svc-${Date.now()}`, name: newService.trim(), kind: "Serviço" as const, price: Number(servicePrice.replace(",", ".")) || 0 };
@@ -358,7 +397,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
   return <section className={`os-workspace os-embedded ${hideBody?"os-body-hidden":""}`} aria-busy={saving} inert={saving} aria-label={`Área de trabalho da ${draft.id}`}>
     <header className="os-workspace-header">
       <div className="os-title-block"><button className="os-icon-button" onClick={() => onClose?.()} aria-label="Voltar"><X size={17}/></button><div><span className="os-kicker">ORDEM DE SERVIÇO</span><h2>{draft.id}</h2><p>{selectedCustomerName || "Cliente não informado"}</p></div></div>
-      <div className="os-header-actions"><small className="os-shared-save-state" data-pending={dirty||saving} role="status">{saving?"Salvando…":dirty?"Alterações não salvas":""}</small><span className={`os-status ${orderStatusTone(draft.status)}`}><i/> {draft.status}</span><button className="os-primary-button" disabled={!canEdit || saving || !dirty} onClick={() => void save()}><Save size={15}/> {saving ? "Salvando..." : "Salvar OS"}</button></div>
+      <div className="os-header-actions"><small className="os-shared-save-state" data-pending={dirty||saving} role="status">{saving?"Salvando…":dirty?"Alterações não salvas":""}</small><span className={`os-status ${orderStatusTone(draft.status)}`}><i/> {draft.status}</span><button className="os-primary-button" disabled={!canEdit || saving || labelPhotoPending>0 || !dirty} onClick={() => void save()}><Save size={15}/> {saving ? "Salvando..." : labelPhotoPending ? "Preparando foto…" : "Salvar OS"}</button></div>
     </header>
 
     <div className={`os-location-section ${locationExpanded?"expanded":""}`}><button type="button" className="os-location-toggle" aria-expanded={locationExpanded} aria-controls="os-location-fields" onClick={()=>setLocationExpanded(value=>!value)}>Cliente e local <span>{locationExpanded?"Recolher":"Alterar"}</span></button>
@@ -401,7 +440,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     {activeTab === "Diagnóstico" && <div className="os-tab-content">{recentPriorOrder && <aside role="status" style={{padding:"14px 16px",marginBottom:12,border:"1px solid #f0c36d",borderLeft:"5px solid #d99012",borderRadius:12,background:"#fff8e8",color:"#26384b"}}><b>Possível reincidência no equipamento</b><p style={{margin:"6px 0"}}>Há uma OS corretiva concluída nos últimos 30 dias para este mesmo equipamento: <strong>#{text(recentPriorOrder,"id","orderId")}</strong>{recentPriorDate ? " • " + recentPriorDate : ""}.</p>{recentPriorSummary && <p style={{margin:"6px 0",color:"#52677d"}}>Registro anterior: {recentPriorSummary.slice(0,260)}</p>}<p style={{margin:"6px 0 0",fontSize:13}}>Compare o sintoma e as medições anteriores antes de definir a causa. O alerta é apenas um apoio à avaliação técnica.</p><button type="button" className="os-link-button" onClick={()=>setActiveTab("Histórico")}>Consultar histórico do equipamento</button></aside>}<article className="os-card"><details className="os-guided-review"><summary>Checklist de execução • {guidedProgress.completed}/{guidedProgress.total}</summary><div className="os-guided-items">{guidedChecklist.map(item=><label key={item.key}><input type="checkbox" checked={Boolean(guidedDone[item.key])} disabled={!canEdit||saving||item.key==="equipmentLabel"} onChange={event=>setField("mobileChecklist",{...guidedDone,[item.key]:event.target.checked})}/><span>{item.label}{item.key==="equipmentLabel"?" — anexe a foto na aba Fotos ou marque ausência":""}</span></label>)}</div></details></article>        <article className="os-card"><div className="os-card-heading"><div><span className="os-section-label">DIAGNÓSTICO TÉCNICO</span><h3>Conclusão da avaliação</h3></div><button className="os-ai-button" onClick={() => assist("diagnosis")}><Sparkles size={14}/> Auxiliar com IA</button></div><textarea disabled={!canEdit || saving} value={String(draft.diagnosis || "")} onChange={event => setField("diagnosis", event.target.value)} placeholder="Registre apenas fatos, medições e conclusões observadas..."/></article>
         <article className="os-card"><div className="os-card-heading"><div><span className="os-section-label">SERVIÇO EXECUTADO</span><h3>O que foi realizado</h3></div><button className="os-ai-button" onClick={() => assist("executedService")}><Sparkles size={14}/> Auxiliar com IA</button></div><textarea disabled={!canEdit || saving} value={String(draft.executedService || "")} onChange={event => setField("executedService", event.target.value)} placeholder="Descreva exatamente o serviço executado..."/></article><HvacDiagnosticWorkspace order={draft as unknown as RecordItem} linkedEquipment={linkedEquipment} errorCodes={errorCodes} manuals={manuals} catalog={catalogSource} canEdit={canEdit} onApply={payload=>setDraft(current=>({...current,...payload}))} onPatch={payload=>setDraft(current=>({...current,...payload}))}/></div>}
 
-    {activeTab === "Fotos" && <div className="os-tab-content"><article className="os-card"><div className="os-card-heading"><div><span className="os-section-label">REGISTRO FOTOGRÁFICO</span><h3>Evidências por categoria</h3></div></div><div role="group" aria-labelledby="os-equipment-label-evidence" style={{padding:"14px",marginBottom:14,border:"1px solid #2b5879",borderRadius:12,background:"#102b44"}}><b id="os-equipment-label-evidence">Identificação do equipamento • obrigatório para concluir</b><p>Fotografe a etiqueta de identificação. Se o aparelho não tiver etiqueta, marque a opção abaixo.</p><label style={{display:"flex",alignItems:"center",gap:9}}><input type="checkbox" disabled={!canEdit||saving||(photos["Etiqueta"]||[]).length>0} checked={Boolean(draft.equipmentLabelAbsent)} onChange={event=>{setField("equipmentLabelAbsent",event.target.checked);if(!event.target.checked)setField("equipmentLabelAbsentReason","");}}/> Etiqueta ausente</label>{Boolean(draft.equipmentLabelAbsent)&&<label>Motivo (opcional)<input disabled={!canEdit||saving} value={String(draft.equipmentLabelAbsentReason||"")} maxLength={300} onChange={event=>setField("equipmentLabelAbsentReason",event.target.value)} placeholder="Ex.: etiqueta removida ou ilegível"/></label>}</div><div className="os-photo-categories">{["Antes", "Durante", "Depois", "Equipamento", "Etiqueta", "Defeito", "Medições", "Outros"].map(category => <div className="os-photo-category" key={category}><div><b>{category}</b><span>{(photos[category] || []).length} foto(s)</span></div><label><Camera size={17}/> Tirar ou escolher foto<input disabled={!canEdit || saving} type="file" accept="image/*" capture="environment" onChange={event => void addPhoto(category, event.target.files?.[0])}/></label><div className="os-photo-thumbs">{(photos[category] || []).map((src, index) => <img key={index} src={src} alt={`${category} ${index + 1}`}/>)}</div></div>)}</div><p className="os-helper-text"><ImagePlus size={14}/> Cada evidência deve permanecer associada à OS, técnico, data/hora, equipamento e ambiente.</p></article></div>}
+    {activeTab === "Fotos" && <div className="os-tab-content"><article className="os-card"><div className="os-card-heading"><div><span className="os-section-label">REGISTRO FOTOGRÁFICO</span><h3>Evidências por categoria</h3></div></div>{individualEquipmentLabels()}{labelEvidence.total===0&&<div role="group" aria-labelledby="os-equipment-label-evidence" style={{padding:"14px",marginBottom:14,border:"1px solid #2b5879",borderRadius:12,background:"#102b44"}}><b id="os-equipment-label-evidence">Identificação do equipamento • obrigatório para concluir</b><p>Fotografe a etiqueta de identificação. Se o aparelho não tiver etiqueta, marque a opção abaixo.</p><label style={{display:"flex",alignItems:"center",gap:9}}><input type="checkbox" disabled={!canEdit||saving||(photos["Etiqueta"]||[]).length>0} checked={Boolean(draft.equipmentLabelAbsent)} onChange={event=>{setField("equipmentLabelAbsent",event.target.checked);if(!event.target.checked)setField("equipmentLabelAbsentReason","");}}/> Etiqueta ausente</label>{Boolean(draft.equipmentLabelAbsent)&&<label>Motivo (opcional)<input disabled={!canEdit||saving} value={String(draft.equipmentLabelAbsentReason||"")} maxLength={300} onChange={event=>setField("equipmentLabelAbsentReason",event.target.value)} placeholder="Ex.: etiqueta removida ou ilegível"/></label>}</div>}<div className="os-photo-categories">{["Antes", "Durante", "Depois", "Equipamento", ...(labelEvidence.total?[]:["Etiqueta"]), "Defeito", "Medições", "Outros"].map(category => <div className="os-photo-category" key={category}><div><b>{category}</b><span>{(photos[category] || []).length} foto(s)</span></div><label><Camera size={17}/> Tirar ou escolher foto<input disabled={!canEdit || saving} type="file" accept="image/*" capture="environment" onChange={event => void addPhoto(category, event.target.files?.[0])}/></label><div className="os-photo-thumbs">{(photos[category] || []).map((src, index) => <img key={index} src={src} alt={`${category} ${index + 1}`}/>)}</div></div>)}</div><p className="os-helper-text"><ImagePlus size={14}/> Cada evidência deve permanecer associada à OS, técnico, data/hora, equipamento e ambiente.</p></article></div>}
 
     {activeTab === "Histórico" && <div className="os-tab-content os-history-layout"><article className="os-card"><div className="os-card-heading"><div><span className="os-section-label">HISTÓRICO DESTA OS</span><h3>Linha do tempo operacional</h3></div><History size={18}/></div>{history.length ? <div className="os-timeline">{history.map((event, index) => <div className="os-timeline-item" key={String(event.id || index)}><i/><div><b>{text(event, "status", "action") || "Atualização registrada"}</b><small><Clock3 size={12}/> {text(event, "createdAt", "date") || "Data não informada"}</small><p>{text(event, "internalNote", "customerNote", "description")}</p></div></div>)} </div> : <p className="os-empty">Ainda não há eventos registrados nesta OS.</p>}</article><article className="os-card"><div className="os-card-heading"><div><span className="os-section-label">HISTÓRICO DO AMBIENTE</span><h3>{selectedRoom}</h3></div></div><p className="os-helper-text">As ordens anteriores do ambiente aparecerão aqui quando estiverem vinculadas ao mesmo cadastro.</p></article></div>}
 

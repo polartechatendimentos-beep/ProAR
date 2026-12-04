@@ -239,3 +239,15 @@ body .order-detail-modal .os-close-list button.pending :is(.os-close-mark,small)
   body .order-detail-modal .field-execution .photo-evidence{min-width:0;text-align:center}
   body .order-detail-modal .field-execution .photo-evidence small{font-size:10px!important}
 }
+
+.os-label-evidence {display:grid;gap:9px;margin:12px 0 18px}
+.os-label-evidence .os-card-heading {margin:0;align-items:flex-start}
+.os-label-evidence p {margin:4px 0;line-height:1.4}
+.os-label-count {flex:none;padding:5px 8px;border-radius:6px;background:var(--os-active);color:var(--os-accent);font-weight:750}
+.os-label-asset {display:grid;gap:6px;padding:11px;border:1px solid var(--os-line);border-radius:9px;background:var(--os-surface);min-width:0}
+.os-label-asset header {display:flex;gap:6px 9px;justify-content:space-between;flex-wrap:wrap;overflow-wrap:anywhere}
+.os-label-asset img {width:min(100%,300px);height:100px;object-fit:contain;background:var(--os-field);border-radius:6px}
+.os-label-asset .os-label-camera {position:relative;display:inline-flex;gap:8px;place-self:start;min-height:40px;align-items:center;cursor:pointer}
+.os-label-asset .os-label-camera input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.os-label-asset .os-label-camera:focus-within {outline:2px solid var(--os-accent);outline-offset:2px}
+.os-label-asset label input:not([type=file]) {display:block;width:100%;margin-top:4px}
