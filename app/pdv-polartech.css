@@ -357,3 +357,74 @@ html[data-proar-system-theme="light"] .pdv-polartech .pdv-customer-change:not(:e
 @media(max-width:767px){
  .pdv-counter .pdv-counter-tools .pdv-shortcuts>button:last-child{display:grid!important;place-items:center;width:44px;min-height:44px!important}
 }
+
+/* Vitrine do balcão: cartões azul-gelo, itens em lista e total no painel lateral. */
+.pdv-polartech.pdv-counter{
+  --pdv-display-card:#e4f1fa;--pdv-display-image:#f3f9fd;
+  --pdv-display-title:#14334e;--pdv-display-meta:#3c5870;--pdv-display-price:#075681;
+  --pdv-display-edge:#9ec3dc;--pdv-display-add:#d1e9f7;
+  --pdv-receipt-paper:#101f32;
+}
+html[data-proar-system-theme="light"] .pdv-polartech.pdv-counter{--pdv-receipt-paper:#f1f7fb}
+.pdv-polartech.pdv-counter .pdv-catalog{
+  grid-template-columns:repeat(auto-fill,minmax(116px,1fr))!important;gap:8px!important;
+}
+.pdv-polartech.pdv-counter .pdv-catalog>button{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto 1fr;
+  align-items:stretch!important;min-height:146px!important;padding:5px!important;gap:4px!important;
+  text-align:center;color:var(--pdv-display-title)!important;background:var(--pdv-display-card)!important;
+  border:1px solid var(--pdv-display-edge)!important;border-radius:9px!important;box-shadow:none!important;
+}
+.pdv-polartech.pdv-counter .pdv-catalog>button:hover{
+  background:var(--pdv-display-image)!important;border-color:var(--pdv-accent)!important;
+  box-shadow:0 0 0 1px var(--pdv-accent)!important;transform:none!important;
+}
+.pdv-polartech.pdv-counter .pdv-catalog>button>.pdv-catalog-thumb{
+  width:100%!important;height:clamp(63px,6.1vw,88px)!important;position:relative;
+  background:var(--pdv-display-image)!important;color:var(--pdv-display-price)!important;
+  border:1px solid #bacfde!important;border-radius:6px!important;overflow:hidden;
+}
+.pdv-polartech.pdv-counter .pdv-catalog-thumb img{object-fit:contain;background:var(--pdv-display-image)!important}
+.pdv-polartech.pdv-counter .pdv-catalog-thumb .product-catalog-media[data-photo="none"]{
+  inset:auto 0 0;height:auto;padding:3px 2px;background:transparent;color:var(--pdv-display-meta);border:0;
+}
+.pdv-polartech.pdv-counter .pdv-catalog-thumb>.lucide{margin-block-end:8px}
+.pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta{
+  min-width:0;padding:2px 4px 4px;display:grid;grid-template-rows:auto auto auto 1fr;justify-items:center;align-content:start;gap:3px;
+}
+.pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>strong{
+  color:var(--pdv-display-title)!important;font-size:.82rem!important;line-height:1.23;min-height:2lh;margin:0;
+}
+.pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta small{color:var(--pdv-display-meta)!important;margin:0;font-size:.65rem!important}
+.pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>b{
+  color:var(--pdv-display-price)!important;font-size:1.01rem!important;line-height:1.12;white-space:normal;
+}
+.pdv-polartech.pdv-counter .pdv-catalog>button>.pdv-tile-add{
+  position:absolute;inset:9px 8px auto auto;
+  width:23px!important;height:23px!important;border:1px solid var(--pdv-display-edge)!important;
+  border-radius:7px;background:var(--pdv-display-add)!important;color:var(--pdv-display-price)!important;
+}
+.pdv-polartech.pdv-counter .pdv-cart{
+  background:var(--pdv-receipt-paper)!important;border-color:var(--pdv-border)!important;
+}
+.pdv-polartech.pdv-counter .pdv-cart-head{border-bottom-style:dashed;background:transparent!important}
+.pdv-polartech.pdv-counter .pdv-cart-items article{
+  gap:4px 8px;padding:6px 5px;border:0!important;border-bottom:1px solid var(--pdv-border)!important;
+  border-radius:0!important;background:transparent!important;box-shadow:none!important
+}
+.pdv-polartech.pdv-counter .pdv-cart-items article:is(.recent,.selected){background:var(--pdv-raised)!important}
+.pdv-polartech.pdv-counter .pdv-cart-items article>div:first-child{min-width:0;grid-row:auto;grid-column:1}
+.pdv-polartech.pdv-counter .pdv-cart-items article>.quantity{grid-column:1/-1;grid-row:2;justify-self:start}
+.pdv-polartech.pdv-counter .pdv-cart-items article>b{grid-column:2;grid-row:1;align-self:center;white-space:nowrap}
+.pdv-polartech.pdv-counter .pdv-summary{border-top:1px dashed var(--pdv-border)!important;background:var(--pdv-receipt-paper)!important}
+.pdv-polartech.pdv-counter .pdv-summary>.pdv-customer-totals{box-shadow:none;border-color:var(--pdv-accent)!important}
+.pdv-polartech.pdv-counter .pdv-summary .finish-sale:not(:disabled){box-shadow:none}
+@media(max-width:767px){
+ .pdv-polartech.pdv-counter .pdv-catalog{grid-template-columns:repeat(auto-fill,minmax(102px,1fr))!important}
+ .pdv-polartech.pdv-counter .pdv-catalog>button>.pdv-catalog-thumb{width:100%!important;height:61px!important}
+ .pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>strong{min-height:2lh;font-size:.77rem!important}
+ .pdv-polartech.pdv-counter .pdv-catalog>button>.pdv-tile-add{display:grid;place-items:center}
+}
+@media(forced-colors:active){
+ .pdv-polartech.pdv-counter .pdv-catalog>button:focus-visible{outline:2px solid Highlight!important}
+}
