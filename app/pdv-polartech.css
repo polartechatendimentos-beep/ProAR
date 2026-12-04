@@ -342,3 +342,8 @@ html[data-proar-system-theme="light"] .pdv-polartech .pdv-customer-change:not(:e
 @media(forced-colors:active){
  .pdv-counter .sales-mode-tabs button[aria-current="page"],.pdv-counter .pdv-tabs button[aria-pressed="true"]{outline:2px solid Highlight}
 }
+.pdv-counter .pdv-cart-items article strong{font-size:.88rem!important;line-height:1.25;overflow-wrap:anywhere}
+.pdv-counter .pdv-cart-items article :is(small,.pdv-line-price){font-size:.73rem!important;line-height:1.28}
+.pdv-counter .pdv-cart-items article>b{font-size:.87rem!important;font-variant-numeric:tabular-nums}
+.pdv-counter .pdv-catalog .pdv-catalog-meta > small{font-size:.69rem!important;line-height:1.24}
+.pdv-counter .pdv-catalog .pdv-catalog-meta > strong{font-size:.9rem!important}
