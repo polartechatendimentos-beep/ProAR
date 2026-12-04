@@ -347,3 +347,10 @@ html[data-proar-system-theme="light"] .pdv-polartech .pdv-customer-change:not(:e
 .pdv-counter .pdv-cart-items article>b{font-size:.87rem!important;font-variant-numeric:tabular-nums}
 .pdv-counter .pdv-catalog .pdv-catalog-meta > small{font-size:.69rem!important;line-height:1.24}
 .pdv-counter .pdv-catalog .pdv-catalog-meta > strong{font-size:.9rem!important}
+/* Entre desktop e celular, o menu lateral ainda está visível: reserve seu espaço. */
+@media(min-width:841px) and (max-width:1024px){
+ .proar-full-system:has(.pdv-counter)>.main{margin-left:210px!important;width:calc(100% - 210px)!important}
+}
+@media(min-width:841px) and (max-width:900px){
+ .proar-full-system:has(.pdv-counter)>.main{margin-left:250px!important;width:calc(100% - 250px)!important}
+}
