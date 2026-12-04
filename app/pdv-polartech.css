@@ -428,3 +428,11 @@ html[data-proar-system-theme="light"] .pdv-polartech.pdv-counter{--pdv-receipt-p
 @media(forced-colors:active){
  .pdv-polartech.pdv-counter .pdv-catalog>button:focus-visible{outline:2px solid Highlight!important}
 }
+/* The system's general button theme also styles catalog buttons; this variation stays local. */
+html .app-shell .pdv-polartech.pdv-counter .pdv-workspace .pdv-catalog>button{
+  background:var(--pdv-display-card)!important;color:var(--pdv-display-title)!important;
+}
+html .app-shell .pdv-polartech.pdv-counter .pdv-workspace .pdv-catalog>button:hover{
+  background:var(--pdv-display-image)!important;
+}
+html .app-shell .pdv-polartech.pdv-counter .pdv-catalog-thumb .product-catalog-empty{color:var(--pdv-display-meta)!important}
