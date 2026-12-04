@@ -6031,7 +6031,7 @@ export default function Home() {
         if(!navigator.onLine){showFeedback("Não foi possível guardar neste aparelho. Sua edição continua aberta.","error",5500);return false;}
       }
     }
-    if(!await persistSharedState(customerRecords,serviceOrders,updatedModules,false))return false;
+    if(!await persistSharedState(customerRecords,serviceOrders,updatedModules,moduleName!=="Produtos"&&moduleName!=="Serviços"))return false;
     showFeedback(moduleName === "Compras" && record.status === "Recebida" ? "Compra recebida com sucesso • estoque e conta a pagar atualizados." : exists ? "Alteração salva com sucesso." : "Cadastro salvo com sucesso.", "success");
     return true;
   };
