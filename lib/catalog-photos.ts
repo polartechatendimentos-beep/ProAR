@@ -1,8 +1,8 @@
 import type { ProductImageDetails } from "./product-illustrations";
 
 export function isCatalogPhoto(value: string) {
-  return Boolean(value) && !/^data:image\\/(?!jpeg[;,]|png[;,]|webp[;,]|gif[;,]|avif[;,])/i.test(value)
-    && !/\\.svg(?:[?#]|$)|\\/api\\/catalog-default-image(?:[?#]|$)/i.test(value);
+  return Boolean(value) && !/^data:image\/(?!jpeg[;,]|png[;,]|webp[;,]|gif[;,]|avif[;,])/i.test(value)
+    && !/\.svg(?:[?#]|$)|\/api\/catalog-default-image(?:[?#]|$)/i.test(value);
 }
 
 export type CatalogGeneratedPhoto = {
@@ -18,7 +18,7 @@ const toolCell = (column: number, row: number, label: string): CatalogGeneratedP
   ({ url: toolSheet, label, column, row });
 
 const normalize = (value: string) => value.normalize("NFD")
-  .replace(/[\\u0300-\\u036f]/g, "")
+  .replace(/[\u0300-\u036f]/g, "")
   .toLowerCase()
   .replace(/[^a-z0-9]+/g, " ")
   .trim();
@@ -27,13 +27,13 @@ export function catalogGeneratedPhoto(record: ProductImageDetails): CatalogGener
   const text = normalize([record.name, record.description, record.category].filter(Boolean).join(" "));
   const kind = normalize(record.kind || "");
   const service = kind === "servico" || kind === "servicos"
-    || /\\b(servico|servicos)\\b/.test(normalize(record.category || ""));
+    || /\b(servico|servicos)\b/.test(normalize(record.category || ""));
 
   if (service) {
     if (/higieniz|limpeza|lavagem/.test(text)) {
       return image("/catalog-products/service-cleaning.webp", "Higienização de ar-condicionado");
     }
-    if (/\\b(carga|recarga|completar|repor)\\b/.test(text) && /\\b(fluido|gas|refrigerante)\\b/.test(text)) {
+    if (/\b(carga|recarga|completar|repor)\b/.test(text) && /\b(fluido|gas|refrigerante)\b/.test(text)) {
       return image("/catalog-products/service-refrigerant-charge.webp", "Carga de fluido refrigerante");
     }
     if (/instal|infraestrutura/.test(text)) {
@@ -44,18 +44,18 @@ export function catalogGeneratedPhoto(record: ProductImageDetails): CatalogGener
     }
   }
 
-  if (/\\b(tubo|tubulacao|cano|bobina|linha|rede)\\b/.test(text) && /\\b(cobre|frigorigena)\\b/.test(text)
+  if (/\b(tubo|tubulacao|cano|bobina|linha|rede)\b/.test(text) && /\b(cobre|frigorigena)\b/.test(text)
       && !/isolante|isolamento|kit/.test(text)) {
     return image("/catalog-products/copper-tubing.webp", "Tubulação de cobre");
   }
 
-  if (/\\b(bomba)\\b/.test(text) && /\\b(vacuo)\\b/.test(text)) {
+  if (/\b(bomba)\b/.test(text) && /\b(vacuo)\b/.test(text)) {
     return toolCell(1, 0, "Bomba de vácuo");
   }
-  if (/\\b(cilindro|botija|tanque)\\b/.test(text) && /\\b(gas|fluido|refrigerante)\\b/.test(text)) {
+  if (/\b(cilindro|botija|tanque)\b/.test(text) && /\b(gas|fluido|refrigerante)\b/.test(text)) {
     return toolCell(2, 0, "Cilindro de fluido refrigerante");
   }
-  if (/\\b(manifold|manometro|manometros)\\b/.test(text)) {
+  if (/\b(manifold|manometro|manometros)\b/.test(text)) {
     return toolCell(0, 0, "Manifold com manômetros");
   }
   if (/amperimetro/.test(text)) {
