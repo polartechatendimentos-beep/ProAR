@@ -436,3 +436,7 @@ html .app-shell .pdv-polartech.pdv-counter .pdv-workspace .pdv-catalog>button:ho
   background:var(--pdv-display-image)!important;
 }
 html .app-shell .pdv-polartech.pdv-counter .pdv-catalog-thumb .product-catalog-empty{color:var(--pdv-display-meta)!important}
+/* Feed the global theme overrides with the same local card colors. */
+.pdv-polartech.pdv-counter .pdv-catalog>button{
+  --ux-card:var(--pdv-display-card);--ux-soft:var(--pdv-display-card);--ux-hover:var(--pdv-display-image);
+}
