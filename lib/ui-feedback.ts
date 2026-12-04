@@ -7,7 +7,7 @@ function safeFeedbackError(message:string, fallback="Não foi possível concluir
   if (/conflict|conflito|revision|duplicate key/.test(lower)) return "Este registro foi alterado por outro usuário. Atualize a tela e tente novamente.";
   if (/timeout|timed out|aborterror|tempo limite/.test(lower)) return "A operação demorou mais que o esperado. Tente novamente.";
   if (/failed to fetch|networkerror|network request failed|offline/.test(lower)) return "Não foi possível conectar ao servidor. Verifique sua internet e tente novamente.";
-  if (/database|postgres|supabase|neon|econnreset|econnrefused|fetch failed/.test(lower)) return "Não foi possível acessar os dados do sistema neste momento. Tente novamente.";
+  if (/database|banco de dados|postgres|neon|econnreset|econnrefused|fetch failed/.test(lower)) return "Não foi possível acessar os dados do sistema neste momento. Tente novamente.";
   if (!value || /^\s*[\[{]/.test(value) || /<!doctype|<html|stack trace|traceback|typeerror|referenceerror|syntaxerror|internal server error|openai|anthropic|assistant|system prompt|tool call|function call|status code[:=]/i.test(value)) return fallback;
   return value.length>240?fallback:value.replace(/\s+/g," ").trim();
 }
@@ -37,7 +37,7 @@ const defaultTitle: Record<FeedbackTone,string> = {
 
 export function inferFeedbackTone(message: string): FeedbackTone {
   const value=message.toLocaleLowerCase("pt-BR");
-  if (/falha|erro|não foi possível|inval|bloquead|indisponível|não localizado/.test(value)) return "error";
+  if (/falha|erro|não foi possível|não (?:foi salvo|consegui confirmar)|inval|bloquead|indisponível|não localizado/.test(value)) return "error";
   if (/atenção|conflito|sem internet|pendente|aguard|alerta/.test(value)) return "warning";
   if (/atualizad|alterad|editad/.test(value)) return "change";
   if (/sucesso|salv|grav|criad|cadastrad|exclu|removid|confirmad|conclu|sincronizad|emitid|aprovad|recebid/.test(value)) return "success";

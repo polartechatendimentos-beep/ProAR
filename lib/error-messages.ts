@@ -42,7 +42,7 @@ export function friendlyErrorMessage(input: unknown, context: FriendlyErrorConte
   }
   if (status === 409 || /conflict|conflito|revision|vers[aã]o mais recente|duplicate key/.test(value)) return CONFLICT_MESSAGE;
   if (status === 408 || status === 504 || /timeout|timed out|aborted|aborterror|tempo limite|excedeu .*segundos/.test(value)) return TIMEOUT_MESSAGE;
-  if (status >= 500 || /econnreset|econnrefused|database|postgres|supabase|neon|relation .* does not exist|connection.*closed|fetch failed/.test(value)) return DATABASE_MESSAGE;
+  if (status >= 500 || /econnreset|econnrefused|database|banco de dados|postgres|supabase|neon|relation .* does not exist|connection.*closed|fetch failed/.test(value)) return DATABASE_MESSAGE;
   if (/failed to fetch|networkerror|network request failed|load failed|internet|offline/.test(value)) return NETWORK_MESSAGE;
 
   if (/rate limit|too many requests|429/.test(value)) return "Muitas solicitações foram feitas em pouco tempo. Aguarde um momento e tente novamente.";

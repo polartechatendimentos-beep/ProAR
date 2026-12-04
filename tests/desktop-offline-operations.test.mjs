@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {desktopOperationChanges,desktopQueuePrefix,enqueueDesktopOperation,readDesktopOperations,legacyDesktopOperationsCount,syncDesktopOperations} from "../lib/desktop-offline-operations.ts";
+import {canQueueCatalogDescription,desktopOperationChanges,desktopQueuePrefix,enqueueDesktopOperation,readDesktopOperations,legacyDesktopOperationsCount,syncDesktopOperations} from "../lib/desktop-offline-operations.ts";
 
 const company="empresa-sintetica",user="responsavel";
 const prefix=desktopQueuePrefix(company,user);
@@ -47,4 +47,28 @@ test("confirms independent mutations against current revision and preserves unre
 test("do not replay financial changes, document issuances or OS snapshots via the desktop cache",()=>{
  assert.throws(()=>desktopOperationChanges(state,{...state,moduleRecords:{Financeiro:[{id:"FIN-1"}]}}),/confirmação online/);
  assert.throws(()=>desktopOperationChanges(state,{...state,serviceOrders:[{id:"OS-01"}]}),/confirmação online/);
+});
+
+test("background catalog edits are limited to name and description on an existing product or service",()=>{
+ const item={id:"S1",name:"REVISÃO",description:"Anterior",status:"Ativo",value:450,cost:240,stockCurrent:2};
+ assert.equal(canQueueCatalogDescription("Serviços",item,{...item,description:"Revisão preventiva"}),true);
+ assert.equal(canQueueCatalogDescription("Produtos",item,{...item,name:"SUPORTE"}),true);
+ assert.equal(canQueueCatalogDescription("Produtos",item,{...item,name:""}),false);
+ for(const change of [{value:999},{cost:250},{stockCurrent:4},{status:"Inativo"},{ncm:"12345678"},{catalogImage:"data:image/jpeg"}]){
+  assert.equal(canQueueCatalogDescription("Produtos",item,{...item,description:"atualizado",...change}),false);
+ }
+ assert.equal(canQueueCatalogDescription("Produtos",undefined,item),false);
+ assert.equal(canQueueCatalogDescription("Funcionários",item,{...item,name:"Outro"}),false);
+});
+
+test("a transient save failure retains the intent; only confirmed results update the displayed snapshot",async()=>{
+ const queue=store(),op=changed("CLI-1","Novo","save-later");
+ enqueueDesktopOperation(queue,prefix,op);
+ const stalled=await syncDesktopOperations({store:queue,prefix,read:async()=>state,write:async()=>({status:503,body:{error:"Temporário"}})});
+ assert.equal(stalled.lastConfirmed,null);
+ assert.deepEqual(stalled.remaining.map(row=>row.id),[op.id]);
+ const success=await syncDesktopOperations({store:queue,prefix,read:async()=>state,write:async payload=>({status:200,body:{saved:true,state:{...payload,_revision:6}}})});
+ assert.equal(success.confirmed,1);
+ assert.equal(success.lastConfirmed.customers[0].name,"Novo");
+ assert.deepEqual(success.remaining,[]);
 });

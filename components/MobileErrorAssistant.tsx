@@ -3,8 +3,8 @@ import {useEffect,useRef,useState} from 'react';
 import {errorAssistantContext,guidedErrorQuestions,localErrorAssistantMessages,parseErrorAssistantSelection,type diagnosticQuestions} from '@/lib/mobile-error-assistant';
 import styles from './ProARFieldMobile.module.css';
 type Question=(typeof diagnosticQuestions)[number];
-export function MobileErrorAssistant({brand,family,code}:{brand:string;family:string;code:string}){
- const [model,setModel]=useState(''),[symptoms,setSymptoms]=useState(''),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[notice,setNotice]=useState(''),[questions,setQuestions]=useState<Question[]>([]),[mode,setMode]=useState<'rules'|'ai'|null>(null);
+export function MobileErrorAssistant({brand,family,code,model}:{brand:string;family:string;code:string;model:string}){
+ const [symptoms,setSymptoms]=useState(''),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[notice,setNotice]=useState(''),[questions,setQuestions]=useState<Question[]>([]),[mode,setMode]=useState<'rules'|'ai'|null>(null);
  const worker=useRef<Worker|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null),alive=useRef(true);
  const input={brand,family,code,model,symptoms,confirmed},context=errorAssistantContext(input);
  function stop(){worker.current?.terminate();worker.current=null;if(timer.current)clearTimeout(timer.current);timer.current=null;setReady(false);setBusy(false);}
@@ -23,7 +23,7 @@ export function MobileErrorAssistant({brand,family,code}:{brand:string;family:st
  }
  function generate(){if(!worker.current||!ready||!context.canUseAI||busy)return;setQuestions([]);setMode(null);setBusy(true);setNotice('IA organizando o roteiro neste aparelho…');timer.current=setTimeout(()=>{stop();setNotice('A IA excedeu o prazo. Nenhuma sugestão foi aplicada.')},120000);worker.current.postMessage({action:'generate',messages:localErrorAssistantMessages(input)});}
  return <section className={styles.detailCard} aria-label="Assistente de investigação de códigos"><h3>Assistente técnico • IA local opcional</h3><p>A referência do fabricante fica acima. A IA apenas organiza perguntas de investigação, sem alterar OS, diagnosticar uma peça ou autorizar reparo. Primeiro uso baixa um modelo; depende de WebGPU, memória e conexão.</p>
- <label className={styles.formLabel}>Modelo completo da placa<input maxLength={120} value={model} disabled={busy} onChange={e=>{setModel(e.target.value);invalidate()}} placeholder="Informe a identificação exata"/></label>
+ <p>Modelo da etiqueta: <strong>{model.trim()||'não informado'}</strong>.</p>
  <label className={styles.formLabel}>Sintoma e evidências observadas<textarea maxLength={1500} disabled={busy} value={symptoms} onChange={e=>{setSymptoms(e.target.value);invalidate()}} placeholder="Quando ocorre, modo de operação e resultados já verificados. Não inclua dados pessoais do cliente."/></label>
  <label className={styles.checkLabel}><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);invalidate()}}/>Conferi marca, linha, mercado e aplicabilidade do documento ao equipamento.</label>
  {context.modelStatus==='not-specific'&&context.entry&&<p className={styles.warning}>Referência por família ou artigo geral. A seleção não comprova compatibilidade com o modelo exato; confirme no manual do equipamento.</p>}

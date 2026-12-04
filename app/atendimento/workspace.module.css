@@ -849,3 +849,10 @@
 .workspace.workspaceDark .content .composer.composerNote .sendBar > button {background:#5c3a14!important;border-color:#f59e0b!important;color:#ffecbf!important}
 @media(min-width:1101px) {.workspace .desk {grid-template-columns:300px minmax(0,1fr) minmax(245px,280px)}.workspace .deskCollapsed {grid-template-columns:300px minmax(0,1fr) 58px}}
 .workspace .contact .contactBody {display:block;min-width:0;margin:0;max-height:none;overflow:visible}
+
+/* Read-only queue views, compact and legible on phones. */
+.workspace .queueTabs {grid-template-columns:repeat(2,minmax(0,1fr));}
+.workspace .queueTabs button {padding:6px 4px;min-height:40px;line-height:1.2;white-space:normal;}
+.workspace .queueTabs button:last-child {grid-column:1/-1;}
+.queueTabs button span {font-variant-numeric:tabular-nums;margin-inline-start:3px;}
+.contactBody .attachmentBadge {display:inline-flex;align-items:center;gap:4px;font-weight:650;}

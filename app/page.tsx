@@ -24,7 +24,7 @@ import {readDesktopAccessCache,writeDesktopAccessCache} from "@/lib/desktop-acce
 import { prepareSystemShell } from "@/lib/mobile-shell";
 import { DesktopOsDrafts } from "@/components/DesktopOsDrafts";
 import { desktopOsQueuePrefix,nextDesktopOsId,readDesktopOsDrafts,reviseDesktopOsDraft,saveDesktopOsDraft,syncDesktopOsDraft,type DesktopOsDraft } from "@/lib/desktop-os-offline";
-import { desktopOperationChanges,desktopQueuePrefix,enqueueDesktopOperation,legacyDesktopOperationsCount,readDesktopOperations,syncDesktopOperations,type DesktopOfflineOperation } from "@/lib/desktop-offline-operations";
+import { canQueueCatalogDescription,desktopOperationChanges,desktopQueuePrefix,enqueueDesktopOperation,legacyDesktopOperationsCount,readDesktopOperations,syncDesktopOperations,type DesktopOfflineOperation } from "@/lib/desktop-offline-operations";
 import { stateSaveOutcome, type ConfirmedState } from "@/lib/state-save-confirmation";
 import { customerReceivableSummary, saleReceivables } from "@/lib/pdv-receivables";
 import { formatBrazilDate } from "@/lib/date-format";
@@ -2890,7 +2890,7 @@ function SettingsModule({ companies, activeCompany, onCompaniesChange, onSelectC
       const updated = updateCompany();
       localStorage.setItem(companyStorageKey(updated.id, "settings"), JSON.stringify({ companyName, companyDoc, city, state, logo:updated.logo, phoneNumberId, wabaId, businessPhone, tokenConfigured: Boolean(token) }));
       setToken("");
-      setSaved(logoDirty?"✓ Dados da empresa salvos. Selecione novamente a logomarca para gravá-la separadamente.":"✓ Cadastro da empresa confirmado no banco de dados.");
+      setSaved(logoDirty?"✓ Dados da empresa salvos. Selecione novamente a logomarca para gravá-la separadamente.":"Cadastro salvo com sucesso.");
     } catch (error) {
       setSaved(error instanceof Error ? "Não foi salvo: " + error.message : "Não foi possível salvar a empresa.");
     } finally {
@@ -3140,7 +3140,7 @@ function HousesWorkModule({ companyId, company, responsibleUser = "Utilizador do
     window.setTimeout(() => setReportNotice(""), 5000);
   };
   const refreshWorkMap = async () => {
-    setReportNotice("A atualizar o mapa pelo banco principal...");
+    setReportNotice("Atualizando o mapa…");
     try { await fetchServerMap();localStorage.removeItem(`${shareKey}:pending`);setReportNotice("Banco online carregado. Esta é a versão principal."); }
     catch { setReportNotice(navigator.onLine?"Obras online indisponíveis. Nenhuma alteração local foi enviada.":"Dispositivo sem internet. A cópia offline foi mantida."); }
     window.setTimeout(()=>setReportNotice(""),4500);
@@ -3552,7 +3552,7 @@ function EmployeesWorkspace({ records, serviceOrders, onOpen, onUpdate, onDelete
     setSaving(true);setSaveError(false);setSaveNotice("");
     try{
       const updated=loginChanged?{...draft,employeeUsername:username,...(loginPassword?{employeePasswordHash:await passwordHash(loginPassword)}:{})}:draft;
-      if(await onUpdate("Funcionários",updated)){setSelected(updated);setDraft({...updated});setLoginPassword("");setLoginConfirmation("");setSaveNotice("Cadastro confirmado no banco. Alterações de login serão usadas no próximo acesso.");}
+      if(await onUpdate("Funcionários",updated)){setSelected(updated);setDraft({...updated});setLoginPassword("");setLoginConfirmation("");setSaveNotice("Cadastro salvo com sucesso.");}
       else showSaveError("Gravação não confirmada. Revise o aviso do sistema e tente novamente.");
     }catch{showSaveError("Falha ao salvar. O cadastro permanece em edição.");}
     finally{setSaving(false);}
@@ -4526,7 +4526,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       if(kind==="Unidade"&&quickUnitAddress.address?.trim())setOrderAddressOverride(quickUnitAddress.address.trim());
       setQuickSectorFeedback("Registro já cadastrado e selecionado.");setQuickSectorName("");setQuickUnitAddress({});setQuickSectorOpen(false);return;
     }
-    quickStructureLock.current=true;setQuickSectorBusy(true);setQuickSectorFeedback("Salvando no cadastro do cliente…");
+    quickStructureLock.current=true;setQuickSectorBusy(true);setQuickSectorFeedback("Salvando…");
     try{
       const created=await onCreateStructure({kind,name,parentId:kind==="Unidade"?hierarchyLocation?.sectorId||"":isNewOrder?"":hierarchyLocation?.unitId||"",environmentType:"",roomNumber:"",description:"Cadastrado diretamente pela Ordem de Serviço",...(kind==="Unidade"?quickUnitAddress:{}),client:selectedClient});
       if(!created)throw new Error("O servidor não confirmou o cadastro. Tente novamente.");
@@ -5256,8 +5256,8 @@ export default function Home() {
         if (navigator.onLine) {
           setDatabaseMode("degraded");
           setSavedMessage(errorCode==="PROAR-DB-004"
-            ? `Limite de uso do banco excedido. Modo contingência ativo${cachedAt ? ` com dados sincronizados em ${new Date(cachedAt).toLocaleString("pt-BR")}` : ""}.`
-            : `Modo contingência ativado. Exibindo a última cópia sincronizada${cachedAt ? ` em ${new Date(cachedAt).toLocaleString("pt-BR")}` : ""}. O banco será testado novamente automaticamente.`);
+            ? `ProAR temporariamente indisponível. Última atualização${cachedAt ? `: ${new Date(cachedAt).toLocaleString("pt-BR")}` : " não disponível"}.`
+            : `Modo contingência ativado. Exibindo a última cópia sincronizada${cachedAt ? ` em ${new Date(cachedAt).toLocaleString("pt-BR")}` : ""}. O ProAR tentará atualizar novamente.`);
         } else {
           setDatabaseMode("offline");
           setSavedMessage(`Sem internet. Exibindo dados deste aparelho${cachedAt ? ` sincronizados em ${new Date(cachedAt).toLocaleString("pt-BR")}` : ""}.`);
@@ -5338,7 +5338,7 @@ export default function Home() {
     if(desktopWriteLock.current || desktopSyncLock.current){setSavedMessage("Há outra gravação em andamento. Aguarde a confirmação e tente novamente.");return false;}
     const payload={companyId:desktopCompany,customers:nextCustomers,serviceOrders:nextOrders,moduleRecords:nextModules,_baseRevision:stateRevision};
     if(!navigator.onLine || databaseMode==="degraded"){
-      if(!queueOffline || !localScope || activeQueueScope.current!==localScope){setSavedMessage("Sem confirmação do banco. Os campos continuam em edição.");return false;}
+      if(!queueOffline || !localScope || activeQueueScope.current!==localScope){setSavedMessage("Sem conexão. Os campos continuam em edição.");return false;}
       try{
         const before={customers:customerRecords,serviceOrders,moduleRecords};
         const after={customers:nextCustomers,serviceOrders:nextOrders,moduleRecords:nextModules};
@@ -5347,7 +5347,7 @@ export default function Home() {
         enqueueDesktopOperation(localStorage,localScope,{id:crypto.randomUUID(),at:new Date().toISOString(),changes});
         refreshDesktopQueue();
       }catch(error){setSavedMessage(error instanceof Error?error.message:"Não foi possível guardar esta tentativa neste aparelho.");return false;}
-      setSavedMessage("Alteração guardada neste aparelho. O banco ainda não confirmou.");
+      setSavedMessage("Guardado neste aparelho. Envio pendente.");
       return false;
     }
     desktopWriteLock.current=true;
@@ -5356,23 +5356,24 @@ export default function Home() {
       setCustomerRecords(confirmedCustomers);setServiceOrders(confirmedOrders);setModuleRecords(confirmedModules);setStateRevision(Number(state._revision||0));
       cacheDesktopView(confirmedCustomers,confirmedOrders,confirmedModules);
     };
-    setSyncPhase("syncing");setSavedMessage("Enviando alterações para confirmação no banco…");
+    setSyncPhase("syncing");
     try{
       const response=await fetch(`/api/state?company=${encodeURIComponent(activeCompany.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const body=await response.json().catch(()=>null),outcome=stateSaveOutcome(response.status,body,stateRevision);
       if(localScope && activeQueueScope.current!==localScope)return false;
       if(!outcome.confirmed){
         if(outcome.conflict&&Array.isArray(body?.state?.customers)&&Array.isArray(body?.state?.serviceOrders)&&body?.state?.moduleRecords)applyConfirmed(body.state);
-        setSavedMessage("Não foi salvo: "+outcome.error);setSyncPhase("idle");return false;
+        if(response.status===409)showFeedback("Outra pessoa alterou este registro. Sua edição continua aberta para revisão.","warning",5500);
+        else setSavedMessage(friendlyErrorMessage(outcome.error,{status:response.status,fallback:"Não foi possível salvar. Sua edição continua aberta."}));setSyncPhase("idle");return false;
       }
       applyConfirmed(outcome.state);
-      if(onConfirmed && !onConfirmed(outcome.state)){setSavedMessage("O banco não devolveu este registro confirmado. Confira a revisão antes de repetir.");setSyncPhase("idle");return false;}
+      if(onConfirmed && !onConfirmed(outcome.state)){setSavedMessage("Não consegui confirmar o salvamento. Confira o registro antes de repetir.");setSyncPhase("idle");return false;}
       setSyncPhase("complete");window.setTimeout(()=>setSyncPhase("idle"),1000);return true;
     }catch(error){setSavedMessage(friendlyErrorMessage(error,{fallback:"Não foi salvo: falha de conexão. Os campos permanecem em edição."}));setSyncPhase("idle");return false;}finally{desktopWriteLock.current=false;}
   };
   const pullFromDatabase = async () => {
     if(!localScope||activeQueueScope.current!==localScope)return;
-    if (!online) { setSavedMessage("Sem internet. Não foi possível atualizar do banco."); return; }
+    if (!online) { setSavedMessage("Sem internet. Não foi possível atualizar os dados."); return; }
     setSyncing(true); setSyncPhase("syncing");
     try {
       const response = await fetch(`/api/state?company=${encodeURIComponent(activeCompany.id)}&refresh=${Date.now()}`, { cache: "no-store" });
@@ -5405,8 +5406,8 @@ export default function Home() {
       setDatabaseMode(navigator.onLine?"degraded":"offline");
       setSavedMessage(navigator.onLine
         ? errorCode==="PROAR-DB-004"
-          ? `Limite de uso do banco excedido. Modo contingência ativo${cachedAt?` com dados de ${new Date(cachedAt).toLocaleString("pt-BR")}`:""}.`
-          : `Banco temporariamente indisponível. Modo contingência ativo${cachedAt?` com dados de ${new Date(cachedAt).toLocaleString("pt-BR")}`:""}.`
+          ? `ProAR temporariamente indisponível. Última atualização${cachedAt?`: ${new Date(cachedAt).toLocaleString("pt-BR")}`:" não disponível"}.`
+          : `Não foi possível atualizar. Os últimos dados continuam visíveis.`
         : "Sem internet. Os dados deste aparelho foram mantidos.");
     }
     finally { setSyncing(false); }
@@ -5423,8 +5424,8 @@ export default function Home() {
     try{
       const saved=typeof navigator.locks?.request==="function"?await navigator.locks.request(osDraftScope,{ifAvailable:true},lock=>lock?run():Promise.resolve(null)):await run();
       if(activeQueueScope.current!==localScope)return;
-      if(saved){await pullFromDatabase();if(activeQueueScope.current===localScope)setSavedMessage(`O.S. ${saved.id} confirmada pelo banco.`);}
-      else setSavedMessage("O banco ainda não confirmou a OS. O pedido continua neste aparelho.");
+      if(saved){await pullFromDatabase();if(activeQueueScope.current===localScope)setSavedMessage(`O.S. ${saved.id} confirmada.`);}
+      else setSavedMessage("A OS ainda não foi confirmada. O rascunho continua neste aparelho.");
     }catch{
       if(activeQueueScope.current===localScope)setSavedMessage("Não foi possível enviar a OS. O pedido continua neste aparelho.");
     }finally{
@@ -5434,7 +5435,7 @@ export default function Home() {
   };
   const discardOsDraft=(draft:DesktopOsDraft)=>{
     if(!osDraftScope||activeQueueScope.current!==localScope||desktopSyncLock.current)return;
-    if(!window.confirm("Descartar somente o rascunho deste aparelho? Se uma tentativa perdeu a resposta do banco, confira antes se a OS já foi criada."))return;
+    if(!window.confirm("Descartar somente o rascunho deste aparelho? Se uma tentativa não recebeu confirmação, confira antes se a OS já foi criada."))return;
     try{localStorage.removeItem(osDraftScope+draft.intent.creationRequestId);refreshOsDrafts();}
     catch{setSavedMessage("Não foi possível descartar o rascunho deste aparelho.");}
   };
@@ -5450,21 +5451,37 @@ export default function Home() {
     try{
       const result=typeof navigator.locks?.request==="function" ? await navigator.locks.request(localScope,{ifAvailable:true},lock=>lock?run():Promise.resolve(null)) : await run();
       if(!result || activeQueueScope.current!==localScope)return;
+      if(result.lastConfirmed){
+        const saved=result.lastConfirmed as unknown as ConfirmedState;
+        const confirmedCustomers=saved.customers as Customer[],confirmedOrders=saved.serviceOrders as ServiceOrder[];
+        const confirmedModules=mergeImportedServices(saved.moduleRecords as Record<string,ModuleRecord[]>);
+        setCustomerRecords(confirmedCustomers);setServiceOrders(confirmedOrders);setModuleRecords(confirmedModules);setStateRevision(saved._revision);
+        const stamp=writeDesktopAccessCache(localStorage,desktopCompany,authenticatedUser,{customers:confirmedCustomers,serviceOrders:confirmedOrders,moduleRecords:confirmedModules});
+        if(stamp)setLastSuccessfulSyncAt(stamp);
+      }
       if(result.remaining.some(op=>op.status==="review"))setSavedMessage("Há alteração offline em conflito. Ela foi preservada para revisão; nada foi sobrescrito.");
-      else if(result.remaining.length)setSavedMessage("Ainda há alterações aguardando confirmação do banco.");
-      else if(result.confirmed)setSavedMessage(`${result.confirmed} alteração(ões) offline confirmada(s) pelo banco.`);
+      else if(result.remaining.length&&result.confirmed)setSavedMessage("Outras alterações ainda aguardam envio.");
+      else if(result.confirmed)setSavedMessage(result.confirmed===1?"Alteração salva com sucesso.":`${result.confirmed} alterações salvas com sucesso.`);
     }catch{if(activeQueueScope.current===localScope)setSavedMessage("Não foi possível conferir a fila. As alterações não confirmadas continuam guardadas.");}
     finally{desktopSyncLock.current=false;setDesktopSyncing(false);if(activeQueueScope.current===localScope)refreshDesktopQueue();}
-  },[online,localScope,desktopCompany,refreshDesktopQueue]);
+  },[online,localScope,desktopCompany,refreshDesktopQueue,authenticatedUser]);
   const pushToDatabase=async()=>{
     if(!online){setSavedMessage("Sem internet. As alterações guardadas continuam no aparelho.");return;}
     await synchronizeDesktopQueue();
     await pullFromDatabase();
   };
   useEffect(()=>{if(online && localScope)void synchronizeDesktopQueue();},[online,localScope,synchronizeDesktopQueue]);
+  const pendingDesktopId=desktopPending[0]?.status!=="review"?desktopPending[0]?.id:undefined;
+  useEffect(()=>{
+    if(!online||!localScope||!pendingDesktopId)return;
+    const attempt=()=>{if(activeQueueScope.current===localScope&&navigator.onLine)void synchronizeDesktopQueue();};
+    const first=window.setTimeout(attempt,350);
+    const retry=window.setInterval(attempt,30000);
+    return()=>{window.clearTimeout(first);window.clearInterval(retry);};
+  },[online,localScope,pendingDesktopId,synchronizeDesktopQueue]);
   const removeDesktopDraftAfterReview=(op:DesktopOfflineOperation)=>{
     if(!localScope||activeQueueScope.current!==localScope||desktopSyncLock.current)return;
-    if(!window.confirm("Remover este rascunho local? Faça o download antes, se precisar. Isto não altera a versão do banco."))return;
+    if(!window.confirm("Remover este rascunho local? Faça o download antes, se precisar. Isto não altera o registro do ProAR."))return;
     localStorage.removeItem(localScope+op.id);
     refreshDesktopQueue();
   };
@@ -5585,7 +5602,7 @@ export default function Home() {
     // O servidor deriva faturamento e consumo de produtos com IDs estáveis,
     // confirmados na mesma transação da OS.
     if (!navigator.onLine) {
-      showFeedback("Falha ao salvar a OS • sem conexão com o banco. Nenhuma confirmação foi registrada.", "error", 6000);
+      showFeedback("Sem conexão. Não foi possível confirmar esta OS.", "error", 6000);
       return null;
     }
     updatedModules = appendAudit(updatedModules,"OS atualizada",`Ordens de serviço • ${orderForPersistence.id}`,`Status: ${previousOrder.status} → ${orderForPersistence.status}`,{moduleName:"Ordens de serviço",recordId:orderForPersistence.id,before:previousOrder as unknown as Record<string,unknown>,after:orderForPersistence as unknown as Record<string,unknown>});
@@ -5996,7 +6013,25 @@ export default function Home() {
       // Recebimentos por item são registrados pelo servidor no livro de estoque.
     }
     updatedModules = appendAudit(updatedModules, exists ? "Registro atualizado" : "Registro criado", `${moduleName} • ${record.name}`, exists ? "Alteração registrada pelo utilizador" : "Novo cadastro registrado pelo utilizador", { moduleName, recordId:record.id, before:oldRecord as unknown as Record<string,unknown> | undefined, after:record as unknown as Record<string,unknown> });
-    if(!await persistSharedState(customerRecords,serviceOrders,updatedModules))return false;
+    if(exists&&(moduleName==="Produtos"||moduleName==="Serviços")&&localScope&&activeQueueScope.current===localScope){
+      try{
+        const pending=readDesktopOperations(localStorage,localScope).some(op=>op.changes.some(change=>change.section==="moduleRecords"&&change.module===moduleName&&change.id===record.id));
+        if(pending){showFeedback("Este cadastro já tem uma alteração pendente. Confira a fila antes de editar novamente.","warning",5500);return false;}
+        if(hasAction(moduleName,"Editar")&&canQueueCatalogDescription(moduleName,oldRecord,record)){
+          const before={customers:customerRecords,serviceOrders,moduleRecords};
+          const after={...before,moduleRecords:updatedModules};
+          const changes=desktopOperationChanges(before,after);
+          enqueueDesktopOperation(localStorage,localScope,{id:crypto.randomUUID(),at:new Date().toISOString(),changes});
+          refreshDesktopQueue();
+          showFeedback("Guardado neste aparelho. Envio pendente.","info",4500);
+          return true;
+        }
+      }catch{
+        // No local success is reported if storage was blocked or the operation was too large.
+        if(!navigator.onLine){showFeedback("Não foi possível guardar neste aparelho. Sua edição continua aberta.","error",5500);return false;}
+      }
+    }
+    if(!await persistSharedState(customerRecords,serviceOrders,updatedModules,moduleName!=="Produtos"&&moduleName!=="Serviços"))return false;
     showFeedback(moduleName === "Compras" && record.status === "Recebida" ? "Compra recebida com sucesso • estoque e conta a pagar atualizados." : exists ? "Alteração salva com sucesso." : "Cadastro salvo com sucesso.", "success");
     return true;
   };
@@ -6057,7 +6092,7 @@ export default function Home() {
   };
   const saveConfirmedModuleRecord = async (moduleName: string, record: ModuleRecord, relatedRecords: { moduleName: string; record: ModuleRecord }[] = []) => {
     if (!navigator.onLine) {
-      showFeedback("Falha ao salvar • sem conexão com o banco.", "error", 5000);
+      showFeedback("Sem conexão. Não foi possível confirmar o salvamento.", "error", 5000);
       return false;
     }
     const currentRecords = moduleRecords[moduleName] ?? [];
@@ -6124,7 +6159,7 @@ export default function Home() {
   };
   const saveCustomerStructure = async (record: ModuleRecord, inactivateOnly = false) => {
     if (!navigator.onLine) {
-      showFeedback("Falha ao salvar estrutura • sem conexão com o banco.", "error", 5000);
+      showFeedback("Sem conexão. Não foi possível salvar a estrutura.", "error", 5000);
       return false;
     }
     const customer = record.customerId ? customerRecords.find(item=>item.id===record.customerId) : customerRecords.find(item => item.name === record.client);
@@ -6236,7 +6271,7 @@ export default function Home() {
     setCustomerRecords(confirmedCustomers); setServiceOrders(confirmedOrders); setModuleRecords(confirmedModules);
     setStateRevision(Number(result.state._revision || 0));
     cacheDesktopView(confirmedCustomers,confirmedOrders,confirmedModules);
-    if(command.action!=="pdv-sync-draft")showFeedback("Operação confirmada no banco e registrada na auditoria.", "success");
+    if(command.action!=="pdv-sync-draft")showFeedback("Operação concluída com sucesso.", "success");
   };
   useEffect(()=>{
     if(!linkedOrderId || current!=="Ordens de serviço" || !authenticatedUser || !canNavigateModule(current,authenticatedUser,effectiveEntitledModules))return;
@@ -6304,7 +6339,7 @@ export default function Home() {
       {syncPhase !== "idle" && <div className={`sync-progress ${syncPhase}`} role="status" aria-label={syncPhase === "complete" ? "Dados atualizados" : "Sincronizando dados"}><i/></div>}
       {databaseMode !== "online" && <div className={`database-contingency ${databaseMode}`} role="status">
         <AlertTriangle size={16}/>
-        <div><strong>{databaseMode === "degraded" ? "Modo contingência" : "Modo offline"}</strong><span>{databaseMode === "degraded" ? "Banco indisponível no provedor. A última cópia sincronizada permanece visível e as gravações críticas aguardam reconexão." : "Sem conexão com a internet. Os dados armazenados neste aparelho permanecem disponíveis."}</span></div>
+        <div><strong>{databaseMode === "degraded" ? "Modo contingência" : "Modo offline"}</strong><span>{databaseMode === "degraded" ? "ProAR temporariamente indisponível. Os últimos dados continuam visíveis." : "Sem conexão com a internet. Os dados armazenados neste aparelho permanecem disponíveis."}</span></div>
         {lastSuccessfulSyncAt && <small>Última sincronização: {new Date(lastSuccessfulSyncAt).toLocaleString("pt-BR")}</small>}
         {online && <button type="button" onClick={()=>void pullFromDatabase()} disabled={syncing}><RefreshCw size={14}/> Testar novamente</button>}
       </div>}
@@ -6316,13 +6351,13 @@ export default function Home() {
         <p>Use em dispositivo confiável. Salvar um rascunho local não confirma venda, pagamento, imposto nem agendamento.</p>
       </details>}
       {(desktopPending.length>0 || legacyDesktopPending>0 || desktopQueueError)&&<details className="panel" style={{padding:12,marginBlock:8}}>
-        <summary><strong>Alterações neste aparelho</strong> • {desktopPending.length} sem confirmação</summary>
+        <summary><strong>Alterações neste aparelho</strong> • {desktopPending.length} {desktopSyncing?"em sincronização":"pendente(s)"}</summary>
         {desktopQueueError&&<p role="alert">{desktopQueueError}</p>}
         {legacyDesktopPending>0&&<p role="status">Há uma cópia de sincronização da versão anterior. Ela foi preservada e não será reaplicada automaticamente. Solicite revisão à equipe.</p>}
         {desktopPending.length>0&&<><p>Guarde a referência antes de revisar. O ProAR não sobrescreve uma versão mais recente.</p>
         <button type="button" className="outline-btn" disabled={!online||desktopSyncing} onClick={()=>void pushToDatabase()}>Conferir e sincronizar</button>
         <ul>{desktopPending.map(item=><li key={item.id}>
-          {item.status==="review"?"Em revisão":"Aguardando confirmação"} • {item.changes.filter(change=>change.module!=="Auditoria").map(change=>`${change.module||"Clientes"}: ${change.id}`).join(" • ")}
+          {item.status==="review"?"Revisão necessária":"Aguardando envio"} • {item.changes.filter(change=>change.module!=="Auditoria").map(change=>`${change.module||"Clientes"}: ${String(change.after.name||change.id)}`).join(" • ")}
           {" "}<button type="button" className="outline-btn compact" onClick={()=>exportDesktopDraft(item)}>Baixar dados da alteração</button>{item.status==="review"&&<button type="button" className="outline-btn compact" disabled={desktopSyncing} onClick={()=>removeDesktopDraftAfterReview(item)}>Remover após revisar</button>}
         </li>)}</ul></>}
       </details>}

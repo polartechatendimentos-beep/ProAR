@@ -8,7 +8,7 @@ export type DesktopOfflineOperation = { id: string; at: string; changes: Change[
 type LocalQueue = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
 const offlineModules = new Set(["Serviços", "Produtos", "Equipamentos", "Unidades e setores", "Fornecedores", "Auditoria"]);
 const sensitiveKeys=/^(?:value|cost|unitvalue|stock.*|fiscal.*|nfe.*|nfse.*|nfce.*|tax.*|discount.*|customerid|employeeid|technicianid|credit.*|balance.*|financial.*|password.*|senha.*)$/i;
-const compare = (a: unknown,b: unknown) => canonical(a) === canonical(b);
+const compare = (a: unknown,b: unknown) => Object.is(a,b) || canonical(a) === canonical(b);
 function canonical(value: unknown): string {
   if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
   if(value && typeof value === "object")return "{"+Object.entries(value).filter(([,v])=>v!==undefined).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>JSON.stringify(k)+":"+canonical(v)).join(",")+"}";
@@ -22,6 +22,15 @@ function allowedOffline(section:Section,module:string|undefined,before:RecordVal
   if(!before || /cancelad|recebid|inativ/i.test(String(after.status??"")))return false;
   if([...new Set([...Object.keys(before),...Object.keys(after)])].some(k=>sensitiveKeys.test(k)&&!compare(before[k],after[k])))return false;
   return true;
+}
+
+const catalogDescriptionFields = new Set(["name", "description"]);
+export function canQueueCatalogDescription(module:string,before:RecordValue|null|undefined,after:RecordValue){
+  if((module!=="Produtos"&&module!=="Serviços") || !before || !after.id || before.id!==after.id || !allowedOffline("moduleRecords",module,before,after))return false;
+  if(typeof after.name!=="string"||!after.name.trim()||after.name.length>500)return false;
+  if(after.description!==undefined&&(typeof after.description!=="string"||after.description.length>10000))return false;
+  const changed=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(key=>!compare(before[key],after[key]));
+  return changed.length>0&&changed.every(key=>catalogDescriptionFields.has(key));
 }
 
 export function desktopOperationChanges(before:State,after:State):Change[] {
@@ -117,14 +126,14 @@ export async function syncDesktopOperations(args:{
   write:(state:State)=>Promise<{status:number;body:unknown}>;
   active?:()=>boolean;
 }) {
-  let confirmed=0;
+  let confirmed=0, lastConfirmed:State|null=null;
   const {store,prefix,read,write,active=()=>true}=args;
   for(const op of readDesktopOperations(store,prefix)){
     if(!active())break;
     const current=await read().catch(()=>null);
     if(!current || !Array.isArray(current.customers) || !Array.isArray(current.serviceOrders) || !current.moduleRecords || !Number.isSafeInteger(current._revision) || !active())break;
     const attempt=applyDesktopOperation(current,op);
-    if(attempt.kind==="already-saved"){store.removeItem(prefix+op.id);confirmed++;continue;}
+    if(attempt.kind==="already-saved"){store.removeItem(prefix+op.id);confirmed++;lastConfirmed=current;continue;}
     if(attempt.kind==="conflict"){
       store.setItem(prefix+op.id,JSON.stringify({...op,status:"review"}));
       break;
@@ -132,11 +141,11 @@ export async function syncDesktopOperations(args:{
     const result=await write(attempt.state).catch(()=>null);
     if(!result || !active())break;
     const receipt=stateSaveOutcome(result.status,result.body,current._revision!);
-    if(receipt.confirmed && confirmsIntent(receipt.state as State,op)){store.removeItem(prefix+op.id);confirmed++;continue;}
+    if(receipt.confirmed && confirmsIntent(receipt.state as State,op)){store.removeItem(prefix+op.id);confirmed++;lastConfirmed=receipt.state as State;continue;}
     if(receipt.confirmed){store.setItem(prefix+op.id,JSON.stringify({...op,status:"review"}));break;}
-    if(result.status===409 || result.status===422 || result.status===400)store.setItem(prefix+op.id,JSON.stringify({...op,status:"review"}));
+    if(result.status===409 || result.status===422 || result.status===400 || result.status===403)store.setItem(prefix+op.id,JSON.stringify({...op,status:"review"}));
     break;
   }
   const remaining=readDesktopOperations(store,prefix);
-  return {confirmed,remaining};
+  return {confirmed,remaining,lastConfirmed};
 }
