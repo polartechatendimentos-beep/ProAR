@@ -9,6 +9,7 @@ import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
 import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
 import { validateProcurementData, priceComposition, qualificationReadiness, brazilDay } from "./procurement-readiness.ts";
 import { prepareOrderSignatures, safeSignatureImage } from "./service-order-signatures.ts";
+import {nextEmployeeAccessRevision} from "./tenant-employee-auth.ts";
 import { expandTechnicalSheet } from "./catalog-quantity-pricing.ts";
 import {PDV_PRICE_PERMISSION,PdvDraftValidationError,PDV_REVIEW_STATUS,pdvDraftIdValid,pdvNeedsReview,validatePdvProposal,normalizePdvPriceOverrideReason} from "./pdv-offline.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-assign-module-variable */
@@ -232,6 +233,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       if(list(modules.Funcionários).some(other=>other.id!==employee.id&&String(other.employeeUsername||"").trim().toLocaleLowerCase("pt-BR")===username))throw new OperationError("Este usuário já pertence a outro funcionário.");
       employee.employeeUsername=username;
     }
+    employee.employeeAccessRevision=nextEmployeeAccessRevision(before,employee,()=>crypto.randomUUID());
     if(employee.employeeSignature!==before?.employeeSignature){
       if(employee.employeeSignature && !safeSignatureImage(employee.employeeSignature))throw new OperationError("Assinatura padrão inválida. Use uma imagem PNG, JPEG ou WebP de até 250 KB.");
       employee.employeeSignatureUpdatedAt=now;employee.employeeSignatureUpdatedBy=actor.username;
