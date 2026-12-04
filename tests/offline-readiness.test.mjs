@@ -20,5 +20,6 @@ test("a validade é lida do mesmo usuário, empresa e perfil, sem alterar o praz
  assert.equal(desktopOfflineDeadline(storage({user,expiresAt:12345}),"company-A",{...user,username:"outro"}),null);
  assert.equal(desktopOfflineDeadline(storage({user,expiresAt:12345}),"company-A",{...user,permissions:["os.visualizar"]}),null);
  assert.equal(desktopOfflineDeadline(storage({user,expiresAt:1e100}),"company-A",user),null);
+ assert.equal(desktopOfflineDeadline(storage({user:{...user,trialExpiresAt:"2026-12-04T01:30:00Z"},expiresAt:Date.parse("2026-12-05T01:30:00Z")}),"company-A",user),Date.parse("2026-12-04T01:30:00Z"));
  assert.match(offlineDeadlineText(Date.parse("2026-12-04T00:30:00Z")),/21:30/);
 });

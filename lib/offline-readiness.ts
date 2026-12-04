@@ -1,4 +1,4 @@
-type User={username?:string;role?:string;companyId?:string;permissions?:string[];entitledModules?:string[]};
+type User={username?:string;role?:string;companyId?:string;permissions?:string[];entitledModules?:string[];trialExpiresAt?:string};
 type Store=Pick<Storage,"getItem">;
 export type OfflineShellStatus="unknown"|"checking"|"ready"|"unavailable";
 export type OfflineReadinessState="preparando"|"preparado"|"parcial"|"expirado"|"não preparado";
@@ -10,7 +10,9 @@ export function desktopOfflineDeadline(store:Store,company:string,user:User|null
   const cached:User|undefined=access?.user;
   if(typeof cached?.username!=="string"||cached.username.trim().toLowerCase()!==user.username.trim().toLowerCase()||
      (cached.companyId||"")!==(user.companyId||"")||profile(cached)!==profile(user)||!Number.isFinite(access.expiresAt)||access.expiresAt<0||access.expiresAt>8640000000000000)return null;
-  return Number(access.expiresAt);
+  const trialLimits=[cached.trialExpiresAt,user.trialExpiresAt].filter(Boolean).map(value=>Date.parse(value!));
+  if(trialLimits.some(value=>!Number.isFinite(value)))return null;
+  return Math.min(Number(access.expiresAt),...trialLimits);
  }catch{return null;}
 }
 export function offlineReadiness(shell:OfflineShellStatus,deadline:number|null,hasCopy:boolean,now:number):OfflineReadinessState {
