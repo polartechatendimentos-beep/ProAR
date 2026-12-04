@@ -34,7 +34,7 @@ export function catalogGeneratedPhoto(record: ProductImageDetails): CatalogGener
     if (/higieniz|limpeza/.test(text)) {
       return image("/catalog-products/service-cleaning.webp", "Higienização de ar-condicionado");
     }
-    if (/brasag|solda|macarico/.test(text)) {
+    if (/brasag|brazag|solda|macarico/.test(text)) {
       return toolCell(2, 2, "Ferramentas de brasagem");
     }
     if (/\b(carga|recarga|completar|repor)\b/.test(text)
