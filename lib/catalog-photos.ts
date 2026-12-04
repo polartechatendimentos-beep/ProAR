@@ -4,7 +4,7 @@ const photoDirectory = "/catalog-photos/";
 const photos = {
   split: "Ar-condicionado split",
   condensadora: "Unidade externa de ar-condicionado",
-  instalacao: "Infraestrutura de instalação de split",
+  instalacao: "Tubulação frigorígena instalada em um split",
   higienizacao: "Limpeza de filtro de climatização",
   manutencao: "Manutenção de climatização",
   cobre: "Tubo de cobre",
@@ -35,8 +35,9 @@ export function catalogReferencePhoto(record: ProductImageDetails) {
       !/\b(cassete|piso teto|janela|multi\w*|vrf|vrv|chiller|remocao)\b/.test(service)) key = "instalacao";
     else if (/\b(pmoc|preventiva|manutencao|diagnostic\w*|estanqueidade|fluido|visita tecnica)\b/.test(service)) key = "manutencao";
   } else {
-    if (/^(tubo|tubulacao|bobina)\b.*\bcobre\b/.test(name) &&
+    if (/^(tubo|tubulacao|cano|bobina)\b.*\bcobre\b/.test(name) &&
       !/\b(isolante|isolamento|kit|revestido)\b/.test(name)) key = "cobre";
+    else if (/^(rede frigorigena|tubulacao frigorigena|tubo blindado|tubo blind)\b/.test(name)) key = "instalacao";
     else if (/\bcapacitor\b.*\bpartida\b/.test(name)) key = "capacitor";
     else if (/^condensadora\b/.test(name)) key = "condensadora";
     else if (/^(ar condicionado|aparelho|split|evaporadora)\b/.test(name) &&
