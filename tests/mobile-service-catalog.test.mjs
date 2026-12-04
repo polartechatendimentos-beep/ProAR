@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {fieldServiceCatalog,addFieldService} from "../lib/mobile-service-catalog.ts";
+import {fieldServiceCatalog,addFieldService,fieldCatalogReceipt} from "../lib/mobile-service-catalog.ts";
 import {improveFieldOrder} from "../lib/mobile-order-improvements.ts";
 import {fieldOrderFingerprint} from "../lib/mobile-workday.ts";
 import {mobileFieldOrders} from "../lib/mobile-field.ts";
@@ -47,6 +47,18 @@ test("mobile service projection separates services from materials without sendin
  const next=addFieldService(order,catalog,{serviceId:"S1",quantity:2},"marin","now");
  const row=mobileFieldOrders([next],user)[0];
  assert.deepEqual(row.appliedServices,[{id:"S1",name:"Higienização",quantity:2}]);
- assert.deepEqual(row.appliedMaterials,[{name:"Peça",quantity:1}]);
+ assert.deepEqual(row.appliedMaterials,[{id:"P1",name:"Peça",quantity:1}]);
  assert.equal(row.total,undefined);
+});
+
+test("material inclusion uses the company product catalog, keeps approved value and returns persisted metadata",()=>{
+ const products=[{id:"P2",name:"Suporte",value:100,stockCurrent:5}];
+ const cmd={...command(),action:"add-product",serviceId:"P2",quantity:1.5};
+ assert.throws(()=>improveFieldOrder(order,[],cmd,user,false,"now",catalog,[]),/catálogo desta empresa/);
+ const saved=improveFieldOrder(order,[],cmd,user,false,"now",catalog,products).order;
+ assert.equal(saved.total,700);
+ assert.equal(saved.catalogItems.at(-1).price,0);
+ assert.equal(products[0].stockCurrent,5);
+ assert.deepEqual(fieldCatalogReceipt(saved,cmd.action,cmd.serviceId),{orderId:"OS1",kind:"Produto",id:"P2",name:"Suporte",quantity:1.5,version:1});
+ assert.equal(fieldCatalogReceipt(saved,"add-service","P2"),undefined);
 });

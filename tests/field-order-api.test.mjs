@@ -6,6 +6,7 @@ import {runInNewContext} from 'node:vm';
 import {createHash} from 'node:crypto';
 import {applyFieldOrder,technicianRole,fieldOrderFingerprint} from '../lib/mobile-workday.ts';
 import {improveFieldOrder,mobileMutationActions,fieldEquipmentHistory} from '../lib/mobile-order-improvements.ts';
+import {fieldCatalogReceipt,fieldServiceCatalog} from "../lib/mobile-service-catalog.ts";
 import {fieldCustomerHistory,fieldOrderReceipt} from '../lib/mobile-order-records.ts';
 import {assignedToSession} from '../lib/mobile-field.ts';
 import {companyReportLogoFilter} from '../lib/company-report-logo.ts';
@@ -21,7 +22,7 @@ function setup({session={username:'tecnico',role:'Técnico'},journey=true,initia
     NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,
-    companyReportLogoFilter,process:{env:{}},
+    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,process:{env:{}},
     supabaseRest:async()=>({ok:true,json:async()=>[{trade_name:"Empresa de teste",cnpj:"documento de teste"}]}),
     PRIMARY_DATABASE_URL:'neon://test',commitNeonOperationalState:async(_id,_revision,payload)=>{saved=payload;context.state=payload;return payload;},
   });
@@ -117,4 +118,26 @@ test('GET history and receipt authorize the requested order before projecting cl
   assert.equal((await get('OS-FOREIGN','receipt')).status,403);
   assert.equal((await get('OS-1','receipt')).status,409);
   const receipt=await get('OS-HISTORY','receipt');assert.equal(receipt.status,200);assert.equal(receipt.body.receipt.report,'Serviço');assert.equal(receipt.body.receipt.company.name,'Empresa de teste');assert.equal(receipt.body.receipt.privateNote,undefined);
+});
+
+test("mobile API adds catalog service and product and returns only the confirmation, even after retry",async()=>{
+ const initial=state();initial.serviceOrders[0].total=650;
+ initial.moduleRecords.Serviços=[{id:"S1",name:"Higienização teste",price:200}];
+ initial.moduleRecords.Produtos=[{id:"P1",name:"Suporte teste",price:50,stockCurrent:4}];
+ const api=setup({initialState:initial});
+ for(const [index,action,serviceId,kind] of [[0,"add-service","S1","Serviço"],[1,"add-product","P1","Produto"]]){
+   const cmd={...command(),expectedToken:fieldOrderFingerprint((api.saved||initial).serviceOrders[0]),action,serviceId,quantity:1.5,expectedVersion:index,requestId:"catalog-operation-"+index};
+   const response=await api.fn(request(cmd));
+   assert.equal(response.status,200,JSON.stringify(response.body));
+   assert.equal(response.body.item.kind,kind);
+   assert.equal(response.body.item.id,serviceId);
+   assert.equal(response.body.item.quantity,1.5);
+   assert.equal(response.body.item.price,undefined);
+   assert.equal(api.saved.serviceOrders[0].total,650);
+   assert.equal(api.saved.moduleRecords.Produtos[0].stockCurrent,4);
+   const replay=await api.fn(request(cmd));
+   assert.equal(replay.body.replay,true);
+   assert.equal(replay.body.item.id,serviceId);
+   assert.equal(api.saved.serviceOrders[0].catalogItems.length,index+1);
+ }
 });

@@ -1,4 +1,5 @@
 "use client";
+import type {FieldCatalogReceipt} from "@/lib/mobile-service-catalog";
 import {FieldServicePicker} from "./FieldServicePicker";
 import {automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps, type FieldOrderStep} from "@/lib/mobile-order-steps";
 import {reportConsistency} from "@/lib/mobile-workflow-insights";
@@ -22,7 +23,7 @@ async function gps(){const cap=(window as unknown as {Capacitor?:{isNativePlatfo
   if(cap?.isNativePlatform?.()&&cap.isPluginAvailable?.("WorkRoute")&&cap.nativePromise)return cap.nativePromise("WorkRoute","position",{});
   return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({id:crypto.randomUUID(),capturedAt:new Date(p.timestamp).toISOString(),latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),reject,{enableHighAccuracy:true,timeout:15000,maximumAge:0}));
 }
-export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove,initialStep,online=true}:{order:MobileFieldOrder;requiresJourney:boolean;scope:string;canApprove:boolean;initialStep?:FieldOrderStep;online?:boolean;onSaved:(result?:{orderId:string;completedAt:string},nextStep?:FieldOrderStep)=>Promise<void>}){
+export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove,initialStep,online=true,catalogReceipt,onCatalogReceipt}:{order:MobileFieldOrder;requiresJourney:boolean;scope:string;canApprove:boolean;initialStep?:FieldOrderStep;online?:boolean;catalogReceipt?:FieldCatalogReceipt;onCatalogReceipt:(item:FieldCatalogReceipt)=>void;onSaved:(result?:{orderId:string;completedAt:string},nextStep?:FieldOrderStep)=>Promise<void>}){
   const [report,setReport]=useState(order.executedService||""),[diagnosis,setDiagnosis]=useState(order.diagnosis||""),[checklist,setChecklist]=useState(order.mobileChecklist||{});
   const [before,setBefore]=useState(""),[after,setAfter]=useState(""),[signature,setSignature]=useState(""),[signerName,setSignerName]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const [observations,setObservations]=useState(order.observations||""),[measurements,setMeasurements]=useState<FieldMeasurements>(order.measurements||{}),[beforePhotos,setBeforePhotos]=useState<string[]>([]),[afterPhotos,setAfterPhotos]=useState<string[]>([]),[equipmentLabelPhotos,setEquipmentLabelPhotos]=useState<string[]>([]),[equipmentLabelAbsent,setEquipmentLabelAbsent]=useState(Boolean(order.equipmentLabelAbsent)),[equipmentLabelAbsentReason,setEquipmentLabelAbsentReason]=useState(order.equipmentLabelAbsentReason||""),[template,setTemplate]=useState("");
@@ -90,15 +91,30 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   useEffect(()=>{if(review){reviewPanel.current?.focus({preventScroll:true});reviewPanel.current?.scrollIntoView({block:"start"});}},[review]);
   async function sendExtra(action:string,data:Record<string,unknown>){
     if(operationLock.current || submissionRef.current||confirmed||mediaBusy)return;
+    const catalogAction=action==="add-service"||action==="add-product";
     operationLock.current=true;setBusy(true);setNotice("");
     try{
       if(!navigator.onLine)throw new Error("Esta ação precisa de conexão. Seu relatório permanece no rascunho.");
       const response=await fetch("/api/mobile/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:crypto.randomUUID(),action,orderId:order.id,expectedVersion:order.fieldVersion,expectedToken:order.editToken,...data})});
-      const body=await response.json();if(!response.ok)throw new Error(body.error||"Operação não confirmada.");
+      const body=await response.json().catch(()=>null);
+      if(!response.ok||!body?.saved||body.orderId!==order.id||!Number.isInteger(body.version)){
+        if(catalogAction&&body?.code==="OS_VERSION_CONFLICT")throw new Error("A OS mudou desde que foi aberta. Use Atualizar dados, confira o rascunho e tente novamente.");
+        throw new Error(body?.error||"Não foi possível confirmar a operação. Atualize a OS e confira a lista antes de tentar novamente.");
+      }
+      if(catalogAction){
+        const item=body.item as FieldCatalogReceipt|undefined;
+        if(!item||item.orderId!==order.id||item.kind!==(action==="add-product"?"Produto":"Serviço")||item.id!==data.serviceId||typeof item.name!=="string"||item.quantity!==data.quantity)throw new Error("O servidor não devolveu o item incluído. Atualize a OS e confira a lista antes de tentar novamente.");
+        onCatalogReceipt(item);
+      }
       suppressDraft.current=true;setConfirmed(true);
-      if(latestDraft.current)await saveOrderDraft(scope,order.id,{...latestDraft.current,version:body.version,editToken:undefined,equipmentIds:action==="register-equipment"?body.equipmentIds:latestDraft.current.equipmentIds,savedAt:Date.now()});
+      const local=snapshot();
+      try{await saveOrderDraft(scope,order.id,{...local,version:body.version,editToken:undefined,equipmentIds:action==="register-equipment"?body.equipmentIds:local.equipmentIds});}
+      catch{setNotice("Operação confirmada. Não foi possível guardar o rascunho neste aparelho; confira o relatório antes de sair.");return;}
       await onSaved();
-    }catch(e){setNotice(e instanceof Error?e.message:"Operação não confirmada.");}finally{operationLock.current=false;setBusy(false);}
+    }catch(e){
+      if(catalogAction)throw e;
+      setNotice(e instanceof Error?e.message:"Operação não confirmada.");
+    }finally{operationLock.current=false;setBusy(false);}
   }
 
   function snapshot(pending?:PendingOrderSubmission):OrderDraft {
@@ -221,10 +237,10 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     </section>
 
     {mediaBusy&&<p role="status">Preparando as fotos selecionadas. Aguarde antes de salvar ou concluir.</p>}
-    {!review&&<details className={styles.osDisclosure}><summary>Outras ações da OS</summary>
+    {!review&&<details open={catalogReceipt?true:undefined} className={styles.osDisclosure}><summary>Outras ações da OS</summary>
     <FieldAttendanceControls order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     <LocalFieldAssistant diagnosis={diagnosis} report={report} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onApply={setReport}/>
-    <FieldServicePicker order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} send={sendExtra}/>
+    <FieldServicePicker refresh={async()=>{await saveOrderDraft(scope,order.id,snapshot());await onSaved();}} online={online} receipt={catalogReceipt} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} send={sendExtra}/>
     <FieldOrderTools scope={scope} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     </details>}
     {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} role="group" aria-label="Próxima ação da OS">
