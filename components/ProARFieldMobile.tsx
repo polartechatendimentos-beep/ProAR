@@ -6,7 +6,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 const MobileTechnicalLibrary=dynamic(()=>import("./MobileTechnicalLibrary").then(m=>m.MobileTechnicalLibrary));
 import {
-  ArrowLeft, ArrowRight, BookOpen, CalendarDays, ChevronRight,
+  AlertTriangle, ArrowLeft, ArrowRight, BookOpen, CalendarDays, CheckCircle2, ChevronRight,
   ClipboardList, CloudOff, Home, MapPin, Menu, RefreshCw,
   Search, ShieldCheck, Smartphone, UserRound, Wifi,
 } from "lucide-react";
@@ -259,21 +259,26 @@ export function ProARFieldMobile() {
     { id:"acervo", label:"Acervo", icon:BookOpen },
     { id:"mais", label:"Mais", icon:Menu },
   ];
+  const roleQuickLinks = /t[eé]cnico/i.test(data?.user.role||"")
+    ? [{label:"Minha agenda",caption:"Horários e visitas",tab:"agenda" as Tab,icon:CalendarDays,tone:"cyan"},{label:"Ordens de serviço",caption:"Abrir e acompanhar",tab:"ordens" as Tab,icon:ClipboardList,tone:"violet"},{label:"Acervo técnico",caption:"Consultar orientações",tab:"acervo" as Tab,icon:BookOpen,tone:"emerald"}]
+    : data?.user.manager
+      ? [{label:"Central de pendências",caption:"Solicitações e atrasos",tab:"central" as Tab,icon:ShieldCheck,tone:"amber"},{label:"Ordens de serviço",caption:"Acompanhar equipe",tab:"ordens" as Tab,icon:ClipboardList,tone:"cyan"},{label:"Agenda",caption:"Planejar atendimentos",tab:"agenda" as Tab,icon:CalendarDays,tone:"violet"},{label:"Acervo técnico",caption:"Consultar orientações",tab:"acervo" as Tab,icon:BookOpen,tone:"emerald"}]
+      : [{label:"Agenda",caption:"Horários e visitas",tab:"agenda" as Tab,icon:CalendarDays,tone:"cyan"},{label:"Ordens de serviço",caption:"Abrir e acompanhar",tab:"ordens" as Tab,icon:ClipboardList,tone:"violet"},{label:"Acervo técnico",caption:"Consultar orientações",tab:"acervo" as Tab,icon:BookOpen,tone:"emerald"}];
   return <div data-mobile-text={preferences.value.textScale} data-mobile-theme={appearance.resolved} data-proar-appearance={appearance.resolved} data-proar-accessible={sunlightMode?"true":undefined} className={`proar-ui-surface proar-ui-field ${styles.app} ${sunlightMode ? styles.sunlightMode : ""}`}>
     <div className={styles.shell}>
       <header className={styles.header}>
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
         <div className={styles.headerRight}>
           <button type="button" className={styles.iconButton} aria-label={sunlightMode ? "Desativar modo sol forte" : "Ativar modo sol forte"} aria-pressed={sunlightMode} title="Modo sol forte" onClick={()=>setSunlightMode(value=>!value)}><span aria-hidden="true">☀</span></button>
-          <span className={`${styles.connection} ${online && !error && !syncUnavailable ? styles.connectionOn : styles.connectionOff}`}><span className={styles.connectionDot}/>{online && !error && !syncUnavailable ? "Conectado" : "Sem sincronização"}</span>
+          <span className={`${styles.connection} ${online && !error && !syncUnavailable ? styles.connectionOn : styles.connectionOff}`} aria-label={online && !error && !syncUnavailable ? "Conectado à internet e sincronizado" : "Sem sincronização confirmada"}>{online && !error && !syncUnavailable ? <Wifi size={14} aria-hidden="true"/> : <CloudOff size={14} aria-hidden="true"/>}<span>{online && !error && !syncUnavailable ? "Conectado" : "Sem sincronização"}</span></span>
           <button type="button" className={styles.iconButton} aria-label="Atualizar dados" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={19} className={loading ? styles.spin : ""}/></button>
         </div>
       </header>
       <main className={styles.content}>
         {offlineNotice&&(tab!=="acervo"||current||offlineCopy)&&<p role="status" className={styles.syncBanner}>{offlineCopy?"Leitura offline • ":""}{offlineNotice}</p>}
-        {online && syncUnavailable && <p role="status" className={styles.warning}>A sincronização foi interrompida. Mostrando a última leitura enquanto o Mobile tenta reconectar.</p>}
+        {online && syncUnavailable && <p role="status" className={styles.warning}><AlertTriangle size={17} aria-hidden="true"/> A sincronização foi interrompida. Mostrando a última leitura enquanto o Mobile tenta reconectar.</p>}
         {!online && <div className={styles.warning}><CloudOff size={19}/>{current?"Offline: rascunho no aparelho. A conclusão depende da sincronização.":"Sem conexão. Você pode preencher o rascunho da OS neste aparelho. Você também pode deixar o envio preparado e sincronizar ao retornar a conexão. A conclusão só é confirmada pelo servidor."}</div>}
-        {completion&&<div role="status" className={styles.successPanel}><h2>OS concluída • {completion.orderId}</h2><p>Confirmada no servidor em {new Date(completion.completedAt).toLocaleString("pt-BR")}.</p><FieldOrderReceipt orderId={completion.orderId}/><button type="button" className={styles.secondaryAction} onClick={()=>setCompletion(null)}>Fechar confirmação</button></div>}
+        {completion&&<div role="status" className={styles.successPanel}><h2><CheckCircle2 size={20} aria-hidden="true"/> OS concluída • {completion.orderId}</h2><p>Confirmada no servidor em {new Date(completion.completedAt).toLocaleString("pt-BR")}.</p><FieldOrderReceipt orderId={completion.orderId}/><button type="button" className={styles.secondaryAction} onClick={()=>setCompletion(null)}>Fechar confirmação</button></div>}
         {error && !loginRequired && <div role="alert" className={styles.error}>{error}<button type="button" onClick={()=>void refresh()}>Tentar novamente</button><button type="button" onClick={()=>{setData(null);setSelected(null);setLoginRequired(true);}}>Entrar com outra conta</button></div>}
         {loginRequired&&!data&&<MobileLogin onAuthenticated={refresh}/>}
         {loading && !data && <div role="status" aria-label="Carregando atendimentos" className={styles.skeletonGrid}><p>Conectando aos atendimentos reais do ProAR...</p>{[1,2,3].map(i=><div key={i} className={styles.skeletonCard} aria-hidden="true"/>)}</div>}
@@ -315,6 +320,7 @@ export function ProARFieldMobile() {
               <p className={styles.eyebrow}>PAINEL OPERACIONAL</p>
               <ProarModuleTitle icon={Home} moduleName="Painel inicial" className={styles.title}>Olá, {firstName}</ProarModuleTitle>
               <p className={styles.subtitle}>Seus atendimentos em aberto conectados ao ProAR.</p>
+              <nav className={styles.roleQuickLinks} aria-label={`Atalhos para o perfil ${data.user.role}`}>{roleQuickLinks.map(({label,caption,tab:target,icon:Icon,tone})=><button type="button" key={target} data-tone={tone} onClick={()=>{setSelected(null);setTab(target);}}><span><Icon size={18} aria-hidden="true"/></span><strong>{label}<small>{caption}</small></strong><ArrowRight size={15} aria-hidden="true"/></button>)}</nav>
               <div className={styles.hero}>
                 <span className={styles.heroTop}><Smartphone size={18}/> PROAR MOBILE · DADOS REAIS</span>
                 <strong>{openOrders.length}</strong>
@@ -351,7 +357,7 @@ export function ProARFieldMobile() {
                 <button type="button" aria-expanded={showMoreOrderFilters} onClick={()=>setShowMoreOrderFilters(v=>!v)}>{showMoreOrderFilters?"Menos filtros":"Mais filtros"}</button>
               </div>
               <div className={styles.orderToolbar}><strong>{filtered.length} resultado(s)</strong><button type="button" onClick={()=>setFavoriteFilter(orderFilter)} title="Salvar filtro favorito">★ {favoriteFilter===orderFilter?"Favorito":"Salvar filtro"}</button>{favoriteFilter&&<button type="button" onClick={()=>{setOrderFilter(favoriteFilter);setVisibleLimit(100);}}>Meu filtro</button>}<button type="button" aria-pressed={groupOrders} onClick={()=>setGroupOrders(!groupOrders)}>{groupOrders?"Lista":"Agrupar"}</button><label>Ordenar <select value={orderSort} onChange={e=>setOrderSort(e.target.value as typeof orderSort)}><option value="date">Mais antigas</option><option value="recent">Mais recentes</option><option value="client">Cliente</option></select></label><button type="button" aria-pressed={compactOrders} onClick={()=>setCompactOrders(!compactOrders)}>{compactOrders?"Detalhado":"Compacto"}</button></div>
-              {sortedOrders.length ? (groupOrders?groupedOrders.map(group=><div key={group.label}><h2 className={styles.orderGroupTitle}>{group.label} · {group.orders.length}</h2>{group.orders.map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)}</div>):sortedOrders.slice(0,visibleLimit).map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)) : <div className={styles.empty}>Nenhuma OS encontrada com esse filtro.</div>}
+              {sortedOrders.length ? (groupOrders?groupedOrders.map(group=><div key={group.label}><h2 className={styles.orderGroupTitle}>{group.label} · {group.orders.length}</h2>{group.orders.map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)}</div>):sortedOrders.slice(0,visibleLimit).map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)) : <div className={styles.empty}><Search size={24} aria-hidden="true"/><h3>Nenhuma OS encontrada</h3><p>Limpe a busca ou os filtros para consultar outros atendimentos.</p><button type="button" className={styles.secondaryAction} onClick={()=>{setQuery("");setOrderFilter("all");setVisibleLimit(100);}}><RefreshCw size={15} aria-hidden="true"/> Limpar busca e filtros</button></div>}
               {filtered.length>visibleLimit&&<button className={styles.secondaryAction} type="button" onClick={()=>setVisibleLimit(limit=>limit+100)}>Carregar mais OS ({filtered.length-visibleLimit} restantes)</button>}
             </section>}
             {tab === "mais" && <section className={styles.screen}>
