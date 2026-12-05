@@ -86,3 +86,17 @@ footer{border-color:var(--ux-border)!important;color:#60758c!important}
 @media(prefers-reduced-motion:reduce) {
   .app-shell :is(button,a,input,select,textarea) { scroll-behavior:auto!important; transition-duration:0s!important; }
 }
+
+/* Formulários usam a mesma hierarquia e altura, sem alterar a sequência dos campos. */
+.app-shell :is(.form-grid,.settings-form,.os-form-grid) { gap:12px; }
+.app-shell :is(.form-grid,.settings-form,.os-form-grid) > label {
+  display:grid;
+  align-content:start;
+  gap:6px;
+  line-height:1.4;
+  font-weight:700;
+}
+.app-shell :is(.modal,.settings-form,.os-workspace,.module-page) :is(input:not([type=checkbox]):not([type=radio]),select) { min-height:40px; }
+@media(max-width:767px) {
+  .app-shell :is(.modal,.settings-form,.os-workspace,.module-page) :is(input:not([type=checkbox]):not([type=radio]),select) { min-height:44px; }
+}
