@@ -1110,7 +1110,7 @@ function ServiceOrders({ onOpen, onSelect, onDelete, onUpdate, serviceOrders: so
       {serviceOrders.length ? <>
         <div className="table-wrap os-desktop-list"><table><thead><tr><th>ORDEM</th><th>CLIENTE / LOCAL</th><th>DATA / HORÁRIO</th><th>REVISÃO</th><th>TÉCNICO</th><th>SITUAÇÃO</th><th>AÇÕES RÁPIDAS</th></tr></thead><tbody>{serviceOrders.map(order => { const reviewDate = serviceOrderReviewDate(order); return <tr className="clickable-row" title="Clique duas vezes para abrir a ordem" onDoubleClick={() => onSelect(order)} key={`manage-${order.id}`}><td><b className="order-id">{order.id}</b></td><td><div className="client-cell"><span>{order.avatar}</span><div><strong>{order.client}</strong><small>{order.unit}</small></div></div></td><td>{order.date ? new Date(`${order.date}T12:00:00`).toLocaleDateString("pt-BR") : "Sem data"} • {order.time || "Sem horário"}</td><td>{reviewDate ? <span className="review-date"><Bell size={12}/>{new Date(`${reviewDate}T12:00:00`).toLocaleDateString("pt-BR")}</span> : "—"}</td><td><div className="tech"><span>{(order.tech || "").split(" ").map(name => name[0]).slice(0,2).join("")}</span>{order.tech || "Sem técnico"}</div></td><td><span className={`status ${order.tone}`} data-proar-tone={orderVisualTone(order.status)}><i aria-hidden="true"/> {order.status}</span></td><td>{orderActions(order)}</td></tr>; })}</tbody></table></div>
         <ServiceOrderMobileList orders={serviceOrders} today={todayIso} onOpen={onSelect} renderActions={orderActions}/>
-      </> : <div className="linked-empty"><ClipboardList size={22}/><h4>{sourceServiceOrders.length ? "Nenhuma ordem para estes filtros" : "Nenhuma ordem cadastrada"}</h4><p>{sourceServiceOrders.length ? "Altere a busca ou a situação." : "Crie uma nova ordem para iniciar a operação."}</p>{sourceServiceOrders.length>0&&<button type="button" className="outline-btn" onClick={()=>{setQuery("");setVisibility("Todas");}}>Ver todas as ordens</button>}</div>}
+      </> : <div className="linked-empty"><ClipboardList size={22}/><h4>{sourceServiceOrders.length ? "Nenhuma ordem para estes filtros" : "Nenhuma ordem cadastrada"}</h4><p>{sourceServiceOrders.length ? "Altere a busca ou a situação." : "Crie uma nova ordem para iniciar a operação."}</p>{sourceServiceOrders.length>0&&<button type="button" className="outline-btn" onClick={()=>{setQuery("");setVisibility("Todas");}}><Filter size={14}/> Limpar busca e ver todas</button>}</div>}
     </div>
   </section>;
 }
@@ -6037,7 +6037,15 @@ export default function Home() {
     const updatedOrders = serviceOrders.map(item => item.id === order.id ? { ...item, status: "Cancelada", tone: "red", changeReason: reason.trim() } : item);
     if(!await persistSharedState(customerRecords,updatedOrders,moduleRecords,false))return;
     setSelectedOrder(null);
-    setSavedMessage(`Ordem ${order.id} cancelada. O histórico foi preservado.`);
+    showFeedback(`Ordem ${order.id} cancelada. O histórico foi preservado.`, "success", 8500, [{
+      label:"Desfazer",
+      onClick:async()=>{
+        const latest=serviceOrders.find(item=>item.id===order.id);
+        if(!latest||!/cancelad/i.test(latest.status||"")){showFeedback("Não foi possível desfazer: a OS mudou desde o cancelamento.","warning");return;}
+        const restoredOrders=serviceOrders.map(item=>item.id===order.id?order:item);
+        if(await persistSharedState(customerRecords,restoredOrders,moduleRecords,false))showFeedback(`Cancelamento da OS ${order.id} desfeito. O status anterior foi restaurado.`,"success");
+      },
+    }]);
   };
   const deleteModuleRecord = async (moduleName: string, record: ModuleRecord) => {
     const reason = window.prompt("Informe o motivo do cancelamento ou inativação:");
