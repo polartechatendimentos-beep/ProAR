@@ -3880,7 +3880,7 @@ type ModalSave = {
   status: string;
   value: number;
   category: string;
-  productGroup: string;
+  productGroup?: string;
   kind: "Serviço" | "Produto";
   catalogItems: { id: string; name: string; kind: "Serviço" | "Produto"; quantity?: number }[];
   purchaseItems: PurchaseItem[];
@@ -5894,7 +5894,7 @@ export default function Home() {
         date: data.date,
         value: data.value,
         category: data.category,
-        productGroup: requestedModule === "Produtos" ? data.productGroup.trim() || undefined : undefined,
+        productGroup: requestedModule === "Produtos" ? data.productGroup?.trim() || undefined : undefined,
         purchaseItems: data.purchaseItems,
         paymentType: data.paymentType,
         paymentMethod: data.paymentMethod,
