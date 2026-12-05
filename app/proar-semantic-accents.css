@@ -402,3 +402,49 @@
   outline: 2px solid var(--mobile-nav-accent, var(--proar-cyan));
   outline-offset: 1px;
 }
+
+
+/* A experiência móvel dedicada usa classes app-shell sem o modificador proar-full-system. */
+.app-shell .mobile-nav button:nth-child(5n + 1) { --mobile-nav-accent: var(--proar-cyan); }
+.app-shell .mobile-nav button:nth-child(5n + 2) { --mobile-nav-accent: var(--proar-violet); }
+.app-shell .mobile-nav button:nth-child(5n + 3) { --mobile-nav-accent: var(--proar-emerald); }
+.app-shell .mobile-nav button:nth-child(5n + 4) { --mobile-nav-accent: var(--proar-amber); }
+.app-shell .mobile-nav button:nth-child(5n) { --mobile-nav-accent: var(--proar-rose); }
+.app-shell .mobile-nav button[aria-controls="proar-modules-sidebar"] { --mobile-nav-accent: var(--proar-violet); }
+.app-shell .mobile-nav button { color: #dceaf7 !important; }
+.app-shell .mobile-nav button > svg {
+  color: var(--mobile-nav-accent, var(--proar-cyan)) !important;
+  stroke: currentColor !important;
+}
+.app-shell .mobile-nav button.active {
+  color: var(--mobile-nav-accent, var(--proar-cyan)) !important;
+  background: color-mix(in srgb, var(--mobile-nav-accent, var(--proar-cyan)) 17%, #102338) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mobile-nav-accent, var(--proar-cyan)) 38%, transparent);
+}
+.app-shell .mobile-nav button:focus-visible { outline: 2px solid var(--mobile-nav-accent, var(--proar-cyan)); outline-offset: 1px; }
+
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article {
+  border-color: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 38%, var(--ux-border, #52697d)) !important;
+  background: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 8%, var(--ux-surface, #203746)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article:nth-child(5n + 1) { --finance-accent: var(--proar-cyan); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article:nth-child(5n + 2) { --finance-accent: var(--proar-violet); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article:nth-child(5n + 3) { --finance-accent: var(--proar-emerald); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article:nth-child(5n + 4) { --finance-accent: var(--proar-amber); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article:nth-child(5n) { --finance-accent: var(--proar-rose); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article .money-icon,
+:root:not([data-proar-high-contrast="true"]) .app-shell .finance-control-strip > article > span:not(.money-icon) {
+  color: var(--finance-accent, var(--proar-cyan)) !important;
+  background: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 17%, var(--ux-surface, #203746)) !important;
+  border-color: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 36%, var(--ux-border, #52697d)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .management-flow article { --flow-accent: var(--proar-cyan); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .management-flow article:nth-child(5n + 2) { --flow-accent: var(--proar-violet); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .management-flow article:nth-child(5n + 3) { --flow-accent: var(--proar-emerald); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .management-flow article:nth-child(5n + 4) { --flow-accent: var(--proar-amber); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .management-flow article:nth-child(5n) { --flow-accent: var(--proar-rose); }
+:root:not([data-proar-high-contrast="true"]) .app-shell .management-flow article > span {
+  color: var(--flow-accent) !important;
+  background: color-mix(in srgb, var(--flow-accent) 19%, var(--ux-surface, #203746)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flow-accent) 38%, transparent) !important;
+}
