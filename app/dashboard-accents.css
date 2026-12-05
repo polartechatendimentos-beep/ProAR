@@ -118,3 +118,97 @@
   outline: 2px solid var(--dash-cyan);
   outline-offset: 2px;
 }
+
+/* Ordens do dia: nome, unidade e serviço no mesmo bloco em telas estreitas. */
+.dashboard-today-orders .dashboard-today-list { display: none; }
+@media (max-width: 767px) {
+  .app-shell .dashboard-accents .dashboard-today-orders .dashboard-today-table {
+    display: none !important;
+  }
+  .app-shell .dashboard-accents .dashboard-today-orders .panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .app-shell .dashboard-accents .dashboard-today-orders .dashboard-today-agenda {
+    min-height: 44px;
+    padding: 6px 10px;
+    white-space: normal;
+  }
+  .dashboard-today-orders .dashboard-today-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 10px;
+    list-style: none;
+  }
+  .dashboard-today-list > li { min-width: 0; }
+  .app-shell .dashboard-accents .dashboard-today-orders .dashboard-today-card {
+    width: 100%;
+    height: auto;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 18px;
+    align-items: start;
+    gap: 7px 9px;
+    padding: 10px;
+    border: 1px solid var(--ux-border);
+    border-radius: 10px;
+    background: var(--ux-surface) !important;
+    color: var(--ux-text) !important;
+    text-align: start;
+    line-height: 1.32;
+  }
+  .dashboard-today-avatar {
+    display: grid;
+    place-items: center;
+    height: 34px;
+    border: 1px solid var(--ux-border);
+    border-radius: 8px;
+    font-size: .72rem;
+    font-weight: 800;
+  }
+  .dashboard-today-client {
+    display: grid;
+    align-self: center;
+    min-width: 0;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .app-shell .dashboard-accents .dashboard-today-card .dashboard-today-client strong {
+    color: var(--ux-text) !important;
+    font-size: 1rem !important;
+    font-weight: 800;
+    white-space: normal;
+  }
+  .app-shell .dashboard-accents .dashboard-today-card .dashboard-today-client small {
+    color: var(--ux-muted) !important;
+    white-space: normal;
+  }
+  .dashboard-today-open { align-self: center; }
+  .dashboard-today-service, .dashboard-today-meta {
+    grid-column: 1 / -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .dashboard-today-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 10px;
+    font-size: .76rem;
+  }
+  .dashboard-today-meta > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+  }
+  .dashboard-today-meta svg { flex: none; }
+  :root:not([data-proar-high-contrast="true"]) .dashboard-today-card
+    :is(.dashboard-today-avatar, .dashboard-today-open) {
+    color: var(--dash-cyan) !important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .dashboard-today-card .dashboard-today-avatar {
+    background: color-mix(in srgb, var(--dash-cyan) 13%, var(--ux-surface)) !important;
+  }
+}
