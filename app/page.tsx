@@ -1997,7 +1997,9 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
       <div className="procurement-filter-row">
         <label>Municípios na área<select value={municipalityMode} onChange={event=>setMunicipalityMode(event.target.value as "all"|"include"|"exclude")}><option value="all">Todas as cidades no raio</option><option value="include">Somente cidades selecionadas</option><option value="exclude">Todas, exceto selecionadas</option></select></label>
         <label>Prazo de propostas<select value={searchHorizon} onChange={event=>setSearchHorizon(Number(event.target.value))}><option value={30}>Próximos 30 dias</option><option value={90}>Próximos 90 dias</option><option value={366}>Próximos 12 meses</option></select></label>
-        <label className="procurement-checkbox"><input type="checkbox" checked={onlyOpen} onChange={event=>setOnlyOpen(event.target.checked)}/> Somente prazos em aberto</label>        <button type="button" className="primary-btn procurement-search-button" disabled={loading} onClick={()=>void load(false)}><Search size={15}/>{loading?"Buscando fontes...":"Buscar oportunidades"}</button>      </div>      <p className="procurement-help">Base geográfica: Mirassol/SP • {cityDirectory.length} município(s) no raio de {radius} km • distâncias aproximadas. A busca consulta fontes públicas conectadas e filtra os resultados pela área escolhida.</p>
+        <label className="procurement-checkbox"><input type="checkbox" checked={onlyOpen} onChange={event=>setOnlyOpen(event.target.checked)}/> Somente prazos em aberto</label>
+        <button type="button" className="primary-btn procurement-search-button" disabled={loading} onClick={()=>void load(false)}><Search size={15}/>{loading?"Buscando fontes...":"Buscar oportunidades"}</button>      </div>
+      <p className="procurement-help">Base geográfica: Mirassol/SP • {cityDirectory.length} município(s) no raio de {radius} km • distâncias aproximadas. A busca consulta fontes públicas conectadas e filtra os resultados pela área escolhida.</p>
       <div className="procurement-saved-searches">
         <div className="procurement-save-form"><input value={saveSearchName} onChange={event=>setSaveSearchName(event.target.value)} placeholder="Nome para salvar esta busca"/><button className="outline-btn" disabled={!saveSearchName.trim()} onClick={saveSearch}><Save size={14}/>Salvar busca</button></div>
         <select aria-label="Abrir busca salva" defaultValue="" onChange={event=>{const entry=savedSearches.find(item=>item.id===event.target.value);if(entry)applySavedSearch(entry);event.target.value="";}}><option value="">Abrir busca salva…</option>{savedSearches.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
@@ -3996,7 +3998,9 @@ async function passwordHash(value: string) {
   const bytes = new TextEncoder().encode(value);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
-}function LoginScreen({ onLogin }: { onLogin: (user: AuthenticatedUser) => void }) {  const tenant = typeof window !== "undefined" ? (() => { const host=window.location.hostname.toLowerCase(); const root=(process.env.NEXT_PUBLIC_PROAR_ROOT_DOMAIN || "proar.online").toLowerCase(); if(host.endsWith(`.${root}`)){ const sub=host.slice(0,-(`.${root}`.length)); if(sub && !["www","manager","teste","api","admin","docs","status"].includes(sub)) return sub; } return new URLSearchParams(window.location.search).get("tenant") || ""; })() : "";
+}
+
+function LoginScreen({ onLogin }: { onLogin: (user: AuthenticatedUser) => void }) {  const tenant = typeof window !== "undefined" ? (() => { const host=window.location.hostname.toLowerCase(); const root=(process.env.NEXT_PUBLIC_PROAR_ROOT_DOMAIN || "proar.online").toLowerCase(); if(host.endsWith(`.${root}`)){ const sub=host.slice(0,-(`.${root}`.length)); if(sub && !["www","manager","teste","api","admin","docs","status"].includes(sub)) return sub; } return new URLSearchParams(window.location.search).get("tenant") || ""; })() : "";
   const [tenantCompany, setTenantCompany] = useState<{trade_name?: string; legal_name?: string; logo_path?: string; status?: string; brand_config?: {logo?: string; systemName?: string; tagline?: string; primaryColor?: string}; daysRemaining?: number; expired?: boolean} | null>(null);
   const [blockedMessage, setBlockedMessage] = useState("");
   useEffect(() => { if (!tenant) return; fetch(`/api/trial/company?slug=${encodeURIComponent(tenant)}`, {cache:"no-store"}).then(async r => r.ok ? (await r.json()).company : null).then(company => { setTenantCompany(company); setBlockedMessage(company && company.status !== "active" ? "Sistema bloqueado. Entre em contato com a equipe da ProAR." : ""); if (company?.trade_name) document.title = `${company.trade_name} | ProAR Gestão de Serviços`; }).catch(()=>{}); }, [tenant]);
@@ -5996,7 +6000,9 @@ export default function Home() {
             date: dueDate.toISOString().slice(0, 10),
             value: installmentValue,
             category: data.category || "Compra de produtos",
-            paymentType: data.paymentType,            paymentMethod: data.paymentMethod,            transactionType: "Pagar",            purchaseId: record.id,
+            paymentType: data.paymentType,
+            paymentMethod: data.paymentMethod,            transactionType: "Pagar",
+            purchaseId: record.id,
             installmentNumber: index + 1,
             installments: installmentCount,
           };
