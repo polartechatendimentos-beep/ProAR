@@ -104,3 +104,49 @@
   .proar-full-system .os-mobile-next-step strong{font-weight:700}
   :root[data-proar-system-theme="light"] .proar-full-system .os-mobile-open .os-mobile-next-step{color:#294963;}
 }
+
+/* Cada ordem usa o mesmo acento do seu status, com a data em destaque quando há atraso. */
+@media screen and (max-width: 900px) {
+  :root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system
+    .service-orders .os-mobile-card[data-proar-tone] {
+    border-inline-start: 4px solid var(--proar-accent);
+    background: color-mix(in srgb, var(--proar-accent) 7%, var(--ux-surface)) !important;
+  }
+  :root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system
+    .service-orders .os-mobile-card[data-proar-tone] .os-mobile-open {
+    background: color-mix(in srgb, var(--proar-accent) 8%, var(--ux-surface)) !important;
+  }
+  body .app-shell.proar-full-system .service-orders .os-mobile-card .os-mobile-open .os-mobile-card-head {
+    background: transparent !important;
+  }
+  body .app-shell.proar-full-system .service-orders .os-mobile-card .os-mobile-open .os-mobile-service {
+    color: var(--ux-text) !important;
+  }
+  .os-mobile-card .os-mobile-meta { gap: 5px; }
+  .os-mobile-card .os-mobile-meta > span {
+    align-items: center;
+    flex-wrap: wrap;
+    max-width: 100%;
+    padding: 3px 6px;
+    border: 1px solid var(--ux-border);
+    border-radius: 6px;
+    line-height: 1.25;
+  }
+  :root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system
+    .service-orders .os-mobile-card .os-mobile-open .os-mobile-meta > [data-proar-tone] {
+    background: color-mix(in srgb, var(--proar-accent) 10%, var(--ux-surface)) !important;
+    color: var(--proar-accent) !important;
+    border-color: color-mix(in srgb, var(--proar-accent) 40%, var(--ux-border)) !important;
+  }
+  .os-mobile-deadline-label {
+    border-inline-start: 1px solid currentColor;
+    padding-inline-start: 4px;
+    font-weight: 800;
+  }
+  :root:not([data-proar-high-contrast="true"]) .os-mobile-card[data-proar-tone] .os-mobile-arrow {
+    color: var(--proar-accent) !important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .service-orders .os-mobile-actions[open] > summary {
+    color: var(--proar-cyan) !important;
+  }
+}
