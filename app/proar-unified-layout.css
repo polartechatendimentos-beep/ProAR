@@ -100,3 +100,20 @@ footer{border-color:var(--ux-border)!important;color:#60758c!important}
 @media(max-width:767px) {
   .app-shell :is(.modal,.settings-form,.os-workspace,.module-page) :is(input:not([type=checkbox]):not([type=radio]),select) { min-height:44px; }
 }
+
+
+/* Ações do ERP: azul para confirmar, verde para concluir, âmbar para atenção e rosa para cancelar. */
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button){background:linear-gradient(115deg,#1687d8,#1764bd)!important;color:#fff!important;border:1px solid #55b5ed!important;box-shadow:0 4px 12px rgba(20,116,190,.22)!important;transition:background .16s,border-color .16s,box-shadow .16s,transform .12s!important}
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button):hover:not(:disabled){background:linear-gradient(115deg,#20a4e8,#2179d0)!important;border-color:#83d3ff!important;box-shadow:0 6px 16px rgba(20,145,220,.28)!important}
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button):active:not(:disabled){transform:translateY(1px);box-shadow:0 2px 7px rgba(20,116,190,.2)!important}
+.app-shell :is(.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button){transition:background .16s,border-color .16s,color .16s,transform .12s!important}
+.app-shell :is(.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button):active:not(:disabled){transform:translateY(1px)}
+.app-shell :is(button.success,button.success-btn,button.confirm-btn,button.complete-btn,button.finish-btn,button.receive-btn){background:linear-gradient(115deg,#15966f,#087d67)!important;color:#fff!important;border:1px solid #4bd2a3!important}
+.app-shell :is(button.success,button.success-btn,button.confirm-btn,button.complete-btn,button.finish-btn,button.receive-btn):hover:not(:disabled){background:linear-gradient(115deg,#20ad81,#0b9278)!important;border-color:#80f0c4!important}
+.app-shell :is(button.warning,button.warning-btn,button.attention-btn){background:linear-gradient(115deg,#8a641b,#73500f)!important;color:#fff2c8!important;border:1px solid #d5a73d!important}
+.app-shell :is(button.warning,button.warning-btn,button.attention-btn):hover:not(:disabled){background:linear-gradient(115deg,#a27620,#8c6114)!important;border-color:#f1ca68!important}
+.app-shell :is(button.danger,button.danger-btn,button.delete-btn,button.cancel-btn,.record-actions button.danger,.works-grid article>footer .danger){background:linear-gradient(115deg,#a92e4b,#86233e)!important;color:#fff!important;border:1px solid #ec7892!important}
+.app-shell :is(button.danger,button.danger-btn,button.delete-btn,button.cancel-btn,.record-actions button.danger,.works-grid article>footer .danger):hover:not(:disabled){background:linear-gradient(115deg,#c23a58,#9c2846)!important;border-color:#ff9caf!important}
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button,.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button,button.success,button.success-btn,button.confirm-btn,button.complete-btn,button.finish-btn,button.receive-btn,button.warning,button.warning-btn,button.attention-btn,button.danger,button.danger-btn,button.delete-btn,button.cancel-btn):disabled{opacity:.5!important;filter:saturate(.55);box-shadow:none!important;transform:none!important;cursor:not-allowed!important}
+.app-shell :is(.primary-btn,.os-primary-button,.settle-button,.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button,button.success,button.success-btn,button.confirm-btn,button.complete-btn,button.finish-btn,button.receive-btn,button.warning,button.warning-btn,button.attention-btn,button.danger,button.danger-btn,button.delete-btn,button.cancel-btn) svg{flex:none}
+@media(prefers-reduced-motion:reduce){.app-shell :is(.primary-btn,.os-primary-button,.settle-button,.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button,button.success,button.success-btn,button.confirm-btn,button.complete-btn,button.finish-btn,button.receive-btn,button.warning,button.warning-btn,button.attention-btn,button.danger,button.danger-btn,button.delete-btn,button.cancel-btn){transition:none!important}}
