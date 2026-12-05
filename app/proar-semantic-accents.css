@@ -475,3 +475,15 @@
   border-inline-start: 3px solid var(--flow-accent, var(--proar-cyan));
   background: color-mix(in srgb, var(--flow-accent, var(--proar-cyan)) 6%, var(--ux-surface, #203746)) !important;
 }
+
+
+/* Espaço seguro: a navegação fixa e o assistente não devem cobrir o conteúdo no celular. */
+@media (max-width: 800px) {
+  .app-shell:is(.has-mobile-nav,.mobile-dedicated-experience) { --proar-mobile-nav-space: 112px; }
+  .app-shell:is(.has-mobile-nav,.mobile-dedicated-experience) .main {
+    padding-bottom: calc(var(--proar-mobile-nav-space) + env(safe-area-inset-bottom)) !important;
+  }
+  .app-shell:is(.has-mobile-nav,.mobile-dedicated-experience) .mobile-nav {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+}

@@ -162,8 +162,8 @@
 .orderToolbar button,.orderToolbar select,.filterChips button{min-height:48px}
 
 /* Mobile layout v3: contain ERP cascade and pair every surface with readable text. */
-.app{--field-bg:#081a32;--field-card:#102944;--field-soft:#163451;--field-text:#f1f7ff;--field-muted:#bed0e3;--field-line:#365a7d;--field-accent:#78d7ff;font-family:var(--font-geist-sans),Arial,sans-serif}
-.app[data-mobile-theme="light"]{--field-bg:#f3f7fb;--field-card:#fff;--field-soft:#eaf3fc;--field-text:#18334d;--field-muted:#526b83;--field-line:#c8d8e7;--field-accent:#086da4}
+.app{--field-bg:#081a32;--field-card:#102944;--field-soft:#163451;--field-text:#f1f7ff;--field-muted:#bed0e3;--field-line:#365a7d;--field-accent:#78d7ff;--nav-cyan:#67d8ff;--nav-violet:#b7b4ff;--nav-emerald:#5de5b3;--nav-amber:#f9cb66;--nav-rose:#ffa0b3;font-family:var(--font-geist-sans),Arial,sans-serif}
+.app[data-mobile-theme="light"]{--field-bg:#f3f7fb;--field-card:#fff;--field-soft:#eaf3fc;--field-text:#18334d;--field-muted:#526b83;--field-line:#c8d8e7;--field-accent:#086da4;--nav-cyan:#005f81;--nav-violet:#5242a4;--nav-emerald:#006548;--nav-amber:#7c4f00;--nav-rose:#a21d3d}
 .app:not(.sunlightMode) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:var(--field-card)!important;color:var(--field-text)!important;border:1px solid var(--field-line)!important;color-scheme:inherit;font-size:16px;max-width:100%;box-sizing:border-box}
 .app:not(.sunlightMode) :is(input,textarea)::placeholder{color:var(--field-muted)!important;opacity:1}
 .app .search input{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;min-height:40px}
@@ -387,3 +387,19 @@
   font-size: 1.38rem;
   font-variant-numeric: tabular-nums;
 }
+
+
+/* Navegação do app de campo: tons semânticos também aparecem nas abas inativas. */
+.app .bottomNav .navItem:nth-child(5n + 1) { --nav-active: var(--nav-cyan); }
+.app .bottomNav .navItem:nth-child(5n + 2) { --nav-active: var(--nav-violet); }
+.app .bottomNav .navItem:nth-child(5n + 3) { --nav-active: var(--nav-emerald); }
+.app .bottomNav .navItem:nth-child(5n + 4) { --nav-active: var(--nav-amber); }
+.app .bottomNav .navItem:nth-child(5n) { --nav-active: var(--nav-rose); }
+.app .bottomNav .navItem { color: var(--field-muted); transition: color .18s ease, background-color .18s ease; }
+.app .bottomNav .navItem > svg { color: var(--nav-active, var(--field-accent)); stroke: currentColor; }
+.app .bottomNav .navItem.navActive {
+  color: var(--nav-active, var(--field-accent)) !important;
+  background: color-mix(in srgb, var(--nav-active, var(--field-accent)) 13%, var(--field-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-active, var(--field-accent)) 35%, transparent);
+}
+.app .bottomNav .navItem:focus-visible { outline: 2px solid var(--nav-active, var(--field-accent)); outline-offset: 1px; }

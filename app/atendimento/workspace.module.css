@@ -863,3 +863,39 @@
 .workspaceDark:not([data-proar-accessible="true"]) .nextChat {
   border-inline-start-color: #f9cb66;
 }
+
+
+/* Tons de relacionamento alinhados à paleta semântica usada no ProAR e no Mobile. */
+.workspace {
+  --proar-cyan:#005f81;
+  --proar-violet:#5242a4;
+  --proar-emerald:#006548;
+  --proar-amber:#7c4f00;
+  --proar-rose:#a21d3d;
+}
+.workspaceDark {
+  --proar-cyan:#67d8ff;
+  --proar-violet:#b7b4ff;
+  --proar-emerald:#5de5b3;
+  --proar-amber:#f9cb66;
+  --proar-rose:#ffa0b3;
+}
+.workspace .queueCard { --queue-accent:var(--line); }
+.workspace .queueCard[data-tone="critical"] { --queue-accent:var(--proar-rose); }
+.workspace .queueCard[data-tone="waiting"] { --queue-accent:var(--proar-amber); }
+.workspace .queueCard[data-tone="active"] { --queue-accent:var(--proar-cyan); }
+.workspace .queueCard[data-tone="opportunity"] { --queue-accent:var(--proar-emerald); }
+.workspace.workspace .queueCard[data-tone] > .contact {
+  background:color-mix(in srgb,var(--queue-accent) 6%,var(--surface))!important;
+}
+.workspace.workspace .queueCard[data-tone] > .contact.selected {
+  background:color-mix(in srgb,var(--queue-accent) 13%,var(--surface))!important;
+}
+.workspace .queueCard[data-tone="critical"] .urgentBadge {
+  color:var(--proar-rose);
+  background:color-mix(in srgb,var(--proar-rose) 13%,var(--surface));
+}
+.workspace .queueCard[data-tone="waiting"] .waitingBadge {
+  color:var(--proar-amber);
+  background:color-mix(in srgb,var(--proar-amber) 13%,var(--surface));
+}
