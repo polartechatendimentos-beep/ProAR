@@ -928,3 +928,14 @@
 .workspace :is(button.primaryCta,button.claimAction,.sendBar button,button.success,button.successAction,button.confirmAction,button.completeAction,button.receiveAction,button.warning,button.warningAction,button.attentionAction,button.danger,button.dangerAction,button.deleteAction,button.cancelAction):disabled{opacity:.48!important;filter:saturate(.55);box-shadow:none!important;transform:none!important;cursor:not-allowed}
 .workspace :is(.primaryCta,.claimAction,.sendBar button,.secondaryCta,.quickReplies button,.contextTabs button,button.success,button.successAction,button.confirmAction,button.completeAction,button.receiveAction,button.warning,button.warningAction,button.attentionAction,button.danger,button.dangerAction,button.deleteAction,button.cancelAction) svg{flex:none}
 @media(prefers-reduced-motion:reduce){.workspace :is(button,.primaryCta,.secondaryCta){transition:none!important}}
+
+
+/* Feedback com ícone, texto e estado sem depender apenas da cor. */
+.workspace .feedback{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:9px;padding:10px 12px;background:var(--surface);color:var(--ink);font-weight:650}
+.workspace .feedback>span{display:inline-flex;flex:none;margin-top:1px;color:var(--blue)}
+.workspace .feedback[data-tone="success"]{background:var(--green-soft);border-color:#83cbb0;color:#075b46}
+.workspace .feedback[data-tone="success"]>span{color:#087e60}
+.workspace .feedback[data-tone="error"]{background:#fff0f1;border-color:#e3a1aa;color:#84283a}
+.workspace .feedback[data-tone="error"]>span{color:#b42d48}
+.workspace .queueEmpty button+button{margin-top:8px}
+@media(prefers-reduced-motion:reduce){.workspace .feedback{transition:none}}
