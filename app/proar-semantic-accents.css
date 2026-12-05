@@ -321,3 +321,55 @@
   font-size: .94rem;
   font-variant-numeric: tabular-nums;
 }
+
+
+/* Cores semânticas para os cartões financeiros, fluxo e integração Mercado Pago no tema escuro. */
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article {
+  border-color: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 38%, var(--ux-border)) !important;
+  background: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 8%, var(--ux-surface)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article:nth-child(5n + 1) { --finance-accent: var(--proar-emerald); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article:nth-child(5n + 2) { --finance-accent: var(--proar-amber); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article:nth-child(5n + 3) { --finance-accent: var(--proar-rose); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article:nth-child(5n + 4) { --finance-accent: var(--proar-cyan); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article:nth-child(5n) { --finance-accent: var(--proar-violet); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article .money-icon {
+  color: var(--finance-accent) !important;
+  background: color-mix(in srgb, var(--finance-accent) 17%, var(--ux-surface)) !important;
+  border: 1px solid color-mix(in srgb, var(--finance-accent) 34%, var(--ux-border));
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .finance-control-strip > article :is(small,strong) { color: var(--ux-text) !important; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article {
+  --flow-accent: var(--proar-cyan);
+  background: color-mix(in srgb, var(--flow-accent) 6%, var(--ux-surface)) !important;
+  border-color: color-mix(in srgb, var(--flow-accent) 22%, var(--ux-border)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article:nth-child(5n + 2) { --flow-accent: var(--proar-violet); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article:nth-child(5n + 3) { --flow-accent: var(--proar-emerald); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article:nth-child(5n + 4) { --flow-accent: var(--proar-amber); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article:nth-child(5n) { --flow-accent: var(--proar-rose); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article > span {
+  background: color-mix(in srgb, var(--flow-accent) 22%, var(--ux-surface)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flow-accent) 46%, transparent) !important;
+  color: var(--flow-accent) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article b { color: var(--ux-text) !important; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .management-flow article small { color: var(--ux-text-muted, #b5c5d2) !important; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel {
+  color: var(--ux-text) !important;
+  border-color: var(--ux-border) !important;
+  background: var(--ux-surface) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel > summary {
+  color: var(--ux-text) !important;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--proar-cyan) 16%, var(--ux-surface)), color-mix(in srgb, var(--proar-violet) 12%, var(--ux-surface))) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel :is(strong, b) { color: var(--ux-text) !important; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel :is(p, small, .mp-footnote) { color: var(--ux-text-muted, #b5c5d2) !important; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel .mp-mark { background: var(--proar-cyan) !important; color: #052033 !important; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel .mp-content :is(button,a) {
+  background: color-mix(in srgb, var(--proar-cyan) 14%, var(--ux-surface)) !important;
+  border-color: color-mix(in srgb, var(--proar-cyan) 44%, var(--ux-border)) !important;
+  color: var(--ux-text) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .mp-panel .mp-content :is(button,a):is(:hover,:focus-visible) { background: color-mix(in srgb, var(--proar-cyan) 24%, var(--ux-surface)) !important; }
