@@ -403,3 +403,16 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-active, var(--field-accent)) 35%, transparent);
 }
 .app .bottomNav .navItem:focus-visible { outline: 2px solid var(--nav-active, var(--field-accent)); outline-offset: 1px; }
+
+
+/* Base visual compartilhada com o ERP: cartões, campos e foco acessível. */
+.app :is(.orderCard,.detailCard,.profile,.dayPicker,.journeyPanel,.empty,.progressPanel,.syncBanner,.reviewPanel) { border-radius:14px; }
+.app :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { border-radius:10px!important; }
+.app :is(button,a,input,select,textarea,summary):focus-visible {
+  outline:2px solid var(--field-accent)!important;
+  outline-offset:2px!important;
+}
+.app :is(input,select,textarea)[aria-invalid="true"] {
+  border-color:var(--nav-rose)!important;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--nav-rose) 20%,transparent)!important;
+}
