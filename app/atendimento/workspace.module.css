@@ -12,7 +12,7 @@
 .workspace button {display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s;min-height:36px}
 .workspace button:hover:not(:disabled) {background:var(--surface-soft);border-color:#b8cbe0}
 .workspace button:disabled {opacity:.48;cursor:not-allowed}
-.workspace :is(button,a,input,select,textarea,summary):focus-visible {outline:2px solid #288be6!important;outline-offset:3px!important}
+.workspace :is(button,a,input,select,textarea,summary):focus-visible {outline:2px solid var(--proar-cyan,#288be6)!important;outline-offset:2px!important}
 .workspace .content :is(input:not([type=checkbox]),select,textarea) {width:100%;max-width:100%;border:1px solid var(--line)!important;border-radius:8px!important;padding:10px 12px!important;background:var(--surface)!important;color:var(--ink)!important;font-family:inherit!important;font-size:13px!important;font-weight:400!important;line-height:1.5;box-shadow:none;min-height:40px}
 .workspace .content :is(input,textarea)::placeholder {color:#91a0b2!important;opacity:1}
 .workspace input[type=checkbox] {appearance:auto;width:14px;height:14px;min-height:0;accent-color:var(--blue);margin:0;flex-shrink:0}
@@ -898,4 +898,16 @@
 .workspace .queueCard[data-tone="waiting"] .waitingBadge {
   color:var(--proar-amber);
   background:color-mix(in srgb,var(--proar-amber) 13%,var(--surface));
+}
+
+
+/* Mesma geometria de cartões, campos e acessibilidade do ERP e do Mobile. */
+.workspace :is(.queue,.conversation,.assistant,.panel,.crmPanel,.customerContext) { border-radius:14px; }
+.workspace :is(input:not([type=checkbox]),select,textarea) { border-radius:10px!important; }
+.workspace :is(input,select,textarea)[aria-invalid="true"] {
+  border-color:var(--proar-rose)!important;
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--proar-rose) 18%,transparent)!important;
+}
+@media(max-width:700px) {
+  .workspace :is(.mobileNav,.queueTabs,.composer,.headerActions) button { min-height:42px; }
 }
