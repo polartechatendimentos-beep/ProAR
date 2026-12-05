@@ -24,6 +24,7 @@ import { orderSectorLocationOptions, orderSectorUnitSelection } from "@/lib/orde
 import { isQuoteApproved, validOperationalRecordId } from "@/lib/operational-follow-through";
 import {readDesktopAccessCache,writeDesktopAccessCache} from "@/lib/desktop-access-cache";
 import {DesktopOfflineReadiness} from "@/components/DesktopOfflineReadiness";
+import {DesktopOfflineReviewPanel} from "@/components/DesktopOfflineReviewPanel";
 import { prepareSystemShell } from "@/lib/mobile-shell";
 import { DesktopOsDrafts } from "@/components/DesktopOsDrafts";
 import { desktopOsQueuePrefix,nextDesktopOsId,readDesktopOsDrafts,reviseDesktopOsDraft,saveDesktopOsDraft,syncDesktopOsDraft,type DesktopOsDraft } from "@/lib/desktop-os-offline";
@@ -6400,12 +6401,7 @@ export default function Home() {
         <summary><strong>Alterações neste aparelho</strong> • {desktopPending.length} sem confirmação</summary>
         {desktopQueueError&&<p role="alert">{desktopQueueError}</p>}
         {legacyDesktopPending>0&&<p role="status">Há uma cópia de sincronização da versão anterior. Ela foi preservada e não será reaplicada automaticamente. Solicite revisão à equipe.</p>}
-        {desktopPending.length>0&&<><p>Guarde a referência antes de revisar. O ProAR não sobrescreve uma versão mais recente.</p>
-        <button type="button" className="outline-btn" disabled={!online||desktopSyncing} onClick={()=>void pushToDatabase()}>Conferir e sincronizar</button>
-        <ul>{desktopPending.map(item=><li key={item.id}>
-          {item.status==="review"?"Em revisão":"Aguardando confirmação"} • {item.changes.filter(change=>change.module!=="Auditoria").map(change=>`${change.module||"Clientes"}: ${change.id}`).join(" • ")}
-          {" "}<button type="button" className="outline-btn compact" onClick={()=>exportDesktopDraft(item)}>Baixar dados da alteração</button>{item.status==="review"&&<button type="button" className="outline-btn compact" disabled={desktopSyncing} onClick={()=>removeDesktopDraftAfterReview(item)}>Remover após revisar</button>}
-        </li>)}</ul></>}
+        {desktopPending.length>0&&<DesktopOfflineReviewPanel pending={desktopPending} online={online} syncing={desktopSyncing} onSync={()=>void pushToDatabase()} onExport={exportDesktopDraft} onRemove={removeDesktopDraftAfterReview} snapshot={{customers:customerRecords,serviceOrders,moduleRecords}}/>}
       </details>}
       <div className="company-context proar-company-strip">
         <div className="proar-company-identity"><Building2 size={14} aria-hidden="true"/><span>{activeCompany.tradeName}</span><small><span className="proar-company-taxid">{activeCompany.cnpj || "CNPJ pendente"} • </span>{activeCompany.city}/{activeCompany.state}</small></div>
