@@ -429,3 +429,15 @@
 .app :is(.primaryAction,.secondaryAction,.finishAction,.iconButton,.osQuietAction,.osPhotoButton):disabled{opacity:.48!important;filter:saturate(.55);box-shadow:none!important;transform:none!important;cursor:not-allowed!important}
 .app:not(.sunlightMode) .secondaryAction svg,.app:not(.sunlightMode) .iconButton svg{color:#76d9ff}
 @media(prefers-reduced-motion:reduce){.app :is(.primaryAction,.secondaryAction,.finishAction,.iconButton,.osQuietAction,.osPhotoButton,.orderToolbar button,.filterChips button){transition:none!important}}
+
+
+/* Atalhos rápidos adaptados ao perfil, com ícone e descrição em cada ação. */
+.roleQuickLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0 18px}
+.roleQuickLinks button{display:grid;grid-template-columns:38px minmax(0,1fr) 16px;align-items:center;gap:9px;text-align:left;padding:10px;border:1px solid #31516f;border-radius:13px;background:#102944;color:#e9f3fb;min-height:62px}
+.roleQuickLinks button>span{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:#1b4260;color:#7bdcff}
+.roleQuickLinks button strong{font-size:11px;line-height:1.25}.roleQuickLinks button small{display:block;margin-top:4px;color:#afc2d4;font-size:9px;font-weight:550}
+.roleQuickLinks button[data-tone="amber"]>span{background:#44391f;color:#ffd66d}.roleQuickLinks button[data-tone="emerald"]>span{background:#123b35;color:#62e2b4}.roleQuickLinks button[data-tone="violet"]>span{background:#302a4b;color:#c4b3ff}
+.roleQuickLinks button:active{transform:translateY(1px)}
+.empty h3{margin:8px 0 3px;color:inherit;font-size:15px}.empty p{margin:0 0 4px;color:inherit}.empty .secondaryAction{margin:12px auto 0;max-width:260px}
+.connection{display:inline-flex;align-items:center;gap:6px}.successPanel h2{display:flex;align-items:center;gap:8px}
+@media(max-width:380px){.roleQuickLinks{grid-template-columns:1fr}.roleQuickLinks button{min-height:54px}}
