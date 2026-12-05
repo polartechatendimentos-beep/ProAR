@@ -462,8 +462,8 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--proar-accent) 20%, transparent) !important;
 }
 :root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article {
-  border-inline-start: 3px solid var(--finance-accent, var(--proar-cyan)) !important;
   border-color: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 38%, var(--ux-border, #52697d)) !important;
+  border-inline-start: 3px solid var(--finance-accent, var(--proar-cyan)) !important;
   background: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 8%, var(--ux-surface, #203746)) !important;
 }
 :root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article:nth-child(5n + 1) { --finance-accent: var(--proar-cyan); }
