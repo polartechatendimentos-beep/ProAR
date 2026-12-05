@@ -13,7 +13,8 @@ export function moduleVisualTone(name:string):ProarVisualTone { return accents[n
 export function orderVisualTone(raw:string):ProarVisualTone {
  const status=String(raw||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  if(/cancelad|arquivad/.test(status))return "neutral";
- if(/concluid|finalizad|faturad|encerrad/.test(status)&&!/aguard.*fatur/.test(status))return "emerald";
+ if(/inativ[oa]s?/.test(status))return "neutral";
+ if(/ativ[oa]s?|concluid|finalizad|faturad|encerrad|pag[oa]s?|recebid/.test(status)&&!/aguard.*fatur/.test(status))return "emerald";
  if(/atrasad|vencid/.test(status))return "rose";
  if(/aguard|pendent|pausad|bloquead/.test(status))return "amber";
  if(/andamento|(?:em |na )rota|a caminho|check.?in|execuc|em atendimento/.test(status))return "violet";
