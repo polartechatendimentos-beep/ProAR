@@ -487,3 +487,24 @@
     bottom: calc(10px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* A barra inferior usa acentos visíveis também no fundo de cada botão. */
+.app-shell .mobile-nav button {
+  border:1px solid color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 32%,transparent)!important;
+  background:color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 15%,#102338)!important;
+}
+.app-shell .mobile-nav button > svg,
+.app-shell .mobile-nav button > svg * {
+  color:var(--mobile-nav-accent,var(--proar-cyan))!important;
+  stroke:var(--mobile-nav-accent,var(--proar-cyan))!important;
+}
+.app-shell .mobile-nav button:hover:not(.active) {
+  background:color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 23%,#102338)!important;
+  border-color:color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 58%,transparent)!important;
+}
+.app-shell .mobile-nav button.active {
+  background:color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 27%,#102338)!important;
+  border-color:color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 72%,transparent)!important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 38%,transparent),0 0 12px color-mix(in srgb,var(--mobile-nav-accent,var(--proar-cyan)) 14%,transparent)!important;
+}
