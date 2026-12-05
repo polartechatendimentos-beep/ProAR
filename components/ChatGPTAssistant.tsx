@@ -277,7 +277,7 @@ export function ChatGPTAssistant() {
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); }
   };
 
-  return <div className={styles.root}>
+  return <div className={`${styles.root} proar-assistant-float`}>
     {open ? <section className={styles.panel} role="dialog" aria-label="Assistente ChatGPT do ProAR" aria-modal="false">
       <header className={styles.header}>
         <div className={styles.identity}><span className={styles.mark}><Sparkles size={17}/></span><div><h2>Assistente ChatGPT</h2><p>Ajuda e rascunhos para sua operação</p></div></div>

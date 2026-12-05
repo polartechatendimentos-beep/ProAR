@@ -54,3 +54,143 @@
 @media (prefers-reduced-motion: reduce) {
   .app-shell :is(.primary-btn,.os-primary-button,.settle-button,.finish-sale,[data-primary-action="true"]) { transition: none !important; }
 }
+
+/* Indicadores de gestão: rótulo, valor e ícone com contraste nos dois temas. */
+:root:not([data-proar-high-contrast="true"]) body .app-shell .management-module
+  .management-stats > article[data-indicator] {
+  --management-stat: var(--proar-cyan);
+  background: color-mix(in srgb, var(--management-stat) 9%, var(--ux-surface)) !important;
+  border-color: color-mix(in srgb, var(--management-stat) 35%, var(--ux-border)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell .management-module
+  .management-stats > article[data-indicator="pending"] {
+  --management-stat: var(--proar-amber);
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell .management-module
+  .management-stats > article[data-indicator] strong {
+  color: var(--management-stat) !important;
+  font-size: clamp(1.2rem, 3vw, 1.65rem) !important;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell .management-module
+  .management-stats > article[data-indicator] small {
+  color: var(--ux-text) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell
+  :is(.management-module .management-tabs, .pdv-counter .pdv-tabs, .pdv-counter .sales-mode-tabs, .pdv-counter .pdv-category-row)
+  > button:is([aria-current="true"], [aria-current="page"], [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--proar-cyan) 16%, var(--ux-surface)) !important;
+  border-color: var(--proar-cyan) !important;
+  box-shadow: inset 0 -3px var(--proar-cyan) !important;
+  color: var(--ux-text) !important;
+  font-weight: 800;
+}
+
+.management-module .management-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.management-filter-chips > li {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 9px;
+  border: 1px solid var(--ux-border2);
+  border-radius: 999px;
+  color: var(--ux-text);
+  background: var(--ux-soft);
+  font-size: .8rem;
+}
+.management-filter-chips b { color: var(--ux-cyan); }
+.management-saved-filters .management-saved-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+.management-saved-controls > label {
+  display: grid;
+  flex: 1 1 10rem;
+  min-width: 0;
+  gap: 4px;
+}
+.management-filter-row .management-saved-controls select { width: 100%; min-width: 0; }
+
+.app-shell .pdv-counter .pdv-catalog-meta > .pdv-item-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+}
+.pdv-item-kind svg { flex: none; }
+:root:not([data-proar-high-contrast="true"]) body .app-shell .pdv-counter.pdv-polartech
+  .pdv-catalog .pdv-catalog-meta > strong {
+  font-size: .88rem !important;
+  font-weight: 800;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell .pdv-counter.pdv-polartech
+  .pdv-catalog .pdv-catalog-meta > b {
+  font-size: 1.07rem !important;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdv-counter-notice { --pdv-notice-accent: var(--proar-cyan); }
+.pdv-counter-notice[data-tone="success"] { --pdv-notice-accent: var(--proar-emerald); }
+.pdv-counter-notice[data-tone="warning"] { --pdv-notice-accent: var(--proar-amber); }
+.pdv-counter-notice[data-tone="error"] { --pdv-notice-accent: var(--proar-rose); }
+html body .app-shell .pdv-counter .pdv-counter-notice[data-tone] {
+  background: color-mix(in srgb, var(--pdv-notice-accent) 16%, var(--ux-surface)) !important;
+  border: 1px solid var(--pdv-notice-accent) !important;
+  border-inline-start-width: 4px !important;
+  color: var(--ux-text) !important;
+  font-size: .86rem !important;
+  line-height: 1.45;
+}
+html body .app-shell .pdv-counter .pdv-counter-notice > span { color: inherit !important; }
+.pdv-counter-notice > svg { flex: none; color: var(--pdv-notice-accent); }
+.pdv-counter-notice > button { flex: none; min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+
+:root:not([data-proar-high-contrast="true"]) body .app-shell .pdv-polartech.pdv-counter
+  #polartech-carrinho .pdv-summary > button.finish-sale:not(:disabled),
+:root:not([data-proar-high-contrast="true"]) body .app-shell .pdv-polartech.pdv-counter
+  .pdv-cart-dock > a.pdv-cart-jump {
+  background: #0b6287 !important;
+  color: #fff !important;
+  border-color: #70d0f2 !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell .pdv-polartech.pdv-counter
+  #polartech-carrinho .pdv-summary > button.finish-sale:not(:disabled):hover,
+:root:not([data-proar-high-contrast="true"]) body .app-shell .pdv-polartech.pdv-counter
+  .pdv-cart-dock > a.pdv-cart-jump:hover {
+  background: #084f70 !important;
+}
+.pdv-cart-jump > b { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 767px) {
+  .app-shell:has(.pdv-counter .pdv-cart-dock:not(:empty)) {
+    --proar-assistant-dock-clearance: 76px;
+  }
+  .app-shell:has(.pdv-counter .pdv-cart-dock[data-has-items="true"][data-can-undo="true"]) {
+    --proar-assistant-dock-clearance: 138px;
+  }
+  .app-shell:has(.pdv-counter .pdv-cart-dock:not(:empty)) > .proar-assistant-float {
+    bottom: calc(var(--proar-mobile-nav-space, 0px) + var(--proar-assistant-dock-clearance) + env(safe-area-inset-bottom)) !important;
+  }
+  .app-shell:has(.pdv-counter .pdv-cart-dock:not(:empty)) > .proar-assistant-float > section {
+    max-height: calc(100dvh - var(--proar-mobile-nav-space, 0px) - var(--proar-assistant-dock-clearance) - env(safe-area-inset-bottom) - 12px);
+  }
+}
+@media (forced-colors: active) {
+  .management-tabs button[aria-current="true"],
+  .pdv-tabs button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
