@@ -448,3 +448,30 @@
   background: color-mix(in srgb, var(--flow-accent) 19%, var(--ux-surface, #203746)) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--flow-accent) 38%, transparent) !important;
 }
+
+
+/* Status e cartões seguem os mesmos tons semânticos em todos os modos do ProAR. */
+.app-shell :is(.workflow-status,.status)[data-proar-tone] {
+  color: var(--proar-accent) !important;
+  border: 1px solid color-mix(in srgb, var(--proar-accent) 42%, transparent) !important;
+  background: color-mix(in srgb, var(--proar-accent) 12%, var(--ux-surface, #203746)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .budget-saved-status[data-proar-tone] > small { color: var(--proar-accent) !important; }
+:root:not([data-proar-high-contrast="true"]) .app-shell .budget-saved-status[data-proar-tone] select:focus-visible {
+  border-color: var(--proar-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--proar-accent) 20%, transparent) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article {
+  border-inline-start: 3px solid var(--finance-accent, var(--proar-cyan)) !important;
+  border-color: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 38%, var(--ux-border, #52697d)) !important;
+  background: color-mix(in srgb, var(--finance-accent, var(--proar-cyan)) 8%, var(--ux-surface, #203746)) !important;
+}
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article:nth-child(5n + 1) { --finance-accent: var(--proar-cyan); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article:nth-child(5n + 2) { --finance-accent: var(--proar-violet); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article:nth-child(5n + 3) { --finance-accent: var(--proar-emerald); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article:nth-child(5n + 4) { --finance-accent: var(--proar-amber); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .finance-control-strip > article:nth-child(5n) { --finance-accent: var(--proar-rose); }
+:root:not([data-proar-high-contrast="true"]) body .app-shell:is(.proar-full-system,.mobile-dedicated-experience) .management-flow article {
+  border-inline-start: 3px solid var(--flow-accent, var(--proar-cyan));
+  background: color-mix(in srgb, var(--flow-accent, var(--proar-cyan)) 6%, var(--ux-surface, #203746)) !important;
+}
