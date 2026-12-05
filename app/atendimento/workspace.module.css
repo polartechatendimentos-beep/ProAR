@@ -911,3 +911,20 @@
 @media(max-width:700px) {
   .workspace :is(.mobileNav,.queueTabs,.composer,.headerActions) button { min-height:42px; }
 }
+
+
+/* Atendimento: ações primárias, positivas e de atenção com estados consistentes. */
+.workspace :is(.primaryCta,.claimAction,.sendBar button,.systemActions form>button,.actionReview button:first-child){background:linear-gradient(115deg,#176fc2,#087fa9)!important;border-color:#1783bd!important;color:#fff!important;box-shadow:0 3px 9px #145e9c20}
+.workspace :is(.primaryCta,.claimAction,.sendBar button,.systemActions form>button,.actionReview button:first-child):hover:not(:disabled){background:linear-gradient(115deg,#2085d3,#0797bd)!important;border-color:#49bde7!important;box-shadow:0 5px 13px #145e9c30}
+.workspace :is(.primaryCta,.claimAction,.sendBar button,.systemActions form>button,.actionReview button:first-child):active:not(:disabled){transform:translateY(1px)}
+.workspace .secondaryCta,.workspace .quickReplies button,.workspace .contextTabs button{transition:background .16s,border-color .16s,color .16s,transform .12s}
+.workspace :is(.secondaryCta,.quickReplies button,.contextTabs button):active:not(:disabled){transform:translateY(1px)}
+.workspace :is(button.success,button.successAction,button.confirmAction,button.completeAction,button.receiveAction){background:linear-gradient(115deg,#168668,#0d755e)!important;border-color:#3bbd92!important;color:#fff!important}
+.workspace :is(button.success,button.successAction,button.confirmAction,button.completeAction,button.receiveAction):hover:not(:disabled){background:linear-gradient(115deg,#1a9b77,#0b876b)!important;border-color:#72dfb5!important}
+.workspace :is(button.warning,button.warningAction,button.attentionAction){background:#fff3d5!important;border-color:#d9a934!important;color:#77530c!important}
+.workspace :is(button.warning,button.warningAction,button.attentionAction):hover:not(:disabled){background:#ffe9b5!important;border-color:#c58b17!important}
+.workspace :is(button.danger,button.dangerAction,button.deleteAction,button.cancelAction){background:#a92e4b!important;border-color:#ca5570!important;color:#fff!important}
+.workspace :is(button.danger,button.dangerAction,button.deleteAction,button.cancelAction):hover:not(:disabled){background:#bf3655!important;border-color:#e77e94!important}
+.workspace :is(button.primaryCta,button.claimAction,.sendBar button,button.success,button.successAction,button.confirmAction,button.completeAction,button.receiveAction,button.warning,button.warningAction,button.attentionAction,button.danger,button.dangerAction,button.deleteAction,button.cancelAction):disabled{opacity:.48!important;filter:saturate(.55);box-shadow:none!important;transform:none!important;cursor:not-allowed}
+.workspace :is(.primaryCta,.claimAction,.sendBar button,.secondaryCta,.quickReplies button,.contextTabs button,button.success,button.successAction,button.confirmAction,button.completeAction,button.receiveAction,button.warning,button.warningAction,button.attentionAction,button.danger,button.dangerAction,button.deleteAction,button.cancelAction) svg{flex:none}
+@media(prefers-reduced-motion:reduce){.workspace :is(button,.primaryCta,.secondaryCta){transition:none!important}}
