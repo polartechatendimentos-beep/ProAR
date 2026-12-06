@@ -54,3 +54,13 @@ O teste isolado com dados sintéticos confirmou separação por conversa e modo,
 | 184 | O filtro seleciona equipamento pelo ID, com nome e série exibidos. Usa o vínculo explícito de cada OS, sem deduzir vínculo a partir de texto antigo. | Validar cadastros antigos sem ID vinculado e conferir o layout móvel. |
 
 A rota reutiliza a leitura do estado no contexto da sessão. O cenário sintético confirmou filtros combinados, resultado antigo fora das cinco OS iniciais, exclusão de visita cancelada, separação de clientes, equipamento sem vínculo e tratamento de telefone ambíguo. Falta homologação visual autenticada. Nenhuma mensagem real foi enviada.
+
+## Navegação na fila — commit 0f55a98
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 20 | A abertura da conversa guarda a rolagem da fila e do documento. O retorno à fila restaura a posição e preserva os filtros em memória. | Conferir em tela estreita, fila longa e retorno a partir da ficha. |
+| 282 (parcial) | Enter no campo de busca abre o primeiro resultado filtrado. | Atalhos configuráveis ainda pendentes. |
+| 288 (parcial) | Enter abre a conversa e preserva o salto para a mensagem encontrada. A ação “Buscar conversa” coloca o foco no campo após mostrar a fila. | Homologar o percurso completo por teclado em sessão de demonstração. |
+
+A alteração opera sobre a lista já autorizada, não amplia o acesso a conversas e usa o fluxo de abertura existente. Nenhum envio foi executado.
