@@ -168,7 +168,7 @@ export default function Atendimento() {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
   }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
-  const matching = useMemo(() => (queue?.items || []).filter(item => (!mine || item.assignee === queue?.actor.username) && (sector === "Todos" || item.sector === sector) && `${item.name} ${item.phone} ${item.orderId || ""} ${item.messages.at(-1)?.text || ""}`.toLowerCase().includes(search.toLowerCase())),[queue,mine,sector,search]);
+  const matching = useMemo(() => (queue?.items || []).filter(item => (!mine || item.assignee === queue?.actor.username) && (sector === "Todos" || item.sector === sector) && `${item.name} ${item.phone} ${item.orderId || ""} ${item.messages.map(message=>message.text || "").join(" ")}`.toLowerCase().includes(search.toLowerCase())),[queue,mine,sector,search]);
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
   const supervisorOverdue=supervisorWaiting.filter(entry=>entry.elapsedMinutes>=responseTime);
   const supervisorAges=new Map(supervisorOverdue.map(entry=>[entry.chat.phone,entry.elapsedMinutes]));
