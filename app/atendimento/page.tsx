@@ -238,7 +238,7 @@ export default function Atendimento() {
     const phone = params.get("contato");
     if (!phone || !/^55[1-9]\d{9,10}$/.test(phone)) return;
     const messageKey = params.get("mensagem") || "";
-    setLinkedMessage(messageKey.length <= 512 && /^(in|out|note|event)-.+$/s.test(messageKey) ? messageKey : "");
+    setLinkedMessage(messageKey.length <= 512 && /^(in|out|note|event)-[\s\S]+$/.test(messageKey) ? messageKey : "");
     selection.current=phone;
     setSelected(phone);
     setMobilePane("conversa");
