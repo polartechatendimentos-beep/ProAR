@@ -9,7 +9,7 @@ export const runtime="nodejs";
 export const maxDuration=120;
 const MAX_RUN_MS=90_000;
 const PAGE_SIZE=100;
-type State=Parameters<typeof crmItemsForChat>[0];
+type State=Parameters<typeof crmItemsForChat>[0]&{_companyId?:string};
 type Company={id:string;trade_name?:string;legal_name?:string};
 function unauthorized(request:NextRequest){
  const secret=process.env.CRON_SECRET||"";
