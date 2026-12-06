@@ -14,6 +14,7 @@ function interval(value:unknown):{periodicity:PmocPlan["periodicity"];customDays
  if(days){const value=Number(days[1]);if(value>=1&&value<=3660)return {periodicity:"Personalizada",customDays:value,approxDays:value};}
  const months=text.match(/(\d{1,2})\s*(?:mes|meses)\b/);
  if(months){const value=Number(months[1]);if(value>=1&&value<=120)return {periodicity:"Personalizada",customDays:value*30,approxDays:value*30};}
+ if(/semanal|cada 7 dias|1 semana/.test(text))return {periodicity:"Personalizada",customDays:7,approxDays:7};
  if(/quinzenal|cada 15 dias/.test(text))return {periodicity:"Personalizada",customDays:15,approxDays:15};
  return undefined;
 }
