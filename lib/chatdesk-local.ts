@@ -29,7 +29,8 @@ export type ServiceIntake = {
   responses?: {key:string; text:string; at:string}[];
 };
 export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
-export type ChatConversation = { markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string };
+export type ChatConversation = { followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -651,7 +652,7 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
     && (!chat.assignee || actor.admin || chat.assignee === actor.username)
     && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
 }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -675,6 +676,25 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       event(`${actor.displayName} transferiu o atendimento de ${previous} para ${next.sector}.`); break;
     }
     case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") delete next.assistantHandoffAt; event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
+    case "followUp": {
+      const due = Date.parse(String(command.dueAt || ""));
+      const created = Date.parse(now);
+      const note = String(command.text || "").trim();
+      if (!Number.isFinite(due) || due <= created || due > created + 365 * 86400000) throw new Error("Escolha um prazo futuro, dentro de 12 meses.");
+      if (note.length < 3 || note.length > 300) throw new Error("Descreva a tarefa em 3 a 300 caracteres.");
+      if (next.followUpTask?.status === "Pendente") throw new Error("Conclua a tarefa de retorno atual antes de criar outra.");
+      next.followUpTask = { id: command.requestId, dueAt: new Date(due).toISOString(), note, ownerUsername: actor.username, ownerName: actor.displayName, createdAt: now, status: "Pendente" };
+      event(`Tarefa de retorno criada por ${actor.displayName} para ${new Date(due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`);
+      break;
+    }
+    case "completeFollowUp": {
+      const task = next.followUpTask;
+      if (!task || task.status !== "Pendente") throw new Error("Não há tarefa de retorno pendente nesta conversa.");
+      if (!actor.admin && task.ownerUsername !== actor.username) throw new Error("Somente o responsável ou a gestão pode concluir esta tarefa.");
+      next.followUpTask = { ...task, status: "Concluída", completedAt: now, completedBy: actor.username };
+      event(`Tarefa de retorno concluída por ${actor.displayName}.`);
+      break;
+    }
     case "bot": if (typeof command.paused !== "boolean") throw new Error("Estado inválido."); if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Solicite a liberação ao responsável."); next.botPaused = command.paused; delete next.assistantHandoffAt; if (!next.botPaused) { next.assignee = ""; } event(`Assistente ${next.botPaused ? "pausado" : "liberado"} por ${actor.displayName}.`); break;
     case "note": case "send": {
       const text = String(command.text || "").trim();

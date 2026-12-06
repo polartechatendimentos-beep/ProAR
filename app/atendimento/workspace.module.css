@@ -939,3 +939,13 @@
 .workspace .feedback[data-tone="error"]>span{color:#b42d48}
 .workspace .queueEmpty button+button{margin-top:8px}
 @media(prefers-reduced-motion:reduce){.workspace .feedback{transition:none}}
+
+.followUpTaskCard{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-left:4px solid #e6ad45;border-radius:10px;background:var(--surface-soft,#f6f9fc)}
+.followUpTaskCard strong{color:var(--ink);line-height:1.5}
+.followUpTaskCard small,.followUpForm>small{font-size:11px;color:var(--muted)}
+.followUpForm{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft,#f6f9fc)}
+.followUpForm label{display:block}
+.followUpForm input,.followUpForm textarea{width:100%;margin-top:5px}
+.followUpForm textarea{min-height:86px;resize:vertical}
+.followUpForm>button,.followUpTaskCard>button{width:100%;min-height:40px}
+@media(max-width:700px){.contextTabs{gap:3px}.contextTabs button{font-size:9px;padding-inline:6px}}
