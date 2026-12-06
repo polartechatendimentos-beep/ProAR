@@ -33,7 +33,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
   },[]);
 
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  const orders=useMemo(()=>(data?.orders||[]).filter(o=>!o.date||o.date.slice(0,10)===today).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")),[data,today]);
+  const orders=useMemo(()=>(data?.orders||[]).filter(o=>o.date?.slice(0,10)===today).sort((a,b)=>(a.time || "99:99").localeCompare(b.time || "99:99", "pt-BR", {numeric:true}) || a.id.localeCompare(b.id)),[data,today]);
   const done=orders.filter(o=>/conclu|finaliz/.test(o.status.toLowerCase())).length;
   const active=data?.routes.find(r=>r.status==="active");
   const firstName=data?.employee?.employeeName?.split(" ")[0];
