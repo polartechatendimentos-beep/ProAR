@@ -43,7 +43,7 @@ export async function GET(request:NextRequest){
   // Full rows stay server-only; the API returns only the bounded CRM projection.
   const caps=capabilities(access);
   const items=page.items.flatMap(chat=>chat&&canReadChat(access.actor,chat)
-   ?crmItemsForChat(state,chat,canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false}):[]);
+   ?crmItemsForChat(state,chat,canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}):[]);
   return reply({items,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});
  }catch(error){return error instanceof CrmError?reply({error:error.message},error.status):reply({error:"Não foi possível carregar a fila comercial."},503);}
 }
