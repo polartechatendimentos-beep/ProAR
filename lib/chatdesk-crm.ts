@@ -78,7 +78,7 @@ const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=
 const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
  phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
  source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
- history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>({id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100)})).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
+ history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>({id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100),equipment:bounded(order.equipment||order.equipmentModel||order.model,100)})).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
 });
 function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row){
  const sources=sourceMessages(chat);
@@ -104,9 +104,11 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
   const order=linkedOrder(state,quote,customer!);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
-  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?"Registrar o aceite explícito do cliente no orçamento.":
+  const sentAt=Date.parse(String(quote.updatedAt||quote.createdAt||""));
+  const followUpOverdue=stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
+  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Retorno comercial atrasado há mais de 48 horas. Crie uma tarefa de contato.":"Acompanhar o retorno do orçamento."):
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
-  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,canConvert};
+  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
