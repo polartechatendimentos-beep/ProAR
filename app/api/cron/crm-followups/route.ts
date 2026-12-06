@@ -1,9 +1,9 @@
 import { NextRequest,NextResponse } from "next/server";
 import { databaseFetch,supabaseRest } from "../../../../lib/supabase-rest";
 import { resolveTenantDb,tenantHeaders } from "../../../../lib/tenant-rest";
-import { changeChat,chatSectors,listFullVisibleChats } from "../../../../lib/chatdesk-store";
+import { changeChat,listFullVisibleChats } from "../../../../lib/chatdesk-store";
 import { crmItemsForChat } from "../../../../lib/chatdesk-crm";
-import type { ChatActor,ChatConversation } from "../../../../lib/chatdesk-local";
+import { chatSectors,type ChatActor,type ChatConversation } from "../../../../lib/chatdesk-local";
 
 export const runtime="nodejs";
 export const maxDuration=120;
