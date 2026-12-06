@@ -12,3 +12,14 @@
 | 35 e 36 | Campo na conversa com contagem, navegação anterior/próxima e histórico completo ao redor dos resultados carregados. Commit d868fdb. | Homologar navegação com duas mensagens de mesmo texto e diferentes IDs. |
 
 Os demais itens da lista original continuam sujeitos à conferência individual. Nenhuma validação visual autenticada está registrada neste lote.
+
+## Casos de aceitação pendentes
+
+- **21:** localizar conversa em página posterior da fila e mensagem antiga fora do histórico inicialmente carregado, sem expor conversas de outra empresa ou fora das permissões.
+- **24:** validar consulta com e sem código 55, comparando registros nacionais e internacionais, com e sem pontuação; consulta sem DDD deve distinguir os contatos correspondentes de DDDs diferentes.
+- **408:** validar se o cartão no Mobile mostra horário e duração estimada quando cadastrada. Quando não houver estimativa, não exibir uma duração inventada.
+- **Ajustes anteriores:** revisar os PRs #399 (cadastros) e #387 (histórico do PDV) quanto a sobreposição antes da entrega conjunta. Não incluídos nem concluídos por este registro.
+
+## Validação transversal da Agenda
+
+- A suíte usa a rotina real de recorrência do PMOC no teste de salvamentos simultâneos. Dois pedidos sobrepostos na mesma revisão retornam um sucesso e um conflito (409), tanto no caminho de gravação direto quanto no REST; repetir o pedido conflitante não cria a segunda OS. Cenário simulado, sem gravação em produção.
