@@ -56,3 +56,24 @@ export function createNextPmocServiceOrder(order:Row,orders:readonly Row[],now=n
   whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,whatsappConsent:false,
  };
 }
+
+function completed(value:unknown){
+ return /conclu[ií]da|finalizad|encerrad|faturad/i.test(String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+}
+export function appendCompletedPmocRepeats(current:Row|null|undefined,merged:Row,now=new Date()):Row{
+ const previous=Array.isArray(current?.serviceOrders)?current!.serviceOrders as Row[]:[];
+ const orders=Array.isArray(merged.serviceOrders)?[...(merged.serviceOrders as Row[])]:[];
+ let created=0;
+ for(let index=0;index<orders.length;index++){
+  const order=orders[index];
+  const before=previous.find(item=>item.id===order.id);
+  if(!before||completed(before.status)||!completed(order.status)||order.pmocRepeatEnabled!==true)continue;
+  if(orders.some(item=>item.sourcePmocOrderId===order.id))continue;
+  const next=createNextPmocServiceOrder(order,orders,now);
+  if(!next)continue;
+  orders[index]={...order,pmocNextOrderId:next.id,pmocNextVisitDate:next.date};
+  orders.unshift(next);created++;
+  index++;
+ }
+ return created?{...merged,serviceOrders:orders}:merged;
+}
