@@ -6,7 +6,8 @@ import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage}
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 export type CrmItem={
- key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;
+ key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
+ history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;
 };
 export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
