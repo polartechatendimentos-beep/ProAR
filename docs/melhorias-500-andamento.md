@@ -73,3 +73,11 @@ A alteração opera sobre a lista já autorizada, não amplia o acesso a convers
 | 30 (parcial) | Busca dentro da conversa aceita foto, áudio, vídeo ou documento e permite percorrer resultados mesmo sem termo. | Ampliar à busca global e confirmar que anexos legados têm tipo preenchido. |
 
 Seis cenários sintéticos passaram, incluindo data UTC que corresponde à véspera em São Paulo, limites do período, data inválida e distinção por mídia. O filtro opera sobre o histórico já autorizado pela API. Nenhum envio real foi realizado.
+
+## Busca na fila por data e anexos — commit 4dacd3b
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 28 e 30 | Filtros de data e tipo de anexo na fila e na conversa. Combinação por texto exige correspondência na mesma mensagem elegível, exceto quando o termo identifica o contato ou a OS. A abertura por clique ou Enter preserva o filtro e a mensagem selecionada. | Buscar em todas as páginas e mensagens mantidas no servidor. Na fila atual só se pesquisam as conversas e mensagens carregadas. Homologar em sessão autenticada. |
+
+Sete cenários sintéticos verificaram a composição, incluindo nome, OS, telefone, termo associado a outra mídia, filtro sem texto, intervalo invertido e respeito ao setor selecionado. O filtro usa só os dados disponibilizados pela fila e não envia mensagens.
