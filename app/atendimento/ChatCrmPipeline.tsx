@@ -8,7 +8,7 @@ type Board={items:Item[];capabilities:{draft:boolean;convert:boolean;source:bool
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
-const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"];
+const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
 function displayStage(item:Item){
  if(item.stage!=="converted")return item.stage;
  const status=String(item.orderStatus||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
