@@ -81,3 +81,7 @@ Seis cenários sintéticos passaram, incluindo data UTC que corresponde à vésp
 | 28 e 30 | Filtros de data e tipo de anexo na fila e na conversa. Combinação por texto exige correspondência na mesma mensagem elegível, exceto quando o termo identifica o contato ou a OS. A abertura por clique ou Enter preserva o filtro e a mensagem selecionada. | Buscar em todas as páginas e mensagens mantidas no servidor. Na fila atual só se pesquisam as conversas e mensagens carregadas. Homologar em sessão autenticada. |
 
 Sete cenários sintéticos verificaram a composição, incluindo nome, OS, telefone, termo associado a outra mídia, filtro sem texto, intervalo invertido e respeito ao setor selecionado. O filtro usa só os dados disponibilizados pela fila e não envia mensagens.
+
+## Link interno de mensagem — item 39, commit 09cec59
+
+O botão copia um link com o identificador da conversa e da mensagem no fragmento da URL. A página espera o histórico devolvido pela rota autenticada e posiciona a mensagem se estiver disponível. A rota existente exige empresa ativa e aplica `canReadChat` na conversa da empresa da sessão. Um teste no Node confirmou a codificação e a leitura de um identificador sintético com caracteres especiais. Falta testar cópia e abertura com contas autenticadas com e sem acesso à conversa, além de mensagens fora do histórico disponível. Nenhuma mensagem real foi enviada.
