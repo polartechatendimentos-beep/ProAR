@@ -33,3 +33,14 @@ Os demais itens da lista original continuam sujeitos à conferência individual.
 | 221–223 (parcial) | “Problema no envio” filtra os problemas já identificados pela prioridade da conversa. O operador pode consultar o histórico antes de agir. | Ainda não equivale à validação das transições de entrega ou de reenvio idempotente. |
 
 Verificação de lógica com dez casos sintéticos para situação geral, responsável, encerramento, vencimento e falha de envio. Revisão do fluxo de leitura: o filtro se aplica à fila devolvida pela API e compõe com setor, busca e atribuição. Sem ação de escrita ou envio no novo controle.
+
+## Redação e troca de conversa — commit 44eac9c
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 82 | Busca por texto e atalho entre as respostas rápidas permitidas no setor. Acentos e caixa são ignorados. | Validar foco e layout em tela estreita. |
+| 90 e 284 | Rascunhos guardados em memória por conversa e modo de escrita. O envio confirmado limpa apenas o conteúdo submetido caso ainda seja o mesmo. Mudança de empresa ou sessão reinicia os rascunhos. | Verificar alternância via fila, formulário de cadastro e retorno na prévia autenticada. Recarregar a página encerra os rascunhos locais. |
+| 92 (reforço) | Campos distintos para nota interna e mensagem evitam reaproveitar texto entre os dois modos. Os comandos existentes continuam distintos e a permissão de envio foi mantida. | Homologar com acesso de leitura e gravação. |
+| 239 | A barra exibe WhatsApp e o número da conversa usados no envio. | Conferir aparência e número com uma conta de demonstração. |
+
+O teste isolado com dados sintéticos confirmou separação por conversa e modo, preservação de edição feita após o envio, limpeza seletiva e limite de 3.000 caracteres. Nenhuma mensagem foi enviada durante a verificação.
