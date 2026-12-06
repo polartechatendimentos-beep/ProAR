@@ -41,7 +41,7 @@ export function parseCrmAction(body:unknown):CrmAction{
  const sourceKey=row.key as string|undefined;
  if(row.action==="source"){
   const source=bounded(row.source,32);
-  if(!["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"].includes(source))throw new CrmError("Selecione uma origem válida.",400);
+  if(!["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))throw new CrmError("Selecione uma origem válida.",400);
   return {action:"source",phone,source};
  }
  if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
@@ -77,7 +77,7 @@ const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=
  ?state.serviceOrders.find(order=>order.id===chat.orderId&&order.customerId===customer.id&&recordId(order.id)):undefined;
 const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
  phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
- source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
+ source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
  history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>({id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100),equipment:bounded(order.equipment||order.equipmentModel||order.model,100)})).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
 });
 function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row){
