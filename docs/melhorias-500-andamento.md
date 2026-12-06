@@ -44,3 +44,13 @@ Verificação de lógica com dez casos sintéticos para situação geral, respon
 | 239 | A barra exibe WhatsApp e o número da conversa usados no envio. | Conferir aparência e número com uma conta de demonstração. |
 
 O teste isolado com dados sintéticos confirmou separação por conversa e modo, preservação de edição feita após o envio, limpeza seletiva e limite de 3.000 caracteres. Nenhuma mensagem foi enviada durante a verificação.
+
+## Visitas e histórico do cliente — commit e7c2fc5
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 182 | A ficha mostra até três visitas futuras com horário, em ordem cronológica e sem OS encerradas ou canceladas. | Homologar a consulta antes de oferecer um novo horário. |
+| 183 | O filtro de unidade procura em todas as OS retornadas pelo estado autorizado antes de limitar o resultado às cinco mais recentes. Usa o nome registrado na OS. | Conferir cadastros antigos e unidades homônimas. |
+| 184 | O filtro seleciona equipamento pelo ID, com nome e série exibidos. Usa o vínculo explícito de cada OS, sem deduzir vínculo a partir de texto antigo. | Validar cadastros antigos sem ID vinculado e conferir o layout móvel. |
+
+A rota reutiliza a leitura do estado no contexto da sessão. O cenário sintético confirmou filtros combinados, resultado antigo fora das cinco OS iniciais, exclusão de visita cancelada, separação de clientes, equipamento sem vínculo e tratamento de telefone ambíguo. Falta homologação visual autenticada. Nenhuma mensagem real foi enviada.
