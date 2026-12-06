@@ -5,6 +5,7 @@ import { CompanyAttendanceProfile } from "./CompanyAttendanceProfile";
 import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { matchesWorkFilter, overdueReturn, workFilters, type WorkFilter } from "../../lib/chatdesk-work-filter";
 import { messageMatch } from "../../lib/chatdesk-text-search";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageSquare, LayoutGrid, Bell, Bot, Plug, RefreshCw, Inbox, Search, Headphones, Building2, UserRound, ShieldCheck, Send, StickyNote, ChevronRight, Maximize2, Minimize2, Moon, Sun, Workflow, Settings2, CheckCheck } from "lucide-react";
 import { ChatdeskCustomerContext } from "../../components/ChatdeskCustomerContext";
@@ -66,6 +67,7 @@ export default function Atendimento() {
   const [newPhone, setNewPhone] = useState("");
   const [startBusy, setStartBusy] = useState(false);
   const [startNotice, setStartNotice] = useState("");
+  const [workFilter,setWorkFilter] = useState<WorkFilter>("all");
   const [sector, setSector] = useState("Todos");
   const [mine, setMine] = useState(false);
   const [waitingOnly, setWaitingOnly] = useState(false);
@@ -107,7 +109,7 @@ export default function Atendimento() {
     setText(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setSector("Todos"); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
+    setSector("Todos");setWorkFilter("all"); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -189,9 +191,10 @@ export default function Atendimento() {
       const inScope = (!mine || item.assignee === queue?.actor.username) && (sector === "Todos" || item.sector === sector);
       const searchableText = `${item.name} ${item.phone} ${item.orderId || ""} ${item.messages.map(message=>message.text || "").join(" ")}`;
       const phone = item.phone.replace(/\D/g, "");
-      return inScope && (normalizeSearch(searchableText).includes(term) || (phoneTerm.length >= 3 && phone.includes(phoneTerm)));
+      if (!inScope || !matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue))) return false;
+      return (normalizeSearch(searchableText).includes(term) || (phoneTerm.length >= 3 && phone.includes(phoneTerm)));
     });
-  },[queue,mine,sector,search]);
+  },[queue,mine,sector,search,workFilter,queueClock]);
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
   const supervisorOverdue=supervisorWaiting.filter(entry=>entry.elapsedMinutes>=responseTime);
   const supervisorAges=new Map(supervisorOverdue.map(entry=>[entry.chat.phone,entry.elapsedMinutes]));
@@ -276,7 +279,7 @@ export default function Atendimento() {
       setStartNotice((data.message || "Número confirmado.") + (data.optOut ? " Atenção: cliente solicitou não receber mensagens." : ""));
       setNewPhone("");
       setSearch("");
-      setSector("Todos"); setMine(false); setWaitingOnly(false);
+      setSector("Todos");setWorkFilter("all"); setMine(false); setWaitingOnly(false);
       await loadQueue();
       if(scope!==viewGeneration.current)return;
       selectConversation(data.phone);
@@ -367,18 +370,18 @@ export default function Atendimento() {
           </div>
           <small>Consulta o WhatsApp conectado desta empresa. Não envia mensagem automaticamente.</small>
           {startNotice && <p role="status" className={styles.newContactNotice}>{startNotice}</p>}
-        </form>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{queue.actor.sectors.map(item => <option key={item}>{item}</option>)}</select></div>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
+        </form>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{queue.actor.sectors.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
           <div><b>Sem resposta ao cliente</b><small>{supervisorWaiting.length} na fila • {supervisorOverdue.length} no limite selecionado</small></div>
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
         </section>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
-        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || mine || waitingOnly || supervisorOnly || sector !== "Todos" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || mine || waitingOnly || sector !== "Todos" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || mine || waitingOnly || supervisorOnly || sector !== "Todos") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setSector("Todos");}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
+        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setSector("Todos");setWorkFilter("all");}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
         {filtered.map(item => {
           const priority = chatQueuePriority(item, queueClock);
           const query = normalizeSearch(search);
           const match = query ? item.messages.findLast(message => normalizeSearch(message.text || "").includes(query)) : undefined;
-          return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { selectConversation(item.phone, match ? search : "", match ? match.direction + "-" + match.id : ""); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}>Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}>A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}>Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}>Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{match?.text || item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{item.followUpTask?.status==="Pendente"&&<small className={styles.waitingBadge}>Retorno até {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
+          return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { selectConversation(item.phone, match ? search : "", match ? match.direction + "-" + match.id : ""); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}>Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}>A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}>Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}>Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{match?.text || item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
         })}
         {queue.hasMore && <button disabled={busy} onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais atendimentos</button>}
       </aside>
