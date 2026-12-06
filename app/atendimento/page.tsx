@@ -169,7 +169,16 @@ export default function Atendimento() {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
   }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
-  const matching = useMemo(() => (queue?.items || []).filter(item => (!mine || item.assignee === queue?.actor.username) && (sector === "Todos" || item.sector === sector) && normalizeSearch(`${item.name} ${item.phone} ${item.orderId || ""} ${item.messages.map(message=>message.text || "").join(" ")}`).includes(normalizeSearch(search))),[queue,mine,sector,search]);
+  const matching = useMemo(() => {
+    const term = normalizeSearch(search);
+    const phoneTerm = search.replace(/\D/g, "");
+    return (queue?.items || []).filter(item => {
+      const inScope = (!mine || item.assignee === queue?.actor.username) && (sector === "Todos" || item.sector === sector);
+      const searchableText = `${item.name} ${item.phone} ${item.orderId || ""} ${item.messages.map(message=>message.text || "").join(" ")}`;
+      const phone = item.phone.replace(/\D/g, "");
+      return inScope && (normalizeSearch(searchableText).includes(term) || (phoneTerm.length >= 3 && phone.includes(phoneTerm)));
+    });
+  },[queue,mine,sector,search]);
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
   const supervisorOverdue=supervisorWaiting.filter(entry=>entry.elapsedMinutes>=responseTime);
   const supervisorAges=new Map(supervisorOverdue.map(entry=>[entry.chat.phone,entry.elapsedMinutes]));
