@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {GET as getState,PUT as putState} from "../../state/route";
-import {chatAccess,listFullVisibleChats,readChat} from "../../../../lib/chatdesk-store";
+import {chatAccess,listFullVisibleChats,readChat,changeChat} from "../../../../lib/chatdesk-store";
 import {canReadChat} from "../../../../lib/chatdesk-local";
 import {canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,type CrmCapabilities} from "../../../../lib/chatdesk-crm";
 import {hasPermission} from "../../../../lib/permissions";
@@ -14,7 +14,7 @@ function capabilities(access:Access):CrmCapabilities{
  const can=access.actor.admin||access.actor.canWrite;
  const draft=can&&hasPermission(access.session,"clientes.visualizar")&&hasPermission(access.session,"comercial.editar");
  const role=String(access.session.role||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
- return {draft,convert:draft&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"os.editar")&&!/^(tecnico|prestador)/i.test(role)};
+ return {draft,source:draft,convert:draft&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"os.editar")&&!/^(tecnico|prestador)/i.test(role)};
 }
 function expectedStateCompany(access:Access){
  // Identical alias resolution to the authenticated canonical /api/state route.
@@ -43,7 +43,7 @@ export async function GET(request:NextRequest){
   // Full rows stay server-only; the API returns only the bounded CRM projection.
   const caps=capabilities(access);
   const items=page.items.flatMap(chat=>chat&&canReadChat(access.actor,chat)
-   ?crmItemsForChat(state,chat,canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false}):[]);
+   ?crmItemsForChat(state,chat,canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}):[]);
   return reply({items,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});
  }catch(error){return error instanceof CrmError?reply({error:error.message},error.status):reply({error:"Não foi possível carregar a fila comercial."},503);}
 }
@@ -64,6 +64,15 @@ export async function POST(request:NextRequest){
   const chat=await readChat(access.companyId,action.phone);
   if(!chat||!canReadChat(access.actor,chat))return reply({error:"Conversa indisponível."},404);
   if(!canWriteCrmChat(access.actor,chat))return reply({error:"Sem permissão de alteração nesta conversa."},403);
+  if(action.action==="source"){
+   const changed=await changeChat(access.companyId,action.phone,previous=>{
+    if(!previous||!canReadChat(access.actor,previous)||previous.source===action.source)return null;
+    const at=new Date().toISOString();
+    const event={id:"crm-source-"+Date.now().toString(36),direction:"event" as const,text:"Origem do contato atualizada para "+action.source,at,actor:access.actor.username};
+    return {...previous,source:action.source,updatedAt:at,messages:[...previous.messages.slice(-299),event]};
+   });
+   return reply({saved:true,source:changed.chat?.source||action.source});
+  }
   const state=await operationalState(request,access);
   const prepared=prepareCrmAction(state,chat,action);
   const success=(replay:boolean)=>reply({saved:true,replay,recordId:prepared.orderId||prepared.budgetId,budgetId:prepared.budgetId,orderId:prepared.orderId,
