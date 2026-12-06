@@ -3,11 +3,12 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
 
-type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
-type Board={items:Item[];capabilities:{draft:boolean;convert:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
+type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string}>;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
+type Board={items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
+const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"];
 function displayStage(item:Item){
  if(item.stage!=="converted")return item.stage;
  const status=String(item.orderStatus||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -24,6 +25,9 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
  const [busy,setBusy]=useState(false);
+ const [sourceBusy,setSourceBusy]=useState("");
+ const [search,setSearch]=useState("");
+ const [sourceFilter,setSourceFilter]=useState("Todas");
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -58,6 +62,18 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
   return ()=>{active=false;window.clearInterval(timer);readRequest.current?.abort();readRequest.current=null;};
  },[companyId,refresh,busy,offset]);
 
+ async function saveSource(item:Item,source:string){
+  if(!board?.capabilities.source||source===item.source||sourceBusy)return;
+  setSourceBusy(item.key);setError("");setStatus("");
+  try{
+   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action:"source",phone:item.phone,source})});
+   const data=await response.json();
+   if(!response.ok||data.saved!==true)throw new Error(data.error||"Não foi possível salvar a origem.");
+   setStatus("Origem do contato salva.");setRefresh(v=>v+1);
+  }catch(err){setError(err instanceof Error?err.message:"Não foi possível salvar a origem.");}
+  finally{setSourceBusy("");}
+ }
+
  async function commit(){
   if(!confirmation||locked.current)return;
   const {item,action}=confirmation;
@@ -77,24 +93,54 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
   finally{if(live.current&&!abort.signal.aborted){setBusy(false);setRefresh(v=>v+1);}locked.current=false;}
  }
 
- const actual=[...new Set((board?.items??[]).map(displayStage))];
+ const allItems=board?.items??[];
+ const needle=search.trim().toLocaleLowerCase("pt-BR");
+ const visibleItems=allItems.filter(item=>(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
+ const actual=[...new Set(visibleItems.map(displayStage))];
  const stages=[...knownStages.filter(stage=>actual.includes(stage)),...actual.filter(stage=>!knownStages.includes(stage))];
+ const activeCount=visibleItems.filter(item=>!["completed","invoiced","paid","closed"].includes(displayStage(item))).length;
+ const quoteValue=visibleItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
+ const sentCount=visibleItems.filter(item=>["sent","approved"].includes(displayStage(item))).length;
+ const completedCount=visibleItems.filter(item=>["completed","invoiced","paid"].includes(displayStage(item))).length;
+ const money=(value:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);
  return <section className={styles.crmPanel}>
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Atualizar funil</button></header>
   {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+  {board&&<div className={styles.crmInsights} aria-label="Indicadores desta página do funil">
+   <article><small>OPORTUNIDADES</small><strong>{visibleItems.length}</strong><span>{activeCount} em andamento</span></article>
+   <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{sentCount}</strong><span>enviados ou aprovados</span></article>
+   <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
+   <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
+  </div>}
+  {board&&<div className={styles.crmFilters}>
+   <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
+   <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
+   <span>Os indicadores e filtros consideram os atendimentos carregados nesta página.</span>
+  </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
-  {board&&board.items.length===0&&<p>Nenhuma oportunidade visível para este perfil.</p>}
+  {board&&allItems.length===0&&<p>Nenhuma oportunidade visível para este perfil.</p>}
+  {board&&allItems.length>0&&visibleItems.length===0&&<p>Nenhuma oportunidade corresponde aos filtros desta página.</p>}
   {(board?.hasMore||offsets.length>1)&&<nav className={styles.crmCardActions} aria-label="Páginas do funil">
     <button type="button" disabled={busy||Boolean(confirmation)||offsets.length<=1} onClick={()=>{setBoard(null);setOffsets(previous=>previous.slice(0,-1));}}>Página anterior</button>
     <span>Página {offsets.length}</span>
     <button type="button" disabled={busy||Boolean(confirmation)||!board?.hasMore||typeof board.nextOffset!=="number"||board.nextOffset<=offset} onClick={()=>{const next=board?.nextOffset;if(typeof next==="number"&&next>offset){setBoard(null);setOffsets(previous=>[...previous,next]);}}}>Próxima página</button>
   </nav>}
-  {board&&board.items.length>0&&<div className={styles.crmPipeline} aria-label="Oportunidades por etapa">
-   {stages.map(stage=><section key={stage} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{board.items.filter(entry=>displayStage(entry)===stage).length}</small></h3>
-    {board.items.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
+  {board&&visibleItems.length>0&&<div className={styles.crmPipeline} aria-label="Oportunidades por etapa">
+   {stages.map(stage=><section key={stage} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
+    {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
      <strong>{item.customerName||"Contato do WhatsApp"}</strong>
      {item.service&&<small>{item.service}</small>}
+     {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
+     {board.capabilities.source&&<label className={styles.crmSource}>Origem
+      <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key} onChange={event=>void saveSource(item,event.target.value)}>
+       {leadSources.map(source=><option key={source}>{source}</option>)}
+      </select>
+     </label>}
+     {item.history?.length>0&&<details className={styles.crmHistory}>
+      <summary>Histórico de serviços ({item.history.length} recentes)</summary>
+      <ul>{item.history.map(event=><li key={event.id}><strong>{event.id}</strong>{event.date&&<span>{event.date}</span>}{event.service&&<span>{event.service}</span>}{event.unit&&<span>{event.unit}</span>}{event.status&&<span>{event.status}</span>}</li>)}</ul>
+     </details>}
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
      <div className={styles.crmCardActions}>
