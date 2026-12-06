@@ -59,7 +59,8 @@ export default function Atendimento() {
   const [responseTime,setResponseTime]=useState(15);
   const [queueClock, setQueueClock] = useState(0);
   const [focused, setFocused] = useState(false);
-  const [text, setText] = useState("");\n  const [followUpDue,setFollowUpDue]=useState("");\n  const [followUpNote,setFollowUpNote]=useState("");
+  const [text, setText] = useState("");
+  const [followUpDue,setFollowUpDue]=useState("");\n  const [followUpNote,setFollowUpNote]=useState("");
   const [note, setNote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dismissBusy, setDismissBusy] = useState(false);
