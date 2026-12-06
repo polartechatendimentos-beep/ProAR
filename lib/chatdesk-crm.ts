@@ -4,12 +4,12 @@ import {actionPhone,uniqueAppointmentCustomer,type ActionRow as Row,type ActionS
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
 
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
-export type CrmCapabilities={draft:boolean;convert:boolean};
+export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;
 };
-export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string};
+export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
 export class CrmError extends Error {
  readonly status:number;
  constructor(message:string,status=409){super(message);this.status=status;}
@@ -39,6 +39,11 @@ export function parseCrmAction(body:unknown):CrmAction{
  try{phone=actionPhone(row.phone);}catch{throw new CrmError("Informe um telefone brasileiro com DDD.",400);}
  if(row.key!==undefined&&(typeof row.key!=="string"||!/^[a-f0-9]{64}$/.test(row.key)))throw new CrmError("Referência da oportunidade inválida.",400);
  const sourceKey=row.key as string|undefined;
+ if(row.action==="source"){
+  const source=bounded(row.source,32);
+  if(!["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"].includes(source))throw new CrmError("Selecione uma origem válida.",400);
+  return {action:"source",phone,source};
+ }
  if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
  if(row.action==="convert"&&recordId(row.budgetId))return {action:"convert",phone,budgetId:String(row.budgetId),key:sourceKey};
  throw new CrmError("Ação ou orçamento inválido.",400);
@@ -70,7 +75,11 @@ function linkedOrder(state:ActionState,quote:Row,customer:Row){
 }
 const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=>customer&&chat.orderId
  ?state.serviceOrders.find(order=>order.id===chat.orderId&&order.customerId===customer.id&&recordId(order.id)):undefined;
-const rowBase=(chat:ChatConversation,customer?:Row)=>({phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp"});
+const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
+ phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
+ source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Cliente recorrente","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
+ history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>({id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100)})).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
+});
 function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row){
  const sources=sourceMessages(chat);
  if(!existing.length)return sources[0];
@@ -89,7 +98,7 @@ function quoteStage(quote:Row,order:Row|undefined):CrmStage {
 }
 
 export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:CrmCapabilities,now=new Date()):CrmItem[]{
- const customer=customerFor(state,chat),base=rowBase(chat,customer);
+ const customer=customerFor(state,chat),base=rowBase(state,chat,customer);
  const existing=customer?linkedQuotes(state,chat,customer):[];
  const newDemand=availableDemand(chat,existing,state,customer);
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
@@ -97,7 +106,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
   const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?"Registrar o aceite explícito do cliente no orçamento.":
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
-  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,canConvert};
+  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
