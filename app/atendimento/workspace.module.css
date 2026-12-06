@@ -949,3 +949,27 @@
 .followUpForm textarea{min-height:86px;resize:vertical}
 .followUpForm>button,.followUpTaskCard>button{width:100%;min-height:40px}
 @media(max-width:700px){.contextTabs{gap:3px}.contextTabs button{font-size:9px;padding-inline:6px}}
+
+.crmInsights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.crmInsights article{display:flex;min-width:0;flex-direction:column;gap:5px;padding:14px;border:1px solid rgba(95,202,230,.28);border-radius:14px;background:linear-gradient(145deg,rgba(27,88,120,.24),rgba(8,26,45,.78))}
+.crmInsights article:nth-child(2){border-color:rgba(171,157,255,.3)}
+.crmInsights article:nth-child(3){border-color:rgba(84,216,178,.3)}
+.crmInsights article:nth-child(4){border-color:rgba(248,194,92,.32)}
+.crmInsights small{color:var(--muted,#a9bbcb);font-size:.68rem;font-weight:800;letter-spacing:.08em}
+.crmInsights strong{color:var(--text,#f4f8fc);font-size:1.25rem;overflow-wrap:anywhere}
+.crmInsights span{color:var(--muted,#a9bbcb);font-size:.78rem}
+.crmFilters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.45fr);gap:10px;align-items:end;margin:12px 0;padding:12px;border:1px solid rgba(126,179,205,.2);border-radius:14px;background:rgba(8,26,45,.42)}
+.crmFilters label,.crmSource{display:flex;flex-direction:column;gap:5px;color:var(--muted,#b9c9d5);font-size:.78rem;font-weight:700}
+.crmFilters input,.crmFilters select,.crmSource select{min-width:0;padding:9px 11px;border:1px solid rgba(130,178,203,.38);border-radius:10px;color:var(--text,#f4f8fc);background:#0d2335;font:inherit}
+.crmFilters input::placeholder{color:#9bb0c1}
+.crmFilters>span{grid-column:1/-1;color:var(--muted,#9db0bf);font-size:.72rem}
+.crmLeadValue{color:#61d8b2!important;font-weight:800}
+.crmSource{margin:7px 0}
+.crmSource select{max-width:220px}
+.crmHistory{margin:8px 0;border:1px solid rgba(126,179,205,.22);border-radius:10px;background:rgba(4,19,34,.45)}
+.crmHistory summary{padding:9px 11px;color:#8ddcf2;font-size:.8rem;font-weight:750;cursor:pointer}
+.crmHistory ul{display:grid;gap:6px;margin:0;padding:0 11px 10px;list-style:none}
+.crmHistory li{display:grid;grid-template-columns:auto auto;gap:3px 10px;padding:7px 0;border-top:1px solid rgba(126,179,205,.16);font-size:.75rem}
+.crmHistory li strong{color:#e8f1f7}
+.crmHistory li span{color:var(--muted,#a9bbcb)}
+@media(max-width:760px){.crmInsights{grid-template-columns:repeat(2,minmax(0,1fr))}.crmFilters{grid-template-columns:1fr}.crmFilters>span{grid-column:auto}}
