@@ -124,6 +124,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
 
 type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean};
 export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:CrmAction,now=new Date()):Prepared{
+ if(action.action==="source")throw new CrmError("A origem é salva no atendimento, sem alterar o ERP.");
  if(action.phone!==chat.phone)throw new CrmError("Conversa não encontrada.",404);
  const customer=customerFor(state,chat);
  if(!customer)throw new CrmError("Vincule o WhatsApp a um único cadastro ativo no ProAR antes de continuar.");
