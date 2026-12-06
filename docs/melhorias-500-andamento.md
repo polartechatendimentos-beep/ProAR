@@ -64,3 +64,12 @@ A rota reutiliza a leitura do estado no contexto da sessão. O cenário sintéti
 | 288 (parcial) | Enter abre a conversa e preserva o salto para a mensagem encontrada. A ação “Buscar conversa” coloca o foco no campo após mostrar a fila. | Homologar o percurso completo por teclado em sessão de demonstração. |
 
 A alteração opera sobre a lista já autorizada, não amplia o acesso a conversas e usa o fluxo de abertura existente. Nenhum envio foi executado.
+
+## Filtros de mensagens — commit dcc044d
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 28 (parcial) | Busca dentro da conversa aceita intervalo inclusivo em horário de São Paulo, opcionalmente combinado com texto. | Ampliar à busca global e homologar o seletor em desktop e celular. |
+| 30 (parcial) | Busca dentro da conversa aceita foto, áudio, vídeo ou documento e permite percorrer resultados mesmo sem termo. | Ampliar à busca global e confirmar que anexos legados têm tipo preenchido. |
+
+Seis cenários sintéticos passaram, incluindo data UTC que corresponde à véspera em São Paulo, limites do período, data inválida e distinção por mídia. O filtro opera sobre o histórico já autorizado pela API. Nenhum envio real foi realizado.
