@@ -32,7 +32,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
     return()=>{live=false;clearInterval(t)};
   },[]);
 
-  const today=new Date().toISOString().slice(0,10);
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   const orders=useMemo(()=>(data?.orders||[]).filter(o=>!o.date||o.date.slice(0,10)===today).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")),[data,today]);
   const done=orders.filter(o=>/conclu|finaliz/.test(o.status.toLowerCase())).length;
   const active=data?.routes.find(r=>r.status==="active");
@@ -43,7 +43,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
       <div>
         <small>PROAR MOBILE • {manager?"GESTÃO EM CAMPO":"OPERAÇÃO EM CAMPO"}</small>
         <h2>{firstName?`Olá, ${firstName}`:"Operação de hoje"}</h2>
-        <p>{new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})}</p>
+        <p>{new Date().toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"long"})}</p>
       </div>
       <span className={online?"online":"offline"}>{online?"Online":"Offline"}</span>
     </header>
