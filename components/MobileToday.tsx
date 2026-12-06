@@ -33,7 +33,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
   },[]);
 
   const today=new Date().toISOString().slice(0,10);
-  const orders=useMemo(()=>data?.orders.filter(o=>!o.date||o.date.slice(0,10)===today)||[],[data,today]);
+  const orders=useMemo(()=>(data?.orders||[]).filter(o=>!o.date||o.date.slice(0,10)===today).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")),[data,today]);
   const done=orders.filter(o=>/conclu|finaliz/.test(o.status.toLowerCase())).length;
   const active=data?.routes.find(r=>r.status==="active");
   const firstName=data?.employee?.employeeName?.split(" ")[0];
