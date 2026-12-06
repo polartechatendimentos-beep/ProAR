@@ -14,6 +14,7 @@ import { recordSystemIncident } from "../../../lib/system-observability";
 import { classifyProarError } from "../../../lib/system-errors";
 import { guardTechnicianOsChanges } from "../../../lib/journey-gate";
 import { FieldSupportError } from "../../../lib/field-support";
+import { appendCompletedPmocRepeats } from "../../../lib/pmoc-repeat";
 
 function stateRest(db: { url: string; key: string }, path: string, init: RequestInit = {}) {
   return databaseFetch(`${db.url}/rest/v1/${path}`, {
@@ -227,7 +228,8 @@ export async function PUT(request: NextRequest) {
     const { _baseRevision: _ignoredBase, _force: _ignoredForce, companyId: _ignoredCompany, ...cleanBody } = body;
     const mergedBody=mergeOperationalView(current,cleanBody,session,p=>hasPermission(session,p as Permission));
     if (Array.isArray(mergedBody.serviceOrders)) await guardTechnicianOsChanges(session,current?.serviceOrders||[],mergedBody.serviceOrders);
-    const validated = prepareOperationalState(current || null, mergedBody, { username: session.username, displayName: session.displayName, can: permission => hasPermission(session, permission as Permission) });
+    const withPmocRepeats=appendCompletedPmocRepeats(current,mergedBody,new Date());
+    const validated = prepareOperationalState(current || null, withPmocRepeats, { username: session.username, displayName: session.displayName, can: permission => hasPermission(session, permission as Permission) });
     beginPhase("tenant_checks");
     const currentUsers=employeeUsernames(current);
     const nextUsers=employeeUsernames(validated as StatePayload);
