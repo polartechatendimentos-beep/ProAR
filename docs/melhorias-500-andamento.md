@@ -23,3 +23,13 @@ Os demais itens da lista original continuam sujeitos à conferência individual.
 ## Validação transversal da Agenda
 
 - A suíte usa a rotina real de recorrência do PMOC no teste de salvamentos simultâneos. Dois pedidos sobrepostos na mesma revisão retornam um sucesso e um conflito (409), tanto no caminho de gravação direto quanto no REST; repetir o pedido conflitante não cria a segunda OS. Cenário simulado, sem gravação em produção.
+
+## Fila de trabalho — commit 536b678
+
+| Item | Implementação e evidência | Pendência |
+| --- | --- | --- |
+| 9 | Retornos pendentes com prazo passado recebem rótulo “Retorno vencido” e filtro próprio. Tarefa concluída e prazo ainda vigente ficam fora. | Validar relógio e contraste na sessão autenticada. |
+| 11 | Filtro “Sem responsável” nos atendimentos carregados e permitidos. Ignora conversas concluídas e nomes compostos apenas de espaços contam como vazios. | Conferir fila paginada e combinação com setores em contas de demonstração. |
+| 221–223 (parcial) | “Problema no envio” filtra os problemas já identificados pela prioridade da conversa. O operador pode consultar o histórico antes de agir. | Ainda não equivale à validação das transições de entrega ou de reenvio idempotente. |
+
+Verificação de lógica com dez casos sintéticos para situação geral, responsável, encerramento, vencimento e falha de envio. Revisão do fluxo de leitura: o filtro se aplica à fila devolvida pela API e compõe com setor, busca e atribuição. Sem ação de escrita ou envio no novo controle.
