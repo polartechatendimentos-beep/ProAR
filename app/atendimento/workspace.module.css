@@ -975,3 +975,12 @@
 @media(max-width:760px){.crmInsights{grid-template-columns:repeat(2,minmax(0,1fr))}.crmFilters{grid-template-columns:1fr}.crmFilters>span{grid-column:auto}}
 
 .crmFollowUpAlert{display:inline-flex!important;width:max-content;max-width:100%;margin:6px 0;padding:5px 9px;border:1px solid rgba(255,178,103,.38);border-radius:999px;color:#ffd29a!important;background:rgba(153,78,27,.2);font-size:.75rem;font-weight:800}
+
+.crmSourceSummary{margin:12px 0;padding:13px;border:1px solid rgba(126,179,205,.22);border-radius:14px;background:rgba(8,26,45,.45)}
+.crmSourceSummary h3{display:flex;gap:8px;align-items:center;margin:0 0 10px;color:var(--text,#f4f8fc);font-size:.95rem}
+.crmSourceSummary h3 small{color:var(--muted,#a9bbcb);font-size:.72rem;font-weight:600}
+.crmSourceRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.crmSourceRows article{display:grid;grid-template-columns:1fr auto;gap:5px 8px;padding:10px;border-radius:10px;background:rgba(32,72,96,.42)}
+.crmSourceRows strong{color:#a6e8f8;font-size:.82rem}
+.crmSourceRows span{color:var(--muted,#a9bbcb);font-size:.73rem}
+.crmSourceRows b{grid-column:2;grid-row:1/4;align-self:center;color:#63d9b4;font-size:1rem}
