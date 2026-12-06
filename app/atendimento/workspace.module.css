@@ -973,3 +973,5 @@
 .crmHistory li strong{color:#e8f1f7}
 .crmHistory li span{color:var(--muted,#a9bbcb)}
 @media(max-width:760px){.crmInsights{grid-template-columns:repeat(2,minmax(0,1fr))}.crmFilters{grid-template-columns:1fr}.crmFilters>span{grid-column:auto}}
+
+.crmFollowUpAlert{display:inline-flex!important;width:max-content;max-width:100%;margin:6px 0;padding:5px 9px;border:1px solid rgba(255,178,103,.38);border-radius:999px;color:#ffd29a!important;background:rgba(153,78,27,.2);font-size:.75rem;font-weight:800}
