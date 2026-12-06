@@ -6,7 +6,7 @@ import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { matchesWorkFilter, overdueReturn, workFilters, type WorkFilter } from "../../lib/chatdesk-work-filter";
-import { messageMatch } from "../../lib/chatdesk-text-search";
+import { messageMatch, matchesMessageFilters } from "../../lib/chatdesk-text-search";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageSquare, LayoutGrid, Bell, Bot, Plug, RefreshCw, Inbox, Search, Headphones, Building2, UserRound, ShieldCheck, Send, StickyNote, ChevronRight, Maximize2, Minimize2, Moon, Sun, Workflow, Settings2, CheckCheck } from "lucide-react";
 import { ChatdeskCustomerContext } from "../../components/ChatdeskCustomerContext";
 import { ChatdeskSystemActions } from "../../components/ChatdeskSystemActions";
@@ -50,14 +50,18 @@ export default function Atendimento() {
   const [search, setSearch] = useState("");
   const [threadQuery, setThreadQuery] = useState("");
   const [targetKey, setTargetKey] = useState("");
+  const [messageFilters,setMessageFilters] = useState({from:"",to:"",media:""});
+  const invalidDates = Boolean(messageFilters.from && messageFilters.to && messageFilters.from > messageFilters.to);
+  const searchingThread = Boolean(threadQuery.trim() || messageFilters.from || messageFilters.to || messageFilters.media);
   const threadHits = useMemo(() => {
-    const hits = new Map<string, [number, number]>();
-    if (threadQuery.trim()) for (const item of chat?.messages || []) {
+    const hits = new Map<string, [number, number] | null>();
+    if (searchingThread && !invalidDates) for (const item of chat?.messages || []) {
+      if (!matchesMessageFilters(item,messageFilters)) continue;
       const range = messageMatch(item.text || "", threadQuery);
-      if (range) hits.set(item.direction + "-" + item.id, range);
+      if (range || !threadQuery.trim()) hits.set(item.direction + "-" + item.id, range);
     }
     return hits;
-  }, [chat?.messages, threadQuery]);
+  }, [chat?.messages, threadQuery, messageFilters, searchingThread, invalidDates]);
   const hitKeys = Array.from(threadHits.keys());
   const activeKey = threadHits.has(targetKey) ? targetKey : hitKeys[0];
   const hitIndex = hitKeys.indexOf(activeKey);
@@ -219,7 +223,7 @@ export default function Atendimento() {
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
-  function selectConversation(phone: string, query = "", messageKey = "") { preserveQueuePosition(); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
+  function selectConversation(phone: string, query = "", messageKey = "") { preserveQueuePosition(); setMessageFilters({from:"",to:"",media:""}); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
     const phone=new URLSearchParams(window.location.hash.slice(1)).get("contato");
@@ -466,11 +470,18 @@ export default function Atendimento() {
         </section>}
         <div role="search" aria-label="Busca nesta conversa">
           <label className={styles.searchField}><Search size={16}/><input type="search" aria-label="Buscar nesta conversa" placeholder="Buscar nesta conversa" value={threadQuery} onChange={event=>{setThreadQuery(event.target.value);setTargetKey("");}}/></label>
-          {threadQuery.trim() && <div><span role="status">{activeKey ? (hitIndex+1)+" de "+hitKeys.length+" mensagens" : "Nenhuma mensagem encontrada"}</span>{" "}
+          <details><summary>Filtrar por data ou anexo</summary>
+            <label>De <input type="date" value={messageFilters.from} onChange={event=>{setMessageFilters({...messageFilters,from:event.target.value});setTargetKey("");}}/></label>
+            <label>Até <input type="date" value={messageFilters.to} onChange={event=>{setMessageFilters({...messageFilters,to:event.target.value});setTargetKey("");}}/></label>
+            <label>Tipo <select value={messageFilters.media} onChange={event=>{setMessageFilters({...messageFilters,media:event.target.value});setTargetKey("");}}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
+            <button type="button" onClick={()=>{setMessageFilters({from:"",to:"",media:""});setTargetKey("");}}>Limpar filtros</button>
+          </details>
+          {invalidDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}
+          {searchingThread && !invalidDates && <div><span role="status">{activeKey ? (hitIndex+1)+" de "+hitKeys.length+" mensagens" : "Nenhuma mensagem encontrada"}</span>{" "}
             <button type="button" disabled={hitIndex<=0} onClick={()=>setTargetKey(hitKeys[hitIndex-1])}>Anterior</button>{" "}
             <button type="button" disabled={!activeKey || hitIndex>=hitKeys.length-1} onClick={()=>setTargetKey(hitKeys[hitIndex+1])}>Próxima</button></div>}
         </div>
-        <div className={styles.messages}>{chat.messages.map(item => <article id={"proar-chat-msg-"+item.direction+"-"+item.id} key={`${item.direction}-${item.id}`} className={item.direction === "in" ? styles.incoming : item.direction === "out" ? styles.outgoing : item.direction === "note" ? styles.note : styles.event}><small>{item.direction === "in" ? chat.name : item.direction === "note" ? `Nota interna • ${item.actor}` : item.actor || "Sistema"}</small><p>{(() => {
+        <div className={styles.messages}>{chat.messages.map(item => <article id={"proar-chat-msg-"+item.direction+"-"+item.id} key={`${item.direction}-${item.id}`} aria-current={activeKey === item.direction+"-"+item.id ? "true" : undefined} className={item.direction === "in" ? styles.incoming : item.direction === "out" ? styles.outgoing : item.direction === "note" ? styles.note : styles.event}><small>{item.direction === "in" ? chat.name : item.direction === "note" ? `Nota interna • ${item.actor}` : item.actor || "Sistema"}</small><p>{(() => {
           const range = threadHits.get(item.direction+"-"+item.id);
           return range ? <>{item.text.slice(0,range[0])}<mark>{item.text.slice(...range)}</mark>{item.text.slice(range[1])}</> : item.text;
         })()}</p>{queue.actor.admin && companyId==="polartech-principal" && settings?.botTestPhone===chat.phone && item.direction==="in" && item.pilotTurn && (item.mediaKind==="foto"||item.mediaKind==="áudio") && Date.parse(item.at)>Date.parse("2026-11-25T23:33:00Z") && queueClock<Date.parse("2026-11-26T23:33:00Z") && queueClock-Date.parse(item.at)<7200000 && !chat.mediaTrial?.[item.mediaKind] && <div>{mediaSelection?.id===item.id&&mediaSelection.phone===chat.phone ? <><p>Confirme apenas se este é o arquivo autorizado para o teste, sem dados de clientes. O arquivo será enviado à OpenAI e o resultado aparece só nesta tela.</p><button type="button" disabled={busy} onClick={()=>void runMediaTrial(item.id,chat.phone)}>Confirmar arquivo de teste</button><button type="button" disabled={busy} onClick={()=>setMediaSelection(null)}>Voltar</button></> : <button type="button" disabled={busy} onClick={()=>setMediaSelection({id:item.id,phone:chat.phone})}>{item.mediaKind==="foto"?"Testar foto com OpenAI":"Testar áudio com OpenAI"}</button>}</div>}{mediaResult?.id===item.id&&mediaResult.phone===chat.phone&&<p role="status">Resultado para revisão: {mediaResult.text}</p>}<time dateTime={item.at}>{stamp(item.at)}{item.direction === "in" ? " • Recebida" : item.deliveryStatus ? ` • ${deliveryLabel(item.deliveryStatus)}` : item.status ? ` • ${statusLabel(item.status)}` : ""}</time></article>)}</div>
