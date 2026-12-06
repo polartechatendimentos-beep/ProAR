@@ -78,7 +78,12 @@ const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=
 const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
  phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
  source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
- history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>({id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100),equipment:bounded(order.equipment||order.equipmentModel||order.model,100)})).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
+ history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>{
+  const pmoc=order.pmoc&&typeof order.pmoc==="object"?order.pmoc as Row:{};
+  const executions=Array.isArray(order.pmocExecutions)?order.pmocExecutions as Row[]:[];
+  const nextPmoc=[bounded(pmoc.reviewDate,20),...executions.map(item=>bounded(item.nextMaintenanceDate,20))].filter(validAgendaDate).sort()[0]||"";
+  return {id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100),equipment:bounded(order.equipment||order.equipmentModel||order.model,100),pmocDue:nextPmoc};
+ }).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
 });
 function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row){
  const sources=sourceMessages(chat);
