@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
 
-type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
+type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
 type Board={items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
@@ -102,6 +102,11 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  const quoteValue=visibleItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
  const sentCount=visibleItems.filter(item=>["sent","approved"].includes(displayStage(item))).length;
  const completedCount=visibleItems.filter(item=>["completed","invoiced","paid"].includes(displayStage(item))).length;
+ const sourceSummary=leadSources.map(source=>{
+  const opportunities=visibleItems.filter(item=>(item.source||"WhatsApp")===source);
+  const converted=opportunities.filter(item=>Boolean(item.orderId)).length;
+  return {source,count:opportunities.length,converted,rate:opportunities.length?Math.round(converted*100/opportunities.length):0};
+ }).filter(item=>item.count>0);
  const money=(value:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);
  return <section className={styles.crmPanel}>
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
@@ -113,6 +118,10 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
+  {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
+   <h3>Conversão por origem <small>página atual</small></h3>
+   <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
+  </section>}
   {board&&<div className={styles.crmFilters}>
    <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
@@ -140,7 +149,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno atrasado · mais de 48 h</small>}
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>
-      <ul>{item.history.map(event=><li key={event.id}><strong>{event.id}</strong>{event.date&&<span>{event.date}</span>}{event.service&&<span>{event.service}</span>}{event.equipment&&<span>{event.equipment}</span>}{event.unit&&<span>{event.unit}</span>}{event.status&&<span>{event.status}</span>}</li>)}</ul>
+      <ul>{item.history.map(event=><li key={event.id}><strong>{event.id}</strong>{event.date&&<span>{event.date}</span>}{event.service&&<span>{event.service}</span>}{event.equipment&&<span>{event.equipment}</span>}{event.unit&&<span>{event.unit}</span>}{event.status&&<span>{event.status}</span>}{event.pmocDue&&<span>Próximo PMOC: {event.pmocDue.split("-").reverse().join("/")}</span>}</li>)}</ul>
      </details>}
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
