@@ -8,7 +8,7 @@ import {MobileRouteControls} from "./MobileRouteControls";
 type Data={
   employee?:{employeeName:string;role?:string;permissions?:string[]};
   routes:Array<{id:string;status:string;startedAt:string;distanceKm:number}>;
-  orders:Array<{id:string;client:string;status:string;date?:string;unit?:string}>;
+  orders:Array<{id:string;client:string;status:string;date?:string;time?:string;unit?:string}>;
 };
 
 const go=(name:string)=>window.dispatchEvent(new CustomEvent("proar:navigate",{detail:name}));
@@ -82,7 +82,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
         <i><ClipboardList size={17}/></i>
         <span>
           <b>{order.id} • {order.client}</b>
-          <small>{order.unit||"Atendimento"} • {order.status}</small>
+          <small>{order.time?`Agendada às ${order.time} • `:""}{order.unit||"Atendimento"} • {order.status}</small>
           <em><Phone size={12}/> contato <MapPin size={12}/> rota</em>
         </span>
         <ChevronRight size={16}/>
