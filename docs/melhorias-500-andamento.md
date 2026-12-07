@@ -123,3 +123,7 @@ O reenvio mantém a referência original quando a mensagem de texto citada conti
 ## Busca paginada no histórico — itens 21, 22, 23, 24, 28 e 30
 
 A ação Buscar também no histórico consulta até 25 conversas por página. O servidor usa a empresa da sessão e aplica o controle de leitura antes de procurar por texto, contato, telefone, OS, data e anexo. A resposta traz apenas o trecho de mensagem necessário ao resultado e o resumo da conversa. Notas e eventos internos ficam fora da busca. Os cartões reutilizam o caminho existente para abrir a mensagem encontrada. Falta homologar em prévia autenticada com perfis de setores diferentes. A lista completa ainda não consta dos trechos de histórico recuperados.
+
+## Verificação da rota de busca — itens 21, 24, 28 e 30
+
+A rota rejeita datas inexistentes. A interface invalida resultados de busca em memória quando a empresa ou o conjunto de permissões muda durante a atualização da fila. Oito verificações com a lógica da rota e armazenamento simulado cobriram filtro de data em São Paulo, mídia, isolamento entre empresas e setores, notas internas, sessão ausente, empresa divergente e parâmetros inválidos. Falta conferência visual autenticada com perfis de teste.

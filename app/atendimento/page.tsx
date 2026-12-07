@@ -205,7 +205,7 @@ export default function Atendimento() {
       const data: Queue & { error?: string } = await response.json();
       if (run!==queueRequest.current) return;
       if (!response.ok) throw new Error(data.error || "Central indisponível.");
-      const nextScope=JSON.stringify([data.companyId,data.actor.username,data.actor.admin]);
+      const nextScope=JSON.stringify([data.companyId,data.actor.username,data.actor.admin,data.actor.sectors,data.actor.writeSectors]);
       const switched=Boolean(queueScope.current && queueScope.current!==nextScope);
       if (switched) {
         resetQueueView();
@@ -262,7 +262,7 @@ export default function Atendimento() {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
   }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
-  const archiveKey = JSON.stringify([queue?.companyId, queue?.actor.username, search, queueFilters]);
+  const archiveKey = JSON.stringify([queue?.companyId, queue?.actor.username, queue?.actor.sectors, search, queueFilters]);
   const archivePage = archive?.key === archiveKey ? archive : null;
 
   async function searchArchive() {
@@ -274,7 +274,7 @@ export default function Atendimento() {
       const response = await fetch(`/api/atendimento?${params}`, { cache: "no-store", headers: requestHeaders() });
       const data = await response.json();
       if (scope !== viewGeneration.current) return;
-      if (!response.ok || data.companyId !== queue.companyId || data.username !== queue.actor.username) throw new Error(data.error || "Não foi possível consultar o histórico.");
+      if (!response.ok || data.companyId !== queue.companyId || data.username !== queue.actor.username || JSON.stringify(data.sectors) !== JSON.stringify(queue.actor.sectors)) throw new Error(data.error || "Não foi possível consultar o histórico.");
       const items = [...new Map<string, ChatConversation>([...(archivePage?.items || []), ...data.items].map((item: ChatConversation) => [item.phone, item])).values()];
       setArchive({ key: archiveKey, items, nextOffset: data.nextOffset, hasMore: data.hasMore });
     } catch (error) {
