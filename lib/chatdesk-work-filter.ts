@@ -1,7 +1,11 @@
 import type { ChatConversation } from "./chatdesk-local";
 
+import { unansweredChats } from "./chatdesk-next-action.ts";
+
 export const workFilters = {
   all: "Todas as situações",
+  teamReply: "A equipe deve responder",
+  customerReply: "Aguardando cliente",
   unassigned: "Sem responsável",
   overdue: "Retorno vencido",
   delivery: "Problema no envio",
@@ -16,6 +20,8 @@ export function overdueReturn(chat: ChatConversation, now: number) {
 
 export function matchesWorkFilter(chat: ChatConversation, filter: WorkFilter, now: number, deliveryIssue: boolean) {
   switch (filter) {
+    case "teamReply": return unansweredChats([chat], now).length > 0;
+    case "customerReply": return chat.stage === "Aguardando cliente" && !chat.optOut && unansweredChats([chat], now).length === 0;
     case "unassigned": return chat.stage !== "Concluído" && !chat.assignee?.trim();
     case "overdue": return overdueReturn(chat, now);
     case "delivery": return deliveryIssue;

@@ -131,3 +131,9 @@ A rota rejeita datas inexistentes. A interface invalida resultados de busca em m
 ## Acesso à busca no histórico pela fila — itens 21 e 22
 
 O botão de consulta fica ao lado da busca da fila, inclusive quando não há conversa aguardando resposta. Resultados consultados são somados aos resultados locais por telefone. A revisão mais recente prevalece. Na mesma revisão, o trecho encontrado no histórico mantém o vínculo da mensagem. Quatro verificações sintéticas cobriram página vazia, união por telefone, revisão mais recente e preservação do trecho na mesma revisão. A homologação visual em sessão de teste continua pendente.
+
+## Fila por quem precisa responder — itens 1, 3 e 10
+
+O filtro de situação agora oferece A equipe deve responder e Aguardando cliente. Uma nova entrada pendente prevalece sobre a etapa Aguardando cliente. A fila da equipe continua ordenada desde a primeira mensagem sem resposta. Um envio observado no WhatsApp encerra a espera, exceto quando há falha confirmada. O histórico recuperado confirmou os itens 1 a 15 e trouxe apenas parte do item 16. A lista integral segue indisponível. Falta homologação visual autenticada.
+
+Seis verificações com dados fictícios cobriram espera inicial, separação das filas, envio observado, falha confirmada e bloqueio de contato.

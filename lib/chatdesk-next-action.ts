@@ -1,6 +1,6 @@
 import type { ChatConversation, ChatMessage } from "./chatdesk-local.ts";
 
-const replied = new Set(["accepted", "sent", "delivered", "read", "played"]);
+const replied = new Set(["accepted", "observed", "sent", "delivered", "read", "played"]);
 
 // Keep a receipt for a specific inbound message, not a blanket mute. Ingestion
 // order also handles a new message with the same or an older provider timestamp.
