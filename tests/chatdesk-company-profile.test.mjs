@@ -9,7 +9,7 @@ import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting,valida
 import {validateChatQuickReplies,validateBusinessHours,validateChatAutomationFlows,defaultChatQuickReplies,localTriage,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake} from "../lib/chatdesk-local.ts";
 import {chatReplyContext} from "../lib/chatdesk-ai-context.ts";
 import {applyChatDeliveryReceipt,completeChatSend} from "../lib/chatdesk-delivery.ts";
-import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound,parseEvolutionDelivery,canReplyToNewInbound} from "../lib/chatdesk-events.ts";
+import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound} from "../lib/chatdesk-events.ts";
 
 const load=async(file)=>stripTypeScriptTypes(await readFile(new URL(file,import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const alpha={tone:"formal",serviceArea:"Mirassol",catalog:["Manutenção PMOC"],departments:["PMOC"]};
@@ -57,7 +57,7 @@ test("actual profile store and event handler keep two companies and one identica
  const secret="not-a-real-secret".repeat(3);
  const handler=runInNewContext((await load("../app/api/whatsapp/web/events/[companyId]/route.ts"))+"\nPOST",{
   NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
-  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionDelivery,canReplyToNewInbound,
+  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
   chatSettings:store.chatSettings,localTriage,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,
@@ -79,4 +79,21 @@ test("actual profile store and event handler keep two companies and one identica
  assert.match(outbound[1].text,/Oi! Sou o assistente virtual da Empresa B.*Higienização/s);
  assert.doesNotMatch(outbound[1].text,/Manutenção PMOC|Empresa A/);
  assert.equal(chats.size,2);
+ const webReply=async(company,tokenCompany,reply)=>handler({
+  headers:new Headers({"x-proar-webhook-secret":chatWebhookToken(tokenCompany,secret)}),
+  text:async()=>JSON.stringify({instance:"instance-"+company,event:"messages.upsert",data:{key:{id:"web-message-shared-id",remoteJid:phone+"@s.whatsapp.net",fromMe:true},messageTimestamp:now,message:{conversation:reply}}}),
+ },{params:Promise.resolve({companyId:company})});
+ assert.equal((await webReply("beta","alfa","Não deve ser registrada")).status,401);
+ assert.equal((await webReply("alfa","alfa","Resposta da equipe A")).status,200);
+ assert.equal((await webReply("alfa","alfa","Resposta da equipe A")).status,200);
+ assert.equal((await webReply("beta","beta","Resposta da equipe B")).status,200);
+ for(const [company,expected] of [["alfa","Resposta da equipe A"],["beta","Resposta da equipe B"]]){
+  const observed=chats.get(company+":"+phone).messages.filter(message=>message.providerMessageId==="web-message-shared-id");
+  assert.equal(observed.length,1);
+  assert.equal(observed[0].text,expected);
+  assert.equal(observed[0].direction,"out");
+  assert.equal(observed[0].status,"observed");
+ }
+ assert.equal(outbound.length,2);
+
 });
