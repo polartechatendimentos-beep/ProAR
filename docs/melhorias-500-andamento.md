@@ -156,3 +156,10 @@ Oito verificações com dados fictícios cobriram motivo, expiração, conversa 
 A ficha permite adiar uma conversa aberta até um horário futuro e devolvê-la manualmente. A conversa aparece no filtro Adiadas durante o prazo. A fila reavalia o prazo no próprio relógio e, ao expirar, volta a considerar a conversa com o tempo de espera original. Setor e responsável são verificados no servidor. Falta homologar a interface autenticada. A lista integral segue ausente dos trechos recuperados.
 
 Oito verificações com dados fictícios cobriram exibição, retorno automático e manual, espera original, tentativa de assumir durante o adiamento, outro responsável e prazo inválido.
+
+## Histórico e sinalização na fila — itens 18 e 19
+
+- **18:** O histórico da conversa permite alternar entre todas as mensagens, mensagens do cliente e notas e eventos internos. A busca dentro da conversa acompanha a visualização. Abrir uma conversa pela fila retorna à visualização completa, e um link interno mantém sua mensagem visível.
+- **19:** Os avisos de risco elétrico, continuidade pela equipe, pedido de retorno e espera usam ícone e texto além da cor. Falta homologar a leitura e o espaçamento na prévia autenticada.
+
+Cinco verificações com dados fictícios cobriram as três visualizações e a abertura de links para mensagens fora do filtro ativo.
