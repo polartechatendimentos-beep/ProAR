@@ -198,7 +198,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19 | 6 |
 | Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–24, 28, 30, 33–36, 39, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 37 |
 | Atendimento | Pendente de auditoria ou implementação | 13, 25–27, 29, 31–32, 37–38, 40–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 255 |
-| Gestão | Pendente de auditoria ou implementação | 301–400 | 100 |
+| Gestão | Parcialmente validado | 342 | 1 |
+| Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
 | Mobile | Pendente de auditoria ou implementação | 401–407, 409–500 | 99 |
 
@@ -228,4 +229,6 @@ Quatro verificações sintéticas passaram para busca, situação, total filtrad
 
 A branch inclui cartões responsivos para Clientes, Produtos, Serviços, Equipamentos e Fornecedores quando o perfil já tem acesso ao módulo. Clientes ganhou busca por nome, cidade e documento, indicadores clicáveis, exportação CSV filtrada e abertura da ficha em consulta. As ações usam as permissões atuais de criação, edição e inativação. As fichas do catálogo mantêm os campos próprios de produto e serviço, incluindo o grupo de produto existente. O histórico do PDV do #387 foi preservado nesta integração.
 
-A análise de sintaxe abrangeu os três arquivos TSX. O cenário sintético exercitou a busca com e sem acento, o documento sem máscara, o filtro de ativos sem telefone, a abertura em consulta, as ações disponíveis por perfil e o CSV filtrado sem CPF/CNPJ ou telefone. A homologação com sessão de desenvolvimento em desktop e celular, incluindo gravação e inativação em base fictícia, segue pendente. A contagem dos 500 permanece a mesma até a confirmação dos IDs correspondentes e da cobertura de aceitação.
+A análise de sintaxe abrangeu os três arquivos TSX. O cenário sintético exercitou a busca com e sem acento, o documento sem máscara, o filtro de ativos sem telefone, a abertura em consulta, as ações disponíveis por perfil e o CSV filtrado sem CPF/CNPJ ou telefone. A homologação com sessão de desenvolvimento em desktop e celular, incluindo gravação e inativação em base fictícia, segue pendente. O item 342 teve sua ficha de produto conferida com dados fictícios no código de renderização. A aba Dados gerais apresentou código, grupo e unidade de medida, e a aba Estoque mostrou zero como quantidade válida. O item segue parcialmente validado até a confirmação da abertura e navegação com sessão de desenvolvimento.
+
+A prévia do commit `6f9f178` ficou pronta e retornou HTTP 200 em `/` e `/atendimento`. A verificação de acesso às rotas da prévia foi feita sem sessão do ProAR. Nenhuma mensagem foi enviada.
