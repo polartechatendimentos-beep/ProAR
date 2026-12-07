@@ -97,3 +97,11 @@ Commits `9e59f04` e `16d23ac`. A conversa reserva espaço para o histórico, agr
 ## Busca na fila e no histórico — itens 23, 33 e 34
 
 Commits `85b083f` e `27eb461`. O cartão da fila mostra um trecho em torno da primeira ocorrência mesmo em mensagens extensas. O histórico destaca todas as ocorrências não sobrepostas de cada mensagem carregada. Os controles anterior/próxima continuam navegando por mensagem. A mudança opera sobre os dados já carregados pela sessão e não faz chamadas de escrita. Sete casos executados no Node verificaram repetição, termos adjacentes, acentos, marca combinante com emoji, termos ausentes ou vazios e recorte sem quebrar pares UTF-16. Pendente conferir contraste, truncamento e navegação em conversa de demonstração na prévia autenticada.
+
+## Estados de envio e falhas no Atendimento — itens 221–223
+
+O histórico recuperado da lista de 6 de dezembro confirma os itens 221 (distinguir fila, envio, entrega e falha), 222 (explicar falhas) e 223 (reenviar somente o que falhou). Ainda falta recuperar o texto integral dos 500 itens para reconciliar os números fora dos trechos localizados.
+
+- **221:** A linha do histórico e a seção Recebimento e envio usam os mesmos rótulos. Mensagens observadas no WhatsApp aparecem com estado próprio. Quando o evento de saída chega antes da resposta do provedor, o registro é consolidado pelo ID confirmado e preserva a confirmação mais forte. Pendente verificar a aparência com sessão autenticada.
+- **222:** A seção Recebimento e envio explica os estados conhecidos. O evento de falha do WhatsApp fornece um estado genérico neste fluxo. Falta exibir detalhes específicos quando a integração os fornecer.
+- **223:** Reenvio seletivo continua pendente. A consolidação reduz duplicatas no histórico quando o provedor retorna o mesmo ID. Nenhum reenvio foi habilitado.

@@ -7,6 +7,7 @@ export function outgoingEvidence(message: Pick<ChatMessage,"status"|"deliverySta
   if(message.deliveryStatus==="delivered")return {label:"Entrega confirmada",detail:"O WhatsApp informou a entrega.",tone:"confirmed"};
   if(message.deliveryStatus==="failed")return {label:"Falha na entrega",detail:"O WhatsApp informou falha. Confira antes de reenviar.",tone:"failed"};
   switch(message.status){
+    case "observed": return {label:"Envio registrado pelo WhatsApp",detail:"O WhatsApp registrou a mensagem da equipe e ainda não informou a entrega.",tone:"pending"};
     case "dispatching": return {label:"Envio em andamento",detail:"A tentativa chegou à etapa de envio. O WhatsApp ainda não confirmou.",tone:"pending"};
     case "processing": return {label:"Processamento registrado",detail:"O ProAR registrou a tentativa. O envio ainda não foi confirmado.",tone:"pending"};
     case "accepted": return {label:"Envio aceito pelo WhatsApp",detail:"Não há confirmação de entrega.",tone:"pending"};

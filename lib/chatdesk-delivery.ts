@@ -52,6 +52,15 @@ export function completeChatSend<T extends DeliveryConversation>(
   const receipt = providerMessageId ? pending.find(item => item.providerMessageId === providerMessageId) : undefined;
   const messages = current.messages.slice();
   const message = messages[index];
-  messages[index] = { ...message, status, providerMessageId, deliveryStatus: receipt ? strongest(message.deliveryStatus, receipt.deliveryStatus) : message.deliveryStatus };
+  // The provider's outbound event can be stored before the send call returns its ID.
+  const echoIndex = providerMessageId ? messages.findIndex((item, position) =>
+    position !== index && item.direction === "out" && item.id === providerMessageId && item.providerMessageId === providerMessageId) : -1;
+  const echoStatus = messages[echoIndex]?.deliveryStatus;
+  const providerStatus = receipt && echoStatus ? strongest(echoStatus, receipt.deliveryStatus) : receipt?.deliveryStatus ?? echoStatus;
+  messages[index] = {
+    ...message, status, providerMessageId,
+    deliveryStatus: providerStatus ? strongest(message.deliveryStatus, providerStatus) : message.deliveryStatus,
+  };
+  if (echoIndex >= 0) messages.splice(echoIndex, 1);
   return { ...current, messages, pendingDeliveryReceipts: pending.filter(item => item !== receipt) };
 }

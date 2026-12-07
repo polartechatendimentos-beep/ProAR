@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     for (const event of outgoingEvents) await changeChat(companyId, event.phone, previous => {
       if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
       const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
-      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) });
+      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) });
       next.updatedAt = new Date().toISOString();
       return next;
     });
