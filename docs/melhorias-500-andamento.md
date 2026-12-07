@@ -85,3 +85,7 @@ Sete cenários sintéticos verificaram a composição, incluindo nome, OS, telef
 ## Link interno de mensagem — item 39, commit 09cec59
 
 O botão copia um link com o identificador da conversa e da mensagem no fragmento da URL. A página espera o histórico devolvido pela rota autenticada e posiciona a mensagem se estiver disponível. A rota existente exige empresa ativa e aplica `canReadChat` na conversa da empresa da sessão. Um teste no Node confirmou a codificação e a leitura de um identificador sintético com caracteres especiais. Falta testar cópia e abertura com contas autenticadas com e sem acesso à conversa, além de mensagens fora do histórico disponível. Nenhuma mensagem real foi enviada.
+
+## Contexto de mensagens citadas — item 89 (parcial), commit d0afcae
+
+O histórico mostra o texto ou o tipo de anexo de uma mensagem citada já armazenada na conversa e oferece um botão para ir até ela. A referência é resolvida somente entre mensagens de entrada e saída devolvidas pela rota autenticada, por ID local ou do provedor. Se a referência estiver fora do histórico disponível, a tela informa isso. Ainda falta permitir escolher a mensagem citada na redação e enviar a citação nativa pelo WhatsApp. O despacho existente aceita somente texto. Falta homologação autenticada com dados de demonstração. Nenhuma mensagem foi enviada durante a verificação.
