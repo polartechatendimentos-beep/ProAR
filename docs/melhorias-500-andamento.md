@@ -175,3 +175,9 @@ Sete verificações sintéticas cobriram projeção de assunto e unidade, ausên
 Filtros combináveis por cidade, unidade e serviço informados na triagem e pelo setor da conversa. O operador pode salvar e carregar uma visualização no navegador, com chave por empresa e usuário. Ao carregar o setor gravado, a interface confere as permissões atuais. A busca opera sobre os resultados já autorizados. Pendente ampliar para dados de cadastro e homologar em sessão autenticada. A lista integral segue indisponível nos trechos recuperados.
 
 Seis verificações sintéticas cobriram filtros combinados, busca sem acentos, divergências e conversas sem triagem. Permissões e persistência foram revisadas no código. A validação autenticada no navegador segue pendente.
+
+## Visitas do dia na caixa de entrada — itens 7 e 8
+
+A fila sinaliza visita futura no mesmo dia quando a mensagem recebida trata da agenda e há vínculo inequívoco por cliente e OS. Pedidos explícitos de cancelamento ou reagendamento feitos até duas horas antes ganham prioridade na fila geral, abaixo de risco elétrico. A agenda só é consultada com permissões de clientes e OS na empresa da sessão. Não altera agenda nem envia mensagem. Falta homologação autenticada e ampliar o tratamento a mensagens indiretas e visitas fora da página já carregada. A lista original integral continua pendente.
+
+Seis verificações com dados fictícios passaram, cobrindo o vínculo, OS divergente, telefone ambíguo, horários ambíguos, OS cancelada e horário passado.

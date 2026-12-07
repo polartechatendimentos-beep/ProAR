@@ -156,3 +156,28 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }
+
+export function queueVisitNotice(
+  state: Pick<ActionState, "customers" | "serviceOrders">,
+  chat: { phone: string; orderId?: string; queueActivity?: { incoming?: { text: string; at: string } } },
+  now: Date,
+) {
+  const incoming = chat.queueActivity?.incoming;
+  const today = now.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  if (!incoming || !Number.isFinite(Date.parse(incoming.at)) || Date.parse(incoming.at) > now.getTime()
+    || new Date(incoming.at).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) !== today) return;
+  const words = normalize(incoming.text);
+  const request = /\b(?:cancelar|cancele|cancelamento|reagendar|reagendamento|desmarcar|desmarque)\b/.exec(words);
+  const reference = /\bos-[a-z0-9-]+\b/.exec(words)?.[0];
+  if (!request && !reference && !/\b(?:visita|agendamento|horario|tecnico)\b/.test(words)) return;
+  const customer = uniqueAppointmentCustomer(state.customers, chat.phone);
+  if (!customer) return;
+  const orderId = reference || (chat.orderId ? normalize(chat.orderId).replace(/^#/, "") : "");
+  const visits = state.serviceOrders.filter(order => order.customerId === customer.id
+    && (!orderId || normalize(order.id).replace(/^#/, "") === orderId)
+    && order.date === today && !closedOrder(order) && futureSlot(order, now));
+  if (visits.length !== 1) return;
+  const order = visits[0];
+  const startsAt = new Date(`${today}T${order.time}:00-03:00`).toISOString();
+  return { startsAt, requestedChange: Boolean(request) };
+}

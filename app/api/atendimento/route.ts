@@ -1,3 +1,4 @@
+import { queueVisitNotice, type ActionState } from "../../../lib/chatdesk-actions";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, searchVisibleChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, canRetryChatMessage, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
@@ -39,6 +40,20 @@ export async function GET(request: NextRequest) {
       return reply({ ...page, companyId: access.companyId, username: access.actor.username, sectors: access.actor.sectors });
     }
     const [queue, settings] = await Promise.all([listChats(access.companyId, access.actor, offset), chatSettings(access.companyId)]);
+    if (queue.items.length && hasPermission(access.session, "os.visualizar") && hasPermission(access.session, "clientes.visualizar")) {
+      try {
+        const db = await chatDb(access.companyId);
+        const stateId = db.dedicated ? "main" : access.companyId;
+        const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=eq.${encodeURIComponent(stateId)}&limit=1`, { headers: tenantHeaders(db.key), cache: "no-store" });
+        const state = response.ok ? (await response.json())[0]?.payload as (ActionState & { _companyId?: string }) | undefined : undefined;
+        if (state && (!state._companyId || state._companyId === access.companyId) && Array.isArray(state.customers) && Array.isArray(state.serviceOrders)) {
+          const now = new Date();
+          for (const chat of queue.items) {
+            if (chat.queueActivity) chat.queueActivity.visit = queueVisitNotice(state, chat, now);
+          }
+        }
+      } catch { /* The inbox remains available while the agenda is unavailable. */ }
+    }
     const history = access.actor.admin ? await evolutionSendHistory(access.companyId) : [];
     return reply({ ...queue, actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
   } catch { return reply({ error: "Não foi possível carregar a central. Confira a sessão e a base da empresa." }, 503); }
