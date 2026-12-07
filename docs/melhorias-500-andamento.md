@@ -169,3 +169,9 @@ Cinco verificações com dados fictícios cobriram as três visualizações e a 
 O cartão mostra o assunto em uma linha a partir do serviço e do sintoma registrados na triagem. A busca mantém o trecho correspondente. Se o cliente informou uma unidade em triagem, ela aparece ao lado dos dados do contato, com indicação da origem. O servidor projeta somente esses campos sobre o resumo já sujeito à permissão de leitura da conversa. O item 6 segue parcial até resolver e confirmar unidades pelo cadastro. Conversas sem dados de triagem continuam com a última mensagem. Falta homologação visual autenticada.
 
 Sete verificações sintéticas cobriram projeção de assunto e unidade, ausência de triagem, exclusão de notas internas e dados completos de triagem, e negação de leitura fora do setor.
+
+## Visualização pessoal da fila — item 17
+
+Filtros combináveis por cidade, unidade e serviço informados na triagem e pelo setor da conversa. O operador pode salvar e carregar uma visualização no navegador, com chave por empresa e usuário. Ao carregar o setor gravado, a interface confere as permissões atuais. A busca opera sobre os resultados já autorizados. Pendente ampliar para dados de cadastro e homologar em sessão autenticada. A lista integral segue indisponível nos trechos recuperados.
+
+Seis verificações sintéticas cobriram filtros combinados, busca sem acentos, divergências e conversas sem triagem. Permissões e persistência foram revisadas no código. A validação autenticada no navegador segue pendente.

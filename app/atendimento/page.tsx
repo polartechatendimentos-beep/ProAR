@@ -94,6 +94,9 @@ export default function Atendimento() {
   const [startBusy, setStartBusy] = useState(false);
   const [startNotice, setStartNotice] = useState("");
   const [workFilter,setWorkFilter] = useState<WorkFilter>("all");
+  const [viewCity, setViewCity] = useState("");
+  const [viewSite, setViewSite] = useState("");
+  const [viewService, setViewService] = useState("");
   const [sector, setSector] = useState("Todos");
   const [mine, setMine] = useState(false);
   const [waitingOnly, setWaitingOnly] = useState(false);
@@ -193,7 +196,7 @@ export default function Atendimento() {
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch(""); setArchive(null); setArchiveBusy(false);
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
+    setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -271,6 +274,8 @@ export default function Atendimento() {
     const timer = window.setInterval(() => { setQueueClock(Date.now()); if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
   }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
+  const viewKey = queue ? "proar:attendance-view:" + JSON.stringify([queue.companyId, queue.actor.username]) : "";
+  const viewActive = Boolean(viewCity || viewSite || viewService);
   const archiveKey = JSON.stringify([queue?.companyId, queue?.actor.username, queue?.actor.sectors, search, queueFilters]);
   const archivePage = archive?.key === archiveKey ? archive : null;
 
@@ -303,6 +308,10 @@ export default function Atendimento() {
       if (!current || result.revision >= current.revision) candidates.set(result.phone, result);
     }
     const items = invalidQueueDates ? [] : [...candidates.values()].filter(item => {
+      const activity = item.queueActivity;
+      if (!normalizeSearch(activity?.city || "").includes(normalizeSearch(viewCity))
+        || !normalizeSearch(activity?.site || "").includes(normalizeSearch(viewSite))
+        || !normalizeSearch(activity?.service || "").includes(normalizeSearch(viewService))) return false;
       if ((mine && item.assignee !== queue?.actor.username) || (sector !== "Todos" && item.sector !== sector)) return false;
       if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue))) return false;
       if (!term && !queueFilterActive) return true;
@@ -315,7 +324,7 @@ export default function Atendimento() {
       return Boolean(match) || (!queueFilterActive && identityMatch);
     });
     return {items,hits,term};
-  },[archivePage,queue,mine,sector,search,workFilter,queueClock,queueFilters,queueFilterActive,invalidQueueDates]);
+  },[archivePage,queue,mine,sector,search,viewCity,viewSite,viewService,workFilter,queueClock,queueFilters,queueFilterActive,invalidQueueDates]);
   async function copyMessageLink(phone: string, messageKey: string) {
     const scope = viewGeneration.current;
     const url = new URL(window.location.pathname, window.location.origin);
@@ -460,7 +469,7 @@ export default function Atendimento() {
       setStartNotice((data.message || "Número confirmado.") + (data.optOut ? " Atenção: cliente solicitou não receber mensagens." : ""));
       setNewPhone("");
       setSearch("");
-      setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setMine(false); setWaitingOnly(false);
+      setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setMine(false); setWaitingOnly(false);
       await loadQueue();
       if(scope!==viewGeneration.current)return;
       selectConversation(data.phone);
@@ -568,14 +577,35 @@ export default function Atendimento() {
           </div>
           <small>Consulta o WhatsApp conectado desta empresa. Não envia mensagem automaticamente.</small>
           {startNotice && <p role="status" className={styles.newContactNotice}>{startNotice}</p>}
-        </form>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{queue.actor.sectors.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
+        </form>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{queue.actor.sectors.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div><details><summary>Minha visualização{viewActive ? " · filtros ativos" : ""}</summary>
+          <label>Cidade<input value={viewCity} maxLength={100} onChange={event=>setViewCity(event.target.value)}/></label>
+          <label>Unidade<input value={viewSite} maxLength={100} onChange={event=>setViewSite(event.target.value)}/></label>
+          <label>Serviço<input value={viewService} maxLength={100} onChange={event=>setViewService(event.target.value)}/></label>
+          <button type="button" onClick={() => {
+            try { localStorage.setItem(viewKey, JSON.stringify({city:viewCity,site:viewSite,service:viewService,sector})); setFeedback("Visualização salva neste navegador."); }
+            catch { setFeedback("Não foi possível salvar a visualização neste navegador."); }
+          }}>Salvar visualização atual</button>
+          <button type="button" onClick={() => {
+            try {
+              const raw = localStorage.getItem(viewKey);
+              if (!raw) { setFeedback("Nenhuma visualização salva neste navegador."); return; }
+              const saved = JSON.parse(raw);
+              const field = (value: unknown) => typeof value === "string" ? value.slice(0,100) : "";
+              setViewCity(field(saved.city)); setViewSite(field(saved.site)); setViewService(field(saved.service));
+              setSector(queue.actor.sectors.some(value => value === saved.sector) ? saved.sector : "Todos");
+              setFeedback("Visualização carregada.");
+            } catch { setFeedback("Não foi possível carregar a visualização salva."); }
+          }}>Carregar visualização salva</button>
+          <button type="button" onClick={()=>{setViewCity("");setViewSite("");setViewService("");setSector("Todos");}}>Limpar filtros da visualização</button>
+          <small>Filtros sobre os dados de triagem das conversas carregadas.</small>
+        </details>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
           <div><b>Sem resposta ao cliente</b><small>{supervisorWaiting.length} na fila • {supervisorOverdue.length} no limite selecionado</small></div>
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           {sortedWorkloads.length > 0 && <details><summary>Conversas abertas por atendente</summary><ul>{sortedWorkloads.map(([name,count]) => <li key={name}>{name} · {count}</li>)}</ul><small>Dados da fila carregada.</small></details>}
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
         </section>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
-        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
+        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || viewActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
         {filtered.map(item => {
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
