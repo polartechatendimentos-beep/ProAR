@@ -664,7 +664,8 @@ export function canRetryChatMessage(chat: ChatConversation, actor: ChatActor, me
     && !chat.optOut && chat.stage !== "Concluído" && message.direction === "out"
     && message.deliveryStatus === "failed" && Boolean(message.providerMessageId && message.text.trim())
     && message.text !== "Mensagem sem texto. Consulte o anexo no WhatsApp."
-    && !message.mediaKind && !message.replyToId && message.actor !== "local-assistant"
+    && !message.mediaKind && message.actor !== "local-assistant"
+    && (!message.replyToId || chat.messages.some(item => item.id === message.replyToId && canQuoteCustomerMessage(item)))
     && !chat.messages.some(item => item.retryOfId === message.id && item.status !== "blocked-context");
 }
 
@@ -721,6 +722,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       next.messages.push({
         id: command.requestId, direction: "out", text: original.text, at: now,
         actor: actor.username, status: "processing", retryOfId: original.id,
+        ...(original.replyToId ? { replyToId: original.replyToId } : {}),
       });
       next.assignee ||= actor.username;
       next.botPaused = true;
