@@ -163,3 +163,9 @@ Oito verificações com dados fictícios cobriram exibição, retorno automátic
 - **19:** Os avisos de risco elétrico, continuidade pela equipe, pedido de retorno e espera usam ícone e texto além da cor. Falta homologar a leitura e o espaçamento na prévia autenticada.
 
 Cinco verificações com dados fictícios cobriram as três visualizações e a abertura de links para mensagens fora do filtro ativo.
+
+## Assunto e unidade na fila — itens 5 e 6
+
+O cartão mostra o assunto em uma linha a partir do serviço e do sintoma registrados na triagem. A busca mantém o trecho correspondente. Se o cliente informou uma unidade em triagem, ela aparece ao lado dos dados do contato, com indicação da origem. O servidor projeta somente esses campos sobre o resumo já sujeito à permissão de leitura da conversa. O item 6 segue parcial até resolver e confirmar unidades pelo cadastro. Conversas sem dados de triagem continuam com a última mensagem. Falta homologação visual autenticada.
+
+Sete verificações sintéticas cobriram projeção de assunto e unidade, ausência de triagem, exclusão de notas internas e dados completos de triagem, e negação de leitura fora do setor.
