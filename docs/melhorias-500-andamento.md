@@ -89,3 +89,7 @@ O botão copia um link com o identificador da conversa e da mensagem no fragment
 ## Contexto de mensagens citadas — item 89 (parcial), commit d0afcae
 
 O histórico mostra o texto ou o tipo de anexo de uma mensagem citada já armazenada na conversa e oferece um botão para ir até ela. A referência é resolvida somente entre mensagens de entrada e saída devolvidas pela rota autenticada, por ID local ou do provedor. Se a referência estiver fora do histórico disponível, a tela informa isso. Ainda falta permitir escolher a mensagem citada na redação e enviar a citação nativa pelo WhatsApp. O despacho existente aceita somente texto. Falta homologação autenticada com dados de demonstração. Nenhuma mensagem foi enviada durante a verificação.
+
+## Ajuste solicitado na tela de conversa do celular
+
+Commits `9e59f04` e `16d23ac`. A conversa reserva espaço para o histórico, agrupa busca, filtros, transferência e agendamento em Ferramentas da conversa e recolhe os atalhos de resposta. Mensagem ao cliente e Nota interna ficam lado a lado. A revisão de código confirmou as condições de permissão de escrita e bloqueio de envio, e que o aviso de bloqueio permanece visível. Falta homologar o fluxo autenticado em celular, inclusive com teclado aberto. Ajuste complementar sem nova baixa na contagem dos 500.
