@@ -85,3 +85,15 @@ Sete cenários sintéticos verificaram a composição, incluindo nome, OS, telef
 ## Link interno de mensagem — item 39, commit 09cec59
 
 O botão copia um link com o identificador da conversa e da mensagem no fragmento da URL. A página espera o histórico devolvido pela rota autenticada e posiciona a mensagem se estiver disponível. A rota existente exige empresa ativa e aplica `canReadChat` na conversa da empresa da sessão. Um teste no Node confirmou a codificação e a leitura de um identificador sintético com caracteres especiais. Falta testar cópia e abertura com contas autenticadas com e sem acesso à conversa, além de mensagens fora do histórico disponível. Nenhuma mensagem real foi enviada.
+
+## Contexto de mensagens citadas — item 89 (parcial), commit d0afcae
+
+O histórico mostra o texto ou o tipo de anexo de uma mensagem citada já armazenada na conversa e oferece um botão para ir até ela. A referência é resolvida somente entre mensagens de entrada e saída devolvidas pela rota autenticada, por ID local ou do provedor. Se a referência estiver fora do histórico disponível, a tela informa isso. Ainda falta permitir escolher a mensagem citada na redação e enviar a citação nativa pelo WhatsApp. O despacho existente aceita somente texto. Falta homologação autenticada com dados de demonstração. Nenhuma mensagem foi enviada durante a verificação.
+
+## Ajuste solicitado na tela de conversa do celular
+
+Commits `9e59f04` e `16d23ac`. A conversa reserva espaço para o histórico, agrupa busca, filtros, transferência e agendamento em Ferramentas da conversa e recolhe os atalhos de resposta. Mensagem ao cliente e Nota interna ficam lado a lado. A revisão de código confirmou as condições de permissão de escrita e bloqueio de envio, e que o aviso de bloqueio permanece visível. Falta homologar o fluxo autenticado em celular, inclusive com teclado aberto. Ajuste complementar sem nova baixa na contagem dos 500.
+
+## Busca na fila e no histórico — itens 23, 33 e 34
+
+Commits `85b083f` e `27eb461`. O cartão da fila mostra um trecho em torno da primeira ocorrência mesmo em mensagens extensas. O histórico destaca todas as ocorrências não sobrepostas de cada mensagem carregada. Os controles anterior/próxima continuam navegando por mensagem. A mudança opera sobre os dados já carregados pela sessão e não faz chamadas de escrita. Sete casos executados no Node verificaram repetição, termos adjacentes, acentos, marca combinante com emoji, termos ausentes ou vazios e recorte sem quebrar pares UTF-16. Pendente conferir contraste, truncamento e navegação em conversa de demonstração na prévia autenticada.
