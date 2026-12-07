@@ -2,7 +2,7 @@ import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting } f
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
 import { NextRequest, NextResponse } from "next/server";
-import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionDelivery, canReplyToNewInbound } from "../../../../../../lib/chatdesk-events";
+import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound } from "../../../../../../lib/chatdesk-events";
 import { requiredSecret } from "../../../../../../lib/security-env";
 import { assertActiveWhatsAppCompany, evolutionConnection, tenantEvolutionAutomationEnabled } from "../../../../../../lib/evolution-tenant";
 import { changeChat, chatSettings } from "../../../../../../lib/chatdesk-store";
@@ -24,9 +24,17 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     if (!connection) return NextResponse.json({ error: "Instância indisponível." }, { status: 403 });
     if (body.instance !== connection.config.instance) return NextResponse.json({ error: "Instância inválida." }, { status: 403 });
     const events = parseEvolutionInbound(body, connection.config.instance);
+    const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
     for (const receipt of receipts) await changeChat(companyId, receipt.phone, current => applyChatDeliveryReceipt(current, receipt));
-    if (!events.length) return NextResponse.json({ received: 0, receipts: receipts.length });
+    for (const event of outgoingEvents) await changeChat(companyId, event.phone, previous => {
+      if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
+      const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
+      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) });
+      next.updatedAt = new Date().toISOString();
+      return next;
+    });
+    if (!events.length) return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });
     const settings = await chatSettings(companyId);
     for (const event of events) {
       const triage = localTriage(event.text);
