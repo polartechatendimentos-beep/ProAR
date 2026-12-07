@@ -18,7 +18,7 @@ Os demais itens da lista original continuam sujeitos à conferência individual.
 - **21:** localizar conversa em página posterior da fila e mensagem antiga fora do histórico inicialmente carregado, sem expor conversas de outra empresa ou fora das permissões.
 - **24:** validar consulta com e sem código 55, comparando registros nacionais e internacionais, com e sem pontuação; consulta sem DDD deve distinguir os contatos correspondentes de DDDs diferentes.
 - **408:** validar se o cartão no Mobile mostra horário e duração estimada quando cadastrada. Quando não houver estimativa, não exibir uma duração inventada.
-- **Ajustes anteriores:** revisar os PRs #399 (cadastros) e #387 (histórico do PDV) quanto a sobreposição antes da entrega conjunta. Não incluídos nem concluídos por este registro.
+- **Ajustes anteriores:** revisar os PRs #399 (cadastros) e #387 (histórico do PDV) quanto a sobreposição antes da entrega conjunta. Veja a reconciliação dos dois PRs ao final deste documento.
 
 ## Validação transversal da Agenda
 
@@ -214,12 +214,18 @@ As suítes inbound e perfil passaram com 20 testes no Node e sem transporte real
 
 ## PRs #399 e #387
 
-Ambos permanecem abertos, sem merge e com conflito contra production. A comparação com a branch de desenvolvimento mostra um commit exclusivo do #399 e dois do #387. Os arquivos alterados seguem divergentes e os marcadores registry-card e pdv-history das propostas estão ausentes em app/page.tsx. Os dois PRs alteram app/page.tsx. A adaptação e a validação dos fluxos de cadastro e de histórico de vendas seguem pendentes antes da entrega conjunta.
+Os dois PRs alteram `app/page.tsx` e tinham divergências em relação à produção. A branch de desenvolvimento recebeu adaptações dos dois PRs, descritas abaixo.
 
 O orçamento fictício da revisão 2 manteve as quatro instalações em três linhas, validade, R$ 2.500 à vista e 10 parcelas de R$ 277,50 com total de R$ 2.775. Nove verificações passaram, incluindo exclusão da revisão substituída, outro cliente e telefone ambíguo.
 
 ## Reconciliação do histórico de vendas #387
 
-A branch incorporou a apresentação do histórico de vendas do PDV e preservou os estados visuais e as ações de consultar parcelas, alterar, imprimir e excluir. Indicadores do histórico acompanham os filtros. A homologação visual no celular e no desktop continua pendente. O PR #399 segue pendente de adaptação à árvore atual.
+A branch incorporou a apresentação do histórico de vendas do PDV e preservou os estados visuais e as ações de consultar parcelas, alterar, imprimir e excluir. Indicadores do histórico acompanham os filtros. A homologação visual no celular e no desktop continua pendente.
 
 Quatro verificações sintéticas passaram para busca, situação, total filtrado e indicadores fora da visão do PDV.
+
+## Reconciliação da padronização de cadastros #399
+
+A branch inclui cartões responsivos para Clientes, Produtos, Serviços, Equipamentos e Fornecedores quando o perfil já tem acesso ao módulo. Clientes ganhou busca por nome, cidade e documento, indicadores clicáveis, exportação CSV filtrada e abertura da ficha em consulta. As ações usam as permissões atuais de criação, edição e inativação. As fichas do catálogo mantêm os campos próprios de produto e serviço, incluindo o grupo de produto existente. O histórico do PDV do #387 foi preservado nesta integração.
+
+A análise de sintaxe abrangeu os três arquivos TSX. O cenário sintético exercitou a busca com e sem acento, o documento sem máscara, o filtro de ativos sem telefone, a abertura em consulta, as ações disponíveis por perfil e o CSV filtrado sem CPF/CNPJ ou telefone. A homologação com sessão de desenvolvimento em desktop e celular, incluindo gravação e inativação em base fictícia, segue pendente. A contagem dos 500 permanece a mesma até a confirmação dos IDs correspondentes e da cobertura de aceitação.
