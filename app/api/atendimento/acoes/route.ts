@@ -5,7 +5,7 @@ import { chatAccess, readChat } from "../../../../lib/chatdesk-store";
 import { canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
-import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, chatBudgetPreviews, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
+import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, customerDuplicateCandidates, chatBudgetPreviews, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
 import { assertActiveWhatsAppCompany } from "../../../../lib/evolution-tenant";
 import { dispatchEvolutionJob } from "../../../../lib/evolution-jobs";
 export const runtime = "nodejs";
@@ -43,6 +43,19 @@ export async function GET(request: NextRequest) {
             ? chatBudgetPreviews(state, contextPhone) : [],
         },
       });
+    }
+    const duplicatePhone = request.nextUrl.searchParams.get("duplicatePhone");
+    if (duplicatePhone !== null) {
+      if (!hasPermission(access.session, "clientes.visualizar") || !hasPermission(access.session, "clientes.editar")) {
+        return reply({ error: "Seu perfil não permite verificar cadastros para criação." }, 403);
+      }
+      const name = (request.nextUrl.searchParams.get("duplicateName") || "").trim().slice(0, 150);
+      const address = (request.nextUrl.searchParams.get("duplicateAddress") || "").trim().slice(0, 500);
+      let phone: string;
+      try { phone = actionPhoneForSearch(duplicatePhone); }
+      catch { return reply({ error: "Informe um telefone brasileiro com DDD." }, 400); }
+      if (name.length < 3 || address.length < 5) return reply({ error: "Preencha o nome e o endereço." }, 400);
+      return reply({ candidates: customerDuplicateCandidates(state.customers, { name, phone, address }) });
     }
     const query = String(request.nextUrl.searchParams.get("q") || "").trim().toLocaleLowerCase("pt-BR").slice(0,100);
     const modules = Object.entries(state.moduleRecords || {}).map(([module, rows]) => ({ module, count: rows.length }));

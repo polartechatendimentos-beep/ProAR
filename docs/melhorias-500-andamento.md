@@ -194,10 +194,10 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 
 | Módulo | Estado | IDs | Quantidade |
 | --- | --- | --- | ---: |
-| Atendimento | Existente | 2, 4 | 2 |
-| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40 | 8 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 42 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 41–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 248 |
+| Atendimento | Existente | 2, 4, 41 | 3 |
+| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53 | 11 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 43 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 243 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -244,3 +244,11 @@ A prévia do commit `6f9f178` ficou pronta e retornou HTTP 200 em `/` e `/atendi
 O histórico continua partindo da consulta paginada que verifica empresa, leitura da conversa e setores antes de pesquisar. O resumo de busca inclui a mensagem pública correspondente e um indicador de correspondência cadastral, sem devolver a triagem completa. A suíte `tests/chatdesk-text-search.test.mjs` cobre a pesquisa sem acento, a combinação de filtros, os nomes de arquivos nos dois sentidos com instâncias fictícias e a normalização das buscas salvas.
 
 No commit `980f3ea`, passaram 24 testes locais das suítes de busca, inbound e perfil. Uma consulta simulada do histórico confirmou que outra empresa, outro setor e notas internas não entram nos resultados. A prévia Vercel ficou pronta, com HTTP 200 na página do Atendimento e HTTP 401 na API de busca sem sessão. A navegação autenticada segue pendente. Nenhuma mensagem real foi enviada.
+
+## Cadastro assistido no Atendimento — itens 41–43, 47 e 53
+
+- **41, existente:** a ação aberta na conversa pré-preenche nome e telefone; o cadastro passa pela revisão assinada e impede gravar um telefone já cadastrado. Os testes anteriores verificam revisão, gravação única e bloqueio de telefone duplicado.
+- **42, 43 e 53, implementados na branch:** a verificação consulta os cadastros da empresa da sessão com permissão de visualizar e editar clientes. Prioriza o telefone normalizado, indica os motivos de cada sugestão e identifica homônimos por código, endereço, telefone e situação. É possível selecionar um cadastro ativo encontrado mesmo quando o painel de consulta inicial ainda não foi aberto.
+- **47, parcial:** a consulta do CEP preenche o endereço vazio com os dados disponíveis e mantém a entrada manual. A interface pede conferência de número, complemento e referência. Ainda falta incorporar a consulta ao diálogo de triagem com perguntas condicionadas aos campos ausentes.
+
+Os testes de desenvolvimento usam cadastros fictícios. A verificação de duplicidade consulta a base sem gravar e sem enviar mensagens. A prévia autenticada continua pendente.

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
-import {parseDeskAction,prepareDeskAction,actionPhone,parseAppointmentReply,appointmentReplyAllowed,appointmentSource,savedDeskAction,uniqueAppointmentCustomer} from '../lib/chatdesk-actions.ts';
+import {parseDeskAction,prepareDeskAction,actionPhone,parseAppointmentReply,appointmentReplyAllowed,appointmentSource,savedDeskAction,uniqueAppointmentCustomer,customerDuplicateCandidates,chatCustomerAddressFromCep} from '../lib/chatdesk-actions.ts';
 import {mentionsMultipleVisitSlots} from '../lib/chatdesk-voice.ts';
 const requestId='00000000-0000-4000-a000-000000000001';
 const now=new Date('2026-11-12T10:00:00Z');
@@ -52,9 +52,9 @@ const source=stripTypeScriptTypes(await readFile(new URL('../app/api/atendimento
 function routeHarness(){
  let current=state(),username='admin',companyId='A',writable=true,puts=0,sends=0;
  class Request{constructor(url,init={}){this.url=url;this.headers=new Headers(init.headers);this.body=init.body;this.nextUrl=new URL(url);}async text(){return this.body;}async json(){return JSON.parse(this.body);}}
- const sandbox={createHash,createHmac,randomUUID,timingSafeEqual,Buffer,Headers,URL,Date,JSON,NextRequest:Request,NextResponse:{json:(data,init={})=>({status:init.status||200,ok:!init.status||init.status<400,json:async()=>data})},chatAccess:()=>({companyId,session:{username,role:'Administrador'},actor:{displayName:'Admin',role:'Administrador'}}),hasPermission:()=>writable,requiredSecret:()=> 'x'.repeat(64),assertActiveWhatsAppCompany:async()=>{},parseDeskAction,prepareDeskAction,appointmentSource,savedDeskAction,getState:async()=>({ok:true,json:async()=>({state:structuredClone(current)})}),putState:async request=>{puts++;const payload=await request.json();assert.equal(payload._baseRevision,current._revision);current={...payload,_revision:current._revision+1};return{ok:true,status:200,json:async()=>({saved:true,state:current})}},dispatchEvolutionJob:async()=>{sends++;return{status:'accepted'}}};
+ const sandbox={createHash,createHmac,randomUUID,timingSafeEqual,Buffer,Headers,URL,Date,JSON,NextRequest:Request,NextResponse:{json:(data,init={})=>({status:init.status||200,ok:!init.status||init.status<400,json:async()=>data})},chatAccess:()=>({companyId,session:{username,role:'Administrador'},actor:{displayName:'Admin',role:'Administrador'}}),hasPermission:()=>writable,requiredSecret:()=> 'x'.repeat(64),assertActiveWhatsAppCompany:async()=>{},parseDeskAction,prepareDeskAction,appointmentSource,savedDeskAction,customerDuplicateCandidates,actionPhoneForSearch:actionPhone,getState:async()=>({ok:true,json:async()=>({state:structuredClone(current)})}),putState:async request=>{puts++;const payload=await request.json();assert.equal(payload._baseRevision,current._revision);current={...payload,_revision:current._revision+1};return{ok:true,status:200,json:async()=>({saved:true,state:current})}},dispatchEvolutionJob:async()=>{sends++;return{status:'accepted'}}};
  vm.runInNewContext(source,sandbox);
- return{call:async body=>{const r=await sandbox.POST(new Request('https://a.proar.online/api/atendimento/acoes',{headers:{origin:'https://a.proar.online','sec-fetch-site':'same-origin'},body:JSON.stringify(body)}));return{status:r.status,...await r.json()};},setUser:v=>username=v,setCompany:v=>companyId=v,deny:()=>writable=false,bump:()=>current._revision++,counts:()=>({puts,sends})};
+ return{duplicates:async query=>{const r=await sandbox.GET(new Request('https://a.proar.online/api/atendimento/acoes?'+new URLSearchParams(query)));return {status:r.status,...await r.json()};},call:async body=>{const r=await sandbox.POST(new Request('https://a.proar.online/api/atendimento/acoes',{headers:{origin:'https://a.proar.online','sec-fetch-site':'same-origin'},body:JSON.stringify(body)}));return{status:r.status,...await r.json()};},setUser:v=>username=v,setCompany:v=>companyId=v,deny:()=>writable=false,bump:()=>current._revision++,counts:()=>({puts,sends})};
 }
 test('API previews never write; signed review binds command, company, actor and state; execution is idempotent',async()=>{
  const h=routeHarness(),command='cadastrar | José Silva | 17988880000 | Rua B';
@@ -149,4 +149,35 @@ test('only a saved future appointment with actionable pending confirmation can r
    Object.assign(modified.serviceOrders[0],fields);
    assert.throws(()=>prepareDeskAction(modified,action,editId,now),pattern);
  }
+});
+
+test("duplicate suggestions rank a normalized phone ahead of homonyms and disclose the reasons", () => {
+ const result=customerDuplicateCandidates([
+  {id:"A",name:"José da Silva",address:"Rua dos Lagos, 50",phone:"17988880000"},
+  {id:"B",name:"Outro nome",address:"Avenida Central",whatsapp:"5517999990000",status:"Inativo"},
+  {id:"C",name:"José da Silva",address:"Praça Verde",phone:"17988880001"},
+  {id:"D",name:"Maria",address:"Rua sem nome",phone:"17988880002"},
+ ],{name:"Jose da Silva",address:"Rua dos Lagos, 50",phone:"(17) 99999-0000"});
+ assert.deepEqual(result.map(row=>row.id),["B","A","C"]);
+ assert.deepEqual(result[0].reasons,["Mesmo telefone ou WhatsApp"]);
+ assert.equal(result[0].status,"Inativo");
+ assert.deepEqual(result[1].reasons,["Mesmo nome","Endereço igual ou parecido"]);
+ assert.throws(()=>customerDuplicateCandidates([],{name:"José",address:"Praça Verde",phone:"123"}));
+});
+
+test("postal lookup fills an empty address without adding a number or replacing existing text", () => {
+ const lookup={street:"Rua Central",neighborhood:"Centro",city:"Mirassol",state:"SP",zipCode:"15130000"};
+ assert.equal(chatCustomerAddressFromCep("",lookup),"Rua Central, Centro, Mirassol / SP, 15130000");
+ assert.equal(chatCustomerAddressFromCep("Rua confirmada, 112",lookup),"Rua confirmada, 112");
+});
+
+test("the duplicate endpoint checks customer permissions and performs no writes or sends", async () => {
+ const h=routeHarness(),query={duplicateName:"Outra Maria",duplicateAddress:"Rua B",duplicatePhone:"17999990000"};
+ const result=await h.duplicates(query);
+ assert.equal(result.status,200);
+ assert.equal(result.candidates[0].id,"C1");
+ assert.equal((await h.duplicates({...query,duplicatePhone:"123"})).status,400);
+ h.deny();
+ assert.equal((await h.duplicates(query)).status,403);
+ assert.deepEqual(h.counts(),{puts:0,sends:0});
 });

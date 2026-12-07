@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { chatCustomerAddressFromCep } from "../lib/chatdesk-actions";
 import { mentionsMultipleVisitSlots, parseAppointmentVoice, type AppointmentVoiceDraft } from "../lib/chatdesk-voice";
 import styles from "../app/atendimento/workspace.module.css";
 type Row = Record<string,string>;
+type DuplicateCandidate = { id: string; name: string; phone: string; address: string; status: string; reasons: string[]; samePhone: boolean };
 type Context = { records: Row[]; customers: Row[]; orders: Row[]; technicians: Row[]; modules: {module:string;count:number}[]; capabilities: {customer:boolean;schedule:boolean;reschedule:boolean;confirmation:boolean} };
 type VoiceRecognition = { lang:string; continuous:boolean; interimResults:boolean; maxAlternatives:number; onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null; onerror:((event:{error?:string})=>void)|null; onend:(()=>void)|null; start:()=>void; stop:()=>void };
 type VoiceConstructor = new()=>VoiceRecognition;
@@ -25,7 +27,9 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
   const [cepMatches,setCepMatches] = useState<CepMatch[]>([]);
   const [cepFeedback,setCepFeedback] = useState("");
   const [cepBusy,setCepBusy] = useState(false);
-  const [similarCustomers,setSimilarCustomers] = useState<Row[]>([]);
+  const [similarCustomers,setSimilarCustomers] = useState<DuplicateCandidate[]>([]);
+  const [registrationCep,setRegistrationCep] = useState("");
+  const [registrationCepStatus,setRegistrationCepStatus] = useState("");
   const [similarCheck,setSimilarCheck] = useState<"idle"|"clear"|"matches">("idle");
   const [allowSimilarCreate,setAllowSimilarCreate] = useState(false);
   const [listening,setListening] = useState(false);
@@ -42,38 +46,45 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
     finally{setBusy(false);}
   }
   const value = (key:string) => fields[key] || "";
-  function edit(key:string,text:string){setFields(previous=>({...previous,[key]:text}));setReview(null);if(kind==="customer"&&["name","address"].includes(key)){setSimilarCheck("idle");setSimilarCustomers([]);setAllowSimilarCreate(false);}}
+  function edit(key:string,text:string){setFields(previous=>({...previous,[key]:text}));setReview(null);if(kind==="customer"&&["name","phone","address"].includes(key)){setSimilarCheck("idle");setSimilarCustomers([]);setAllowSimilarCreate(false);}}
   const normalizeComparable=(input:string)=>input.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g," ").trim();
-  async function checkSimilarCustomers() {
-    const customerName=value("name").trim(), customerAddress=value("address").trim();
-    if(customerName.length<3||customerAddress.length<5){setFeedback("Preencha nome e endereço para verificar cadastros parecidos.");return;}
-    setBusy(true);setFeedback("");
+  async function fillRegistrationAddress() {
+    const cep = registrationCep.replace(/\D/g, "");
+    if (cep.length !== 8) { setRegistrationCepStatus("Informe os oito dígitos do CEP."); return; }
+    setBusy(true);
+    setRegistrationCepStatus("Consultando CEP…");
     try {
-      const searches=[customerName,customerAddress].filter(Boolean);
-      const results=await Promise.all(searches.map(async term=>{
-        const response=await fetch(`/api/atendimento/acoes?q=${encodeURIComponent(term)}&module=`,{headers,cache:"no-store"});
-        const data=await response.json();if(!response.ok)throw new Error(data.error||"Consulta de clientes indisponível.");
-        return (data.customers||[]) as Row[];
-      }));
-      const unique=new Map<string,Row>();results.flat().forEach(row=>unique.set(row.id,row));
-      const nameKey=normalizeComparable(customerName), addressKey=normalizeComparable(customerAddress);
-      const nameTokens=nameKey.split(" ").filter(token=>token.length>2), addressTokens=addressKey.split(" ").filter(token=>token.length>3&&!["rua","avenida","numero","cep","balsamo","mirassol","sp"].includes(token));
-      const candidates=[...unique.values()].filter(row=>{
-        const existingName=normalizeComparable(String(row.name||"")), existingAddress=normalizeComparable(String(row.address||""));
-        const exactOrNearName=existingName===nameKey||(nameKey.length>=5&&(existingName.includes(nameKey)||nameKey.includes(existingName)));
-        const sharedName=nameTokens.filter(token=>existingName.includes(token)).length;
-        const similarName=nameTokens.length>0&&sharedName>=Math.min(2,nameTokens.length);
-        const sharedAddress=addressTokens.filter(token=>existingAddress.includes(token)).length;
-        const similarAddress=addressTokens.length>0&&sharedAddress>=Math.min(2,addressTokens.length);
-        return exactOrNearName||similarName||similarAddress;
-      }).slice(0,8);
-      setSimilarCustomers(candidates);setSimilarCheck(candidates.length?"matches":"clear");setAllowSimilarCreate(false);
-      setFeedback(candidates.length?"Encontramos possíveis cadastros semelhantes. Confira antes de criar outro.":"Nenhum cliente parecido foi localizado pelo nome ou endereço.");
-    } catch(error){setSimilarCheck("idle");setFeedback(error instanceof Error?error.message:"Não foi possível verificar possíveis duplicados.");}
-    finally{setBusy(false);}
+      const response = await fetch("/api/cep/" + cep, { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "CEP indisponível.");
+      setFields(previous => ({ ...previous, address: chatCustomerAddressFromCep(previous.address || "", result) }));
+      setReview(null); setSimilarCheck("idle"); setSimilarCustomers([]); setAllowSimilarCreate(false);
+      setRegistrationCepStatus("Confira o endereço e preencha número, complemento e referência quando necessário.");
+    } catch (error) { setRegistrationCepStatus(error instanceof Error ? error.message : "CEP indisponível."); }
+    finally { setBusy(false); }
   }
-  function selectSimilarCustomer(row:Row) {
-    setContext(previous=>previous?({...previous,customers:[row,...previous.customers.filter(item=>item.id!==row.id)]}):previous);
+
+  async function checkSimilarCustomers() {
+    const params = new URLSearchParams({
+      duplicateName: value("name").trim(), duplicatePhone: value("phone").trim(), duplicateAddress: value("address").trim(),
+    });
+    setBusy(true); setFeedback("");
+    try {
+      const response = await fetch("/api/atendimento/acoes?" + params, { headers, cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Consulta de clientes indisponível.");
+      const candidates = data.candidates as DuplicateCandidate[];
+      setSimilarCustomers(candidates); setSimilarCheck(candidates.length ? "matches" : "clear"); setAllowSimilarCreate(false);
+      setFeedback(candidates.length ? "Confira os motivos e escolha um cadastro existente quando for a mesma pessoa."
+        : "Nenhum cadastro parecido foi localizado.");
+    } catch (error) {
+      setSimilarCheck("idle"); setSimilarCustomers([]); setAllowSimilarCreate(false);
+      setFeedback(error instanceof Error ? error.message : "Não foi possível verificar possíveis duplicados.");
+    } finally { setBusy(false); }
+  }
+  async function selectSimilarCustomer(row: DuplicateCandidate) {
+    if (!context && !await consult(row.id)) return;
+    setContext(previous=>previous?({...previous,customers:[{ id: row.id, name: row.name, phone: row.phone, address: row.address },...previous.customers.filter(item=>item.id!==row.id)]}):previous);
     setKind("schedule");setFields(previous=>({...previous,customer:row.id,address:String(row.address||previous.address||""),voiceName:String(row.name||"")}));
     setFeedback("Cadastro existente selecionado. Complete data, horário e técnico para preparar o agendamento.");
     setSimilarCheck("idle");setAllowSimilarCreate(false);
@@ -174,9 +185,9 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
       <small>O reconhecimento usa o navegador ou serviço de voz do aparelho; o áudio não é enviado ao ProAR. Revise a transcrição antes de salvar.</small>
       {voiceDraft&&<div className={styles.voicePreview}><b>Confira o que foi entendido</b><span>Cliente: {voiceDraft.name||"não identificado"}</span><span>Endereço informado: {voiceDraft.address||"não identificado"}</span><div className={styles.addressLookup}><label>Cidade<input value={voiceCity} onChange={event=>setVoiceCity(event.target.value)} maxLength={80} placeholder="Ex.: Bálsamo"/></label><label>UF<input value={voiceState} onChange={event=>setVoiceState(event.target.value.toUpperCase().slice(0,2))} maxLength={2} placeholder="SP"/></label><label>Logradouro para busca de CEP<input value={voiceStreet} onChange={event=>setVoiceStreet(event.target.value)} maxLength={100} placeholder="Ex.: Elson Pelisson"/></label><button type="button" disabled={cepBusy||busy} onClick={()=>void validateVoiceAddress()}>{cepBusy?"Buscando CEP…":"Validar endereço e buscar CEP"}</button></div>{cepFeedback&&<small role="status">{cepFeedback}</small>}{cepMatches.length>0&&<div className={styles.cepMatches} aria-label="Endereços encontrados">{cepMatches.map(match=><button type="button" key={match.zipCode+match.street} onClick={()=>applyCepMatch(match)}><b>{match.street}</b><span>{[match.neighborhood,match.city+"/"+match.state,"CEP "+match.zipCode].filter(Boolean).join(" • ")}</span></button>)}</div>}<small>O CEP identifica o logradouro ou região. Confirme número, bloco e apartamento com o cliente antes de salvar.</small><span>Relato: {voiceDraft.service||"não identificado"}</span><span>Data e horário: {voiceDraft.date||"pendentes"} {voiceDraft.time||""}</span></div>}
     </section>
-    <hr/><form onSubmit={event=>{event.preventDefault();if(kind==="customer"){if(similarCheck==="idle"){void checkSimilarCustomers();return;}if(similarCheck==="matches"&&!allowSimilarCreate){setFeedback("Confira os resultados e selecione o cadastro existente ou confirme que é outra pessoa.");return;}}void run();}}>
+    <hr/><form onSubmit={event=>{event.preventDefault();if(busy)return;if(kind==="customer"){if(similarCheck==="idle"){void checkSimilarCustomers();return;}if(similarCheck==="matches"&&!allowSimilarCreate){setFeedback("Confira os resultados e selecione o cadastro existente ou confirme que é outra pessoa.");return;}}void run();}}>
       <label>O que deseja fazer?<select value={kind} onChange={event=>{setKind(event.target.value);setReview(null);}}><option value="customer">Cadastrar cliente</option><option value="schedule">Criar agendamento</option><option value="reschedule">Reagendar OS existente</option><option value="confirmation">Enviar pedido de confirmação</option></select></label>
-      {kind === "customer" && <><label>Nome completo<input required value={value("name")} onChange={event=>edit("name",event.target.value)} maxLength={150}/></label><label>WhatsApp com DDD<input required type="tel" value={value("phone")} onChange={event=>edit("phone",event.target.value)} maxLength={20}/></label><label>Endereço<input required value={value("address")} onChange={event=>edit("address",event.target.value)} maxLength={500} placeholder="Rua, número, bairro, cidade e CEP"/></label><button type="button" disabled={busy} onClick={()=>void checkSimilarCustomers()}>{busy?"Verificando…":"Verificar nome e endereço parecidos"}</button>{similarCheck==="clear"&&<p role="status">Verificação concluída: nenhum cadastro parecido localizado.</p>}{similarCustomers.length>0&&<div className={styles.similarCustomers} role="status"><b>Possíveis cadastros existentes</b>{similarCustomers.map(row=><article key={row.id}><span><strong>{row.name}</strong> • {row.id}</span><small>{row.address||"Endereço não informado"}{row.phone?` • ${row.phone}`:""}</small><button type="button" onClick={()=>selectSimilarCustomer(row)}>Usar este cadastro</button></article>)}<label className={styles.similarConsent}><input type="checkbox" checked={allowSimilarCreate} onChange={event=>setAllowSimilarCreate(event.target.checked)}/>Conferi os resultados e este cadastro é de outra pessoa.</label></div>}</>}
+      {kind === "customer" && <><label>Nome completo<input required disabled={busy} value={value("name")} onChange={event=>edit("name",event.target.value)} maxLength={150}/></label><label>WhatsApp com DDD<input required disabled={busy} type="tel" value={value("phone")} onChange={event=>edit("phone",event.target.value)} maxLength={20}/></label><label>CEP <input inputMode="numeric" autoComplete="postal-code" value={registrationCep} maxLength={9} disabled={busy} onChange={event=>setRegistrationCep(event.target.value)}/></label><button type="button" disabled={busy || Boolean(value("address").trim())} onClick={()=>void fillRegistrationAddress()}>Preencher endereço vazio pelo CEP</button>{registrationCepStatus&&<small role="status">{registrationCepStatus}</small>}<label>Endereço<input required disabled={busy} value={value("address")} onChange={event=>edit("address",event.target.value)} maxLength={500} placeholder="Rua, número, bairro, cidade e CEP"/></label><button type="button" disabled={busy} onClick={()=>void checkSimilarCustomers()}>{busy?"Verificando…":"Verificar nome e endereço parecidos"}</button>{similarCheck==="clear"&&<p role="status">Verificação concluída: nenhum cadastro parecido localizado.</p>}{similarCustomers.length>0&&<div className={styles.similarCustomers} role="status"><b>Possíveis cadastros existentes</b>{similarCustomers.map(row=><article key={row.id}><span><strong>{row.name}</strong> • {row.id} {row.status && `• ${row.status}`}</span><small>{row.address||"Endereço não informado"}{row.phone?` • ${row.phone}`:""}</small><small>Motivo: {row.reasons.join(" · ")}</small><button type="button" disabled={busy || /inativ/i.test(row.status)} onClick={()=>void selectSimilarCustomer(row)}>Usar este cadastro</button></article>)}{similarCustomers.some(row=>row.samePhone) ? <p>O telefone já está cadastrado. Confira o cadastro antes de continuar.</p> : <label className={styles.similarConsent}><input type="checkbox" checked={allowSimilarCreate} onChange={event=>setAllowSimilarCreate(event.target.checked)}/>Conferi os resultados e este cadastro é de outra pessoa.</label>}</div>}</>}
       {kind === "reschedule" && <><label>Número da OS a manter<input required value={value("order")} onChange={event=>edit("order",event.target.value)} maxLength={90}/></label><p>Use a OS já salva. Esta ação não envia WhatsApp; o pedido de confirmação é separado.</p><div className={styles.actions}><label>Nova data<input required type="date" value={value("date")} onChange={event=>edit("date",event.target.value)}/></label><label>Novo horário de Brasília<input required type="time" value={value("time")} onChange={event=>edit("time",event.target.value)}/></label><label>Duração em minutos<input required type="number" min={15} max={480} value={value("duration")||"60"} onChange={event=>edit("duration",event.target.value)}/></label></div><label>Técnico<select required value={value("tech")} onChange={event=>edit("tech",event.target.value)}><option value="">Consulte e selecione o técnico</option>{context?.technicians.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label></>}
       {kind === "schedule" && <>{voiceDraft?.name&&<label>Nome informado por áudio<input value={value("voiceName")} onChange={event=>edit("voiceName",event.target.value)} maxLength={150}/></label>}<label>Cliente<select required value={value("customer")} onChange={event=>{const id=event.target.value;const selected=context?.customers.find(row=>row.id===id);setReview(null);setFields(previous=>({...previous,customer:id,address:selected?.address||""}));}}><option value="">Consulte e selecione o cliente</option>{context?.customers.map(row=><option key={row.id} value={row.id}>{row.name} • {row.id}</option>)}</select></label><div className={styles.actions}><label>Data<input required type="date" value={value("date")} onChange={event=>edit("date",event.target.value)}/></label><label>Horário de Brasília<input required type="time" value={value("time")} onChange={event=>edit("time",event.target.value)}/></label><label>Duração em minutos<input type="number" min={15} max={480} value={value("duration")||"60"} onChange={event=>edit("duration",event.target.value)}/></label></div><label>Técnico<select required value={value("tech")} onChange={event=>edit("tech",event.target.value)}><option value="">Consulte e selecione o técnico</option>{context?.technicians.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><label>Serviço<input required value={value("service")} maxLength={500} onChange={event=>edit("service",event.target.value)}/></label></>}
       {kind === "schedule" && <label>Endereço do atendimento<input required maxLength={500} value={value("address")} onChange={event=>edit("address",event.target.value)}/></label>}

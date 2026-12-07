@@ -117,6 +117,42 @@ function actionPhoneSafe(value: unknown) { try { return actionPhone(value); } ca
 function customersByPhone(customers: readonly ActionRow[], phone: string) {
   return phone ? customers.filter(row => [row.whatsapp,row.phone].some(value=>actionPhoneSafe(value)===phone)) : [];
 }
+export function customerDuplicateCandidates(customers: readonly ActionRow[], draft: { name: string; phone: string; address: string }) {
+  const name = normalize(draft.name), address = normalize(draft.address), phone = actionPhone(draft.phone);
+  const nameWords = [...new Set(name.split(" ").filter(word => word.length > 2))];
+  const addressTerms = address.split(" ").filter(word => word.length > 3
+    && !["rua", "avenida", "numero", "bairro"].includes(word));
+  return customers.flatMap(row => {
+    const existingName = normalize(row.name), existingAddress = normalize(row.address);
+    const samePhone = [row.phone, row.whatsapp].some(value => actionPhoneSafe(value) === phone);
+    const sameName = name.length >= 3 && name === existingName;
+    const existingNameWords = new Set(existingName.split(" "));
+    const similarName = nameWords.length > 1 && nameWords.filter(word => existingNameWords.has(word)).length >= 2;
+    const existingAddressWords = new Set(existingAddress.split(" "));
+    const similarAddress = address.length >= 5 && (address === existingAddress || new Set(
+      addressTerms.filter(word => existingAddressWords.has(word)),
+    ).size >= 2);
+    const reasons = [
+      samePhone && "Mesmo telefone ou WhatsApp",
+      sameName ? "Mesmo nome" : similarName && "Nome parecido",
+      similarAddress && "Endereço igual ou parecido",
+    ].filter((reason): reason is string => Boolean(reason));
+    if (!reasons.length || typeof row.id !== "string") return [];
+    return [{
+      id: row.id, name: String(row.name || ""), phone: String(row.phone || row.whatsapp || ""),
+      address: String(row.address || ""), status: String(row.status || ""),
+      reasons, samePhone, score: Number(samePhone) * 8 + Number(sameName) * 4 + Number(similarName) * 2 + Number(similarAddress),
+    }];
+  }).sort((first, second) => second.score - first.score || first.id.localeCompare(second.id))
+    .slice(0, 8).map(({score: _score, ...candidate}) => candidate);
+}
+
+export function chatCustomerAddressFromCep(current: string, result: { street?: string; neighborhood?: string; city?: string; state?: string; zipCode: string }) {
+  if (current.trim()) return current;
+  return [result.street, result.neighborhood, [result.city, result.state].filter(Boolean).join(" / "), result.zipCode]
+    .filter(Boolean).join(", ").slice(0, 500);
+}
+
 export function uniqueAppointmentCustomer(customers: readonly ActionRow[], phone: string) {
   const matches = customersByPhone(customers,actionPhoneSafe(phone));
   return matches.length === 1 && matches[0].id ? matches[0] : undefined;
