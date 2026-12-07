@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
       return reply({
         context: {
-          ...chatCustomerContext(state,contextPhone,{unit,equipmentId}),
+          ...chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId}),
           budgets: hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar")
             ? chatBudgetPreviews(state, contextPhone) : [],
         },

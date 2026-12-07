@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { latestTeamReplyDuringDraft, mentionsMissingAttachment } from "../lib/chatdesk-composer.ts";
+import { chatCustomerContext, confirmedVisitMessage } from "../lib/chatdesk-actions.ts";
+
+test("the draft warning uses an evidenced reply from another sender since writing began", () => {
+  const at = "2026-12-07T14:00:00Z", start = Date.parse(at);
+  const reply = { id: "reply", direction: "out", actor: "outra-pessoa", status: "accepted", at };
+  const messages = [
+    reply, { ...reply, id: "own", actor: "eu" }, { ...reply, id: "assistant", actor: "local-assistant" },
+    { ...reply, id: "failed", deliveryStatus: "failed" }, { ...reply, id: "processing", status: "processing" },
+    { ...reply, id: "note", direction: "note" },
+  ];
+  assert.equal(latestTeamReplyDuringDraft(messages, "eu", start)?.id, "reply");
+  assert.equal(latestTeamReplyDuringDraft(messages, "eu", start + 1), undefined);
+  assert.equal(latestTeamReplyDuringDraft([{ ...reply, actor: "WhatsApp Web", status: "observed" }], "eu", start)?.id, "reply");
+});
+
+test("attachment notice recognises claims that files were included and skips requests", () => {
+  for (const text of ["Segue o PDF", "Seguem as fotos", "Veja em anéxo", "Já anexei o laudo"]) assert.equal(mentionsMissingAttachment(text), true, text);
+  for (const text of ["Pode enviar a foto?", "Assim que emitirmos, enviaremos o PDF", "Segue o orçamento por escrito"]) assert.equal(mentionsMissingAttachment(text), false, text);
+});
+
+test("visit draft comes from the selected customer's future confirmed appointment", () => {
+  const now = new Date("2026-12-07T13:00:00Z");
+  const appointment = { id: "OS-1", customerId: "CLI-1", date: "2026-12-07", time: "11:00", status: "Agendada", appointmentConfirmation: "Confirmado", unit: "Centro" };
+  assert.equal(confirmedVisitMessage(appointment, now), "Sua visita está confirmada para 07/12/2026 às 11:00 (horário de Brasília).");
+  for (const patch of [{ status: "Cancelada" }, { appointmentConfirmation: "Pendente" }, { checkInAt: "checked" }, { time: "08:00" }]) {
+    assert.equal(confirmedVisitMessage({ ...appointment, ...patch }, now), undefined);
+  }
+  const state = { customers: [{ id: "CLI-1", phone: "17999990000" }], moduleRecords: {}, serviceOrders: [appointment, { ...appointment, id: "OS-2", customerId: "CLI-2" }] };
+  assert.deepEqual(chatCustomerContext(state,"5517999990000",{unit:"Centro"},now).upcoming.map(item => item.id),["OS-1"]);
+  assert.equal(chatCustomerContext(state,"5517999990000",{unit:"Outra"},now).upcoming.length,0);
+});

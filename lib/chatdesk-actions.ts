@@ -183,7 +183,9 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     (!filters.equipmentId || (Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
   const orderSlot = (row: ActionRow) => `${row.date || ""} ${row.time || ""}`;
   filteredOrders.sort((a,b) => orderSlot(b).localeCompare(orderSlot(a)));
-  const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room});
+  const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
+    visitMessage: confirmedVisitMessage(row, now),
+  });
   const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
@@ -191,6 +193,15 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     units, equipmentOptions, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
+}
+
+export function confirmedVisitMessage(order: ActionRow, now: Date) {
+  const status = normalize(order.status);
+  const confirmed = status === "cliente confirmado" || (["agendada", "reagendada"].includes(status)
+    && normalize(order.appointmentConfirmation) === "confirmado");
+  if (!confirmed || order.startedAt || order.checkInAt || !futureSlot(order, now)) return undefined;
+  const date = String(order.date).split("-").reverse().join("/");
+  return `Sua visita está confirmada para ${date} às ${order.time} (horário de Brasília).`;
 }
 
 export function queueVisitNotice(

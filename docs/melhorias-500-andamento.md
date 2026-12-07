@@ -195,9 +195,9 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | Módulo | Estado | IDs | Quantidade |
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
-| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53 | 11 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 43 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 243 |
+| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98 | 15 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 99, 152, 182–184, 221–223, 239, 282, 284, 288 | 44 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 94–95, 97, 100–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 238 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -254,3 +254,13 @@ No commit `980f3ea`, passaram 24 testes locais das suítes de busca, inbound e p
 Os testes de desenvolvimento usam cadastros fictícios. A verificação de duplicidade consulta a base sem gravar e sem enviar mensagens. A prévia autenticada continua pendente.
 
 No commit `008962e`, passaram 14 testes de ações do Atendimento, incluindo os cenários de duplicidade, CEP e consulta por perfil. A prévia ficou pronta com HTTP 200 na página do Atendimento e HTTP 403 na consulta de duplicidade sem sessão. A interface não foi homologada em sessão autenticada e nenhuma mensagem real foi enviada.
+
+## Redação e agenda no Atendimento — itens 91, 93, 96, 98 e 99
+
+- **91, implementado na branch:** o rascunho de resposta guarda a hora de início. A atualização da conversa avisa sobre outro envio registrado pela equipe desde então. Descarta notas, assistente local, tentativas sem confirmação, falhas e envios do mesmo usuário identificado.
+- **93, implementado na branch:** o compositor ganhou controle para ampliar a redação mantendo o mesmo rascunho e campo de texto. Falta verificação da área de toque e do teclado no celular autenticado.
+- **96, implementado na branch:** menções de que um arquivo segue com a mensagem acionam aviso no compositor de texto e indicam o fluxo de anexos no WhatsApp. Notas internas ficam fora da regra.
+- **98, implementado na branch:** o atalho `/pendencia` oferece modelo editável, preserva configuração própria da empresa e pede preenchimento antes do envio do texto.
+- **99, parcial:** a ficha permite inserir no rascunho a data e a hora de uma visita futura que já consta como confirmada na agenda. O histórico de OS depende da permissão de leitura. Ainda falta suportar registros com janela de início e fim e homologar a inserção autenticada. A ação apenas preenche o rascunho.
+
+Passaram 17 testes das suítes de ações e redação com conversas e visitas fictícias. A prévia autenticada continua pendente. Nenhuma mensagem real foi enviada.

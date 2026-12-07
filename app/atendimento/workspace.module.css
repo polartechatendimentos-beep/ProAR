@@ -1009,3 +1009,11 @@
   .workspace .conversation .sendBar { flex-wrap: wrap; }
   .workspace .conversation .sendBar button { min-height: 44px; margin-inline-start: auto; }
 }
+
+.composerControls { display: flex; justify-content: flex-end; margin-block: 4px; }
+.composerControls button { min-height: 36px; }
+.workspace .content .composerExpanded textarea { min-height: clamp(148px, 29dvh, 280px); max-height: none; }
+.composerNotice { margin: 6px 0; padding: 8px 10px; border-inline-start: 3px solid #d09330; color: var(--ink); background: var(--surface); font-size: .8rem; }
+@media (max-width: 760px) {
+  .composerControls button { min-height: 44px; }
+}
