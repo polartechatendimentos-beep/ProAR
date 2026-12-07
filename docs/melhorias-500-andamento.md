@@ -144,3 +144,9 @@ Seis verificações com dados fictícios cobriram espera inicial, separação da
 - **14:** A supervisão mostra conversas abertas por atendente na fila carregada, com contagem excluindo conversas concluídas. Falta homologar com contas de teste e ampliar a contagem server-side às páginas ainda não carregadas.
 
 Sete verificações com dados fictícios cobriram atribuição, pausa do assistente, registro interno e bloqueios para conversa já atribuída, setor sem escrita, mensagem desatualizada e contato bloqueado. A lista integral e a homologação autenticada seguem pendentes.
+
+## Fixação temporária — item 15
+
+A ficha permite fixar uma conversa aberta com motivo e prazo, além de desafixá-la. A fila destaca a fixação ativa e ordena dentro da mesma faixa de prioridade. A expiração é avaliada pelo relógio da fila. O servidor aplica o controle de setor e atribuição na gravação. Falta homologar a interface em sessão autenticada. A lista integral continua indisponível nos trechos recuperados.
+
+Oito verificações com dados fictícios cobriram motivo, expiração, conversa concluída, ordem na fila, atribuição, setor sem escrita, prazo inválido e remoção.
