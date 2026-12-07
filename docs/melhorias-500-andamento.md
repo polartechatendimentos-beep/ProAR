@@ -242,3 +242,5 @@ A prévia do commit `6f9f178` ficou pronta e retornou HTTP 200 em `/` e `/atendi
 - **37 e 40, implementados na branch:** salvar e remover buscas no navegador por empresa e usuário. A fila lista filtros ativos e permite limpá-los mantendo o termo digitado. Falta homologação autenticada da interface.
 
 O histórico continua partindo da consulta paginada que verifica empresa, leitura da conversa e setores antes de pesquisar. O resumo de busca inclui a mensagem pública correspondente e um indicador de correspondência cadastral, sem devolver a triagem completa. A suíte `tests/chatdesk-text-search.test.mjs` cobre a pesquisa sem acento, a combinação de filtros, os nomes de arquivos nos dois sentidos com instâncias fictícias e a normalização das buscas salvas.
+
+No commit `980f3ea`, passaram 24 testes locais das suítes de busca, inbound e perfil. Uma consulta simulada do histórico confirmou que outra empresa, outro setor e notas internas não entram nos resultados. A prévia Vercel ficou pronta, com HTTP 200 na página do Atendimento e HTTP 401 na API de busca sem sessão. A navegação autenticada segue pendente. Nenhuma mensagem real foi enviada.
