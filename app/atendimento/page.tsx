@@ -56,18 +56,24 @@ export default function Atendimento() {
   const [queueFilters,setQueueFilters] = useState({from:"",to:"",media:""});
   const queueFilterActive = Boolean(queueFilters.from || queueFilters.to || queueFilters.media);
   const invalidQueueDates = Boolean(queueFilters.from && queueFilters.to && queueFilters.from > queueFilters.to);
+  const [threadVisibility, setThreadVisibility] = useState<"all" | "customer" | "internal">("all");
+  const visibleThread = useMemo(() => (chat?.messages || []).filter(item => {
+    if (linkedMessage === item.direction + "-" + item.id) return true;
+    const internal = item.direction === "note" || item.direction === "event";
+    return threadVisibility === "all" || (threadVisibility === "internal" ? internal : !internal);
+  }), [chat?.messages, linkedMessage, threadVisibility]);
   const [messageFilters,setMessageFilters] = useState({from:"",to:"",media:""});
   const invalidDates = Boolean(messageFilters.from && messageFilters.to && messageFilters.from > messageFilters.to);
   const searchingThread = Boolean(threadQuery.trim() || messageFilters.from || messageFilters.to || messageFilters.media);
   const threadHits = useMemo(() => {
     const hits = new Map<string, [number, number][]>();
-    if (searchingThread && !invalidDates) for (const item of chat?.messages || []) {
+    if (searchingThread && !invalidDates) for (const item of visibleThread) {
       if (!matchesMessageFilters(item,messageFilters)) continue;
       const ranges = messageMatches(item.text || "", threadQuery);
       if (ranges.length || !threadQuery.trim()) hits.set(item.direction + "-" + item.id, ranges);
     }
     return hits;
-  }, [chat?.messages, threadQuery, messageFilters, searchingThread, invalidDates]);
+  }, [visibleThread, threadQuery, messageFilters, searchingThread, invalidDates]);
   const hitKeys = Array.from(threadHits.keys());
   const activeKey = threadHits.has(targetKey) ? targetKey : hitKeys[0];
   const hitIndex = hitKeys.indexOf(activeKey);
@@ -247,7 +253,7 @@ export default function Atendimento() {
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
-  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
+  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadVisibility("all"); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -573,7 +579,7 @@ export default function Atendimento() {
         {filtered.map(item => {
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
-          return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { openQueueResult(item); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}>Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}>A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}>Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}>Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{(match?.text && messagePreview(match.text, search)) || item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{activeChatPin(item,queueClock) && <small className={styles.waitingBadge}>Fixada · {activeChatPin(item,queueClock)?.reason}</small>}{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
+          return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { openQueueResult(item); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}><AlertTriangle size={13} aria-hidden="true"/> Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}><UserRound size={13} aria-hidden="true"/> A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}><Bell size={13} aria-hidden="true"/> Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}><MessageSquare size={13} aria-hidden="true"/> Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{(match?.text && messagePreview(match.text, search)) || item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{activeChatPin(item,queueClock) && <small className={styles.waitingBadge}>Fixada · {activeChatPin(item,queueClock)?.reason}</small>}{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
         })}
         {queue.hasMore && <button disabled={busy} onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais atendimentos</button>}
       </aside>
@@ -601,6 +607,15 @@ export default function Atendimento() {
         </section>}
         <div role="search" aria-label="Busca nesta conversa">
           <label className={styles.searchField}><Search size={16}/><input type="search" aria-label="Buscar nesta conversa" placeholder="Buscar nesta conversa" value={threadQuery} onChange={event=>{setThreadQuery(event.target.value);setTargetKey("");}}/></label>
+          <label>Mostrar no histórico <select value={threadVisibility} onChange={event => {
+            setThreadVisibility(event.target.value as typeof threadVisibility);
+            setLinkedMessage("");
+            setTargetKey("");
+          }}>
+            <option value="all">Todas as mensagens</option>
+            <option value="customer">Conversas com o cliente</option>
+            <option value="internal">Notas e eventos internos</option>
+          </select></label>
           <details><summary>Filtrar por data ou anexo</summary>
             <label>De <input type="date" value={messageFilters.from} onChange={event=>{setMessageFilters({...messageFilters,from:event.target.value});setTargetKey("");}}/></label>
             <label>Até <input type="date" value={messageFilters.to} onChange={event=>{setMessageFilters({...messageFilters,to:event.target.value});setTargetKey("");}}/></label>
@@ -615,7 +630,7 @@ export default function Atendimento() {
         </details>
         {linkedMessage && !linkedMessageFound && <p role="status">A mensagem do link não está no histórico disponível desta conversa.</p>}
         {linkStatus && <p role="status">{linkStatus}</p>}
-        <div className={styles.messages}>{chat.messages.map(item => {
+        <div className={styles.messages}>{!visibleThread.length && <p>Sem mensagens nesta visualização.</p>}{visibleThread.map(item => {
           const quoted = item.replyToId ? quotedMessages.get(item.replyToId) : undefined;
           return <article id={"proar-chat-msg-"+item.direction+"-"+item.id} key={`${item.direction}-${item.id}`} aria-current={scrollMessageKey === item.direction+"-"+item.id ? "true" : undefined} className={item.direction === "in" ? styles.incoming : item.direction === "out" ? styles.outgoing : item.direction === "note" ? styles.note : styles.event}><small>{item.direction === "in" ? chat.name : item.direction === "note" ? `Nota interna • ${item.actor}` : item.actor || "Sistema"}</small>
           {quoted && quoted !== item && <blockquote>
