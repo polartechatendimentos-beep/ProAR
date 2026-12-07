@@ -984,3 +984,28 @@
 .crmSourceRows strong{color:#a6e8f8;font-size:.82rem}
 .crmSourceRows span{color:var(--muted,#a9bbcb);font-size:.73rem}
 .crmSourceRows b{grid-column:2;grid-row:1/4;align-self:center;color:#63d9b4;font-size:1rem}
+
+.threadTools, .replyTools {
+  color: var(--ink);
+  background: var(--surface);
+}
+.threadTools > summary, .replyTools > summary {
+  padding: 9px 12px;
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 650;
+}
+.threadTools { min-height: 0; overflow-y: auto; flex-shrink: 0; max-height: 40vh; border-block: 1px solid var(--line); }
+.threadTools [role="search"] { padding: 8px 12px; }
+@media (max-width: 760px) {
+  .workspace .conversation { height: auto; max-height: none; }
+  .workspace .conversation .messages { flex: none; height: clamp(230px, 46dvh, 510px); }
+  .workspace .conversation .composer { max-height: none; overflow: visible; }
+  .workspace .conversation .composer > .actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .workspace .conversation .composer > .actions button { min-height: 44px; white-space: normal; }
+  .workspace .conversation .composer [aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
+  .threadTools > summary, .replyTools > summary { min-height: 44px; box-sizing: border-box; padding-block: 12px; }
+  .workspace .conversation .threadTools { max-height: none; overflow: visible; }
+  .workspace .conversation .sendBar { flex-wrap: wrap; }
+  .workspace .conversation .sendBar button { min-height: 44px; margin-inline-start: auto; }
+}
