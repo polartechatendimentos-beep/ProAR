@@ -127,3 +127,7 @@ A ação Buscar também no histórico consulta até 25 conversas por página. O 
 ## Verificação da rota de busca — itens 21, 24, 28 e 30
 
 A rota rejeita datas inexistentes. A interface invalida resultados de busca em memória quando a empresa ou o conjunto de permissões muda durante a atualização da fila. Oito verificações com a lógica da rota e armazenamento simulado cobriram filtro de data em São Paulo, mídia, isolamento entre empresas e setores, notas internas, sessão ausente, empresa divergente e parâmetros inválidos. Falta conferência visual autenticada com perfis de teste.
+
+## Acesso à busca no histórico pela fila — itens 21 e 22
+
+O botão de consulta fica ao lado da busca da fila, inclusive quando não há conversa aguardando resposta. Resultados consultados são somados aos resultados locais por telefone. A revisão mais recente prevalece. Na mesma revisão, o trecho encontrado no histórico mantém o vínculo da mensagem. Quatro verificações sintéticas cobriram página vazia, união por telefone, revisão mais recente e preservação do trecho na mesma revisão. A homologação visual em sessão de teste continua pendente.
