@@ -288,7 +288,12 @@ export default function Atendimento() {
     const term = normalizeSearch(search);
     const phoneTerm = /^[+\d\s().-]+$/.test(search) ? search.replace(/\D/g, "") : "";
     const hits = new Map<string, ChatConversation["messages"][number]>();
-    const items = invalidQueueDates ? [] : (archivePage?.items || queue?.items || []).filter(item => {
+    const candidates = new Map((queue?.items || []).map(item => [item.phone, item]));
+    for (const result of archivePage?.items || []) {
+      const current = candidates.get(result.phone);
+      if (!current || result.revision >= current.revision) candidates.set(result.phone, result);
+    }
+    const items = invalidQueueDates ? [] : [...candidates.values()].filter(item => {
       if ((mine && item.assignee !== queue?.actor.username) || (sector !== "Todos" && item.sector !== sector)) return false;
       if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue))) return false;
       if (!term && !queueFilterActive) return true;
@@ -486,13 +491,7 @@ export default function Atendimento() {
     {queue && tab === "Atendimentos" && <>{nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
       <span className={styles.nextChatIcon} aria-hidden="true"><MessageSquare size={17}/></span>
       <div><h2>Conversa mais antiga sem resposta</h2><p><strong>{nextChat.chat.name || "Contato sem nome"}</strong> · {nextChat.chat.sector} · {chatWaitingLabel(nextChat.elapsedMinutes)}</p>
-        {queue.hasMore && !archivePage && <small>Busca inicial entre as conversas carregadas.</small>}</div>
-        {(search.trim() || queueFilterActive) && !invalidQueueDates && <div>
-          {(!archivePage || archivePage.hasMore) && <button type="button" disabled={archiveBusy} onClick={() => void searchArchive()}>
-            {archiveBusy ? "Buscando…" : archivePage ? "Buscar na próxima página do histórico" : "Buscar também no histórico"}
-          </button>}
-          {archivePage && <p role="status">{archivePage.items.length} conversas encontradas no histórico consultado{archivePage.hasMore ? " até agora." : "."}</p>}
-        </div>}
+        {queue.hasMore && <small>Entre as conversas carregadas com os filtros atuais.</small>}</div>
       <div className={styles.nextChatActions}><button type="button" onClick={()=>selectConversation(nextChat.chat.phone)}>Abrir conversa <ChevronRight size={15} aria-hidden="true"/></button>{answerButton(nextChat.chat)}</div>
     </section>}<nav className={styles.mobileNav} aria-label="Visão do atendimento"><button aria-pressed={mobilePane==="fila"} onClick={()=>setMobilePane("fila")}>Fila {filtered.length}</button><button disabled={!selected} aria-pressed={mobilePane==="conversa"} onClick={()=>setMobilePane("conversa")}>Conversa</button><button disabled={!chat} aria-pressed={mobilePane==="ficha"} onClick={()=>{setAssistantOpen(true);setMobilePane("ficha");}}>Ficha</button></nav><div data-pane={mobilePane} className={`${styles.desk} ${!chat ? styles.deskIdle : ""} ${!assistantOpen ? styles.deskCollapsed : ""}`}>
       <aside ref={queuePanel} className={styles.queue}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{filtered.length}</span></h2></div><Inbox size={20}/></div><div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Cliente aguardando</button></div><label className={styles.searchField}><Search size={16}/><input ref={queueSearch} aria-label="Buscar atendimento" onKeyDown={event=>{
@@ -500,6 +499,12 @@ export default function Atendimento() {
         event.preventDefault();
         openQueueResult(filtered[0]);
       }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone, OS ou mensagem"/></label>
+        {(search.trim() || queueFilterActive) && !invalidQueueDates && <div>
+          {(!archivePage || archivePage.hasMore) && <button type="button" disabled={archiveBusy} onClick={() => void searchArchive()}>
+            {archiveBusy ? "Buscando…" : archivePage ? "Buscar na próxima página do histórico" : "Buscar também no histórico"}
+          </button>}
+          {archivePage && <p role="status">{filtered.length} resultados com os filtros atuais{archivePage.hasMore ? ". Há mais páginas do histórico." : "."}</p>}
+        </div>}
         <details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
           <label>De <input type="date" value={queueFilters.from} onChange={event=>setQueueFilters({...queueFilters,from:event.target.value})}/></label>
           <label>Até <input type="date" value={queueFilters.to} onChange={event=>setQueueFilters({...queueFilters,to:event.target.value})}/></label>
