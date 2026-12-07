@@ -252,3 +252,5 @@ No commit `980f3ea`, passaram 24 testes locais das suítes de busca, inbound e p
 - **47, parcial:** a consulta do CEP preenche o endereço vazio com os dados disponíveis e mantém a entrada manual. A interface pede conferência de número, complemento e referência. Ainda falta incorporar a consulta ao diálogo de triagem com perguntas condicionadas aos campos ausentes.
 
 Os testes de desenvolvimento usam cadastros fictícios. A verificação de duplicidade consulta a base sem gravar e sem enviar mensagens. A prévia autenticada continua pendente.
+
+No commit `008962e`, passaram 14 testes de ações do Atendimento, incluindo os cenários de duplicidade, CEP e consulta por perfil. A prévia ficou pronta com HTTP 200 na página do Atendimento e HTTP 403 na consulta de duplicidade sem sessão. A interface não foi homologada em sessão autenticada e nenhuma mensagem real foi enviada.
