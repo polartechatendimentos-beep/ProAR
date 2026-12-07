@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");
-    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, messageId: typeof body.messageId === "string" ? body.messageId : undefined };
+    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, messageId: typeof body.messageId === "string" ? body.messageId : undefined, quoteId: typeof body.quoteId === "string" ? body.quoteId : undefined };
     if (command.action === "linkOrder") {
       if (!hasPermission(access.session, "os.visualizar")) return reply({ error: "Sem permissão para consultar OS." }, 403);
       const db = await chatDb(access.companyId);
@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
     if (!committed.changed) return reply({ replay: true, message: "Esta solicitação já foi registrada. Confira o histórico." });
     if (command.action === "send" || command.action === "retrySend") {
       const outbound = committed.chat!.messages.find(message => message.id === command.requestId)!;
+      const quoted = outbound.replyToId && committed.chat!.messages.find(message => message.direction === "in" && message.id === outbound.replyToId);
       let status = "unknown", providerMessageId: string | undefined;
       try {
         const result = await dispatchEvolutionJob(access.companyId, `chat:${phone}:${command.requestId}`, phone, outbound.text,
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
             return Boolean(original && canRetryChatMessage({
               ...current, messages: current.messages.filter(message => message.id !== outbound.id),
             }, access.actor, original));
-          } : undefined);
+          } : undefined, quoted ? { id: quoted.id, text: quoted.text } : undefined);
         status = result.status;
         if (result.status === "accepted") providerMessageId = result.messageId;
       } catch { /* Persist uncertain result; never retry an ambiguous send automatically. */ }

@@ -111,3 +111,7 @@ O histórico recuperado da lista de 6 de dezembro confirma os itens 221 (disting
 O operador pode reenviar uma mensagem de texto com falha indicada pelo WhatsApp. O servidor verifica a empresa e a conversa da sessão, setor, atribuição, ausência de bloqueio pelo cliente e o estado original. O registro do reenvio é reservado na revisão da conversa e o estado é verificado novamente antes do despacho. Mensagens entregues, lidas, sem confirmação ou com outro reenvio ativo ficam fora. Anexos, citações e mensagens automáticas continuam pendentes.
 
 Doze cenários sintéticos cobriram o filtro de elegibilidade. Falta homologação na prévia autenticada com transporte simulado, incluindo duas tentativas concorrentes. O texto integral da lista original segue indisponível nos trechos recuperados do histórico.
+
+## Responder citando uma mensagem — item 89
+
+O atendente pode selecionar uma mensagem de texto recebida, conferir ou remover a citação no editor e enviar a resposta. O servidor resolve o ID e o texto na conversa da empresa após a verificação de leitura, setor, atribuição e bloqueio do cliente. A saída guarda a referência no histórico. Dois cenários com transporte simulado confirmaram o corpo da requisição com e sem citação. Falta homologação da prévia em sessão autenticada e confirmar o formato na instância Evolution integrada. Citação de mídia e mensagens cujo identificador não pode ser resolvido ficam pendentes. O texto completo da lista original não apareceu na nova consulta ao histórico.

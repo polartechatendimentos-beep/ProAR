@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { databaseFetch } from "./supabase-rest";
 import { resolveTenantDb, tenantHeaders } from "./tenant-rest";
 import { evolutionConnection } from "./evolution-tenant";
-import { evolutionRequestWithConfig, sendEvolutionTextWithConfig } from "./proar-evolution";
+import { evolutionRequestWithConfig, sendEvolutionTextWithConfig, type EvolutionTextQuote } from "./proar-evolution";
 import { readChat } from "./chatdesk-store";
 
 export const evolutionJobPrefix = (companyId: string) => `whatsapp-send:${createHash("sha256").update(companyId).digest("hex")}:`;
 export const evolutionJobId = (companyId: string, sourceId: string) => evolutionJobPrefix(companyId) + createHash("sha256").update(sourceId).digest("hex");
-export async function dispatchEvolutionJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>) {
+export async function dispatchEvolutionJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>, quote?: EvolutionTextQuote) {
   if ((await readChat(companyId, to))?.optOut) {
     const db = await resolveTenantDb(companyId);
     if (!db.url || !db.key) throw new Error("Base da empresa indisponível.");
@@ -27,7 +27,7 @@ export async function dispatchEvolutionJob(companyId: string, sourceId: string, 
   const endpoint = `${db.url}/rest/v1/proar_state`;
   const createdAt = new Date().toISOString();
   const payload = { companyId, status: "processing", sourceId, recipient: `••••${to.replace(/\D/g, "").slice(-4)}`, createdAt,
-    fingerprint: createHash("sha256").update(JSON.stringify({ to, text })).digest("hex") };
+    fingerprint: createHash("sha256").update(JSON.stringify({ to, text, quote })).digest("hex") };
   const claim = await databaseFetch(`${endpoint}?on_conflict=id`, {
     method: "POST", headers: { ...tenantHeaders(db.key), Prefer: "resolution=ignore-duplicates,return=representation" },
     body: JSON.stringify({ id, payload, updated_at: createdAt }),
@@ -43,7 +43,7 @@ export async function dispatchEvolutionJob(companyId: string, sourceId: string, 
   }
   let accepted: { messageId: string };
   try {
-    accepted = await sendEvolutionTextWithConfig(stored.config, to, text);
+    accepted = await sendEvolutionTextWithConfig(stored.config, to, text, quote);
   } catch {
     // A timeout can occur after provider acceptance. No blind retry is allowed.
     const uncertain = await databaseFetch(`${endpoint}?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: tenantHeaders(db.key),

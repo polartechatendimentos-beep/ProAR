@@ -652,6 +652,12 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
     && (!chat.assignee || actor.admin || chat.assignee === actor.username)
     && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
 }
+export function canQuoteCustomerMessage(message: ChatMessage) {
+  return message.direction === "in" && /^[a-zA-Z0-9_-]{1,512}$/.test(message.id)
+    && !message.mediaKind && Boolean(message.text.trim())
+    && message.text !== "Mensagem sem texto. Consulte o anexo no WhatsApp.";
+}
+
 export function canRetryChatMessage(chat: ChatConversation, actor: ChatActor, message: ChatMessage) {
   return canReadChat(actor, chat) && (actor.admin || actor.writeSectors.includes(chat.sector))
     && (actor.admin || !chat.assignee || chat.assignee === actor.username)
@@ -662,7 +668,7 @@ export function canRetryChatMessage(chat: ChatConversation, actor: ChatActor, me
     && !chat.messages.some(item => item.retryOfId === message.id && item.status !== "blocked-context");
 }
 
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -725,7 +731,11 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       if (!text || text.length > 3000) throw new Error("Escreva uma mensagem de até 3.000 caracteres.");
       if (command.action === "send" && next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Assuma o atendimento ou solicite transferência ao responsável.");
       if (command.action === "send" && next.optOut) throw new Error("O cliente solicitou a interrupção das mensagens. Confira a solicitação antes de responder.");
-      next.messages.push({ id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : `${chatSignature(actor)}\n${text}`, at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
+      const quote = command.action === "send" && command.quoteId
+        ? next.messages.find(message => message.id === command.quoteId && canQuoteCustomerMessage(message))
+        : undefined;
+      if (command.action === "send" && command.quoteId && !quote) throw new ChatPendingChanged("A mensagem citada não está disponível nesta conversa.");
+      next.messages.push({ ...(quote ? { replyToId: quote.id } : {}), id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : `${chatSignature(actor)}\n${text}`, at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
       if (command.action === "send") { next.assignee ||= actor.username; next.botPaused = true; }
       break;
     }
