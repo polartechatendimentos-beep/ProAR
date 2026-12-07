@@ -137,3 +137,10 @@ O botão de consulta fica ao lado da busca da fila, inclusive quando não há co
 O filtro de situação agora oferece A equipe deve responder e Aguardando cliente. Uma nova entrada pendente prevalece sobre a etapa Aguardando cliente. A fila da equipe continua ordenada desde a primeira mensagem sem resposta. Um envio observado no WhatsApp encerra a espera, exceto quando há falha confirmada. O histórico recuperado confirmou os itens 1 a 15 e trouxe apenas parte do item 16. A lista integral segue indisponível. Falta homologação visual autenticada.
 
 Seis verificações com dados fictícios cobriram espera inicial, separação das filas, envio observado, falha confirmada e bloqueio de contato.
+
+## Distribuição de conversas — itens 12 e 14
+
+- **12:** A ação Assumir próxima sem responsável atribui e abre a conversa pendente mais antiga dentre os resultados compatíveis com o setor do operador. A gravação revalida a atribuição, a mensagem recebida e a pendência na revisão atual. A ação não envia mensagem.
+- **14:** A supervisão mostra conversas abertas por atendente na fila carregada, com contagem excluindo conversas concluídas. Falta homologar com contas de teste e ampliar a contagem server-side às páginas ainda não carregadas.
+
+Sete verificações com dados fictícios cobriram atribuição, pausa do assistente, registro interno e bloqueios para conversa já atribuída, setor sem escrita, mensagem desatualizada e contato bloqueado. A lista integral e a homologação autenticada seguem pendentes.

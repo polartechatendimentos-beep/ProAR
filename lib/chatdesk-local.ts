@@ -686,6 +686,19 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       event(`${actor.displayName} marcou a pendência como respondida internamente, sem enviar mensagem.`);
       break;
     }
+    case "claimNext": {
+      const inbound = latestChatInbound(next);
+      const since = firstUnansweredChatMessage(next.messages.slice(chatDismissalIndex(next) + 1));
+      if (next.assignee?.trim() || next.optOut || next.stage === "Concluído" || !since
+        || Date.parse(since) > Date.parse(now) || !inbound || inbound.id !== command.inboundId) {
+        throw new ChatPendingChanged("Esta conversa mudou na fila. Atualize e escolha a próxima.");
+      }
+      next.assignee = actor.username;
+      next.botPaused = true;
+      next.stage = "Em atendimento";
+      event(`${actor.displayName} assumiu o atendimento.`);
+      break;
+    }
     case "claim": if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Atendimento já atribuído. Solicite transferência ao responsável."); next.assignee = actor.username; next.botPaused = true; delete next.assistantHandoffAt; next.stage = "Em atendimento"; event(`${actor.displayName} assumiu o atendimento.`); break;
     case "transfer": {
       if (!chatSectors.includes(command.sector as ChatSector)) throw new Error("Selecione um setor válido.");
@@ -749,7 +762,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     }
     default: throw new Error("Operação inválida.");
   }
-  if (["claim", "transfer", "send", "retrySend", "consent"].includes(command.action)
+  if (["claim", "claimNext", "transfer", "send", "retrySend", "consent"].includes(command.action)
     || (command.action==="bot"&&command.paused) || (command.action==="stage"&&next.stage==="Concluído")) {
     delete next.assistantHandoffAt;
     next.messages=cancelPendingAutomaticReplies(next).messages;
