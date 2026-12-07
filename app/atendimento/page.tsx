@@ -360,7 +360,7 @@ export default function Atendimento() {
       const data = await response.json(); if(scope!==viewGeneration.current)return;
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
-      if (data.saved || data.status === "accepted") { pending.current = null; if (action === "send" && extra.quoteId) setQuote(current => current?.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action === "note", previous => previous === extra.text ? "" : previous); }
+      if (data.saved || data.status === "accepted") { pending.current = null; if (action === "send" && extra.quoteId) setQuote(current => current && current.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action === "note", previous => previous === extra.text ? "" : previous); }
       if (action === "transfer") { selectConversation(""); } else await loadChat(chat.phone);
       await loadQueue();
     } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
