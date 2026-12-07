@@ -181,3 +181,13 @@ export function queueVisitNotice(
   const startsAt = new Date(`${today}T${order.time}:00-03:00`).toISOString();
   return { startsAt, requestedChange: Boolean(request) };
 }
+
+export function queueLinkedUnit(state: Pick<ActionState, "customers" | "serviceOrders">, chat: {phone: string; orderId?: string}) {
+  if (!chat.orderId) return;
+  const customer = uniqueAppointmentCustomer(state.customers, chat.phone);
+  if (!customer) return;
+  const orders = state.serviceOrders.filter(order => order.id === chat.orderId);
+  if (orders.length !== 1 || orders[0].customerId !== customer.id) return;
+  const unit = orders[0].unit;
+  return typeof unit === "string" ? unit.replace(/\s+/g, " ").trim().slice(0,100) || undefined : undefined;
+}

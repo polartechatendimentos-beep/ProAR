@@ -1,4 +1,4 @@
-import { queueVisitNotice, type ActionState } from "../../../lib/chatdesk-actions";
+import { queueLinkedUnit, queueVisitNotice, type ActionState } from "../../../lib/chatdesk-actions";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, searchVisibleChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, canRetryChatMessage, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
@@ -49,7 +49,9 @@ export async function GET(request: NextRequest) {
         if (state && (!state._companyId || state._companyId === access.companyId) && Array.isArray(state.customers) && Array.isArray(state.serviceOrders)) {
           const now = new Date();
           for (const chat of queue.items) {
-            if (chat.queueActivity) chat.queueActivity.visit = queueVisitNotice(state, chat, now);
+            if (!chat.queueActivity) continue;
+            chat.queueActivity.visit = queueVisitNotice(state, chat, now);
+            chat.queueActivity.linkedUnit = queueLinkedUnit(state, chat);
           }
         }
       } catch { /* The inbox remains available while the agenda is unavailable. */ }

@@ -181,3 +181,9 @@ Seis verificações sintéticas cobriram filtros combinados, busca sem acentos, 
 A fila sinaliza visita futura no mesmo dia quando a mensagem recebida trata da agenda e há vínculo inequívoco por cliente e OS. Pedidos explícitos de cancelamento ou reagendamento feitos até duas horas antes ganham prioridade na fila geral, abaixo de risco elétrico. A agenda só é consultada com permissões de clientes e OS na empresa da sessão. Não altera agenda nem envia mensagem. Falta homologação autenticada e ampliar o tratamento a mensagens indiretas e visitas fora da página já carregada. A lista original integral continua pendente.
 
 Seis verificações com dados fictícios passaram, cobrindo o vínculo, OS divergente, telefone ambíguo, horários ambíguos, OS cancelada e horário passado.
+
+## Unidade vinculada à OS — itens 6 e 17
+
+A fila identifica a unidade da OS vinculada quando o telefone identifica um único cliente e a ordem pertence a ele. O filtro por unidade acompanha o valor exibido. Sem vínculo confirmado, a fila usa a unidade informada na triagem. O servidor mantém a consulta restrita à empresa da sessão e aos perfis com leitura de clientes e OS. Pendente homologação autenticada e cobertura de conversas sem vínculo explícito.
+
+Seis verificações sintéticas cobriram vínculo válido, ausência de OS, telefone e OS ambíguos, OS de outro cliente e unidade vazia.
