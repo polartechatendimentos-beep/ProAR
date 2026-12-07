@@ -46,6 +46,8 @@ export default function Atendimento() {
   const [mobilePane,setMobilePane]=useState<"fila"|"conversa"|"ficha">("fila");
   const [chat, setChat] = useState<ChatConversation | null>(null);
   const [search, setSearch] = useState("");
+  const [archive, setArchive] = useState<{ key: string; items: ChatConversation[]; nextOffset: number; hasMore: boolean } | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [threadQuery, setThreadQuery] = useState("");
   const [targetKey, setTargetKey] = useState("");
   const [linkedMessage,setLinkedMessage] = useState("");
@@ -179,7 +181,7 @@ export default function Atendimento() {
     selection.current=""; pending.current=null;
     setLinkedMessage(""); setLinkStatus("");
     setSelected(""); setChat(null); setQueue(null); setSettings(null);
-    setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
+    setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch(""); setArchive(null); setArchiveBusy(false);
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
     setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
@@ -260,11 +262,33 @@ export default function Atendimento() {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
   }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
+  const archiveKey = JSON.stringify([queue?.companyId, queue?.actor.username, search, queueFilters]);
+  const archivePage = archive?.key === archiveKey ? archive : null;
+
+  async function searchArchive() {
+    if (!queue || archiveBusy || invalidQueueDates || (!search.trim() && !queueFilterActive)) return;
+    const scope = viewGeneration.current;
+    const params = new URLSearchParams({ search: search.trim(), ...queueFilters, offset: String(archivePage?.nextOffset ?? 0) });
+    setArchiveBusy(true);
+    try {
+      const response = await fetch(`/api/atendimento?${params}`, { cache: "no-store", headers: requestHeaders() });
+      const data = await response.json();
+      if (scope !== viewGeneration.current) return;
+      if (!response.ok || data.companyId !== queue.companyId || data.username !== queue.actor.username) throw new Error(data.error || "Não foi possível consultar o histórico.");
+      const items = [...new Map<string, ChatConversation>([...(archivePage?.items || []), ...data.items].map((item: ChatConversation) => [item.phone, item])).values()];
+      setArchive({ key: archiveKey, items, nextOffset: data.nextOffset, hasMore: data.hasMore });
+    } catch (error) {
+      if (scope === viewGeneration.current) setFeedback(error instanceof Error ? error.message : "Não foi possível consultar o histórico.");
+    } finally {
+      if (scope === viewGeneration.current) setArchiveBusy(false);
+    }
+  }
+
   const searchMatches = useMemo(() => {
     const term = normalizeSearch(search);
     const phoneTerm = /^[+\d\s().-]+$/.test(search) ? search.replace(/\D/g, "") : "";
     const hits = new Map<string, ChatConversation["messages"][number]>();
-    const items = invalidQueueDates ? [] : (queue?.items || []).filter(item => {
+    const items = invalidQueueDates ? [] : (archivePage?.items || queue?.items || []).filter(item => {
       if ((mine && item.assignee !== queue?.actor.username) || (sector !== "Todos" && item.sector !== sector)) return false;
       if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue))) return false;
       if (!term && !queueFilterActive) return true;
@@ -277,7 +301,7 @@ export default function Atendimento() {
       return Boolean(match) || (!queueFilterActive && identityMatch);
     });
     return {items,hits,term};
-  },[queue,mine,sector,search,workFilter,queueClock,queueFilters,queueFilterActive,invalidQueueDates]);
+  },[archivePage,queue,mine,sector,search,workFilter,queueClock,queueFilters,queueFilterActive,invalidQueueDates]);
   async function copyMessageLink(phone: string, messageKey: string) {
     const scope = viewGeneration.current;
     const url = new URL(window.location.pathname, window.location.origin);
@@ -462,7 +486,13 @@ export default function Atendimento() {
     {queue && tab === "Atendimentos" && <>{nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
       <span className={styles.nextChatIcon} aria-hidden="true"><MessageSquare size={17}/></span>
       <div><h2>Conversa mais antiga sem resposta</h2><p><strong>{nextChat.chat.name || "Contato sem nome"}</strong> · {nextChat.chat.sector} · {chatWaitingLabel(nextChat.elapsedMinutes)}</p>
-        {queue.hasMore && <small>Entre as conversas carregadas com os filtros atuais.</small>}</div>
+        {queue.hasMore && !archivePage && <small>Busca inicial entre as conversas carregadas.</small>}</div>
+        {(search.trim() || queueFilterActive) && !invalidQueueDates && <div>
+          {(!archivePage || archivePage.hasMore) && <button type="button" disabled={archiveBusy} onClick={() => void searchArchive()}>
+            {archiveBusy ? "Buscando…" : archivePage ? "Buscar na próxima página do histórico" : "Buscar também no histórico"}
+          </button>}
+          {archivePage && <p role="status">{archivePage.items.length} conversas encontradas no histórico consultado{archivePage.hasMore ? " até agora." : "."}</p>}
+        </div>
       <div className={styles.nextChatActions}><button type="button" onClick={()=>selectConversation(nextChat.chat.phone)}>Abrir conversa <ChevronRight size={15} aria-hidden="true"/></button>{answerButton(nextChat.chat)}</div>
     </section>}<nav className={styles.mobileNav} aria-label="Visão do atendimento"><button aria-pressed={mobilePane==="fila"} onClick={()=>setMobilePane("fila")}>Fila {filtered.length}</button><button disabled={!selected} aria-pressed={mobilePane==="conversa"} onClick={()=>setMobilePane("conversa")}>Conversa</button><button disabled={!chat} aria-pressed={mobilePane==="ficha"} onClick={()=>{setAssistantOpen(true);setMobilePane("ficha");}}>Ficha</button></nav><div data-pane={mobilePane} className={`${styles.desk} ${!chat ? styles.deskIdle : ""} ${!assistantOpen ? styles.deskCollapsed : ""}`}>
       <aside ref={queuePanel} className={styles.queue}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{filtered.length}</span></h2></div><Inbox size={20}/></div><div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Cliente aguardando</button></div><label className={styles.searchField}><Search size={16}/><input ref={queueSearch} aria-label="Buscar atendimento" onKeyDown={event=>{

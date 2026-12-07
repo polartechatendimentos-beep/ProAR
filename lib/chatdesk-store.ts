@@ -1,3 +1,4 @@
+import { matchesMessageFilters } from "./chatdesk-text-search";
 import { validateChatCompanyProfile } from "./chatdesk-company-profile";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -64,7 +65,7 @@ export async function changeChat(companyId: string, phone: string, transform: (c
 }
 export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
   const db = await chatDb(companyId);
-  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
+  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc,id.asc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
   if (!response.ok) throw new Error("Fila indisponível.");
   const rows = await response.json() as { payload: ChatConversation }[];
   return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId && canReadChat(actor, chat)).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
@@ -72,6 +73,23 @@ export async function listFullVisibleChats(companyId: string, actor: ChatActor, 
 export async function listChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
   const page = await listFullVisibleChats(companyId, actor, offset, pageSize);
   return { ...page, items: page.items.map(chatQueueSummary) };
+}
+export async function searchVisibleChats(companyId: string, actor: ChatActor, offset: number, query: string, filters: { from: string; to: string; media: string }) {
+  const page = await listFullVisibleChats(companyId, actor, offset, 25);
+  const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
+  const term = fold(query);
+  const phone = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, "") : "";
+  const filtered = Boolean(filters.from || filters.to || filters.media);
+  const items = page.items.flatMap(chat => {
+    const identity = Boolean(term && (fold(`${chat.name} ${chat.phone} ${chat.orderId || ""}`).includes(term)
+      || (phone.length >= 3 && chat.phone.includes(phone))));
+    const messages = chat.messages.filter(message => (message.direction === "in" || message.direction === "out") && matchesMessageFilters(message, filters));
+    const match = messages.findLast(message => fold(message.text).includes(term)) || (filtered && identity ? messages.at(-1) : undefined);
+    if (!match && !(identity && !filtered)) return [];
+    const summary = chatQueueSummary(chat);
+    return [{ ...summary, messages: match ? [match] : summary.messages }];
+  });
+  return { ...page, items };
 }
 const settingsId = (companyId: string) => `chatdesk-settings:${createHash("sha256").update(companyId).digest("hex")}`;
 export async function chatSettings(companyId: string): Promise<LocalChatSettings> {

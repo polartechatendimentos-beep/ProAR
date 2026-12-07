@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
+import { chatAccess, listChats, searchVisibleChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, canRetryChatMessage, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
 import { assertActiveWhatsAppCompany } from "../../../lib/evolution-tenant";
 import { completeChatSend } from "../../../lib/chatdesk-delivery";
@@ -26,6 +26,16 @@ export async function GET(request: NextRequest) {
     }
     const offset = Number(request.nextUrl.searchParams.get("offset") || 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return reply({ error: "Página inválida." }, 400);
+    if (request.nextUrl.searchParams.has("search")) {
+      const params = request.nextUrl.searchParams;
+      const query = (params.get("search") || "").trim();
+      const filters = { from: params.get("from") || "", to: params.get("to") || "", media: params.get("media") || "" };
+      if (query.length > 200 || [filters.from, filters.to].some(date => date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+        || (filters.from && filters.to && filters.from > filters.to) || !["", "foto", "áudio", "vídeo", "documento"].includes(filters.media)
+        || !(query || filters.from || filters.to || filters.media)) return reply({ error: "Informe uma busca ou filtros válidos." }, 400);
+      const page = await searchVisibleChats(access.companyId, access.actor, offset, query, filters);
+      return reply({ ...page, companyId: access.companyId, username: access.actor.username });
+    }
     const [queue, settings] = await Promise.all([listChats(access.companyId, access.actor, offset), chatSettings(access.companyId)]);
     const history = access.actor.admin ? await evolutionSendHistory(access.companyId) : [];
     return reply({ ...queue, actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });

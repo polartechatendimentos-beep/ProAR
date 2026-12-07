@@ -119,3 +119,7 @@ O atendente pode selecionar uma mensagem de texto recebida, conferir ou remover 
 ## Reenvio com citação de texto — itens 89 e 223
 
 O reenvio mantém a referência original quando a mensagem de texto citada continua disponível na mesma conversa. O servidor revalida a referência junto com a permissão e o estado de falha antes do despacho. Se a referência expirar, a operação é bloqueada. Seis verificações locais do comando real cobriram preservação do texto e da citação, repetição da operação, citação ausente, mensagem entregue e perfil sem escrita. Continuam pendentes a homologação autenticada com transporte simulado e os anexos.
+
+## Busca paginada no histórico — itens 21, 22, 23, 24, 28 e 30
+
+A ação Buscar também no histórico consulta até 25 conversas por página. O servidor usa a empresa da sessão e aplica o controle de leitura antes de procurar por texto, contato, telefone, OS, data e anexo. A resposta traz apenas o trecho de mensagem necessário ao resultado e o resumo da conversa. Notas e eventos internos ficam fora da busca. Os cartões reutilizam o caminho existente para abrir a mensagem encontrada. Falta homologar em prévia autenticada com perfis de setores diferentes. A lista completa ainda não consta dos trechos de histórico recuperados.
