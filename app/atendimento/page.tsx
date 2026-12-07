@@ -15,7 +15,7 @@ import { ChatAutomationBuilder } from "../../components/ChatAutomationBuilder";
 import { chatSectors, chatStages, localTriage, localOrderDraft, chatQueuePriority, sortChatQueue, activeChatPin, defaultChatQuickReplies, canMarkChatAnswered, canRetryChatMessage, canQuoteCustomerMessage, type ChatActor, type ChatConversation, type LocalChatSettings } from "../../lib/chatdesk-local";
 import {latestChatEvidence, outgoingEvidence} from "../../lib/chatdesk-message-evidence";
 import {chatdeskSummary} from "../../lib/chatdesk-summary";
-import {chatWaitingLabel, nextUnansweredChat, unansweredChats, latestChatInbound, isClosingThanks} from "../../lib/chatdesk-next-action";
+import {chatWaitingLabel, nextUnansweredChat, unansweredChats, isChatSnoozed, latestChatInbound, isClosingThanks} from "../../lib/chatdesk-next-action";
 import { attendanceAvatar, attendanceTone } from "./attendance-visual";
 import styles from "./workspace.module.css";
 import { BroadcastDraftPanel } from "./BroadcastDraftPanel";
@@ -110,6 +110,7 @@ export default function Atendimento() {
       return next;
     });
   }
+  const [snoozeDue, setSnoozeDue] = useState("");
   const [pinDue, setPinDue] = useState("");
   const [pinReason, setPinReason] = useState("");
   const [followUpDue,setFollowUpDue]=useState("");
@@ -182,7 +183,7 @@ export default function Atendimento() {
     queueFocusRequested.current = false;
     selection.current=""; pending.current=null;
     setLinkedMessage(""); setLinkStatus("");
-    setSelected(""); setChat(null); setQueue(null); setSettings(null);
+    setSelected(""); setChat(null); setQueue(null); setSnoozeDue(""); setSettings(null);
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch(""); setArchive(null); setArchiveBusy(false);
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
@@ -246,7 +247,7 @@ export default function Atendimento() {
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
-  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setPinDue(""); setPinReason(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
+  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -261,7 +262,7 @@ export default function Atendimento() {
   },[loadChat,companyId]);
   useEffect(() => {
     if(signedOut || accessDenied) return;
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
+    const timer = window.setInterval(() => { setQueueClock(Date.now()); if (document.visibilityState === "visible") { void loadQueue(); if (selected) void loadChat(selected); } }, 15000);
     return () => window.clearInterval(timer);
   }, [loadQueue, loadChat, selected, signedOut, accessDenied]);
   const archiveKey = JSON.stringify([queue?.companyId, queue?.actor.username, queue?.actor.sectors, search, queueFilters]);
@@ -660,6 +661,18 @@ export default function Atendimento() {
               <label>Fixar até<input type="datetime-local" required value={pinDue} onChange={event=>setPinDue(event.target.value)}/></label>
               <button type="submit" disabled={busy || !canWrite || chat.stage === "Concluído" || !pinDue || pinReason.trim().length < 3 || Boolean(chat.assignee && !queue.actor.admin && chat.assignee !== queue.actor.username)}>Salvar fixação</button>
               {pin && <button type="button" disabled={busy || !canWrite || Boolean(chat.assignee && !queue.actor.admin && chat.assignee !== queue.actor.username)} onClick={()=>void command("unpin")}>Desafixar</button>}
+            </form>
+          </details>
+          <details key={"snooze:" + chat.phone}><summary>Adiar conversa</summary>
+            {chat.snoozedUntil && isChatSnoozed(chat, queueClock) && <p>Adiada até {stamp(chat.snoozedUntil)}</p>}
+            <form className={styles.followUpForm} onSubmit={event => {
+              event.preventDefault();
+              const due = new Date(snoozeDue);
+              if (Number.isFinite(due.getTime())) void command("snooze", { dueAt: due.toISOString() });
+            }}>
+              <label>Voltar à fila em<input type="datetime-local" required value={snoozeDue} onChange={event => setSnoozeDue(event.target.value)}/></label>
+              <button type="submit" disabled={busy || !canWrite || chat.stage === "Concluído" || !snoozeDue || Boolean(chat.assignee && !queue.actor.admin && chat.assignee !== queue.actor.username)}>Adiar</button>
+              {isChatSnoozed(chat, queueClock) && <button type="button" disabled={busy || !canWrite || Boolean(chat.assignee && !queue.actor.admin && chat.assignee !== queue.actor.username)} onClick={() => void command("resume")}>Voltar à fila agora</button>}
             </form>
           </details>
           <h3>Próximo passo</h3><p>A tarefa fica vinculada a esta conversa e atribuída a quem a criar.</p>

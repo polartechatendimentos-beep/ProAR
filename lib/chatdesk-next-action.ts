@@ -44,10 +44,14 @@ export function firstUnansweredChatMessage(messages: readonly ChatMessage[]): st
   return pending;
 }
 
+export function isChatSnoozed(chat: ChatConversation, nowMs: number) {
+  return chat.stage !== "Concluído" && Boolean(chat.snoozedUntil && Date.parse(chat.snoozedUntil) > nowMs);
+}
+
 export function unansweredChats(items: readonly ChatConversation[], nowMs: number) {
   if (!Number.isFinite(nowMs)) return [];
   return items.flatMap(chat => {
-    if (chat.stage === "Concluído" || chat.optOut) return [];
+    if (chat.stage === "Concluído" || chat.optOut || isChatSnoozed(chat, nowMs)) return [];
     const projected = chat.queueActivity?.unansweredSince;
     const since = projected === undefined ? firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)) : projected;
     const at = since ? Date.parse(since) : NaN;

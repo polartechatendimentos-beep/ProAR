@@ -1,6 +1,6 @@
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
-import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
+import { isChatSnoozed, chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
 
 export const chatSectors = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"] as const;
@@ -30,7 +30,7 @@ export type ServiceIntake = {
 };
 export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
-export type ChatConversation = { source?:string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -689,7 +689,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     case "claimNext": {
       const inbound = latestChatInbound(next);
       const since = firstUnansweredChatMessage(next.messages.slice(chatDismissalIndex(next) + 1));
-      if (next.assignee?.trim() || next.optOut || next.stage === "Concluído" || !since
+      if (next.assignee?.trim() || next.optOut || isChatSnoozed(next, Date.parse(now)) || next.stage === "Concluído" || !since
         || Date.parse(since) > Date.parse(now) || !inbound || inbound.id !== command.inboundId) {
         throw new ChatPendingChanged("Esta conversa mudou na fila. Atualize e escolha a próxima.");
       }
@@ -705,7 +705,23 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       const previous = next.sector; next.sector = command.sector as ChatSector; next.assignee = ""; next.botPaused = true;
       event(`${actor.displayName} transferiu o atendimento de ${previous} para ${next.sector}.`); break;
     }
-    case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") delete next.assistantHandoffAt; event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
+    case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") { delete next.assistantHandoffAt; delete next.snoozedUntil; } event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
+    case "snooze":
+    case "resume": {
+      if (!actor.admin && next.assignee && next.assignee !== actor.username) throw new Error("Somente o responsável ou a gestão pode alterar o adiamento.");
+      if (command.action === "resume") {
+        delete next.snoozedUntil;
+        event(`${actor.displayName} devolveu a conversa à fila.`);
+        break;
+      }
+      const until = Date.parse(command.dueAt || "");
+      if (next.stage === "Concluído" || !Number.isFinite(until) || until <= Date.parse(now)) {
+        throw new Error("Escolha uma conversa aberta e informe um prazo futuro.");
+      }
+      next.snoozedUntil = new Date(until).toISOString();
+      event(`${actor.displayName} adiou a conversa.`);
+      break;
+    }
     case "pin":
     case "unpin": {
       if (!actor.admin && next.assignee && next.assignee !== actor.username) throw new Error("Somente o responsável ou a gestão pode alterar a fixação.");

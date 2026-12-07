@@ -150,3 +150,9 @@ Sete verificações com dados fictícios cobriram atribuição, pausa do assiste
 A ficha permite fixar uma conversa aberta com motivo e prazo, além de desafixá-la. A fila destaca a fixação ativa e ordena dentro da mesma faixa de prioridade. A expiração é avaliada pelo relógio da fila. O servidor aplica o controle de setor e atribuição na gravação. Falta homologar a interface em sessão autenticada. A lista integral continua indisponível nos trechos recuperados.
 
 Oito verificações com dados fictícios cobriram motivo, expiração, conversa concluída, ordem na fila, atribuição, setor sem escrita, prazo inválido e remoção.
+
+## Adiamento na fila — item 16
+
+A ficha permite adiar uma conversa aberta até um horário futuro e devolvê-la manualmente. A conversa aparece no filtro Adiadas durante o prazo. A fila reavalia o prazo no próprio relógio e, ao expirar, volta a considerar a conversa com o tempo de espera original. Setor e responsável são verificados no servidor. Falta homologar a interface autenticada. A lista integral segue ausente dos trechos recuperados.
+
+Oito verificações com dados fictícios cobriram exibição, retorno automático e manual, espera original, tentativa de assumir durante o adiamento, outro responsável e prazo inválido.

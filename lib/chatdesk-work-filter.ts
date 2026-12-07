@@ -1,8 +1,9 @@
 import type { ChatConversation } from "./chatdesk-local";
 
-import { unansweredChats } from "./chatdesk-next-action.ts";
+import { isChatSnoozed, unansweredChats } from "./chatdesk-next-action.ts";
 
 export const workFilters = {
+  snoozed: "Adiadas",
   all: "Todas as situações",
   teamReply: "A equipe deve responder",
   customerReply: "Aguardando cliente",
@@ -19,6 +20,8 @@ export function overdueReturn(chat: ChatConversation, now: number) {
 }
 
 export function matchesWorkFilter(chat: ChatConversation, filter: WorkFilter, now: number, deliveryIssue: boolean) {
+  if (filter === "snoozed") return isChatSnoozed(chat, now);
+  if (isChatSnoozed(chat, now)) return false;
   switch (filter) {
     case "teamReply": return unansweredChats([chat], now).length > 0;
     case "customerReply": return chat.stage === "Aguardando cliente" && !chat.optOut && unansweredChats([chat], now).length === 0;
