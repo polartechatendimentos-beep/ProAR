@@ -115,3 +115,7 @@ Doze cenários sintéticos cobriram o filtro de elegibilidade. Falta homologaç�
 ## Responder citando uma mensagem — item 89
 
 O atendente pode selecionar uma mensagem de texto recebida, conferir ou remover a citação no editor e enviar a resposta. O servidor resolve o ID e o texto na conversa da empresa após a verificação de leitura, setor, atribuição e bloqueio do cliente. A saída guarda a referência no histórico. Dois cenários com transporte simulado confirmaram o corpo da requisição com e sem citação. Falta homologação da prévia em sessão autenticada e confirmar o formato na instância Evolution integrada. Citação de mídia e mensagens cujo identificador não pode ser resolvido ficam pendentes. O texto completo da lista original não apareceu na nova consulta ao histórico.
+
+## Reenvio com citação de texto — itens 89 e 223
+
+O reenvio mantém a referência original quando a mensagem de texto citada continua disponível na mesma conversa. O servidor revalida a referência junto com a permissão e o estado de falha antes do despacho. Se a referência expirar, a operação é bloqueada. Seis verificações locais do comando real cobriram preservação do texto e da citação, repetição da operação, citação ausente, mensagem entregue e perfil sem escrita. Continuam pendentes a homologação autenticada com transporte simulado e os anexos.
