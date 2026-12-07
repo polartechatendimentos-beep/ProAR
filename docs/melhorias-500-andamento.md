@@ -187,3 +187,33 @@ Seis verificações com dados fictícios passaram, cobrindo o vínculo, OS diver
 A fila identifica a unidade da OS vinculada quando o telefone identifica um único cliente e a ordem pertence a ele. O filtro por unidade acompanha o valor exibido. Sem vínculo confirmado, a fila usa a unidade informada na triagem. O servidor mantém a consulta restrita à empresa da sessão e aos perfis com leitura de clientes e OS. Pendente homologação autenticada e cobertura de conversas sem vínculo explícito.
 
 Seis verificações sintéticas cobriram vínculo válido, ausência de OS, telefone e OS ambíguos, OS de outro cliente e unidade vazia.
+
+## Reconciliação dos 500 IDs
+
+Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferência de sequência 1–500 sem duplicatas. Este índice registra a cobertura de evidências desta branch. Implementado identifica código e verificação local com homologação autenticada pendente. Parcialmente validado indica cobertura funcional incompleta ou cenário de aceitação pendente. Pendente de auditoria indica ausência de evidência suficiente. A lista fonte permanece privada.
+
+| Módulo | Estado | IDs | Quantidade |
+| --- | --- | --- | ---: |
+| Atendimento | Existente | 2, 4 | 2 |
+| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19 | 6 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–24, 28, 30, 33–36, 39, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 37 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 25–27, 29, 31–32, 37–38, 40–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 255 |
+| Gestão | Pendente de auditoria ou implementação | 301–400 | 100 |
+| Mobile | Parcialmente validado | 408 | 1 |
+| Mobile | Pendente de auditoria ou implementação | 401–407, 409–500 | 99 |
+
+Para os itens existentes, o webhook reabre atendimento concluído ao receber nova mensagem (2), e o cartão exibe setor e responsável (4). As demais evidências anteriores estão nas seções por item acima.
+
+## Prévia de orçamento na ficha do Atendimento — itens 152 e 153
+
+A ficha mostra identificação, referência da revisão, escopo, total, condição de pagamento, valor de cada parcela, total parcelado e validade dos orçamentos disponíveis para o cliente identificado. A rota confere leitura da conversa e permissões comercial e de clientes. Orçamentos substituídos ou cancelados ficam fora. O item 153 segue pendente de armazenamento e despacho do PDF da revisão correta pelo WhatsApp. Nenhuma taxa padrão foi aplicada.
+
+## Verificação do WhatsApp Web
+
+As suítes inbound e perfil passaram com 20 testes no Node e sem transporte real. A mesma mensagem própria é registrada uma vez por ID do provedor, e duas empresas com telefone e ID iguais mantêm registros separados. Falta homologação autenticada na prévia.
+
+## PRs #399 e #387
+
+Ambos permanecem abertos, sem merge e com conflito contra production. A comparação com a branch de desenvolvimento mostra um commit exclusivo do #399 e dois do #387. Os arquivos alterados seguem divergentes e os marcadores registry-card e pdv-history das propostas estão ausentes em app/page.tsx. Os dois PRs alteram app/page.tsx. A adaptação e a validação dos fluxos de cadastro e de histórico de vendas seguem pendentes antes da entrega conjunta.
+
+O orçamento fictício da revisão 2 manteve as quatro instalações em três linhas, validade, R$ 2.500 à vista e 10 parcelas de R$ 277,50 com total de R$ 2.775. Nove verificações passaram, incluindo exclusão da revisão substituída, outro cliente e telefone ambíguo.

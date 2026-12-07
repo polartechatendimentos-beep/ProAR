@@ -191,3 +191,24 @@ export function queueLinkedUnit(state: Pick<ActionState, "customers" | "serviceO
   const unit = orders[0].unit;
   return typeof unit === "string" ? unit.replace(/\s+/g, " ").trim().slice(0,100) || undefined : undefined;
 }
+
+export function chatBudgetPreviews(state: ActionState, phone: string) {
+  const customer = uniqueAppointmentCustomer(state.customers, phone);
+  if (!customer) return [];
+  return (state.moduleRecords?.["Orçamentos"] || [])
+    .filter(row => row.customerId === customer.id && typeof row.id === "string" && !/substituid|cancelad/.test(normalize(row.status))
+      && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0)
+    .sort((first, second) => String(second.date || "").localeCompare(String(first.date || "")))
+    .slice(0, 5)
+    .map(row => ({
+      id: String(row.id),
+      reference: typeof row.reference === "string" ? row.reference : "",
+      validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
+      total: row.value as number,
+      paymentMethod: typeof row.paymentMethod === "string" ? row.paymentMethod : "",
+      scope: (Array.isArray(row.purchaseItems) ? row.purchaseItems : []).slice(0, 50)
+        .flatMap(item => typeof item?.description === "string" ? [{ description: item.description, quantity: typeof item.quantity === "number" ? item.quantity : null }] : []),
+      installments: (Array.isArray(row.paymentInstallments) ? row.paymentInstallments : [])
+        .flatMap(item => typeof item?.value === "number" && Number.isFinite(item.value) && item.value > 0 ? [Math.round(item.value * 100)] : []),
+    }));
+}

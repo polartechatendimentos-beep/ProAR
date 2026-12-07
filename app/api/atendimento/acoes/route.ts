@@ -1,10 +1,11 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
-import { chatAccess } from "../../../../lib/chatdesk-store";
+import { chatAccess, readChat } from "../../../../lib/chatdesk-store";
+import { canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
-import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
+import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, chatBudgetPreviews, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
 import { assertActiveWhatsAppCompany } from "../../../../lib/evolution-tenant";
 import { dispatchEvolutionJob } from "../../../../lib/evolution-jobs";
 export const runtime = "nodejs";
@@ -33,7 +34,15 @@ export async function GET(request: NextRequest) {
     if (contextPhone) {
       const unit = request.nextUrl.searchParams.get("unit") || undefined;
       const equipmentId = request.nextUrl.searchParams.get("equipmentId") || undefined;
-      return reply({context:chatCustomerContext(state,contextPhone,{unit,equipmentId})});
+      const chat = await readChat(access.companyId, contextPhone);
+      if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
+      return reply({
+        context: {
+          ...chatCustomerContext(state,contextPhone,{unit,equipmentId}),
+          budgets: hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar")
+            ? chatBudgetPreviews(state, contextPhone) : [],
+        },
+      });
     }
     const query = String(request.nextUrl.searchParams.get("q") || "").trim().toLocaleLowerCase("pt-BR").slice(0,100);
     const modules = Object.entries(state.moduleRecords || {}).map(([module, rows]) => ({ module, count: rows.length }));

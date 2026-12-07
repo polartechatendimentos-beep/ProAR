@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string};
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Budget = { id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null }[]; installments: number[] };
+const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 export function ChatdeskCustomerContext({companyId,phone,onAction}:{companyId:string;phone:string;onAction:()=>void}) {
   const [data,setData] = useState<Context|null>(null);
   const [error,setError] = useState("");
@@ -22,5 +24,18 @@ export function ChatdeskCustomerContext({companyId,phone,onAction}:{companyId:st
     {loadedFilter!==query?<p role="status">Atualizando o histórico…</p>:<>
       <details open><summary>Próximas visitas</summary>{data.upcoming.length?data.upcoming.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small></article>):<p>Nenhuma visita com data e horário para esta seleção.</p>}</details>
       <details><summary>Ordens de serviço • {data.filteredOrderCount} encontrada(s)</summary>{data.orders.length?data.orders.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small></article>):<p>Nenhuma OS para esta seleção.</p>}{data.filteredOrderCount>data.orders.length && <p>Mostrando as cinco OS mais recentes desta seleção.</p>}</details>
-    </>}<details><summary>Equipamentos • até 5 registros</summary>{data.equipment.length?data.equipment.map(item=><article key={item.id}><b>{item.name||item.id}</b><span>{[item.brand,item.model,item.capacityBtus?`${item.capacityBtus} BTUs`:""].filter(Boolean).join(" • ")}</span>{item.serialNumber&&<small>Série: {item.serialNumber}</small>}</article>):<p>Nenhum equipamento disponível ao seu perfil.</p>}</details></>:<p>{data.ambiguous?"Mais de um cadastro usa este telefone. Confira o cliente em Ações no sistema.":"Cadastro não localizado para este telefone. Você pode consultar ou iniciar um cadastro."}</p>}<button onClick={onAction}>{data?.customer?"Consultar ou agendar atendimento":"Consultar ou cadastrar cliente"}</button></section>;
+    </>}
+    {!!data.budgets?.length && <details><summary>Prévia dos orçamentos</summary>{data.budgets.map(budget => <article key={budget.id}>
+      <b>{budget.id}{budget.reference ? " · " + budget.reference : ""}</b>
+      <span>Total {currency(budget.total)} · {budget.paymentMethod || "Pagamento não informado"}</span>
+      <small>{budget.validUntil ? "Válido até " + budget.validUntil.split("-").reverse().join("/") : "Validade não informada"}</small>
+      {budget.installments.length > 0 && <small>
+        {budget.installments.every(value => value === budget.installments[0])
+          ? budget.installments.length + " × " + currency(budget.installments[0] / 100)
+          : budget.installments.map(value => currency(value / 100)).join(" + ")}
+        {" · Total parcelado " + currency(budget.installments.reduce((sum,value) => sum + value, 0) / 100)}
+      </small>}
+      <ul>{budget.scope.map((item,index) => <li key={index}>{item.quantity !== null ? item.quantity + " × " : ""}{item.description}</li>)}</ul>
+    </article>)}</details>}
+    <details><summary>Equipamentos • até 5 registros</summary>{data.equipment.length?data.equipment.map(item=><article key={item.id}><b>{item.name||item.id}</b><span>{[item.brand,item.model,item.capacityBtus?`${item.capacityBtus} BTUs`:""].filter(Boolean).join(" • ")}</span>{item.serialNumber&&<small>Série: {item.serialNumber}</small>}</article>):<p>Nenhum equipamento disponível ao seu perfil.</p>}</details></>:<p>{data.ambiguous?"Mais de um cadastro usa este telefone. Confira o cliente em Ações no sistema.":"Cadastro não localizado para este telefone. Você pode consultar ou iniciar um cadastro."}</p>}<button onClick={onAction}>{data?.customer?"Consultar ou agendar atendimento":"Consultar ou cadastrar cliente"}</button></section>;
 }
