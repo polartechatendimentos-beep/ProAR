@@ -264,3 +264,5 @@ No commit `008962e`, passaram 14 testes de ações do Atendimento, incluindo os 
 - **99, parcial:** a ficha permite inserir no rascunho a data e a hora de uma visita futura que já consta como confirmada na agenda. O histórico de OS depende da permissão de leitura. Ainda falta suportar registros com janela de início e fim e homologar a inserção autenticada. A ação apenas preenche o rascunho.
 
 Passaram 17 testes das suítes de ações e redação com conversas e visitas fictícias. A prévia autenticada continua pendente. Nenhuma mensagem real foi enviada.
+
+A prévia do commit `0dd21e7` ficou pronta. A página do Atendimento retornou HTTP 200 e a consulta da ficha sem sessão retornou HTTP 403. Nenhuma gravação foi executada na prévia.
