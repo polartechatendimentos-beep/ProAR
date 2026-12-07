@@ -28,7 +28,7 @@ export type ServiceIntake = {
   lastQuestion?: string;
   responses?: {key:string; text:string; at:string}[];
 };
-export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
+export type ChatMessage = { id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
 export type ChatConversation = { source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
@@ -652,7 +652,17 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
     && (!chat.assignee || actor.admin || chat.assignee === actor.username)
     && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
 }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string }, now: string) {
+export function canRetryChatMessage(chat: ChatConversation, actor: ChatActor, message: ChatMessage) {
+  return canReadChat(actor, chat) && (actor.admin || actor.writeSectors.includes(chat.sector))
+    && (actor.admin || !chat.assignee || chat.assignee === actor.username)
+    && !chat.optOut && chat.stage !== "Concluído" && message.direction === "out"
+    && message.deliveryStatus === "failed" && Boolean(message.providerMessageId && message.text.trim())
+    && message.text !== "Mensagem sem texto. Consulte o anexo no WhatsApp."
+    && !message.mediaKind && !message.replyToId && message.actor !== "local-assistant"
+    && !chat.messages.some(item => item.retryOfId === message.id && item.status !== "blocked-context");
+}
+
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -697,6 +707,19 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       break;
     }
     case "bot": if (typeof command.paused !== "boolean") throw new Error("Estado inválido."); if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Solicite a liberação ao responsável."); next.botPaused = command.paused; delete next.assistantHandoffAt; if (!next.botPaused) { next.assignee = ""; } event(`Assistente ${next.botPaused ? "pausado" : "liberado"} por ${actor.displayName}.`); break;
+    case "retrySend": {
+      const original = next.messages.find(message => message.id === command.messageId);
+      if (!original || !canRetryChatMessage(next, actor, original)) {
+        throw new ChatPendingChanged("Esta mensagem não está disponível para reenvio. Atualize o histórico e confira a situação.");
+      }
+      next.messages.push({
+        id: command.requestId, direction: "out", text: original.text, at: now,
+        actor: actor.username, status: "processing", retryOfId: original.id,
+      });
+      next.assignee ||= actor.username;
+      next.botPaused = true;
+      break;
+    }
     case "note": case "send": {
       const text = String(command.text || "").trim();
       if (!text || text.length > 3000) throw new Error("Escreva uma mensagem de até 3.000 caracteres.");
@@ -714,7 +737,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     }
     default: throw new Error("Operação inválida.");
   }
-  if (["claim", "transfer", "send", "consent"].includes(command.action)
+  if (["claim", "transfer", "send", "retrySend", "consent"].includes(command.action)
     || (command.action==="bot"&&command.paused) || (command.action==="stage"&&next.stage==="Concluído")) {
     delete next.assistantHandoffAt;
     next.messages=cancelPendingAutomaticReplies(next).messages;

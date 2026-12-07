@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
-import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
+import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, canRetryChatMessage, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
 import { assertActiveWhatsAppCompany } from "../../../lib/evolution-tenant";
 import { completeChatSend } from "../../../lib/chatdesk-delivery";
 import { dispatchEvolutionJob, evolutionSendHistory } from "../../../lib/evolution-jobs";
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");
-    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined };
+    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, messageId: typeof body.messageId === "string" ? body.messageId : undefined };
     if (command.action === "linkOrder") {
       if (!hasPermission(access.session, "os.visualizar")) return reply({ error: "Sem permissão para consultar OS." }, 403);
       const db = await chatDb(access.companyId);
@@ -67,16 +67,24 @@ export async function POST(request: NextRequest) {
       return reply({ saved: true, item: chatQueueSummary(committed.chat) });
     }
     if (!committed.changed) return reply({ replay: true, message: "Esta solicitação já foi registrada. Confira o histórico." });
-    if (command.action === "send") {
+    if (command.action === "send" || command.action === "retrySend") {
       const outbound = committed.chat!.messages.find(message => message.id === command.requestId)!;
       let status = "unknown", providerMessageId: string | undefined;
       try {
-        const result = await dispatchEvolutionJob(access.companyId, `chat:${phone}:${command.requestId}`, phone, outbound.text);
+        const result = await dispatchEvolutionJob(access.companyId, `chat:${phone}:${command.requestId}`, phone, outbound.text,
+          outbound.retryOfId ? async () => {
+            const current = await readChat(access.companyId, phone);
+            if (!current) return false;
+            const original = current.messages.find(message => message.id === outbound.retryOfId);
+            return Boolean(original && canRetryChatMessage({
+              ...current, messages: current.messages.filter(message => message.id !== outbound.id),
+            }, access.actor, original));
+          } : undefined);
         status = result.status;
         if (result.status === "accepted") providerMessageId = result.messageId;
       } catch { /* Persist uncertain result; never retry an ambiguous send automatically. */ }
       await changeChat(access.companyId, phone, previous => completeChatSend(previous, command.requestId, status, providerMessageId));
-      return reply({ status, message: status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : "Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
+      return reply({ status, message: status === "blocked-context" ? "O reenvio foi cancelado porque a conversa ou a confirmação mudou." : status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : "Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
     }
     return reply({ saved: true });
   } catch (error) { return reply({ error: error instanceof Error ? error.message : "Não foi possível salvar o atendimento." }, error instanceof ChatPendingChanged ? 409 : 400); }

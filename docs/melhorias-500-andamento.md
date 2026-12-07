@@ -105,3 +105,9 @@ O histórico recuperado da lista de 6 de dezembro confirma os itens 221 (disting
 - **221:** A linha do histórico e a seção Recebimento e envio usam os mesmos rótulos. Mensagens observadas no WhatsApp aparecem com estado próprio. Quando o evento de saída chega antes da resposta do provedor, o registro é consolidado pelo ID confirmado e preserva a confirmação mais forte. Pendente verificar a aparência com sessão autenticada.
 - **222:** A seção Recebimento e envio explica os estados conhecidos. O evento de falha do WhatsApp fornece um estado genérico neste fluxo. Falta exibir detalhes específicos quando a integração os fornecer.
 - **223:** Reenvio seletivo continua pendente. A consolidação reduz duplicatas no histórico quando o provedor retorna o mesmo ID. Nenhum reenvio foi habilitado.
+
+## Reenvio seletivo de texto — item 223 (parcial)
+
+O operador pode reenviar uma mensagem de texto com falha indicada pelo WhatsApp. O servidor verifica a empresa e a conversa da sessão, setor, atribuição, ausência de bloqueio pelo cliente e o estado original. O registro do reenvio é reservado na revisão da conversa e o estado é verificado novamente antes do despacho. Mensagens entregues, lidas, sem confirmação ou com outro reenvio ativo ficam fora. Anexos, citações e mensagens automáticas continuam pendentes.
+
+Doze cenários sintéticos cobriram o filtro de elegibilidade. Falta homologação na prévia autenticada com transporte simulado, incluindo duas tentativas concorrentes. O texto integral da lista original segue indisponível nos trechos recuperados do histórico.
