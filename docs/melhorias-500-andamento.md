@@ -93,3 +93,7 @@ O histórico mostra o texto ou o tipo de anexo de uma mensagem citada já armaze
 ## Ajuste solicitado na tela de conversa do celular
 
 Commits `9e59f04` e `16d23ac`. A conversa reserva espaço para o histórico, agrupa busca, filtros, transferência e agendamento em Ferramentas da conversa e recolhe os atalhos de resposta. Mensagem ao cliente e Nota interna ficam lado a lado. A revisão de código confirmou as condições de permissão de escrita e bloqueio de envio, e que o aviso de bloqueio permanece visível. Falta homologar o fluxo autenticado em celular, inclusive com teclado aberto. Ajuste complementar sem nova baixa na contagem dos 500.
+
+## Busca na fila e no histórico — itens 23, 33 e 34
+
+Commits `85b083f` e `27eb461`. O cartão da fila mostra um trecho em torno da primeira ocorrência mesmo em mensagens extensas. O histórico destaca todas as ocorrências não sobrepostas de cada mensagem carregada. Os controles anterior/próxima continuam navegando por mensagem. A mudança opera sobre os dados já carregados pela sessão e não faz chamadas de escrita. Sete casos executados no Node verificaram repetição, termos adjacentes, acentos, marca combinante com emoji, termos ausentes ou vazios e recorte sem quebrar pares UTF-16. Pendente conferir contraste, truncamento e navegação em conversa de demonstração na prévia autenticada.
