@@ -1,0 +1,87 @@
+# Melhorias operacionais do ProAR
+
+## Busca no Atendimento
+
+| Item original | Evidência na branch | Pendência |
+| --- | --- | --- |
+| 21 | A fila busca conteúdo disponível nos registros carregados. | Validar cobertura de mensagens antigas omitidas na projeção da fila. |
+| 22 | O cartão passa a chave da mensagem encontrada para a conversa e posiciona o histórico após o carregamento. Commit d868fdb. | Homologar seleção pelo celular e computador com conta de prévia. |
+| 23 | O cartão apresenta o texto da mensagem correspondente. Commit 05721d1. | Verificar truncamento de mensagens longas. |
+| 24 | O filtro compara dígitos quando a consulta tem formato telefônico. Commits 5e544e9 e 05721d1. | Homologar com telefone do cadastro de demonstração. |
+| 33 e 34 | Busca local preserva texto original e marca o primeiro trecho correspondente de cada mensagem. lib/chatdesk-text-search.ts. Seis verificações do algoritmo com termos acentuados, emoji, caixa, acento decomposto, termo ausente e busca vazia. | Conferir contraste no tema claro e escuro. |
+| 35 e 36 | Campo na conversa com contagem, navegação anterior/próxima e histórico completo ao redor dos resultados carregados. Commit d868fdb. | Homologar navegação com duas mensagens de mesmo texto e diferentes IDs. |
+
+Os demais itens da lista original continuam sujeitos à conferência individual. Nenhuma validação visual autenticada está registrada neste lote.
+
+## Casos de aceitação pendentes
+
+- **21:** localizar conversa em página posterior da fila e mensagem antiga fora do histórico inicialmente carregado, sem expor conversas de outra empresa ou fora das permissões.
+- **24:** validar consulta com e sem código 55, comparando registros nacionais e internacionais, com e sem pontuação; consulta sem DDD deve distinguir os contatos correspondentes de DDDs diferentes.
+- **408:** validar se o cartão no Mobile mostra horário e duração estimada quando cadastrada. Quando não houver estimativa, não exibir uma duração inventada.
+- **Ajustes anteriores:** revisar os PRs #399 (cadastros) e #387 (histórico do PDV) quanto a sobreposição antes da entrega conjunta. Não incluídos nem concluídos por este registro.
+
+## Validação transversal da Agenda
+
+- A suíte usa a rotina real de recorrência do PMOC no teste de salvamentos simultâneos. Dois pedidos sobrepostos na mesma revisão retornam um sucesso e um conflito (409), tanto no caminho de gravação direto quanto no REST; repetir o pedido conflitante não cria a segunda OS. Cenário simulado, sem gravação em produção.
+
+## Fila de trabalho — commit 536b678
+
+| Item | Implementação e evidência | Pendência |
+| --- | --- | --- |
+| 9 | Retornos pendentes com prazo passado recebem rótulo “Retorno vencido” e filtro próprio. Tarefa concluída e prazo ainda vigente ficam fora. | Validar relógio e contraste na sessão autenticada. |
+| 11 | Filtro “Sem responsável” nos atendimentos carregados e permitidos. Ignora conversas concluídas e nomes compostos apenas de espaços contam como vazios. | Conferir fila paginada e combinação com setores em contas de demonstração. |
+| 221–223 (parcial) | “Problema no envio” filtra os problemas já identificados pela prioridade da conversa. O operador pode consultar o histórico antes de agir. | Ainda não equivale à validação das transições de entrega ou de reenvio idempotente. |
+
+Verificação de lógica com dez casos sintéticos para situação geral, responsável, encerramento, vencimento e falha de envio. Revisão do fluxo de leitura: o filtro se aplica à fila devolvida pela API e compõe com setor, busca e atribuição. Sem ação de escrita ou envio no novo controle.
+
+## Redação e troca de conversa — commit 44eac9c
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 82 | Busca por texto e atalho entre as respostas rápidas permitidas no setor. Acentos e caixa são ignorados. | Validar foco e layout em tela estreita. |
+| 90 e 284 | Rascunhos guardados em memória por conversa e modo de escrita. O envio confirmado limpa apenas o conteúdo submetido caso ainda seja o mesmo. Mudança de empresa ou sessão reinicia os rascunhos. | Verificar alternância via fila, formulário de cadastro e retorno na prévia autenticada. Recarregar a página encerra os rascunhos locais. |
+| 92 (reforço) | Campos distintos para nota interna e mensagem evitam reaproveitar texto entre os dois modos. Os comandos existentes continuam distintos e a permissão de envio foi mantida. | Homologar com acesso de leitura e gravação. |
+| 239 | A barra exibe WhatsApp e o número da conversa usados no envio. | Conferir aparência e número com uma conta de demonstração. |
+
+O teste isolado com dados sintéticos confirmou separação por conversa e modo, preservação de edição feita após o envio, limpeza seletiva e limite de 3.000 caracteres. Nenhuma mensagem foi enviada durante a verificação.
+
+## Visitas e histórico do cliente — commit e7c2fc5
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 182 | A ficha mostra até três visitas futuras com horário, em ordem cronológica e sem OS encerradas ou canceladas. | Homologar a consulta antes de oferecer um novo horário. |
+| 183 | O filtro de unidade procura em todas as OS retornadas pelo estado autorizado antes de limitar o resultado às cinco mais recentes. Usa o nome registrado na OS. | Conferir cadastros antigos e unidades homônimas. |
+| 184 | O filtro seleciona equipamento pelo ID, com nome e série exibidos. Usa o vínculo explícito de cada OS, sem deduzir vínculo a partir de texto antigo. | Validar cadastros antigos sem ID vinculado e conferir o layout móvel. |
+
+A rota reutiliza a leitura do estado no contexto da sessão. O cenário sintético confirmou filtros combinados, resultado antigo fora das cinco OS iniciais, exclusão de visita cancelada, separação de clientes, equipamento sem vínculo e tratamento de telefone ambíguo. Falta homologação visual autenticada. Nenhuma mensagem real foi enviada.
+
+## Navegação na fila — commit 0f55a98
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 20 | A abertura da conversa guarda a rolagem da fila e do documento. O retorno à fila restaura a posição e preserva os filtros em memória. | Conferir em tela estreita, fila longa e retorno a partir da ficha. |
+| 282 (parcial) | Enter no campo de busca abre o primeiro resultado filtrado. | Atalhos configuráveis ainda pendentes. |
+| 288 (parcial) | Enter abre a conversa e preserva o salto para a mensagem encontrada. A ação “Buscar conversa” coloca o foco no campo após mostrar a fila. | Homologar o percurso completo por teclado em sessão de demonstração. |
+
+A alteração opera sobre a lista já autorizada, não amplia o acesso a conversas e usa o fluxo de abertura existente. Nenhum envio foi executado.
+
+## Filtros de mensagens — commit dcc044d
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 28 (parcial) | Busca dentro da conversa aceita intervalo inclusivo em horário de São Paulo, opcionalmente combinado com texto. | Ampliar à busca global e homologar o seletor em desktop e celular. |
+| 30 (parcial) | Busca dentro da conversa aceita foto, áudio, vídeo ou documento e permite percorrer resultados mesmo sem termo. | Ampliar à busca global e confirmar que anexos legados têm tipo preenchido. |
+
+Seis cenários sintéticos passaram, incluindo data UTC que corresponde à véspera em São Paulo, limites do período, data inválida e distinção por mídia. O filtro opera sobre o histórico já autorizado pela API. Nenhum envio real foi realizado.
+
+## Busca na fila por data e anexos — commit 4dacd3b
+
+| Item | Evidência | Pendência |
+| --- | --- | --- |
+| 28 e 30 | Filtros de data e tipo de anexo na fila e na conversa. Combinação por texto exige correspondência na mesma mensagem elegível, exceto quando o termo identifica o contato ou a OS. A abertura por clique ou Enter preserva o filtro e a mensagem selecionada. | Buscar em todas as páginas e mensagens mantidas no servidor. Na fila atual só se pesquisam as conversas e mensagens carregadas. Homologar em sessão autenticada. |
+
+Sete cenários sintéticos verificaram a composição, incluindo nome, OS, telefone, termo associado a outra mídia, filtro sem texto, intervalo invertido e respeito ao setor selecionado. O filtro usa só os dados disponibilizados pela fila e não envia mensagens.
+
+## Link interno de mensagem — item 39, commit 09cec59
+
+O botão copia um link com o identificador da conversa e da mensagem no fragmento da URL. A página espera o histórico devolvido pela rota autenticada e posiciona a mensagem se estiver disponível. A rota existente exige empresa ativa e aplica `canReadChat` na conversa da empresa da sessão. Um teste no Node confirmou a codificação e a leitura de um identificador sintético com caracteres especiais. Falta testar cópia e abertura com contas autenticadas com e sem acesso à conversa, além de mensagens fora do histórico disponível. Nenhuma mensagem real foi enviada.

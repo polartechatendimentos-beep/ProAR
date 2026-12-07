@@ -8,7 +8,7 @@ import {MobileRouteControls} from "./MobileRouteControls";
 type Data={
   employee?:{employeeName:string;role?:string;permissions?:string[]};
   routes:Array<{id:string;status:string;startedAt:string;distanceKm:number}>;
-  orders:Array<{id:string;client:string;status:string;date?:string;unit?:string}>;
+  orders:Array<{id:string;client:string;status:string;date?:string;time?:string;unit?:string}>;
 };
 
 const go=(name:string)=>window.dispatchEvent(new CustomEvent("proar:navigate",{detail:name}));
@@ -32,8 +32,8 @@ export function MobileToday({manager=false}:{manager?:boolean}){
     return()=>{live=false;clearInterval(t)};
   },[]);
 
-  const today=new Date().toISOString().slice(0,10);
-  const orders=useMemo(()=>data?.orders.filter(o=>!o.date||o.date.slice(0,10)===today)||[],[data,today]);
+  const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const orders=useMemo(()=>(data?.orders||[]).filter(o=>o.date?.slice(0,10)===today).sort((a,b)=>(a.time || "99:99").localeCompare(b.time || "99:99", "pt-BR", {numeric:true}) || a.id.localeCompare(b.id)),[data,today]);
   const done=orders.filter(o=>/conclu|finaliz/.test(o.status.toLowerCase())).length;
   const active=data?.routes.find(r=>r.status==="active");
   const firstName=data?.employee?.employeeName?.split(" ")[0];
@@ -43,7 +43,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
       <div>
         <small>PROAR MOBILE • {manager?"GESTÃO EM CAMPO":"OPERAÇÃO EM CAMPO"}</small>
         <h2>{firstName?`Olá, ${firstName}`:"Operação de hoje"}</h2>
-        <p>{new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})}</p>
+        <p>{new Date().toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"long"})}</p>
       </div>
       <span className={online?"online":"offline"}>{online?"Online":"Offline"}</span>
     </header>
@@ -82,7 +82,7 @@ export function MobileToday({manager=false}:{manager?:boolean}){
         <i><ClipboardList size={17}/></i>
         <span>
           <b>{order.id} • {order.client}</b>
-          <small>{order.unit||"Atendimento"} • {order.status}</small>
+          <small>{order.time?`Agendada às ${order.time} • `:""}{order.unit||"Atendimento"} • {order.status}</small>
           <em><Phone size={12}/> contato <MapPin size={12}/> rota</em>
         </span>
         <ChevronRight size={16}/>

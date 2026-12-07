@@ -30,7 +30,11 @@ export async function GET(request: NextRequest) {
     await assertActiveWhatsAppCompany(access.companyId);
     const state = await operationalState(request);
     const contextPhone = request.nextUrl.searchParams.get("contextPhone");
-    if (contextPhone) return reply({context:chatCustomerContext(state,contextPhone)});
+    if (contextPhone) {
+      const unit = request.nextUrl.searchParams.get("unit") || undefined;
+      const equipmentId = request.nextUrl.searchParams.get("equipmentId") || undefined;
+      return reply({context:chatCustomerContext(state,contextPhone,{unit,equipmentId})});
+    }
     const query = String(request.nextUrl.searchParams.get("q") || "").trim().toLocaleLowerCase("pt-BR").slice(0,100);
     const modules = Object.entries(state.moduleRecords || {}).map(([module, rows]) => ({ module, count: rows.length }));
     const phoneMatches = (value:unknown) => {try {return query.replace(/\D/g, "").length >= 10 && actionPhoneForSearch(value) === actionPhoneForSearch(query);}catch{return false;}};

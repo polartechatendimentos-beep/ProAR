@@ -1,4 +1,4 @@
-import { nextPmocDate, type PmocPlan } from "./technical-compliance";
+import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
 
 type Row = Record<string, unknown>;
 const norm=(value:unknown)=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
