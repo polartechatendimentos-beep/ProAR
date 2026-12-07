@@ -217,3 +217,9 @@ As suítes inbound e perfil passaram com 20 testes no Node e sem transporte real
 Ambos permanecem abertos, sem merge e com conflito contra production. A comparação com a branch de desenvolvimento mostra um commit exclusivo do #399 e dois do #387. Os arquivos alterados seguem divergentes e os marcadores registry-card e pdv-history das propostas estão ausentes em app/page.tsx. Os dois PRs alteram app/page.tsx. A adaptação e a validação dos fluxos de cadastro e de histórico de vendas seguem pendentes antes da entrega conjunta.
 
 O orçamento fictício da revisão 2 manteve as quatro instalações em três linhas, validade, R$ 2.500 à vista e 10 parcelas de R$ 277,50 com total de R$ 2.775. Nove verificações passaram, incluindo exclusão da revisão substituída, outro cliente e telefone ambíguo.
+
+## Reconciliação do histórico de vendas #387
+
+A branch incorporou a apresentação do histórico de vendas do PDV e preservou os estados visuais e as ações de consultar parcelas, alterar, imprimir e excluir. Indicadores do histórico acompanham os filtros. A homologação visual no celular e no desktop continua pendente. O PR #399 segue pendente de adaptação à árvore atual.
+
+Quatro verificações sintéticas passaram para busca, situação, total filtrado e indicadores fora da visão do PDV.
