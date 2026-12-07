@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { emptyMessageFilters, matchesConversationSearch, matchesMessageFilters, matchesMessageSearch, savedAttendanceSearches } from "../lib/chatdesk-text-search.ts";
+import { parseEvolutionInbound, parseEvolutionOutbound } from "../lib/chatdesk-events.ts";
+
+test("a busca reconhece OS e dados de local e equipamento registrados na triagem", () => {
+  const chat = {
+    name: "Cliente fictício",
+    phone: "5517991112222",
+    orderId: "OS-42",
+    intake: { address: "Rua Cristóvão", district: "Jardim União", site: "Unidade Azul", room: "Sala Técnica", appliance: "Elgin Eco", capacity: "12.000 BTUs" },
+  };
+  for (const query of ["os-42", "rua cristovao", "jardim uniao", "unidade azul", "sala tecnica", "elgin eco", "12.000 btus", "(17) 99111-2222"]) {
+    assert.equal(matchesConversationSearch(chat, query), true, query);
+  }
+  assert.equal(matchesConversationSearch(chat, "outra unidade"), false);
+});
+
+test("remetente registrado combina com data local e tipo, sem incluir notas nem eventos", () => {
+  const filters = { ...emptyMessageFilters, to: "2026-12-06", media: "documento", sender: "jose" };
+  const message = { at: "2026-12-07T02:59:00Z", direction: "out", actor: "José", mediaKind: "documento" };
+  assert.equal(matchesMessageFilters(message, filters), true);
+  for (const direction of ["in", "note", "event"]) {
+    assert.equal(matchesMessageFilters({ ...message, direction }, filters), false);
+  }
+  assert.equal(matchesMessageFilters({ ...message, at: "2026-12-07T03:00:00Z" }, filters), false);
+  assert.equal(matchesMessageFilters({ ...message, mediaKind: "foto" }, filters), false);
+});
+
+test("nomes de documentos recebidos e enviados são pesquisáveis sem mudar o texto da mensagem", () => {
+  for (const [fromMe, parse] of [[false, parseEvolutionInbound], [true, parseEvolutionOutbound]]) {
+    const input = {
+      instance: "fixture-a",
+      event: "messages.upsert",
+      data: {
+        key: { id: "doc-id", fromMe, remoteJid: "5517991112222@s.whatsapp.net" },
+        messageTimestamp: Date.now(),
+        message: { documentWithCaptionMessage: { message: { documentMessage: { fileName: "pasta/Révisão.pdf" } } } },
+      },
+    };
+    const [message] = parse(input, "fixture-a");
+    assert.equal(message.mediaKind, "documento");
+    assert.equal(message.mediaFileName, "Révisão.pdf");
+    assert.equal(matchesMessageSearch(message, "revisao.pdf"), true);
+    assert.equal(matchesMessageSearch(message, "pasta/"), false);
+    assert.equal(message.text, "Mensagem sem texto. Consulte o anexo no WhatsApp.");
+    assert.deepEqual(parse(input, "fixture-b"), []);
+  }
+});
+
+test("buscas salvas valorizam a grafia original e removem termos repetidos ou inválidos", () => {
+  assert.deepEqual(savedAttendanceSearches([" Orçamento ", true, "orcamento", "", "OS-42"]), ["Orçamento", "OS-42"]);
+  assert.deepEqual(savedAttendanceSearches(null), []);
+});

@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     for (const event of outgoingEvents) await changeChat(companyId, event.phone, previous => {
       if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
       const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
-      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) });
+      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}), ...(event.mediaFileName ? {mediaFileName:event.mediaFileName}:{}) });
       next.updatedAt = new Date().toISOString();
       return next;
     });
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             && Date.now() - Date.parse(message.at) < 30 * 60_000);
         if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
         if (next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
-        next.messages.push({ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
+        next.messages.push({ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(event.mediaFileName ? { mediaFileName: event.mediaFileName } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
         if (freshPilot && !next.optOut) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
         next.updatedAt = new Date().toISOString();
         return next;

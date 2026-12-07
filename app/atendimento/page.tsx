@@ -6,7 +6,7 @@ import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { matchesWorkFilter, overdueReturn, workFilters, type WorkFilter } from "../../lib/chatdesk-work-filter";
-import { messageMatches, messagePreview, matchesMessageFilters } from "../../lib/chatdesk-text-search";
+import { emptyMessageFilters, hasMessageFilters, matchesConversationSearch, messageMatches, messagePreview, matchesMessageFilters, matchesMessageSearch, savedAttendanceSearches } from "../../lib/chatdesk-text-search";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageSquare, LayoutGrid, Bell, Bot, Plug, RefreshCw, Inbox, Search, Headphones, Building2, UserRound, ShieldCheck, Send, StickyNote, ChevronRight, Maximize2, Minimize2, Moon, Sun, Workflow, Settings2, CheckCheck } from "lucide-react";
 import { ChatdeskCustomerContext } from "../../components/ChatdeskCustomerContext";
 import { ChatdeskSystemActions } from "../../components/ChatdeskSystemActions";
@@ -46,15 +46,16 @@ export default function Atendimento() {
   const [mobilePane,setMobilePane]=useState<"fila"|"conversa"|"ficha">("fila");
   const [chat, setChat] = useState<ChatConversation | null>(null);
   const [search, setSearch] = useState("");
-  const [archive, setArchive] = useState<{ key: string; items: ChatConversation[]; nextOffset: number; hasMore: boolean } | null>(null);
+  const [savedSearches, setSavedSearches] = useState<{ key: string; terms: string[] }>();
+  const [archive, setArchive] = useState<{ key: string; items: (ChatConversation & { searchIdentityMatch?: boolean })[]; nextOffset: number; hasMore: boolean } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [threadQuery, setThreadQuery] = useState("");
   const [targetKey, setTargetKey] = useState("");
   const [linkedMessage,setLinkedMessage] = useState("");
   const [linkStatus,setLinkStatus] = useState("");
   const linkedMessageFound = Boolean(linkedMessage && chat?.messages.some(item => item.direction+"-"+item.id === linkedMessage));
-  const [queueFilters,setQueueFilters] = useState({from:"",to:"",media:""});
-  const queueFilterActive = Boolean(queueFilters.from || queueFilters.to || queueFilters.media);
+  const [queueFilters,setQueueFilters] = useState(emptyMessageFilters);
+  const queueFilterActive = hasMessageFilters(queueFilters);
   const invalidQueueDates = Boolean(queueFilters.from && queueFilters.to && queueFilters.from > queueFilters.to);
   const [threadVisibility, setThreadVisibility] = useState<"all" | "customer" | "internal">("all");
   const visibleThread = useMemo(() => (chat?.messages || []).filter(item => {
@@ -62,15 +63,15 @@ export default function Atendimento() {
     const internal = item.direction === "note" || item.direction === "event";
     return threadVisibility === "all" || (threadVisibility === "internal" ? internal : !internal);
   }), [chat?.messages, linkedMessage, threadVisibility]);
-  const [messageFilters,setMessageFilters] = useState({from:"",to:"",media:""});
+  const [messageFilters,setMessageFilters] = useState(emptyMessageFilters);
   const invalidDates = Boolean(messageFilters.from && messageFilters.to && messageFilters.from > messageFilters.to);
-  const searchingThread = Boolean(threadQuery.trim() || messageFilters.from || messageFilters.to || messageFilters.media);
+  const searchingThread = Boolean(threadQuery.trim() || hasMessageFilters(messageFilters));
   const threadHits = useMemo(() => {
     const hits = new Map<string, [number, number][]>();
     if (searchingThread && !invalidDates) for (const item of visibleThread) {
       if (!matchesMessageFilters(item,messageFilters)) continue;
       const ranges = messageMatches(item.text || "", threadQuery);
-      if (ranges.length || !threadQuery.trim()) hits.set(item.direction + "-" + item.id, ranges);
+      if (ranges.length || matchesMessageSearch(item, threadQuery)) hits.set(item.direction + "-" + item.id, ranges);
     }
     return hits;
   }, [visibleThread, threadQuery, messageFilters, searchingThread, invalidDates]);
@@ -196,7 +197,7 @@ export default function Atendimento() {
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch(""); setArchive(null); setArchiveBusy(false);
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
+    setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters(emptyMessageFilters); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -256,7 +257,7 @@ export default function Atendimento() {
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
-  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadVisibility("all"); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
+  function selectConversation(phone: string, query = "", messageKey = "", filters = emptyMessageFilters) { preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadVisibility("all"); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -278,6 +279,24 @@ export default function Atendimento() {
   const viewActive = Boolean(viewCity || viewSite || viewService);
   const archiveKey = JSON.stringify([queue?.companyId, queue?.actor.username, queue?.actor.sectors, search, queueFilters]);
   const archivePage = archive?.key === archiveKey ? archive : null;
+  const savedSearchKey = queue ? "proar:attendance-searches:" + JSON.stringify([queue.companyId, queue.actor.username]) : "";
+  const savedTerms = savedSearches?.key === savedSearchKey ? savedSearches.terms : [];
+  useEffect(() => {
+    if (!savedSearchKey) { setSavedSearches(undefined); return; }
+    try {
+      setSavedSearches({ key: savedSearchKey, terms: savedAttendanceSearches(JSON.parse(localStorage.getItem(savedSearchKey) || "[]")) });
+    } catch { setSavedSearches({ key: savedSearchKey, terms: [] }); }
+  }, [savedSearchKey]);
+
+  function updateSavedSearch(term: string, remove = false) {
+    if (!savedSearchKey || !term.trim()) return;
+    const remaining = savedTerms.filter(saved => normalizeSearch(saved) !== normalizeSearch(term));
+    const terms = savedAttendanceSearches(remove ? remaining : [term, ...remaining]);
+    try {
+      localStorage.setItem(savedSearchKey, JSON.stringify(terms));
+      setSavedSearches({ key: savedSearchKey, terms });
+    } catch { setFeedback("Não foi possível alterar as buscas salvas neste navegador."); }
+  }
 
   async function searchArchive() {
     if (!queue || archiveBusy || invalidQueueDates || (!search.trim() && !queueFilterActive)) return;
@@ -289,7 +308,7 @@ export default function Atendimento() {
       const data = await response.json();
       if (scope !== viewGeneration.current) return;
       if (!response.ok || data.companyId !== queue.companyId || data.username !== queue.actor.username || JSON.stringify(data.sectors) !== JSON.stringify(queue.actor.sectors)) throw new Error(data.error || "Não foi possível consultar o histórico.");
-      const items = [...new Map<string, ChatConversation>([...(archivePage?.items || []), ...data.items].map((item: ChatConversation) => [item.phone, item])).values()];
+      const items = [...new Map<string, ChatConversation & { searchIdentityMatch?: boolean }>([...(archivePage?.items || []), ...data.items].map((item: ChatConversation) => [item.phone, item])).values()];
       setArchive({ key: archiveKey, items, nextOffset: data.nextOffset, hasMore: data.hasMore });
     } catch (error) {
       if (scope === viewGeneration.current) setFeedback(error instanceof Error ? error.message : "Não foi possível consultar o histórico.");
@@ -300,12 +319,18 @@ export default function Atendimento() {
 
   const searchMatches = useMemo(() => {
     const term = normalizeSearch(search);
-    const phoneTerm = /^[+\d\s().-]+$/.test(search) ? search.replace(/\D/g, "") : "";
     const hits = new Map<string, ChatConversation["messages"][number]>();
-    const candidates = new Map((queue?.items || []).map(item => [item.phone, item]));
+    const candidates = new Map<string, ChatConversation & { searchIdentityMatch?: boolean }>((queue?.items || []).map(item => [item.phone, item]));
     for (const result of archivePage?.items || []) {
       const current = candidates.get(result.phone);
-      if (!current || result.revision >= current.revision) candidates.set(result.phone, result);
+      if (!current || result.revision > current.revision) candidates.set(result.phone, result);
+      else if (result.revision === current.revision) candidates.set(result.phone, {
+        ...current,
+        searchIdentityMatch: result.searchIdentityMatch,
+        messages: [...new Map([...current.messages, ...result.messages].map(message => [
+          message.direction + "-" + message.id, message,
+        ])).values()].sort((a, b) => a.at.localeCompare(b.at)),
+      });
     }
     const items = invalidQueueDates ? [] : [...candidates.values()].filter(item => {
       const activity = item.queueActivity;
@@ -315,15 +340,14 @@ export default function Atendimento() {
       if ((mine && item.assignee !== queue?.actor.username) || (sector !== "Todos" && item.sector !== sector)) return false;
       if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue))) return false;
       if (!term && !queueFilterActive) return true;
-      const identity = normalizeSearch(`${item.name} ${item.phone} ${item.orderId || ""}`);
-      const identityMatch = Boolean(term && (identity.includes(term) || (phoneTerm.length >= 3 && item.phone.replace(/\D/g, "").includes(phoneTerm))));
+      const identityMatch = matchesConversationSearch(item, search) || Boolean(item.searchIdentityMatch);
       const eligible = (message: ChatConversation["messages"][number]) => matchesMessageFilters(message,queueFilters);
-      const match = item.messages.findLast(message => eligible(message) && normalizeSearch(message.text || "").includes(term))
+      const match = item.messages.findLast(message => eligible(message) && matchesMessageSearch(message, search))
         || (queueFilterActive && identityMatch ? item.messages.findLast(eligible) : undefined);
       if (match) hits.set(item.phone,match);
       return Boolean(match) || (!queueFilterActive && identityMatch);
     });
-    return {items,hits,term};
+    return {items,hits};
   },[archivePage,queue,mine,sector,search,viewCity,viewSite,viewService,workFilter,queueClock,queueFilters,queueFilterActive,invalidQueueDates]);
   async function copyMessageLink(phone: string, messageKey: string) {
     const scope = viewGeneration.current;
@@ -340,7 +364,7 @@ export default function Atendimento() {
   const matching = searchMatches.items;
   function openQueueResult(item: ChatConversation) {
     const match = searchMatches.hits.get(item.phone);
-    const query = match && normalizeSearch(match.text || "").includes(searchMatches.term) ? search : "";
+    const query = match && matchesMessageSearch(match, search) ? search : "";
     selectConversation(item.phone,query,match ? match.direction+"-"+match.id : "",queueFilters);
   }
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
@@ -474,7 +498,7 @@ export default function Atendimento() {
       setStartNotice((data.message || "Número confirmado.") + (data.optOut ? " Atenção: cliente solicitou não receber mensagens." : ""));
       setNewPhone("");
       setSearch("");
-      setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setMine(false); setWaitingOnly(false);
+      setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters(emptyMessageFilters); setMine(false); setWaitingOnly(false);
       await loadQueue();
       if(scope!==viewGeneration.current)return;
       selectConversation(data.phone);
@@ -561,18 +585,39 @@ export default function Atendimento() {
         if (event.key !== "Enter" || event.nativeEvent.isComposing || !filtered[0]) return;
         event.preventDefault();
         openQueueResult(filtered[0]);
-      }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone, OS ou mensagem"/></label>
+      }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone, OS ou mensagem" maxLength={200}/></label>
         {(search.trim() || queueFilterActive) && !invalidQueueDates && <div>
           {(!archivePage || archivePage.hasMore) && <button type="button" disabled={archiveBusy} onClick={() => void searchArchive()}>
             {archiveBusy ? "Buscando…" : archivePage ? "Buscar na próxima página do histórico" : "Buscar também no histórico"}
           </button>}
           {archivePage && <p role="status">{filtered.length} resultados com os filtros atuais{archivePage.hasMore ? ". Há mais páginas do histórico." : "."}</p>}
         </div>}
+        <details><summary>Buscas salvas</summary>
+          <button type="button" disabled={!search.trim()} onClick={() => updateSavedSearch(search)}>Salvar busca atual</button>
+          {savedTerms.length > 0 && <ul>{savedTerms.map(term => <li key={term}>
+            <button type="button" onClick={() => setSearch(term)}>{term}</button>
+            <button type="button" aria-label={`Remover busca ${term}`} onClick={() => updateSavedSearch(term, true)}>Remover</button>
+          </li>)}</ul>}
+        </details>
+        {(queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <div role="status">
+          <span>Filtros ativos · {[
+            queueFilters.from && `De ${queueFilters.from}`, queueFilters.to && `Até ${queueFilters.to}`,
+            queueFilters.media && `Anexo: ${queueFilters.media}`, queueFilters.sender.trim() && `Remetente: ${queueFilters.sender.trim()}`,
+            sector !== "Todos" && `Setor: ${sector}`, mine && "Meus atendimentos", waitingOnly && "Aguardando resposta",
+            supervisorOnly && "Espera acima do prazo", viewCity && `Cidade: ${viewCity}`, viewSite && `Unidade: ${viewSite}`,
+            viewService && `Serviço: ${viewService}`, workFilter !== "all" && "Situação da fila",
+          ].filter(Boolean).join(" · ")}</span>
+          <button type="button" onClick={() => {
+            setQueueFilters(emptyMessageFilters); setViewCity(""); setViewSite(""); setViewService(""); setSector("Todos");
+            setMine(false); setWaitingOnly(false); setSupervisorOnly(false); setWorkFilter("all");
+          }}>Limpar filtros</button>
+        </div>}
         <details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
           <label>De <input type="date" value={queueFilters.from} onChange={event=>setQueueFilters({...queueFilters,from:event.target.value})}/></label>
           <label>Até <input type="date" value={queueFilters.to} onChange={event=>setQueueFilters({...queueFilters,to:event.target.value})}/></label>
           <label>Anexo <select value={queueFilters.media} onChange={event=>setQueueFilters({...queueFilters,media:event.target.value})}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
-          <button type="button" onClick={()=>setQueueFilters({from:"",to:"",media:""})}>Limpar filtros de mensagens</button>
+          <label>Remetente da equipe <input value={queueFilters.sender} maxLength={100} onChange={event => setQueueFilters({...queueFilters,sender:event.target.value})} placeholder="Usuário que enviou"/></label>
+          <button type="button" onClick={()=>setQueueFilters(emptyMessageFilters)}>Limpar filtros de mensagens</button>
         </details>
         {invalidQueueDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}{(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
           <label htmlFor="chatdesk-new-phone">Nova conversa por número</label>
@@ -610,13 +655,13 @@ export default function Atendimento() {
           {sortedWorkloads.length > 0 && <details><summary>Conversas abertas por atendente</summary><ul>{sortedWorkloads.map(([name,count]) => <li key={name}>{name} · {count}</li>)}</ul><small>Dados da fila carregada.</small></details>}
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
         </section>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
-        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || viewActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
+        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || viewActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters(emptyMessageFilters);}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
         {filtered.map(item => {
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
           return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { openQueueResult(item); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{item.queueActivity?.visit && Date.parse(item.queueActivity.visit.startsAt) > queueClock && <small className={visitNeedsAttention(item) ? styles.urgentBadge : styles.waitingBadge}>
             <Bell size={13} aria-hidden="true"/> {visitNeedsAttention(item) ? "Pedido de alteração próximo da visita" : "Visita hoje"} · {stamp(item.queueActivity.visit.startsAt)}
-          </small>}{item.queueActivity?.linkedUnit ? <small>Unidade da OS · {item.queueActivity.linkedUnit}</small> : item.queueActivity?.site && <small>Unidade informada · {item.queueActivity.site}</small>}{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}><AlertTriangle size={13} aria-hidden="true"/> Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}><UserRound size={13} aria-hidden="true"/> A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}><Bell size={13} aria-hidden="true"/> Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}><MessageSquare size={13} aria-hidden="true"/> Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{(match?.text && messagePreview(match.text, search)) || item.queueActivity?.subject || item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{activeChatPin(item,queueClock) && <small className={styles.waitingBadge}>Fixada · {activeChatPin(item,queueClock)?.reason}</small>}{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
+          </small>}{item.queueActivity?.linkedUnit ? <small>Unidade da OS · {item.queueActivity.linkedUnit}</small> : item.queueActivity?.site && <small>Unidade informada · {item.queueActivity.site}</small>}{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}><AlertTriangle size={13} aria-hidden="true"/> Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}><UserRound size={13} aria-hidden="true"/> A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}><Bell size={13} aria-hidden="true"/> Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}><MessageSquare size={13} aria-hidden="true"/> Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{(match && messagePreview(match.mediaFileName && matchesMessageSearch({text:match.mediaFileName}, search) ? match.mediaFileName : match.text, search)) || item.queueActivity?.subject || item.messages.at(-1)?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{activeChatPin(item,queueClock) && <small className={styles.waitingBadge}>Fixada · {activeChatPin(item,queueClock)?.reason}</small>}{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
         })}
         {queue.hasMore && <button disabled={busy} onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais atendimentos</button>}
       </aside>
@@ -657,7 +702,8 @@ export default function Atendimento() {
             <label>De <input type="date" value={messageFilters.from} onChange={event=>{setMessageFilters({...messageFilters,from:event.target.value});setTargetKey("");}}/></label>
             <label>Até <input type="date" value={messageFilters.to} onChange={event=>{setMessageFilters({...messageFilters,to:event.target.value});setTargetKey("");}}/></label>
             <label>Tipo <select value={messageFilters.media} onChange={event=>{setMessageFilters({...messageFilters,media:event.target.value});setTargetKey("");}}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
-            <button type="button" onClick={()=>{setMessageFilters({from:"",to:"",media:""});setTargetKey("");}}>Limpar filtros</button>
+            <label>Remetente da equipe <input value={messageFilters.sender} maxLength={100} onChange={event => {setMessageFilters({...messageFilters,sender:event.target.value});setTargetKey("");}} placeholder="Usuário que enviou"/></label>
+            <button type="button" onClick={()=>{setMessageFilters(emptyMessageFilters);setTargetKey("");}}>Limpar filtros</button>
           </details>
           {invalidDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}
           {searchingThread && !invalidDates && <div><span role="status">{activeKey ? (hitIndex+1)+" de "+hitKeys.length+" mensagens" : "Nenhuma mensagem encontrada"}</span>{" "}
@@ -684,7 +730,11 @@ export default function Atendimento() {
           const ranges = threadHits.get(item.direction+"-"+item.id);
           if (!ranges?.length) return item.text;
           return <>{ranges.map(([start,end], index) => <span key={start}>{item.text.slice(index ? ranges[index-1][1] : 0, start)}<mark>{item.text.slice(start,end)}</mark></span>)}{item.text.slice(ranges[ranges.length-1][1])}</>;
-        })()}</p>{queue.actor.admin && companyId==="polartech-principal" && settings?.botTestPhone===chat.phone && item.direction==="in" && item.pilotTurn && (item.mediaKind==="foto"||item.mediaKind==="áudio") && Date.parse(item.at)>Date.parse("2026-11-25T23:33:00Z") && queueClock<Date.parse("2026-11-26T23:33:00Z") && queueClock-Date.parse(item.at)<7200000 && !chat.mediaTrial?.[item.mediaKind] && <div>{mediaSelection?.id===item.id&&mediaSelection.phone===chat.phone ? <><p>Confirme apenas se este é o arquivo autorizado para o teste, sem dados de clientes. O arquivo será enviado à OpenAI e o resultado aparece só nesta tela.</p><button type="button" disabled={busy} onClick={()=>void runMediaTrial(item.id,chat.phone)}>Confirmar arquivo de teste</button><button type="button" disabled={busy} onClick={()=>setMediaSelection(null)}>Voltar</button></> : <button type="button" disabled={busy} onClick={()=>setMediaSelection({id:item.id,phone:chat.phone})}>{item.mediaKind==="foto"?"Testar foto com OpenAI":"Testar áudio com OpenAI"}</button>}</div>}{mediaResult?.id===item.id&&mediaResult.phone===chat.phone&&<p role="status">Resultado para revisão: {mediaResult.text}</p>}<time dateTime={item.at}>{stamp(item.at)}{item.direction === "in" ? " • Recebida" : item.direction === "out" ? ` • ${outgoingEvidence(item).label}` : item.status ? ` • ${statusLabel(item.status)}` : ""}</time><button type="button" onClick={()=>void copyMessageLink(chat.phone,item.direction+"-"+item.id)}>Copiar link interno</button>{canWrite && !chat.optOut && canQuoteCustomerMessage(item) && <button type="button" disabled={busy} onClick={() => {
+        })()}</p>{item.mediaFileName && <small>Arquivo: {(() => {
+          const name = item.mediaFileName;
+          const range = threadHits.has(item.direction+"-"+item.id) && messageMatches(name, threadQuery, 1)[0];
+          return range ? <>{name.slice(0,range[0])}<mark>{name.slice(...range)}</mark>{name.slice(range[1])}</> : name;
+        })()}</small>}{queue.actor.admin && companyId==="polartech-principal" && settings?.botTestPhone===chat.phone && item.direction==="in" && item.pilotTurn && (item.mediaKind==="foto"||item.mediaKind==="áudio") && Date.parse(item.at)>Date.parse("2026-11-25T23:33:00Z") && queueClock<Date.parse("2026-11-26T23:33:00Z") && queueClock-Date.parse(item.at)<7200000 && !chat.mediaTrial?.[item.mediaKind] && <div>{mediaSelection?.id===item.id&&mediaSelection.phone===chat.phone ? <><p>Confirme apenas se este é o arquivo autorizado para o teste, sem dados de clientes. O arquivo será enviado à OpenAI e o resultado aparece só nesta tela.</p><button type="button" disabled={busy} onClick={()=>void runMediaTrial(item.id,chat.phone)}>Confirmar arquivo de teste</button><button type="button" disabled={busy} onClick={()=>setMediaSelection(null)}>Voltar</button></> : <button type="button" disabled={busy} onClick={()=>setMediaSelection({id:item.id,phone:chat.phone})}>{item.mediaKind==="foto"?"Testar foto com OpenAI":"Testar áudio com OpenAI"}</button>}</div>}{mediaResult?.id===item.id&&mediaResult.phone===chat.phone&&<p role="status">Resultado para revisão: {mediaResult.text}</p>}<time dateTime={item.at}>{stamp(item.at)}{item.direction === "in" ? " • Recebida" : item.direction === "out" ? ` • ${outgoingEvidence(item).label}` : item.status ? ` • ${statusLabel(item.status)}` : ""}</time><button type="button" onClick={()=>void copyMessageLink(chat.phone,item.direction+"-"+item.id)}>Copiar link interno</button>{canWrite && !chat.optOut && canQuoteCustomerMessage(item) && <button type="button" disabled={busy} onClick={() => {
           setQuote({ companyId: chat.companyId, phone: chat.phone, id: item.id });
           setNote(false);
           document.getElementById("chat-message")?.focus();

@@ -1,4 +1,4 @@
-import { matchesMessageFilters } from "./chatdesk-text-search";
+import { hasMessageFilters, matchesConversationSearch, matchesMessageFilters, matchesMessageSearch, type emptyMessageFilters } from "./chatdesk-text-search";
 import { validateChatCompanyProfile } from "./chatdesk-company-profile";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -74,20 +74,16 @@ export async function listChats(companyId: string, actor: ChatActor, offset: num
   const page = await listFullVisibleChats(companyId, actor, offset, pageSize);
   return { ...page, items: page.items.map(chatQueueSummary) };
 }
-export async function searchVisibleChats(companyId: string, actor: ChatActor, offset: number, query: string, filters: { from: string; to: string; media: string }) {
+export async function searchVisibleChats(companyId: string, actor: ChatActor, offset: number, query: string, filters: typeof emptyMessageFilters) {
   const page = await listFullVisibleChats(companyId, actor, offset, 25);
-  const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
-  const term = fold(query);
-  const phone = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, "") : "";
-  const filtered = Boolean(filters.from || filters.to || filters.media);
+  const filtered = hasMessageFilters(filters);
   const items = page.items.flatMap(chat => {
-    const identity = Boolean(term && (fold(`${chat.name} ${chat.phone} ${chat.orderId || ""}`).includes(term)
-      || (phone.length >= 3 && chat.phone.includes(phone))));
+    const identity = matchesConversationSearch(chat, query);
     const messages = chat.messages.filter(message => (message.direction === "in" || message.direction === "out") && matchesMessageFilters(message, filters));
-    const match = messages.findLast(message => fold(message.text).includes(term)) || (filtered && identity ? messages.at(-1) : undefined);
+    const match = messages.findLast(message => matchesMessageSearch(message, query)) || (filtered && identity ? messages.at(-1) : undefined);
     if (!match && !(identity && !filtered)) return [];
     const summary = chatQueueSummary(chat);
-    return [{ ...summary, messages: match ? [match] : summary.messages }];
+    return [{ ...summary, messages: match ? [match] : [], searchIdentityMatch: identity }];
   });
   return { ...page, items };
 }

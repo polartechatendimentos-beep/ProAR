@@ -1,4 +1,5 @@
 import { queueLinkedUnit, queueVisitNotice, type ActionState } from "../../../lib/chatdesk-actions";
+import { hasMessageFilters } from "../../../lib/chatdesk-text-search";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, searchVisibleChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, canRetryChatMessage, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
@@ -32,10 +33,10 @@ export async function GET(request: NextRequest) {
         && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
       const params = request.nextUrl.searchParams;
       const query = (params.get("search") || "").trim();
-      const filters = { from: params.get("from") || "", to: params.get("to") || "", media: params.get("media") || "" };
-      if (query.length > 200 || [filters.from, filters.to].some(date => date && !isDate(date))
+      const filters = { from: params.get("from") || "", to: params.get("to") || "", media: params.get("media") || "", sender: (params.get("sender") || "").trim() };
+      if (query.length > 200 || filters.sender.length > 100 || [filters.from, filters.to].some(date => date && !isDate(date))
         || (filters.from && filters.to && filters.from > filters.to) || !["", "foto", "áudio", "vídeo", "documento"].includes(filters.media)
-        || !(query || filters.from || filters.to || filters.media)) return reply({ error: "Informe uma busca ou filtros válidos." }, 400);
+        || !(query || hasMessageFilters(filters))) return reply({ error: "Informe uma busca ou filtros válidos." }, 400);
       const page = await searchVisibleChats(access.companyId, access.actor, offset, query, filters);
       return reply({ ...page, companyId: access.companyId, username: access.actor.username, sectors: access.actor.sectors });
     }

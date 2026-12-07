@@ -195,9 +195,9 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | Módulo | Estado | IDs | Quantidade |
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4 | 2 |
-| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19 | 6 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–24, 28, 30, 33–36, 39, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 37 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 25–27, 29, 31–32, 37–38, 40–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 255 |
+| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40 | 8 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 82, 89–90, 92, 152, 182–184, 221–223, 239, 282, 284, 288 | 42 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 41–81, 83–88, 91, 93–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 248 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -232,3 +232,13 @@ A branch inclui cartões responsivos para Clientes, Produtos, Serviços, Equipam
 A análise de sintaxe abrangeu os três arquivos TSX. O cenário sintético exercitou a busca com e sem acento, o documento sem máscara, o filtro de ativos sem telefone, a abertura em consulta, as ações disponíveis por perfil e o CSV filtrado sem CPF/CNPJ ou telefone. A homologação com sessão de desenvolvimento em desktop e celular, incluindo gravação e inativação em base fictícia, segue pendente. O item 342 teve sua ficha de produto conferida com dados fictícios no código de renderização. A aba Dados gerais apresentou código, grupo e unidade de medida, e a aba Estoque mostrou zero como quantidade válida. O item segue parcialmente validado até a confirmação da abertura e navegação com sessão de desenvolvimento.
 
 A prévia do commit `6f9f178` ficou pronta e retornou HTTP 200 em `/` e `/atendimento`. A verificação de acesso às rotas da prévia foi feita sem sessão do ProAR. Nenhuma mensagem foi enviada.
+
+## Busca no Atendimento — itens 25–27, 29, 32, 37 e 40
+
+- **25, parcial:** pesquisa pelo número da OS vinculada. Orçamento, pedido e contrato ainda precisam de vínculo pesquisável.
+- **26–27, parciais:** o histórico autorizado pesquisa endereço, bairro, unidade, ambiente, descrição do aparelho e capacidade da triagem. A fila reconhece a unidade de triagem e a unidade vinculada. Falta cruzar todos os campos com os cadastros principais e homologar a busca autenticada.
+- **29, parcial:** mensagens enviadas podem ser filtradas pelo remetente registrado no ProAR, em conjunto com data e tipo de mídia. O filtro exclui notas e eventos. O recebimento externo não identifica um atendente individual.
+- **32, parcial:** o recebimento e a observação de envios pelo provedor passam a guardar o nome fornecido para documentos novos. A busca usa o metadado quando disponível. Falta cobertura de anexos antigos e dos tipos de mídia sem nome informado pelo provedor.
+- **37 e 40, implementados na branch:** salvar e remover buscas no navegador por empresa e usuário. A fila lista filtros ativos e permite limpá-los mantendo o termo digitado. Falta homologação autenticada da interface.
+
+O histórico continua partindo da consulta paginada que verifica empresa, leitura da conversa e setores antes de pesquisar. O resumo de busca inclui a mensagem pública correspondente e um indicador de correspondência cadastral, sem devolver a triagem completa. A suíte `tests/chatdesk-text-search.test.mjs` cobre a pesquisa sem acento, a combinação de filtros, os nomes de arquivos nos dois sentidos com instâncias fictícias e a normalização das buscas salvas.

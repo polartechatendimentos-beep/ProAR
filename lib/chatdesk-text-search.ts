@@ -41,13 +41,55 @@ const attendanceDate = new Intl.DateTimeFormat("sv-SE", {
 });
 
 export function matchesMessageFilters(
-  message: {at: string; mediaKind?: string},
-  filters: {from: string; to: string; media: string},
+  message: { at: string; mediaKind?: string; direction?: string; actor?: string },
+  filters: { from: string; to: string; media: string; sender?: string },
 ) {
   if (filters.media && message.mediaKind !== filters.media) return false;
+  const sender = foldSearch(filters.sender || "");
+  if (sender && (message.direction !== "out" || !foldSearch(message.actor || "").includes(sender))) return false;
   if (!filters.from && !filters.to) return true;
   const timestamp = Date.parse(message.at);
   if (!Number.isFinite(timestamp)) return false;
   const day = attendanceDate.format(timestamp);
   return (!filters.from || day >= filters.from) && (!filters.to || day <= filters.to);
+}
+
+export const emptyMessageFilters = { from: "", to: "", media: "", sender: "" };
+
+export function hasMessageFilters(filters: typeof emptyMessageFilters) {
+  return Boolean(filters.from || filters.to || filters.media || filters.sender.trim());
+}
+
+const foldSearch = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
+
+export function matchesConversationSearch(chat: {
+  name: string; phone: string; orderId?: string;
+  intake?: { address?: string; district?: string; site?: string; room?: string; appliance?: string; capacity?: string };
+  queueActivity?: { site?: string; linkedUnit?: string };
+}, query: string) {
+  const term = foldSearch(query);
+  if (!term) return false;
+  const phone = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, "") : "";
+  return [chat.name, chat.phone, chat.orderId, chat.intake?.address, chat.intake?.district,
+    chat.intake?.site, chat.intake?.room, chat.intake?.appliance, chat.intake?.capacity,
+    chat.queueActivity?.linkedUnit, chat.queueActivity?.site]
+    .some(field => field && foldSearch(field).includes(term))
+    || (phone.length >= 3 && chat.phone.replace(/\D/g, "").includes(phone));
+}
+
+export function matchesMessageSearch(message: { text: string; mediaFileName?: string }, query: string) {
+  const term = foldSearch(query);
+  return !term || foldSearch(message.text || "").includes(term) || Boolean(message.mediaFileName && foldSearch(message.mediaFileName).includes(term));
+}
+
+export function savedAttendanceSearches(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const saved = new Map<string,string>();
+  for (const value of raw.slice(0, 12)) {
+    if (typeof value !== "string") continue;
+    const term = value.trim().slice(0, 200);
+    const key = foldSearch(term);
+    if (key && !saved.has(key)) saved.set(key, term);
+  }
+  return [...saved.values()];
 }
