@@ -272,3 +272,60 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-directory-table tbody tr[data-selected=true] td{background:#103c4b!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-directory-table tbody tr[data-selected=true] td:first-child{box-shadow:inset 3px 0 #39dbe9}
 }
+
+/* Unified operational screens: reference layout, actual record counts, and existing actions. */
+.premium-status-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:7px;border:1px solid var(--ux-border);border-radius:10px;background:var(--ux-surface);margin:8px 0 12px}
+.app-shell .premium-status-tabs button{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;min-height:36px;border:1px solid var(--ux-border);border-radius:8px;background:var(--ux-card);color:var(--ux-text);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.premium-status-tabs button span{font-size:11px;font-variant-numeric:tabular-nums;padding:2px 5px;border-radius:6px;background:var(--ux-soft)}
+.premium-status-tabs button[aria-pressed=true]{outline:1px solid var(--ux-focus);outline-offset:-1px}
+.premium-order-service{display:block;margin-top:3px;white-space:normal}
+.premium-module-intro .section-kicker{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.premium-finance-overview{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(245px,1fr);gap:12px;margin:12px 0}
+.premium-finance-overview article{min-width:0;padding:15px}
+.premium-finance-overview header h3{margin:5px 0;font-size:16px!important}
+.premium-finance-overview header p{margin:4px 0;font-size:12px;line-height:1.45}
+.premium-chart-legend{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0;color:var(--ux-muted);font-size:11px}
+.premium-chart-legend span{display:flex;gap:5px;align-items:center}
+.premium-chart-legend i{width:9px;height:9px;border-radius:3px;background:var(--proar-accent)}
+.premium-cash-chart{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;min-width:0;overflow:auto}
+.premium-cash-axis{display:flex;flex-direction:column;justify-content:space-between;height:155px;font-size:10px;color:var(--ux-muted);font-variant-numeric:tabular-nums}
+.premium-cash-plot{display:grid;grid-template-columns:repeat(30,minmax(6px,1fr));gap:2px;min-width:280px;height:180px}
+.premium-cash-day{position:relative;min-width:0}
+.premium-cash-pair{height:155px;display:flex;align-items:flex-end;justify-content:center;gap:1px;border-bottom:1px solid var(--ux-border);background:repeating-linear-gradient(to top,transparent 0,transparent calc(50% - 1px),var(--ux-border) calc(50% - 1px),var(--ux-border) 50%)}
+.premium-cash-pair i{width:46%;min-width:2px;max-width:12px;border-radius:3px 3px 0 0}
+.premium-cash-pair [data-kind=in]{background:var(--proar-emerald)}
+.premium-cash-pair [data-kind=out]{background:var(--proar-rose)}
+.premium-cash-day small{position:absolute;top:160px;left:0;white-space:nowrap;font-size:10px!important;color:var(--ux-muted)}
+.premium-cash-data{border-top:1px solid var(--ux-border);margin-top:10px;padding-top:8px}
+.premium-cash-data summary{font-size:12px;cursor:pointer}
+.premium-receivables header>strong{font-size:25px;color:var(--proar-emerald);font-variant-numeric:tabular-nums}
+.premium-receivables ul{list-style:none;padding:0;margin:10px 0}
+.premium-receivables li{display:flex;align-items:center;justify-content:space-between;gap:9px;border-bottom:1px solid var(--ux-border);padding:11px 0;font-size:12px}
+.premium-receivables li div{display:grid;gap:4px;min-width:0}
+.premium-receivables li b{overflow-wrap:anywhere}
+.premium-receivables li strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+.premium-receivables li small{font-size:11px!important;color:var(--ux-muted)}
+.premium-receivables>button{width:100%;min-height:38px}
+@media(max-width:1000px){.premium-finance-overview{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:650px){.premium-status-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.premium-status-tabs button{flex:none;white-space:nowrap;min-height:40px}}
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:not(.active):not([aria-current="page"]):not(:hover){background:transparent!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:is(.active,[aria-current="page"]){background:linear-gradient(120deg,#0c5261,#0a3545)!important;border-color:#2bcedc!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group{padding-block:4px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button{margin-block:2px;min-height:35px}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .topbar .headline-copy p{color:#b2cbd7!important;font-size:12px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .topbar .eyebrow b{color:#b2cbd7!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .premium-status-tabs button[aria-pressed=true]{background:#104153!important;border-color:#36c9da!important;color:#e8fcff!important;box-shadow:inset 0 -2px #38dbe9}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .premium-status-tabs button[aria-pressed=true] span{color:#abf7ff;background:#0a2c3a}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.management-stats,.report-kpis)>article[data-proar-tone]{background:linear-gradient(125deg,color-mix(in srgb,var(--proar-accent) 7%,#0b2938),#061d2b)!important;border-color:color-mix(in srgb,var(--proar-accent) 36%,var(--ux-border))!important;box-shadow:inset 0 3px var(--proar-accent)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.management-stats,.report-kpis)>article[data-proar-tone] :is(strong,svg){color:var(--proar-accent)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.management-stats,.report-kpis,.finance-kpis)>article small{font-size:12px!important;line-height:1.4}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.settings-nav,.report-links) button.active{background:#104153!important;color:#c5fbff!important;border-color:#2bbccc!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.settings-card,.profile-pane,.management-flow>article,.commercial-kpis>span,.entity-detail-modal,.catalog-edit-modal,.catalog-history-modal,.settings-nav,.report-card,.work-progress,.finance-row-menu__items){border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.entity-detail-modal,.catalog-edit-modal,.catalog-history-modal,.management-flow>article,.commercial-kpis>span,.finance-row-menu__items){background:var(--proar-premium-panel)!important;color:var(--ux-text)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .table-wrap tbody tr td{border-bottom-color:#214454!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .table-wrap tbody tr:hover td{background:#103443!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .table-wrap .order-id{color:#58e6f3!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .table-wrap .premium-order-service{color:var(--ux-muted)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.report-card,.settings-card,.management-stats>article,.finance-kpi,.service-order-flow>button){border-radius:12px!important}
+}
