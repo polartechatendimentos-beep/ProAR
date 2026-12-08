@@ -311,3 +311,5 @@ No commit `fc117e0`, a prévia abriu o Atendimento (HTTP 200) e bloqueou o PDF d
 **Parcialmente validado.** A rota reconsulta a revisão após arquivar o arquivo e confirma na gravação da conversa se o atendente ainda tem autorização de despacho. O provedor só é chamado após a mensagem passar para o estado de envio. Em teste com gravação otimista simulada, dois pedidos simultâneos com a mesma chave produziram uma única chamada. Revisão alterada, recusa superveniente, falha de arquivo e perfil sem escrita impediram a chamada. Uma falha ambígua do provedor manteve a operação sem confirmação e a repetição da mesma chave não gerou novo despacho.
 
 Passaram 24 testes de despacho, inbound e perfil. Falta homologar com sessão autenticada e armazenamento de desenvolvimento de ponta a ponta. Nenhuma mensagem real foi enviada.
+
+A prévia de `db855fc` respondeu HTTP 200 em Atendimento e HTTP 403 na ficha sem sessão. A checagem foi somente de leitura.
