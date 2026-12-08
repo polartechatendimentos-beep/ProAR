@@ -1,0 +1,66 @@
+/* PolarTech: tons inspirados na referência, a marca de cor não substitui os estados. */
+:root {
+  --brand-swatch-hortela:#c5dfd4; --brand-on-dark-hortela:#c4eee0; --brand-on-light-hortela:#236149;
+  --brand-swatch-verde-agua:#94c9ba; --brand-on-dark-verde-agua:#8ddfc9; --brand-on-light-verde-agua:#006450;
+  --brand-swatch-turquesa-claro:#62c5c6; --brand-on-dark-turquesa-claro:#80e0e5; --brand-on-light-turquesa-claro:#006575;
+  --brand-swatch-azul-turquesa:#238d98; --brand-on-dark-azul-turquesa:#53cddd; --brand-on-light-azul-turquesa:#006079;
+  --brand-swatch-azul-petroleo:#12616a; --brand-on-dark-azul-petroleo:#6fcac0; --brand-on-light-azul-petroleo:#075859;
+  --brand-swatch-azul-viridiano:#12495a; --brand-on-dark-azul-viridiano:#74d4c7; --brand-on-light-azul-viridiano:#005b51;
+  --brand-swatch-azul-oceano:#10394c; --brand-on-dark-azul-oceano:#78c2ff; --brand-on-light-azul-oceano:#13578a;
+  --brand-swatch-azul-marinho:#102c3e; --brand-on-dark-azul-marinho:#98b6f7; --brand-on-light-azul-marinho:#284b85;
+  --brand-swatch-azul-indigo:#202e48; --brand-on-dark-azul-indigo:#b9b7ff; --brand-on-light-azul-indigo:#4d4394;
+  --brand-swatch-azul-marinho-escuro:#111c2c; --brand-on-dark-azul-marinho-escuro:#a5bcdb; --brand-on-light-azul-marinho-escuro:#384e72;
+}
+[data-proar-brand="hortela"] {--brand-ink-dark:var(--brand-on-dark-hortela);--brand-ink-light:var(--brand-on-light-hortela);--brand-swatch:var(--brand-swatch-hortela);}
+[data-proar-brand="verde-agua"] {--brand-ink-dark:var(--brand-on-dark-verde-agua);--brand-ink-light:var(--brand-on-light-verde-agua);--brand-swatch:var(--brand-swatch-verde-agua);}
+[data-proar-brand="turquesa-claro"] {--brand-ink-dark:var(--brand-on-dark-turquesa-claro);--brand-ink-light:var(--brand-on-light-turquesa-claro);--brand-swatch:var(--brand-swatch-turquesa-claro);}
+[data-proar-brand="azul-turquesa"] {--brand-ink-dark:var(--brand-on-dark-azul-turquesa);--brand-ink-light:var(--brand-on-light-azul-turquesa);--brand-swatch:var(--brand-swatch-azul-turquesa);}
+[data-proar-brand="azul-petroleo"] {--brand-ink-dark:var(--brand-on-dark-azul-petroleo);--brand-ink-light:var(--brand-on-light-azul-petroleo);--brand-swatch:var(--brand-swatch-azul-petroleo);}
+[data-proar-brand="azul-viridiano"] {--brand-ink-dark:var(--brand-on-dark-azul-viridiano);--brand-ink-light:var(--brand-on-light-azul-viridiano);--brand-swatch:var(--brand-swatch-azul-viridiano);}
+[data-proar-brand="azul-oceano"] {--brand-ink-dark:var(--brand-on-dark-azul-oceano);--brand-ink-light:var(--brand-on-light-azul-oceano);--brand-swatch:var(--brand-swatch-azul-oceano);}
+[data-proar-brand="azul-marinho"] {--brand-ink-dark:var(--brand-on-dark-azul-marinho);--brand-ink-light:var(--brand-on-light-azul-marinho);--brand-swatch:var(--brand-swatch-azul-marinho);}
+[data-proar-brand="azul-indigo"] {--brand-ink-dark:var(--brand-on-dark-azul-indigo);--brand-ink-light:var(--brand-on-light-azul-indigo);--brand-swatch:var(--brand-swatch-azul-indigo);}
+[data-proar-brand="azul-marinho-escuro"] {--brand-ink-dark:var(--brand-on-dark-azul-marinho-escuro);--brand-ink-light:var(--brand-on-light-azul-marinho-escuro);--brand-swatch:var(--brand-swatch-azul-marinho-escuro);}
+@media (forced-colors:none) {
+  :root:not([data-proar-high-contrast="true"]) :is(.app-shell,.proar-ui-surface:not([data-proar-accessible="true"])) [data-proar-brand] {--brand-ink:var(--brand-ink-dark)}
+  :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .app-shell [data-proar-brand],
+  :root:not([data-proar-high-contrast="true"]) .proar-ui-surface[data-proar-appearance="light"]:not([data-proar-accessible="true"]) [data-proar-brand] {--brand-ink:var(--brand-ink-light)}
+  /* The ProAR header and rail stay dark even when the content is light. */
+  :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .app-shell :is(.sidebar,.topbar) [data-proar-brand] {--brand-ink:var(--brand-ink-dark)}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]) .nav-icon,
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]) .nav-icon svg {color:var(--brand-ink)!important}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] {
+    box-shadow:inset 3px 0 var(--brand-ink),inset 0 0 0 1px color-mix(in srgb,var(--brand-ink) 35%,transparent)!important
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .topbar .proar-module-title .proar-module-title-icon[data-proar-brand],
+  :root:not([data-proar-high-contrast="true"]) .proar-ui-surface:not([data-proar-accessible="true"]) .proar-module-title .proar-module-title-icon[data-proar-brand] {
+    color:var(--brand-ink)!important;
+    border-color:color-mix(in srgb,var(--brand-ink) 65%,transparent);
+    background:color-mix(in srgb,var(--brand-swatch) 24%,transparent);
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .topbar .proar-module-title .proar-module-title-icon[data-proar-brand] svg,
+  :root:not([data-proar-high-contrast="true"]) .proar-ui-surface:not([data-proar-accessible="true"]) .proar-module-title .proar-module-title-icon[data-proar-brand] svg,
+  :root:not([data-proar-high-contrast="true"]) .app-shell [data-proar-brand-nav]:not([aria-current="page"]) svg,
+  :root:not([data-proar-high-contrast="true"]) .proar-ui-surface:not([data-proar-accessible="true"]) [data-proar-brand-nav]:not([aria-current="page"]) svg {
+    color:var(--brand-ink)!important
+  }
+  :root:not([data-proar-high-contrast="true"]) :is(.app-shell,.proar-ui-surface:not([data-proar-accessible="true"])) [data-proar-brand-nav][aria-current="page"] {
+    box-shadow:inset 0 -3px var(--brand-ink);
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell [data-proar-brand-detail] svg,
+  :root:not([data-proar-high-contrast="true"]) .proar-ui-field:not([data-proar-accessible="true"]) [data-proar-brand-detail] >span svg {color:var(--brand-ink)!important}
+  :root:not([data-proar-high-contrast="true"]) .proar-ui-field:not([data-proar-accessible="true"]) [data-proar-brand-detail]>span {
+    background:color-mix(in srgb,var(--brand-swatch) 18%,transparent)!important;
+    border-color:color-mix(in srgb,var(--brand-ink) 48%,transparent)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button[data-proar-brand-detail] {
+    border-color:color-mix(in srgb,var(--brand-ink) 40%,transparent)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button[data-proar-brand-detail] .shortcut-icon {
+    color:var(--brand-ink)!important;
+    background:color-mix(in srgb,var(--brand-swatch) 24%,transparent)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button[data-proar-brand-detail] .shortcut-icon svg {
+    color:var(--brand-ink)!important;
+  }
+}

@@ -136,6 +136,7 @@ import { prepareCustomerStructureSave, prepareCustomerStructureInactivation } fr
 import { deriveOperationalActions } from "@/lib/action-center";
 import { OperationsActionCenter } from "@/components/OperationsActionCenter";
 import { matchesDashboardOrderScope, matchesServiceOrderFilter, serviceOrderStage, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
+import { moduleBrandTone } from "@/lib/proar-brand-palette";
 import { moduleVisualTone, orderVisualTone } from "@/lib/proar-visual-status";
 import { ProarModuleTitle } from "@/components/ProarModuleTitle";
 import { DashboardWorkspace } from "@/components/DashboardWorkspace";
@@ -879,7 +880,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
       <div className="brand"><div className="brand-mark brand-logo"><img src="/brand/proar-system-512.png?v=20261015" alt="Ícone ProAR"/></div><div className="brand-copy"><strong>ProAR</strong><small>GESTÃO DE SERVIÇOS</small><em>BY TAV's</em></div></div>
       <nav aria-label="Módulos do ProAR completo">{navGroups.map(group => { const visibleItems = group.items.filter(item => allowed(item.name)); return visibleItems.length ? <div className="nav-group" key={group.label}>
         <p>{group.label}</p>
-        {visibleItems.map(({icon: Icon, name, badge}) => <button key={name} data-proar-tone={moduleVisualTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); close(); }}>
+        {visibleItems.map(({icon: Icon, name, badge}) => <button key={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); close(); }}>
           <span className="nav-icon"><Icon size={17} strokeWidth={1.9}/></span><span>{name}</span>{badge && <em>{badge}</em>}
         </button>)}
       </div> : null; })}</nav>
@@ -898,7 +899,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
       <footer><span>Histórico de melhorias do ProAR</span><button type="button" className="primary-btn" onClick={()=>setVersionOpen(false)}>Entendi</button></footer>
     </section></div>}
     <nav className="mobile-nav" aria-label="Navegação rápida" style={{"--proar-mobile-nav-items":mobileItems.length+1} as React.CSSProperties}>
-      {mobileItems.map(({name,label,icon:Icon})=><button key={name} type="button" aria-current={current===name?"page":undefined} className={current===name?"active":""} onClick={()=>{setCurrent(name);close();}}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>)}
+      {mobileItems.map(({name,label,icon:Icon})=><button key={name} type="button" data-proar-brand-nav data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current===name?"active":""} onClick={()=>{setCurrent(name);close();}}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>)}
       <button type="button" aria-controls="proar-modules-sidebar" aria-expanded={open} onClick={toggle}><Menu size={18} aria-hidden="true"/><span>Menu</span></button>
     </nav>
   </>;

@@ -10,6 +10,7 @@ import {
   ClipboardList, CloudOff, Home, MapPin, Menu, RefreshCw,
   Search, ShieldCheck, Smartphone, UserRound, Wifi,
 } from "lucide-react";
+import {fieldBrandModules,moduleBrandTone} from "../lib/proar-brand-palette";
 import {ProarModuleTitle} from "./ProarModuleTitle";
 import {orderVisualTone} from "@/lib/proar-visual-status";
 import {MobileLogin} from "./MobileLogin";
@@ -320,7 +321,7 @@ export function ProARFieldMobile() {
               <p className={styles.eyebrow}>PAINEL OPERACIONAL</p>
               <ProarModuleTitle icon={Home} moduleName="Painel inicial" className={styles.title}>Olá, {firstName}</ProarModuleTitle>
               <p className={styles.subtitle}>Seus atendimentos em aberto conectados ao ProAR.</p>
-              <nav className={styles.roleQuickLinks} aria-label={`Atalhos para o perfil ${data.user.role}`}>{roleQuickLinks.map(({label,caption,tab:target,icon:Icon,tone})=><button type="button" key={target} data-tone={tone} onClick={()=>{setSelected(null);setTab(target);}}><span><Icon size={18} aria-hidden="true"/></span><strong>{label}<small>{caption}</small></strong><ArrowRight size={15} aria-hidden="true"/></button>)}</nav>
+              <nav className={styles.roleQuickLinks} aria-label={`Atalhos para o perfil ${data.user.role}`}>{roleQuickLinks.map(({label,caption,tab:target,icon:Icon,tone})=><button type="button" key={target} data-tone={tone} data-proar-brand={moduleBrandTone(fieldBrandModules[target])} data-proar-brand-detail onClick={()=>{setSelected(null);setTab(target);}}><span><Icon size={18} aria-hidden="true"/></span><strong>{label}<small>{caption}</small></strong><ArrowRight size={15} aria-hidden="true"/></button>)}</nav>
               <div className={styles.hero}>
                 <span className={styles.heroTop}><Smartphone size={18}/> PROAR MOBILE · DADOS REAIS</span>
                 <strong>{openOrders.length}</strong>
@@ -380,7 +381,7 @@ export function ProARFieldMobile() {
         </>}
       </main>
       {!editingOrder&&<nav className={styles.bottomNav} aria-label="Navegação ProAR Mobile">
-        {tabs.map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-current={tab===item.id&&!selected?"page":undefined} className={`${styles.navItem} ${tab===item.id&&!selected?styles.navActive:""}`} onClick={()=>{setSelected(null);setTab(item.id)}}><Icon size={22}/><span>{item.label}</span></button>})}
+        {tabs.map(item=>{const Icon=item.icon;return <button key={item.id} type="button" data-proar-brand-nav data-proar-brand={moduleBrandTone(fieldBrandModules[item.id])} aria-current={tab===item.id&&!selected?"page":undefined} className={`${styles.navItem} ${tab===item.id&&!selected?styles.navActive:""}`} onClick={()=>{setSelected(null);setTab(item.id)}}><Icon size={22}/><span>{item.label}</span></button>})}
       </nav>}
       <footer className={styles.footer}><span><Wifi size={12}/> {online ? "Rede disponível" : "Offline"}</span><span>ProAR Mobile · operação integrada</span></footer>
     </div>
