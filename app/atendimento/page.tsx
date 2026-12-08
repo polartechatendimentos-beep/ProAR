@@ -25,6 +25,7 @@ import styles from "./workspace.module.css";
 import { BroadcastDraftPanel } from "./BroadcastDraftPanel";
 import { MessageFlowDrafts } from "./MessageFlowDrafts";
 import { inboxItems, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
+import type {MailPalette} from "@/lib/webmail-palette";
 import { useAttendancePalette } from "./useAttendancePalette";
 
 type HistoryItem = { status: string; recipient: string; createdAt: string; error?: string };
@@ -53,6 +54,7 @@ export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
   const [webmailOpen, setWebmailOpen] = useState(false);
   const [mailSelection,setMailSelection]=useState<MailSelection|null>(null);
+  const [mailPalette,setMailPalette]=useState<MailPalette>({});
   const [fullMailbox,setFullMailbox]=useState(false);
   const [inboxChannel,setInboxChannel]=useState<InboxChannel>("all");
   const [mailInbox,setMailInbox]=useState<MailInbox>({items:[],connected:0,unavailable:0});
@@ -203,7 +205,7 @@ export default function Atendimento() {
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setWebmailOpen(false);setInboxChannel("all");setMailRequest(null);setMailSelection(null);setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
+    setWebmailOpen(false);setInboxChannel("all");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -527,7 +529,7 @@ export default function Atendimento() {
           if(entry.channel==="email"){
             const item=entry.mail;
             const chosen=webmailOpen&&!fullMailbox&&mailSelection?.accountId===item.accountId&&mailSelection.validity===item.validity&&mailSelection.uid===item.uid;
-            return <div key={item.accountId+":"+item.validity+":"+item.uid} className={styles.queueCard} data-channel="email" data-unread={item.unread}><button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}><ContactAvatar name={item.sender} stableKey={item.sender}/><span className={styles.contactBody}><strong>{item.sender}</strong><span className={styles.mailSubject}>{item.subject}</span><span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address.split("@")[0]}@ · E-mail</small>{item.unread&&<small className={styles.unreadMarker}>Não lido</small>}{item.date&&<time dateTime={item.date}>{stamp(item.date)}</time>}</span></span></button></div>;
+            return <div key={item.accountId+":"+item.validity+":"+item.uid} className={styles.queueCard} data-channel="email" data-mail-tone={mailPalette[item.accountId]} data-unread={item.unread}><button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}><ContactAvatar name={item.sender} stableKey={item.sender}/><span className={styles.contactBody}><strong>{item.sender}</strong><span className={styles.mailSubject}>{item.subject}</span><span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address.split("@")[0]}@ · E-mail</small>{item.unread&&<small className={styles.unreadMarker}>Não lido</small>}{item.date&&<time dateTime={item.date}>{stamp(item.date)}</time>}</span></span></button></div>;
           }
           const item=entry.chat;
           const priority = chatQueuePriority(item, queueClock);
@@ -635,7 +637,7 @@ export default function Atendimento() {
     </div>
     {queue && <div className={styles.webmailPane}>
       <button type="button" className={styles.mailBack} hidden={!webmailOpen} onClick={()=>{setWebmailOpen(false);setMobilePane("fila");}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à fila</button>
-      <Webmail onInbox={updateInbox} onSelection={setMailSelection} request={mailRequest} key={companyId+":"+queue.actor.username} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} fullMailbox={fullMailbox} onMailboxView={setFullMailbox} onOpen={()=>openBox()}/>
+      <Webmail admin={queue.actor.admin} companyName={queue.settings.companyName||"da empresa"} onInbox={updateInbox} onSelection={setMailSelection} onPalette={setMailPalette} request={mailRequest} key={companyId+":"+queue.actor.username} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} fullMailbox={fullMailbox} onMailboxView={setFullMailbox} onOpen={()=>openBox()}/>
     </div>}
     </div>
     <footer className={styles.footer}><span>ProAR • Central de relacionamento</span><span><ShieldCheck size={12}/> Informações protegidas por empresa e perfil de acesso</span></footer>

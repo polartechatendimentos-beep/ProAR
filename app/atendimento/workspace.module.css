@@ -1230,3 +1230,22 @@
     border-color:var(--compose-tone)!important;
   }
 }
+
+/* Four mailbox accents drawn from the aqua-to-indigo reference. */
+@media (forced-colors: none) {
+  .workspace[data-proar-appearance="light"] {
+    --mail-turquesa:#00685a;--mail-petroleo:#086373;--mail-oceano:#185b99;--mail-indigo:#44468b;
+  }
+  .workspace[data-proar-appearance="dark"] {
+    --mail-turquesa:#70e3cc;--mail-petroleo:#37c9d9;--mail-oceano:#70b8ff;--mail-indigo:#a1a7f6;
+  }
+  .workspace [data-mail-tone="turquesa"] {--mailbox-accent:var(--mail-turquesa)}
+  .workspace [data-mail-tone="petroleo"] {--mailbox-accent:var(--mail-petroleo)}
+  .workspace [data-mail-tone="oceano"] {--mailbox-accent:var(--mail-oceano)}
+  .workspace [data-mail-tone="indigo"] {--mailbox-accent:var(--mail-indigo)}
+  .workspace .queueList .queueCard[data-channel=email] {
+    --channel-mail:var(--mailbox-accent,var(--mail-oceano));
+  }
+  .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
+  .workspace .queueControls .channelFilters [data-channel=email] svg {color:var(--mail-oceano)}
+}
