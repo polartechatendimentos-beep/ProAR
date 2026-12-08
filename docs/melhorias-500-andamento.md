@@ -295,3 +295,5 @@ No commit `818fd47`, o PDF foi gerado localmente com jsPDF e conferido por extra
 **Parcialmente validado.** A ficha oferece confirmação da proposta selecionada. O servidor confere empresa, conversa, setor, responsável, permissões comercial e de clientes, revisão vigente e autorização de envio. O histórico registra a proposta, a versão, o nome e o hash do arquivo, e usa o ID do pedido para evitar repetir o despacho. A aceitação pelo servidor fica distinta da entrega. O arquivo binário ainda não é armazenado para consulta futura.
 
 O adaptador foi exercitado com provedor simulado. O PDF transmitido preservou a revisão 2, quatro instalações, R$ 2.500 à vista e 10 × R$ 277,50, total de R$ 2.775. A resposta com ID do provedor e a ausência de confirmação foram verificadas. Passaram 16 testes locais de ações e orçamentos. Ainda falta homologar o fluxo autenticado completo e a reserva concorrente na prévia. Nenhuma mensagem real foi enviada.
+
+A prévia do commit `4e107cd` ficou pronta. Atendimento respondeu HTTP 200 e a rota da ficha e do PDF respondeu HTTP 403 sem sessão. A checagem remota foi somente de leitura.
