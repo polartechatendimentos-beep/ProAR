@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 99, 143, 152–154, 159, 182–184, 221–223, 239, 282, 284, 288 | 48 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 94–95, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 233 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 239, 282, 284, 288 | 50 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 231 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -313,3 +313,10 @@ No commit `fc117e0`, a prévia abriu o Atendimento (HTTP 200) e bloqueou o PDF d
 Passaram 24 testes de despacho, inbound e perfil. Falta homologar com sessão autenticada e armazenamento de desenvolvimento de ponta a ponta. Nenhuma mensagem real foi enviada.
 
 A prévia de `db855fc` respondeu HTTP 200 em Atendimento e HTTP 403 na ficha sem sessão. A checagem foi somente de leitura.
+
+## Conferência de áudio antes do envio — itens 94 e 95
+
+- **94, parcial:** o seletor do Atendimento mostra a duração de áudios selecionados a partir dos metadados do navegador. Para gravações com metadados incompletos, usa o tempo medido durante a captura. O limite da gravação é de dois minutos.
+- **95, parcial:** o atendente pode ouvir ou descartar a gravação antes de enviá-la. A prévia usa um endereço local revogado ao trocar o arquivo ou sair da conversa. A política de conteúdo permite reprodução a partir desse endereço. O botão de envio continua sujeito à leitura e à escrita na conversa, à recusa de contato e às regras da rota de mídia.
+
+Dois testes locais passaram para formato, prioridade dos metadados, duração desconhecida e gravação sem metadados finitos. A sintaxe do componente foi conferida. Ainda falta homologar microfone, reprodução, descarte e envio com conta de demonstração e provedor simulado em desktop e celular. Nenhuma mensagem real foi enviada.
