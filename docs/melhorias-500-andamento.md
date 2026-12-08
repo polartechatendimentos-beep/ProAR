@@ -320,3 +320,5 @@ A prévia de `db855fc` respondeu HTTP 200 em Atendimento e HTTP 403 na ficha sem
 - **95, parcial:** o atendente pode ouvir ou descartar a gravação antes de enviá-la. A prévia usa um endereço local revogado ao trocar o arquivo ou sair da conversa. A política de conteúdo permite reprodução a partir desse endereço. O botão de envio continua sujeito à leitura e à escrita na conversa, à recusa de contato e às regras da rota de mídia.
 
 Dois testes locais passaram para formato, prioridade dos metadados, duração desconhecida e gravação sem metadados finitos. A sintaxe do componente foi conferida. Ainda falta homologar microfone, reprodução, descarte e envio com conta de demonstração e provedor simulado em desktop e celular. Nenhuma mensagem real foi enviada.
+
+A prévia de `996dec3` respondeu HTTP 200 em Atendimento. O cabeçalho confirmou a permissão de reprodução de áudio a partir do endereço local. A leitura do cabeçalho não comprova reprodução ou captura em dispositivos reais.
