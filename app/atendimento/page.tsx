@@ -598,7 +598,7 @@ export default function Atendimento() {
     {queue?.actor.admin && tab === "Conexão" && <section className={styles.panel}><GroupInbox key={"groups:"+companyId} companyId={companyId}/><WhatsAppWebConnection key={companyId} companyId={companyId}/><hr/><h2>Recebimento de mensagens</h2><p>Sincronize novas mensagens e confirmações de entrega com a central de atendimento desta empresa.</p><button disabled={busy} onClick={() => void configureInbound()}>Ativar recebimento de mensagens</button></section>}
     </div>
     {queue && <div className={styles.webmailPane}>
-      <Webmail key={companyId+":"+queue.actor.username} companyId={companyId} canWrite={queue.actor.canWrite} expanded={webmailOpen} onOpen={()=>setWebmailOpen(true)}/>
+      <Webmail key={companyId+":"+queue.actor.username} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} onOpen={()=>setWebmailOpen(true)}/>
     </div>}
     </div>
     <footer className={styles.footer}><span>ProAR • Central de relacionamento</span><span><ShieldCheck size={12}/> Informações protegidas por empresa e perfil de acesso</span></footer>

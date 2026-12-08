@@ -86,3 +86,9 @@
  .livePanel .back {display:inline-flex;margin-bottom:8px}
 }
 @media(min-width:761px){.livePanel .back{display:none}}
+
+.salesContext {padding:14px;margin:14px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.salesContext h4 {margin:0;font-size:.91rem}
+.salesContext .tools {margin-bottom:5px}
+.contextResult {display:grid;gap:3px;margin-top:8px;padding:10px;background:var(--surface);border-radius:9px}
+.contextResult ul {padding-inline-start:18px;margin:4px 0}

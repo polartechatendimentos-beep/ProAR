@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
+import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sales";
 
 type Account={id:string;address:string};
 type Entry={uid:number;subject:string;from:string;date?:string;unread:boolean};
@@ -13,7 +14,7 @@ const path="/api/atendimento/webmail";
 const empty:List={connected:false};
 const interval=55_000;
 
-export function Webmail({companyId,canWrite,expanded,onOpen}:{companyId:string;canWrite:boolean;expanded:boolean;onOpen:()=>void}){
+export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;onOpen:()=>void}){
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [list,setList]=useState<List>(empty);
  const [active,setActive]=useState("");
@@ -30,6 +31,23 @@ export function Webmail({companyId,canWrite,expanded,onOpen}:{companyId:string;c
  const [busy,setBusy]=useState(true);
  const [adding,setAdding]=useState(false);
  const [pages,setPages]=useState<number[]>([]);
+ const [crmContext,setCrmContext]=useState<WebmailContext|null>(null);
+ const [followups,setFollowups]=useState<string[]>([]);
+ const [onlyFollowup,setOnlyFollowup]=useState(false);
+ const [template,setTemplate]=useState("");
+ const storageKey="proar-mail-followups:"+JSON.stringify([companyId,operator]);
+ useEffect(()=>{
+   try{const values:unknown=JSON.parse(localStorage.getItem(storageKey)||"[]");
+     if(Array.isArray(values))setFollowups(values.filter(v=>typeof v==="string"&&/^[a-f0-9]{24}:\d+:\d+$/.test(v)).slice(0,300));
+   }catch{/* Storage may be unavailable. */}
+ },[storageKey]);
+ const followupKey=(account:string,validity:string,uid:number)=>account+":"+validity+":"+uid;
+ const saveFollowup=(key:string)=>{
+   const next=followups.includes(key)?followups.filter(item=>item!==key):[key,...followups].slice(0,300);
+   try{localStorage.setItem(storageKey,JSON.stringify(next));setFollowups(next);}
+   catch{setStatus("Não foi possível salvar o retorno neste navegador.");}
+ };
+
  const locked=useRef(false);
  const markers=useRef<Record<string,string>>({});
  const lastPoll=useRef(0);
@@ -48,7 +66,7 @@ export function Webmail({companyId,canWrite,expanded,onOpen}:{companyId:string;c
    if(trail.length){params.set("before",String(trail.at(-1)));params.set("validity",validity);}
    return api<List>("?"+params,undefined,signal);
  },[api]);
- const clearLetter=()=>{setLetter(null);setUid(0);setDraft("");};
+ const clearLetter=()=>{setLetter(null);setUid(0);setDraft("");setCrmContext(null);setTemplate("");};
  const mayDiscard=()=>!draft.trim()||window.confirm("Descartar a resposta em edição?");
  const registerList=(next:List,id:string)=>{
    setList(next);
@@ -134,10 +152,10 @@ export function Webmail({companyId,canWrite,expanded,onOpen}:{companyId:string;c
    const params=new URLSearchParams({account:active,uid:String(row.uid),validity:list.validity||""});
    const data=await api<Letter&{connected:boolean}>("?"+params);
    if(!data.connected){setStatus("Reconecte a conta para ler esta mensagem.");return;}
-   setLetter({...data,accountId:active,validity:list.validity||"",uid:row.uid});setUid(row.uid);setDraft("");
+   setLetter({...data,accountId:active,validity:list.validity||"",uid:row.uid});setUid(row.uid);setDraft("");setCrmContext(null);setTemplate("");
  });
  const rows=list.messages||[];
- const highlighted=rows.filter(row=>!category||labels[row.uid]===category);
+ const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
  const account=accounts.find(a=>a.id===active);
  const showForm=adding||(!accounts.length&&!busy);
  return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-expanded={expanded}>
@@ -171,19 +189,36 @@ export function Webmail({companyId,canWrite,expanded,onOpen}:{companyId:string;c
            <label><input type="checkbox" checked={unread} onChange={e=>setUnread(e.target.checked)}/> Somente não lidos</label>
            <button disabled={busy}><Search size={15} aria-hidden="true"/> Filtrar</button>
          </form>
-         <div className={styles.tools}><button className={styles.ai} disabled={busy||!rows.length} onClick={()=>void run(async()=>{
+         <div className={styles.tools}><button type="button" aria-pressed={onlyFollowup} disabled={busy} onClick={()=>setOnlyFollowup(v=>!v)}>Precisa de retorno</button><button className={styles.ai} disabled={busy||!rows.length} onClick={()=>void run(async()=>{
            const data=await api<{categories:string[]}>("/assistente",{mode:"classify",messages:rows.map(row=>({subject:row.subject,text:""}))});
            setLabels(Object.fromEntries(rows.map((row,i)=>[row.uid,data.categories[i]])));setCategory("");
          })}><Sparkles size={15} aria-hidden="true"/> Classificar assuntos com IA</button>
          {Object.keys(labels).length>0&&<label>Categoria<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option>{[...new Set(Object.values(labels))].map(value=><option key={value}>{value}</option>)}</select></label>}</div>
          {!highlighted.length&&<p>Nenhuma mensagem neste filtro.</p>}
-         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{row.date&&new Date(row.date).toLocaleDateString("pt-BR")}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
+         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&new Date(row.date).toLocaleDateString("pt-BR")}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
        {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><p>{letter.from}</p><pre>{letter.text}</pre>
          {letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
+         <section className={styles.salesContext} aria-label="Acompanhamento comercial">
+           <h4>Acompanhamento comercial</h4>
+           <div className={styles.tools}>
+             <button aria-pressed={followups.includes(followupKey(letter.accountId,letter.validity,letter.uid))} onClick={()=>saveFollowup(followupKey(letter.accountId,letter.validity,letter.uid))}>{followups.includes(followupKey(letter.accountId,letter.validity,letter.uid))?"Concluir retorno":"Marcar para retorno"}</button>
+             <button disabled={busy} onClick={()=>void run(async()=>{
+               const q=new URLSearchParams({account:letter.accountId,validity:letter.validity,uid:String(letter.uid),context:"1"});
+               setCrmContext(await api<WebmailContext>("?"+q));
+             })}>Localizar cliente no ProAR</button>
+           </div>
+           <small>Marcações ficam neste navegador. Nenhum e-mail é enviado automaticamente.</small>
+           {crmContext?.kind==="matched"&&<div className={styles.contextResult}><strong>{crmContext.customer.name}</strong><small>Cadastro {crmContext.customer.id}</small>
+             {crmContext.orders.length>0&&<ul>{crmContext.orders.map(o=><li key={o.id}>OS {o.id} · {o.status}</li>)}</ul>}</div>}
+           {crmContext?.kind==="none"&&<p>Nenhum cliente encontrado com o e-mail do remetente.</p>}
+           {crmContext?.kind==="ambiguous"&&<p>Mais de um cadastro tem esse e-mail. Confira o cliente no ProAR antes de associar.</p>}
+         </section>
          {canWrite&&<><p>De <strong>{account.address}</strong> para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
-         <div className={styles.tools}><button className={styles.ai} disabled={busy} onClick={()=>void run(async()=>{
+         <div className={styles.tools}>
+         <label>Modelo de resposta<select value={template} onChange={event=>setTemplate(event.target.value)}><option value="">Escolha um modelo</option>{webmailResponseTemplates.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button disabled={busy||!template} onClick={()=>{const selected=webmailResponseTemplates.find(t=>t.id===template);if(selected&&mayDiscard())setDraft(selected.text);}}>Usar modelo</button>
+         <button className={styles.ai} disabled={busy} onClick={()=>void run(async()=>{
            if(!mayDiscard())return;
            const data=await api<{draft:string}>("/assistente",{mode:"draft",messages:[{subject:letter.subject,text:letter.text}]});setDraft(data.draft);
          })}><Sparkles size={15} aria-hidden="true"/> Sugerir resposta com IA</button><button className={styles.primary} disabled={busy||!draft.trim()} onClick={()=>void run(async()=>{

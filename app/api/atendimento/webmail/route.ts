@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
+import { GET as getState } from "../../state/route";
+import { hasPermission } from "@/lib/permissions";
+import { webmailSalesContext } from "@/lib/webmail-sales";
 import { chatAccess } from "@/lib/chatdesk-store";
 import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
 
@@ -49,6 +52,7 @@ export async function GET(req: NextRequest) {
   const accounts = credentials(req,scope);
   const query = req.nextUrl.searchParams;
   const available = accountList(accounts);
+  if(query.has("context")&&!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Seu perfil não pode consultar clientes."},403);
   if (query.has("accounts")) return json({accounts:available});
   if (query.has("watch")) {
     const markers = await Promise.all([...accounts.values()].map(async ({id,login}) => {
@@ -67,6 +71,21 @@ export async function GET(req: NextRequest) {
       const validity = String(client.mailbox.uidValidity);
       if (query.has("uid")) {
         const mail = await detail(client,messageId(query.get("uid")),query.get("validity") || "");
+        if (query.has("context")) {
+          // Verify sender from the selected authorized mailbox, not from free-form browser input.
+          const sender = mail.from?.value[0]?.address;
+          if (!sender) return json({kind:"none"});
+          const reply = await getState(req);
+          if (!reply.ok) return json({error:"Cadastro de clientes indisponível."},503);
+          const data = await reply.json();
+          const main=String(process.env.PROAR_PRIMARY_COMPANY_SLUG||"polartech").trim().toLowerCase();
+          const expected=String(scope.session.companySlug||"").trim().toLowerCase()===main
+            ? String(process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal").replace(/[^a-z0-9_-]/gi,"").slice(0,80)||"polartech-principal" : scope.companyId;
+          if(data.canonicalCompanyId!==expected||(data.state?._companyId&&data.state._companyId!==expected))return json({error:"Base operacional fora da empresa atual."},403);
+          const customers=data.state?.customers, orders=data.state?.serviceOrders;
+          if (!Array.isArray(customers))return json({error:"Cadastro de clientes indisponível."},503);
+          return json(webmailSalesContext(sender,customers,hasPermission(scope.session,"os.visualizar")&&Array.isArray(orders)?orders:[]));
+        }
         return json({connected:true, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo")});
       }
       const before = query.get("before");
