@@ -7,7 +7,7 @@ type Letter = {recipient:string; subject:string; from:string; text:string; attac
 type List = {connected:boolean; account?:string; messages?:Entry[]; validity?:string; more?:boolean};
 const path = "/api/atendimento/webmail";
 
-export function Webmail({companyId, canWrite}:{companyId:string; canWrite:boolean}) {
+export function Webmail({companyId, canWrite, embedded=false}:{companyId:string; canWrite:boolean; embedded?:boolean}) {
   const [list,setList] = useState<List>({connected:false});
   const [search,setSearch] = useState("");
   const [unread,setUnread] = useState(false);
@@ -48,11 +48,11 @@ export function Webmail({companyId, canWrite}:{companyId:string; canWrite:boolea
   }
   const rows=list.messages || [];
   return <section className={styles.panel} aria-label="Webmail Locaweb">
-    <header><h2>Webmail</h2>{list.connected && <span>{list.account}</span>}</header>
+    {!embedded && <header><h2>Webmail</h2>{list.connected && <span>{list.account}</span>}</header>}
     {!list.connected ? <form onSubmit={event=>{
       event.preventDefault();const form=event.currentTarget,data=new FormData(form);
       void run(async()=>{await api("",{action:"connect",user:data.get("user"),pass:data.get("pass")});form.reset();await refresh();});
-    }}><h3>Entrar na Locaweb</h3><label>E-mail<input name="user" type="email" autoComplete="username" required/></label>
+    }}><h3>Entrar no webmail da hospedagem</h3><label>E-mail<input name="user" type="email" autoComplete="username" required/></label>
       <label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required/></label>
       <button disabled={busy}>Conectar caixa de entrada</button></form> : <>
       <div className={styles.tools}><button disabled={busy} onClick={()=>void run(()=>refresh())}>Atualizar</button>
@@ -77,7 +77,7 @@ export function Webmail({companyId, canWrite}:{companyId:string; canWrite:boolea
         <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}
           {list.more&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows[rows.length-1].uid]))}>Mais antigas</button>}</div></div>
         {letter && <article><h3>{letter.subject}</h3><p>{letter.from}</p><pre>{letter.text}</pre>
-          {letter.attachments.length>0 && <p>Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir na Locaweb</a></p>}
+          {letter.attachments.length>0 && <p>Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
           {canWrite&&<><p>Responder para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
           <div className={styles.tools}><button disabled={busy} onClick={()=>void run(async()=>{
             if (!mayDiscard()) return;
