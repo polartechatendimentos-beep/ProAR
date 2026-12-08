@@ -1324,3 +1324,97 @@
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatEmpty {background:radial-gradient(ellipse at 50% 20%,#103747,#0a202e 70%)!important}
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail .railActive {background:#125064;color:#9cf5fa}
 }
+
+/* Reference fidelity: full-width triage, cyan accents and accessible real-data panels. */
+.railWordmark small {display:block;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;font-weight:500;color:#b5d4df;margin-top:4px}
+.priorityBar {display:flex;gap:7px;align-items:center;border:1px solid var(--line);background:var(--surface-soft);border-radius:8px;padding:7px 9px;min-height:32px;color:var(--ink)}
+.priorityBar small {margin-left:auto;font-size:9px;white-space:nowrap}
+.priorityHeading {display:flex;align-items:center;gap:7px;font-size:12px;padding:6px 3px 2px;color:var(--ink)}
+.priorityHeading[data-group=high] svg {color:#ff8187}
+.priorityHeading[data-group=medium] svg {color:#fbc75a}
+.priorityHeading[data-group=email] svg {color:var(--channel-mail,var(--blue))}
+.channelCount {display:inline-block;font-size:10px;font-weight:700;min-width:18px;padding:1px 4px;border-radius:9px;background:var(--blue-soft);color:var(--ink)}
+.workspace .queueControls .channelFilters button {padding-inline:5px;gap:4px}
+.workspace .contact .previewLine {margin:4px 0 2px;font-size:12px;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.workspace .queueList .channelBadge {display:inline-flex;align-items:center;gap:4px}
+.heroArtwork {width:clamp(175px,18vw,270px);height:auto;flex:none;align-self:center;line-height:0;margin:0 auto}
+.heroArtwork svg {width:100%;height:auto;display:block}
+.detailTabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:10px}
+.workspace .detailTabs button {font-size:11px;padding:7px 3px;min-width:0;gap:4px;border:0;border-radius:7px 7px 0 0;white-space:nowrap}
+.workspace .detailTabs button[aria-pressed=true] {background:var(--blue-soft);box-shadow:inset 0 -3px var(--blue);color:var(--ink)}
+.detailContent {min-width:0}
+.detailContent[hidden],.detailContent .contextTabs[hidden] {display:none!important}
+.selectedDetails {margin:0 0 12px;padding:8px 0;border-block:1px solid var(--line)}
+.selectedDetails>div {display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.3fr);gap:8px;padding:7px 0;font-size:11px}
+.selectedDetails dt {display:flex;align-items:center;gap:6px}
+.selectedDetails dd {margin:0;text-align:right;overflow-wrap:anywhere}
+.contextQuick {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.workspace .contextQuick button {min-width:0;min-height:62px;padding:6px 3px;display:flex;flex-direction:column;white-space:normal;font-size:10px}
+.contextIdle .contextQuick {width:100%}
+.detailHistory article {border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.detailHistory article p {white-space:pre-wrap;margin:4px 0}
+.workspace .contextIdle h3 {font-size:14px}
+.workspace .contextIdle p {font-size:12px!important;line-height:1.55}
+.workspace .chatEmpty {justify-content:flex-start;gap:7px;overflow:auto;padding:clamp(10px,1.5vw,22px) 14px}
+.workspace .chatEmpty h2 {font-size:clamp(21px,2.1vw,30px);line-height:1.25}
+.workspace .chatEmpty>p {font-size:13px!important;line-height:1.55;max-width:480px}
+.workspace .chatEmpty .queueSummary {margin:8px 0;max-width:100%;gap:8px}
+.workspace .chatEmpty .queueSummary article {display:grid;grid-template-columns:auto 1fr;justify-items:center;align-content:center;gap:6px;min-height:75px;padding:9px}
+.workspace .chatEmpty .queueSummary article>span {grid-column:1/-1;white-space:normal;text-align:center;font-size:11px}
+.workspace .chatEmpty .queueSummary article>strong {font-size:25px;justify-self:start}
+.nextActionsPanel {max-width:100%;padding:10px}
+.workspace .nextActionsPanel .landingActions button {flex:1 1 115px;min-height:44px;font-size:11px}
+.workspace .contextIdle dl {padding-block:5px}
+.workspace .contextIdle dl>div {padding:6px 0}
+@media(min-width:1101px) {
+ .workspace .content {margin-left:88px;padding:12px 16px 7px;max-width:none}
+ .workspace .rail {width:88px;padding:15px 8px}
+ .workspace .rail :is(button,a) {width:48px;min-height:46px}
+ .workspace .rail .brandMark {width:44px;min-height:44px}
+ .workspace .header {padding:10px 12px;margin-bottom:8px;min-height:78px}
+ .workspace .header h1 {font-size:clamp(22px,2vw,30px)}
+ .workspace .header p {font-size:13px}
+ .workspace .areaBar {margin-bottom:8px}
+ .workspace .tabs button {font-size:13px;min-height:43px;padding-inline:15px}
+ .workspace .deskOverview article {padding:9px 11px;min-height:61px}
+ .workspace .deskOverview article small {font-size:12px}
+ .workspace .deskOverview article div>span {font-size:11px}
+ .workspace .deskOverview .overviewOpen {min-height:46px;font-size:13px}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:minmax(255px,28%) minmax(0,1fr) minmax(245px,26%)}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(440px,calc(100dvh - 260px));min-height:440px;gap:10px}
+ .workspace .channelLayout[data-desk-overview=true] .operationalPane .desk:has(.queue) {min-height:440px}
+ .workspace .channelLayout[data-desk-overview=true] .operationalPane .nextChat {padding-block:5px;margin-bottom:7px}
+ .workspace .queueControls {padding:10px;gap:8px}
+ .workspace .queueTitle h2 {font-size:21px}
+ .workspace .queueTitle>button {min-height:34px;font-size:12px}
+ .workspace .queueList .contact {min-height:76px!important;padding-block:8px!important}
+ .workspace .queueList .contact strong {font-size:13px}
+ .workspace .queueList .contactBody>small {font-size:10px}
+ .workspace .assistant:not(.assistantCollapsed) {padding:9px 10px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle {margin:0 0 6px;padding:3px 0;background:none!important}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle>div {display:none}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle {justify-content:flex-end;position:absolute;right:10px;top:8px}
+ .workspace .assistant:not(.assistantCollapsed) {position:relative}
+ .workspace .assistant:not(.assistantCollapsed) .detailTabs {margin-right:29px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantToggle {min-height:26px;width:26px;padding:0}
+ .workspace .assistant:not(.assistantCollapsed) .assistantToggle svg {width:15px}
+}
+@media(max-height:760px) and (min-width:1101px) {
+ .workspace .heroArtwork {width:clamp(145px,14vw,205px)}
+ .workspace .chatEmpty {padding-top:9px;gap:4px}
+ .workspace .chatEmpty .queueSummary {margin:5px 0}
+ .workspace .chatEmpty .queueSummary article {min-height:65px;padding:6px}
+ .workspace .contextIdle {gap:6px}
+ .workspace .contextIdleIcon {width:43px;height:43px}
+}
+@media(max-width:700px) {.heroArtwork {width:180px}.detailTabs button {min-height:40px}.channelCount {font-size:9px}.priorityBar small {display:none}.contextQuick button {min-height:44px}}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) {--desk-bg:#041623;--surface:#0b2635;--surface-soft:#061e2c;--ink:#f1f9fc;--muted:#aec7d5;--line:#285367;--blue:#2ce2f2;--blue-soft:#103c4c;--desk-action:#087f96;--desk-header:linear-gradient(110deg,#082a3b,#05202e);--desk-rail:#041925}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .header {background:radial-gradient(ellipse at 100% 0%,#0c5263 0,transparent 38%),var(--desk-header)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .tabs button[aria-current=page] {background:linear-gradient(150deg,#086478,#063947)!important;border-color:#32e5ef!important;box-shadow:inset 0 -3px #29e6f2,0 0 12px #08b6cb30!important;color:#fff!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) :is(.overviewOpen,.queueTitle>button) {background:linear-gradient(180deg,#3cecf7,#00b7d1)!important;color:#022533!important;border-color:#58effb!important;box-shadow:0 4px 14px #01bdd52b!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatEmpty {background:radial-gradient(ellipse at 50% 13%,#0b3b4b 0,#061f2e 62%)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatEmpty>.eyebrow {color:#53edf6!important;font-size:11px;letter-spacing:.15em}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .nextActionsPanel {background:linear-gradient(125deg,#0c3444,#092635);border-color:#246076}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail .railActive {border:1px solid #20d9eb;background:linear-gradient(145deg,#0d5063,#082f40);box-shadow:0 0 14px #09bdd12b;color:#5ff4ff}
+}
