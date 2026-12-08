@@ -287,3 +287,5 @@ No commit `b9a6e43`, passaram 16 testes das suítes de ações e prévia de orç
 - **154, parcial:** propostas substituídas continuam excluídas. Se a revisão exibida mudar antes do download, a rota pede para atualizar a ficha.
 
 Passaram 36 verificações locais das suítes de ações, orçamento, inbound e perfil, além da análise de sintaxe das mudanças. A geração do arquivo em sessão autenticada e o transporte com provedor simulado seguem pendentes. Nenhuma mensagem real foi enviada.
+
+No commit `818fd47`, o PDF foi gerado localmente com jsPDF e conferido por extração do texto. A saída preservou a revisão 2, as três linhas do escopo e ambas as condições de pagamento. A prévia ficou pronta. Atendimento retornou HTTP 200 e a rota de download retornou HTTP 403 sem sessão.
