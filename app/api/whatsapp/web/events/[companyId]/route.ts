@@ -1,3 +1,4 @@
+import { recordWhatsAppSync } from "../../../../../../lib/chatdesk-channel-store";
 import { chronologicalMessages, insertObservedMessage, isDelayedInbound } from "../../../../../../lib/chatdesk-event-order";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
@@ -35,7 +36,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       next.updatedAt = new Date().toISOString();
       return next;
     });
-    if (!events.length) return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });
+    if (!events.length) {
+      if (outgoingEvents.length || receipts.length) await recordWhatsAppSync(companyId).catch(() => {});
+      return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });
+    }
     const settings = await chatSettings(companyId);
     for (const event of events) {
       const triage = localTriage(event.text);
@@ -147,6 +151,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         return next;
       });
     }
+    await recordWhatsAppSync(companyId).catch(() => {});
     return NextResponse.json({ received: events.length });
   } catch { return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
 }

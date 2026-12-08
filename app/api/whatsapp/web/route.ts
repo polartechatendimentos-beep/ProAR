@@ -1,3 +1,4 @@
+import { readWhatsAppSync } from "../../../../lib/chatdesk-channel-store";
 import { NextRequest, NextResponse } from "next/server";
 import { readSession } from "../../../../lib/proar-auth";
 import { assertActiveWhatsAppCompany, ensureEvolutionConnection, evolutionConnection, managedEvolutionAvailable, setEvolutionAutomation } from "../../../../lib/evolution-tenant";
@@ -22,10 +23,13 @@ async function connection(request: NextRequest, pair: boolean) {
     await assertActiveWhatsAppCompany(session.companyId);
     const stored = pair ? await ensureEvolutionConnection(session.companyId) : await evolutionConnection(session.companyId);
     if (!stored) return NextResponse.json({ configured: managedEvolutionAvailable(), needsProvisioning: true, state: "close", automationEnabled: false }, { headers });
-    const status = await evolutionRequestWithConfig(stored.config, "instance/connectionState");
+    const [status, lastSyncAt] = await Promise.all([
+      evolutionRequestWithConfig(stored.config, "instance/connectionState"),
+      readWhatsAppSync(session.companyId).catch(() => undefined),
+    ]);
     const state = status.instance?.state;
     if (!["open", "connecting", "close"].includes(state)) throw new Error("Estado de conexão não reconhecido.");
-    const result = { configured: true, state, automationEnabled: stored.automationEnabled, automationAvailable: process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED === "true" };
+    const result = { configured: true, state, lastSyncAt, automationEnabled: stored.automationEnabled, automationAvailable: process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED === "true" };
     if (!pair || state === "open") return NextResponse.json(result, { headers });
     const connected = await evolutionRequestWithConfig(stored.config, "instance/connect");
     const qr = connected.base64;

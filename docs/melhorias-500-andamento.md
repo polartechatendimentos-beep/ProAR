@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 227–228, 231, 239–240, 282, 284, 288 | 57 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–226, 229–230, 232–238, 241–281, 283, 285–287, 289–300 | 224 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–228, 231, 239–240, 282, 284, 288 | 59 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 229–230, 232–238, 241–281, 283, 285–287, 289–300 | 222 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -357,3 +357,10 @@ Passaram 18 testes locais de orçamento, ações e duração de áudio. A prévi
 Passaram 20 testes com os fixtures de inbound e perfil, incluindo um evento atrasado repetido, preservação do estado concluído e ausência de novo despacho. A homologação autenticada do histórico segue pendente. Nenhuma mensagem real foi enviada.
 
 A prévia de `b2418cf` abriu Atendimento (HTTP 200) e a API da fila bloqueou acesso sem sessão (HTTP 401). Nenhum evento foi enviado à prévia.
+
+## Estado do WhatsApp e atividade do canal — itens 224 e 225
+
+- **224, parcial:** a tela de configuração exibe a hora em que o ProAR registrou a atividade do webhook do WhatsApp Web. O registro usa a empresa autenticada no webhook, com atualização limitada a uma por minuto. A ausência de registro é explícita. O indicador não representa cobertura do histórico ou confirmação de entrega.
+- **225, parcial:** enquanto a tela de Conexão está visível, ela verifica o canal a cada 30 segundos e avisa quando perde a conexão ou quando o estado não pode ser consultado. Alertas em outras telas e homologação com instância autenticada continuam pendentes.
+
+Passaram 22 testes locais de canal, inbound e perfil. Os testes conferiram o vínculo por empresa, a ausência de data inválida e a distinção entre desconexão e falha de consulta. Nenhuma mensagem real foi enviada.

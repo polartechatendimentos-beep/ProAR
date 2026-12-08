@@ -2,10 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Connection = { configured?: boolean; needsProvisioning?: boolean; state?: "open" | "connecting" | "close"; qr?: string; error?: string; automationEnabled?: boolean; automationAvailable?: boolean };
+import { whatsappChannelNotice, type ChannelState } from "../lib/chatdesk-channel";
+
+type Connection = { configured?: boolean; needsProvisioning?: boolean; state?: ChannelState; lastSyncAt?: string; qr?: string; error?: string; automationEnabled?: boolean; automationAvailable?: boolean };
 
 export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
   const [connection, setConnection] = useState<Connection | null>(null);
+  const lastState = useRef<ChannelState | undefined>(undefined);
+  const refreshVersion = useRef(0);
+  const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [testNumber, setTestNumber] = useState("");
   const [testMessage, setTestMessage] = useState("");
@@ -22,17 +27,23 @@ export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
   }
 
   const refresh = useCallback(async (pair = false, quiet = false) => {
+    const version = ++refreshVersion.current;
     if (!quiet) setBusy(true);
     try {
       const response = await fetch("/api/whatsapp/web", { method: pair ? "POST" : "GET", cache: "no-store", headers: { "X-Proar-Company-ID": companyId } });
       const data: Connection = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível consultar a conexão.");
+      if (version !== refreshVersion.current) return;
+      setNotice(whatsappChannelNotice(lastState.current, data.needsProvisioning ? undefined : data.state, false));
+      lastState.current = data.state;
       setConnection(previous => ({
         ...data,
         qr: data.qr || (!pair && data.state === "connecting" ? previous?.qr : undefined),
       }));
     } catch (error) {
-      setConnection(previous => ({ ...previous, error: error instanceof Error ? error.message : "Falha ao consultar o WhatsApp Web." }));
+      if (version !== refreshVersion.current) return;
+      setNotice(whatsappChannelNotice(lastState.current, undefined, true));
+      setConnection(previous => ({ ...previous, state: undefined, error: error instanceof Error ? error.message : "Falha ao consultar o WhatsApp Web." }));
     } finally {
       if (!quiet) setBusy(false);
     }
@@ -64,10 +75,10 @@ export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
-    if (connection?.state !== "connecting") return;
-    const timer = window.setInterval(() => void refresh(false, true), 4000);
+    if (busy) return;
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh(false, true); }, connection?.state === "connecting" ? 4000 : 30000);
     return () => window.clearInterval(timer);
-  }, [connection?.state, refresh]);
+  }, [busy, connection?.state, refresh]);
 
   useEffect(() => {
     if (!connection?.qr) return;
@@ -85,6 +96,8 @@ export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
         connection?.needsProvisioning ? "Pronto para conectar o WhatsApp da empresa." :
         connection?.state === "close" ? "WhatsApp desconectado" :
         connection?.configured === false ? "A conexão aguarda a configuração segura do servidor Evolution API da NexoCloud pela gestão do ProAR." : "Consultando a conexão desta empresa…")}</p>
+      {notice && <p role="alert">{notice}</p>}
+      {connection?.configured && !connection.needsProvisioning && <p>Último evento sincronizado pelo ProAR: {connection.lastSyncAt ? new Date(connection.lastSyncAt).toLocaleString("pt-BR", {timeZone:"America/Sao_Paulo"}) : "sem registro disponível"}.</p>}
       {connection?.qr && <div>
         <p>No celular, abra Aparelhos conectados e escolha Conectar um aparelho.</p>
         {/* The QR comes from the paired server and expires shortly. */}
