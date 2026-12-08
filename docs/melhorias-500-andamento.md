@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 239, 282, 284, 288 | 53 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 228 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 239–240, 282, 284, 288 | 54 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 241–281, 283, 285–287, 289–300 | 227 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -332,3 +332,9 @@ A prévia de `996dec3` respondeu HTTP 200 em Atendimento. O cabeçalho confirmou
 Passaram 26 testes locais de modelos, despacho de orçamento, inbound e perfil. Os testes de modelos confirmaram preenchimento parcial, equivalência do texto da prévia, bloqueio de perfil sem escrita e preservação das notas internas. Nenhuma mensagem real foi enviada.
 
 A prévia de `0053894` abriu Atendimento (HTTP 200) e a API da fila bloqueou acesso sem sessão (HTTP 401).
+
+## Anexos recebidos e velocidade do áudio — item 240
+
+**Parcialmente validado.** O histórico das conversas individuais abre fotos, áudio e vídeo recebidos e oferece download de PDF, para formatos compatíveis e até 4 MB. Áudios têm seleção de velocidade de 1×, 1,5× e 2×. O servidor usa a conexão WhatsApp da empresa e verifica a sessão, o acesso à conversa, a mensagem recebida e a identidade devolvida pelo provedor quando disponível. O navegador carrega o arquivo só quando solicitado. Transcrição acessível, mídias em grupos e homologação autenticada com o provedor da prévia permanecem pendentes.
+
+Passaram 22 testes locais de mídias, inbound e perfil. Os fixtures verificaram a validação de quatro formatos, o tamanho e a recusa de tipo, direção ou identidade divergente. Nenhuma mensagem real foi enviada.

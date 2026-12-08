@@ -28,7 +28,7 @@ const mediaFormat = {
   "audio/webm": { extension: "webm", kind: "áudio", signature: (b: Buffer) => b.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])) },
 } as const;
 
-async function boundedJson(response: Response, limit: number) {
+export async function boundedJson(response: Response, limit: number) {
   if (!response.body) throw new Error("No response body");
   const length = Number(response.headers.get("content-length"));
   if (!response.ok || (length > limit)) {
