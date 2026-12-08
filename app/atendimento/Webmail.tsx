@@ -131,7 +131,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      try{
        const current=await api<Watch>("?watch=1",undefined,ctrl.signal);
        if(ctrl.signal.aborted||locked.current)return;
-       onInbox(current.inbox);
+       onInbox({...current.inbox,markers:current.markers});
        if(current.accounts.map(a=>a.id).join()!==accounts.map(a=>a.id).join())setAccounts(current.accounts);
        if(active&&!current.accounts.some(a=>a.id===active)){
          setSync("A sessão desta conta expirou. Reconecte para continuar.");

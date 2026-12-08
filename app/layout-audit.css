@@ -168,3 +168,5 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table) tbody tr:hover {background:#103746!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.mobile-nav,.header-popover,.appearance-toolbar-controls) {background:#092432!important;border-color:var(--ux-border)!important}
 }
+
+.proar-visit-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
