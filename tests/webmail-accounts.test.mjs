@@ -39,7 +39,7 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
   constructor({auth}){this.auth=auth;}
   on(){}
   async connect(){if(!box.has(this.auth.user))throw Error("fixture unavailable");}
-  async mailboxOpen(){const row=box.get(this.auth.user);this.mailbox={uidValidity:row.validity,uidNext:row.next};}
+  async mailboxOpen(){const row=box.get(this.auth.user);this.mailbox={uidValidity:row.validity,uidNext:row.next,exists:1};}
   async search(){return [7];}
   async fetchAll(){return [{uid:7,flags:new Set(),envelope:{subject:this.auth.user}}];}
   async fetchOne(_id,fields){return fields.size?{size:12}:{source:this.auth.user};}
@@ -68,6 +68,10 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  assert.equal((await get("?account="+id2)).body.messages[0].subject,sample2);
  const watch=(await get("?watch=1")).body;
  assert.equal(watch.markers.find(x=>x.id===id2).marker,"99:23");
+ assert.equal(watch.inbox.items.length,2);
+ assert.equal(watch.inbox.items.find(x=>x.accountId===id2).subject,sample2);
+ assert.equal(watch.inbox.items.find(x=>x.accountId===id2).validity,"99");
+ assert.ok(!JSON.stringify(watch).includes('"text"'));
  assert.ok(!JSON.stringify(watch).includes('"pass"'));
  assert.equal((await post({action:"reply",account:"outro",uid:7,validity:"99",text:"resposta de teste"})).status,403);
  assert.equal((await post({action:"reply",account:id2,uid:7,validity:"88",text:"resposta de teste"})).status,502);
