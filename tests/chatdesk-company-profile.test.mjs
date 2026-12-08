@@ -9,7 +9,7 @@ import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting,valida
 import {validateChatQuickReplies,validateBusinessHours,validateChatAutomationFlows,defaultChatQuickReplies,localTriage,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake} from "../lib/chatdesk-local.ts";
 import {chatReplyContext} from "../lib/chatdesk-ai-context.ts";
 import {applyChatDeliveryReceipt,completeChatSend} from "../lib/chatdesk-delivery.ts";
-import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound,parseEvolutionDelivery,canReplyToNewInbound} from "../lib/chatdesk-events.ts";
+import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound} from "../lib/chatdesk-events.ts";
 
 const load=async(file)=>stripTypeScriptTypes(await readFile(new URL(file,import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const alpha={tone:"formal",serviceArea:"Mirassol",catalog:["Manutenção PMOC"],departments:["PMOC"]};
@@ -57,7 +57,7 @@ test("actual profile store and event handler keep two companies and one identica
  const secret="not-a-real-secret".repeat(3);
  const handler=runInNewContext((await load("../app/api/whatsapp/web/events/[companyId]/route.ts"))+"\nPOST",{
   NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
-  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionDelivery,canReplyToNewInbound,
+  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
   chatSettings:store.chatSettings,localTriage,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,
