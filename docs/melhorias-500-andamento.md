@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 99, 143, 152, 154, 159, 182–184, 221–223, 239, 282, 284, 288 | 47 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 94–95, 97, 100–142, 144–147, 149–151, 153, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 234 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 99, 143, 152–154, 159, 182–184, 221–223, 239, 282, 284, 288 | 48 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 94–95, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 233 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -279,3 +279,11 @@ A prévia do commit `0dd21e7` ficou pronta. A página do Atendimento retornou HT
 A revisão e o parcelamento foram conferidos com dados fictícios. Nenhuma taxa padrão foi aplicada e nenhuma mensagem real foi enviada.
 
 No commit `b9a6e43`, passaram 16 testes das suítes de ações e prévia de orçamento. A prévia ficou pronta, respondeu HTTP 200 em Gestão e Atendimento e HTTP 403 na consulta da ficha sem sessão. A homologação autenticada do controle de substituição e da ficha segue pendente.
+
+## PDF da revisão na ficha do Atendimento — itens 152–154
+
+- **152, parcial:** a geração do PDF usa os mesmos dados da prévia. O cenário fictício de revisão 2 preservou quatro instalações, R$ 2.500 à vista e 10 × R$ 277,50, total de R$ 2.775. Nenhuma taxa foi inferida.
+- **153, parcial:** a ficha ganhou a ação de baixar o PDF. A rota usa a sessão da empresa, exige leitura da conversa e as permissões comercial e de clientes. Confere novamente a revisão e bloqueia a geração a partir de um escopo truncado. Persistência do PDF e envio pelo WhatsApp seguem pendentes.
+- **154, parcial:** propostas substituídas continuam excluídas. Se a revisão exibida mudar antes do download, a rota pede para atualizar a ficha.
+
+Passaram 36 verificações locais das suítes de ações, orçamento, inbound e perfil, além da análise de sintaxe das mudanças. A geração do arquivo em sessão autenticada e o transporte com provedor simulado seguem pendentes. Nenhuma mensagem real foi enviada.

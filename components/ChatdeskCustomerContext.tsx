@@ -3,12 +3,33 @@ import { useEffect, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;visitMessage?:string};
-type Budget = { id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null; unit: string; unitValue: number | null; priceRule: string }[]; installments: number[]; orderIds: string[] };
+type Budget = { version: string; id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null; unit: string; unitValue: number | null; priceRule: string }[]; installments: number[]; orderIds: string[] };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}:{ companyId:string; phone:string; onAction:()=>void; onInsertVisit?:(message:string)=>void }) {
   const [data,setData] = useState<Context|null>(null);
   const [error,setError] = useState("");
+  const [pdfStatus, setPdfStatus] = useState("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  async function downloadBudget(budget: Budget) {
+    setPdfStatus("");
+    setPdfBusy(true);
+    try {
+      const params = new URLSearchParams({contextPhone: phone, budgetPdf: budget.id, version: budget.version});
+      const response = await fetch("/api/atendimento/acoes?" + params, {headers: {"X-Proar-Company-ID":companyId}, cache:"no-store"});
+      if (!response.ok) throw new Error((await response.json()).error || "PDF indisponível.");
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "proar-orcamento-" + budget.id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0,80) + ".pdf";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      setPdfStatus(error instanceof Error ? error.message : "PDF indisponível.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
   const [unit,setUnit] = useState("");
   const [equipmentId,setEquipmentId] = useState("");
   const [loadedFilter,setLoadedFilter] = useState("");
@@ -25,7 +46,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
       <details open><summary>Próximas visitas</summary>{data.upcoming.length?data.upcoming.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small>{onInsertVisit && order.visitMessage && <button type="button" onClick={() => { if (order.visitMessage) onInsertVisit(order.visitMessage); }}>Inserir visita confirmada no rascunho</button>}</article>):<p>Nenhuma visita com data e horário para esta seleção.</p>}</details>
       <details><summary>Ordens de serviço • {data.filteredOrderCount} encontrada(s)</summary>{data.orders.length?data.orders.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small></article>):<p>Nenhuma OS para esta seleção.</p>}{data.filteredOrderCount>data.orders.length && <p>Mostrando as cinco OS mais recentes desta seleção.</p>}</details>
     </>}
-    {!!data.budgets?.length && <details><summary>Prévia dos orçamentos</summary>{data.budgets.map(budget => <article key={budget.id}>
+    {!!data.budgets?.length && <details><summary>Prévia dos orçamentos</summary>{pdfStatus && <p role="alert">{pdfStatus}</p>}{data.budgets.map(budget => <article key={budget.id}>
       <b>{budget.id}{budget.reference ? " · " + budget.reference : ""}</b>
       <span>Total {currency(budget.total)} · {budget.paymentMethod || "Pagamento não informado"}</span>
       <small>{budget.validUntil ? "Válido até " + budget.validUntil.split("-").reverse().join("/") : "Validade não informada"}</small>
@@ -36,6 +57,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
         {" · Total parcelado " + currency(budget.installments.reduce((sum,value) => sum + value, 0) / 100)}
       </small>}
       {budget.orderIds.length > 0 && <small>OS geradas: {budget.orderIds.join(" · ")}</small>}
+      <button type="button" disabled={pdfBusy || loadedFilter !== query} onClick={() => void downloadBudget(budget)}>Baixar PDF desta revisão</button>
       <ul>{budget.scope.map((item,index) => <li key={index}>
         {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
         {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}

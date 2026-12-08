@@ -7,6 +7,7 @@ import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
 import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, customerDuplicateCandidates, chatBudgetPreviews, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
 import { assertActiveWhatsAppCompany } from "../../../../lib/evolution-tenant";
+import { budgetPdf } from "../../../../lib/chatdesk-budget-pdf";
 import { dispatchEvolutionJob } from "../../../../lib/evolution-jobs";
 export const runtime = "nodejs";
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -36,11 +37,28 @@ export async function GET(request: NextRequest) {
       const equipmentId = request.nextUrl.searchParams.get("equipmentId") || undefined;
       const chat = await readChat(access.companyId, contextPhone);
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
+      const mayViewBudget = hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar");
+      const budgets = mayViewBudget ? chatBudgetPreviews(state, contextPhone, hasPermission(access.session, "os.visualizar")) : [];
+      const fingerprint = (budget: typeof budgets[number]) => hash({ ...budget, orderIds: [] });
+      const pdfId = request.nextUrl.searchParams.get("budgetPdf");
+      if (pdfId !== null) {
+        if (!mayViewBudget) return reply({ error: "Seu perfil não permite acessar o orçamento." }, 403);
+        const budget = budgets.find(item => item.id === pdfId);
+        if (!budget) return reply({ error: "Orçamento indisponível. Atualize a ficha do cliente." }, 404);
+        if (request.nextUrl.searchParams.get("version") !== fingerprint(budget))
+          return reply({ error: "O orçamento mudou. Atualize a ficha antes de baixar." }, 409);
+        if (!budget.scopeComplete) return reply({ error: "O escopo completo deste orçamento deve ser consultado na Gestão." }, 422);
+        const customer = chatCustomerContext(state, contextPhone).customer;
+        if (!customer) return reply({ error: "Cliente indisponível." }, 404);
+        const filename = "proar-orcamento-" + budget.id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) + ".pdf";
+        return new Response(budgetPdf(budget, String(customer.name || "")), {
+          headers: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="' + filename + '"', "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      }
       return reply({
         context: {
           ...chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId}),
-          budgets: hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar")
-            ? chatBudgetPreviews(state, contextPhone, hasPermission(access.session, "os.visualizar")) : [],
+          budgets: budgets.map(budget => ({ ...budget, version: fingerprint(budget) })),
         },
       });
     }

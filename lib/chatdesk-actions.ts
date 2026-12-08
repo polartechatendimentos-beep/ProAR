@@ -258,6 +258,7 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
       reference: typeof row.reference === "string" ? row.reference : "",
       validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
       total: row.value as number,
+      scopeComplete: !Array.isArray(row.purchaseItems) || (row.purchaseItems.length <= 50 && row.purchaseItems.every(item => typeof item?.description === "string")),
       paymentMethod: typeof row.paymentMethod === "string" ? row.paymentMethod : "",
       orderIds: ordersByBudget.get(String(row.id)) || [],
       scope: (Array.isArray(row.purchaseItems) ? row.purchaseItems : []).slice(0, 50)
