@@ -3,9 +3,9 @@ import { db } from "@/db";
 import { automationFlows, automationRuns } from "@/db/schema";
 import { randomUUID } from "node:crypto";
 
-export const triggers = ["manual", "obra.criada"] as const;
+export const triggers = ["manual", "obra.criada", "licitacao.criada", "documento.cadastrado", "checklist.criado"] as const;
 export type Trigger = typeof triggers[number];
-export type Condition = { field: "always" | "status" | "cidade"; equals: string };
+export type Condition = { field: "always" | "status" | "cidade" | "uf" | "risco" | "tipo"; equals: string };
 export type Action = { kind: "task" | "approval"; title: string; detail: string };
 export type Definition = { name: string; trigger: Trigger; condition: Condition; action: Action; enabled: boolean };
 export function parseDefinition(input: unknown): Definition {
@@ -15,7 +15,7 @@ export function parseDefinition(input: unknown): Definition {
   const a = v.action as Partial<Action> | undefined;
   const name = typeof v.name === "string" ? v.name.trim() : "";
   if (!name || name.length > 120 || !triggers.includes(v.trigger as Trigger) ||
-      !c || !["always", "status", "cidade"].includes(c.field || "") ||
+      !c || !["always", "status", "cidade", "uf", "risco", "tipo"].includes(c.field || "") ||
       typeof c.equals !== "string" || c.equals.length > 120 ||
       (c.field !== "always" && !c.equals.trim()) ||
       !a || !["task","approval"].includes(a.kind || "") ||
