@@ -338,3 +338,5 @@ A prévia de `0053894` abriu Atendimento (HTTP 200) e a API da fila bloqueou ace
 **Parcialmente validado.** O histórico das conversas individuais abre fotos, áudio e vídeo recebidos e oferece download de PDF, para formatos compatíveis e até 4 MB. Áudios têm seleção de velocidade de 1×, 1,5× e 2×. O servidor usa a conexão WhatsApp da empresa e verifica a sessão, o acesso à conversa, a mensagem recebida e a identidade devolvida pelo provedor quando disponível. O navegador carrega o arquivo só quando solicitado. Transcrição acessível, mídias em grupos e homologação autenticada com o provedor da prévia permanecem pendentes.
 
 Passaram 22 testes locais de mídias, inbound e perfil. Os fixtures verificaram a validação de quatro formatos, o tamanho e a recusa de tipo, direção ou identidade divergente. Nenhuma mensagem real foi enviada.
+
+A prévia de `b6ee0f5` abriu o Atendimento (HTTP 200) e bloqueou a rota de anexos sem sessão (HTTP 403). A chamada sem sessão não consultou o provedor.
