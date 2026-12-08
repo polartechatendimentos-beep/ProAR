@@ -330,3 +330,5 @@ A prévia de `996dec3` respondeu HTTP 200 em Atendimento. O cabeçalho confirmou
 - **85, parcial:** a prévia do texto usa a mesma composição de assinatura e mensagem do envio manual. A renderização visual do WhatsApp e a homologação autenticada ainda precisam ser conferidas.
 
 Passaram 26 testes locais de modelos, despacho de orçamento, inbound e perfil. Os testes de modelos confirmaram preenchimento parcial, equivalência do texto da prévia, bloqueio de perfil sem escrita e preservação das notas internas. Nenhuma mensagem real foi enviada.
+
+A prévia de `0053894` abriu Atendimento (HTTP 200) e a API da fila bloqueou acesso sem sessão (HTTP 401).
