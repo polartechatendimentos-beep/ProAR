@@ -9,6 +9,7 @@ test("histórico inicial não alerta; somente novas mensagens, uma vez por ID",(
   const second=observeInbox([signal("nova",40),signal("nova",40),signal("antiga",30)],first.cursor,40);
   assert.deepEqual(second.added.map(item=>item.key),["nova"]);
   assert.deepEqual(observeInbox([signal("nova",40)],second.cursor,40).added,[]);
+  assert.deepEqual(observeInbox([signal("nova",41)],second.cursor,40).added,[]);
   const sameTime=observeInbox([signal("nova",40),signal("outra",40)],second.cursor,40);
   assert.deepEqual(sameTime.added.map(item=>item.key),["outra"]);
 });

@@ -5,16 +5,13 @@ export type AlertCursor = {watermark:number; keys:string[]};
 export function observeInbox(signals:readonly InboxSignal[], cursor:AlertCursor|undefined, since=0) {
   const valid=signals.filter(row=>Number.isFinite(row.value)&&row.value>0);
   const watermark=Math.max(since,cursor?.watermark??0,...valid.map(row=>row.value));
-  const atBoundary=new Set(cursor?.watermark===watermark?cursor.keys:[]);
-  const seen=new Set(atBoundary);
+  const seen=new Set(cursor?.keys??[]);
   const added:InboxSignal[]=[];
   for(const row of valid) {
-    if(cursor && row.value>=cursor.watermark && row.value>=since && !seen.has(row.key) &&
-      (row.value>cursor.watermark || !cursor.keys.includes(row.key))) added.push(row);
-    seen.add(row.key);
-    if(row.value===watermark) atBoundary.add(row.key);
+    if(cursor && row.value>=cursor.watermark && row.value>=since && !seen.has(row.key)) added.push(row);
+    if(row.value>=since) {seen.delete(row.key);seen.add(row.key);}
   }
-  return {cursor:{watermark,keys:[...atBoundary]},added};
+  return {cursor:{watermark,keys:[...seen].slice(-1024)},added};
 }
 
 const offsetFormatter=new Intl.DateTimeFormat("en",{timeZone:"America/Sao_Paulo",timeZoneName:"longOffset"});
