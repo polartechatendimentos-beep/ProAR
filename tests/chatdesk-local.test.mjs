@@ -69,3 +69,33 @@ test('only a manager can record renewed consent and automatic replies remain pau
  const renewed=applyChatCommand(blocked,{...actor,admin:true},{requestId:id,action:'consent',text:'Cliente autorizou por telefone'},'2026-11-12T11:00:00Z').chat;
  assert.equal(renewed.optOut,false);assert.equal(renewed.botPaused,true);assert.equal(renewed.messages.at(-1).direction,'event');assert.ok(renewed.messages.at(-1).text.includes('Cliente autorizou por telefone'));
 });
+
+test('contextual webhook handles ordinary customers, honors the test allowlist and never replays an inbound',async()=>{
+ const {pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake}=await import('../lib/chatdesk-local.ts');
+ const {canReplyToNewInbound}=await import('../lib/chatdesk-events.ts');
+ const {authorizeAutomaticDelivery,markAutomaticReplyBlocked}=await import('../lib/chatdesk-automatic-hold.ts');
+ const {completeChatSend}=await import('../lib/chatdesk-delivery.ts');
+ const code=await source('../app/api/whatsapp/web/events/[companyId]/route.ts');
+ const phone='5517999990000',now=Date.now(),activatedAt=new Date(now-60000).toISOString();
+ let current=null,sends=[],settings={botEnabled:true,botActivatedAt:activatedAt,botTestPhone:'',companyName:'Teste',greeting:'',flows:[]};
+ const webhook=runInNewContext(code+'\nPOST',{
+  NextResponse:{json:(body,options={})=>({body,status:options.status??200})},validChatWebhookToken:()=>true,requiredSecret:()=> 's'.repeat(32),
+  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'}},Date,JSON,structuredClone,assertActiveWhatsAppCompany:async()=>{},
+  evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],
+  chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
+  changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},
+  localTriage,canReplyToNewInbound,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
+  recordAppointmentReply:async()=>false,authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
+  dispatchEvolutionJob:async(_company,key,to,text,allowed)=>{if(!await allowed())return {status:'blocked-context'};sends.push({key,to,text});return {status:'accepted',messageId:'provider-'+sends.length};}
+ });
+ const send=async(id,text,at=new Date(now-1000).toISOString())=>webhook({headers:new Headers(),text:async()=>JSON.stringify({instance:'instance',events:[{id,text,phone,name:'Cliente de teste',at}]})},{params:Promise.resolve({companyId:'a'})});
+ assert.equal((await send('unknown','Vocês atendem aqui na minha região?')).status,200);
+ assert.equal(sends.length,1);assert.equal(current.messages.find(m=>m.id==='unknown').pilotTurn,undefined);
+ assert.equal((await send('unknown','Vocês atendem aqui na minha região?')).status,200);assert.equal(sends.length,1);
+ current=null;settings={...settings,botTestPhone:'5517888880000'};
+ await send('outside-test','Olá, gostaria de informações');assert.equal(sends.length,1);
+ current=null;settings={...settings,botTestPhone:''};
+ await send('old','Olá',new Date(now-120000).toISOString());assert.equal(sends.length,1);
+ current=null;await send('stop','Não quero mais receber mensagens');assert.equal(sends.length,1);assert.equal(current.optOut,true);
+ current={...chat(),assignee:'jose',botPaused:true};await send('human','Olá, preciso de ajuda');assert.equal(sends.length,1);
+});
