@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 239, 282, 284, 288 | 50 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 231 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 239, 282, 284, 288 | 53 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 228 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -322,3 +322,11 @@ A prévia de `db855fc` respondeu HTTP 200 em Atendimento e HTTP 403 na ficha sem
 Dois testes locais passaram para formato, prioridade dos metadados, duração desconhecida e gravação sem metadados finitos. A sintaxe do componente foi conferida. Ainda falta homologar microfone, reprodução, descarte e envio com conta de demonstração e provedor simulado em desktop e celular. Nenhuma mensagem real foi enviada.
 
 A prévia de `996dec3` respondeu HTTP 200 em Atendimento. O cabeçalho confirmou a permissão de reprodução de áudio a partir do endereço local. A leitura do cabeçalho não comprova reprodução ou captura em dispositivos reais.
+
+## Campos de modelos e prévia da resposta — itens 83–85
+
+- **83, parcial:** atalhos por clique ou teclado preenchem nome e OS da conversa e unidade quando a fila já retornou o vínculo com a mesma OS.
+- **84, parcial:** a redação lista campos conhecidos que ainda precisam ser preenchidos. O servidor bloqueia o envio ao cliente com essas marcações, mantendo o uso de colchetes em notas internas.
+- **85, parcial:** a prévia do texto usa a mesma composição de assinatura e mensagem do envio manual. A renderização visual do WhatsApp e a homologação autenticada ainda precisam ser conferidas.
+
+Passaram 26 testes locais de modelos, despacho de orçamento, inbound e perfil. Os testes de modelos confirmaram preenchimento parcial, equivalência do texto da prévia, bloqueio de perfil sem escrita e preservação das notas internas. Nenhuma mensagem real foi enviada.

@@ -1,3 +1,4 @@
+import { formatOutgoingReply, missingReplyFields } from "./chatdesk-composer.ts";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { isChatSnoozed, chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
@@ -777,13 +778,14 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     case "note": case "send": {
       const text = String(command.text || "").trim();
       if (!text || text.length > 3000) throw new Error("Escreva uma mensagem de até 3.000 caracteres.");
+      if (command.action === "send" && missingReplyFields(text).length) throw new Error("Preencha os campos do modelo antes de enviar.");
       if (command.action === "send" && next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Assuma o atendimento ou solicite transferência ao responsável.");
       if (command.action === "send" && next.optOut) throw new Error("O cliente solicitou a interrupção das mensagens. Confira a solicitação antes de responder.");
       const quote = command.action === "send" && command.quoteId
         ? next.messages.find(message => message.id === command.quoteId && canQuoteCustomerMessage(message))
         : undefined;
       if (command.action === "send" && command.quoteId && !quote) throw new ChatPendingChanged("A mensagem citada não está disponível nesta conversa.");
-      next.messages.push({ ...(quote ? { replyToId: quote.id } : {}), id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : `${chatSignature(actor)}\n${text}`, at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
+      next.messages.push({ ...(quote ? { replyToId: quote.id } : {}), id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : formatOutgoingReply(chatSignature(actor), text), at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
       if (command.action === "send") { next.assignee ||= actor.username; next.botPaused = true; }
       break;
     }
