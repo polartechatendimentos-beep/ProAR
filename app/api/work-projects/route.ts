@@ -5,7 +5,6 @@ import { readSession } from "@/lib/proar-auth";
 import { assertCompanyAccess, getEffectiveCompanyId } from "@/lib/company-access";
 import { desc, eq } from "drizzle-orm";
 import crypto from "crypto";
-import { dispatchAutomation } from "@/lib/automation-engine";
 
 export async function GET(request: Request) {
   try {
@@ -93,8 +92,6 @@ export async function POST(request: Request) {
       });
     } catch (e) {}
 
-    // A criação da obra permanece válida mesmo se a automação estiver indisponível.
-    await dispatchAutomation(companyId, "obra.criada", `obra.criada:${newWork.id}`, { status: newWork.status, cidade: newWork.cidade }, session.id).catch(error => console.error("automation obra.criada", error));
     return NextResponse.json({ success: true, data: newWork });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
