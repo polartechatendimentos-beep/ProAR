@@ -12,11 +12,13 @@ function contrast(a,b) {
  const values=[luminance(a),luminance(b)].sort((x,y)=>y-x);
  return (values[0]+0.05)/(values[1]+0.05);
 }
-test("dez cores únicas são usadas em módulos, com variantes para fundo claro e escuro",()=>{
- const samples=["Clientes","Financeiro","Agenda","Ordens de serviço","Obras","Estoque","Painel inicial","Base Técnica","Vendas","Configurações"].map(moduleBrandTone);
+test("quinze cores únicas são usadas em módulos, com variantes para fundo claro e escuro",()=>{
+ const samples=["Clientes","PMOC e conformidade","Agenda","Ordens de serviço","Compras","Equipamentos","Painel inicial","Base Técnica","Vendas","Configurações","Estoque","Licitações","Obras","Funcionários","Financeiro"].map(moduleBrandTone);
  assert.deepEqual([...new Set(samples)].sort(),[...brandTones].sort());
  assert.equal(moduleBrandTone("constructor"),undefined);
  assert.ok(Object.values(fieldBrandModules).every(n=>moduleBrandTone(n)));
+ assert.ok(["Lembretes","Assistente local","Conexão"].every(n=>moduleBrandTone(n)));
+ assert.equal(moduleBrandTone("E-mail"),"azul-oceano");
  for(const tone of brandTones) {
   for(const kind of ["swatch","on-dark","on-light"]) assert.match(css,new RegExp("--brand-"+kind+"-"+tone+":#[a-f0-9]{6}"));
   const dark=css.match(new RegExp("--brand-on-dark-"+tone+":#([a-f0-9]{6})"))[1];

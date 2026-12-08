@@ -10,6 +10,11 @@
   --brand-swatch-azul-marinho:#102c3e; --brand-on-dark-azul-marinho:#98b6f7; --brand-on-light-azul-marinho:#284b85;
   --brand-swatch-azul-indigo:#202e48; --brand-on-dark-azul-indigo:#b9b7ff; --brand-on-light-azul-indigo:#4d4394;
   --brand-swatch-azul-marinho-escuro:#111c2c; --brand-on-dark-azul-marinho-escuro:#a5bcdb; --brand-on-light-azul-marinho-escuro:#384e72;
+  --brand-swatch-ambar:#d6a354; --brand-on-dark-ambar:#f4ce8b; --brand-on-light-ambar:#785000;
+  --brand-swatch-violeta:#8b70bf; --brand-on-dark-violeta:#cdbbff; --brand-on-light-violeta:#62439a;
+  --brand-swatch-cobre:#ce875e; --brand-on-dark-cobre:#ffc3a1; --brand-on-light-cobre:#98451d;
+  --brand-swatch-rosa:#ca7ca5; --brand-on-dark-rosa:#f5b5d8; --brand-on-light-rosa:#96376d;
+  --brand-swatch-esmeralda:#4c9f80; --brand-on-dark-esmeralda:#9de3bd; --brand-on-light-esmeralda:#166345;
 }
 [data-proar-brand="hortela"] {--brand-ink-dark:var(--brand-on-dark-hortela);--brand-ink-light:var(--brand-on-light-hortela);--brand-swatch:var(--brand-swatch-hortela);}
 [data-proar-brand="verde-agua"] {--brand-ink-dark:var(--brand-on-dark-verde-agua);--brand-ink-light:var(--brand-on-light-verde-agua);--brand-swatch:var(--brand-swatch-verde-agua);}
@@ -21,6 +26,11 @@
 [data-proar-brand="azul-marinho"] {--brand-ink-dark:var(--brand-on-dark-azul-marinho);--brand-ink-light:var(--brand-on-light-azul-marinho);--brand-swatch:var(--brand-swatch-azul-marinho);}
 [data-proar-brand="azul-indigo"] {--brand-ink-dark:var(--brand-on-dark-azul-indigo);--brand-ink-light:var(--brand-on-light-azul-indigo);--brand-swatch:var(--brand-swatch-azul-indigo);}
 [data-proar-brand="azul-marinho-escuro"] {--brand-ink-dark:var(--brand-on-dark-azul-marinho-escuro);--brand-ink-light:var(--brand-on-light-azul-marinho-escuro);--brand-swatch:var(--brand-swatch-azul-marinho-escuro);}
+[data-proar-brand="ambar"] {--brand-ink-dark:var(--brand-on-dark-ambar);--brand-ink-light:var(--brand-on-light-ambar);--brand-swatch:var(--brand-swatch-ambar);}
+[data-proar-brand="violeta"] {--brand-ink-dark:var(--brand-on-dark-violeta);--brand-ink-light:var(--brand-on-light-violeta);--brand-swatch:var(--brand-swatch-violeta);}
+[data-proar-brand="cobre"] {--brand-ink-dark:var(--brand-on-dark-cobre);--brand-ink-light:var(--brand-on-light-cobre);--brand-swatch:var(--brand-swatch-cobre);}
+[data-proar-brand="rosa"] {--brand-ink-dark:var(--brand-on-dark-rosa);--brand-ink-light:var(--brand-on-light-rosa);--brand-swatch:var(--brand-swatch-rosa);}
+[data-proar-brand="esmeralda"] {--brand-ink-dark:var(--brand-on-dark-esmeralda);--brand-ink-light:var(--brand-on-light-esmeralda);--brand-swatch:var(--brand-swatch-esmeralda);}
 @media (forced-colors:none) {
   :root:not([data-proar-high-contrast="true"]) :is(.app-shell,.proar-ui-surface:not([data-proar-accessible="true"])) [data-proar-brand] {--brand-ink:var(--brand-ink-dark)}
   :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .app-shell [data-proar-brand],
@@ -62,5 +72,15 @@
   }
   :root:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button[data-proar-brand-detail] .shortcut-icon svg {
     color:var(--brand-ink)!important;
+  }
+}
+
+/* Realces departamentais: o fundo principal e a sinalização de estados permanecem intactos. */
+@media screen and (forced-colors:none) {
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]):not(:disabled) .nav-icon {
+    background:color-mix(in srgb,var(--brand-ink) 12%,transparent);
+  }
+  :root:not([data-proar-high-contrast="true"]) :is(.app-shell,.proar-ui-surface:not([data-proar-accessible="true"])) [data-proar-brand-nav]:not([aria-current="page"]):not(:disabled):hover {
+    box-shadow:inset 0 -2px color-mix(in srgb,var(--brand-ink) 65%,transparent);
   }
 }
