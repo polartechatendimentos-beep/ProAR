@@ -168,3 +168,17 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table) tbody tr:hover {background:#103746!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.mobile-nav,.header-popover,.appearance-toolbar-controls) {background:#092432!important;border-color:var(--ux-border)!important}
 }
+
+/* Fine-grained premium reference: dedicated operational surfaces that do not use .panel. */
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.finance-navigation,.finance-filter-tools,.finance-management-grid>.panel,.finance-kpi,.predictive-stock-panel,.vehicle-tools-card,.stock-location-summary,.erp-receipt-line,.report-filter-bar,.report-active-filter,.report-card,.commercial-manager,.budget-saved,.cashflow-panel,.pdv-command,.pdv-context,.pmoc-workspace>.pmoc-hero,.pmoc-kpis>article,.settings-health,.settings-switch,.settings-nav,.houses-toolbar,.work-config-section,.bidding-summary>article,.tender-card-detail,.technical-base-panel){background:var(--proar-premium-panel)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.finance-main-tabs,.finance-sub-tabs,.pdv-tabs,.customer-tab-content,.management-toolbar,.commercial-manager-toolbar,.bidding-filters,.report-filter-bar){border-color:var(--ux-border)!important;background:var(--ux-surface)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.module-summary,.finance-kpis,.report-kpis,.commercial-kpis,.bidding-summary,.management-stats)>article{box-shadow:inset 0 1px #48d3e221,0 5px 14px #0002!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table,.finance-titles-wrap){border-radius:10px}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table) tbody tr:nth-child(even){background:#0b2533}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.list-search,.wide-search,.budget-search,.pdv-search,.finance-search){background:var(--ux-surface)!important;border-color:var(--ux-border2)!important;border-radius:9px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.list-search,.wide-search,.budget-search,.pdv-search,.finance-search):focus-within{border-color:var(--ux-cyan)!important;box-shadow:0 0 0 2px #30c9dc30!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.panel-head,.report-card-head,.management-hero,.module-hero,.bidding-hero) h2{letter-spacing:-.025em}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .dashboard-order-card{border-color:color-mix(in srgb,var(--dash-accent,var(--ux-cyan)) 44%,var(--ux-border))!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.finance-kpis,.report-kpis,.module-summary,.commercial-kpis) strong{font-variant-numeric:tabular-nums}
+}
