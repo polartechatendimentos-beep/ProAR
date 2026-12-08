@@ -95,3 +95,39 @@
 
 .livePanel .columns[data-direct=true] {grid-template-columns:minmax(0,1fr)}
 .columns[data-direct=true] .inbox {display:none}
+
+.livePanel[data-expanded=false] {display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:8px 13px}
+.livePanel[data-expanded=false] .liveHeader {margin:0;flex:1;min-width:min(255px,100%);gap:9px}
+.livePanel[data-expanded=false] .mailIcon {flex-basis:28px;height:28px}
+.livePanel[data-expanded=false] .liveHeader h2 {font-size:13px}
+.dockStatus {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.livePanel .accountBar {gap:6px;padding:8px;margin-bottom:10px}
+.livePanel .account {min-height:34px}
+.livePanel .account span {max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mailViewBar {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0 12px}
+.mailViewBar > span {display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+.livePanel .columns {grid-template-columns:minmax(0,1fr)}
+.livePanel .reader {padding:clamp(13px,2.2vw,26px)}
+.livePanel .readerEmpty {min-height:180px}
+.livePanel .readerHead {border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+.readerHead h3 {font-size:clamp(17px,2vw,24px);line-height:1.3;margin:0;overflow-wrap:anywhere}
+.readerHead p {margin:5px 0 0;color:var(--muted)}
+.livePanel .messageBody {font-size:15px;line-height:1.7;padding:12px 0;max-height:60dvh;margin:0;scrollbar-width:thin}
+.livePanel .rows > .row {display:grid;grid-template-columns:minmax(0,1fr);gap:3px;justify-items:start;justify-content:stretch;align-content:center;text-align:left}
+.livePanel .rows > .row > strong {font-size:13px;line-height:1.4}
+.livePanel .rows > .row > span {font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.livePanel .rows > .row > small {gap:5px;line-height:1.4}
+.livePanel .rows > .row time {font-variant-numeric:tabular-nums;white-space:nowrap}
+.livePanel .columns[data-full=true] :is(.reader,.readerEmpty) {display:none}
+@media(min-width:1024px) {
+ .livePanel .columns[data-full=false] .inbox {display:none}
+}
+@media(max-width:1023px) {
+ .livePanel .columns[data-full=false][data-reading=true] .inbox {display:none}
+ .livePanel .columns[data-full=false][data-reading=false] .readerEmpty {display:none}
+ .livePanel .columns[data-full=true] .inbox {display:block}
+}
+@media(max-width:760px){
+ .livePanel .account {min-height:44px}
+ .mailViewBar {align-items:flex-start}
+}

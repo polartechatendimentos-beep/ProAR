@@ -16,7 +16,7 @@ const path="/api/atendimento/webmail";
 const empty:List={connected:false};
 const interval=55_000;
 
-export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,request}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null}){
+export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMailboxView,onOpen,onInbox,request}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;fullMailbox:boolean;onMailboxView:(full:boolean)=>void;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null}){
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [list,setList]=useState<List>(empty);
  const [active,setActive]=useState("");
@@ -176,11 +176,12 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,req
    return ()=>{ctrl.abort();locked.current=false;};
  },[api,busy,draft,request]);
  const openLetter=(row:Entry)=>void run(async()=>{
-   if(uid===row.uid||!mayDiscard())return;
+   if(uid===row.uid&&letter?.accountId===active){onMailboxView(false);return;}
+   if(!mayDiscard())return;
    const params=new URLSearchParams({account:active,uid:String(row.uid),validity:list.validity||""});
    const data=await api<Letter&{connected:boolean}>("?"+params);
    if(!data.connected){setStatus("Reconecte a conta para ler esta mensagem.");return;}
-   setLetter({...data,accountId:active,validity:list.validity||"",uid:row.uid});setUid(row.uid);setDraft("");setCrmContext(null);setTemplate("");
+   setLetter({...data,accountId:active,validity:list.validity||"",uid:row.uid});setUid(row.uid);setDraft("");setCrmContext(null);setTemplate("");onMailboxView(false);
  });
  const rows=list.messages||[];
  const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
@@ -193,14 +194,9 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,req
      {expanded?<button type="button" className={styles.primary} disabled={busy||accounts.length>=4} onClick={()=>setAdding(v=>!v)}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
-   {!expanded ? <div className={styles.dock}>
-     {account&&<b className={styles.address}>{account.address}</b>}
-     {rows.slice(0,3).map(row=><button key={row.uid} type="button" className={styles.dockRow} onClick={()=>{onOpen();openLetter(row);}}><span>{row.subject}</span>{row.unread&&<b>Não lida</b>}</button>)}
-     {!rows.length&&<small>{busy?"Carregando…":account?"Nenhuma mensagem nesta caixa.":"Abra a caixa para conectar sua conta."}</small>}
-     <small>{sync||(accounts.length?"Atualiza com a Central aberta.":"")}</small>
-   </div>:<>
+   {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
      <div className={styles.accountBar}>
-       {accounts.map(a=><button type="button" className={styles.account} key={a.id} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
+       {accounts.map(a=><button type="button" className={styles.account} key={a.id} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>void run(()=>refresh())}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
      {showForm&&<form className={styles.connect} onSubmit={event=>{
@@ -209,7 +205,8 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,req
        void run(async()=>{const result=await api<{accountId:string}>("",{action:"connect",user:data.get("user"),pass:data.get("pass")});form.reset();setAdding(false);await openAccount(result.accountId);});
      }}><h3>Conectar conta da hospedagem</h3><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
      {(!account&&letter&&draft.trim())&&<div className={styles.connect}><p>Sessão expirada. Copie sua resposta antes de reconectar ou trocar de conta.</p><label>Rascunho<textarea readOnly value={draft}/></label></div>}
-     {list.connected&&account&&<div className={styles.columns} data-reading={!!letter} data-direct={!!request&&!!letter&&letter.accountId===request.item.accountId&&letter.uid===request.item.uid}>
+     {list.connected&&account&&<div className={styles.mailViewBar}><span><b>{account.address}</b><small>{fullMailbox?"Caixa completa":"Leitura"}</small></span><button type="button" aria-pressed={fullMailbox} onClick={()=>onMailboxView(!fullMailbox)}>{fullMailbox?"Voltar à leitura":"Caixa completa"}</button></div>}
+     {list.connected&&account&&<div className={styles.columns} data-reading={!!letter} data-full={fullMailbox}>
        <div className={styles.inbox}>
          <h3 ref={inboxTitle} tabIndex={-1}><Inbox size={18} aria-hidden="true"/> Caixa de entrada <small aria-label={highlighted.length+" nesta página"}>{highlighted.length}</small></h3>
          <form className={styles.filters} onSubmit={event=>{event.preventDefault();void run(async()=>{filter.current={q:search,unread};setCategory("");await refresh();});}}>
@@ -223,10 +220,10 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,req
          })}><Sparkles size={15} aria-hidden="true"/> Classificar assuntos com IA</button>
          {Object.keys(labels).length>0&&<label>Categoria<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option>{[...new Set(Object.values(labels))].map(value=><option key={value}>{value}</option>)}</select></label>}</div>
          {!highlighted.length&&<p>Nenhuma mensagem neste filtro.</p>}
-         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&new Date(row.date).toLocaleDateString("pt-BR")}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
+         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&<time dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR")}</time>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
-       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><p>{letter.from}</p><pre>{letter.text}</pre>
+       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><p>{letter.from}</p></header><pre className={styles.messageBody}>{letter.text}</pre>
          {letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
          <section className={styles.salesContext} aria-label="Acompanhamento comercial">
            <h4>Acompanhamento comercial</h4>
@@ -252,7 +249,7 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,req
          })}><Sparkles size={15} aria-hidden="true"/> Sugerir resposta com IA</button><button className={styles.primary} disabled={busy||!draft.trim()} onClick={()=>void run(async()=>{
            await api("",{action:"reply",account:letter.accountId,uid:letter.uid,validity:letter.validity,text:draft});setDraft("");setStatus("Resposta aceita pela Locaweb.");
          })}>Enviar resposta</button></div></>}
-       </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail para ler ou responder</strong></div>}
+       </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail da fila à esquerda</strong><small>Use Caixa completa para encontrar mensagens anteriores.</small></div>}
      </div>}
      <footer className={styles.liveFooter}>
        <span role="status">{busy?"Carregando…":status||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>
