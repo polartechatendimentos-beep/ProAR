@@ -277,3 +277,5 @@ A prévia do commit `0dd21e7` ficou pronta. A página do Atendimento retornou HT
 - **159, parcial:** a ficha relaciona OS geradas pelo identificador de origem e cliente, para perfis com leitura de OS. Vínculos de registros antigos sem identificador persistido seguem pendentes.
 
 A revisão e o parcelamento foram conferidos com dados fictícios. Nenhuma taxa padrão foi aplicada e nenhuma mensagem real foi enviada.
+
+No commit `b9a6e43`, passaram 16 testes das suítes de ações e prévia de orçamento. A prévia ficou pronta, respondeu HTTP 200 em Gestão e Atendimento e HTTP 403 na consulta da ficha sem sessão. A homologação autenticada do controle de substituição e da ficha segue pendente.
