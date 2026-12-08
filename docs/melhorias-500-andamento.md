@@ -355,3 +355,5 @@ Passaram 18 testes locais de orçamento, ações e duração de áudio. A prévi
 - **228, parcialmente validado:** o webhook ordena os lotes recebidos por data do provedor. Eventos atrasados entram antes dos eventos mais novos da mesma direção, preservando a sequência de turnos já registrados. Se já houver mensagem recebida mais recente, o evento atrasado não reabre atendimento, não redireciona setor e não dispara resposta nem confirmação de agenda. Pedidos de interrupção de contato continuam sendo registrados.
 
 Passaram 20 testes com os fixtures de inbound e perfil, incluindo um evento atrasado repetido, preservação do estado concluído e ausência de novo despacho. A homologação autenticada do histórico segue pendente. Nenhuma mensagem real foi enviada.
+
+A prévia de `b2418cf` abriu Atendimento (HTTP 200) e a API da fila bloqueou acesso sem sessão (HTTP 401). Nenhum evento foi enviado à prévia.
