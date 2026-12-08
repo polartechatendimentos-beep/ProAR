@@ -5,21 +5,20 @@ import { simpleParser } from "mailparser";
 import { chatAccess } from "@/lib/chatdesk-store";
 import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
 
+import { readWebmailAccounts, webmailAccountId, webmailCookie as cookie, webmailLimit, webmailSessionSeconds, type WebmailLogin as Login } from "@/lib/webmail-accounts";
+
 export const runtime = "nodejs";
 const host = "email-ssl.com.br";
-const cookie = "proar_webmail";
 const cookiePath = "/api/atendimento/webmail";
-const sessionSeconds = 3600;
 const json = (value: unknown, status = 200) => NextResponse.json(value, {status, headers: {"Cache-Control":"private, no-store"}});
-type Login = { user: string; pass: string };
 type Scope = NonNullable<ReturnType<typeof chatAccess>>;
 class MailError extends Error {}
-function credentials(req: NextRequest, scope: Scope): Login | null {
-  try {
-    const data = JSON.parse(decryptTenantSecret(req.cookies.get(cookie)?.value || ""));
-    if (data.purpose !== cookie || data.company !== scope.companyId || data.actor !== scope.actor.username || data.until <= Date.now()) return null;
-    return { user:data.user, pass:data.pass };
-  } catch { return null; }
+function mailScope(scope:Scope) { return {company:scope.companyId,actor:scope.actor.username}; }
+function credentials(req:NextRequest,scope:Scope) {
+  return readWebmailAccounts(req.cookies.getAll(),mailScope(scope),decryptTenantSecret);
+}
+function accountList(accounts:ReturnType<typeof credentials>) {
+  return Array.from(accounts.values(),({id,login})=>({id,address:login.user}));
 }
 async function withInbox<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
   const client = new ImapFlow({host, port:993, secure:true, auth, logger:false, connectionTimeout:8000, greetingTimeout:8000, socketTimeout:15000});
@@ -47,10 +46,22 @@ async function detail(client: ImapFlow, uid: number, validity: string) {
 export async function GET(req: NextRequest) {
   const scope = chatAccess(req);
   if (!scope) return json({error:"Entre no Atendimento."},403);
-  const auth = credentials(req,scope);
-  if (!auth) return json({connected:false});
+  const accounts = credentials(req,scope);
+  const query = req.nextUrl.searchParams;
+  const available = accountList(accounts);
+  if (query.has("accounts")) return json({accounts:available});
+  if (query.has("watch")) {
+    const markers = await Promise.all([...accounts.values()].map(async ({id,login}) => {
+      try {return await withInbox(login,async client=>({id,marker:client.mailbox?String(client.mailbox.uidValidity)+":"+client.mailbox.uidNext:null}));}
+      catch {return {id,marker:null};}
+    }));
+    return json({accounts:available,markers});
+  }
+  const selected = query.get("account");
+  const account = selected ? accounts.get(selected) : accounts.values().next().value;
+  if (!account) return json({connected:false,accounts:available});
+  const auth = account.login;
   try {
-    const query = req.nextUrl.searchParams;
     return await withInbox(auth,async client => {
       if (!client.mailbox) throw new MailError("Caixa indisponível.");
       const validity = String(client.mailbox.uidValidity);
@@ -66,7 +77,7 @@ export async function GET(req: NextRequest) {
       const ordered = (ids || []).sort((a,b)=>b-a);
       const selected = ordered.slice(0,25);
       const rows = selected.length ? await client.fetchAll(selected,{envelope:true, flags:true,uid:true},{uid:true}) : [];
-      return json({connected:true, account:auth.user, validity, more:ordered.length>25, messages:rows.sort((a,b)=>b.uid-a.uid).map(row=>({uid:row.uid,subject:row.envelope?.subject || "(Sem assunto)",from:row.envelope?.from?.map(a=>a.name ? a.name+" <"+a.address+">" : a.address).join(", ") || "",date:row.envelope?.date, unread:!row.flags?.has("\\Seen")}))});
+      return json({connected:true, account:auth.user, accountId:account.id, accounts:available, marker:validity+":"+client.mailbox.uidNext, validity, more:ordered.length>25, messages:rows.sort((a,b)=>b.uid-a.uid).map(row=>({uid:row.uid,subject:row.envelope?.subject || "(Sem assunto)",from:row.envelope?.from?.map(a=>a.name ? a.name+" <"+a.address+">" : a.address).join(", ") || "",date:row.envelope?.date, unread:!row.flags?.has("\\Seen")}))});
     });
   } catch (e) {return json({error:e instanceof MailError ? e.message : "Falha ao consultar a Locaweb. Atualize ou reconecte a conta."},502);}
 }
@@ -77,21 +88,33 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const options = {httpOnly:true,secure:true,sameSite:"strict" as const,path:cookiePath};
+    const accounts = credentials(req,scope);
     if (body.action === "disconnect") {
-      const response = json({connected:false});
-      response.cookies.set(cookie,"",{...options,maxAge:0});
+      const selected = typeof body.account === "string" ? accounts.get(body.account) : accounts.values().next().value;
+      if (!selected) return json({error:"Conta não está conectada."},404);
+      accounts.delete(selected.id);
+      const response = json({connected:accounts.size>0,accounts:accountList(accounts)});
+      response.cookies.set(selected.name,"",{...options,maxAge:0});
+      const legacy = readWebmailAccounts(req.cookies.getAll().filter((entry)=>entry.name===cookie),mailScope(scope),decryptTenantSecret);
+      if (selected.name!==cookie && legacy.has(selected.id)) response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }
     if (body.action === "connect") {
       const user = String(body.user || "").trim(), pass = body.pass;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user) || user.length>254 || typeof pass !== "string" || !pass.length || pass.length>512) return json({error:"Confira o e-mail e a senha."},400);
+      const id = webmailAccountId(mailScope(scope),user);
+      if (!accounts.has(id) && accounts.size>=webmailLimit) return json({error:"Limite de quatro contas. Desconecte uma para adicionar outra."},409);
       await withInbox({user,pass}, async () => true);
-      const response = json({connected:true});
-      const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,company:scope.companyId,actor:scope.actor.username,user,pass,until:Date.now()+sessionSeconds*1000}));
-      response.cookies.set(cookie,sealed,{...options,maxAge:sessionSeconds});
+      const name = cookie+"_"+id;
+      const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,...mailScope(scope),user,pass,until:Date.now()+webmailSessionSeconds*1000}));
+      const previous = accounts.get(id);
+      accounts.set(id,{id,name,login:{user,pass}});
+      const response = json({connected:true,accountId:id,accounts:accountList(accounts)});
+      response.cookies.set(name,sealed,{...options,maxAge:webmailSessionSeconds});
+      if (previous?.name === cookie) response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }
-    const auth = credentials(req,scope);
+    const auth = typeof body.account === "string" ? accounts.get(body.account)?.login : undefined;
     if (!auth || !scope.actor.canWrite) return json({error:"Reconecte a conta ou confira sua permissão de resposta."},403);
     if (body.action !== "reply" || typeof body.text !== "string" || !body.text.trim() || body.text.length>20000) return json({error:"Resposta inválida."},400);
     const mail = await withInbox(auth,client=>detail(client,messageId(body.uid),String(body.validity)));
