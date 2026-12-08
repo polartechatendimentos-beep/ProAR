@@ -131,3 +131,13 @@
  .livePanel .account {min-height:44px}
  .mailViewBar {align-items:flex-start}
 }
+
+.readerPeople {display:grid;gap:5px;margin:10px 0 0;font-size:13px;color:var(--ink)}
+.readerPeople > div {display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px}
+.readerPeople dt {font-weight:750;color:var(--muted)}
+.readerPeople dd {margin:0;overflow-wrap:anywhere}
+.livePanel .reader .messageBody {max-width:83ch}
+.salesContext summary {cursor:pointer;font-weight:730}
+.replyCard {padding:14px;margin-top:14px;border:1px solid var(--line);border-inline-start:3px solid #8474d8;border-radius:11px;background:var(--surface-soft)}
+.replyCard h4 {margin:0;color:var(--ink);font-size:15px}
+.replyCard p {margin:5px 0 12px;color:var(--muted)}

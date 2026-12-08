@@ -8,7 +8,8 @@ import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sal
 type Account={id:string;address:string};
 type Entry={uid:number;subject:string;from:string;date?:string;unread:boolean};
 type Letter={recipient:string;subject:string;from:string;text:string;attachments:string[]};
-type SelectedLetter=Letter&{accountId:string;validity:string;uid:number};
+export type MailSelection={accountId:string;validity:string;uid:number};
+type SelectedLetter=Letter&MailSelection;
 type List={connected:boolean;accountId?:string;accounts?:Account[];marker?:string;validity?:string;messages?:Entry[];more?:boolean};
 type Watch={accounts:Account[];markers:{id:string;marker:string|null}[];inbox:MailInbox};
 export type MailRequest={item:MailPreview;requestId:number};
@@ -16,7 +17,7 @@ const path="/api/atendimento/webmail";
 const empty:List={connected:false};
 const interval=55_000;
 
-export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMailboxView,onOpen,onInbox,request}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;fullMailbox:boolean;onMailboxView:(full:boolean)=>void;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null}){
+export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMailboxView,onOpen,onInbox,request,onSelection}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;fullMailbox:boolean;onMailboxView:(full:boolean)=>void;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null;onSelection:(selection:MailSelection|null)=>void}){
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [list,setList]=useState<List>(empty);
  const [active,setActive]=useState("");
@@ -98,10 +99,11 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
    return ()=>ctrl.abort();
  },[api,onInbox]);
  useEffect(()=>{
+   onSelection(letter?{accountId:letter.accountId,validity:letter.validity,uid:letter.uid}:null);
    if(!expanded)return;
    if(letter)readerTitle.current?.focus();
    else if(backToInbox.current){backToInbox.current=false;inboxTitle.current?.focus();}
- },[expanded,letter]);
+ },[expanded,letter,onSelection]);
  useEffect(()=>{
    if(!accounts.length||busy)return;
    const ctrl=new AbortController();
@@ -223,10 +225,10 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
          <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&<time dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR")}</time>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
-       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><p>{letter.from}</p></header><pre className={styles.messageBody}>{letter.text}</pre>
+       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Caixa</dt><dd>{account.address}</dd></div></dl></header><pre className={styles.messageBody}>{letter.text}</pre>
          {letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
-         <section className={styles.salesContext} aria-label="Acompanhamento comercial">
-           <h4>Acompanhamento comercial</h4>
+         <details className={styles.salesContext}>
+           <summary>Acompanhamento comercial</summary>
            <div className={styles.tools}>
              <button aria-pressed={followups.includes(followupKey(letter.accountId,letter.validity,letter.uid))} onClick={()=>saveFollowup(followupKey(letter.accountId,letter.validity,letter.uid))}>{followups.includes(followupKey(letter.accountId,letter.validity,letter.uid))?"Concluir retorno":"Marcar para retorno"}</button>
              <button disabled={busy} onClick={()=>void run(async()=>{
@@ -239,8 +241,8 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
              {crmContext.orders.length>0&&<ul>{crmContext.orders.map(o=><li key={o.id}>OS {o.id} · {o.status}</li>)}</ul>}</div>}
            {crmContext?.kind==="none"&&<p>Nenhum cliente encontrado com o e-mail do remetente.</p>}
            {crmContext?.kind==="ambiguous"&&<p>Mais de um cadastro tem esse e-mail. Confira o cliente no ProAR antes de associar.</p>}
-         </section>
-         {canWrite&&<><p>De <strong>{account.address}</strong> para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
+         </details>
+         {canWrite&&<section className={styles.replyCard} aria-label="Responder e-mail"><h4>Responder e-mail</h4><p>De <strong>{account.address}</strong> para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
          <div className={styles.tools}>
          <label>Modelo de resposta<select value={template} onChange={event=>setTemplate(event.target.value)}><option value="">Escolha um modelo</option>{webmailResponseTemplates.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button disabled={busy||!template} onClick={()=>{const selected=webmailResponseTemplates.find(t=>t.id===template);if(selected&&mayDiscard())setDraft(selected.text);}}>Usar modelo</button>
          <button className={styles.ai} disabled={busy} onClick={()=>void run(async()=>{
@@ -248,7 +250,7 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
            const data=await api<{draft:string}>("/assistente",{mode:"draft",messages:[{subject:letter.subject,text:letter.text}]});setDraft(data.draft);
          })}><Sparkles size={15} aria-hidden="true"/> Sugerir resposta com IA</button><button className={styles.primary} disabled={busy||!draft.trim()} onClick={()=>void run(async()=>{
            await api("",{action:"reply",account:letter.accountId,uid:letter.uid,validity:letter.validity,text:draft});setDraft("");setStatus("Resposta aceita pela Locaweb.");
-         })}>Enviar resposta</button></div></>}
+         })}>Enviar resposta</button></div></section>}
        </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail da fila à esquerda</strong><small>Use Caixa completa para encontrar mensagens anteriores.</small></div>}
      </div>}
      <footer className={styles.liveFooter}>
