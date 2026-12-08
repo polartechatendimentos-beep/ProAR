@@ -4,7 +4,7 @@
 .panel h2,.panel h3 { color:var(--ink); }
 .panel label { display:block; font-weight:600; }
 .panel input:not([type=checkbox]),.panel textarea,.panel select { display:block; width:100%; max-width:100%; box-sizing:border-box; padding:10px; margin:4px 0 10px; color:var(--ink); background:var(--surface-soft); border:1px solid var(--line); border-radius:8px; }
-.panel form:not(.tools) {max-width:420px}
+.panel form:not(.tools,.filters) {max-width:420px}
 .panel button { padding:9px 14px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--surface-soft); cursor:pointer; }
 .panel button:disabled { opacity:.65; cursor:default; }
 .columns { display:grid; grid-template-columns:minmax(240px,2fr) minmax(0,3fr); gap:18px; }
@@ -13,3 +13,37 @@
 .panel pre {white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; max-height:48vh; overflow:auto}
 .panel article {min-width:0; overflow-wrap:anywhere}
 @media(max-width:760px){.columns {display:flex;flex-direction:column-reverse}.panel button{min-height:44px}}
+
+.panel { --mail-accent:var(--blue); --mail-tint:var(--blue-soft); --mail-violet:#a78bfa; }
+.panel form:not(.tools,.filters) {margin:12px auto 22px}
+.accountBar,.identity,.actions,.filters,.row small,.attachments,.inbox h3 {display:flex;align-items:center;gap:10px}
+.accountBar {flex-wrap:wrap;justify-content:space-between;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.identity {min-width:0;overflow-wrap:anywhere}
+.identity div {display:grid;gap:3px}
+.identity div span {font-size:.86rem}
+.mailIcon {display:grid;place-items:center;flex:0 0 38px;height:38px;border:1px solid var(--line);border-radius:10px;background:var(--mail-tint);color:var(--mail-accent)}
+.actions,.filters,.row small {flex-wrap:wrap}
+.filters {align-items:end; margin-bottom:12px}
+.filters label:first-child {flex:1 1 240px}
+.filters label:nth-child(2) {min-height:38px; display:flex;align-items:center;gap:6px}
+.filters input[type=search] {margin-bottom:0}
+.panel button {display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.panel button:focus-visible {outline:2px solid var(--mail-accent);outline-offset:2px}
+.panel .ai {border-color:color-mix(in srgb,var(--mail-violet),var(--line) 38%);background:color-mix(in srgb,var(--mail-violet) 14%,var(--surface-soft))}
+.panel .primary {font-weight:700;border-color:var(--mail-accent);background:var(--mail-tint)}
+.inbox,.reader,.readerEmpty {border:1px solid var(--line);border-radius:14px;min-width:0;padding:clamp(12px,2vw,20px)}
+.inbox h3 {margin:0 0 12px}
+.inbox h3 small,.row small b,.row small em {padding:2px 7px;border-radius:9px;background:var(--mail-tint);font-style:normal}
+.row small em {background:color-mix(in srgb,var(--mail-violet) 17%,var(--surface))}
+.panel .row {display:grid;justify-content:stretch;padding:10px 12px}
+.row[data-unread=true] {border-inline-start:4px solid var(--mail-accent)}
+.readerEmpty {display:grid;align-content:center;justify-items:center;gap:10px;text-align:center;min-height:170px}
+.readerEmpty svg {color:var(--mail-accent)}
+.attachments {display:block}
+.attachments svg {vertical-align:middle}
+.panel .back {display:none}
+@media(max-width:760px) {
+ .columns {display:block}
+ .readerEmpty,.columns[data-reading=true] .inbox {display:none}
+ .panel .back {display:inline-flex;margin-bottom:8px}
+}
