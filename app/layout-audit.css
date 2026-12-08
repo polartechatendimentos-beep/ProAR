@@ -129,3 +129,42 @@
     background-image:linear-gradient(125deg,var(--kbd-blue-light-surface),transparent 76%)!important;
   }
 }
+
+/* Apply the Atendimento visual language to existing ERP components without changing their behavior. */
+@media screen and (forced-colors:none) {
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell {background:var(--proar-premium-background)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.main,.page-content) {background:transparent!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .topbar.topbar-user-only {background:var(--proar-premium-header)!important;border-bottom-color:#28576c!important;box-shadow:0 6px 24px #0002!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar {background:var(--proar-premium-rail)!important;border-right-color:#235366!important;box-shadow:4px 0 24px #0002!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .brand {border-bottom-color:#285367!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group>p {color:#a3c6d5!important;font-size:10px!important;letter-spacing:.075em!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button {border-radius:8px!important;border:1px solid transparent!important;color:#c6deea!important;min-height:38px;line-height:1.3}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:not(.active):not([aria-current="page"]) {background:transparent!important;box-shadow:none!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:not(.active):not([aria-current="page"]):hover {background:#103746!important;border-color:#24596d!important;color:#fff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:is(.active,[aria-current="page"]) {background:linear-gradient(135deg,#105265,#0a3445)!important;border-color:#28c6d9!important;color:#fff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button.active:before {background:#36e0ee!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-icon {border-radius:6px}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .topbar .proar-module-title-icon {border-radius:10px;background:color-mix(in srgb,var(--proar-accent,var(--ux-cyan)) 13%,transparent)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.company-context.proar-company-strip,.proar-connectivity-banner) {background:var(--proar-premium-panel)!important;border-color:#285367!important;border-radius:10px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.panel,.erp-card,.module-page,.module-hero,.management-hero,.settings-card,.detail-header,.orders-panel,.customer-panel,.pmoc-panel,.os-tracking-panel,.os-status-panel,.os-contract-panel,.assistance-panel,.order-items-panel,.houses-hero,.bidding-hero,.budget-pdv-hero,.stat-card,.budget-catalog,.budget-cart,.pdv-workspace,.pdv-cart,.report-card,.finance-kpis article,.report-kpis article,.module-summary article,.commercial-kpis article,.management-stats article,.bidding-summary article) {
+   background:var(--proar-premium-panel)!important;border-color:var(--ux-border)!important;border-radius:12px;box-shadow:0 6px 20px #0002!important
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.report-filter-bar,.bidding-filters,.tabs,.tab-bar,.management-tabs,.os-tabs,.settings-nav,.table-toolbar,.filter-row) {
+   background:var(--ux-surface)!important;border-color:var(--ux-border)!important
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.primary-btn,.os-primary-button):not(:disabled):not(.danger-btn):not([data-variant="danger"]) {
+   background:var(--proar-premium-cta)!important;color:#04212c!important;border-color:#5cebf6!important;box-shadow:0 4px 14px #00c1d52a!important;font-weight:750
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.primary-btn,.os-primary-button):not(:disabled):not(.danger-btn):not([data-variant="danger"]):hover {background:linear-gradient(180deg,#70f1fa,#21d2e1)!important;color:#04212c!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button) {background:#103141!important;border-color:#386579!important;color:var(--ux-text)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.outline-btn,.secondary-btn,.os-secondary-button,.icon-btn,.filter-btn,.os-icon-button):hover:not(:disabled) {background:#164454!important;border-color:var(--ux-cyan)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.management-tabs,.tabs,.tab-bar,.os-tabs,.periods) button:is(.active,[aria-selected="true"],[aria-pressed="true"]) {background:#104153!important;border-color:#36c9da!important;box-shadow:inset 0 -2px #38dbe9!important;color:#e8fcff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .role-shortcuts button {background:linear-gradient(125deg,color-mix(in srgb,var(--dash-accent,#58e6f3) 7%,#0b2836),#071f2d)!important;border-radius:11px!important;box-shadow:0 3px 12px #0002!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .dashboard-order-card {background:linear-gradient(145deg,color-mix(in srgb,var(--dash-accent,#58e6f3) 8%,#0a2938),#061d2b 75%)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .dashboard-accents .stat-card small {color:var(--ux-muted)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table,.permission-table) {border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table) th {background:#0e2e3d!important;color:var(--ux-muted)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table) td {border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.table-wrap,.customer-history-table) tbody tr:hover {background:#103746!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.mobile-nav,.header-popover,.appearance-toolbar-controls) {background:#092432!important;border-color:var(--ux-border)!important}
+}

@@ -74,3 +74,31 @@
   --kbd-blue-light-surface:#eaf3fb;
   --kbd-blue-light-edge:#527a9b;
 }
+
+/* Premium ProAR — shared visual tokens from the approved Atendimento design.
+   Scoped to dark authenticated ERP and field mode; light, high contrast and print stay intact. */
+@media screen and (forced-colors:none) {
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]):has(.app-shell),
+  html:not([data-proar-high-contrast="true"]) .proar-ui-field[data-proar-appearance="dark"]:not([data-proar-accessible="true"]) {
+    --kbd-bg:#03131f;--kbd-surface:#061c29;--kbd-card:#092432;--kbd-soft:#103443;
+    --kbd-hover:#164454;--kbd-line:#285367;--kbd-control:#487789;
+    --kbd-action:#08748b;--kbd-action-hover:#096477;--kbd-accent:#58e6f3;
+    --kbd-text:#f1f9fc;--kbd-muted:#b2cbd7;--kbd-on-action:#fff;
+    --kbd-header:radial-gradient(ellipse at 100% 0%,#0b63765c,transparent 40%),linear-gradient(110deg,#082b3b,#041c2b 74%,#031620);
+    --kbd-rail:radial-gradient(ellipse at 0% 90%,#075f7755,transparent 35%),linear-gradient(180deg,#031722,#041521 65%,#052331);
+    --kbd-blue-reference:#0b7287;--kbd-blue-frost:#65e7f2;--kbd-blue-depth:#071e2c;--kbd-blue-surface:#103443;
+    --kbd-blue-sheen:var(--kbd-header);--kbd-blue-action:linear-gradient(135deg,#087f96,#08677e);
+    --proar-premium-background:radial-gradient(ellipse at 93% 0%,#08768b29,transparent 34%),radial-gradient(ellipse at 0% 88%,#05677e25,transparent 33%),linear-gradient(120deg,#041925,#03141f 58%,#041b28);
+    --proar-premium-panel:linear-gradient(145deg,#0a2a39,#061d2b 68%,#071f2d);
+    --proar-premium-header:radial-gradient(ellipse 58% 270% at 107% -148%,transparent 66%,#19dbef55 66.3%,#0a6c8038 67%,transparent 82%),radial-gradient(ellipse at 99% 0%,#0a778b55,transparent 31%),var(--kbd-header);
+    --proar-premium-rail:radial-gradient(ellipse 420px 560px at -180px 115%,transparent 65%,#23dcf16b 65.5%,#0d90a846 66%,transparent 80%),var(--kbd-rail);
+    --proar-premium-cta:linear-gradient(180deg,#42e9f4,#10bfd4);
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]):has(.app-shell) {
+    --ux-bg:var(--kbd-bg);--ux-surface:var(--kbd-surface);--ux-card:var(--kbd-card);--ux-soft:var(--kbd-soft);
+    --ux-text:var(--kbd-text);--ux-muted:var(--kbd-muted);--ux-border:var(--kbd-line);--ux-border2:var(--kbd-control);
+    --ux-accent:var(--kbd-action);--ux-focus:var(--kbd-accent);--ux-primary:var(--kbd-action);
+    --ux-primary2:var(--kbd-action-hover);--ux-cyan:var(--kbd-accent);--ux-hover:var(--kbd-hover);
+    --ux-header:var(--proar-premium-header);--ux-rail:var(--proar-premium-rail);
+  }
+}
