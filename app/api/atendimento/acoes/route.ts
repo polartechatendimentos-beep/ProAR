@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
-import { chatAccess, readChat, changeChat } from "../../../../lib/chatdesk-store";
+import { chatAccess, readChat, changeChat, chatDb } from "../../../../lib/chatdesk-store";
 import { applyChatCommand, canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
@@ -12,6 +12,13 @@ import { dispatchEvolutionJob } from "../../../../lib/evolution-jobs";
 import { completeChatSend } from "../../../../lib/chatdesk-delivery";
 import { sendBudgetDocument } from "../../../../lib/chatdesk-budget-send";
 import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
+import { databaseFetch } from "../../../../lib/supabase-rest";
+import { tenantHeaders } from "../../../../lib/tenant-rest";
+import { archiveBudgetPdf, budgetArchiveHash, budgetArchiveId, readArchivedBudgetPdf } from "../../../../lib/chatdesk-budget-archive";
+async function archiveDb(companyId: string) {
+  const db = await chatDb(companyId);
+  return { url: db.url, headers: tenantHeaders(db.key), fetcher: databaseFetch };
+}
 export const runtime = "nodejs";
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -35,6 +42,26 @@ export async function GET(request: NextRequest) {
   if (!access) return reply({ error: "Entre com um usuário autorizado." }, 403);
   try {
     await assertActiveWhatsAppCompany(access.companyId);
+    const archivedId = request.nextUrl.searchParams.get("archivedBudgetPdf");
+    if (archivedId !== null) {
+      if (!hasPermission(access.session, "comercial.editar") || !hasPermission(access.session, "clientes.visualizar"))
+        return reply({ error: "Seu perfil não permite acessar o orçamento." }, 403);
+      const phone = request.nextUrl.searchParams.get("contextPhone") || "";
+      if (!/^[1-9]\d{9,14}$/.test(phone) || !/^[a-f0-9-]{36}$/i.test(archivedId))
+        return reply({ error: "Identificação inválida." }, 400);
+      const chat = await readChat(access.companyId, phone);
+      if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
+      const message = chat.messages.find(item => item.id === archivedId && item.direction === "out");
+      if (!message?.budgetDocument) return reply({ error: "PDF indisponível no histórico." }, 404);
+      const pdf = await readArchivedBudgetPdf(await archiveDb(access.companyId),
+        budgetArchiveId(access.companyId, phone, archivedId), message.budgetDocument.sha256);
+      if (!pdf) return reply({ error: "PDF indisponível no histórico." }, 404);
+      return new Response(pdf, { headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="' + budgetFilename(message.budgetDocument.id) + '"',
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+      } });
+    }
     const state = await operationalState(request);
     const contextPhone = request.nextUrl.searchParams.get("contextPhone");
     if (contextPhone) {
@@ -128,6 +155,7 @@ async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnTy
   if (!customer || !budget.scopeComplete) return reply({ error: "Confira o cliente e o escopo do orçamento na Gestão." }, 422);
   const filename = budgetFilename(budget.id);
   const pdf = budgetPdf(budget, String(customer.name || ""));
+  const pdfHash = budgetArchiveHash(pdf);
   const saved = await changeChat(access.companyId, phone, current => {
     if (!current) return null;
     const result = applyChatCommand(current, access.actor, {
@@ -137,10 +165,16 @@ async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnTy
     const message = result.chat.messages.find(item => item.id === requestId)!;
     message.mediaKind = "documento";
     message.mediaFileName = filename;
-    message.budgetDocument = { id: budget.id, version: budgetVersion(budget), sha256: createHash("sha256").update(Buffer.from(pdf)).digest("hex") };
+    message.budgetDocument = { id: budget.id, version: budgetVersion(budget), sha256: pdfHash };
     return result.chat;
   });
   if (!saved.changed) return reply({ message: "Solicitação já registrada. Confira o histórico." });
+  try {
+    await archiveBudgetPdf(await archiveDb(access.companyId), budgetArchiveId(access.companyId, phone, requestId), pdfHash, pdf);
+  } catch {
+    await changeChat(access.companyId, phone, current => completeChatSend(current, requestId, "blocked-context"));
+    return reply({ error: "O PDF não pôde ser guardado. O envio foi interrompido." }, 503);
+  }
   const caption = saved.chat!.messages.find(item => item.id === requestId)!.text;
   const current = await readChat(access.companyId, phone);
   if (!current || current.optOut || !canReadChat(access.actor, current) ||
