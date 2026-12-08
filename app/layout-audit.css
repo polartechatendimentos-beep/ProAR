@@ -329,3 +329,5 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .table-wrap .premium-order-service{color:var(--ux-muted)!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell :is(.report-card,.settings-card,.management-stats>article,.finance-kpi,.service-order-flow>button){border-radius:12px!important}
 }
+
+.proar-visit-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

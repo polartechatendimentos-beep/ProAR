@@ -133,6 +133,7 @@ import { WORK_STATUSES, getWorkProgress, getWorkStatusColor, normalizeWorkStatus
 import { TenderPortalLinks } from "@/components/TenderPortalLinks";
 import { TenderRadarTools, type RadarDiagnostic } from "@/components/TenderRadarTools";
 import { prepareCustomerStructureSave, prepareCustomerStructureInactivation } from "@/lib/customer-structure";
+import { dueVisitAlerts } from "@/lib/operational-alerts";
 import { deriveOperationalActions } from "@/lib/action-center";
 import { OperationsActionCenter } from "@/components/OperationsActionCenter";
 import { matchesDashboardOrderScope, matchesServiceOrderFilter, serviceOrderStage, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
@@ -770,7 +771,7 @@ function highlightGlobalSearch(value: string, query: string) {
   );
 }
 
-function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingItems, onSearchSelect, onPendingSelect, userName, userRole, onSwitchUser, online, syncing, onPull }: { title: string; subtitle: string; currentModule:string; onMenu: () => void; onNew: (option: string) => void; searchItems: GlobalSearchItem[]; pendingItems: PendingItem[]; onSearchSelect: (item: GlobalSearchItem) => void; onPendingSelect: (item: PendingItem) => void; userName: string; userRole: string; onSwitchUser: () => void; online: boolean; syncing: boolean; onPull: () => void; onPush: () => void }) {
+function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingItems, visitAlertCount, onSearchSelect, onPendingSelect, userName, userRole, onSwitchUser, online, syncing, onPull }: { title: string; subtitle: string; currentModule:string; onMenu: () => void; onNew: (option: string) => void; searchItems: GlobalSearchItem[]; pendingItems: PendingItem[]; visitAlertCount:number; onSearchSelect: (item: GlobalSearchItem) => void; onPendingSelect: (item: PendingItem) => void; userName: string; userRole: string; onSwitchUser: () => void; online: boolean; syncing: boolean; onPull: () => void; onPush: () => void }) {
   const [searchOpen,setSearchOpen]=useState(false);
   const [pendingOpen,setPendingOpen]=useState(false);
   const [query,setQuery]=useState("");
@@ -846,7 +847,8 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
         </div>}
       </div>
       <div className="header-pending">
-        <button className="header-tool-button" aria-label="Próximas ações" title="Próximas ações" aria-expanded={pendingOpen} onClick={()=>{setPendingOpen(value=>!value);setSearchOpen(false)}}><Bell size={16}/>{pendingItems.length>0&&<i>{Math.min(pendingItems.length,99)}</i>}</button>
+        <span className="proar-visit-live" role="status">{visitAlertCount>0?`${visitAlertCount} lembrete(s) de agendamento`:""}</span>
+        <button className="header-tool-button" aria-label={visitAlertCount?`Próximas ações: ${visitAlertCount} lembrete(s) de agendamento`:"Próximas ações"} title="Próximas ações e lembretes de agenda" aria-expanded={pendingOpen} onClick={()=>{setPendingOpen(value=>!value);setSearchOpen(false)}}><Bell size={16}/>{pendingItems.length>0&&<i>{Math.min(pendingItems.length,99)}</i>}</button>
         {pendingOpen&&<div className="header-popover pending-popover"><div className="header-popover-title"><b>Próximas ações</b><span>{pendingItems.length}</span></div>{pendingItems.length?<div className="header-result-list">{pendingItems.slice(0,10).map(item=><button key={item.id} className={item.tone} onClick={()=>{onPendingSelect(item);setPendingOpen(false)}}><b>{item.title}</b><span>{item.detail}</span><em>{item.module}</em></button>)}</div>:<small>Nenhuma pendência identificada.</small>}</div>}
       </div>
       <button className={`header-tool-button sync-state ${online?"online":"offline"}`} aria-label={online?"Atualizar dados":"Sem conexão"} title={online?"Atualizar dados do banco":"Sem conexão"} disabled={!online||syncing} onClick={onPull}><RefreshCw size={16} className={syncing?"spin":""}/></button>
@@ -5126,6 +5128,7 @@ export default function Home() {
   const [orderSeed,setOrderSeed]=useState<OrderScheduleSeed|undefined>(undefined);
   const [selectedOrder, setSelectedOrder] = useState<ServiceOrder | null>(null);
   const [agendaAddressId,setAgendaAddressId]=useState<string|null>(null);
+  const [confirmedAgendaScope,setConfirmedAgendaScope]=useState<{session:unknown;company:string}|null>(null);
   const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>(orders);
   const [customerRecords, setCustomerRecords] = useState<Customer[]>(customers);
   const [moduleRecords, setModuleRecords] = useState<Record<string, ModuleRecord[]>>({});
@@ -5343,6 +5346,7 @@ export default function Home() {
         if (state) {
           setStateRevision(Number(state._revision || 0));
           setServiceOrders(state.serviceOrders ?? []);
+          setConfirmedAgendaScope({session:authenticatedUser,company:activeCompany.id});
           setCustomerRecords(state.customers ?? []);
           const loadedModules = mergeImportedServices(state.moduleRecords ?? {});
           const blockedFictitious = ["João Carlos", "Caio Henrique", "Thiago Souza", "Lucas Mendes"];
@@ -5507,6 +5511,7 @@ export default function Home() {
       const nextCustomers = result.state.customers ?? []; const nextOrders = result.state.serviceOrders ?? []; const nextModules = mergeImportedServices(result.state.moduleRecords ?? {});
       setStateRevision(Number(result.state._revision||0));
       setCustomerRecords(nextCustomers); setServiceOrders(nextOrders); setModuleRecords(nextModules);
+      setConfirmedAgendaScope({session:authenticatedUser,company:activeCompany.id});
       cacheDesktopView(nextCustomers,nextOrders,nextModules);
       setDatabaseMode("online");
       setSyncPhase("complete");
@@ -6374,9 +6379,22 @@ export default function Home() {
     const moduleItems = Object.entries(moduleRecords).flatMap(([module, records]) => records.map(record => ({ id: record.id, title: record.name, detail: [record.id, record.client, record.sku, record.barcode, record.serialNumber, record.doc, record.invoiceNumber, record.empenhoNumber, record.contractNumber, record.address, record.blockLot, record.category].filter(Boolean).join(" • "), module, kind: "Cadastro" as const })));
     return [...customerItems, ...orderItems, ...moduleItems];
   }, [customerRecords, serviceOrders, moduleRecords]);
+  const agendaAlertsEnabled=Boolean(authenticatedUser && confirmedAgendaScope?.session===authenticatedUser &&
+    confirmedAgendaScope.company===activeCompany.id && online && databaseMode==="online" &&
+    canNavigateModule("Ordens de serviço",authenticatedUser,effectiveEntitledModules));
+  const [alertClock,setAlertClock]=useState(0);
+  useEffect(()=>{
+    if(!agendaAlertsEnabled)return;
+    const tick=()=>setAlertClock(Date.now());
+    tick();
+    const timer=window.setInterval(tick,30_000);
+    window.addEventListener("focus",tick);
+    return()=>{window.clearInterval(timer);window.removeEventListener("focus",tick);};
+  },[agendaAlertsEnabled]);
+  const visitAlerts=useMemo(()=>agendaAlertsEnabled&&alertClock?dueVisitAlerts(serviceOrders,alertClock):[],[agendaAlertsEnabled,serviceOrders,alertClock]);
   const pendingItems = useMemo<PendingItem[]>(
-    () => deriveOperationalActions(serviceOrders, moduleRecords).slice(0, 20),
-    [serviceOrders, moduleRecords],
+    () => [...visitAlerts.map(row=>({id:"visit-reminder:"+row.key,title:"Agendamento: "+row.title,detail:row.detail,module:"Ordens de serviço",recordId:row.id,tone:"amber" as const})),...deriveOperationalActions(serviceOrders, moduleRecords)].slice(0,20),
+    [visitAlerts,serviceOrders,moduleRecords],
   );
   const openNew = (option: string) => {
     const routes: Record<string, { module?: string; modal?: string }> = {
@@ -6423,7 +6441,7 @@ export default function Home() {
   return <CustomerHierarchyProvider customers={customerRecords} records={moduleRecords["Unidades e setores"] ?? []} equipment={(moduleRecords.Equipamentos ?? []) as unknown as Record<string,unknown>[]} orders={serviceOrders as unknown as Record<string,unknown>[]}><div className={`app-shell ${mobileExperience?"mobile-operation-policy mobile-dedicated-experience":"proar-full-system has-mobile-nav"}`}>{!selectedOrder&&<CompanyReportLetterhead company={activeCompany}/>}<a className="proar-skip-link" href="#conteudo-principal">Pular para o conteúdo</a><ConnectivityBanner/><ChatGPTAssistant/>
     <div data-testid="proar-sidebar"><Sidebar current={current} setCurrent={setCurrent} open={menuOpen} toggle={()=>setMenuOpen(value=>!value)} close={() => setMenuOpen(false)} permissions={authenticatedUser.permissions} role={authenticatedUser.role} entitledModules={effectiveEntitledModules}/></div>
     <main id="conteudo-principal" tabIndex={-1} className="main">
-      <Header currentModule={current} title={current === "Painel inicial" ? `Olá, ${authenticatedUser.displayName.split(" ")[0]}` : titles[current] || current} subtitle={subtitles[current] || "Controle integrado da sua operação."} onMenu={() => setMenuOpen(true)} onNew={openNew} searchItems={globalSearchItems} pendingItems={pendingItems} onSearchSelect={openGlobalSearch} onPendingSelect={openPending} userName={authenticatedUser.displayName} userRole={authenticatedUser.role ?? "Utilizador"} onSwitchUser={logout} online={online} syncing={syncing} onPull={() => void pullFromDatabase()} onPush={() => void pushToDatabase()}/>
+      <Header currentModule={current} title={current === "Painel inicial" ? `Olá, ${authenticatedUser.displayName.split(" ")[0]}` : titles[current] || current} subtitle={subtitles[current] || "Controle integrado da sua operação."} onMenu={() => setMenuOpen(true)} onNew={openNew} searchItems={globalSearchItems} pendingItems={pendingItems} visitAlertCount={visitAlerts.length} onSearchSelect={openGlobalSearch} onPendingSelect={openPending} userName={authenticatedUser.displayName} userRole={authenticatedUser.role ?? "Utilizador"} onSwitchUser={logout} online={online} syncing={syncing} onPull={() => void pullFromDatabase()} onPush={() => void pushToDatabase()}/>
       {syncPhase !== "idle" && <div className={`sync-progress ${syncPhase}`} role="status" aria-label={syncPhase === "complete" ? "Dados atualizados" : "Sincronizando dados"}><i/></div>}
       {databaseMode !== "online" && <div className={`database-contingency ${databaseMode}`} role="status">
         <AlertTriangle size={16}/>
