@@ -98,7 +98,10 @@ export async function GET(req: NextRequest) {
           if (!Array.isArray(customers))return json({error:"Cadastro de clientes indisponível."},503);
           return json(webmailSalesContext(sender,customers,hasPermission(scope.session,"os.visualizar")&&Array.isArray(orders)?orders:[]));
         }
-        return json({connected:true, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo")});
+        const autoSubmitted=String(mail.headers.get("auto-submitted")??"").trim().toLowerCase();
+        const precedence=String(mail.headers.get("precedence")??"").trim().toLowerCase();
+        const automatic=Boolean((autoSubmitted&&autoSubmitted!=="no")||["bulk","list","junk"].includes(precedence)||mail.headers.has("list-id"));
+        return json({connected:true, automatic, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo")});
       }
       const before = query.get("before");
       if (before && query.get("validity") !== validity) throw new MailError("A caixa mudou. Atualize a lista.");

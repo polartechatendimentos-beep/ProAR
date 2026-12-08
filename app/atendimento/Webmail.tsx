@@ -1,13 +1,16 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
+import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
+import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
 import type { MailInbox, MailPreview } from "@/lib/chatdesk-inbox";
+import {webmailPalette,type MailPalette} from "@/lib/webmail-palette";
 import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sales";
 
 type Account={id:string;address:string};
 type Entry={uid:number;subject:string;from:string;date?:string;unread:boolean};
-type Letter={recipient:string;subject:string;from:string;text:string;attachments:string[]};
+type Letter={automatic?:boolean;recipient:string;subject:string;from:string;text:string;attachments:string[]};
 export type MailSelection={accountId:string;validity:string;uid:number};
 type SelectedLetter=Letter&MailSelection;
 type List={connected:boolean;accountId?:string;accounts?:Account[];marker?:string;validity?:string;messages?:Entry[];more?:boolean};
@@ -17,8 +20,23 @@ const path="/api/atendimento/webmail";
 const empty:List={connected:false};
 const interval=55_000;
 
-export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMailboxView,onOpen,onInbox,request,onSelection}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;fullMailbox:boolean;onMailboxView:(full:boolean)=>void;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null;onSelection:(selection:MailSelection|null)=>void}){
+export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,fullMailbox,onMailboxView,onOpen,onInbox,request,onSelection,onPalette}:{companyId:string;companyName:string;operator:string;canWrite:boolean;admin:boolean;expanded:boolean;fullMailbox:boolean;onMailboxView:(full:boolean)=>void;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null;onSelection:(selection:MailSelection|null)=>void;onPalette:(palette:MailPalette)=>void}){
+ const [config,setConfig]=useState<MailFlowsConfig|null>(null);
+ const [flowError,setFlowError]=useState("");
+ const [flowRetry,setFlowRetry]=useState(0);
+ useEffect(()=>{
+   if(!expanded)return;
+   const controller=new AbortController();
+   mailFlowConfig(companyId,controller.signal).then(data=>{
+     if(!controller.signal.aborted){setConfig(data);setFlowError("");}
+   }).catch(()=>{
+     if(!controller.signal.aborted){setConfig(null);setFlowError("Os fluxos estão indisponíveis. Você ainda pode responder normalmente.");}
+   });
+   return ()=>controller.abort();
+ },[companyId,expanded,flowRetry]);
  const [accounts,setAccounts]=useState<Account[]>([]);
+ const palette=useMemo(()=>webmailPalette(accounts),[accounts]);
+ useEffect(()=>onPalette(palette),[onPalette,palette]);
  const [list,setList]=useState<List>(empty);
  const [active,setActive]=useState("");
  const [search,setSearch]=useState("");
@@ -189,7 +207,9 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
  const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
  const account=accounts.find(a=>a.id===active);
  const showForm=adding||(!accounts.length&&!busy);
- return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-expanded={expanded}>
+ const flowSuggestion=letter&&config?evaluateMailFlow(config.rules,letter,companyName):null;
+
+ return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-mail-tone={expanded?palette[active]:undefined} data-expanded={expanded}>
    <header className={styles.liveHeader}>
      <span className={styles.mailIcon}><Mail size={20} aria-hidden="true"/></span>
      <div><h2>E-mail</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Webmail da hospedagem"}</p></div>
@@ -198,9 +218,11 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
      <div className={styles.accountBar}>
-       {accounts.map(a=><button type="button" className={styles.account} key={a.id} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
+       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>void run(()=>refresh())}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
+     {admin&&config&&<WebmailFlowEditor config={config} companyId={companyId} companyName={companyName} onSave={setConfig}/>}
+     {flowError&&<p className={styles.flowError} role="status">{flowError} <button type="button" onClick={()=>setFlowRetry(n=>n+1)}>Recarregar fluxos</button></p>}
      {showForm&&<form className={styles.connect} onSubmit={event=>{
        event.preventDefault();if(!mayDiscard())return;
        const form=event.currentTarget,data=new FormData(form);
@@ -242,7 +264,13 @@ export function Webmail({companyId,operator,canWrite,expanded,fullMailbox,onMail
            {crmContext?.kind==="none"&&<p>Nenhum cliente encontrado com o e-mail do remetente.</p>}
            {crmContext?.kind==="ambiguous"&&<p>Mais de um cadastro tem esse e-mail. Confira o cliente no ProAR antes de associar.</p>}
          </details>
-         {canWrite&&<section className={styles.replyCard} aria-label="Responder e-mail"><h4>Responder e-mail</h4><p>De <strong>{account.address}</strong> para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
+         {canWrite&&<section className={styles.replyCard} aria-label="Responder e-mail"><h4>Responder e-mail</h4>
+         {flowSuggestion&&<div className={styles.flowResult} data-kind={flowSuggestion.kind} aria-label="Sugestão do fluxo">
+           <strong>{flowSuggestion.title}{flowSuggestion.team?" · "+flowSuggestion.team:""}</strong>
+           <span>{flowSuggestion.kind==="draft"?"Foi encontrado um rascunho para revisar.":flowSuggestion.reason}</span>
+           {flowSuggestion.kind==="draft"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())setDraft(flowSuggestion.text);}}>Usar rascunho do fluxo</button>}
+         </div>}
+         <p>De <strong>{account.address}</strong> para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
          <div className={styles.tools}>
          <label>Modelo de resposta<select value={template} onChange={event=>setTemplate(event.target.value)}><option value="">Escolha um modelo</option>{webmailResponseTemplates.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button disabled={busy||!template} onClick={()=>{const selected=webmailResponseTemplates.find(t=>t.id===template);if(selected&&mayDiscard())setDraft(selected.text);}}>Usar modelo</button>
          <button className={styles.ai} disabled={busy} onClick={()=>void run(async()=>{
