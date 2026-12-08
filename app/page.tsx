@@ -6,6 +6,7 @@ import {
   ShieldCheck, Landmark, Search, Bell, Settings, LogOut, CheckCircle2
 } from "lucide-react";
 
+import { AutomationPanel } from "@/components/AutomationPanel";
 import { DailyWorkCenter } from "@/components/DailyWorkCenter";
 import { ServiceOrdersSection } from "@/components/ServiceOrdersSection";
 import { WorkOperationsPanel } from "@/components/WorkOperationsPanel";
@@ -16,7 +17,7 @@ import { PublicContractsPanel } from "@/components/PublicContractsPanel";
 import { TechnicalCompliancePanel } from "@/components/TechnicalCompliancePanel";
 import { CustomerProfileWorkspace } from "@/components/CustomerProfileWorkspace";
 
-type TabType = "dashboard" | "clientes" | "os" | "obras" | "orcamento" | "pdv" | "financeiro" | "contratos" | "pmoc";
+type TabType = "dashboard" | "clientes" | "os" | "obras" | "orcamento" | "pdv" | "financeiro" | "contratos" | "pmoc" | "automacao";
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
@@ -143,6 +144,7 @@ export default function HomePage() {
             >
               <ShieldCheck className="w-3.5 h-3.5" /> Conformidade & ART
             </button>
+            <button onClick={() => setActiveTab("automacao")} className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${activeTab === "automacao" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white hover:bg-slate-900"}`}><Settings className="w-3.5 h-3.5" /> Automações</button>
           </div>
         </nav>
       </header>
@@ -182,6 +184,7 @@ export default function HomePage() {
         {activeTab === "financeiro" && <FinanceiroPanel />}
         {activeTab === "contratos" && <PublicContractsPanel />}
         {activeTab === "pmoc" && <TechnicalCompliancePanel />}
+        {activeTab === "automacao" && <AutomationPanel />}
       </main>
 
       {/* Rodapé Institucional */}
