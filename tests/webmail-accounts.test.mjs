@@ -5,6 +5,8 @@ import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {readWebmailAccounts,webmailAccountId,webmailCookie,webmailLimit,webmailSessionSeconds} from "../lib/webmail-accounts.ts";
 
+import {webmailSalesContext} from "../lib/webmail-sales.ts";
+
 const tenant={company:"fixture-alfa",actor:"operador"};
 const other={company:"fixture-beta",actor:"operador"};
 const sample="primeiro@example.com";
@@ -28,7 +30,8 @@ test("separates sessions by company and actor; keeps existing legacy session wit
 test("two mailboxes retain independent cookies, provider check, inbox reads, and reply identity",async()=>{
  const cookies=new Map();
  const outbound=[];
- let scope={companyId:tenant.company,actor:{username:tenant.actor,canWrite:true}};
+ let scope={companyId:tenant.company,session:{companySlug:"alfa"},actor:{username:tenant.actor,canWrite:true}};
+ let canViewClients=true, canViewOrders=true, verifiedCompany=tenant.company, stateReads=0;
  const source=await readFile(new URL("../app/api/atendimento/webmail/route.ts",import.meta.url),"utf8");
  const code=stripTypeScriptTypes(source).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const box=new Map([[sample,{next:9,validity:88}], [sample2,{next:23,validity:99}]]);
@@ -44,7 +47,10 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  }
  const handler=runInNewContext(code+"\n({GET,POST})",{
   ImapFlow,readWebmailAccounts,webmailAccountId,cookie:webmailCookie,webmailLimit,webmailSessionSeconds,
-  encryptTenantSecret:x=>x,decryptTenantSecret:x=>x,chatAccess:()=>scope,
+  encryptTenantSecret:x=>x,decryptTenantSecret:x=>x,chatAccess:()=>scope,process:{env:{}},
+  hasPermission:(_session,key)=>key==="clientes.visualizar"?canViewClients:canViewOrders,
+  getState:async()=>{stateReads++;return {ok:true,json:async()=>({canonicalCompanyId:verifiedCompany,state:{customers:[{id:"C-1",name:"Cliente de teste",email:"destino@example.com"}],serviceOrders:[{id:"OS-1",customerId:"C-1",status:"Aberta"}]}})};},
+  webmailSalesContext,
   NextResponse:{json:(body,{status})=>({body,status,cookies:{set:(name,value,opts)=>{if(opts.maxAge)cookies.set(name,value);else cookies.delete(name);}}})},
   simpleParser:async source=>({subject:source,from:{value:[{address:"destino@example.com"}]},attachments:[]}),
   nodemailer:{createTransport:({auth})=>({sendMail:async msg=>{outbound.push([auth.user,msg.from,msg.subject]);return {accepted:["destino@example.com"]};},close(){}})},
@@ -75,5 +81,17 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  assert.equal((await post({action:"disconnect",account:id2})).status,200);
  assert.equal((await get("?account="+id2)).body.connected,false);
  assert.equal((await get("?account="+id1)).body.connected,true);
+ assert.equal(outbound.length,1);
+ const ref="?account="+id1+"&uid=7&validity=88&context=1";
+ const crm=await get(ref);
+ assert.equal(crm.status,200);
+ assert.equal(crm.body.customer.id,"C-1");
+ canViewOrders=false;
+ assert.equal((await get(ref)).body.orders.length,0);
+ canViewClients=false;
+ assert.equal((await get(ref)).status,403);
+ assert.equal(stateReads,2);
+ canViewClients=true;verifiedCompany=other.company;
+ assert.equal((await get(ref)).status,403);
  assert.equal(outbound.length,1);
 });
