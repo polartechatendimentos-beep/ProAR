@@ -168,3 +168,18 @@
  }
  .livePanel .newFlag {color:var(--mail-accent);font-weight:750}
 }
+
+.flowEditor {padding:10px 13px;border:1px solid var(--line);border-radius:11px;margin-bottom:10px;background:var(--surface)}
+.flowEditor > summary {cursor:pointer;font-weight:760;color:var(--mail-accent)}
+.flowEditor > summary svg {vertical-align:middle;margin-inline:5px}
+.flowEditor > summary small {margin-inline-start:8px;color:var(--muted)}
+.flowSteps {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;color:var(--mail-accent)}
+.flowSteps span {display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:7px;background:var(--mail-tint);padding:5px 8px}
+.flowGrid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.flowGrid fieldset {min-width:0;margin:0;padding:10px;border:1px solid var(--line);border-radius:9px}
+.flowGrid legend {font-weight:700;color:var(--ink)}
+.flowResult {display:grid;justify-items:start;gap:5px;padding:9px 11px;margin:7px 0;min-width:0;border-radius:8px;border-inline-start:3px solid var(--mail-accent);background:var(--surface);color:var(--ink);overflow-wrap:anywhere}
+.flowResult > span {white-space:pre-wrap}
+.flowResult[data-kind="review"] {border-inline-start-color:var(--proar-amber)}
+.flowResult[data-kind="ignore"] {border-inline-start-color:var(--muted)}
+.flowError {font-size:13px}
