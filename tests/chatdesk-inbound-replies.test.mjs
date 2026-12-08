@@ -604,3 +604,30 @@ test('cooling issue accepts a short duration and continues without restarting in
 test('tá gelando wording is classified as maintenance, not equipment or a new topic', () => {
   assert.ok(detectChatIntents("Meu ar condicionado não tá gelando").includes("Manutenção"));
 });
+
+test('preserves captions and quoted references for wrapped media in both directions', () => {
+  for (const fromMe of [false, true]) {
+    const parse = fromMe ? parseEvolutionOutbound : parseEvolutionInbound;
+    const row = { key: { id: 'media-1', remoteJid: '5517999990000@s.whatsapp.net', fromMe },
+      messageTimestamp: Math.floor(Date.now() / 1000) };
+    const payload = { instance: 'test', event: 'messages.upsert', data: { ...row,
+      message: { ephemeralMessage: { message: { documentWithCaptionMessage: { message: {
+        documentMessage: { caption: 'Segue a ordem de serviço', fileName: 'os.pdf', contextInfo: { stanzaId: 'quote-1' } },
+      } } } } } } };
+    assert.equal(parse(payload, 'another-tenant').length, 0);
+    const [document] = parse(payload, 'test');
+    assert.equal(document.text, 'Segue a ordem de serviço');
+    assert.equal(document.mediaKind, 'documento');
+    assert.equal(document.mediaFileName, 'os.pdf');
+    assert.equal(document.replyToId, 'quote-1');
+    const [video] = parse({ ...payload, data: { ...row, message: {
+      conversation: ' ', videoMessage: { caption: 'Vídeo do equipamento' },
+    } } }, 'test');
+    assert.equal(video.text, 'Vídeo do equipamento');
+    assert.equal(video.mediaKind, 'vídeo');
+    const [option] = parse({ ...payload, data: { ...row, message: {
+      listResponseMessage: { title: 'Agendar visita', singleSelectReply: { selectedRowId: 'internal-id' } },
+    } } }, 'test');
+    assert.equal(option.text, 'Agendar visita');
+  }
+});

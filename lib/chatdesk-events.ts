@@ -18,31 +18,50 @@ function evolutionDocumentName(document: Record<string, unknown>) {
   return name || undefined;
 }
 
-export function parseEvolutionInbound(value: unknown, expectedInstance: string) {
+export const evolutionMessageWithoutText = "Mensagem sem texto. Consulte o anexo no WhatsApp.";
+
+function parseEvolutionMessages(value: unknown, expectedInstance: string, fromMe: boolean) {
   const body = object(value);
   if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
   const data = Array.isArray(body.data) ? body.data : [body.data];
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key);
-    if (key.fromMe !== false || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
+    if (key.fromMe !== fromMe || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
     const jid = [key.remoteJidAlt, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
     if (typeof jid !== "string") return [];
     let message = object(row.message);
-    if (message.ephemeralMessage) message = object(object(message.ephemeralMessage).message);
-    if (message.documentWithCaptionMessage) message = object(object(message.documentWithCaptionMessage).message);
-    const document = object(message.documentMessage);
-    const mediaFileName = evolutionDocumentName(document);
+    // Both wrappers can be nested. View-once payloads keep their existing handling.
+    for (let depth = 0; depth < 5; depth++) {
+      const wrapper = message.ephemeralMessage ?? message.documentWithCaptionMessage;
+      if (!wrapper) break;
+      message = object(object(wrapper).message);
+    }
     const extendedText = object(message.extendedTextMessage);
-    const reference = object(extendedText.contextInfo).stanzaId;
-    const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;
-    const text = message.conversation || extendedText.text || object(message.imageMessage).caption || object(message.buttonsResponseMessage).selectedDisplayText;
+    const image = object(message.imageMessage);
+    const video = object(message.videoMessage);
+    const document = object(message.documentMessage);
+    const audio = object(message.audioMessage);
+    const buttons = object(message.buttonsResponseMessage);
+    const list = object(message.listResponseMessage);
+    const template = object(message.templateButtonReplyMessage);
+    const mediaFileName = evolutionDocumentName(document);
+    const replyToId = [extendedText, image, video, document, audio, buttons, list, template]
+      .map(part => object(part.contextInfo).stanzaId)
+      .find((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(id));
+    const text = [message.conversation, extendedText.text, image.caption, video.caption, document.caption,
+      buttons.selectedDisplayText, list.title, template.selectedDisplayText]
+      .find((value): value is string => typeof value === "string" && Boolean(value.trim()));
     const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
       : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
     const timestamp = Number(row.messageTimestamp);
     const millis = timestamp > 1000000000000 ? timestamp : timestamp * 1000;
     if (!Number.isFinite(millis) || millis <= 0 || millis > Date.now() + 300000 || !Number.isFinite(new Date(millis).getTime())) return [];
-    return [{ id: key.id, ...(replyToId ? { replyToId } : {}), ...(mediaKind ? { mediaKind } : {}), ...(mediaFileName ? { mediaFileName } : {}), phone: jid.split("@")[0], name: typeof row.pushName === "string" ? row.pushName.slice(0, 100) : jid.split("@")[0], text: typeof text === "string" && text.trim() ? text.slice(0, 8000) : "Mensagem sem texto. Consulte o anexo no WhatsApp.", at: new Date(millis).toISOString() }];
+    return [{ id: key.id, ...(replyToId ? { replyToId } : {}), ...(mediaKind ? { mediaKind } : {}), ...(mediaFileName ? { mediaFileName } : {}), phone: jid.split("@")[0], name: typeof row.pushName === "string" ? row.pushName.slice(0, 100) : jid.split("@")[0], text: text?.slice(0, 8000) ?? evolutionMessageWithoutText, at: new Date(millis).toISOString() }];
   });
+}
+
+export function parseEvolutionInbound(value: unknown, expectedInstance: string) {
+  return parseEvolutionMessages(value, expectedInstance, false);
 }
 
 // Separate the tenant's first-response setting from its background reminder
@@ -80,28 +99,5 @@ export function parseEvolutionDelivery(value: unknown, expectedInstance: string)
 }
 
 export function parseEvolutionOutbound(value: unknown, expectedInstance: string) {
-  const body = object(value);
-  if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
-  const data = Array.isArray(body.data) ? body.data : [body.data];
-  return data.slice(0, 50).flatMap(item => {
-    const row = object(item), key = object(row.key);
-    if (key.fromMe !== true || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
-    const jid = [key.remoteJidAlt, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
-    if (typeof jid !== "string") return [];
-    let message = object(row.message);
-    if (message.ephemeralMessage) message = object(object(message.ephemeralMessage).message);
-    if (message.documentWithCaptionMessage) message = object(object(message.documentWithCaptionMessage).message);
-    const document = object(message.documentMessage);
-    const mediaFileName = evolutionDocumentName(document);
-    const extendedText = object(message.extendedTextMessage);
-    const reference = object(extendedText.contextInfo).stanzaId;
-    const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;
-    const text = message.conversation || extendedText.text || object(message.imageMessage).caption || object(message.buttonsResponseMessage).selectedDisplayText;
-    const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
-      : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
-    const timestamp = Number(row.messageTimestamp);
-    const millis = timestamp > 1000000000000 ? timestamp : timestamp * 1000;
-    if (!Number.isFinite(millis) || millis <= 0 || millis > Date.now() + 300000 || !Number.isFinite(new Date(millis).getTime())) return [];
-    return [{ id: key.id, phone: jid.split("@")[0], text: typeof text === "string" && text.trim() ? text.slice(0,8000) : "Mensagem sem texto. Consulte o anexo no WhatsApp.", at: new Date(millis).toISOString(), ...(replyToId ? {replyToId}:{}), ...(mediaKind ? {mediaKind}:{}), ...(mediaFileName ? {mediaFileName}:{}) }];
-  });
+  return parseEvolutionMessages(value, expectedInstance, true);
 }
