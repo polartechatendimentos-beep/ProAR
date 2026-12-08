@@ -8,7 +8,7 @@ import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, p
 import { requiredSecret } from "../../../../../../lib/security-env";
 import { assertActiveWhatsAppCompany, evolutionConnection, tenantEvolutionAutomationEnabled } from "../../../../../../lib/evolution-tenant";
 import { changeChat, chatSettings } from "../../../../../../lib/chatdesk-store";
-import { localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, handoffSupplementPlan, businessHoursNotice, recordIntakeReply, updateServiceIntake, type ChatConversation } from "../../../../../../lib/chatdesk-local";
+import { localTriage, matchChatAutomation, explainChatAutomationMatch, eventReplyPlan, pilotReplyPlan, handoffSupplementPlan, businessHoursNotice, recordIntakeReply, updateServiceIntake, type ChatConversation } from "../../../../../../lib/chatdesk-local";
 import { applyChatDeliveryReceipt, completeChatSend } from "../../../../../../lib/chatdesk-delivery";
 import { dispatchEvolutionJob } from "../../../../../../lib/evolution-jobs";
 export const runtime = "nodejs";
@@ -93,6 +93,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (!current || current.assignee || (current.botPaused && (!freshPilot || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (repairReservation && current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
         const flow = matchChatAutomation(settings.flows,event.text,current.sector);
+        const automationReason = flow ? explainChatAutomationMatch(flow,event.text,current.sector) : undefined;
         const basePlan = current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
           ? pilot ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
@@ -122,7 +123,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           next.assistantHandoffAt = at;
           next.botPaused = true;
         }
-        next.messages.push({ id: botId, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
+        next.messages.push({ id: botId, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(automationReason ? {automationReason:{...automationReason,routedSector:next.sector,routedStage:next.stage}} : {}), ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
         return next;
       });
       const reservedMessage = reserved.chat?.messages.find(message => message.id === botId);

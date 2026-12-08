@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288 | 64 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–300 | 217 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294 | 66 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 295–300 | 215 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -384,3 +384,9 @@ A prévia de `e122e5e` abriu Atendimento (HTTP 200) e a segunda página da fila 
 - **238, parcialmente validado** — cada item mostra o tamanho. Fotos acima de 4 MB podem ser reduzidas no navegador e revisadas de novo. Para outros formatos acima do limite, a interface pede uma versão menor.
 
 O teste com transporte, armazenamento e provedor simulados conferiu ordem, progresso, parada, retomada, permissões, repetição do ID e isolamento do envio por empresa. Passaram 22 testes de inbound, perfil da empresa e prévia de áudio. Pendem a redução e revisão visual no celular e a homologação autenticada na prévia com um provedor de teste. Nenhuma mensagem real foi enviada.
+## Ajustes dos fluxos automáticos de conversa — itens 293 e 294
+
+- **293, parcialmente validado:** o construtor de automações agora oferece uma simulação local de mensagem fictícia. Ela informa qual regra ativa teria prioridade, as palavras-chave reconhecidas, o setor de origem, o encaminhamento, a etapa, as etiquetas e o texto de resposta. A simulação não chama o WhatsApp nem grava conversa.
+- **294, parcialmente validado:** respostas enviadas por uma regra passam a registrar metadados internos com o nome/ID do fluxo, termos reconhecidos, modo de correspondência, setor de entrada, destino efetivo, etapa e etiquetas. A ficha exibe esse motivo à equipe sem alterar o texto enviado ao cliente.
+- Quatro modelos PolarTech (orçamento, instalação, manutenção/higienização e PMOC) podem ser adicionados em estado pausado. As setas de prioridade controlam a ordem real da primeira regra correspondente, pois o motor avalia a lista em sequência. A inclusão preserva fluxos já existentes e respeita o limite de 50.
+- A interface e os helpers estão cobertos por testes de regras fictícias, prioridade e explicação do encaminhamento. Pendentes: validar a gravação e leitura com sessão autenticada na prévia e confirmar o visual em celular. Nenhuma mensagem real foi enviada.

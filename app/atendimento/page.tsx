@@ -797,7 +797,7 @@ export default function Atendimento() {
           const ranges = threadHits.get(item.direction+"-"+item.id);
           if (!ranges?.length) return item.text;
           return <>{ranges.map(([start,end], index) => <span key={start}>{item.text.slice(index ? ranges[index-1][1] : 0, start)}<mark>{item.text.slice(start,end)}</mark></span>)}{item.text.slice(ranges[ranges.length-1][1])}</>;
-        })()}</p>{item.mediaFileName && <small>Arquivo: {(() => {
+        })()}</p>{item.automationReason && <aside className={styles.automationReason} aria-label="Motivo da automação"><strong>Automação executada: {item.automationReason.flowName}</strong><span>Regra: {item.automationReason.matchMode==="all"?"todas as palavras":"qualquer palavra"} · Termos reconhecidos: {item.automationReason.matchedKeywords.join(", ")}</span><span>Setor recebido: {item.automationReason.sector} · Encaminhado para: {item.automationReason.routedSector||"setor mantido"} · Etapa: {item.automationReason.routedStage||"etapa mantida"}{item.automationReason.appliedTags?.length?" · Etiquetas: "+item.automationReason.appliedTags.join(", "):""}</span></aside>}{item.mediaFileName && <small>Arquivo: {(() => {
           const name = item.mediaFileName;
           const range = threadHits.has(item.direction+"-"+item.id) && messageMatches(name, threadQuery, 1)[0];
           return range ? <>{name.slice(0,range[0])}<mark>{name.slice(...range)}</mark>{name.slice(range[1])}</> : name;
