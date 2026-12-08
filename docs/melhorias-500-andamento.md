@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–228, 231, 239–240, 282, 284, 288 | 59 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 229–230, 232–238, 241–281, 283, 285–287, 289–300 | 222 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 239–240, 282, 284, 288 | 61 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232–238, 241–281, 283, 285–287, 289–300 | 220 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -366,3 +366,10 @@ A prévia de `b2418cf` abriu Atendimento (HTTP 200) e a API da fila bloqueou ace
 Passaram 22 testes locais de canal, inbound e perfil. Os testes conferiram o vínculo por empresa, a ausência de data inválida e a distinção entre desconexão e falha de consulta. Nenhuma mensagem real foi enviada.
 
 A prévia de `22c595f` respondeu HTTP 200 em Atendimento e HTTP 403 na consulta de conexão sem sessão. A verificação remota foi somente de leitura.
+
+## Histórico progressivo no Atendimento — itens 229 e 230
+
+- **229, parcial:** cada conversa abre com as últimas 50 mensagens da visualização. Um contador informa quantas anteriores estão disponíveis e o operador pode expandir por rolagem ou botão. Busca e links internos mantêm acesso aos resultados antigos. A janela limita a renderização; a API ainda entrega o histórico da conversa em uma resposta.
+- **230, parcial:** a fila consulta a próxima página ao alcançar o fim da rolagem e mantém o botão como alternativa. Usa a paginação autenticada existente, com um pedido de expansão por vez.
+
+Passaram sete testes locais de janelas, posição, busca e filtros. Falta homologação de rolagem autenticada em desktop e celular, com fila extensa. Nenhuma mensagem real foi enviada.
