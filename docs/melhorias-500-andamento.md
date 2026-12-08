@@ -346,3 +346,5 @@ A prévia de `b6ee0f5` abriu o Atendimento (HTTP 200) e bloqueou a rota de anexo
 **Parcialmente validado.** A ficha abre o próprio PDF da revisão selecionada, com opções para fechar, baixar ou abrir em outra aba. Usa a rota existente, que exige sessão, permissões comercial e de clientes, acesso à conversa e revisão atual. O endereço local do arquivo é revogado quando a prévia fecha ou a conversa é desmontada. A política específica da página admite a prévia local e corrige o bloqueio de microfone do item 95, preservando a autorização do navegador.
 
 A renderização de PDF e o microfone ainda precisam ser conferidos em sessão autenticada no desktop e celular. Nenhuma mensagem real foi enviada.
+
+Passaram 18 testes locais de orçamento, ações e duração de áudio. A prévia de `92ca8fe` abriu Atendimento, confirmou os cabeçalhos específicos da página e retornou HTTP 403 na rota do PDF sem sessão. A página inicial manteve os cabeçalhos anteriores.
