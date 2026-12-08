@@ -1009,3 +1009,58 @@
   .workspace .conversation .sendBar { flex-wrap: wrap; }
   .workspace .conversation .sendBar button { min-height: 44px; margin-inline-start: auto; }
 }
+
+/* Keep the same visual roles in the queue, overview and context navigation. */
+.workspace[data-proar-appearance] {
+  --overview-cyan: light-dark(#075d78, #81ddf4);
+  --overview-amber: light-dark(#784800, #ffce74);
+  --overview-violet: light-dark(#513990, #c9b4ff);
+  --overview-mint: light-dark(#096348, #7ee5bd);
+  --overview-rose: light-dark(#952942, #ffa4b6);
+}
+.workspace .queueSummary article:nth-child(1) { --accent: var(--overview-amber); }
+.workspace .queueSummary article:nth-child(2) { --accent: var(--overview-violet); }
+.workspace .queueSummary article:nth-child(3) { --accent: var(--overview-mint); }
+.workspace .queueSummary article:nth-child(4) { --accent: var(--overview-rose); }
+
+.workspace[data-proar-appearance] .conversation .chatEmpty .queueSummary article {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface)) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--line)) !important;
+  border-block-start: 3px solid var(--accent) !important;
+}
+.workspace[data-proar-appearance] .conversation .chatEmpty .queueSummary article strong {
+  color: var(--accent) !important;
+  font-variant-numeric: tabular-nums;
+}
+.workspace[data-proar-appearance] .chatEmpty > svg,
+.workspace[data-proar-appearance] .chatEmpty > .eyebrow {
+  color: var(--overview-cyan) !important;
+}
+.workspace[data-proar-appearance] .assistantTitle .assistantToggle {
+  color: var(--overview-violet) !important;
+  background: color-mix(in srgb, var(--overview-violet) 15%, var(--surface)) !important;
+}
+.workspace .areaBar .tabs button:nth-child(1),
+.workspace .assistant .contextTabs button:nth-child(1) { --accent: var(--overview-cyan); }
+.workspace .areaBar .tabs button:nth-child(2),
+.workspace .assistant .contextTabs button:nth-child(2) { --accent: var(--overview-mint); }
+.workspace .areaBar .tabs button:nth-child(3),
+.workspace .assistant .contextTabs button:nth-child(4) { --accent: var(--overview-amber); }
+.workspace .areaBar .tabs button:nth-child(4),
+.workspace .assistant .contextTabs button:nth-child(3) { --accent: var(--overview-violet); }
+.workspace[data-proar-appearance] .areaBar .tabs button svg { color: var(--accent); }
+.workspace[data-proar-appearance] .content :is(.areaBar .tabs,.assistant .contextTabs) button {
+  border-block-end: 2px solid color-mix(in srgb, var(--accent) 64%, var(--line)) !important;
+}
+.workspace[data-proar-appearance] .content :is(.areaBar .tabs,.assistant .contextTabs) button:is([aria-current=page],[aria-pressed=true]) {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface)) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 0 -2px var(--accent);
+}
+.workspace[data-proar-appearance] .content .queueCard[data-tone] > .contact {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--queue-accent) 15%, var(--surface)), var(--surface) 85%) !important;
+}
+.workspace[data-proar-appearance] .content .queueCard[data-tone] > .contact.selected {
+  background: color-mix(in srgb, var(--queue-accent) 21%, var(--surface)) !important;
+  box-shadow: inset 0 0 0 2px var(--queue-accent);
+}
