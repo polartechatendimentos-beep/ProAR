@@ -195,9 +195,9 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | Módulo | Estado | IDs | Quantidade |
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
-| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98 | 15 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 99, 152, 182–184, 221–223, 239, 282, 284, 288 | 44 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 94–95, 97, 100–151, 153–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 238 |
+| Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82, 89–90, 92, 99, 143, 152, 154, 159, 182–184, 221–223, 239, 282, 284, 288 | 47 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 83–88, 94–95, 97, 100–142, 144–147, 149–151, 153, 155–158, 160–181, 185–220, 224–238, 240–281, 283, 285–287, 289–300 | 234 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -266,3 +266,14 @@ No commit `008962e`, passaram 14 testes de ações do Atendimento, incluindo os 
 Passaram 17 testes das suítes de ações e redação com conversas e visitas fictícias. A prévia autenticada continua pendente. Nenhuma mensagem real foi enviada.
 
 A prévia do commit `0dd21e7` ficou pronta. A página do Atendimento retornou HTTP 200 e a consulta da ficha sem sessão retornou HTTP 403. Nenhuma gravação foi executada na prévia.
+
+## Escopo e histórico de orçamentos — itens 143, 148, 152–154 e 159
+
+- **143, parcial:** a ficha exibe a origem do preço quando a linha já possui uma regra gravada. Falta registrar a origem em todos os fluxos de criação.
+- **148, implementado na branch:** a prévia apresenta a unidade comercial e o preço unitário registrados. Campos ausentes em orçamentos antigos permanecem vazios.
+- **152, parcial:** a prévia continua mostrando escopo, referência, validade e condições registradas. O teste fictício preserva quatro instalações em três linhas, R$ 2.500 à vista e 10 × R$ 277,50, totalizando R$ 2.775.
+- **153, pendente:** falta selecionar e despachar o PDF vinculado à revisão pelo WhatsApp, com confirmação de transporte simulado.
+- **154, parcial:** a Gestão registra a condição Substituído com o motivo e conserva a proposta no histórico. A ficha exclui a proposta substituída e a conversão em OS ou venda é interrompida. Falta validar a seleção de revisão e bloqueio no fluxo de PDF.
+- **159, parcial:** a ficha relaciona OS geradas pelo identificador de origem e cliente, para perfis com leitura de OS. Vínculos de registros antigos sem identificador persistido seguem pendentes.
+
+A revisão e o parcelamento foram conferidos com dados fictícios. Nenhuma taxa padrão foi aplicada e nenhuma mensagem real foi enviada.

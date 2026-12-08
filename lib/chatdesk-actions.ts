@@ -239,9 +239,15 @@ export function queueLinkedUnit(state: Pick<ActionState, "customers" | "serviceO
   return typeof unit === "string" ? unit.replace(/\s+/g, " ").trim().slice(0,100) || undefined : undefined;
 }
 
-export function chatBudgetPreviews(state: ActionState, phone: string) {
+export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrders = false) {
   const customer = uniqueAppointmentCustomer(state.customers, phone);
   if (!customer) return [];
+  const ordersByBudget = new Map<string, string[]>();
+  for (const order of canReadOrders ? state.serviceOrders : []) {
+    if (order.customerId !== customer.id || typeof order.sourceBudgetId !== "string" || typeof order.id !== "string") continue;
+    const ids = ordersByBudget.get(order.sourceBudgetId) || [];
+    if (!ids.includes(order.id)) ordersByBudget.set(order.sourceBudgetId, [...ids, order.id]);
+  }
   return (state.moduleRecords?.["Orçamentos"] || [])
     .filter(row => row.customerId === customer.id && typeof row.id === "string" && !/substituid|cancelad/.test(normalize(row.status))
       && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0)
@@ -253,8 +259,15 @@ export function chatBudgetPreviews(state: ActionState, phone: string) {
       validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
       total: row.value as number,
       paymentMethod: typeof row.paymentMethod === "string" ? row.paymentMethod : "",
+      orderIds: ordersByBudget.get(String(row.id)) || [],
       scope: (Array.isArray(row.purchaseItems) ? row.purchaseItems : []).slice(0, 50)
-        .flatMap(item => typeof item?.description === "string" ? [{ description: item.description, quantity: typeof item.quantity === "number" ? item.quantity : null }] : []),
+        .flatMap(item => typeof item?.description === "string" ? [{
+          description: item.description,
+          quantity: typeof item.quantity === "number" && Number.isFinite(item.quantity) ? item.quantity : null,
+          unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure.slice(0, 24) : "",
+          unitValue: typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 ? item.unitValue : null,
+          priceRule: typeof item.priceRule === "string" ? item.priceRule.slice(0, 150) : "",
+        }] : []),
       installments: (Array.isArray(row.paymentInstallments) ? row.paymentInstallments : [])
         .flatMap(item => typeof item?.value === "number" && Number.isFinite(item.value) && item.value > 0 ? [Math.round(item.value * 100)] : []),
     }));

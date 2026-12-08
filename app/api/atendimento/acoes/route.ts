@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
         context: {
           ...chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId}),
           budgets: hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar")
-            ? chatBudgetPreviews(state, contextPhone) : [],
+            ? chatBudgetPreviews(state, contextPhone, hasPermission(access.session, "os.visualizar")) : [],
         },
       });
     }

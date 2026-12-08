@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;visitMessage?:string};
-type Budget = { id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null }[]; installments: number[] };
+type Budget = { id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null; unit: string; unitValue: number | null; priceRule: string }[]; installments: number[]; orderIds: string[] };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}:{ companyId:string; phone:string; onAction:()=>void; onInsertVisit?:(message:string)=>void }) {
@@ -35,7 +35,12 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
           : budget.installments.map(value => currency(value / 100)).join(" + ")}
         {" · Total parcelado " + currency(budget.installments.reduce((sum,value) => sum + value, 0) / 100)}
       </small>}
-      <ul>{budget.scope.map((item,index) => <li key={index}>{item.quantity !== null ? item.quantity + " × " : ""}{item.description}</li>)}</ul>
+      {budget.orderIds.length > 0 && <small>OS geradas: {budget.orderIds.join(" · ")}</small>}
+      <ul>{budget.scope.map((item,index) => <li key={index}>
+        {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
+        {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}
+        {item.priceRule && <small>Origem do preço: {item.priceRule}</small>}
+      </li>)}</ul>
     </article>)}</details>}
     <details><summary>Equipamentos • até 5 registros</summary>{data.equipment.length?data.equipment.map(item=><article key={item.id}><b>{item.name||item.id}</b><span>{[item.brand,item.model,item.capacityBtus?`${item.capacityBtus} BTUs`:""].filter(Boolean).join(" • ")}</span>{item.serialNumber&&<small>Série: {item.serialNumber}</small>}</article>):<p>Nenhum equipamento disponível ao seu perfil.</p>}</details></>:<p>{data.ambiguous?"Mais de um cadastro usa este telefone. Confira o cliente em Ações no sistema.":"Cadastro não localizado para este telefone. Você pode consultar ou iniciar um cadastro."}</p>}<button onClick={onAction}>{data?.customer?"Consultar ou agendar atendimento":"Consultar ou cadastrar cliente"}</button></section>;
 }
