@@ -1,3 +1,4 @@
+import {chronologicalMessages,insertObservedMessage,isDelayedInbound} from "../lib/chatdesk-event-order.ts";
 import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting} from "../lib/chatdesk-company-profile.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const env = {PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'};
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
-    process:{env}, structuredClone, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
+    process:{env}, structuredClone, chronologicalMessages, insertObservedMessage, isDelayedInbound, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
@@ -76,6 +77,15 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(chats.get(webPhone).messages[0].status,'observed');
   assert.equal(chats.get(webPhone).messages[0].direction,'out');
   assert.equal(jobs.length,0);
+  const delayedPhone = "5517999990003";
+  await inbound("newer",delayedPhone,now,"Manutenção do equipamento");
+  chats.get(delayedPhone).stage = "Concluído";
+  const beforeDelayed = jobs.length;
+  await inbound("delayed",delayedPhone,now-1,"Orçamento de instalação");
+  await inbound("delayed",delayedPhone,now-1,"Orçamento de instalação");
+  assert.deepEqual(Array.from(chats.get(delayedPhone).messages, message => message.id),["delayed","newer"]);
+  assert.equal(chats.get(delayedPhone).stage,"Concluído");
+  assert.equal(jobs.length,beforeDelayed);
   await inbound('old',pilotPhone,now-200,'Orçamento de instalação');
   await inbound('other',otherPhone,now,'Orçamento de instalação');
   assert.equal(jobs.length,0);

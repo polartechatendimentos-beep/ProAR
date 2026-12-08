@@ -1,3 +1,4 @@
+import { chronologicalMessages, insertObservedMessage, isDelayedInbound } from "../../../../../../lib/chatdesk-event-order";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
@@ -23,14 +24,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const connection = await evolutionConnection(companyId);
     if (!connection) return NextResponse.json({ error: "Instância indisponível." }, { status: 403 });
     if (body.instance !== connection.config.instance) return NextResponse.json({ error: "Instância inválida." }, { status: 403 });
-    const events = parseEvolutionInbound(body, connection.config.instance);
+    const events = chronologicalMessages(parseEvolutionInbound(body, connection.config.instance));
     const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
     for (const receipt of receipts) await changeChat(companyId, receipt.phone, current => applyChatDeliveryReceipt(current, receipt));
     for (const event of outgoingEvents) await changeChat(companyId, event.phone, previous => {
       if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
       const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
-      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}), ...(event.mediaFileName ? {mediaFileName:event.mediaFileName}:{}) });
+      next.messages = insertObservedMessage(next.messages, { id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}), ...(event.mediaFileName ? {mediaFileName:event.mediaFileName}:{}) });
       next.updatedAt = new Date().toISOString();
       return next;
     });
@@ -46,14 +47,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (previous?.messages.some(message => message.id === event.id && message.direction === "in")) return null;
         if (previous && previous.messages.length >= 1500) throw new Error("Histórico cheio.");
         const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
+        const delayed = isDelayedInbound(next.messages, event.at);
         next.optOut ||= triage.optOut;
         const contextualDetail = settings.botEnabled && settings.botActivatedAt && (!settings.botTestPhone || settings.botTestPhone === event.phone)
           && triage.sector === "Geral" && previous?.messages.some(message => message.direction === "out" && message.actor === "local-assistant"
             && Date.now() - Date.parse(message.at) < 30 * 60_000);
-        if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
-        if (next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
-        next.messages.push({ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(event.mediaFileName ? { mediaFileName: event.mediaFileName } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
-        if (freshPilot && !next.optOut) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
+        if (!delayed && !next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
+        if (!delayed && next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
+        next.messages = insertObservedMessage(next.messages, { id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(event.mediaFileName ? { mediaFileName: event.mediaFileName } : {}), ...(freshPilot && !delayed ? { pilotTurn: true } : {}) });
+        if (freshPilot && !delayed && !next.optOut) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
         next.updatedAt = new Date().toISOString();
         return next;
       });
@@ -64,9 +66,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const newest = chat?.messages.findLast(message => message.direction === "in");
       const repairReservation = !result.changed && freshPilot && newest?.id === event.id && newest.pilotTurn
         && !chat?.messages.some(message => message.id === botId);
-      const mayReply = result.changed || repairReservation;
+      const delayed = isDelayedInbound(chat?.messages ?? [], event.at);
+      const mayReply = !delayed && (result.changed || repairReservation);
       let appointmentHandled = false, agendaFailed = false;
-      try { appointmentHandled = !triage.optOut && await recordAppointmentReply(companyId, event); }
+      try { appointmentHandled = !delayed && !triage.optOut && await recordAppointmentReply(companyId, event); }
       catch (error) {
         // Continue only if we can durably flag this new conversation for staff.
         if (!freshPilot || !mayReply || chat?.assignee || (chat?.botPaused && !chat.assistantHandoffAt) || chat?.optOut) throw error;
