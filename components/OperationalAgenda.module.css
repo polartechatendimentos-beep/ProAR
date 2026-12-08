@@ -375,3 +375,35 @@
  .agenda .eventMeta{flex-direction:row;align-items:center;flex-wrap:wrap;gap:5px 7px}
  .agenda .eventMeta .eventTechnician{width:auto}
 }
+
+/* Day view: reference mini-calendar, service filters and real appointment list. */
+.premiumDayLayout{display:grid;grid-template-columns:minmax(205px,250px) minmax(0,1fr);align-items:start;gap:12px}
+.premiumCalendar,.premiumDayContent{min-width:0;border:1px solid var(--ux-border,var(--line));border-radius:12px;background:var(--ux-card,#fff);padding:12px}
+.premiumCalendar>header,.premiumDayHeading{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:12px}
+.premiumCalendar>header strong{text-transform:capitalize;text-align:center;font-size:12px}
+.agenda .premiumCalendar>header button{padding:4px;min-width:29px;min-height:32px}
+.premiumMonthGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.premiumMonthGrid>span{font-size:10px;color:var(--ux-muted,var(--muted));padding-bottom:6px}
+.agenda .premiumMonthGrid>button{position:relative;min-width:0;min-height:32px;padding:3px 0;border:1px solid transparent;background:transparent;font-size:11px!important;white-space:nowrap}
+.agenda .premiumMonthGrid>button[data-outside=true]{opacity:.55}
+.agenda .premiumMonthGrid>button[aria-pressed=true]{background:var(--ux-accent,#1767d5)!important;color:#fff!important;border-color:var(--ux-focus,#1767d5)!important}
+.agenda .premiumMonthGrid>button[aria-current=date]{outline:1px solid var(--ux-focus,#1767d5);outline-offset:-2px}
+.premiumMonthGrid>button i{position:absolute;width:4px;height:4px;border-radius:50%;background:currentColor;bottom:3px;left:calc(50% - 2px)}
+.premiumCalendar>h3{display:flex;align-items:center;gap:6px;font-size:13px;margin:15px 0 9px}
+.premiumCalendar .serviceLegend{display:grid;grid-template-columns:1fr;gap:5px;padding:0;margin:0;border:0;background:transparent!important}
+.premiumCalendar .serviceLegend>span{display:none}
+.premiumCalendar .serviceLegend button{justify-content:flex-start;min-height:33px;white-space:normal}
+.premiumDayHeading h3{margin:0;text-transform:capitalize;font-size:15px}
+.premiumDayHeading>span{font-size:11px;white-space:nowrap;color:var(--ux-muted,var(--muted))}
+.premiumDayContent .list{padding:0;margin:0}
+.premiumDayContent .empty{margin:10px 0 0}
+@media(max-width:1000px){.premiumDayLayout{grid-template-columns:minmax(175px,205px) minmax(0,1fr)}.premiumCalendar,.premiumDayContent{padding:8px}}
+@media(max-width:700px){.premiumDayLayout{display:block}.premiumCalendar{margin-bottom:10px}}
+@media screen and (forced-colors:none){
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda{background:var(--proar-premium-panel)!important;border-color:var(--ux-border)!important}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.premiumCalendar,.premiumDayContent,.calendarScroll,.filters,.technicians>section,.stats>div,.stats>button,.insights>details){background:var(--proar-premium-panel)!important;border-color:var(--ux-border)!important}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .premiumMonthGrid>button[aria-pressed=true]{background:var(--proar-premium-cta)!important;color:#04212c!important}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .primary:not(:disabled){background:var(--proar-premium-cta)!important;color:#04212c!important;border-color:#58e6f3!important}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .modes button[aria-pressed=true]{background:#104153!important;border-color:#36c9da!important;color:#e8fcff!important}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event{background:linear-gradient(120deg,color-mix(in srgb,var(--proar-accent,var(--ux-cyan)) 8%,var(--ux-card)),var(--ux-card))!important;border-color:color-mix(in srgb,var(--proar-accent,var(--ux-cyan)) 37%,var(--ux-border))!important}
+}
