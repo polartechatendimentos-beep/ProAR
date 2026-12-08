@@ -1107,3 +1107,26 @@
 .whatsAppFilters > summary {cursor:pointer;font-weight:700;color:var(--muted)}
 .whatsAppFilters[open] > summary {margin-bottom:8px}
 .whatsAppFilters[open] > :not(summary) {margin-bottom:8px}
+
+/* A slim mail bar replaces the fourth column, keeping room for the chat. */
+.workspace .channelLayout[data-ready=true][data-email=false] {grid-template-columns:minmax(0,1fr);gap:9px}
+.workspace .channelLayout[data-email=false] .webmailPane {position:static;grid-row:1;min-width:0}
+.workspace .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:minmax(0,1fr)}
+@media(min-width:701px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:clamp(215px,24vw,320px) minmax(0,1fr)}
+}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:clamp(250px,24vw,320px) minmax(0,1fr) minmax(210px,254px)}
+ .workspace .channelLayout[data-email=false] .operationalPane .deskCollapsed {grid-template-columns:clamp(250px,24vw,320px) minmax(0,1fr) 58px}
+}
+.workspace .contact .cardMeta {display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;margin:6px 0 3px;max-height:none;overflow:visible}
+.workspace .contact .cardMeta small {margin:0}
+.cardMeta time {font-size:10px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.workspace .contactBody .mailSubject {color:var(--ink);font-size:12px;font-weight:720;margin:4px 0;line-height:1.4;max-height:3em}
+.workspace .contact .unreadMarker {border-radius:6px;padding:1px 6px;background:var(--blue-soft);color:var(--ink)}
+.workspace .messages article:is(.incoming,.outgoing)>p {font-size:14px!important;line-height:1.6}
+.workspace .messages article:is(.incoming,.outgoing)>time {font-size:11px;color:var(--muted)}
+@media(min-width:1024px){
+ .workspace .channelLayout[data-email=true] {grid-template-columns:clamp(260px,25vw,335px) minmax(0,1fr);gap:12px}
+ .workspace .channelLayout[data-email=true] .queue {height:clamp(440px,calc(100dvh - 160px),960px)}
+}
