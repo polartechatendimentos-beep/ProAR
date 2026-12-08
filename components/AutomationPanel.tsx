@@ -5,8 +5,13 @@ import type { Definition, Trigger, Condition, Action } from "@/lib/automation-en
 
 type Flow = Definition & { id: number };
 type Run = { id: number; flowId: number; mode: string; status: string; title: string; detail: string; createdAt: string };
+type QueueEvent = {id:number;trigger:string;eventKey:string;status:string;attempts:number;lastError:string|null;nextAttemptAt:string};
+const triggerNames: Record<Trigger,string> = {manual:"Execução manual","obra.criada":"Nova obra cadastrada","licitacao.criada":"Nova licitação cadastrada","documento.cadastrado":"Novo documento cadastrado","checklist.criado":"Novo item de checklist"};
 const blank = (): Definition => ({ name: "", trigger: "manual", condition: { field: "always", equals: "" }, action: { kind: "task", title: "", detail: "" }, enabled: false });
 const templates: Definition[] = [
+  { ...blank(), name:"Licitação: análise inicial", trigger:"licitacao.criada", action:{kind:"task",title:"Analisar edital e prazo",detail:"Conferir objeto, habilitação e viabilidade."}},
+  { ...blank(), name:"Documento: revisão", trigger:"documento.cadastrado", action:{kind:"approval",title:"Revisar documento de habilitação",detail:"Conferir validade e requisitos antes de aprovar."}},
+  { ...blank(), name:"Checklist: risco alto", trigger:"checklist.criado", condition:{field:"risco",equals:"alto"}, action:{kind:"task",title:"Tratar requisito de alto risco",detail:"Revisar evidências e registrar plano de ação."}},
   { ...blank(), name: "Nova obra: revisão de infraestrutura", trigger: "obra.criada", action: { kind: "task", title: "Revisar infraestrutura e planejar equipe", detail: "Conferir projeto, materiais, prazo e responsável." } },
   { ...blank(), name: "Nova obra: aprovação gerencial", trigger: "obra.criada", action: { kind: "approval", title: "Aprovar planejamento da obra", detail: "Validar recursos e cronograma antes da execução." } },
   { ...blank(), name: "Conferência operacional", action: { kind: "task", title: "Conferir pendências operacionais", detail: "Revisar documentos, prazos e responsáveis." } },
@@ -17,6 +22,10 @@ const button = "rounded-lg px-3 py-2 text-sm font-semibold border border-slate-3
 export function AutomationPanel() {
   const [flows,setFlows] = useState<Flow[]>([]);
   const [runs,setRuns] = useState<Run[]>([]);
+  const [events,setEvents] = useState<QueueEvent[]>([]);
+  const [uf,setUf] = useState("SP");
+  const [risco,setRisco] = useState("alto");
+  const [tipo,setTipo] = useState("");
   const [draft,setDraft] = useState<Definition>(blank);
   const [editing,setEditing] = useState<number|null>(null);
   const [status,setStatus] = useState("em_andamento");
@@ -28,7 +37,7 @@ export function AutomationPanel() {
     const res = await fetch("/api/automation", { cache:"no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Falha ao carregar.");
-    setFlows(data.flows); setRuns(data.runs);
+    setFlows(data.flows); setRuns(data.runs); setEvents(data.events || []);
   }
   useEffect(() => { load().catch(e => setError(e.message)); }, []);
   async function mutate(body: Record<string,unknown>, message: string) {
@@ -67,12 +76,12 @@ export function AutomationPanel() {
         <div className="max-w-lg mx-auto space-y-2">
           <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-2">
             <h3 className="font-semibold text-blue-800 flex items-center gap-2"><Zap size={18}/> 1. Gatilho</h3>
-            <label className="block text-sm">Quando iniciar<select className={input} value={draft.trigger} onChange={e=>setDraft({...draft,trigger:e.target.value as Trigger})}><option value="manual">Execução manual</option><option value="obra.criada">Nova obra cadastrada</option></select></label>
+            <label className="block text-sm">Quando iniciar<select className={input} value={draft.trigger} onChange={e=>setDraft({...draft,trigger:e.target.value as Trigger})}>{Object.entries(triggerNames).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
           </div>
           <ArrowDown className="mx-auto text-slate-400" size={20}/>
           <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 space-y-2">
             <h3 className="font-semibold text-violet-800 flex items-center gap-2"><GitBranch size={18}/> 2. Condição</h3>
-            <label className="block text-sm">Campo<select className={input} value={draft.condition.field} onChange={e=>setDraft({...draft,condition:{field:e.target.value as Condition["field"],equals:""}})}><option value="always">Sempre</option><option value="status">Status igual a</option><option value="cidade">Cidade igual a</option></select></label>
+            <label className="block text-sm">Campo<select className={input} value={draft.condition.field} onChange={e=>setDraft({...draft,condition:{field:e.target.value as Condition["field"],equals:""}})}><option value="always">Sempre</option><option value="status">Status igual a</option><option value="cidade">Cidade igual a</option><option value="uf">UF igual a</option><option value="risco">Risco igual a</option><option value="tipo">Tipo igual a</option></select></label>
             {draft.condition.field!=="always" && <label className="block text-sm">Valor<input className={input} maxLength={120} value={draft.condition.equals} onChange={e=>setDraft({...draft,condition:{...draft.condition,equals:e.target.value}})}/></label>}
           </div>
           <ArrowDown className="mx-auto text-slate-400" size={20}/>
@@ -88,7 +97,8 @@ export function AutomationPanel() {
         {editing!==null && <div className="border-t pt-4 space-y-2">
           <h3 className="font-semibold flex gap-2 items-center"><ShieldCheck size={18}/> Teste e execução do fluxo salvo</h3>
           <div className="grid sm:grid-cols-2 gap-2"><label className="text-sm">Status de exemplo<input className={input} value={status} onChange={e=>setStatus(e.target.value)}/></label><label className="text-sm">Cidade de exemplo<input className={input} value={cidade} onChange={e=>setCidade(e.target.value)}/></label></div>
-          <div className="flex flex-wrap gap-2"><button disabled={busy} className={button} onClick={()=>mutate({operation:"test",id:editing,status,cidade},"Simulação registrada no histórico.")}>Simular sem criar tarefa</button><button disabled={busy||!flows.some(f=>f.id===editing&&f.enabled&&f.trigger==="manual")} className={button} onClick={()=>mutate({operation:"run",id:editing,status,cidade},"Execução registrada.")}><Play size={14} className="inline mr-1"/> Executar manualmente</button></div>
+          <div className="grid sm:grid-cols-3 gap-2"><label className="text-sm">UF de exemplo<input className={input} value={uf} onChange={e=>setUf(e.target.value)}/></label><label className="text-sm">Risco de exemplo<input className={input} value={risco} onChange={e=>setRisco(e.target.value)}/></label><label className="text-sm">Tipo de exemplo<input className={input} value={tipo} onChange={e=>setTipo(e.target.value)}/></label></div>
+          <div className="flex flex-wrap gap-2"><button disabled={busy} className={button} onClick={()=>mutate({operation:"test",id:editing,status,cidade,uf,risco,tipo},"Simulação registrada no histórico.")}>Simular sem criar tarefa</button><button disabled={busy||!flows.some(f=>f.id===editing&&f.enabled&&f.trigger==="manual")} className={button} onClick={()=>mutate({operation:"run",id:editing,status,cidade},"Execução registrada.")}><Play size={14} className="inline mr-1"/> Executar manualmente</button></div>
         </div>}
       </div>
     </div>
@@ -100,6 +110,7 @@ export function AutomationPanel() {
         {r.mode==="live" && <div className="flex gap-2 items-center">{r.status==="awaiting_approval" && <><button disabled={busy} className={button} onClick={()=>mutate({operation:"resolve",id:r.id,decision:"approve"},"Aprovação registrada.")}>Aprovar</button><button disabled={busy} className={button} onClick={()=>mutate({operation:"resolve",id:r.id,decision:"reject"},"Rejeição registrada.")}>Rejeitar</button></>}{r.status==="pending_task" && <button disabled={busy} className={button} onClick={()=>mutate({operation:"resolve",id:r.id,decision:"complete"},"Tarefa concluída.")}>Concluir</button>}</div>}
       </article>)}
     </div>
+    <div className="rounded-xl border bg-white p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-bold">Fila de eventos automáticos</h2><p className="text-sm text-slate-500">100 eventos recentes • até 5 tentativas automáticas</p></div><button disabled={busy} className={button} onClick={()=>mutate({operation:"process_queue"},"Processamento solicitado. Confira os resultados na fila.")}>Processar fila da empresa</button></div>{events.length===0&&<p className="text-sm text-slate-500">Nenhum evento registrado.</p>}{events.map(event=><div key={event.id} className="border rounded-lg p-3 flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{triggerNames[event.trigger as Trigger]||event.trigger} • {event.eventKey}</p><p className={"text-sm "+(event.status==="failed"?"text-red-700":event.status==="processed"?"text-emerald-700":"text-amber-700")}>{({pending:"Na fila",processed:"Processado",failed:"Falha"} as Record<string,string>)[event.status]||event.status} • {event.attempts} tentativa(s)</p>{event.lastError&&<p className="text-xs text-slate-600">{event.lastError}</p>}{event.status==="pending"&&<p className="text-xs text-slate-500">Próxima tentativa: {new Date(event.nextAttemptAt).toLocaleString("pt-BR")}</p>}</div>{event.status==="failed"&&<button disabled={busy} className={button} onClick={()=>mutate({operation:"retry_event",id:event.id},"Evento devolvido à fila.")}>Reprocessar</button>}</div>)}</div>
     <p className="text-xs text-slate-500">Esta versão executa somente tarefas e aprovações internas. Não envia mensagens, emite notas fiscais ou realiza cobranças.</p>
   </section>;
 }
