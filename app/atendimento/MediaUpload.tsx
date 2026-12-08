@@ -2,25 +2,29 @@
 import { useEffect, useRef, useState } from "react";
 import { audioDurationLabel } from "../../lib/chatdesk-audio-preview";
 
-const maxSize = 4_000_000;
+import { mediaSizeLabel, mediaUploadLimit, reduceChatPhoto, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
+
+const maxPhotos = 10;
+const isPhoto = (file: File) => file.type === "image/jpeg" || file.type === "image/png";
 const maxRecordingMs = 120_000;
 const audioTypes = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
 
 export function MediaUpload({phone, companyId}: {phone: string; companyId: string}) {
-  const [file, setFile] = useState<File | null>(null);
+  const [entries, setEntries] = useState<MediaUploadEntry[]>([]);
+  const [progress, setProgress] = useState<{ id: string; percent: number | null } | null>(null);
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const file = entries.length === 1 ? entries[0].file : null;
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [micState, setMicState] = useState<"idle" | "starting" | "recording" | "stopping">("idle");
   const [elapsed, setElapsed] = useState<number | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [metadataDuration, setMetadataDuration] = useState<number | null>(null);
-  const requestId = useRef("");
   const recorder = useRef<MediaRecorder | null>(null);
   const stopRecording = useRef<(() => void) | null>(null);
   const busyRef = useRef(false);
   const alive = useRef(true);
   const timer = useRef<number | undefined>(undefined);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     alive.current = true;
@@ -34,19 +38,41 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
   useEffect(() => {
     setMetadataDuration(null);
     setAudioUrl("");
-    if (!file?.type.startsWith("audio/") || file.size > maxSize) return;
+    if (!file?.type.startsWith("audio/") || file.size > mediaUploadLimit) return;
     const url = URL.createObjectURL(file);
     setAudioUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  function choose(next: File | null, seconds: number | null = null) {
-    requestId.current = next ? crypto.randomUUID() : "";
+  useEffect(() => {
+    const urls = Object.fromEntries(entries.filter(entry => isPhoto(entry.file) && entry.file.size <= mediaUploadLimit)
+      .map(entry => [entry.requestId, URL.createObjectURL(entry.file)]));
+    setPhotoUrls(urls);
+    return () => Object.values(urls).forEach(url => URL.revokeObjectURL(url));
+  }, [entries]);
+
+  function choose(files: File[], seconds: number | null = null) {
+    if (!files.length) return;
+    if (files.length > 1 && !files.every(isPhoto)) {
+      setStatus("Selecione várias fotos JPG ou PNG, ou um único áudio ou vídeo.");
+      return;
+    }
+    if (files.length > maxPhotos) {
+      setStatus(`Selecione até ${maxPhotos} fotos por vez.`);
+      return;
+    }
     setElapsed(seconds);
     setMetadataDuration(null);
-    setFile(next);
-    setStatus(next && next.size > maxSize ? "Arquivo maior que 4 MB." : "");
-    if (!next && fileInput.current) fileInput.current.value = "";
+    setEntries(files.map(file => ({ file, requestId: crypto.randomUUID() })));
+    setStatus("");
+  }
+
+  function move(index: number, offset: number) {
+    setEntries(current => {
+      const next = [...current];
+      [next[index], next[index + offset]] = [next[index + offset], next[index]];
+      return next;
+    });
   }
 
   async function microphone() {
@@ -91,7 +117,7 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
         if (!failed && chunks.length) {
           const mime = capture.mimeType.split(";")[0];
           const seconds = ((stoppedAt ?? performance.now()) - startedAt) / 1000;
-          choose(new File(chunks, "audio." + mime.split("/")[1], {type: mime}), seconds);
+          choose([new File(chunks, "audio." + mime.split("/")[1], {type: mime})], seconds);
         } else if (!failed) {
           setStatus("Nenhum áudio foi gravado.");
         }
@@ -110,46 +136,99 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
     }
   }
 
-  async function send() {
-    if (!file || file.size > maxSize || busyRef.current || micState !== "idle") return;
+  async function reduce(entry: MediaUploadEntry) {
+    if (busyRef.current || locked) return;
     busyRef.current = true;
     setBusy(true);
+    setStatus("Reduzindo a foto…");
     try {
-      const data = new FormData();
-      data.set("file", file);
-      data.set("phone", phone);
-      data.set("requestId", requestId.current);
-      const response = await fetch("/api/atendimento/midia", {
-        method: "POST", headers: {"X-Proar-Company-ID": companyId}, body: data,
-      });
-      const result = await response.json();
-      if (response.ok) choose(null);
-      setStatus(result.message || "Confira o histórico do envio.");
+      const file = await reduceChatPhoto(entry.file);
+      if (!alive.current) return;
+      setEntries(current => current.map(item => item.requestId === entry.requestId ? { file, requestId: crypto.randomUUID() } : item));
+      setStatus("Foto reduzida. Confira a prévia antes de enviar.");
     } catch {
-      setStatus("Sem confirmação. Confira o histórico.");
+      if (alive.current) setStatus("Não foi possível reduzir a foto. Selecione uma versão menor.");
     } finally {
       busyRef.current = false;
-      setBusy(false);
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  const locked = busy || micState !== "idle";
+  const invalid = entries.some(({ file }) => !file.size || file.size > mediaUploadLimit);
+
+  async function send() {
+    if (!entries.length || invalid || busyRef.current || locked) return;
+    busyRef.current = true;
+    setBusy(true);
+    setStatus("");
+    try {
+      const result = await sendChatMediaInOrder(entries, entry => {
+        setProgress({ id: entry.requestId, percent: null });
+        return uploadChatMedia(entry, phone, companyId, percent => {
+          if (alive.current) setProgress({ id: entry.requestId, percent });
+        });
+      }, entry => {
+        if (alive.current) setEntries(current => current.filter(item => item.requestId !== entry.requestId));
+      }, () => alive.current);
+      if (alive.current) {
+        const confirmed = `${result.sent} de ${entries.length} com aceite do WhatsApp.`;
+        setStatus(result.issue ? `${confirmed} ${result.fileName}: ${result.issue}` : confirmed);
+      }
+    } catch {
+      if (alive.current) setStatus("Envio interrompido. Confira o histórico antes de continuar.");
+    } finally {
+      busyRef.current = false;
+      if (alive.current) {
+        setProgress(null);
+        setBusy(false);
+      }
     }
   }
 
   return <details>
-    <summary>Foto, vídeo ou áudio</summary>
-    <input ref={fileInput} aria-label="Selecionar arquivo de até 4 MB" disabled={busy || micState !== "idle"} type="file"
+    <summary>Fotos, vídeo ou áudio</summary>
+    <input aria-label="Selecionar fotos, vídeo ou áudio de até 4 MB por arquivo" disabled={locked} type="file" multiple
       accept="image/jpeg,image/png,audio/mpeg,audio/ogg,audio/webm,audio/mp4,video/mp4"
-      onChange={event => { if (event.target.files?.[0]) choose(event.target.files[0]); }}/>
+      onChange={event => {
+        choose(Array.from(event.currentTarget.files ?? []));
+        event.currentTarget.value = "";
+      }}/>
     <button type="button" disabled={busy || micState === "starting" || micState === "stopping"} onClick={() => void microphone()}>
       {micState === "recording" ? "Parar gravação" : micState === "starting" ? "Abrindo microfone…" : "Gravar áudio"}
     </button>
-    {file && <span>{file.name}</span>}
+    {entries.length > 0 && <ol aria-label="Ordem de envio dos arquivos">
+      {entries.map(({ file: item, requestId }, index) => <li key={requestId}>
+        {photoUrls[requestId] && <img src={photoUrls[requestId]} alt="" width={56} height={56} style={{ objectFit: "cover" }}/>}
+        <span style={{ overflowWrap: "anywhere" }}>{item.name} · {mediaSizeLabel(item.size)}</span>
+        {!item.size && <small>Arquivo vazio.</small>}
+        {item.size > mediaUploadLimit && <>
+          <small> Acima de 4 MB. Selecione uma versão menor.</small>
+          {isPhoto(item) && <button type="button" disabled={locked} onClick={() => void reduce({ file: item, requestId })}>Reduzir foto</button>}
+        </>}
+        {progress?.id === requestId && <div>
+          <progress max={100} value={progress.percent ?? undefined} aria-label={`Carregando ${item.name}`}/>
+          <span>{progress.percent === 100 ? " Aguardando o WhatsApp…" : progress.percent === null ? " Carregando…" : ` ${progress.percent}%`}</span>
+        </div>}
+        {entries.length > 1 && <>
+          <button type="button" disabled={locked || index === 0} onClick={() => move(index, -1)} aria-label={`Subir ${item.name}`}>Subir</button>
+          <button type="button" disabled={locked || index === entries.length - 1} onClick={() => move(index, 1)} aria-label={`Descer ${item.name}`}>Descer</button>
+        </>}
+        <button type="button" disabled={locked} onClick={() => {
+          setEntries(current => current.filter(entry => entry.requestId !== requestId));
+          setStatus("");
+        }} aria-label={`Descartar ${item.name}`}>Descartar</button>
+      </li>)}
+    </ol>}
     {audioUrl && <div>
       <audio key={audioUrl} controls preload="metadata" src={audioUrl} aria-label="Ouvir áudio antes do envio"
         onDurationChange={event => setMetadataDuration(event.currentTarget.duration)}/>
       <small>{audioDurationLabel(metadataDuration, elapsed) ?? "Duração indisponível"}</small>
     </div>}
-    {file && <button type="button" disabled={busy || micState !== "idle"} onClick={() => choose(null)}>Descartar arquivo</button>}
-    <button type="button" disabled={!file || file.size > maxSize || busy || micState !== "idle"} onClick={() => void send()}>Enviar arquivo</button>
-    <small>Até 4 MB. Gravações de até 2 minutos.</small>
+    <button type="button" disabled={!entries.length || invalid || locked} onClick={() => void send()}>
+      {entries.length > 1 ? `Enviar ${entries.length} fotos` : "Enviar arquivo"}
+    </button>
+    <small>Até {maxPhotos} fotos JPG ou PNG, ou um áudio ou vídeo por vez. Limite de 4 MB por arquivo e 2 minutos por gravação.</small>
     <p role="status">{status}</p>
   </details>;
 }

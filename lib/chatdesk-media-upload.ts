@@ -1,0 +1,78 @@
+export type MediaUploadEntry = { file: File; requestId: string };
+
+export const mediaUploadLimit = 4_000_000;
+
+export function mediaSizeLabel(bytes: number) {
+  if (bytes < 1000) return `${bytes} B`;
+  const [value, unit] = bytes < 1_000_000 ? [bytes / 1000, "KB"] : [bytes / 1_000_000, "MB"];
+  return `${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value)} ${unit}`;
+}
+
+export async function reduceChatPhoto(file: File) {
+  const photo = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1600 / Math.max(photo.width, photo.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(photo.width * scale));
+    canvas.height = Math.max(1, Math.round(photo.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error();
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+    const result = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    if (!result?.size || result.size > mediaUploadLimit) throw new Error();
+    return new File([result], file.name.replace(/\.[^.]+$/, "") + "-reduzida.jpg", { type: result.type });
+  } finally {
+    photo.close();
+  }
+}
+
+export function uploadChatMedia(
+  entry: MediaUploadEntry,
+  phone: string,
+  companyId: string,
+  onProgress: (progress: number) => void,
+): Promise<{ accepted: boolean; message: string }> {
+  return new Promise(resolve => {
+    const data = new FormData();
+    data.set("file", entry.file);
+    data.set("phone", phone);
+    data.set("requestId", entry.requestId);
+    const request = new XMLHttpRequest();
+    const unconfirmed = () => resolve({ accepted: false, message: "Sem confirmação. Confira o histórico." });
+    request.open("POST", "/api/atendimento/midia");
+    request.setRequestHeader("X-Proar-Company-ID", companyId);
+    request.responseType = "json";
+    request.timeout = 60_000;
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100));
+    };
+    request.upload.onload = () => onProgress(100);
+    request.onload = () => resolve({
+      accepted: request.status === 200 && request.response?.accepted === true,
+      message: request.response?.message || "Confira o histórico do envio.",
+    });
+    request.onerror = unconfirmed;
+    request.onabort = unconfirmed;
+    request.ontimeout = unconfirmed;
+    request.send(data);
+  });
+}
+
+export async function sendChatMediaInOrder(
+  entries: MediaUploadEntry[],
+  send: (entry: MediaUploadEntry) => Promise<{ accepted: boolean; message: string }>,
+  onAccepted: (entry: MediaUploadEntry) => void,
+  shouldContinue: () => boolean,
+) {
+  let sent = 0;
+  for (const entry of entries) {
+    if (!shouldContinue()) return { sent };
+    const result = await send(entry);
+    if (!result.accepted) return { sent, issue: result.message, fileName: entry.file.name };
+    sent++;
+    onAccepted(entry);
+  }
+  return { sent };
+}

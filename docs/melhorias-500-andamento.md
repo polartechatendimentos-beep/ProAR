@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 239–240, 282, 284, 288 | 61 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232–238, 241–281, 283, 285–287, 289–300 | 220 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288 | 64 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–300 | 217 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -375,3 +375,12 @@ A prévia de `22c595f` respondeu HTTP 200 em Atendimento e HTTP 403 na consulta 
 Passaram sete testes locais de janelas, posição, busca e filtros. Falta homologação de rolagem autenticada em desktop e celular, com fila extensa. Nenhuma mensagem real foi enviada.
 
 A prévia de `e122e5e` abriu Atendimento (HTTP 200) e a segunda página da fila bloqueou acesso sem sessão (HTTP 401).
+
+
+## Seleção e envio de fotos no Atendimento
+
+- **233, parcialmente validado** — o compositor permite selecionar até dez fotos JPG/PNG, conferir miniaturas, reordenar e retirar itens antes do envio. O lote usa a ordem exibida e para ao primeiro arquivo sem aceite.
+- **234, parcialmente validado** — o arquivo atual mostra o progresso da transferência e passa a aguardar a confirmação do WhatsApp. Só o aceite confirmado retira o item da fila. A mesma solicitação conserva seu ID, e a rota distingue um aceite já registrado de um envio incerto.
+- **238, parcialmente validado** — cada item mostra o tamanho. Fotos acima de 4 MB podem ser reduzidas no navegador e revisadas de novo. Para outros formatos acima do limite, a interface pede uma versão menor.
+
+O teste com transporte, armazenamento e provedor simulados conferiu ordem, progresso, parada, retomada, permissões, repetição do ID e isolamento do envio por empresa. Passaram 22 testes de inbound, perfil da empresa e prévia de áudio. Pendem a redução e revisão visual no celular e a homologação autenticada na prévia com um provedor de teste. Nenhuma mensagem real foi enviada.
