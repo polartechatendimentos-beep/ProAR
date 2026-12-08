@@ -303,3 +303,5 @@ A prévia do commit `4e107cd` ficou pronta. Atendimento respondeu HTTP 200 e a r
 **Parcialmente validado.** O PDF de até 512 KiB fica em um registro separado, com chave derivada da empresa, conversa e solicitação. A rota guarda os bytes antes do despacho e interrompe o envio se a gravação falhar. O histórico permite recuperar o PDF original, inclusive após alteração da proposta, com validação do hash, da sessão, das permissões comercial e de clientes e do acesso à conversa. Mensagens anteriores a esta versão podem não ter cópia arquivada.
 
 Em armazenamento simulado, duas gravações simultâneas da mesma chave produziram uma única cópia. Foram verificados o limite de arquivo, a integridade, o isolamento por empresa e conversa e a igualdade dos bytes. O arquivo recuperado preservou a revisão 2, quatro instalações, R$ 2.500 à vista e 10 × R$ 277,50, totalizando R$ 2.775. Falta validar o fluxo autenticado completo e a concorrência entre duas solicitações de despacho. Nenhuma mensagem real foi enviada.
+
+No commit `fc117e0`, a prévia abriu o Atendimento (HTTP 200) e bloqueou o PDF do histórico sem sessão (HTTP 403). A prévia não recebeu gravações.
