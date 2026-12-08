@@ -364,3 +364,5 @@ A prévia de `b2418cf` abriu Atendimento (HTTP 200) e a API da fila bloqueou ace
 - **225, parcial:** enquanto a tela de Conexão está visível, ela verifica o canal a cada 30 segundos e avisa quando perde a conexão ou quando o estado não pode ser consultado. Alertas em outras telas e homologação com instância autenticada continuam pendentes.
 
 Passaram 22 testes locais de canal, inbound e perfil. Os testes conferiram o vínculo por empresa, a ausência de data inválida e a distinção entre desconexão e falha de consulta. Nenhuma mensagem real foi enviada.
+
+A prévia de `22c595f` respondeu HTTP 200 em Atendimento e HTTP 403 na consulta de conexão sem sessão. A verificação remota foi somente de leitura.
