@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, boolean, jsonb, integer, numeric } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, boolean, jsonb, integer, numeric, uniqueIndex } from "drizzle-orm/pg-core";
 
 // 1. Licitações e Monitoramento PNCP
 export const licitacoes = pgTable("licitacoes", {
@@ -420,3 +420,52 @@ export const users = pgTable("users", {
   ativo: boolean("ativo").default(true).notNull(),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });
+
+ 
+// Central de automações: definições por empresa e execução idempotente por evento.
+export const automationFlows = pgTable("automation_flows", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull(),
+  name: text("name").notNull(),
+  trigger: text("trigger").notNull(),
+  condition: jsonb("condition").notNull(),
+  action: jsonb("action").notNull(),
+  enabled: boolean("enabled").default(false).notNull(),
+  createdBy: integer("created_by").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+export const automationRuns = pgTable("automation_runs", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull(),
+  flowId: integer("flow_id").notNull().references(() => automationFlows.id),
+  eventKey: text("event_key").notNull(),
+  mode: text("mode").notNull(),
+  status: text("status").notNull(),
+  title: text("title").notNull(),
+  detail: text("detail").notNull(),
+  actorId: integer("actor_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("automation_runs_flow_event_unique").on(table.flowId, table.eventKey),
+]);
+
+ 
+// Outbox transacional: eventos persistidos na mesma transação do cadastro.
+export const automationEvents = pgTable("automation_events", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull(),
+  trigger: text("trigger").notNull(),
+  eventKey: text("event_key").notNull(),
+  payload: jsonb("payload").notNull(),
+  actorId: integer("actor_id"),
+  status: text("status").default("pending").notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  nextAttemptAt: timestamp("next_attempt_at").defaultNow().notNull(),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("automation_events_company_key_unique").on(t.companyId,t.eventKey),
+]);
