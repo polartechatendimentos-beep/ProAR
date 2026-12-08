@@ -450,3 +450,22 @@ export const automationRuns = pgTable("automation_runs", {
 }, (table) => [
   uniqueIndex("automation_runs_flow_event_unique").on(table.flowId, table.eventKey),
 ]);
+
+ 
+// Outbox transacional: eventos persistidos na mesma transação do cadastro.
+export const automationEvents = pgTable("automation_events", {
+  id: serial("id").primaryKey(),
+  companyId: integer("company_id").notNull(),
+  trigger: text("trigger").notNull(),
+  eventKey: text("event_key").notNull(),
+  payload: jsonb("payload").notNull(),
+  actorId: integer("actor_id"),
+  status: text("status").default("pending").notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  nextAttemptAt: timestamp("next_attempt_at").defaultNow().notNull(),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("automation_events_company_key_unique").on(t.companyId,t.eventKey),
+]);
