@@ -1418,3 +1418,46 @@
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .nextActionsPanel {background:linear-gradient(125deg,#0c3444,#092635);border-color:#246076}
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail .railActive {border:1px solid #20d9eb;background:linear-gradient(145deg,#0d5063,#082f40);box-shadow:0 0 14px #09bdd12b;color:#5ff4ff}
 }
+
+/* Fundo da referência aprovada: ondas curvas de luz, sem imagens externas ou dados. */
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) {
+   --desk-bg:#03131f;--surface:#092432;--surface-soft:#061c29;
+   --desk-header:linear-gradient(110deg,#082b3b,#041c2b 74%,#031620);
+   --desk-rail:#031722;--line:#255064;
+   background:
+     radial-gradient(ellipse at 93% 0%,#08768b29 0%,transparent 34%),
+     radial-gradient(ellipse at 0% 88%,#05677e25 0%,transparent 33%),
+     linear-gradient(120deg,#041925 0%,#03141f 58%,#041b28 100%)!important;
+   min-height:100dvh;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .header {
+   background:
+     radial-gradient(ellipse 58% 270% at 107% -148%,transparent 66%,#19dbef55 66.3%,#0a6c8038 67%,transparent 82%),
+     radial-gradient(ellipse 60% 240% at 112% -121%,transparent 67%,#0ca7be36 67.4%,#0f85941c 68%,transparent 84%),
+     radial-gradient(ellipse at 99% 0%,#0a778b55,transparent 31%),
+     linear-gradient(110deg,#082b3b,#051d2b 72%,#03151f)!important;
+   border-color:#21576b;box-shadow:0 8px 30px #0002;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail {
+   background:
+     radial-gradient(ellipse 290px 380px at -145px 110%,transparent 65%,#23dcf16b 65.5%,#0d90a846 66%,transparent 80%),
+     radial-gradient(ellipse 290px 430px at -160px 109%,transparent 68%,#0aa3bc4d 68.4%,#0b657d32 69%,transparent 85%),
+     radial-gradient(ellipse at 0% 91%,#075f7755,transparent 37%),
+     linear-gradient(180deg,#031722,#041521 65%,#052331)!important;
+   border-right:1px solid #1d5366;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content {background:transparent!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content :is(.queue,.assistant,.conversation) {
+   background:linear-gradient(145deg,#0a2a39,#061d2b 62%,#071f2d)!important;
+   border-color:#28586c!important;box-shadow:0 6px 22px #0002;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .chatEmpty {
+   background:
+     radial-gradient(ellipse at 50% 12%,#09566c4d 0%,transparent 43%),
+     linear-gradient(155deg,#082b3c,#041b29 65%,#062331)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content :is(.queueControls,.assistantEmpty) {background:transparent!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .tabs {background:#051d2b80!important;border-color:#215467!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .nextActionsPanel {background:linear-gradient(135deg,#0c384a,#082634 80%)!important}
+}
