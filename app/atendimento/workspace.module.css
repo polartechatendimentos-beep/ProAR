@@ -1157,3 +1157,76 @@
   .workspace .desk > .queue,.queueList {overflow:visible}
   .workspace .chatHeaderActions .contextShortcut {display:none}
 }
+
+/* Canais e situações usam acentos distintos sem mudar o fundo do ProAR. */
+@media (forced-colors: none) {
+  .workspace[data-proar-appearance] {
+    --channel-mail: var(--proar-violet);
+    --channel-chat: var(--proar-emerald);
+    --channel-all: var(--proar-cyan);
+  }
+  .workspace .queueControls {
+    background:linear-gradient(148deg,color-mix(in srgb,var(--channel-all) 12%,var(--surface)),var(--surface) 85%);
+  }
+  .workspace .queueControls .channelFilters button {--channel-tone:var(--channel-all)}
+  .workspace .queueControls .channelFilters button[data-channel=whatsapp] {--channel-tone:var(--channel-chat)}
+  .workspace .queueControls .channelFilters button[data-channel=email] {--channel-tone:var(--channel-mail)}
+  .workspace.workspace .queueControls .channelFilters button {
+    color:var(--ink)!important;
+    background:color-mix(in srgb,var(--channel-tone) 9%,var(--surface))!important;
+    border-color:color-mix(in srgb,var(--channel-tone) 40%,var(--line))!important;
+  }
+  .workspace .queueControls .channelFilters button svg {color:var(--channel-tone)}
+  .workspace.workspace .queueControls .channelFilters button:is(:hover,[aria-pressed=true]) {
+    background:color-mix(in srgb,var(--channel-tone) 21%,var(--surface))!important;
+    border-color:var(--channel-tone)!important;
+  }
+  .workspace .queueControls .channelFilters button[aria-pressed=true] {box-shadow:inset 0 -3px var(--channel-tone)}
+  .workspace .queueList .queueCard[data-channel=email] {--queue-accent:var(--channel-mail)}
+  .workspace .queueList .queueCard[data-tone=neutral] {--queue-accent:var(--channel-chat)}
+  .workspace.workspace[data-proar-appearance] .queueList .queueCard > .contact {
+    background:linear-gradient(108deg,color-mix(in srgb,var(--queue-accent) 17%,var(--surface)),var(--surface) 92%)!important;
+    border-inline-start-color:var(--queue-accent)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .queueList .queueCard > .contact:is(:hover,[aria-current=true]) {
+    background:color-mix(in srgb,var(--queue-accent) 24%,var(--surface))!important;
+  }
+  .workspace .queueList .queueCard > .contact[aria-current=true] {box-shadow:inset 0 0 0 2px var(--queue-accent)}
+  .workspace .queueList .channelBadge {--badge-tone:var(--channel-chat)}
+  .workspace .queueList .channelBadge[data-channel=email] {--badge-tone:var(--channel-mail)}
+  .workspace.workspace .queueList .contact :is(.channelBadge,.unreadMarker) {
+    color:var(--badge-tone,var(--channel-mail))!important;
+    background:color-mix(in srgb,var(--badge-tone,var(--channel-mail)) 13%,var(--surface))!important;
+    border:1px solid color-mix(in srgb,var(--badge-tone,var(--channel-mail)) 35%,var(--line));
+    font-weight:750;
+  }
+  .workspace.workspace[data-proar-appearance] .conversation .chatHeader {
+    background:linear-gradient(100deg,color-mix(in srgb,var(--channel-chat) 15%,var(--surface)),var(--surface-soft) 88%)!important;
+    box-shadow:inset 0 3px var(--channel-chat);
+  }
+  .workspace.workspace[data-proar-appearance] .messages .incoming {
+    background:color-mix(in srgb,var(--proar-cyan) 12%,var(--surface))!important;
+    color:var(--ink)!important;
+    border-inline-start:3px solid var(--proar-cyan)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .messages .outgoing {
+    background:color-mix(in srgb,var(--channel-chat) 20%,var(--surface))!important;
+    color:var(--ink)!important;
+    border-inline-end:3px solid var(--channel-chat)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .messages .note {
+    background:color-mix(in srgb,var(--proar-amber) 15%,var(--surface))!important;
+    color:var(--ink)!important;
+    border-inline-start:3px solid var(--proar-amber)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .conversation .composer {
+    --compose-tone:var(--channel-chat);
+    border-block-start:2px solid var(--compose-tone)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .conversation .composerNote {--compose-tone:var(--proar-amber)}
+  .workspace.workspace[data-proar-appearance] .conversation .composer [data-compose-mode][aria-pressed=true] {
+    color:var(--ink)!important;
+    background:color-mix(in srgb,var(--compose-tone) 21%,var(--surface))!important;
+    border-color:var(--compose-tone)!important;
+  }
+}
