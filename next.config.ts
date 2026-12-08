@@ -13,6 +13,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      { source: "/atendimento", headers: securityHeaders
+        .filter(header => ["Content-Security-Policy", "Permissions-Policy"].includes(header.key))
+        .map(header => ({
+          ...header,
+          value: header.value.replace("frame-src 'self' https:", "frame-src 'self' blob: https:")
+            .replace("microphone=()", "microphone=(self)"),
+        })) },
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
     ];
   },

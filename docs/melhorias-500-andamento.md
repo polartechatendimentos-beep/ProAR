@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41 | 3 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 239–240, 282, 284, 288 | 54 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–238, 241–281, 283, 285–287, 289–300 | 227 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–223, 231, 239–240, 282, 284, 288 | 55 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 224–230, 232–238, 241–281, 283, 285–287, 289–300 | 226 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -340,3 +340,9 @@ A prévia de `0053894` abriu Atendimento (HTTP 200) e a API da fila bloqueou ace
 Passaram 22 testes locais de mídias, inbound e perfil. Os fixtures verificaram a validação de quatro formatos, o tamanho e a recusa de tipo, direção ou identidade divergente. Nenhuma mensagem real foi enviada.
 
 A prévia de `b6ee0f5` abriu o Atendimento (HTTP 200) e bloqueou a rota de anexos sem sessão (HTTP 403). A chamada sem sessão não consultou o provedor.
+
+## Visualização do PDF antes do envio — item 231
+
+**Parcialmente validado.** A ficha abre o próprio PDF da revisão selecionada, com opções para fechar, baixar ou abrir em outra aba. Usa a rota existente, que exige sessão, permissões comercial e de clientes, acesso à conversa e revisão atual. O endereço local do arquivo é revogado quando a prévia fecha ou a conversa é desmontada. A política específica da página admite a prévia local e corrige o bloqueio de microfone do item 95, preservando a autorização do navegador.
+
+A renderização de PDF e o microfone ainda precisam ser conferidos em sessão autenticada no desktop e celular. Nenhuma mensagem real foi enviada.

@@ -33,23 +33,39 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
       setPdfBusy(false);
     }
   }
-  async function downloadBudget(budget: Budget) {
+  const [pdfPreview, setPdfPreview] = useState<{url: string; id: string; version: string; filename: string} | null>(null);
+  const pdfRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => pdfRequest.current?.abort(), []);
+  useEffect(() => () => { if (pdfPreview) URL.revokeObjectURL(pdfPreview.url); }, [pdfPreview]);
+  async function loadBudgetPdf(budget: Budget, preview: boolean) {
+    if (pdfBusy || pdfRequest.current) return;
+    const controller = new AbortController();
+    pdfRequest.current = controller;
     setPdfStatus("");
     setPdfBusy(true);
     try {
       const params = new URLSearchParams({contextPhone: phone, budgetPdf: budget.id, version: budget.version});
-      const response = await fetch("/api/atendimento/acoes?" + params, {headers: {"X-Proar-Company-ID":companyId}, cache:"no-store"});
+      const response = await fetch("/api/atendimento/acoes?" + params, {headers: {"X-Proar-Company-ID":companyId}, cache:"no-store", signal:controller.signal});
       if (!response.ok) throw new Error((await response.json()).error || "PDF indisponível.");
-      const url = URL.createObjectURL(await response.blob());
+      const pdf = await response.blob();
+      if (controller.signal.aborted) return;
+      if (pdf.type !== "application/pdf") throw new Error("Não foi possível abrir o PDF.");
+      const url = URL.createObjectURL(pdf);
+      const filename = "proar-orcamento-" + budget.id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0,80) + ".pdf";
+      if (preview) {
+        setPdfPreview({url, id: budget.id, version: budget.version, filename});
+        return;
+      }
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "proar-orcamento-" + budget.id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0,80) + ".pdf";
+      anchor.download = filename;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error) {
-      setPdfStatus(error instanceof Error ? error.message : "PDF indisponível.");
+      if (!controller.signal.aborted) setPdfStatus(error instanceof Error ? error.message : "PDF indisponível.");
     } finally {
-      setPdfBusy(false);
+      pdfRequest.current = null;
+      if (!controller.signal.aborted) setPdfBusy(false);
     }
   }
   const [unit,setUnit] = useState("");
@@ -79,7 +95,14 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
         {" · Total parcelado " + currency(budget.installments.reduce((sum,value) => sum + value, 0) / 100)}
       </small>}
       {budget.orderIds.length > 0 && <small>OS geradas: {budget.orderIds.join(" · ")}</small>}
-      <button type="button" disabled={pdfBusy || loadedFilter !== query} onClick={() => void downloadBudget(budget)}>Baixar PDF desta revisão</button>
+      <button type="button" disabled={pdfBusy || loadedFilter !== query} onClick={() => void loadBudgetPdf(budget, false)}>Baixar PDF desta revisão</button>
+      <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void loadBudgetPdf(budget, true)}>Visualizar PDF desta revisão</button>
+      {loadedFilter === query && pdfPreview?.id === budget.id && pdfPreview.version === budget.version && <div>
+        <iframe src={pdfPreview.url} title={"PDF do orçamento " + budget.id} style={{width:"100%",height:"min(65vh, 520px)",border:0}}/>
+        <a href={pdfPreview.url} target="_blank" rel="noopener noreferrer">Abrir PDF em outra aba</a>
+        <a href={pdfPreview.url} download={pdfPreview.filename}>Baixar PDF visualizado</a>
+        <button type="button" onClick={() => setPdfPreview(null)}>Fechar prévia</button>
+      </div>}
       {data.maySendBudget && <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void sendBudget(budget)}>Enviar esta revisão pelo WhatsApp</button>}
       <ul>{budget.scope.map((item,index) => <li key={index}>
         {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
