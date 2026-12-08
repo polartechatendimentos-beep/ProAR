@@ -373,3 +373,5 @@ A prévia de `22c595f` respondeu HTTP 200 em Atendimento e HTTP 403 na consulta 
 - **230, parcial:** a fila consulta a próxima página ao alcançar o fim da rolagem e mantém o botão como alternativa. Usa a paginação autenticada existente, com um pedido de expansão por vez.
 
 Passaram sete testes locais de janelas, posição, busca e filtros. Falta homologação de rolagem autenticada em desktop e celular, com fila extensa. Nenhuma mensagem real foi enviada.
+
+A prévia de `e122e5e` abriu Atendimento (HTTP 200) e a segunda página da fila bloqueou acesso sem sessão (HTTP 401).
