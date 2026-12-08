@@ -1,0 +1,107 @@
+import { NextRequest, NextResponse } from "next/server";
+import { ImapFlow } from "imapflow";
+import nodemailer from "nodemailer";
+import { simpleParser } from "mailparser";
+import { chatAccess } from "@/lib/chatdesk-store";
+import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
+
+export const runtime = "nodejs";
+const host = "email-ssl.com.br";
+const cookie = "proar_webmail";
+const cookiePath = "/api/atendimento/webmail";
+const sessionSeconds = 3600;
+const json = (value: unknown, status = 200) => NextResponse.json(value, {status, headers: {"Cache-Control":"private, no-store"}});
+type Login = { user: string; pass: string };
+type Scope = NonNullable<ReturnType<typeof chatAccess>>;
+class MailError extends Error {}
+function credentials(req: NextRequest, scope: Scope): Login | null {
+  try {
+    const data = JSON.parse(decryptTenantSecret(req.cookies.get(cookie)?.value || ""));
+    if (data.purpose !== cookie || data.company !== scope.companyId || data.actor !== scope.actor.username || data.until <= Date.now()) return null;
+    return { user:data.user, pass:data.pass };
+  } catch { return null; }
+}
+async function withInbox<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
+  const client = new ImapFlow({host, port:993, secure:true, auth, logger:false, connectionTimeout:8000, greetingTimeout:8000, socketTimeout:15000});
+  client.on("error", () => {});
+  try {
+    await client.connect();
+    await client.mailboxOpen("INBOX", {readOnly:true});
+    return await work(client);
+  } finally { client.close(); }
+}
+function messageId(uid: unknown) {
+  const id = Number(uid);
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 4294967295) throw new MailError("Mensagem inválida.");
+  return id;
+}
+async function detail(client: ImapFlow, uid: number, validity: string) {
+  if (!client.mailbox || String(client.mailbox.uidValidity) !== validity) throw new MailError("A caixa mudou. Atualize a lista.");
+  const meta = await client.fetchOne(uid, {size:true}, {uid:true});
+  if (!meta) throw new MailError("Mensagem indisponível.");
+  if ((meta.size || 0) > 5_000_000) throw new MailError("Mensagem acima de 5 MB. Abra no Webmail Locaweb.");
+  const row = await client.fetchOne(uid, {source:true}, {uid:true});
+  if (!row || !row.source) throw new MailError("Mensagem indisponível.");
+  return simpleParser(row.source, {skipImageLinks:true, skipTextToHtml:true});
+}
+export async function GET(req: NextRequest) {
+  const scope = chatAccess(req);
+  if (!scope) return json({error:"Entre no Atendimento."},403);
+  const auth = credentials(req,scope);
+  if (!auth) return json({connected:false});
+  try {
+    const query = req.nextUrl.searchParams;
+    return await withInbox(auth,async client => {
+      if (!client.mailbox) throw new MailError("Caixa indisponível.");
+      const validity = String(client.mailbox.uidValidity);
+      if (query.has("uid")) {
+        const mail = await detail(client,messageId(query.get("uid")),query.get("validity") || "");
+        return json({connected:true, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo")});
+      }
+      const before = query.get("before");
+      if (before && query.get("validity") !== validity) throw new MailError("A caixa mudou. Atualize a lista.");
+      const upper = Math.min(Number(client.mailbox.uidNext)-1, before ? messageId(before)-1 : 4294967295);
+      const term = (query.get("q") || "").trim().slice(0,150);
+      const ids = upper > 0 ? await client.search({uid:"1:"+upper, ...(query.get("unread")==="1"?{seen:false}:{}), ...(term?{or:[{from:term},{subject:term}]}:{})}, {uid:true}) : [];
+      const ordered = (ids || []).sort((a,b)=>b-a);
+      const selected = ordered.slice(0,25);
+      const rows = selected.length ? await client.fetchAll(selected,{envelope:true, flags:true,uid:true},{uid:true}) : [];
+      return json({connected:true, account:auth.user, validity, more:ordered.length>25, messages:rows.sort((a,b)=>b.uid-a.uid).map(row=>({uid:row.uid,subject:row.envelope?.subject || "(Sem assunto)",from:row.envelope?.from?.map(a=>a.name ? a.name+" <"+a.address+">" : a.address).join(", ") || "",date:row.envelope?.date, unread:!row.flags?.has("\\Seen")}))});
+    });
+  } catch (e) {return json({error:e instanceof MailError ? e.message : "Falha ao consultar a Locaweb. Atualize ou reconecte a conta."},502);}
+}
+
+export async function POST(req: NextRequest) {
+  const scope = chatAccess(req);
+  if (!scope || req.headers.get("origin") !== req.nextUrl.origin) return json({error:"Acesso negado."},403);
+  try {
+    const body = await req.json();
+    const options = {httpOnly:true,secure:true,sameSite:"strict" as const,path:cookiePath};
+    if (body.action === "disconnect") {
+      const response = json({connected:false});
+      response.cookies.set(cookie,"",{...options,maxAge:0});
+      return response;
+    }
+    if (body.action === "connect") {
+      const user = String(body.user || "").trim(), pass = body.pass;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user) || user.length>254 || typeof pass !== "string" || !pass.length || pass.length>512) return json({error:"Confira o e-mail e a senha."},400);
+      await withInbox({user,pass}, async () => true);
+      const response = json({connected:true});
+      const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,company:scope.companyId,actor:scope.actor.username,user,pass,until:Date.now()+sessionSeconds*1000}));
+      response.cookies.set(cookie,sealed,{...options,maxAge:sessionSeconds});
+      return response;
+    }
+    const auth = credentials(req,scope);
+    if (!auth || !scope.actor.canWrite) return json({error:"Reconecte a conta ou confira sua permissão de resposta."},403);
+    if (body.action !== "reply" || typeof body.text !== "string" || !body.text.trim() || body.text.length>20000) return json({error:"Resposta inválida."},400);
+    const mail = await withInbox(auth,client=>detail(client,messageId(body.uid),String(body.validity)));
+    const address = (mail.replyTo || mail.from)?.value[0]?.address;
+    if (!address) return json({error:"Remetente sem endereço de resposta."},400);
+    const smtp = nodemailer.createTransport({host, port:465, secure:true, auth, connectionTimeout:10000, socketTimeout:20000, disableFileAccess:true, disableUrlAccess:true});
+    try {
+      const result = await smtp.sendMail({from:auth.user,to:[{name:"",address}],subject:/^re:/i.test(mail.subject || "")?mail.subject:"Re: "+(mail.subject || ""),text:body.text.trim(),inReplyTo:mail.messageId,references:[...(Array.isArray(mail.references)?mail.references:mail.references?[mail.references]:[]),...(mail.messageId?[mail.messageId]:[])]});
+      if (!result.accepted.length) throw new Error();
+    } finally { smtp.close(); }
+    return json({sent:true});
+  } catch(e) { return json({error:e instanceof MailError ? e.message : "A Locaweb não confirmou a operação. Confira a conta antes de repetir."},502); }
+}
