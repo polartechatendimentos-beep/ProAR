@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
+import type { MailInbox, MailPreview } from "@/lib/chatdesk-inbox";
 import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sales";
 
 type Account={id:string;address:string};
@@ -9,12 +10,13 @@ type Entry={uid:number;subject:string;from:string;date?:string;unread:boolean};
 type Letter={recipient:string;subject:string;from:string;text:string;attachments:string[]};
 type SelectedLetter=Letter&{accountId:string;validity:string;uid:number};
 type List={connected:boolean;accountId?:string;accounts?:Account[];marker?:string;validity?:string;messages?:Entry[];more?:boolean};
-type Watch={accounts:Account[];markers:{id:string;marker:string|null}[]};
+type Watch={accounts:Account[];markers:{id:string;marker:string|null}[];inbox:MailInbox};
+export type MailRequest={item:MailPreview;requestId:number};
 const path="/api/atendimento/webmail";
 const empty:List={connected:false};
 const interval=55_000;
 
-export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;onOpen:()=>void}){
+export function Webmail({companyId,operator,canWrite,expanded,onOpen,onInbox,request}:{companyId:string;operator:string;canWrite:boolean;expanded:boolean;onOpen:()=>void;onInbox:(snapshot:MailInbox)=>void;request:MailRequest|null}){
  const [accounts,setAccounts]=useState<Account[]>([]);
  const [list,setList]=useState<List>(empty);
  const [active,setActive]=useState("");
@@ -51,6 +53,7 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
  const locked=useRef(false);
  const markers=useRef<Record<string,string>>({});
  const lastPoll=useRef(0);
+ const openedRequest=useRef(0);
  const readerTitle=useRef<HTMLHeadingElement>(null);
  const inboxTitle=useRef<HTMLHeadingElement>(null);
  const backToInbox=useRef(false);
@@ -81,14 +84,19 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
  }
  useEffect(()=>{
    const ctrl=new AbortController();
-   api<List>("",undefined,ctrl.signal).then(data=>{
+   api<{accounts:Account[]}>("?accounts=1",undefined,ctrl.signal).then(async snapshot=>{
+     if(ctrl.signal.aborted)return;
+     setAccounts(snapshot.accounts);
+     if(!snapshot.accounts.length){onInbox({items:[],connected:0,unavailable:0});return;}
+     setActive(snapshot.accounts[0].id);
+     const data=await api<List>("?account="+encodeURIComponent(snapshot.accounts[0].id),undefined,ctrl.signal);
      if(ctrl.signal.aborted)return;
      setAccounts(data.accounts||[]);setList(data);setActive(data.accountId||"");
      if(data.accountId&&data.marker)markers.current[data.accountId]=data.marker;
    }).catch(()=>{if(!ctrl.signal.aborted)setStatus("Não foi possível carregar a caixa. Use Atualizar para tentar novamente.");})
      .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
    return ()=>ctrl.abort();
- },[api]);
+ },[api,onInbox]);
  useEffect(()=>{
    if(!expanded)return;
    if(letter)readerTitle.current?.focus();
@@ -103,6 +111,7 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
      try{
        const current=await api<Watch>("?watch=1",undefined,ctrl.signal);
        if(ctrl.signal.aborted||locked.current)return;
+       onInbox(current.inbox);
        if(current.accounts.map(a=>a.id).join()!==accounts.map(a=>a.id).join())setAccounts(current.accounts);
        if(active&&!current.accounts.some(a=>a.id===active)){
          setSync("A sessão desta conta expirou. Reconecte para continuar.");
@@ -126,10 +135,11 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
        if(!ctrl.signal.aborted&&!locked.current)setSync(current.markers.some(a=>!a.marker)?"Atualização indisponível em uma ou mais contas. Tentaremos novamente.":"Atualização automática ativa");
      }catch{if(!ctrl.signal.aborted)setSync("Sem atualização no momento. Tentaremos novamente.");}
    };
+   void poll();
    const timer=window.setInterval(()=>void poll(),interval);
    window.addEventListener("focus",poll);
    return ()=>{ctrl.abort();window.clearInterval(timer);window.removeEventListener("focus",poll);};
- },[api,accounts,active,pages.length,fetchBox,busy,draft]);
+ },[api,accounts,active,pages.length,fetchBox,busy,draft,onInbox]);
 
  async function openAccount(id:string){
    filter.current={q:"",unread:false};setSearch("");setUnread(false);
@@ -147,6 +157,24 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
    setAccounts(next.accounts||[]);setPages(trail);registerList(next,active);
    if(!next.connected){setActive("");clearLetter();setStatus("Reconecte a conta para continuar.");}
  }
+ useEffect(()=>{
+   if(!request||busy||openedRequest.current===request.requestId||locked.current)return;
+   openedRequest.current=request.requestId;
+   if(draft.trim()&&!window.confirm("Descartar a resposta em edição para abrir outro e-mail?"))return;
+   const {item}=request;
+   const ctrl=new AbortController();
+   locked.current=true;
+   const query=new URLSearchParams({account:item.accountId,uid:String(item.uid),validity:item.validity});
+   Promise.all([api<List>("?account="+encodeURIComponent(item.accountId),undefined,ctrl.signal),api<Letter&{connected:boolean}>("?"+query,undefined,ctrl.signal)]).then(([next,data])=>{
+     if(ctrl.signal.aborted)return;
+     if(!next.connected||!data.connected||next.validity!==item.validity){setStatus("A caixa mudou ou a sessão expirou. Atualize e tente novamente.");return;}
+     filter.current={q:"",unread:false};setSearch("");setUnread(false);setCategory("");setLabels({});setPages([]);
+     setAccounts(next.accounts||[]);setActive(item.accountId);setList(next);setUid(item.uid);
+     setLetter({...data,accountId:item.accountId,validity:item.validity,uid:item.uid});setDraft("");setCrmContext(null);setTemplate("");setStatus("");
+   }).catch(e=>{if(!ctrl.signal.aborted)setStatus(e instanceof Error?e.message:"Não foi possível abrir este e-mail.");})
+     .finally(()=>{if(!ctrl.signal.aborted)locked.current=false;});
+   return ()=>{ctrl.abort();locked.current=false;};
+ },[api,busy,draft,request]);
  const openLetter=(row:Entry)=>void run(async()=>{
    if(uid===row.uid||!mayDiscard())return;
    const params=new URLSearchParams({account:active,uid:String(row.uid),validity:list.validity||""});
@@ -172,7 +200,7 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
      <small>{sync||(accounts.length?"Atualiza com a Central aberta.":"")}</small>
    </div>:<>
      <div className={styles.accountBar}>
-       {accounts.map(a=><button type="button" className={styles.account} key={a.id} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if(a.id!==active&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
+       {accounts.map(a=><button type="button" className={styles.account} key={a.id} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>void run(()=>refresh())}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
      {showForm&&<form className={styles.connect} onSubmit={event=>{
@@ -181,7 +209,7 @@ export function Webmail({companyId,operator,canWrite,expanded,onOpen}:{companyId
        void run(async()=>{const result=await api<{accountId:string}>("",{action:"connect",user:data.get("user"),pass:data.get("pass")});form.reset();setAdding(false);await openAccount(result.accountId);});
      }}><h3>Conectar conta da hospedagem</h3><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
      {(!account&&letter&&draft.trim())&&<div className={styles.connect}><p>Sessão expirada. Copie sua resposta antes de reconectar ou trocar de conta.</p><label>Rascunho<textarea readOnly value={draft}/></label></div>}
-     {list.connected&&account&&<div className={styles.columns} data-reading={!!letter}>
+     {list.connected&&account&&<div className={styles.columns} data-reading={!!letter} data-direct={!!request&&!!letter&&letter.accountId===request.item.accountId&&letter.uid===request.item.uid}>
        <div className={styles.inbox}>
          <h3 ref={inboxTitle} tabIndex={-1}><Inbox size={18} aria-hidden="true"/> Caixa de entrada <small aria-label={highlighted.length+" nesta página"}>{highlighted.length}</small></h3>
          <form className={styles.filters} onSubmit={event=>{event.preventDefault();void run(async()=>{filter.current={q:search,unread};setCategory("");await refresh();});}}>

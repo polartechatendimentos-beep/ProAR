@@ -92,3 +92,6 @@
 .salesContext .tools {margin-bottom:5px}
 .contextResult {display:grid;gap:3px;margin-top:8px;padding:10px;background:var(--surface);border-radius:9px}
 .contextResult ul {padding-inline-start:18px;margin:4px 0}
+
+.livePanel .columns[data-direct=true] {grid-template-columns:minmax(0,1fr)}
+.columns[data-direct=true] .inbox {display:none}

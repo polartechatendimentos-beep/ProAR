@@ -4,6 +4,7 @@ import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
 import { GET as getState } from "../../state/route";
 import { hasPermission } from "@/lib/permissions";
+import type { MailPreview } from "@/lib/chatdesk-inbox";
 import { webmailSalesContext } from "@/lib/webmail-sales";
 import { chatAccess } from "@/lib/chatdesk-store";
 import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
@@ -55,11 +56,22 @@ export async function GET(req: NextRequest) {
   if(query.has("context")&&!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Seu perfil não pode consultar clientes."},403);
   if (query.has("accounts")) return json({accounts:available});
   if (query.has("watch")) {
-    const markers = await Promise.all([...accounts.values()].map(async ({id,login}) => {
-      try {return await withInbox(login,async client=>({id,marker:client.mailbox?String(client.mailbox.uidValidity)+":"+client.mailbox.uidNext:null}));}
-      catch {return {id,marker:null};}
+    const snapshots = await Promise.all([...accounts.values()].map(async ({id,login}) => {
+      try {return await withInbox(login,async client=>{
+        if(!client.mailbox)return {id,marker:null,items:[] as MailPreview[]};
+        const validity=String(client.mailbox.uidValidity);
+        const marker=validity+":"+client.mailbox.uidNext;
+        const end=client.mailbox.exists;
+        const fetch=end ? await client.fetchAll(Math.max(1,end-11)+":"+end,{envelope:true,flags:true,uid:true}) : [];
+        const items=fetch.map(row=>{const date=Date.parse(String(row.envelope?.date||""));return {accountId:id,address:login.user,validity,uid:row.uid,
+          sender:(row.envelope?.from?.[0]?.name||row.envelope?.from?.[0]?.address||"Remetente sem nome").slice(0,180),
+          subject:(row.envelope?.subject||"(Sem assunto)").slice(0,240),date:Number.isFinite(date)?new Date(date).toISOString():undefined,unread:!row.flags?.has("\\Seen")};});
+        return {id,marker,items};
+      });}
+      catch {return {id,marker:null,items:[] as MailPreview[]};}
     }));
-    return json({accounts:available,markers});
+    return json({accounts:available,markers:snapshots.map(({id,marker})=>({id,marker})),
+      inbox:{items:snapshots.flatMap(s=>s.items),connected:available.length,unavailable:snapshots.filter(s=>!s.marker).length}});
   }
   const selected = query.get("account");
   const account = selected ? accounts.get(selected) : accounts.values().next().value;
