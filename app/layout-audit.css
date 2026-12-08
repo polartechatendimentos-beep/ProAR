@@ -399,3 +399,19 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell :is(.header-popover,.context-report-menu) :is(input,small){color:var(--premium-dialog-muted)!important;font-size:12px!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell :is(.header-popover,.context-report-menu) button:not(.danger-btn):hover{background:#104758!important}
 }
+
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.version-modal,.service-picker)>header{background:var(--premium-dialog-header)!important;border-color:var(--premium-dialog-line)!important;color:var(--premium-dialog-ink)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.version-modal,.service-picker)>footer{background:#072432!important;border-color:var(--premium-dialog-line)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.version-modal,.service-picker)>footer .primary-btn:not(:disabled){background:var(--premium-dialog-cta)!important;color:#03212e!important;border-color:#64ebf5!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.version-modal,.service-picker)>header :is(h2,h3){color:var(--premium-dialog-ink)!important;font-size:21px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.version-modal,.service-picker)>header p{color:var(--premium-dialog-muted)!important;font-size:12px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .service-picker>header span{color:var(--premium-dialog-accent)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .service-picker>header button,html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .shortcut-card>div>button{background:#0b3141!important;color:var(--premium-dialog-ink)!important;border:1px solid var(--premium-dialog-control)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .shortcut-card>div{border-color:var(--premium-dialog-line)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .shortcut-card>div small{color:var(--premium-dialog-accent)!important;font-size:11px!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .shortcut-card>div h3{font-size:19px;color:var(--premium-dialog-ink)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .modal-layer :is(input,select,textarea)[aria-invalid=true]{border-color:#ff8998!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .os-create-resume>p{color:var(--premium-dialog-muted)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .os-create-resume>.os-create-inline-error{color:#ffb9c3!important}
+}
