@@ -1130,3 +1130,30 @@
  .workspace .channelLayout[data-email=true] {grid-template-columns:clamp(260px,25vw,335px) minmax(0,1fr);gap:12px}
  .workspace .channelLayout[data-email=true] .queue {height:clamp(440px,calc(100dvh - 160px),960px)}
 }
+
+/* Shared inbox: filters stay above a separately scrolling list on desktop. */
+.workspace .desk > .queue {padding:0;min-height:0;overflow:hidden}
+.queueControls {flex:none;display:grid;gap:7px;padding:12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.workspace .queueControls :is(.queueTitle,.searchField) {margin:0}
+.queueList {display:flex;flex-direction:column;gap:6px;min-height:0;padding:8px 10px 12px;flex:1;overflow:auto;scrollbar-width:thin}
+.queueList > * {flex:none}
+.workspace .queueControls .channelFilters button {display:flex;justify-content:center;align-items:center;gap:4px;font-size:12px}
+.workspace .queueControls .channelFilters button::before {display:none}
+.workspace .queueControls .channelFilters [data-channel="email"] svg {color:var(--overview-violet)}
+.workspace .queueControls .channelFilters [data-channel="whatsapp"] svg {color:var(--overview-mint)}
+.workspace .queueList .queueCard > .contact {min-height:66px!important}
+.workspace .queueList .queueCard[data-channel=email][data-unread=true] > .contact {background:color-mix(in srgb,#8f7ce5 18%,var(--surface))}
+.workspace .queueList .queueCard[data-channel=email] > .contact[aria-current=true] {box-shadow:inset 0 0 0 2px #8f7ce5;background:color-mix(in srgb,#8f7ce5 23%,var(--surface))}
+.workspace .queueList .contact .cardMeta {margin:3px 0}
+.workspace .queueList .contact .cardMeta time {font-size:11px}
+.threadDay {flex:none;align-self:center;display:flex;margin:3px 0}
+.threadDay time {padding:4px 10px;background:var(--surface);border:1px solid var(--line);border-radius:20px;font-size:12px;font-weight:700;color:var(--ink)}
+.workspace .chatHeaderActions .contextShortcut {display:inline-flex;align-items:center;gap:5px}
+.workspace .chatHeaderActions .contextShortcut[aria-expanded=true] {background:var(--blue-soft);color:var(--ink)}
+@media(min-width:701px) and (max-width:1100px) {
+  .workspace .desk > .assistantCollapsed {display:none}
+}
+@media(max-width:700px) {
+  .workspace .desk > .queue,.queueList {overflow:visible}
+  .workspace .chatHeaderActions .contextShortcut {display:none}
+}
