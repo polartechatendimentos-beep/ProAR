@@ -1017,3 +1017,20 @@
 @media (max-width: 760px) {
   .composerControls button { min-height: 44px; }
 }
+
+.workspace .broadcastDraft {
+  border-inline-start: 4px solid light-dark(#007b9b, #64cfeb);
+}
+.workspace .broadcastDraft h2 > svg { color: light-dark(#006781, #7cdcf4); }
+.workspace .broadcastDraft h2 > small {
+  background: light-dark(#ddf4fb, #153e51);
+  color: light-dark(#07576c, #a8e9fa);
+  border-color: light-dark(#8dc6d7, #407e94);
+}
+.workspace .broadcastDraft .broadcastPreview { background: light-dark(#eaf7fb, #153546); }
+.workspace .broadcastAudience > button {
+  background: #0b607a !important;
+  border-color: #4796ad !important;
+  color: #fff !important;
+}
+.workspace .broadcastAudience > button:hover:not(:disabled) { background: #084c62 !important; }
