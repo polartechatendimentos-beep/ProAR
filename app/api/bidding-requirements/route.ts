@@ -1,3 +1,5 @@
+import {newRecords,recordEvent} from "@/lib/automation-360";
+import {captureAutomation360} from "@/lib/automation-360-store";
 import {createHash,randomUUID} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
 import {procurementAccess} from "@/lib/procurement/access";
@@ -156,6 +158,11 @@ export async function POST(request:NextRequest){
   if(c.db.url===PRIMARY_DATABASE_URL)saved=Boolean(await commitNeonOperationalState(key,old?revision:null,next,[]));
   else{const result=await routeRest(c.db,old?"proar_state?id=eq."+encodeURIComponent(key)+"&payload->>_revision=eq."+revision+"&select=payload":"proar_state?on_conflict=id&select=payload",{method:old?"PATCH":"POST",headers:{Prefer:old?"return=representation":"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(old?{payload:next,updated_at:next.updatedAt}:{id:key,payload:next,updated_at:next.updatedAt})});saved=result.ok&&(await result.json()).length>0;}
   if(!saved)return json({error:"Exigências não salvas. Atualize e tente novamente."},409);
+  const automationEvents=newRecords(old?.requirements,next.requirements).flatMap(row=>{
+   const event=recordEvent("checklist.criado",{id:row.id,category:row.category},actor,now,tenderId);
+   return event?[event]:[];
+  });
+  captureAutomation360(c.db,c.company,automationEvents);
   return json({saved:true,revision:next._revision,requirements:next.requirements,approval:next.approval||null,financialAudit:next.financialAudit||null});
  }catch(error){return json({error:error instanceof Error&&/Exigência|exigência|Categoria|Limite|quantidade|Documento|edital|Vínculo/.test(error.message)?error.message:"Não foi possível salvar as exigências. Os dados anteriores foram preservados."},422);}
 }

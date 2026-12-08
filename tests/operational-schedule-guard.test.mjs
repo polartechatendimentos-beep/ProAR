@@ -50,9 +50,11 @@ test('PUT /api/state accepts only one of two simultaneous overlapping saves agai
  const {createSaveTiming}=await import('../lib/save-timing.ts');
  const {projectOperationalState,mergeOperationalView}=await import('../lib/state-access.ts');
  const {independentOperationalRows}=await import('../lib/operational-ledger.ts');
+ const {operationalEvents}=await import('../lib/automation-360.ts');
  const {appendCompletedPmocRepeats}=await import('../lib/pmoc-repeat.ts');
  const source=stripTypeScriptTypes(await readFile(new URL('../app/api/state/route.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
  for(const direct of [false,true]){
+  const captured=[];
   let stored={...state(),_companyId:'polartech-principal',_revision:3,_updatedAt:new Date().toISOString()},reads=0,release;
   const barrier=new Promise(resolve=>{release=resolve;});
   const commit=(expected,payload)=>{if(expected!==stored._revision)return null;stored=structuredClone(payload);return stored;};
@@ -73,6 +75,7 @@ test('PUT /api/state accepts only one of two simultaneous overlapping saves agai
    resolveTenantDb:async()=>({url:direct?'https://neon.test':'https://rest.test',key:'test-only'}),
    tenantHeaders:()=>({}),databaseFetch,PRIMARY_DATABASE_URL:'https://neon.test',
    commitNeonOperationalState:async(_id,expected,payload)=>commit(expected,payload),
+   operationalEvents,captureAutomation360:(_db,company,events)=>captured.push(...events.map(e=>[company,e.trigger,e.source])),
    guardTechnicianOsChanges:async()=>{},prepareOperationalState,independentOperationalRows,OperationError,appendCompletedPmocRepeats,
    projectOperationalState,mergeOperationalView,FieldSupportError:class extends Error {},
    classifyProarError:error=>{throw error;},
@@ -88,6 +91,7 @@ test('PUT /api/state accepts only one of two simultaneous overlapping saves agai
   assert.equal(retried.status,409);
   assert.equal((await retried.json()).code,'OS_SCHEDULE_CONFLICT');
   assert.equal(stored.serviceOrders.length,1);
+  assert.deepEqual(captured.filter(e=>e[1]==='os.criada'),[['polartech-principal','os.criada',stored.serviceOrders[0].id]]);
  }
 });
 

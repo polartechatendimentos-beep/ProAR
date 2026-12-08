@@ -1,3 +1,5 @@
+import {operationalEvents} from "@/lib/automation-360";
+import {captureAutomation360} from "@/lib/automation-360-store";
 import { projectOperationalState, mergeOperationalView } from "../../../lib/state-access";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createSaveTiming } from "../../../lib/save-timing";
@@ -260,6 +262,7 @@ export async function PUT(request: NextRequest) {
       const confirmed = await commitNeonOperationalState(id, current ? currentRevision : null, payload, independentOperationalRows(company, payload, current));
       if (!confirmed) return respond({ error: "A base online foi alterada durante esta gravação.", conflict: true, state: projectOperationalState(await readState(db,id,company),session,p=>hasPermission(session,p as Permission)) }, { status: 409 });
       scheduleCheckpoint();
+      captureAutomation360(db,company,operationalEvents(current,confirmed,session.username,updatedAt));
       return respond({ saved: true, state: projectOperationalState(confirmed,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: db.dedicated, canonicalCompanyId: company, transactionalRecords: true });
     }
     if (current) {
@@ -284,6 +287,7 @@ export async function PUT(request: NextRequest) {
       return respond({ error: "A base online foi alterada durante esta gravação.", conflict: true, state: projectOperationalState(latest,session,p=>hasPermission(session,p as Permission)) }, { status: 409 });
     }
     scheduleCheckpoint();
+    captureAutomation360(db,company,operationalEvents(current,confirmed,session.username,updatedAt));
     return respond({ saved: true, state: projectOperationalState(confirmed,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: db.dedicated, canonicalCompanyId: company });
   } catch (error) {
     if (error instanceof OperationError || error instanceof FieldSupportError) return respond({ error: error.message, ...(error instanceof OperationError&&error.code?{code:error.code}:{}) }, { status: error.status });

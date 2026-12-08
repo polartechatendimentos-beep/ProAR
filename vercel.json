@@ -17,6 +17,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/automation-360",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/licitacoes",
       "schedule": "0 */4 * * *"
     }

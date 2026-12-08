@@ -1,3 +1,5 @@
+import {recordEvent} from "@/lib/automation-360";
+import {captureAutomation360} from "@/lib/automation-360-store";
 import {buildDocumentAudit,validateExtraction} from "@/lib/bidding-document-audit";
 import {supabaseRest} from "@/lib/supabase-rest";
 import {NextRequest,NextResponse} from "next/server";
@@ -58,7 +60,10 @@ export async function POST(request:NextRequest){
    const bytes=Buffer.concat(parts);
    if(size!==previous.size||!fileSignatureMatches(bytes,previous.mime))return json({error:"Tamanho ou assinatura do arquivo inválidos. O arquivo não será aprovado nem liberado para download."},422);
    const next:BiddingDocument={...previous,_revision:previous._revision+1,uploaded:true,sha256:createHash("sha256").update(bytes).digest("hex"),audit:[...previous.audit,{at:now.toISOString(),actor,action:"received",note:"Arquivo privado recebido; formato e tamanho conferidos. Conteúdo e validade ainda não aprovados."}]};
-   return await saveBiddingDocument(c.db,next,previous)?json({saved:true,document:{id:next.id,status:documentStatus(next)}}):json({error:"Documento alterado durante o envio. Atualize a lista."},409);
+   if(!await saveBiddingDocument(c.db,next,previous))return json({error:"Documento alterado durante o envio. Atualize a lista."},409);
+   const event=recordEvent("documento.cadastrado",{id:next.id,category:next.category,status:documentStatus(next)},actor,now.toISOString());
+   if(event)captureAutomation360(c.db,c.company,[event]);
+   return json({saved:true,document:{id:next.id,status:documentStatus(next)}});
   }
   if(body.action==="audit"){
    if(!previous.uploaded||!previous.sha256)return json({error:"Confirme o arquivo real antes de auditar."},409);

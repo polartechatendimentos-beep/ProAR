@@ -1,3 +1,5 @@
+import {operationalEvents} from "@/lib/automation-360";
+import {captureAutomation360} from "@/lib/automation-360-store";
 import {companyReportLogoFilter} from "@/lib/company-report-logo";
 import { fieldCatalogReceipt,fieldServiceCatalog } from "../../../../lib/mobile-service-catalog";
 import { createHash } from "node:crypto";
@@ -60,10 +62,11 @@ export async function POST(request:NextRequest) {
       const revision=Number(state._revision||0),payload={...validated,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
       const id=c.db.dedicated?"main":c.company;
       const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
-      if(c.db.url===PRIMARY_DATABASE_URL){if(await commitNeonOperationalState(id,revision,payload,independentOperationalRows(c.company,payload,state)))return reply(result);}
+      const capture=()=>captureAutomation360(c.db,c.company,operationalEvents({serviceOrders:[order]}, {serviceOrders:[nextOrder]},session.username,payload._updatedAt));
+      if(c.db.url===PRIMARY_DATABASE_URL){if(await commitNeonOperationalState(id,revision,payload,independentOperationalRows(c.company,payload,state))){capture();return reply(result);}}
       else{const filter=state._revision===undefined?"payload->>_revision=is.null":`payload->>_revision=eq.${revision}`;
         const response=await databaseFetch(`${c.db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&${filter}&select=payload`,{method:"PATCH",headers:{...tenantHeaders(c.db.key),Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:payload._updatedAt})});
-        if(!response.ok)throw new FieldSupportError("Falha ao confirmar a OS.",503);if((await response.json()).length)return reply(result);}
+        if(!response.ok)throw new FieldSupportError("Falha ao confirmar a OS.",503);if((await response.json()).length){capture();return reply(result);}}
     }
     return reply({error:"Outro usuário alterou a OS. Atualize e tente novamente."},409);
   }catch(error){return error instanceof FieldSupportError || error instanceof RouteError || error instanceof OperationError ? reply({error:error.message},error.status) : reply({error:"Não foi possível confirmar a OS no banco."},503);}
