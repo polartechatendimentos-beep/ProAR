@@ -1,5 +1,5 @@
 "use client";
-import { Mail, X } from "lucide-react";
+import { Mail } from "lucide-react";
 import { Webmail } from "./Webmail";
 import { MediaUpload } from "./MediaUpload";
 import { GroupInbox } from "./GroupInbox";
@@ -45,15 +45,6 @@ const statusLabel = (value?: string) => value === "accepted" ? "Enviada ao Whats
 export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
   const [webmailOpen, setWebmailOpen] = useState(false);
-  const webmailCloseButton = useRef<HTMLButtonElement>(null);
-  const webmailTriggerButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!webmailOpen) return;
-    webmailCloseButton.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setWebmailOpen(false); };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => { window.removeEventListener("keydown", closeOnEscape); window.requestAnimationFrame(() => webmailTriggerButton.current?.focus()); };
-  }, [webmailOpen]);
   const { darkMode, toggleTheme } = useAttendancePalette();
   const [queue, setQueue] = useState<Queue | null>(null);
   const [selected, setSelected] = useState("");
@@ -194,7 +185,7 @@ export default function Atendimento() {
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
+    setWebmailOpen(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -394,7 +385,7 @@ export default function Atendimento() {
       setStartNotice((data.message || "Número confirmado.") + (data.optOut ? " Atenção: cliente solicitou não receber mensagens." : ""));
       setNewPhone("");
       setSearch("");
-      setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setMine(false); setWaitingOnly(false);
+      setWebmailOpen(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setMine(false); setWaitingOnly(false);
       await loadQueue();
       if(scope!==viewGeneration.current)return;
       selectConversation(data.phone);
@@ -462,12 +453,14 @@ export default function Atendimento() {
     <aside className={styles.rail} aria-label="Navegação ProAR"><Link className={styles.brandMark} href="/" title="Voltar ao ProAR">P<span className={styles.srOnly}>ProAR</span></Link><span className={styles.railDivider}/><Link className={styles.railBack} href="/" title="Voltar ao sistema" aria-label="Voltar ao sistema"><ArrowLeft size={20}/></Link></aside>
     <div className={styles.content}>
     <header className={styles.header}><div><div className={styles.breadcrumb}><Link href="/">ProAR</Link><ChevronRight size={12}/><span>Relacionamento com o cliente</span></div><ProarModuleTitle icon={MessageSquare} moduleName="Atendimento" tone="cyan">Central de atendimento</ProarModuleTitle><p>Organize conversas, acompanhe sua equipe e dê continuidade a cada solicitação.</p></div><div className={styles.headerActions}><span className={styles.company}><Building2 size={15}/>{settings?.companyName || "Sua empresa"}</span><div className={styles.operator}><span className={styles.avatar}>{queue ? initials(queue.actor.displayName) : <UserRound size={17}/>}</span><span><b>{queue?.actor.displayName || (loading ? "Carregando…" : "Acesse sua conta")}</b><small>{queue?.actor.role || "Acesso por empresa"}</small></span></div><button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-pressed={darkMode} aria-label={darkMode?"Ativar tema claro":"Ativar tema escuro"} title={darkMode?"Mudar para tema claro":"Mudar para tema escuro"}>{darkMode?<Sun size={16}/>:<Moon size={16}/>}<span>{darkMode?"Claro":"Escuro"}</span></button>{queue&&<button className={styles.focusToggle} aria-pressed={focused} onClick={()=>setFocused(value=>!value)} title={focused?"Reduzir painel (Esc)":"Ampliar painel"}>{focused?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{focused?"Reduzir":"Ampliar"}</span></button>}{queue&&<button className={styles.refresh} disabled={busy || loading} title="Atualizar atendimentos" onClick={() => void loadQueue()}><RefreshCw size={16}/><span>Atualizar</span></button>}</div></header>
-    {queue&&<div className={styles.areaBar}><nav className={styles.tabs} aria-label="Áreas da central">{mainTabs.filter(item=>item!=="Automações"||queue.actor.admin).map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={tab===item?"page":undefined} onClick={()=>setTab(item)}><Icon size={17} aria-hidden="true"/>{item}{item==="Atendimentos"&&<span className={styles.tabCount}>{queue.items.length}</span>}</button>;})}<button ref={webmailTriggerButton} className={styles.webmailShortcut} type="button" onClick={()=>setWebmailOpen(true)} aria-haspopup="dialog" aria-expanded={webmailOpen}><Mail size={16} aria-hidden="true"/>E-mail</button></nav>
+    {queue&&<div className={styles.areaBar}><nav className={styles.tabs} aria-label="Áreas da central">{mainTabs.filter(item=>item!=="Automações"||queue.actor.admin).map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={!webmailOpen&&tab===item?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab(item);}}><Icon size={17} aria-hidden="true"/>{item}{item==="Atendimentos"&&<span className={styles.tabCount}>{queue.items.length}</span>}</button>;})}<button className={styles.webmailShortcut} type="button" onClick={()=>setWebmailOpen(true)} aria-current={webmailOpen?"page":undefined}><Mail size={16} aria-hidden="true"/>E-mail</button></nav>
       {queue.actor.admin&&<details className={styles.adminTools}><summary><Settings2 size={16} aria-hidden="true"/> Administração <ChevronRight size={14} aria-hidden="true"/></summary><nav aria-label="Ferramentas administrativas">
-        {adminTabs.map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={tab===item?"page":undefined} onClick={()=>setTab(item)}><Icon size={15} aria-hidden="true"/>{item==="Assistente local"?"Assistente":item==="Conexão"?"Conexão WhatsApp":item}</button>;})}
+        {adminTabs.map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={!webmailOpen&&tab===item?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab(item);}}><Icon size={15} aria-hidden="true"/>{item==="Assistente local"?"Assistente":item==="Conexão"?"Conexão WhatsApp":item}</button>;})}
         <Link href="/atendimento/pendencias"><Bell size={15} aria-hidden="true"/> Pendências do dia</Link>
       </nav></details>}
     </div>}
+    <div className={styles.channelLayout} data-email={webmailOpen} data-ready={!!queue}>
+    <div className={styles.operationalPane} hidden={webmailOpen && !!queue}>
     {queue&&loadError&&<p className={styles.loadError} role="alert">{loadError}</p>}
     {queue&&feedback&&<p className={styles.feedback} data-tone={feedbackTone} role={feedbackTone==="error"?"alert":"status"} aria-live={feedbackTone==="error"?"assertive":"polite"}><span aria-hidden="true">{feedbackTone==="error"?<AlertTriangle size={16}/>:feedbackTone==="success"?<CheckCircle2 size={16}/>:<Info size={16}/>}</span>{feedback}</p>}
     {!queue&&<div className={styles.initialView}><section className={styles.loginEmpty} aria-label="Acesso à central"><span className={styles.emptyIcon}><Headphones size={30} aria-hidden="true"/></span><h2>{loading?"Preparando sua central":signedOut?"Entre para acessar o atendimento":accessDenied?"Acesso não liberado":"Não foi possível carregar a central"}</h2><p>{loading?"Carregando as configurações da empresa e suas permissões de atendimento.":signedOut?"Use sua conta do ProAR para abrir as conversas e ferramentas da sua empresa.":accessDenied?loadError:"Tente carregar novamente. Se o problema continuar, volte ao ProAR."}</p>{!loading&&<div className={styles.landingActions}>{signedOut?<Link className={styles.primaryCta} href="/">Entrar no ProAR <ChevronRight size={16} aria-hidden="true"/></Link>:<><button className={styles.primaryCta} type="button" onClick={()=>void loadQueue()}>Tentar novamente <RefreshCw size={16} aria-hidden="true"/></button><Link className={styles.secondaryCta} href="/">Voltar ao ProAR</Link></>}</div>}</section></div>}
@@ -502,7 +495,7 @@ export default function Atendimento() {
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
         </section>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
-        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
+        {!filtered.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setWebmailOpen(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
         {filtered.map(item => {
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
@@ -603,13 +596,11 @@ export default function Atendimento() {
       </div>;
     })}</fieldset><fieldset className={styles.replyEditor}><legend>Acompanhamento do piloto</legend><p>Envia no máximo um lembrete por pergunta pendente, apenas no número de teste, dentro do expediente e após entrega confirmada.</p><label><input type="checkbox" disabled={!settings.botTestPhone || !settings.businessHours?.length} checked={settings.followUp?.enabled||false} onChange={event=>setSettings({...settings,followUp:{enabled:event.target.checked,delayMinutes:settings.followUp?.delayMinutes??120,enabledAt:settings.followUp?.enabledAt||""}})}/>Permitir lembrete de conversa sem resposta no piloto</label><label>Prazo do lembrete em minutos<input type="number" min={15} max={1380} value={settings.followUp?.delayMinutes??120} onChange={event=>setSettings({...settings,followUp:{enabled:settings.followUp?.enabled||false,delayMinutes:Number(event.target.value),enabledAt:settings.followUp?.enabledAt||""}})}/></label></fieldset><p>Conecte o WhatsApp da empresa para receber e responder às novas mensagens. Ao assumir uma conversa, o colaborador pausa o assistente naquele atendimento.</p><fieldset className={styles.replyEditor}><legend>Respostas rápidas da empresa</legend><p>Os atalhos preenchem a resposta para revisão. Digite um atalho e pressione Tab, ou clique no botão abaixo da conversa.</p>{(settings.quickReplies ?? defaultChatQuickReplies).map((reply,index)=><div key={index} className={styles.replyEditorRow}><label>Atalho<input value={reply.shortcut} maxLength={25} onChange={event=>setSettings({...settings,quickReplies:(settings.quickReplies ?? defaultChatQuickReplies).map((item,position)=>position===index?{...item,shortcut:event.target.value}:item)})}/></label><label>Setor<select value={reply.sector} onChange={event=>setSettings({...settings,quickReplies:(settings.quickReplies ?? defaultChatQuickReplies).map((item,position)=>position===index?{...item,sector:event.target.value as typeof item.sector}:item)})}>{["Todos",...chatSectors].map(sector=><option key={sector}>{sector}</option>)}</select></label><label className={styles.replyText}>Texto<textarea value={reply.text} maxLength={1200} onChange={event=>setSettings({...settings,quickReplies:(settings.quickReplies ?? defaultChatQuickReplies).map((item,position)=>position===index?{...item,text:event.target.value}:item)})}/></label><button type="button" onClick={()=>setSettings({...settings,quickReplies:(settings.quickReplies ?? defaultChatQuickReplies).filter((_,position)=>position!==index)})}>Remover atalho</button></div>)}<button type="button" disabled={(settings.quickReplies ?? defaultChatQuickReplies).length>=30} onClick={()=>setSettings({...settings,quickReplies:[...(settings.quickReplies ?? defaultChatQuickReplies),{shortcut:`/nova${Date.now()}`,sector:"Todos",text:"Edite a resposta para sua empresa."}]})}>Adicionar resposta rápida</button></fieldset><button disabled={busy} onClick={() => void saveSettings()}>Salvar configuração da empresa</button></section>}
     {queue?.actor.admin && tab === "Conexão" && <section className={styles.panel}><GroupInbox key={"groups:"+companyId} companyId={companyId}/><WhatsAppWebConnection key={companyId} companyId={companyId}/><hr/><h2>Recebimento de mensagens</h2><p>Sincronize novas mensagens e confirmações de entrega com a central de atendimento desta empresa.</p><button disabled={busy} onClick={() => void configureInbound()}>Ativar recebimento de mensagens</button></section>}
-    {queue && webmailOpen && <div className={styles.webmailOverlay} role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setWebmailOpen(false);}}>
-      <section className={styles.webmailDialog} role="dialog" aria-modal="true" aria-labelledby="attendance-webmail-title">
-        <header className={styles.webmailDialogHead}><div><h2 id="attendance-webmail-title">E-mail no Atendimento</h2><p>Consulte e responda sem sair da central.</p></div>
-          <button ref={webmailCloseButton} type="button" onClick={()=>setWebmailOpen(false)}><X size={16} aria-hidden="true"/> Fechar</button></header>
-        <Webmail embedded key={companyId+":"+queue.actor.username} companyId={companyId} canWrite={queue.actor.canWrite}/>
-      </section>
+    </div>
+    {queue && <div className={styles.webmailPane}>
+      <Webmail key={companyId+":"+queue.actor.username} companyId={companyId} canWrite={queue.actor.canWrite} expanded={webmailOpen} onOpen={()=>setWebmailOpen(true)}/>
     </div>}
+    </div>
     <footer className={styles.footer}><span>ProAR • Central de relacionamento</span><span><ShieldCheck size={12}/> Informações protegidas por empresa e perfil de acesso</span></footer>
     </div>
   </main>;
