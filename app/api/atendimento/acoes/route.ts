@@ -2,14 +2,14 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
 import { chatAccess, readChat, changeChat, chatDb } from "../../../../lib/chatdesk-store";
-import { applyChatCommand, canReadChat } from "../../../../lib/chatdesk-local";
+import { canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
 import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, customerDuplicateCandidates, chatBudgetPreviews, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
 import { assertActiveWhatsAppCompany, evolutionConnection } from "../../../../lib/evolution-tenant";
 import { budgetPdf } from "../../../../lib/chatdesk-budget-pdf";
 import { dispatchEvolutionJob } from "../../../../lib/evolution-jobs";
-import { completeChatSend } from "../../../../lib/chatdesk-delivery";
+import { runBudgetDispatch } from "../../../../lib/chatdesk-budget-dispatch";
 import { sendBudgetDocument } from "../../../../lib/chatdesk-budget-send";
 import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
 import { databaseFetch } from "../../../../lib/supabase-rest";
@@ -156,40 +156,25 @@ async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnTy
   const filename = budgetFilename(budget.id);
   const pdf = budgetPdf(budget, String(customer.name || ""));
   const pdfHash = budgetArchiveHash(pdf);
-  const saved = await changeChat(access.companyId, phone, current => {
-    if (!current) return null;
-    const result = applyChatCommand(current, access.actor, {
-      requestId, action: "send", text: [ "Orçamento " + budget.id, budget.reference ].filter(Boolean).join(" · "),
-    }, new Date().toISOString());
-    if (result.replay) return null;
-    const message = result.chat.messages.find(item => item.id === requestId)!;
-    message.mediaKind = "documento";
-    message.mediaFileName = filename;
-    message.budgetDocument = { id: budget.id, version: budgetVersion(budget), sha256: pdfHash };
-    return result.chat;
+  const outcome = await runBudgetDispatch({
+    change: transform => changeChat(access.companyId, phone, transform),
+    requestId, actor: access.actor, filename,
+    version: { id: budget.id, version: budgetVersion(budget), sha256: pdfHash },
+    text: ["Orçamento " + budget.id, budget.reference].filter(Boolean).join(" · "),
+    archive: async () => archiveBudgetPdf(await archiveDb(access.companyId), budgetArchiveId(access.companyId, phone, requestId), pdfHash, pdf),
+    recheck: async () => {
+      const latest = chatBudgetPreviews(await operationalState(request), phone).find(item => item.id === budgetId);
+      return Boolean(latest && budgetVersion(latest) === version);
+    },
+    send: caption => sendBudgetDocument((path, payload) => evolutionRequestWithConfig(connection.config, path, payload), phone, filename, pdf, caption),
   });
-  if (!saved.changed) return reply({ message: "Solicitação já registrada. Confira o histórico." });
-  try {
-    await archiveBudgetPdf(await archiveDb(access.companyId), budgetArchiveId(access.companyId, phone, requestId), pdfHash, pdf);
-  } catch {
-    await changeChat(access.companyId, phone, current => completeChatSend(current, requestId, "blocked-context"));
-    return reply({ error: "O PDF não pôde ser guardado. O envio foi interrompido." }, 503);
+  switch (outcome) {
+    case "duplicate": return reply({ message: "Solicitação já registrada. Confira o histórico." });
+    case "archive-failed": return reply({ error: "O PDF não pôde ser guardado. O envio foi interrompido." }, 503);
+    case "blocked": return reply({ error: "O acesso, a autorização de envio ou a proposta mudou. Atualize a ficha." }, 409);
+    case "accepted": return reply({ status: outcome, message: "PDF aceito pelo servidor. A entrega depende de confirmação do WhatsApp." });
+    default: return reply({ status: outcome, message: "Envio sem confirmação. Confira o histórico antes de tentar novamente." });
   }
-  const caption = saved.chat!.messages.find(item => item.id === requestId)!.text;
-  const current = await readChat(access.companyId, phone);
-  if (!current || current.optOut || !canReadChat(access.actor, current) ||
-      (!access.actor.admin && (!access.actor.writeSectors.includes(current.sector) || current.assignee !== access.actor.username))) {
-    await changeChat(access.companyId, phone, current => completeChatSend(current, requestId, "blocked-context"));
-    return reply({ error: "O acesso ou a autorização de envio mudou." }, 409);
-  }
-  let providerId: string | undefined;
-  try {
-    providerId = await sendBudgetDocument((path, payload) => evolutionRequestWithConfig(connection.config, path, payload), phone, filename, pdf, caption);
-  } catch { /* A falha de rede pode ocorrer após a aceitação pelo provedor. */ }
-  await changeChat(access.companyId, phone, current => completeChatSend(current, requestId, providerId ? "accepted" : "unknown", providerId));
-  return reply({ status: providerId ? "accepted" : "unknown", message: providerId
-    ? "PDF aceito pelo servidor. A entrega depende de confirmação do WhatsApp."
-    : "Envio sem confirmação. Confira o histórico antes de tentar novamente." });
 }
 export async function POST(request: NextRequest) {
   if (request.headers.get("sec-fetch-site") !== "same-origin" || request.headers.get("origin") !== request.nextUrl.origin) return reply({ error: "Origem inválida." }, 403);

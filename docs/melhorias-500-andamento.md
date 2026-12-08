@@ -305,3 +305,9 @@ A prévia do commit `4e107cd` ficou pronta. Atendimento respondeu HTTP 200 e a r
 Em armazenamento simulado, duas gravações simultâneas da mesma chave produziram uma única cópia. Foram verificados o limite de arquivo, a integridade, o isolamento por empresa e conversa e a igualdade dos bytes. O arquivo recuperado preservou a revisão 2, quatro instalações, R$ 2.500 à vista e 10 × R$ 277,50, totalizando R$ 2.775. Falta validar o fluxo autenticado completo e a concorrência entre duas solicitações de despacho. Nenhuma mensagem real foi enviada.
 
 No commit `fc117e0`, a prévia abriu o Atendimento (HTTP 200) e bloqueou o PDF do histórico sem sessão (HTTP 403). A prévia não recebeu gravações.
+
+## Concorrência e revisão antes do despacho — item 153
+
+**Parcialmente validado.** A rota reconsulta a revisão após arquivar o arquivo e confirma na gravação da conversa se o atendente ainda tem autorização de despacho. O provedor só é chamado após a mensagem passar para o estado de envio. Em teste com gravação otimista simulada, dois pedidos simultâneos com a mesma chave produziram uma única chamada. Revisão alterada, recusa superveniente, falha de arquivo e perfil sem escrita impediram a chamada. Uma falha ambígua do provedor manteve a operação sem confirmação e a repetição da mesma chave não gerou novo despacho.
+
+Passaram 24 testes de despacho, inbound e perfil. Falta homologar com sessão autenticada e armazenamento de desenvolvimento de ponta a ponta. Nenhuma mensagem real foi enviada.
