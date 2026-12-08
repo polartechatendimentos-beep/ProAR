@@ -2,6 +2,8 @@
 import { threadWindow, restoredThreadScroll } from "../../lib/chatdesk-thread-window";
 import { ProarModuleTitle } from "@/components/ProarModuleTitle";
 import { ReceivedAttachment } from './ReceivedAttachment';
+import { Mail } from "lucide-react";
+import { Webmail } from "./Webmail";
 import { MediaUpload } from "./MediaUpload";
 import { GroupInbox } from "./GroupInbox";
 import { ChatCrmPipeline } from "./ChatCrmPipeline";
@@ -29,10 +31,10 @@ import { useAttendancePalette } from "./useAttendancePalette";
 
 type HistoryItem = { status: string; recipient: string; createdAt: string; error?: string };
 type Queue = { companyId: string; actor: ChatActor; items: ChatConversation[]; hasMore: boolean; nextOffset: number; settings: LocalChatSettings; history: HistoryItem[] };
-const tabs = ["Atendimentos", "CRM", "Automações", "Lembretes", "Assistente local", "Ações no sistema", "Conexão"] as const;
-const mainTabs = ["Atendimentos", "CRM", "Ações no sistema", "Automações"] as const;
+const tabs = ["Webmail", "Atendimentos", "CRM", "Automações", "Lembretes", "Assistente local", "Ações no sistema", "Conexão"] as const;
+const mainTabs = ["Atendimentos", "CRM", "Ações no sistema", "Automações", "Webmail"] as const;
 const adminTabs = ["Lembretes", "Assistente local", "Conexão"] as const;
-const tabIcons = { Atendimentos: MessageSquare, CRM: LayoutGrid, Automações: Workflow, Lembretes: Bell, "Assistente local": Bot, "Ações no sistema": Bot, Conexão: Plug };
+const tabIcons = { Webmail: Mail, Atendimentos: MessageSquare, CRM: LayoutGrid, Automações: Workflow, Lembretes: Bell, "Assistente local": Bot, "Ações no sistema": Bot, Conexão: Plug };
 const initials = (name: string) => name.split(" ").filter(Boolean).slice(0, 2).map(word => word[0]).join("").toUpperCase();
 const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 function ContactAvatar({ name, stableKey }: { name: string; stableKey: string }) {
@@ -863,6 +865,7 @@ export default function Atendimento() {
           </form>}
         </section></>:<div className={styles.assistantEmpty}><p>Selecione uma conversa para consultar o cliente, vincular uma OS ou revisar uma sugestão do assistente.</p></div>}</aside>
     </div></>}
+    {queue && tab === "Webmail" && <Webmail key={companyId+":"+queue.actor.username} companyId={companyId} canWrite={queue.actor.canWrite}/>}
     {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}}>
       <details className={styles.crmConversationStages}><summary>Etapas internas da conversa</summary><p>Arrastar aqui altera apenas a triagem do atendimento, não o orçamento nem a OS.</p><div className={styles.kanban}>{chatStages.map(stage => <section key={stage} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); const phone = event.dataTransfer.getData("text/plain"); if (phone) void moveCrmStage(phone, stage); }}><h3>{stage} <small>{queue.items.filter(item => item.stage === stage).length}</small></h3>{queue.items.filter(item => item.stage === stage).map(item => { const priority = chatQueuePriority(item, queueClock); const lastMessage = item.messages.at(-1); const canMove = queue.actor.admin || queue.actor.writeSectors.includes(item.sector); return <button key={item.phone} draggable={canMove} onDragStart={event => { event.dataTransfer.setData("text/plain", item.phone); event.dataTransfer.effectAllowed = "move"; }} onClick={() => { selectConversation(item.phone); setTab("Atendimentos"); }}><b>{item.name}</b><small>{item.sector} • {priority.waiting ? `Aguardando ${priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}` : "Em dia"}</small><span>{lastMessage?.text || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small><small>{item.orderId ? `OS ${item.orderId}` : "Sem OS vinculada"}</small></button>})}</section>)}</div>{queue.hasMore && <button onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais cartões</button>}</details>
     </ChatCrmPipeline>}
