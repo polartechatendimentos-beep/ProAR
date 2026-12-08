@@ -289,3 +289,9 @@ No commit `b9a6e43`, passaram 16 testes das suítes de ações e prévia de orç
 Passaram 36 verificações locais das suítes de ações, orçamento, inbound e perfil, além da análise de sintaxe das mudanças. A geração do arquivo em sessão autenticada e o transporte com provedor simulado seguem pendentes. Nenhuma mensagem real foi enviada.
 
 No commit `818fd47`, o PDF foi gerado localmente com jsPDF e conferido por extração do texto. A saída preservou a revisão 2, as três linhas do escopo e ambas as condições de pagamento. A prévia ficou pronta. Atendimento retornou HTTP 200 e a rota de download retornou HTTP 403 sem sessão.
+
+## Envio explícito da revisão pelo WhatsApp — item 153
+
+**Parcialmente validado.** A ficha oferece confirmação da proposta selecionada. O servidor confere empresa, conversa, setor, responsável, permissões comercial e de clientes, revisão vigente e autorização de envio. O histórico registra a proposta, a versão, o nome e o hash do arquivo, e usa o ID do pedido para evitar repetir o despacho. A aceitação pelo servidor fica distinta da entrega. O arquivo binário ainda não é armazenado para consulta futura.
+
+O adaptador foi exercitado com provedor simulado. O PDF transmitido preservou a revisão 2, quatro instalações, R$ 2.500 à vista e 10 × R$ 277,50, total de R$ 2.775. A resposta com ID do provedor e a ausência de confirmação foram verificadas. Passaram 16 testes locais de ações e orçamentos. Ainda falta homologar o fluxo autenticado completo e a reserva concorrente na prévia. Nenhuma mensagem real foi enviada.

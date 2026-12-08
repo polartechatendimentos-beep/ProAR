@@ -1,16 +1,38 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;visitMessage?:string};
-type Budget = { version: string; id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null; unit: string; unitValue: number | null; priceRule: string }[]; installments: number[]; orderIds: string[] };
+type Budget = { scopeComplete: boolean; version: string; id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null; unit: string; unitValue: number | null; priceRule: string }[]; installments: number[]; orderIds: string[] };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}:{ companyId:string; phone:string; onAction:()=>void; onInsertVisit?:(message:string)=>void }) {
   const [data,setData] = useState<Context|null>(null);
   const [error,setError] = useState("");
   const [pdfStatus, setPdfStatus] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
+  const pendingSend = useRef<{ key: string; id: string } | null>(null);
+  async function sendBudget(budget: Budget) {
+    if (pdfBusy || !window.confirm("Enviar o PDF de " + budget.id + (budget.reference ? " (" + budget.reference + ")" : "") + " ao WhatsApp desta conversa?")) return;
+    const key = JSON.stringify([companyId, phone, budget.id, budget.version]);
+    if (pendingSend.current?.key !== key) pendingSend.current = { key, id: crypto.randomUUID() };
+    const requestId = pendingSend.current.id;
+    setPdfBusy(true);
+    setPdfStatus("");
+    try {
+      const response = await fetch("/api/atendimento/acoes", {
+        method: "POST",
+        headers: {"X-Proar-Company-ID": companyId, "Content-Type": "application/json"},
+        body: JSON.stringify({kind: "sendBudgetPdf", phone, budgetId: budget.id, version: budget.version, requestId}),
+      });
+      const result = await response.json();
+      setPdfStatus(result.message || result.error || "Confira o histórico antes de repetir o envio.");
+    } catch {
+      setPdfStatus("Envio sem confirmação. Confira o histórico.");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
   async function downloadBudget(budget: Budget) {
     setPdfStatus("");
     setPdfBusy(true);
@@ -58,6 +80,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
       </small>}
       {budget.orderIds.length > 0 && <small>OS geradas: {budget.orderIds.join(" · ")}</small>}
       <button type="button" disabled={pdfBusy || loadedFilter !== query} onClick={() => void downloadBudget(budget)}>Baixar PDF desta revisão</button>
+      {data.maySendBudget && <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void sendBudget(budget)}>Enviar esta revisão pelo WhatsApp</button>}
       <ul>{budget.scope.map((item,index) => <li key={index}>
         {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
         {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}

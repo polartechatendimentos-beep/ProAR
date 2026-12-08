@@ -1,18 +1,23 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
-import { chatAccess, readChat } from "../../../../lib/chatdesk-store";
-import { canReadChat } from "../../../../lib/chatdesk-local";
+import { chatAccess, readChat, changeChat } from "../../../../lib/chatdesk-store";
+import { applyChatCommand, canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
 import { parseDeskAction, prepareDeskAction, savedDeskAction, appointmentSource, customerDuplicateCandidates, chatBudgetPreviews, chatCustomerContext, actionPhone as actionPhoneForSearch, type ActionState } from "../../../../lib/chatdesk-actions";
-import { assertActiveWhatsAppCompany } from "../../../../lib/evolution-tenant";
+import { assertActiveWhatsAppCompany, evolutionConnection } from "../../../../lib/evolution-tenant";
 import { budgetPdf } from "../../../../lib/chatdesk-budget-pdf";
 import { dispatchEvolutionJob } from "../../../../lib/evolution-jobs";
+import { completeChatSend } from "../../../../lib/chatdesk-delivery";
+import { sendBudgetDocument } from "../../../../lib/chatdesk-budget-send";
+import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
 export const runtime = "nodejs";
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const sign = (value: string) => createHmac("sha256", requiredSecret("PROAR_SESSION_SECRET")).update(`desk-action:${value}`).digest("hex");
+const budgetVersion = (budget: ReturnType<typeof chatBudgetPreviews>[number]) => hash({ ...budget, orderIds: [] });
+const budgetFilename = (id: string) => "proar-orcamento-" + id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) + ".pdf";
 async function operationalState(request: NextRequest) {
   const response = await getState(request);
   const data = await response.json();
@@ -39,26 +44,28 @@ export async function GET(request: NextRequest) {
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
       const mayViewBudget = hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar");
       const budgets = mayViewBudget ? chatBudgetPreviews(state, contextPhone, hasPermission(access.session, "os.visualizar")) : [];
-      const fingerprint = (budget: typeof budgets[number]) => hash({ ...budget, orderIds: [] });
       const pdfId = request.nextUrl.searchParams.get("budgetPdf");
       if (pdfId !== null) {
         if (!mayViewBudget) return reply({ error: "Seu perfil não permite acessar o orçamento." }, 403);
         const budget = budgets.find(item => item.id === pdfId);
         if (!budget) return reply({ error: "Orçamento indisponível. Atualize a ficha do cliente." }, 404);
-        if (request.nextUrl.searchParams.get("version") !== fingerprint(budget))
+        if (request.nextUrl.searchParams.get("version") !== budgetVersion(budget))
           return reply({ error: "O orçamento mudou. Atualize a ficha antes de baixar." }, 409);
         if (!budget.scopeComplete) return reply({ error: "O escopo completo deste orçamento deve ser consultado na Gestão." }, 422);
         const customer = chatCustomerContext(state, contextPhone).customer;
         if (!customer) return reply({ error: "Cliente indisponível." }, 404);
-        const filename = "proar-orcamento-" + budget.id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) + ".pdf";
+        const filename = budgetFilename(budget.id);
         return new Response(budgetPdf(budget, String(customer.name || "")), {
           headers: { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="' + filename + '"', "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
         });
       }
+      const maySendBudget = mayViewBudget && !chat.optOut && (access.actor.admin ||
+        (access.actor.writeSectors.includes(chat.sector) && (!chat.assignee || chat.assignee === access.actor.username)));
       return reply({
         context: {
           ...chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId}),
-          budgets: budgets.map(budget => ({ ...budget, version: fingerprint(budget) })),
+          maySendBudget,
+          budgets: budgets.map(budget => ({ ...budget, version: budgetVersion(budget) })),
         },
       });
     }
@@ -96,6 +103,60 @@ export async function GET(request: NextRequest) {
     return reply({ modules, customers, orders, technicians, records, limited: true, mode: "local-guided", capabilities: { customer: hasPermission(access.session,"clientes.editar") && hasPermission(access.session,"clientes.visualizar"), schedule: hasPermission(access.session,"os.editar") && technicians.length > 0 && !/^(técnico|tecnico|prestador)/i.test(access.session.role), reschedule: hasPermission(access.session,"os.editar") && hasPermission(access.session,"os.visualizar") && hasPermission(access.session,"clientes.visualizar") && technicians.length > 0 && !/^(técnico|tecnico|prestador)/i.test(access.session.role), confirmation: hasPermission(access.session,"os.editar") } });
   } catch { return reply({ error: "Não foi possível consultar os dados da empresa. Atualize a sessão e tente novamente." }, 503); }
 }
+async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnType<typeof chatAccess>>, body: Record<string, unknown>) {
+  if (!hasPermission(access.session, "comercial.editar") || !hasPermission(access.session, "clientes.visualizar"))
+    return reply({ error: "Seu perfil não permite enviar orçamentos." }, 403);
+  const { phone, budgetId, version, requestId } = body;
+  if (typeof phone !== "string" || !/^[1-9]\d{9,14}$/.test(phone) || typeof budgetId !== "string"
+      || typeof requestId !== "string" || !/^[a-f0-9-]{36}$/i.test(requestId)) {
+    return reply({ error: "Confira a conversa e o orçamento selecionados." }, 400);
+  }
+  const chat = await readChat(access.companyId, phone);
+  if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
+  if (!access.actor.admin && (!access.actor.writeSectors.includes(chat.sector) || (chat.assignee && chat.assignee !== access.actor.username)))
+    return reply({ error: "Seu perfil não permite enviar mensagens nesta conversa." }, 403);
+  const prior = chat.messages.find(item => item.id === requestId);
+  if (prior) return reply({ message: "Solicitação já registrada. Confira o histórico.", status: prior.status });
+  const connection = await evolutionConnection(access.companyId);
+  if (!connection || (await evolutionRequestWithConfig(connection.config, "instance/connectionState"))?.instance?.state !== "open")
+    return reply({ error: "Conecte o WhatsApp antes de enviar." }, 409);
+  const state = await operationalState(request);
+  const budget = chatBudgetPreviews(state, phone).find(item => item.id === budgetId);
+  if (!budget || budgetVersion(budget) !== version)
+    return reply({ error: "O orçamento mudou ou saiu da ficha. Atualize antes de enviar." }, 409);
+  const customer = chatCustomerContext(state, phone).customer;
+  if (!customer || !budget.scopeComplete) return reply({ error: "Confira o cliente e o escopo do orçamento na Gestão." }, 422);
+  const filename = budgetFilename(budget.id);
+  const pdf = budgetPdf(budget, String(customer.name || ""));
+  const saved = await changeChat(access.companyId, phone, current => {
+    if (!current) return null;
+    const result = applyChatCommand(current, access.actor, {
+      requestId, action: "send", text: [ "Orçamento " + budget.id, budget.reference ].filter(Boolean).join(" · "),
+    }, new Date().toISOString());
+    if (result.replay) return null;
+    const message = result.chat.messages.find(item => item.id === requestId)!;
+    message.mediaKind = "documento";
+    message.mediaFileName = filename;
+    message.budgetDocument = { id: budget.id, version: budgetVersion(budget), sha256: createHash("sha256").update(Buffer.from(pdf)).digest("hex") };
+    return result.chat;
+  });
+  if (!saved.changed) return reply({ message: "Solicitação já registrada. Confira o histórico." });
+  const caption = saved.chat!.messages.find(item => item.id === requestId)!.text;
+  const current = await readChat(access.companyId, phone);
+  if (!current || current.optOut || !canReadChat(access.actor, current) ||
+      (!access.actor.admin && (!access.actor.writeSectors.includes(current.sector) || current.assignee !== access.actor.username))) {
+    await changeChat(access.companyId, phone, current => completeChatSend(current, requestId, "blocked-context"));
+    return reply({ error: "O acesso ou a autorização de envio mudou." }, 409);
+  }
+  let providerId: string | undefined;
+  try {
+    providerId = await sendBudgetDocument((path, payload) => evolutionRequestWithConfig(connection.config, path, payload), phone, filename, pdf, caption);
+  } catch { /* A falha de rede pode ocorrer após a aceitação pelo provedor. */ }
+  await changeChat(access.companyId, phone, current => completeChatSend(current, requestId, providerId ? "accepted" : "unknown", providerId));
+  return reply({ status: providerId ? "accepted" : "unknown", message: providerId
+    ? "PDF aceito pelo servidor. A entrega depende de confirmação do WhatsApp."
+    : "Envio sem confirmação. Confira o histórico antes de tentar novamente." });
+}
 export async function POST(request: NextRequest) {
   if (request.headers.get("sec-fetch-site") !== "same-origin" || request.headers.get("origin") !== request.nextUrl.origin) return reply({ error: "Origem inválida." }, 403);
   const access = chatAccess(request);
@@ -105,6 +166,7 @@ export async function POST(request: NextRequest) {
     const raw = await request.text();
     if (raw.length > 12000) return reply({ error: "Solicitação muito grande." }, 413);
     const body = JSON.parse(raw);
+    if (body?.kind === "sendBudgetPdf") return await dispatchBudget(request, access, body);
     const command = String(body.command || "");
     const action = parseDeskAction(command);
     actionPermission(access, action.kind);
