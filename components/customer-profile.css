@@ -171,3 +171,14 @@
 .customer-data-pane .customer-section-nav{margin-bottom:0}
 @media(min-width:1200px){.customer-data-pane .profile-form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.customer-profile-workspace{padding:10px;gap:10px}.profile-section-grid{gap:10px}.profile-card{padding:12px}.profile-form-grid{gap:8px}}
+
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace{color:var(--ux-text)}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace :is(.customer-profile-header,.customer-360-toolbar,.customer-360-nav,.customer-profile-kpis>article,.profile-card,.hierarchy-card,.room-card,.customer-attention-panel:not(.has-alerts),.document-first-field,.customer-structure-context){background:var(--proar-premium-panel)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace .customer-profile-header{background:var(--proar-premium-header)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace :is(.customer-profile-tabs,.customer-section-nav,.wide-search){background:var(--ux-surface)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace :is(.customer-360-nav,.customer-section-nav,.customer-profile-tabs) button.active{background:#104153!important;color:#e8fcff!important;box-shadow:inset 0 -2px #38dbe9}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace :is(.customer-quick-actions button,.icon-action){background:#103443!important;border-color:var(--ux-border)!important;color:var(--ux-text)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace :is(.customer-profile-identity>span,.hierarchy-icon,.room-card-head>span){background:#103e50!important;color:var(--ux-cyan)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .customer-profile-workspace .customer-attention-panel:not(.has-alerts) span{background:var(--ux-surface)!important;color:var(--ux-muted)!important}
+}

@@ -266,3 +266,24 @@ body .order-detail-modal .os-close-list button.pending :is(.os-close-mark,small)
 .os-work-steps img{max-width:min(100%,160px);object-fit:contain;display:block;margin-bottom:4px}
 body:not([data-theme="light"]) .os-work-state{color:#fbd68a}
 body:not([data-theme="light"]) .os-work-state[data-complete="true"]{color:#8de5bd}
+
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace{--os-bg:var(--ux-bg);--os-surface:var(--ux-card);--os-card:var(--ux-card);--os-field:var(--ux-surface);--os-line:var(--ux-border);--os-text:var(--ux-text);--os-muted:var(--ux-muted);--os-accent:var(--ux-cyan);--os-active:#104153;background:var(--ux-bg)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace :is(.os-workspace-header,.os-card,.os-equipment-card,.os-location-summary,.os-label-asset,.os-guided-review,.os-photo-category){background:var(--proar-premium-panel)!important;color:var(--ux-text)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace .os-workspace-header{background:var(--proar-premium-header)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace :is(.os-tabs,.os-location-bar,.os-items-head,.os-inline-form){background:var(--ux-surface)!important;border-color:var(--ux-border)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace .os-tabs button.active{color:var(--ux-cyan)!important;border-bottom-color:var(--ux-cyan)!important;background:#103443!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace :is(.os-kicker,.os-section-label,.os-card-heading>svg,.os-link-button){color:var(--ux-cyan)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .os-workspace :is(.os-form-grid input,.os-form-grid select,.os-card textarea,.os-location-bar input,.os-location-bar select){background:var(--ux-surface)!important;color:var(--ux-text)!important;border-color:var(--ux-border2)!important}
+}
+
+/* OS details also render in a body portal: local tokens independent of .app-shell. */
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded.os-workspace{--os-bg:#061e2c;--os-surface:#092c3a;--os-card:#092c3a;--os-field:#05212e;--os-line:#2d6072;--os-text:#edf8fc;--os-muted:#b4cdd8;--os-accent:#58e6f3;--os-active:#104758;background:var(--os-bg)!important;color:var(--os-text)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(.os-workspace-header,.os-card,.os-equipment-card,.os-location-summary,.os-label-asset,.os-guided-review,.os-photo-category){background:linear-gradient(145deg,#0a2c3b,#061d2b)!important;color:var(--os-text)!important;border-color:var(--os-line)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(.os-tabs,.os-location-bar,.os-items-head,.os-inline-form){background:#082936!important;border-color:var(--os-line)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded .os-tabs button.active{background:#104758!important;color:#b7f9ff!important;border-color:#39d6e5!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(.os-kicker,.os-section-label,.os-card-heading>svg,.os-link-button){color:var(--os-accent)!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){background-color:var(--os-field)!important;border-color:#497b8d!important;color:var(--os-text)!important;-webkit-text-fill-color:var(--os-text)!important;color-scheme:dark}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(input,select,textarea)[aria-invalid=true]{border-color:#ff8998!important}
+}
