@@ -125,3 +125,77 @@ BEGIN
  RETURN true;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION proar_automation_sources(p_company text,p_trigger text)
+RETURNS TABLE(source_id text, source_status text, source_category text)
+LANGUAGE sql STABLE AS $$
+  SELECT DISTINCT ON (item->>'id') item->>'id',coalesce(item->>'status',''),coalesce(item->>'category','')
+  FROM proar_state s
+  CROSS JOIN LATERAL (
+    SELECT CASE p_trigger
+      WHEN 'cliente.criado' THEN s.payload->'customers'
+      WHEN 'estoque.criado' THEN s.payload->'moduleRecords'->'Estoque'
+      WHEN 'produto.criado' THEN s.payload->'moduleRecords'->'Produtos'
+      WHEN 'fornecedor.criado' THEN s.payload->'moduleRecords'->'Fornecedores'
+      WHEN 'equipamento.criado' THEN s.payload->'moduleRecords'->'Equipamentos'
+      WHEN 'os.criada' THEN s.payload->'serviceOrders'
+      WHEN 'orcamento.criado' THEN s.payload->'moduleRecords'->'Orçamentos'
+      WHEN 'venda.criada' THEN s.payload->'moduleRecords'->'Vendas'
+      WHEN 'compra.criada' THEN s.payload->'moduleRecords'->'Compras'
+      WHEN 'financeiro.criado' THEN s.payload->'moduleRecords'->'Financeiro'
+      WHEN 'pmoc.criado' THEN s.payload->'moduleRecords'->'PMOC'
+      WHEN 'licitacao.importada' THEN s.payload->'moduleRecords'->'Oportunidades importadas'
+      ELSE '[]'::jsonb END AS records
+  ) a
+  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(a.records)='array' THEN a.records ELSE '[]'::jsonb END) item
+  WHERE s.id=p_company AND coalesce(s.payload->>'_companyId',p_company)=p_company
+    AND length(coalesce(item->>'id','')) BETWEEN 1 AND 200
+  ORDER BY item->>'id'
+$$;
+
+
+CREATE OR REPLACE FUNCTION proar_automation_scan(p_company text)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  f record;
+  s record;
+  affected integer;
+  total integer := 0;
+BEGIN
+  FOR f IN SELECT * FROM proar_automation_flows
+    WHERE company_id=p_company AND enabled AND definition->>'trigger'<>'manual'
+    ORDER BY id FOR UPDATE SKIP LOCKED
+  LOOP
+    IF f.definition ? 'advanced' THEN
+      FOR s IN WITH sources AS (
+        SELECT * FROM proar_automation_sources(p_company,f.definition->>'trigger')
+      ), fresh AS (
+        INSERT INTO proar_automation_seen(flow_id,source_id)
+        SELECT f.id,source_id FROM sources ON CONFLICT DO NOTHING RETURNING source_id
+      ) SELECT sources.* FROM sources JOIN fresh USING(source_id)
+      LOOP
+        total:=total+proar_automation_start(p_company,f.id,'source:'||(f.definition->>'trigger')||':'||s.source_id,s.source_id,s.source_status,s.source_category,'system-cron',false);
+      END LOOP;
+      CONTINUE;
+    END IF;
+    WITH sources AS (
+      SELECT * FROM proar_automation_sources(p_company,f.definition->>'trigger')
+    ), fresh AS (
+      INSERT INTO proar_automation_seen(flow_id,source_id)
+      SELECT f.id,source_id FROM sources ON CONFLICT DO NOTHING RETURNING source_id
+    )
+    INSERT INTO proar_automation_runs(company_id,flow_id,event_key,mode,status,title,detail,source_id,actor)
+    SELECT p_company,f.id,'source:'||(f.definition->>'trigger')||':'||s.source_id,'live',
+      CASE WHEN f.definition->'action'->>'kind'='approval' THEN 'awaiting_approval' ELSE 'pending_task' END,
+      f.definition->'action'->>'title',f.definition->'action'->>'detail',s.source_id,'system-cron'
+    FROM sources s JOIN fresh n USING(source_id)
+    WHERE f.definition->'condition'->>'field'='always'
+      OR (f.definition->'condition'->>'field'='status' AND lower(btrim(s.source_status))=lower(btrim(f.definition->'condition'->>'equals')))
+      OR (f.definition->'condition'->>'field'='category' AND lower(btrim(s.source_category))=lower(btrim(f.definition->'condition'->>'equals')))
+    ON CONFLICT(flow_id,event_key) DO NOTHING;
+    GET DIAGNOSTICS affected=ROW_COUNT;
+    total:=total+affected;
+  END LOOP;
+  RETURN total+proar_automation_advance(p_company);
+END;
+$$;
