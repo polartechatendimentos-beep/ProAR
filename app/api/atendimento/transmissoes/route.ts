@@ -4,7 +4,7 @@ import { sessionFromRequest } from "@/lib/permissions";
 import { assertActiveWhatsAppCompany } from "@/lib/evolution-tenant";
 import { databaseFetch } from "@/lib/supabase-rest";
 import { tenantHeaders } from "@/lib/tenant-rest";
-import { broadcastAudiencePreview, type BroadcastAudienceRecord } from "@/lib/chatdesk-broadcast-draft";
+import { broadcastAudiencePreview, parseBroadcastSegment, type BroadcastSegment, type BroadcastAudienceRecord } from "@/lib/chatdesk-broadcast-draft";
 
 export const runtime = "nodejs";
 export const maxDuration=30;
@@ -17,6 +17,8 @@ export async function GET(request:NextRequest) {
   if(!access?.actor.admin)return sessionFromRequest(request)
     ? reply({error:"Somente administradores da empresa podem simular o público."},403)
     : reply({error:"Entre no ProAR para consultar o público."},401);
+  let segment:BroadcastSegment;
+  try {segment=parseBroadcastSegment(request.nextUrl.searchParams.get("sector"),request.nextUrl.searchParams.get("stage"));}catch{return reply({error:"Segmento inválido."},400);}
   try {
     const checkedAt=new Date();
     await assertActiveWhatsAppCompany(access.companyId);
@@ -35,11 +37,11 @@ export async function GET(request:NextRequest) {
         const phoneKey=typeof row.id==="string" && row.id.startsWith(prefix)?row.id.slice(prefix.length):"";
         if(!/^[1-9]\d{9,14}$/.test(phoneKey) || row.id<=after || row.payload?.companyId!==access.companyId ||
           typeof row.payload.phone!=="string" || row.payload.phone.replace(/\D/g,"")!==phoneKey)throw new Error("Fila inconsistente.");
-        const {companyId,phone,optOut,marketingConsent}=row.payload;
-        audience.push({companyId,phone,optOut,marketingConsent});
+        const {companyId,phone,optOut,marketingConsent,sector,stage}=row.payload;
+        audience.push({companyId,phone,optOut,marketingConsent,sector,stage});
         after=row.id;
       }
-      if(rows.length<=PAGE_SIZE)return reply({...broadcastAudiencePreview(access.companyId,audience,checkedAt.getTime(),true),checkedAt:checkedAt.toISOString()});
+      if(rows.length<=PAGE_SIZE)return reply({...broadcastAudiencePreview(access.companyId,audience,checkedAt.getTime(),true,segment),checkedAt:checkedAt.toISOString()});
     }
     return reply({eligible:null,complete:false});
   } catch {

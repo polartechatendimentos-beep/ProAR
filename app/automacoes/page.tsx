@@ -3,6 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 import {Workflow,ArrowLeft,Zap,GitBranch,ClipboardList,RefreshCw,ShieldCheck,Plus} from "lucide-react";
 import Link from "next/link";
 import AdvancedEditor from "./AdvancedEditor";
+import {customerLifecycleTemplates} from "@/lib/automation-lifecycle-templates";
 import styles from "./automation.module.css";
 import type {Definition,Trigger,Condition,Action} from "@/lib/automation-production";
 
@@ -15,6 +16,7 @@ const labels:Record<Trigger,string>={manual:"Manual","os.criada":"Nova ordem de 
 const statusLabels:Record<string,string>={ignored:"Condição não atendida",simulated:"Simulação aprovada",pending_task:"Tarefa pendente",awaiting_approval:"Aguardando aprovação",completed:"Concluído",rejected:"Rejeitado"};
 const blank=():Definition=>({name:"",trigger:"manual",condition:{field:"always",equals:""},action:{kind:"task",title:"",detail:""},enabled:false});
 const templates:Definition[]=[
+  ...customerLifecycleTemplates,
   {...blank(),name:"Obra: unidade concluída",trigger:"unidade_obra.status_alterado",condition:{field:"status",equals:"CONCLUÍDO"},action:{kind:"task",title:"Conferir unidade concluída",detail:"Validar acabamento, fotos e checklist antes do fechamento."}},
   {...blank(),name:"Orçamento: aprovação",trigger:"orcamento.status_alterado",condition:{field:"status",equals:"Aprovado"},action:{kind:"task",title:"Revisar orçamento aprovado",detail:"Conferir condições e encaminhar ao planejamento."}},
   {...blank(),name:"Ordem de serviço: conferir agendamento",trigger:"os.criada",action:{kind:"task",title:"Conferir nova OS",detail:"Revisar técnico, horário e endereço."}},
