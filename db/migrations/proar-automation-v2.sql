@@ -158,7 +158,7 @@ CREATE OR REPLACE FUNCTION proar_automation_scan(p_company text)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
   f record;
-  s record;
+  fresh_record record;
   affected integer;
   total integer := 0;
 BEGIN
@@ -167,14 +167,14 @@ BEGIN
     ORDER BY id FOR UPDATE SKIP LOCKED
   LOOP
     IF f.definition ? 'advanced' THEN
-      FOR s IN WITH sources AS (
+      FOR fresh_record IN WITH sources AS (
         SELECT * FROM proar_automation_sources(p_company,f.definition->>'trigger')
       ), fresh AS (
         INSERT INTO proar_automation_seen(flow_id,source_id)
         SELECT f.id,source_id FROM sources ON CONFLICT DO NOTHING RETURNING source_id
       ) SELECT sources.* FROM sources JOIN fresh USING(source_id)
       LOOP
-        total:=total+proar_automation_start(p_company,f.id,'source:'||(f.definition->>'trigger')||':'||s.source_id,s.source_id,s.source_status,s.source_category,'system-cron',false);
+        total:=total+proar_automation_start(p_company,f.id,'source:'||(f.definition->>'trigger')||':'||fresh_record.source_id,fresh_record.source_id,fresh_record.source_status,fresh_record.source_category,'system-cron',false);
       END LOOP;
       CONTINUE;
     END IF;
