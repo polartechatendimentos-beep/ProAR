@@ -1,3 +1,4 @@
+import { deskCatalog, deskAgendaCheck } from "../../../../lib/chatdesk-operational-assist";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
@@ -29,6 +30,14 @@ export async function GET(request: NextRequest) {
   try {
     await assertActiveWhatsAppCompany(access.companyId);
     const state = await operationalState(request);
+    const assist=request.nextUrl.searchParams.get("deskAssist");
+    if(assist){
+      // These internal previews require a full authorized operational view.
+      if(!access.actor.admin)return reply({error:"Consulta operacional disponível à administração."},403);
+      if(assist==="catalog")return reply({items:deskCatalog(state,(request.nextUrl.searchParams.get("q")||"").slice(0,120)),limited:true});
+      if(assist==="agenda")return reply(deskAgendaCheck(state,{phone:request.nextUrl.searchParams.get("phone")||"",date:request.nextUrl.searchParams.get("date")||"",time:request.nextUrl.searchParams.get("time")||"",duration:Number(request.nextUrl.searchParams.get("duration")),tech:request.nextUrl.searchParams.get("tech")||""}));
+      return reply({error:"Consulta inválida."},400);
+    }
     const contextPhone = request.nextUrl.searchParams.get("contextPhone");
     if (contextPhone) {
       const unit = request.nextUrl.searchParams.get("unit") || undefined;
