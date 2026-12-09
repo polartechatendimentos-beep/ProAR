@@ -1,3 +1,4 @@
+import { canQuickReleaseAssistant } from "./chatdesk-assistant-status.ts";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
@@ -696,6 +697,11 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       event(`Tarefa de retorno concluída por ${actor.displayName}.`);
       break;
     }
+    case "releaseAssistant":
+      if(!canQuickReleaseAssistant(next,actor))throw new ChatPendingChanged("A conversa mudou ou está com a equipe. Atualize e confira antes de liberar.");
+      next.botPaused=false;
+      event(`Assistente liberado por ${actor.displayName} para novas mensagens.`);
+      break;
     case "bot": if (typeof command.paused !== "boolean") throw new Error("Estado inválido."); if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Solicite a liberação ao responsável."); next.botPaused = command.paused; delete next.assistantHandoffAt; if (!next.botPaused) { next.assignee = ""; } event(`Assistente ${next.botPaused ? "pausado" : "liberado"} por ${actor.displayName}.`); break;
     case "note": case "send": {
       const text = String(command.text || "").trim();

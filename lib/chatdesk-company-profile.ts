@@ -67,10 +67,10 @@ export function welcomeMenuReply(companyName:string, messages:readonly WelcomeMe
   const previous=messages.slice(0,messages.findIndex(item=>item.id===event.id&&item.direction==="in")).findLast(item=>item.direction==="in"||item.direction==="out");
   if(!messages.some(item=>item.id===event.id&&item.direction==="in"))return null;
   const value=normalizeMenuText(event.text);
-  if(!previous&&/^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite)(?:[, ]+(?:tudo (?:bem|bom)|como vai))?$/.test(value)){
+  if(/^(?:\/?menu|menu de atendimento|mostrar (?:o )?menu)$/.test(value)||!previous&&/^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite)(?:[, ]+(?:tudo (?:bem|bom)|como vai))?$/.test(value)){
     const company=companyName.trim()||"nossa empresa";
     return {key:"menu:welcome",first:false,handoff:false,reply:[
-      "Olá! Seja bem-vindo à "+company+". Sou o assistente virtual. Como posso ajudar?",
+      previous?"Claro! Escolha uma opção ou me conte o que você precisa.":"Olá! Seja bem-vindo à "+company+". Sou o assistente virtual. Como posso ajudar?",
       ...welcomeChoices.map((option,index)=>String(index+1)+"️⃣ "+option.label),
       "Pode responder com o número ou escrever o que você precisa.",
     ].join("\n")};

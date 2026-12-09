@@ -13,7 +13,7 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
     <legend>Perfil de atendimento da empresa</legend>
     <p>Estas informações são utilizadas nas respostas desta empresa. Mantenha os dados do catálogo atualizados, sem cadastrar dados de clientes neste perfil.</p>
     <label><input type="checkbox" checked={profile.welcomeMenu===true} onChange={event=>onChange({...profile,welcomeMenu:event.target.checked})}/> Mostrar menu de boas-vindas no WhatsApp</label>
-    <small>Oferece Insumos, Venda, Manutenção, Financeiro e Outros assuntos em novos contatos que começam com uma saudação. Respostas em texto livre continuam funcionando. Requer o assistente geral ativo.</small>
+    <small>Oferece Insumos, Venda, Manutenção, Financeiro e Outros assuntos em novos contatos que começam com uma saudação. O cliente também pode escrever “menu” em uma conversa existente ou contar o que precisa. Requer o assistente geral ativo.</small>
     <label>Tom de voz<select value={profile.tone} onChange={event=>{
       const tone=profileTones.find(item=>item===event.target.value);
       if(tone)onChange({...profile,tone});

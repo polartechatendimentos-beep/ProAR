@@ -1461,3 +1461,11 @@
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .tabs {background:#051d2b80!important;border-color:#215467!important}
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .nextActionsPanel {background:linear-gradient(135deg,#0c384a,#082634 80%)!important}
 }
+
+.assistantStatusLine{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
+.assistantStatusLine div{display:grid;gap:3px;min-width:0}
+.assistantStatusLine small{color:var(--ink)}
+.assistantState[data-tone="attention"]{color:var(--desk-pending-ink,var(--ink));font-weight:750}
+.assistantState[data-tone="danger"]{color:var(--desk-danger-ink,var(--ink));font-weight:750}
+.workspace .assistantRelease{min-height:44px;padding:7px 10px}
+.queueCard>.assistantRelease{margin:0 10px 8px}
