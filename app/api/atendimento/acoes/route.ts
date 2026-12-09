@@ -38,16 +38,6 @@ export async function GET(request: NextRequest) {
       const canStock=hasPermission(access.session,"estoque.visualizar");
       return reply({catalog:records.map(row=>({...row,stock:canStock?row.stock:null})),checkedAt:new Date().toISOString(),priceTable:"Padrão",limited:true});
     }
-    if(request.nextUrl.searchParams.get("checkSlot")==="1"){
-      const command=String(request.nextUrl.searchParams.get("command")||"");
-      const action=parseDeskAction(command);
-      if(action.kind!=="schedule"&&action.kind!=="reschedule")return reply({error:"Selecione uma programação."},400);
-      actionPermission(access,action.kind);
-      try{
-        const prepared=prepareDeskAction(state,action,randomUUID());
-        return reply({available:true,summary:prepared.summary,checkedAt:new Date().toISOString(),reserved:false});
-      }catch(error){return reply({available:false,reason:error instanceof Error?error.message:"Não foi possível verificar o horário.",reserved:false});}
-    }
     const contextPhone = request.nextUrl.searchParams.get("contextPhone");
     if (contextPhone) {
       const unit = request.nextUrl.searchParams.get("unit") || undefined;
@@ -88,6 +78,13 @@ export async function POST(request: NextRequest) {
     const action = parseDeskAction(command);
     actionPermission(access, action.kind);
     const state = await operationalState(request);
+    if(body.checkSlot===true){
+      if(body.review||!["schedule","reschedule"].includes(action.kind))return reply({error:"Selecione uma programação para consulta."},400);
+      try{
+        const prepared=prepareDeskAction(state,action,randomUUID());
+        return reply({available:true,summary:prepared.summary,checkedAt:new Date().toISOString(),reserved:false});
+      }catch(error){return reply({available:false,reason:error instanceof Error?error.message:"Não foi possível verificar o horário.",reserved:false});}
+    }
     let requestId = randomUUID();
     if (body.review) {
       const [encoded, signature] = String(body.review).split(".");
