@@ -53,7 +53,7 @@ LANGUAGE sql STABLE AS $$
   WHERE p_trigger IN ('unidade_obra.criada','unidade_obra.status_alterado') AND w.id='workmap-'||p_company AND w.payload->>'companyId'=p_company
     AND nullif(w.payload->>'workId','') IS NOT NULL AND length(coalesce(item->>'id','')) BETWEEN 1 AND 100
   ) q ORDER BY q.source_id,q.source_status,q.source_category
-$;
+$$;
 
 
 
