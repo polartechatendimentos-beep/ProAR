@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {verifyIntegration,parseIntegration} from "../lib/automation-integration.ts";
+const secret="a".repeat(40),now=1800000000000,timestamp=String(now/1000);
+const raw=JSON.stringify({id:"event-1",status:"Recebido",category:"Comercial"});
+const sig="sha256="+createHmac("sha256",secret).update(timestamp+"."+raw).digest("hex");
+assert.equal(verifyIntegration(raw,timestamp,sig,secret,now),true);
+assert.equal(verifyIntegration(raw+" ",timestamp,sig,secret,now),false);
+assert.equal(verifyIntegration(raw,timestamp,sig,secret,now+301000),false);
+assert.equal(verifyIntegration(raw,timestamp,sig,"short",now),false);
+assert.deepEqual(parseIntegration(raw),{id:"event-1",status:"Recebido",category:"Comercial"});
+assert.throws(()=>parseIntegration(JSON.stringify({id:"x",status:"Recebido",category:"CRM",companyId:"other"})));
+assert.throws(()=>parseIntegration(JSON.stringify({id:"x",status:"",category:"CRM"})));
+console.log("Integração: assinatura, janela temporal e contrato de eventos OK");
