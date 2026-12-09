@@ -886,6 +886,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
           <span className="nav-icon"><Icon size={17} strokeWidth={1.9}/></span><span>{name}</span>{badge && <em>{badge}</em>}
         </button>)}
       </div> : null; })}</nav>
+      {role==="Administrador"&&<div className="nav-group"><p>Automações</p><button type="button" onClick={()=>{window.location.assign("/automacoes");}}><span className="nav-icon"><Zap size={17}/></span><span>Automação Inteligente</span></button></div>}
       <div className="help-card"><div><Headphones size={17}/></div><strong>Suporte ProAR</strong><p>Conte com a nossa equipe sempre que precisar.</p><button>Falar com especialista <ArrowRight size={12}/></button></div>
       <div className="secure"><ShieldCheck size={13}/><span>Ambiente seguro</span><button type="button" className="version-button" onClick={()=>setVersionOpen(true)} title="Ver novidades desta versão">v{CURRENT_PROAR_RELEASE.version}</button></div>
     </aside>
