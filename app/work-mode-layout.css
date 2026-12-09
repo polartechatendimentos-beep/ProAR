@@ -73,3 +73,28 @@ html[data-proar-system-theme] .proar-full-system .houses-app :is(.houses-hero p,
   .app-shell .houses-app :is(.work-manager-actions button,.houses-public-share>button,.houses-public-share>a,.work-today-panel footer button,.block-report-actions button,.house-grid article>footer button) { min-height: 44px !important; }
   .app-shell .houses-app :is(.work-manager-bar,.houses-toolbar) :is(input,select) { width: 100%; min-width: 0; }
 }
+
+/* The shell footer is 48px tall; workspace action groups must size to their contents. */
+.app-shell .houses-app :is(.work-today-panel>footer,.house-grid article>footer,.material-room-totals,.material-summary>footer) {
+  height: auto !important;
+  min-height: 0;
+  padding: 8px;
+  background: var(--ux-card) !important;
+  color: var(--ux-text) !important;
+}
+.app-shell .houses-app :is(.houses-kpis article,.block-section>header,.house-grid>article,.work-today-kpis button,.work-next-actions button,.houses-public-share) {
+  background: var(--ux-surface) !important;
+  color: var(--ux-text) !important;
+  border-color: var(--ux-border) !important;
+}
+html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,small,em) {
+  color: var(--ux-text) !important;
+}
+.app-shell .houses-app :is(.work-today-panel header>b,.houses-progress>div strong,.block-section>header strong) {
+  color: var(--works-accent) !important;
+}
+.app-shell .houses-app :is(.work-today-kpis button.warning,.work-next-actions button:hover) { border-color: var(--ux-border2) !important; }
+@media (max-width: 767px) {
+  .app-shell .houses-app .work-today-panel>footer { display: grid; grid-template-columns: minmax(0,1fr); }
+  .app-shell .houses-app .work-today-panel>footer>button { width: 100%; }
+}
