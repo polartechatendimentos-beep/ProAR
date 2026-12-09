@@ -3286,9 +3286,11 @@ function HousesWorkModule({ companyId, company, responsibleUser = "Utilizador do
         setProjects(authoritative);setProjectsRevision(Number(result.state.revision||projectsRevision));localStorage.setItem(projectsKey,JSON.stringify(authoritative));
         throw new Error("Outro aparelho atualizou a lista de obras. A versão mais recente foi carregada.");
       }
-      if(!response.ok)throw new Error(result.error||"Não foi possível salvar a alteração da obra.");
-      setProjects(next);setProjectsRevision(Number(result.state?.revision||projectsRevision+1));localStorage.setItem(projectsKey,JSON.stringify(next));
-      if(nextActiveId){setActiveProjectId(nextActiveId);localStorage.setItem(selectedProjectKey,nextActiveId);}
+      if(!response.ok||result.saved!==true)throw new Error(result.error||"Não foi possível confirmar o salvamento da obra.");
+      setProjects(next);setProjectsRevision(Number(result.state?.revision||projectsRevision+1));
+      // Cache do aparelho não deve transformar uma gravação confirmada em erro.
+      try { localStorage.setItem(projectsKey,JSON.stringify(next)); } catch {}
+      if(nextActiveId){setActiveProjectId(nextActiveId);try { localStorage.setItem(selectedProjectKey,nextActiveId); } catch {}}
       setReportNotice(message);return true;
     }catch(error){setReportNotice(error instanceof Error?error.message:"Não foi possível salvar a alteração da obra.");return false;}
   };
