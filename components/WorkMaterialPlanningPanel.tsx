@@ -78,9 +78,10 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave}:{plannin
     return {baseMeters,ppMeters,copperMeters,ppTotal,qKg,eKg,qCopper,eCopper,qIns,eIns,pp,exhaustUnits,exhaustPipeHouses,exhaust,finish,pipeMeters,pipe,total:qCopper+eCopper+qIns+eIns+pp+exhaust+finish+pipe};
   },[draft]);
   const setNumber=(key:keyof WorkMaterialPlanning,value:string)=>setDraft(current=>({...current,[key]:Math.max(0,Number(value)||0)}));
-  const save=async()=>{setSaving(true);setNotice("");try{const ok=await onSave(draft);setNotice(ok?"Planejamento salvo na obra.":"Não foi possível salvar.");}finally{setSaving(false);}};
+  const save=async()=>{setSaving(true);setNotice("");try{const ok=await onSave(draft);setNotice(ok?"Planejamento salvo com sucesso.":"Não foi possível salvar o planejamento. Confira o aviso e tente novamente.");}catch{setNotice("Não foi possível confirmar o salvamento. Tente novamente.");}finally{setSaving(false);}};
   return <section className="material-planning">
     <header className="material-planning-head"><div><span><Calculator size={17}/> PLANEJAMENTO DE MATERIAIS</span><h3>Consumo e custo para concluir a obra</h3><p>Composição configurável por obra. Metros, pesos, preços e quantidades podem ser diferentes em cada empreendimento.</p></div><button type="button" className="primary-btn" onClick={()=>void save()} disabled={saving}><Save size={15}/>{saving?"Salvando...":"Salvar planejamento"}</button></header>
+    {notice&&<div className="material-notice" role="status">{notice}</div>}
     <div className="material-planning-kpis"><article><small>TOTAL DA OBRA</small><strong>{totalHouses}</strong><em>casas cadastradas</em></article><article><small>FRIGORÍGENA PENDENTE</small><strong>{draft.remainingFridgeHouses}</strong><em>casas para cálculo</em></article><article><small>EXAUSTÃO PENDENTE</small><strong>{draft.remainingExhaustPipeHouses}</strong><em>casas com tubulação</em></article><article><small>CUSTO PROJETADO</small><strong>{money(calc.total)}</strong><em>materiais desta composição</em></article></div>
     <div className="material-planning-grid">
       <section><h4>Casas pendentes por etapa</h4><div className="material-fields three"><label>Frigorígena<input type="number" min="0" value={draft.remainingFridgeHouses} onChange={e=>setNumber("remainingFridgeHouses",e.target.value)}/></label><label>Tubulação exaustão<input type="number" min="0" value={draft.remainingExhaustPipeHouses} onChange={e=>setNumber("remainingExhaustPipeHouses",e.target.value)}/></label><label>Exaustor/acabamento<input type="number" min="0" value={draft.remainingExhaustFinishHouses} onChange={e=>setNumber("remainingExhaustFinishHouses",e.target.value)}/></label></div></section>
@@ -112,6 +113,5 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave}:{plannin
       <article><span><Package size={15}/><b>Acabamento externo</b></span><em>{calc.exhaustUnits} un.</em><strong>{money(calc.finish)}</strong></article>
       <article><span><Package size={15}/><b>Tubulação de exaustão</b></span><em>{qty(calc.pipeMeters)} m</em><strong>{money(calc.pipe)}</strong></article>
     </div><footer><span><CheckCircle2 size={16}/> Total previsto dos materiais configurados</span><strong>{money(calc.total)}</strong></footer></section>
-    {notice&&<div className="material-notice" role="status">{notice}</div>}
   </section>;
 }
