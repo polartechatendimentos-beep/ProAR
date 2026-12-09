@@ -1,0 +1,9 @@
+# Revogação de sessões de funcionário — homologação
+
+- Escopo: usuários cujo acesso ao ERP foi criado no cadastro de **Funcionários**. A entrada do gerente, contas estáticas e usuários de teste não passam por esta validação.
+- No primeiro uso após a instalação, o funcionário com cookie antigo precisa entrar novamente. O cookie novo tem validade de até 4 h (2 h para administradores/permissão global desse cadastro).
+- Quando o cadastro perde acesso, a próxima requisição online validada recebe orientação para entrar novamente. Um processo pode usar a última leitura por até 15 s; não se promete encerramento imediato de uma tela que já está aberta ou de uma cópia autorizada offline. A sincronização online é impedida após revogação.
+- Remoção de permissão, mudança de perfil, credencial, restrição de jornada ou status altera a versão da sessão. Repor as mesmas permissões não ressuscita cookies prévios. Alterar nome ou reordenar as mesmas permissões preserva a versão.
+- Se a fonte de autorização estiver indisponível, o ERP devolve erro temporário sem renovar ou remover o cookie. A decisão é segura por padrão: nem leitura online nem gravação com sessão de funcionário prosseguem sem verificação.
+- O índice de autorização é isolado por empresa e apenas a versão derivada fica em cache. Nas empresas com Neon, a consulta lê só os campos de autorização; na conexão Supabase dedicada, a projeção limita a leitura ao cadastro de funcionários do snapshot correto.
+- Homologar com dois usuários de teste e empresas independentes: leitura e salvamento normais; alteração de permissões; inativação; reativação; falha temporária da conexão; sessão estática; e tentativa de sincronizar rascunho depois da revogação. Aguardar o cache expirar antes de afirmar efeito no servidor. Não usar contas nem ordens reais em teste.

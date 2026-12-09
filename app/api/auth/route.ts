@@ -1,9 +1,9 @@
 import { AuthRequestError, assertAuthOrigin, readAuthBody, authString } from "../../../lib/auth-request-security";
 import { timingSafeEqual } from "node:crypto";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
-import { employeeStateKeys, tenantEmployeeCandidate } from "../../../lib/tenant-employee-auth";
+import { employeeStateKeys, tenantEmployeeCandidate, employeeAuthorization, employeeIsActive } from "../../../lib/tenant-employee-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, createSessionForUser, readSession } from "../../../lib/proar-auth";
+import { authenticate, createSessionForUser, readSession, sessionMaxAge } from "../../../lib/proar-auth";
 import { databaseFetch, supabaseConfigured, supabaseRest } from "../../../lib/supabase-rest";
 import { hashPassword, verifyPassword } from "../../../lib/password";
 import { tenantSlugFromHost } from "../../../lib/tenant-host";
@@ -12,6 +12,7 @@ import { validateManagerCredentials } from "../../../lib/manager-auth";
 import { classifyProarError } from "../../../lib/system-errors";
 import { ALL_MANAGER_MODULES } from "../../../lib/manager-plans";
 import { managerPlan } from "../../../lib/manager-plans";
+import {employeeSessionVersion} from "../../../lib/employee-session-validation";
 const COOKIE_NAME = "proar_session";
 const PRIMARY_COMPANY_ID = process.env.PROAR_PRIMARY_COMPANY_ID || "polartech-principal";
 const PRIMARY_COMPANY_SLUG = (process.env.PROAR_PRIMARY_COMPANY_SLUG || "polartech").trim().toLowerCase();
@@ -38,9 +39,13 @@ async function authenticateLegacyEmployee(username: string, password: string, re
     if(!response.ok)return null;
     const rows=await response.json();
     const employee=tenantEmployeeCandidate(rows[0]?.payload,companyId,normalized);
-    if(!employee)continue;
+    if(!employee){
+      const current=rows[0]?.payload;
+      if((!current?._companyId||current._companyId===companyId)&&Array.isArray(current?.moduleRecords?.["Funcionários"]))return null;
+      continue;
+    }
     // A matching current employee must never fall through to an older password.
-    if(String(employee.status||"").trim().toLowerCase()==="inativo")return {denied:true as const,reason:"Utilizador ou senha inválidos.",status:401};
+    if(!employeeIsActive(employee)||!employee.id)return {denied:true as const,reason:"Utilizador ou senha inválidos.",status:401};
     const storedHash=String(employee.employeePasswordHash||"");
     if(!storedHash||!verifyPassword(password,storedHash))return {denied:true as const,reason:"Utilizador ou senha inválidos.",status:401};
     if (employee.restrictLoginToWorkHours === true) {
@@ -50,9 +55,7 @@ async function authenticateLegacyEmployee(username: string, password: string, re
       const inside = start <= end ? current >= start && current <= end : current >= start || current <= end;
       if (!inside) return { denied: true as const, reason: `Login permitido somente no expediente configurado (${start}–${end}, horário de Brasília).` };
     }
-    const permissionsMap = (employee.employeePermissions ?? {}) as Record<string, string[]>;
-    const permissions = String(employee.employeeRole || "") === "Administrador" ? ["*"] : Object.entries(permissionsMap).flatMap(([module, actions]) => actions.includes("Visualizar") ? [module, ...actions.map(action => `${module}:${action}`)] : []);
-    return { username: String(employee.employeeUsername || normalized), displayName: String(employee.name || normalized), role: String(employee.employeeRole || "Utilizador"), permissions, companyId, companySlug, legacy: true };
+    return { username: String(employee.employeeUsername || normalized), displayName: String(employee.name || normalized), ...employeeAuthorization(employee), companyId, companySlug, legacy: true, employeeVersion:employeeSessionVersion(companyId,employee) };
   }
   return null;
 }
@@ -94,7 +97,8 @@ export async function GET(request: NextRequest) {
     companySlug: primaryTenant ? PRIMARY_COMPANY_SLUG : effectiveCompanySlug,
     entitledModules,
   };
-  const response = NextResponse.json({ authenticated: true, ...claims });
+  const {employeeVersion,...publicClaims}=claims;
+  const response = NextResponse.json({ authenticated: true, ...publicClaims });
 
   // Renova automaticamente cookies legados da PolarTech para eliminar bloqueios
   // causados por sessões gravadas antes da adoção do licenciamento por plano.
@@ -104,7 +108,7 @@ export async function GET(request: NextRequest) {
     !Array.isArray(user.entitledModules) ||
     user.entitledModules.length !== ALL_MANAGER_MODULES.length
   )) {
-    response.cookies.set(COOKIE_NAME, createSessionForUser(claims), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
+    response.cookies.set(COOKIE_NAME, createSessionForUser({...publicClaims,employeeVersion}), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: sessionMaxAge(claims) });
   }
   return response;
 }
@@ -172,7 +176,10 @@ async function handlePostAuth(request: NextRequest) {
   const legacyEmployee = await authenticateLegacyEmployee(String(username), String(password),resolvedTenant);
   if (legacyEmployee) {
     if ("denied" in legacyEmployee) return NextResponse.json({ error: legacyEmployee.reason }, { status: "status" in legacyEmployee ? legacyEmployee.status : 403 });
-    const response = NextResponse.json({ authenticated: true, ...legacyEmployee }); response.cookies.set(COOKIE_NAME, createSessionForUser(legacyEmployee), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 }); return response;
+    const {employeeVersion,...publicEmployee}=legacyEmployee;
+    const response = NextResponse.json({ authenticated: true, ...publicEmployee });
+    response.cookies.set(COOKIE_NAME, createSessionForUser({...publicEmployee,employeeVersion}), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: sessionMaxAge(publicEmployee) });
+    return response;
   }
 
   if (resolvedTenant && supabaseConfigured()) {

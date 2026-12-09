@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import {readSession} from "./lib/proar-auth";
+import {validateEmployeeAccess} from "./lib/employee-session-validation";
 import { normalizeHost, rootDomain, tenantSlugFromHost } from "./lib/tenant-host";
 
 const withPublicSecurity = (response: NextResponse) => {
@@ -10,6 +12,24 @@ const withPublicSecurity = (response: NextResponse) => {
 };
 
 export function proxy(request: NextRequest) {
+  const path=request.nextUrl.pathname.replace(/^\/mobile(?=\/api\/)/,"");
+  const token=request.cookies.get("proar_session")?.value;
+  if(token&&path.startsWith("/api/")&&path!=="/api/health"&&
+    !(path==="/api/auth"&&(request.method==="POST"||request.method==="DELETE"))){
+    const session=readSession(token);
+    if(session?.legacy)return validateEmployeeAccess(session).then(decision=>{
+      if(decision==="valid")return routeRequest(request);
+      const status=decision==="unavailable"?503:401;
+      const response=NextResponse.json({authenticated:false,code:status===503?"EMPLOYEE_ACCESS_NOT_AVAILABLE":"EMPLOYEE_LOGIN_REQUIRED",
+       error:status===503?"Não foi possível conferir seu acesso agora. Tente novamente.":"Seu acesso mudou. Entre novamente no ProAR."},{status,headers:{"Cache-Control":"private, no-store"}});
+      if(status===401)response.cookies.set("proar_session","",{httpOnly:true,secure:true,sameSite:"lax",path:"/",maxAge:0});
+      return response;
+    });
+  }
+  return routeRequest(request);
+}
+
+function routeRequest(request: NextRequest) {
   const host = normalizeHost(request.headers.get("host"));
   const domain = rootDomain();
   const pathname = request.nextUrl.pathname;
