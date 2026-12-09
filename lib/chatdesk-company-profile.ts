@@ -45,7 +45,7 @@ export function companyProfileFaq(profile:ChatCompanyProfile|undefined,text:stri
   if(profile.catalog.length&&/^(?:quais (?:sao )?(?:os |seus )?servicos(?: (?:que )?voces (?:fazem|oferecem))?|que servicos voces (?:fazem|oferecem))$/.test(value)){
     return {key:"perfil:servicos",reply:lead+"Nossos serviços cadastrados incluem "+profile.catalog.join(", ")+". "+next};
   }
-  if(profile.serviceArea&&/^(?:onde voces atendem|voces atendem onde|qual (?:e )?a area de atendimento|quais cidades voces atendem)$/.test(value)){
+  if(profile.serviceArea&&/^(?:onde voces atendem|voces atendem onde|qual (?:e )?a area de atendimento|quais cidades voces atendem|voces atendem aqui na minha regiao|atendem na minha regiao|qual a regiao de atendimento|em quais cidades voces atendem)$/.test(value)){
     return {key:"perfil:regiao",reply:lead+"Área de atendimento: "+profile.serviceArea+". Qual é a cidade do serviço?"};
   }
   return null;
