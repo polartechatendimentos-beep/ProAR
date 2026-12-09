@@ -1,3 +1,5 @@
+import {newRecords,recordEvent} from "@/lib/automation-360";
+import {automationCompany,captureAutomation360} from "@/lib/automation-360-store";
 import { databaseFetch } from "../../../lib/supabase-rest";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
@@ -15,8 +17,24 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const auth=requirePermission(request,"obras.editar"); if(!auth.ok)return NextResponse.json({error:auth.error},{status:auth.status}); const body=await request.json(); const scope=sessionCompany(auth.session,body.companyId); if(!scope.ok)return NextResponse.json({error:scope.error},{status:scope.status}); const company=scope.companyId; const db=await resolveTenantDb(company); if(!db.url||!db.key)return NextResponse.json({error:"Base de dados indisponível."},{status:503});
   const id=stateId(company,db.dedicated), h=tenantHeaders(db.key); const currentResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`,{headers:h,cache:"no-store"}); const currentRows=currentResponse.ok?await currentResponse.json() as {payload?:{revision?:number;projects?:unknown[]}}[]:[]; const current=currentRows[0]?.payload; const currentRevision=Number(current?.revision||0); const baseRevision=Number(body.baseRevision||0);
+  if(!currentResponse.ok)return NextResponse.json({error:"Não foi possível conferir a versão das obras."},{status:502});
   if(current&&baseRevision!==currentRevision)return NextResponse.json({error:"A lista de obras possui uma versão mais recente.",conflict:true,state:current},{status:409}); const payload={companyId:company,projects:Array.isArray(body.projects)?body.projects:[],revision:currentRevision+1,updatedAt:new Date().toISOString(),updatedBy:auth.session.username};
-  const saveResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?on_conflict=id`,{method:"POST",headers:{...h,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id,payload,updated_by:auth.session.username,updated_at:new Date().toISOString()})}); return saveResponse.ok?NextResponse.json({saved:true,state:payload,dedicatedDatabase:db.dedicated}):NextResponse.json({error:"Não foi possível salvar as obras."},{status:502});
+  const saveResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?on_conflict=id`,{method:"POST",headers:{...h,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id,payload,updated_by:auth.session.username,updated_at:new Date().toISOString()})});
+  if(saveResponse.ok){
+    const automationTenant=automationCompany(auth.session,company);
+    const events=newRecords(current?.projects,payload.projects).flatMap(row=>{
+      const event=recordEvent("obra.criada",row,auth.session.username,payload.updatedAt);
+      return event?[event]:[];
+    });
+    if(events.length){
+      if(automationTenant===company)captureAutomation360(db,automationTenant,events);
+      else{
+        const automationDb=await resolveTenantDb(automationTenant).catch(()=>null);
+        if(automationDb?.url&&automationDb.key)captureAutomation360(automationDb,automationTenant,events);
+      }
+    }
+  }
+  return saveResponse.ok?NextResponse.json({saved:true,state:payload,dedicatedDatabase:db.dedicated}):NextResponse.json({error:"Não foi possível salvar as obras."},{status:502});
 }
 
 export async function PATCH(request: NextRequest) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
 import {runInNewContext} from 'node:vm';
+import {operationalEvents} from '../lib/automation-360.ts';
 import {createHash} from 'node:crypto';
 import {applyFieldOrder,technicianRole,fieldOrderFingerprint} from '../lib/mobile-workday.ts';
 import {improveFieldOrder,mobileMutationActions,fieldEquipmentHistory} from '../lib/mobile-order-improvements.ts';
@@ -17,16 +18,17 @@ const source=stripTypeScriptTypes(await readFile(new URL('../app/api/mobile/orde
 const order={id:'OS-1',tech:'tecnico',client:'Cliente',status:'Aberta',fieldVersion:0};
 const state=()=>({customers:[],serviceOrders:[structuredClone(order)],moduleRecords:{},_revision:1});
 function setup({session={username:'tecnico',role:'Técnico'},journey=true,initialState}={}){
-  let saved,journeyActive=journey;const context={company:'empresa',state:initialState || state(),db:{url:'neon://test',key:'test-only'},actor:{employeeId:'FUN-1'}};
+  let saved,journeyActive=journey;const captured=[];const context={company:'empresa',state:initialState || state(),db:{url:'neon://test',key:'test-only'},actor:{employeeId:'FUN-1'}};
   const handlers=runInNewContext(source+'\n({post:POST,get:GET});',{
     NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,
+    operationalEvents,captureAutomation360:(_db,company,events)=>captured.push(...events.map(e=>[company,e.trigger,e.source])),
     fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,process:{env:{}},
     supabaseRest:async()=>({ok:true,json:async()=>[{trade_name:"Empresa de teste",cnpj:"documento de teste"}]}),
     PRIMARY_DATABASE_URL:'neon://test',commitNeonOperationalState:async(_id,_revision,payload)=>{saved=payload;context.state=payload;return payload;},
   });
-  return {fn:handlers.post,get:handlers.get,setJourney(value){journeyActive=value;},get saved(){return saved;}};
+  return {fn:handlers.post,get:handlers.get,captured,setJourney(value){journeyActive=value;},get saved(){return saved;}};
 }
 function request(body={},origin='https://app.test'){return{headers:new Headers({origin}),nextUrl:{origin:'https://app.test'},text:async()=>JSON.stringify(body)}}
 const command=()=>({requestId:'save-order-12345',action:'save',orderId:'OS-1',expectedVersion:0,expectedToken:fieldOrderFingerprint(order),report:'Serviço registrado'});
@@ -71,6 +73,7 @@ test('mobile links eligible equipment and completes the OS atomically',async()=>
   assert.equal(replay.body.status,'Concluída');
   assert.equal(replay.body.completedAt,api.saved.serviceOrders[0].checkOutAt);
   assert.equal(api.saved._revision,revision);
+  assert.deepEqual(api.captured, [['empresa','os.concluida','OS-1']]);
 });
 test('mobile completes without equipment or managerial exception even with equipment available',async()=>{
   const image='data:image/png;base64,AAAA';

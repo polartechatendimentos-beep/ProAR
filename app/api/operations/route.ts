@@ -1,3 +1,5 @@
+import {operationalEvents} from "@/lib/automation-360";
+import {automationCompany,captureAutomation360} from "@/lib/automation-360-store";
 import { NextRequest, NextResponse } from "next/server";
 import { createSaveTiming } from "../../../lib/save-timing";
 import { readSession } from "../../../lib/proar-auth";
@@ -65,16 +67,21 @@ export async function POST(request: NextRequest) {
       if (result.replay) return respond({ saved: true, replay: true, state: visibleState(state) });
       const revision = Number(state._revision || 0);
       const payload = { ...result.state, _revision: revision + 1, _updatedAt: new Date().toISOString(), _companyId: company };
+      const capture=()=>{
+        if(!["receive","pdv-sync-draft"].includes(command.action)||automationCompany(session,company)!==company)return;
+        if (state._companyId && state._companyId!==company)return;
+        captureAutomation360(db,company,operationalEvents(state,payload,session.username,payload._updatedAt));
+      };
       beginPhase("database_write");
       if (db.url === PRIMARY_DATABASE_URL) {
         const confirmed = await commitNeonOperationalState(stateId, revision, payload, independentOperationalRows(company, payload, state));
-        if (confirmed) return respond({ saved: true, state: visibleState(confirmed), transactionalRecords: true });
+        if (confirmed) {capture();return respond({ saved: true, state: visibleState(confirmed), transactionalRecords: true });}
       } else {
         const filter = state._revision === undefined ? "payload->>_revision=is.null" : `payload->>_revision=eq.${revision}`;
         const saved = await databaseFetch(`${baseUrl}?id=eq.${encodeURIComponent(stateId)}&${filter}&select=payload`, { method: "PATCH", headers: { ...headers, Prefer: "return=representation" }, body: JSON.stringify({ payload, updated_at: payload._updatedAt }) });
         if (!saved.ok) throw new Error("Falha ao gravar a base");
         const confirmed = await saved.json() as { payload: ErpState }[];
-        if (confirmed[0]?.payload) return respond({ saved: true, state: visibleState(confirmed[0].payload) });
+        if (confirmed[0]?.payload) {capture();return respond({ saved: true, state: visibleState(confirmed[0].payload) });}
       }
     }
     return respond({ error: "Outro usuário alterou a base. Atualize e tente novamente." }, { status: 409 });
