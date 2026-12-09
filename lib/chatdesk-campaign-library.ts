@@ -6,7 +6,7 @@ export type CampaignEvent={action:"create"|"edit"|"review"|"approve"|"reopen"|"a
 export type Campaign=CampaignFields&{id:string;status:CampaignStatus;history:CampaignEvent[];updatedAt:string};
 export type CampaignState={companyId:string;revision:number;campaigns:Campaign[]};
 export type CampaignCommand={operation:"create"|"edit";id:string;fields:CampaignFields}|{operation:"review"|"approve"|"reopen"|"archive";id:string};
-export class CampaignError extends Error{constructor(message:string,public status=400){super(message);}}
+export class CampaignError extends Error{readonly status:number;constructor(message:string,status=400){super(message);this.status=status;}}
 const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw new CampaignError("Dados inválidos.");return v as Record<string,unknown>;};
 const exact=(v:Record<string,unknown>,keys:string[])=>{if(Object.keys(v).some(k=>!keys.includes(k)))throw new CampaignError("Campo não permitido.");};
 const idValid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);

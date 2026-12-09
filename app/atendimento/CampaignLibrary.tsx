@@ -22,7 +22,7 @@ export function CampaignLibrary({companyId,message,sector,stage,onLoad}:Props){
  async function mutate(command:CampaignCommand){
   if(revision===null||lock.current)return;
   lock.current=true;const c=new AbortController();pending.current=c;setBusy(true);setFeedback("");
-  try{const r=await fetch("/api/atendimento/campanhas",{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({...command,revision}),signal:c.signal});const d=await r.json();if(!r.ok)throw Error(d.error||"Falha ao salvar.");if(!c.signal.aborted){setCampaigns(d.campaigns);setRevision(d.revision);setSelected(command.id);setFeedback("Alteração registrada. Nenhuma mensagem enviada.");}}
+  try{const r=await fetch("/api/atendimento/campanhas",{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({...command,revision}),signal:c.signal});const d=await r.json();if(!r.ok)throw Error(d.error||"Falha ao salvar.");if(!c.signal.aborted){setCampaigns(d.campaigns);setRevision(d.revision);if(command.operation==="create")setSelected(command.id);setFeedback("Alteração registrada. Nenhuma mensagem enviada.");}}
   catch(e){if(!c.signal.aborted)setFeedback(e instanceof Error?e.message:"Falha ao salvar.");}
   finally{if(pending.current===c){lock.current=false;if(!c.signal.aborted)setBusy(false);}}
  }
