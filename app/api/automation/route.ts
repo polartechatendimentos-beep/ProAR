@@ -25,14 +25,15 @@ export async function GET(request:NextRequest){
   try{
     const a=await access(request);if(!a)return fail("Acesso restrito ao administrador da PolarTech.",403);
     const sql=automationSql();
-    const [flows,runs,processes,audit,summary]=await Promise.all([
+    const [flows,runs,processes,audit,summary,transitions]=await Promise.all([
       sql.query("SELECT id,definition,enabled FROM proar_automation_flows WHERE company_id=$1 ORDER BY created_at DESC",[a.company]),
       sql.query('SELECT id,flow_id AS "flowId",mode,status,title,detail,source_id AS "sourceId",created_at AS "createdAt",due_at AS "dueAt",(due_at<now() AND status IN (\'pending_task\',\'awaiting_approval\')) AS overdue,responsible,step_no AS "stepNo",process_id AS "processId" FROM proar_automation_runs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
       sql.query('SELECT id,flow_id AS "flowId",source_id AS "sourceId",branch,step_index+1 AS "stepNo",jsonb_array_length(steps) AS "stepCount",next_at AS "nextAt",finished_at AS "finishedAt",outcome FROM proar_automation_processes WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
       sql.query('SELECT id,entity,entity_id AS "entityId",actor,after_value->>\'status\' AS status,created_at AS "createdAt" FROM proar_automation_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
-      sql.query("SELECT count(*) FILTER(WHERE status='pending_task')::int AS tasks,count(*) FILTER(WHERE status='awaiting_approval')::int AS approvals,count(*) FILTER(WHERE status IN ('pending_task','awaiting_approval') AND due_at<now())::int AS overdue,count(*) FILTER(WHERE status='completed')::int AS completed FROM proar_automation_runs WHERE company_id=$1 AND mode='live'",[a.company])
+      sql.query("SELECT count(*) FILTER(WHERE status='pending_task')::int AS tasks,count(*) FILTER(WHERE status='awaiting_approval')::int AS approvals,count(*) FILTER(WHERE status IN ('pending_task','awaiting_approval') AND due_at<now())::int AS overdue,count(*) FILTER(WHERE status='completed')::int AS completed FROM proar_automation_runs WHERE company_id=$1 AND mode='live'",[a.company]),
+      sql.query('SELECT id,flow_id AS "flowId",source_id AS "sourceId",previous_status AS "previousStatus",next_status AS "nextStatus",observed_at AS "observedAt" FROM proar_automation_transitions WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company])
     ]);
-    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0]});
+    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0],transitions});
   }catch(error){console.error("AUTOMATION_LIST",error instanceof Error?error.name:"error");return fail("Central temporariamente indisponível.",503);}
 }
 export async function POST(request:NextRequest){
@@ -80,6 +81,11 @@ export async function POST(request:NextRequest){
       if(!test&&(!f.enabled||f.definition.trigger!=="manual"))return fail("Ative um fluxo manual.",409);
       const d=parseDefinition(f.definition);
       const payload={status:typeof body.status==="string"?body.status.slice(0,120):"",category:typeof body.category==="string"?body.category.slice(0,120):""};
+      if(test&&d.fromStatus&&String(body.previousStatus??"").trim().toLowerCase()!==d.fromStatus.toLowerCase()){
+        const eventKey="test:"+(uuid(body.requestId)?body.requestId:randomUUID());
+        const rows=await sql.query("INSERT INTO proar_automation_runs(company_id,flow_id,event_key,mode,status,title,detail,actor) VALUES($1,$2::uuid,$3,'test','ignored',$4,'Status anterior não corresponde ao filtro.',$5) ON CONFLICT(flow_id,event_key) DO NOTHING RETURNING id",[a.company,body.id,eventKey,d.name,a.actor]);
+        return reply({success:true,created:rows.length>0});
+      }
       if(d.advanced){
         const event=(test?"test:":"manual:")+(uuid(body.requestId)?body.requestId:randomUUID());
         const rows=await sql.query("SELECT proar_automation_start($1,$2::uuid,$3,NULL,$4,$5,$6,$7) AS created",[a.company,body.id,event,payload.status,payload.category,a.actor,test]);
