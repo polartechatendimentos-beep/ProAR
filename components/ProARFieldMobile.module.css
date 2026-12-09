@@ -441,3 +441,22 @@
 .empty h3{margin:8px 0 3px;color:inherit;font-size:15px}.empty p{margin:0 0 4px;color:inherit}.empty .secondaryAction{margin:12px auto 0;max-width:260px}
 .connection{display:inline-flex;align-items:center;gap:6px}.successPanel h2{display:flex;align-items:center;gap:8px}
 @media(max-width:380px){.roleQuickLinks{grid-template-columns:1fr}.roleQuickLinks button{min-height:54px}}
+
+/* Field interface follows the same dark premium tokens, retaining sunlight mode and status chips. */
+@media screen and (forced-colors:none) {
+  :global(html:not([data-proar-high-contrast="true"])) .app[data-mobile-theme="dark"]:not(.sunlightMode) {
+    background:var(--proar-premium-background,var(--field-bg));
+  }
+  :global(html:not([data-proar-high-contrast="true"])) .app[data-mobile-theme="dark"]:not(.sunlightMode) .shell {
+    background:var(--proar-premium-background,var(--field-bg));
+  }
+  :global(html:not([data-proar-high-contrast="true"])) .app[data-mobile-theme="dark"]:not(.sunlightMode) :is(.header,.hero) {
+    background:var(--proar-premium-header,var(--field-header));border-color:var(--field-control)
+  }
+  :global(html:not([data-proar-high-contrast="true"])) .app[data-mobile-theme="dark"]:not(.sunlightMode) :is(.orderCard,.detailCard,.metrics>div,.profile,.homeKpis button) {
+    background-image:linear-gradient(145deg,color-mix(in srgb,var(--field-accent) 5%,var(--field-card)),var(--field-card));
+  }
+  :global(html:not([data-proar-high-contrast="true"])) .app[data-mobile-theme="dark"]:not(.sunlightMode) .primaryAction:not(:disabled) {
+    background:var(--proar-premium-cta,var(--field-action));color:#04212c!important;border-color:#5cebf6;
+  }
+}

@@ -80,3 +80,27 @@ test("actual profile store and event handler keep two companies and one identica
  assert.doesNotMatch(outbound[1].text,/Manutenção PMOC|Empresa A/);
  assert.equal(chats.size,2);
 });
+
+test("welcome menu validates opt-in and scopes numeric choices to the latest accepted greeting",async()=>{
+ const {welcomeMenuReply}=await import("../lib/chatdesk-company-profile.ts");
+ assert.equal(validateChatCompanyProfile({...alpha,welcomeMenu:true}).welcomeMenu,true);
+ assert.equal(validateChatCompanyProfile({...alpha,welcomeMenu:false}).welcomeMenu,undefined);
+ assert.throws(()=>validateChatCompanyProfile({...alpha,welcomeMenu:"true"}),/menu inválida/);
+ const now=Date.now();
+ const at=new Date(now).toISOString();
+ const inbound={id:"new",direction:"in",at};
+ const event=text=>({id:"new",text});
+ const call=(text,past=[],time=now)=>welcomeMenuReply("PolarTech", [...past,inbound],event(text),time);
+ assert.match(call("Olá!").reply,/Seja bem-vindo à PolarTech/);
+ assert.equal(call("Olá, meu aparelho não gela"),null);
+ assert.equal(call("2"),null);
+ const out={id:"greeting",direction:"out",at,actor:"local-assistant",assistantReplyKey:"menu:welcome",status:"accepted"};
+ assert.deepEqual(["1","2","3","4","5"].map(n=>call(n,[out])?.sector),["Comercial","Comercial","Técnico","Financeiro","Geral"]);
+ assert.match(call("opção 3",[out]).reply,/acontecendo com o aparelho/);
+ assert.equal(call("Venda de ar-condicionado",[out]).key,"menu:option:2");
+ assert.equal(call("2 aparelhos",[out]),null);
+ assert.equal(call("2",[out],now+31*60_000),null);
+ assert.equal(call("2",[{...out,deliveryStatus:"failed"}]),null);
+ assert.equal(call("2",[{...out,status:"processing"}]),null);
+ assert.equal(call("2",[out,{id:"human",direction:"out",at,actor:"Equipe"}]),null);
+});
