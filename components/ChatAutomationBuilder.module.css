@@ -24,3 +24,30 @@
 .builder>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:4px;color:#9eb4c8;font-size:10px}
 .save:disabled,.header>button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:640px){.header{align-items:flex-start;flex-direction:column}.header>button{width:100%}.fields{grid-template-columns:minmax(0,1fr)}.fields .wide{grid-column:auto}.builder>footer{align-items:stretch;flex-direction:column}.save{width:100%}}
+
+.overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.overview>div{display:grid;gap:4px;padding:14px;background:#142f48;border:1px solid #375c7a;border-radius:10px}
+.overview>div:nth-child(2){background:#124454;border-color:#307b89}.overview>div:nth-child(3){background:#223850;border-color:#496787}
+.overview strong{font-size:24px;color:#f0f8ff;line-height:1.1;font-variant-numeric:tabular-nums}.overview span{font-size:11px;color:#c4d9eb}
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tool{display:grid;align-content:start;gap:9px;min-width:0;padding:14px;border:1px solid #365b78;border-radius:12px;background:#10283e}
+.tool h3{margin:0;font-size:15px;color:#eaf5ff}.tool p{margin:0;color:#b6ccdf;font-size:11px;line-height:1.5}
+.tool label{display:grid;gap:5px;font-size:11px;color:#d4e7f6;font-weight:600}
+.tool :is(select,textarea){width:100%;min-width:0;border:1px solid #456b88;border-radius:8px;background:#0b1c2d;color:#f0f7ff;padding:9px;font:inherit}
+.tool textarea{min-height:68px;resize:vertical}
+.tool button,.move{display:inline-flex;justify-content:center;align-items:center;gap:6px;padding:8px;border:1px solid #487a9c;border-radius:8px;background:#174b6e;color:#f4fbff;font-size:11px;cursor:pointer}
+.tool button:disabled,.move:disabled{opacity:.45;cursor:not-allowed}
+.result{display:grid;gap:6px;overflow-wrap:anywhere;padding:11px;border:1px dashed #46708e;border-radius:8px;background:#0b2033;color:#d6e8f7;font-size:11px;line-height:1.5}.result b{color:#93e5fa}.result small{color:#b7d0e3}
+.move{width:31px;height:31px;padding:0}
+.path{display:flex;align-items:center;gap:6px;padding:12px 13px 0;flex-wrap:wrap}
+.path>div{display:grid;gap:4px;min-width:100px;flex:1;padding:9px;border:1px solid #376888;border-radius:8px;background:#153c59;color:#e7f5ff;font-size:11px;overflow-wrap:anywhere}
+.path>div:nth-of-type(2){background:#203d70;border-color:#4a6aa5}.path>div:nth-of-type(3){background:#125365;border-color:#367b8b}.path>div:nth-of-type(4){background:#243e60;border-color:#4b6d98}
+.path small{color:#c2def1;font-size:10px}.path>span{color:#a4d6ed}
+@media(max-width:640px){.tools{grid-template-columns:1fr}.overview>div{padding:9px}.overview strong{font-size:20px}.overview span{font-size:10px}.path>div{flex-basis:40%}.path>span{display:none}}
+
+.fields{border:0;margin:0;min-inline-size:0}.fields:disabled{opacity:.72}
+.filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #35546e;border-radius:10px;background:#10283e}.filters label{display:grid;gap:5px;color:#c5d8e8;font-size:11px;font-weight:700;min-width:0}.filters label:first-child{flex:1;min-width:160px}.filters :is(input,select){min-height:36px;min-width:0;width:100%;background:#0b1c2d;color:#edf5fc;border:1px solid #456b88;border-radius:8px;padding:8px;font:inherit}.filters span{color:#aebfd1;font-size:11px;padding:10px 0}
+.tool .check{display:flex;align-items:center;gap:7px;line-height:1.4}.check input{accent-color:#38bdf8}
+.number[draggable=true]{cursor:grab}.number[draggable=true]:active{cursor:grabbing}
+.confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 13px;background:#352733;color:#ffe1de;font-size:11px}.confirm span{flex:1;min-width:150px}.confirm button{border:1px solid #92606a;border-radius:7px;background:#4a303c;color:#fff;padding:7px 10px;cursor:pointer}.validation{margin:0;background:#352733;color:#ffe0db;padding:10px;border-radius:8px;font-size:12px}.notice strong{color:#9de2fb}
+@media(max-width:640px){.filters label{flex:1}.filters span{width:100%;padding:0}.flow>header{gap:6px;flex-wrap:wrap}}
