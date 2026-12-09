@@ -25,17 +25,20 @@ export async function GET(request:NextRequest){
   try{
     const a=await access(request);if(!a)return fail("Acesso restrito ao administrador da PolarTech.",403);
     const sql=automationSql();
-    const [flows,runs]=await Promise.all([
+    const [flows,runs,processes,audit,summary]=await Promise.all([
       sql.query("SELECT id,definition,enabled FROM proar_automation_flows WHERE company_id=$1 ORDER BY created_at DESC",[a.company]),
-      sql.query('SELECT id,flow_id AS "flowId",mode,status,title,detail,source_id AS "sourceId",created_at AS "createdAt" FROM proar_automation_runs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company])
+      sql.query('SELECT id,flow_id AS "flowId",mode,status,title,detail,source_id AS "sourceId",created_at AS "createdAt",due_at AS "dueAt",responsible,step_no AS "stepNo",process_id AS "processId" FROM proar_automation_runs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+      sql.query('SELECT id,flow_id AS "flowId",source_id AS "sourceId",branch,step_index+1 AS "stepNo",jsonb_array_length(steps) AS "stepCount",next_at AS "nextAt",finished_at AS "finishedAt",outcome FROM proar_automation_processes WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+      sql.query('SELECT id,entity,entity_id AS "entityId",actor,after_value->>\'status\' AS status,created_at AS "createdAt" FROM proar_automation_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
+      sql.query("SELECT count(*) FILTER(WHERE status='pending_task')::int AS tasks,count(*) FILTER(WHERE status='awaiting_approval')::int AS approvals,count(*) FILTER(WHERE status IN ('pending_task','awaiting_approval') AND due_at<now())::int AS overdue,count(*) FILTER(WHERE status='completed')::int AS completed FROM proar_automation_runs WHERE company_id=$1 AND mode='live'",[a.company])
     ]);
-    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs});
+    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0]});
   }catch(error){console.error("AUTOMATION_LIST",error instanceof Error?error.name:"error");return fail("Central temporariamente indisponível.",503);}
 }
 export async function POST(request:NextRequest){
   try{
     const a=await access(request);if(!a||!sameOrigin(request))return fail("Acesso administrativo não autorizado.",403);
-    const raw=await request.text();if(raw.length>16000)return fail("Requisição grande demais.",413);
+    const raw=await request.text();if(raw.length>32000)return fail("Requisição grande demais.",413);
     let body:Record<string,unknown>;
     try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return fail("Requisição inválida.",400);}
     const sql=automationSql();
@@ -77,6 +80,12 @@ export async function POST(request:NextRequest){
       if(!test&&(!f.enabled||f.definition.trigger!=="manual"))return fail("Ative um fluxo manual.",409);
       const d=parseDefinition(f.definition);
       const payload={status:typeof body.status==="string"?body.status.slice(0,120):"",category:typeof body.category==="string"?body.category.slice(0,120):""};
+      if(d.advanced){
+        const event=(test?"test:":"manual:")+(uuid(body.requestId)?body.requestId:randomUUID());
+        const rows=await sql.query("SELECT proar_automation_start($1,$2::uuid,$3,NULL,$4,$5,$6,$7) AS created",[a.company,body.id,event,payload.status,payload.category,a.actor,test]);
+        if(!test)await sql.query("SELECT proar_automation_advance($1)",[a.company]);
+        return reply({success:true,created:Number(rows[0]?.created||0)});
+      }
       const status=!matches(d.condition,payload)?"ignored":test?"simulated":d.action.kind==="approval"?"awaiting_approval":"pending_task";
       const eventKey=(test?"test:":"manual:")+(uuid(body.requestId)?body.requestId:randomUUID());
       const rows=await sql.query(`INSERT INTO proar_automation_runs(company_id,flow_id,event_key,mode,status,title,detail,actor)
@@ -88,10 +97,8 @@ export async function POST(request:NextRequest){
     if(body.operation==="resolve"){
       const decision=body.decision;
       if(!["approve","reject","complete"].includes(String(decision)))return fail("Decisão inválida.",400);
-      const from=decision==="complete"?"pending_task":"awaiting_approval";
-      const to=decision==="complete"?"completed":decision==="approve"?"pending_task":"rejected";
-      const rows=await sql.query("UPDATE proar_automation_runs SET status=$3,actor=$4,updated_at=now() WHERE company_id=$1 AND id=$2::uuid AND mode='live' AND status=$5 RETURNING id",[a.company,body.id,to,a.actor,from]);
-      return rows.length?reply({success:true}):fail("Execução não disponível para esta decisão.",409);
+      const rows=await sql.query("SELECT proar_automation_resolve($1,$2::uuid,$3,$4) AS resolved",[a.company,body.id,decision,a.actor]);
+      return rows[0]?.resolved?reply({success:true}):fail("Execução não disponível para esta decisão.",409);
     }
     return fail("Operação desconhecida.",400);
   }catch(error){console.error("AUTOMATION_WRITE",error instanceof Error?error.name:"error");return fail("Não foi possível processar a automação.",503);}
