@@ -1,7 +1,8 @@
 import { NextRequest,NextResponse } from "next/server";
 import { sessionFromRequest } from "@/lib/permissions";
 import { validateCompanyAccess } from "@/lib/company-access";
-import { automationSql,primaryAutomationCompany,parseDefinition,matches,type Definition } from "@/lib/automation-production";
+import { automationSql,primaryAutomationCompany,parseDefinition,matchesDefinition,type Definition } from "@/lib/automation-production";
+import { suggestAutomationDraft } from '@/lib/automation-ai';
 import { randomUUID } from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -38,8 +39,15 @@ export async function POST(request:NextRequest){
     const raw=await request.text();if(raw.length>16000)return fail("Requisição grande demais.",413);
     let body:Record<string,unknown>;
     try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return fail("Requisição inválida.",400);}
+    if(body.operation==="suggest"){
+      if(typeof body.prompt!=="string"||body.prompt.trim().length<10||body.prompt.length>1000)return fail("Descreva o fluxo em 10 a 1000 caracteres.",400);
+      try{return reply({success:true,draft:await suggestAutomationDraft(a.company,body.prompt.trim()),reviewRequired:true});}
+      catch{return fail("Sugestão IA indisponível. Confira a configuração de IA ou crie o fluxo manualmente.",503);}
+    }
     const sql=automationSql();
     if(body.operation==="save"){
+      const [migration]=await sql.query("SELECT to_regprocedure('proar_automation_baseline(uuid,text,text)') IS NOT NULL AS ready");
+      if(!migration?.ready)return fail("Atualização de automações pendente no banco. Nenhum fluxo foi salvo.",503);
       let d:Definition;try{d=parseDefinition(body.definition);}catch{return fail("Fluxo inválido. Confira os campos.",400);}
       let rows;
       if(body.id==null){
@@ -50,7 +58,7 @@ export async function POST(request:NextRequest){
           INSERT INTO proar_automation_seen(flow_id,source_id)
           SELECT saved.id,s.source_id FROM saved CROSS JOIN LATERAL proar_automation_sources($1,saved.definition->>'trigger') s WHERE saved.enabled
           ON CONFLICT DO NOTHING
-        ) SELECT * FROM saved`,[a.company,JSON.stringify(d),d.enabled,a.actor]);
+        ) SELECT saved.*,CASE WHEN saved.enabled THEN proar_automation_baseline(saved.id,$1,saved.definition->>'trigger') ELSE 0 END AS baseline_count FROM saved`,[a.company,JSON.stringify(d),d.enabled,a.actor]);
       }else{
         if(!uuid(body.id))return fail("ID inválido.",400);
         rows=await sql.query(`WITH old AS (
@@ -62,7 +70,7 @@ export async function POST(request:NextRequest){
           INSERT INTO proar_automation_seen(flow_id,source_id)
           SELECT saved.id,s.source_id FROM saved JOIN old USING(id) CROSS JOIN LATERAL proar_automation_sources($1,saved.definition->>'trigger') s
           WHERE saved.enabled AND NOT old.enabled ON CONFLICT DO NOTHING
-        ) SELECT * FROM saved`,[a.company,JSON.stringify(d),d.enabled,a.actor,body.id,d.trigger]);
+        ) SELECT saved.*,CASE WHEN saved.enabled AND NOT old.enabled THEN proar_automation_baseline(saved.id,$1,saved.definition->>'trigger') ELSE 0 END AS baseline_count FROM saved JOIN old USING(id)`,[a.company,JSON.stringify(d),d.enabled,a.actor,body.id,d.trigger]);
       }
       const row=rows[0] as FlowRow|undefined;return row?reply({success:true,flow:flowView(row)}):fail("Fluxo não encontrado ou gatilho alterado. Crie outro fluxo para mudar o gatilho.",409);
     }
@@ -76,8 +84,8 @@ export async function POST(request:NextRequest){
       if(!f)return fail("Fluxo não encontrado.",404);
       if(!test&&(!f.enabled||f.definition.trigger!=="manual"))return fail("Ative um fluxo manual.",409);
       const d=parseDefinition(f.definition);
-      const payload={status:typeof body.status==="string"?body.status.slice(0,120):"",category:typeof body.category==="string"?body.category.slice(0,120):""};
-      const status=!matches(d.condition,payload)?"ignored":test?"simulated":d.action.kind==="approval"?"awaiting_approval":"pending_task";
+      const payload={status:typeof body.status==="string"?body.status.slice(0,120):"",category:typeof body.category==="string"?body.category.slice(0,120):"",previousStatus:typeof body.previousStatus==="string"?body.previousStatus.slice(0,120):""};
+      const status=!matchesDefinition(d,payload)?"ignored":test?"simulated":d.action.kind==="approval"?"awaiting_approval":"pending_task";
       const eventKey=(test?"test:":"manual:")+(uuid(body.requestId)?body.requestId:randomUUID());
       const rows=await sql.query(`INSERT INTO proar_automation_runs(company_id,flow_id,event_key,mode,status,title,detail,actor)
         SELECT $1,f.id,$3,$4,$5,$6,$7,$8 FROM proar_automation_flows f
