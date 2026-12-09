@@ -1,0 +1,40 @@
+import {NextRequest,NextResponse} from "next/server";
+import {sessionFromRequest} from "@/lib/permissions";
+import {validateCompanyAccess} from "@/lib/company-access";
+import {automationSql,primaryAutomationCompany} from "@/lib/automation-production";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+async function access(request:NextRequest){
+ const s=sessionFromRequest(request),company=primaryAutomationCompany();
+ if(!s||s.companyId!==company||s.role!=="Administrador"||!(await validateCompanyAccess(company)).ok)return null;
+ return {company,actor:s.username};
+}
+export async function GET(request:NextRequest){
+ try{
+ const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
+ const sql=automationSql();
+ const [jobs,audit]=await Promise.all([
+ sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+ sql.query('SELECT id,job_id AS "jobId",status,actor,attempts,created_at AS "createdAt" FROM proar_rpa_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company])]);
+ return reply({jobs,audit,workerConfigured:(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32});
+ }catch{return reply({error:"Fila RPA indisponível."},503);}
+}
+export async function POST(request:NextRequest){
+ try{
+ const a=await access(request);if(!a||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Acesso restrito."},403);
+ const raw=await request.text();if(raw.length>2000)return reply({error:"Solicitação muito grande."},413);
+ let body;try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
+ if(!body||typeof body!=="object")return reply({error:"Solicitação inválida."},400);
+ const sql=automationSql();
+ if(body.operation==="enqueue"){
+  if(body.kind!=="pncp_public_probe"||!uuid(body.requestId))return reply({error:"Operação não permitida."},400);
+  const rows=await sql.query("INSERT INTO proar_rpa_jobs(company_id,request_id,kind,actor) VALUES($1,$2::uuid,$3,$4) ON CONFLICT(company_id,request_id) DO NOTHING RETURNING id",[a.company,body.requestId,body.kind,a.actor]);
+  return reply({success:true,created:rows.length>0});
+ }
+ if(!uuid(body.id)||!["approve","cancel"].includes(body.operation))return reply({error:"Operação inválida."},400);
+ const rows=await sql.query("SELECT proar_rpa_decide($1,$2::uuid,$3,$4) AS ok",[a.company,body.id,body.operation,a.actor]);
+ return rows[0]?.ok?reply({success:true}):reply({error:"Tarefa não disponível para esta decisão."},409);
+ }catch{return reply({error:"Não foi possível atualizar a fila."},503);}
+}
