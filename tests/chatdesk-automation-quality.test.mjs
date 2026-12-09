@@ -29,6 +29,7 @@ test("expectativas verificam o ID da regra, não o título",()=>{
  assert.equal(automationExpectation(result[1].winnerId,"flow:a"),"failed");
  assert.equal(automationExpectation(result[2].winnerId,"none"),"passed");
  assert.equal(automationExpectation(result[2].winnerId,"flow:a"),"failed");
+ assert.equal(automationExpectation(null,"flow:null"),"failed");
  assert.equal(automationExpectation(result[0].winnerId,undefined),"unconfigured");
 });
 test("backup v1 continua aceito; estratégia v2 é preservada",()=>{

@@ -52,5 +52,5 @@ export function prepareAutomationImport(raw:string,existing:ChatAutomationFlow[]
 
 export function automationExpectation(actual:string|null,expected:string|undefined){
   if(!expected)return "unconfigured";
-  return (expected==="none"?actual===null:expected==="flow:"+actual)?"passed":"failed";
+  return (expected==="none"?actual===null:actual!==null&&expected==="flow:"+actual)?"passed":"failed";
 }
