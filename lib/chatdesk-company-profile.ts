@@ -2,6 +2,7 @@ export const profileTones=["direto","acolhedor","formal"] as const;
 export const profileDepartments=["Geral","Técnico","Financeiro","Comercial","PMOC"] as const;
 export type ChatCompanyProfile={
   tone:typeof profileTones[number];
+  welcomeMenu?:boolean;
   serviceArea:string;
   catalog:string[];
   departments:(typeof profileDepartments[number])[];
@@ -15,8 +16,9 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   if(typeof p.serviceArea!=="string"||p.serviceArea.trim().length>350||/[\u0000-\u001f\u007f]/.test(p.serviceArea.trim()))throw new Error("Informe a área atendida em uma linha, com até 350 caracteres.");
   if(!Array.isArray(p.catalog)||p.catalog.length>20||p.catalog.some(row=>typeof row!=="string"||!row.trim()||row.trim().length>90||/[\u0000-\u001f\u007f]/.test(row.trim())))throw new Error("Cadastre até 20 serviços, com até 90 caracteres por nome.");
   if(!Array.isArray(p.departments)||p.departments.length>profileDepartments.length||p.departments.some(row=>!profileDepartments.some(sector=>sector===row)))throw new Error("Selecione setores de atendimento válidos.");
+  if(p.welcomeMenu!==undefined&&typeof p.welcomeMenu!=="boolean")throw new Error("Configuração do menu inválida.");
   const catalog=[...new Map(p.catalog.map((row:string)=>[row.trim().normalize("NFC").toLocaleLowerCase("pt-BR"),row.trim()])).values()];
-  return {tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  return {tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{
@@ -47,4 +49,38 @@ export function companyProfileFaq(profile:ChatCompanyProfile|undefined,text:stri
     return {key:"perfil:regiao",reply:lead+"Área de atendimento: "+profile.serviceArea+". Qual é a cidade do serviço?"};
   }
   return null;
+}
+
+const welcomeChoices = [
+  {label:"Insumos para instalação", sector:"Comercial", reply:"Quais materiais você precisa e em que quantidade?"},
+  {label:"Venda de ar-condicionado", sector:"Comercial", reply:"Você procura só o aparelho ou quer incluir a instalação?"},
+  {label:"Manutenção de ar-condicionado", sector:"Técnico", reply:"O que está acontecendo com o aparelho?"},
+  {label:"Financeiro", sector:"Financeiro", reply:"Você precisa de segunda via, comprovante ou ajuda com outro assunto financeiro?"},
+  {label:"Outros assuntos", sector:"Geral", reply:"Me conta em poucas palavras como posso ajudar."},
+] as const;
+type WelcomeMessage = {id:string;direction:string;actor?:string;assistantReplyKey?:string;status?:string;deliveryStatus?:string;at:string};
+type WelcomePlan = {key:string;reply:string;first:false;handoff:false;sector?:ChatCompanyProfile["departments"][number]};
+const normalizeMenuText=(value:string)=>value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/[.,!?]+$/,"").trim();
+
+/** The number is only meaningful as a direct answer to a recent menu. */
+export function welcomeMenuReply(companyName:string, messages:readonly WelcomeMessage[], event:{id:string;text:string}, now=Date.now()):WelcomePlan|null{
+  const previous=messages.slice(0,messages.findIndex(item=>item.id===event.id&&item.direction==="in")).findLast(item=>item.direction==="in"||item.direction==="out");
+  if(!messages.some(item=>item.id===event.id&&item.direction==="in"))return null;
+  const value=normalizeMenuText(event.text);
+  if(!previous&&/^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite)(?:[, ]+(?:tudo (?:bem|bom)|como vai))?$/.test(value)){
+    const company=companyName.trim()||"nossa empresa";
+    return {key:"menu:welcome",first:false,handoff:false,reply:[
+      "Olá! Seja bem-vindo à "+company+". Sou o assistente virtual. Como posso ajudar?",
+      ...welcomeChoices.map((option,index)=>String(index+1)+"️⃣ "+option.label),
+      "Pode responder com o número ou escrever o que você precisa.",
+    ].join("\n")};
+  }
+  const sentAt=Date.parse(previous?.at||"");
+  if(previous?.direction!=="out"||previous.actor!=="local-assistant"||previous.assistantReplyKey!=="menu:welcome"
+    ||previous.status!=="accepted"||previous.deliveryStatus==="failed"
+    ||!Number.isFinite(sentAt)||now-sentAt>30*60_000||now<sentAt)return null;
+  const numeric=value.match(/^(?:opcao\s+)?([1-5])(?:\ufe0f?\u20e3)?$/);
+  const index=numeric ? Number(numeric[1])-1 : welcomeChoices.findIndex(option=>normalizeMenuText(option.label)===value);
+  const selected=welcomeChoices[index];
+  return selected?{key:"menu:option:"+String(index+1),reply:selected.reply,sector:selected.sector,first:false,handoff:false}:null;
 }
