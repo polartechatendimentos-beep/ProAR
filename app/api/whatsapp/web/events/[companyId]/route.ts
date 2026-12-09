@@ -1,4 +1,4 @@
-import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting } from "../../../../../../lib/chatdesk-company-profile";
+import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
 import { NextRequest, NextResponse } from "next/server";
@@ -90,18 +90,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const reserved = await changeChat(companyId, event.phone, current => {
         if (!current || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
-        const flow = !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
+        const menu = settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed
+          ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
+        const flow = !menu && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
         const basePlan = current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
           ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
             : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
-        const faq = !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
+        const faq = !menu && !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
           ? companyProfileFaq(settings.profile,event.text) : null;
         // The FAQ only replaces a valid response for a new message; it does not bypass freshness or ownership.
-        if (!basePlan) return null;
-        const plan = faq ? {...basePlan,...faq,handoff:false} : basePlan;
+        if (!basePlan && !menu) return null;
+        const plan = menu ?? (basePlan && faq ? {...basePlan,...faq,handoff:false} : basePlan);
+        if (!plan) return null;
         const introduction = settings.botActivatedAt
           ? configuredChatGreeting(settings.profile,settings.companyName)+"\n"
           : `*Assistente automático${settings.companyName ? ` — ${settings.companyName}` : ""}:*\n`;
@@ -111,6 +114,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           + (showNotice ? notice.text + "\n\n" : "") + (flow && !plan.handoff ? flow.response : plan.reply);
         const next = structuredClone(current);
         const at = new Date().toISOString();
+        if (menu?.sector) next.sector=configuredChatDepartment(settings.profile,menu.sector);
         if (flow) {
           if(flow.targetSector)next.sector=configuredChatDepartment(settings.profile,flow.targetSector);
           if(flow.targetStage)next.stage=flow.targetStage;

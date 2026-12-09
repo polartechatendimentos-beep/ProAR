@@ -72,6 +72,7 @@ test('only a manager can record renewed consent and automatic replies remain pau
 
 test('contextual webhook handles ordinary customers, honors the test allowlist and never replays an inbound',async()=>{
  const {pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake}=await import('../lib/chatdesk-local.ts');
+ const {welcomeMenuReply}=await import('../lib/chatdesk-company-profile.ts');
  const {canReplyToNewInbound}=await import('../lib/chatdesk-events.ts');
  const {authorizeAutomaticDelivery,markAutomaticReplyBlocked}=await import('../lib/chatdesk-automatic-hold.ts');
  const {completeChatSend}=await import('../lib/chatdesk-delivery.ts');
@@ -84,7 +85,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
   evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],
   chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
   changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},
-  localTriage,canReplyToNewInbound,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
+  localTriage,welcomeMenuReply,canReplyToNewInbound,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   recordAppointmentReply:async()=>false,authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
   dispatchEvolutionJob:async(_company,key,to,text,allowed)=>{if(!await allowed())return {status:'blocked-context'};sends.push({key,to,text});return {status:'accepted',messageId:'provider-'+sends.length};}
  });
@@ -98,4 +99,9 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
  await send('old','Olá',new Date(now-120000).toISOString());assert.equal(sends.length,1);
  current=null;await send('stop','Não quero mais receber mensagens');assert.equal(sends.length,1);assert.equal(current.optOut,true);
  current={...chat(),assignee:'jose',botPaused:true};await send('human','Olá, preciso de ajuda');assert.equal(sends.length,1);
+ current=null;settings={...settings,profile:{welcomeMenu:true}};
+ await send('hello','Olá, tudo bem?');assert.equal(sends.length,2);assert.match(sends.at(-1).text,/Insumos para instalação/);
+ await send('select','4');assert.equal(sends.length,3);assert.match(sends.at(-1).text,/segunda via/);assert.equal(current.sector,'Financeiro');
+ await send('select','4');assert.equal(sends.length,3);
+ current=null;await send('specific','Meu ar está pingando água');assert.equal(sends.length,4);assert.doesNotMatch(sends.at(-1).text,/Insumos para instalação/);
 });
