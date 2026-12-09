@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {parseAdvanced,evaluateAdvanced,defaultStep} from "../lib/automation-advanced.ts";
+const step={...defaultStep(),title:"Conferir"};
+const a=parseAdvanced({join:"all",rules:[{field:"status",operator:"eq",equals:"Pendente"},{field:"category",operator:"ne",equals:"Dispensado"}],onTrue:[step],onFalse:[{...step,title:"Alternativa"}]});
+assert.equal(evaluateAdvanced(a,{status:" pendente ",category:"Compra"}).matched,true);
+assert.equal(evaluateAdvanced(a,{status:"Pendente",category:"Dispensado"}).steps[0].title,"Alternativa");
+assert.equal(evaluateAdvanced(a,{status:"Pendente"}).matched,false);
+assert.equal(evaluateAdvanced({...a,join:"any"},{status:"Pendente",category:"Dispensado"}).matched,true);
+assert.equal(evaluateAdvanced({...a,rules:[]},{}).matched,true);
+assert.throws(()=>parseAdvanced({...a,onTrue:[]}));
+assert.throws(()=>parseAdvanced({...a,onTrue:[{...step,delayMinutes:-1}]}));
+assert.throws(()=>parseAdvanced({...a,rules:[{field:"unknown",operator:"eq",equals:"x"}]}));
+assert.throws(()=>parseAdvanced({...a,onTrue:Array(9).fill(step)}));
+console.log("Automação avançada: regras, ramificação, validação e limites OK");
