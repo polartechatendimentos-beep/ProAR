@@ -1,0 +1,10 @@
+# Automação Inteligente v2 — #426
+Amplia o piloto #448, sem motor ou cron paralelo. Novos gatilhos: obra criada na base principal, mudança de status observada de OS e orçamento. O status de cada unidade de obra não está incluído: a estrutura de projetos não contém esse campo.
+Condições E/OU de 1 a 5, compatibilidade com definição anterior, status anterior somente em transição. A cada consulta a comparação registra mudanças observadas, não todas as alterações entre consultas. Uma nova fonte de transição começa com baseline; pausar e reativar redefine baseline.
+IA usa a credencial existente, recebe apenas a descrição digitada pelo administrador (sem dados pessoais), valida resposta e retorna rascunho pausado. Não salva, ativa ou executa pela IA. Nenhum envio, cobrança, emissão fiscal ou alteração de registro de origem.
+## Homologação obrigatória
+1. Em Neon isolado, aplicar migration v1 e depois db/migrations/proar-automation-v2.sql. Testar fluxos antigos e novos, inclusive simulação E/OU e comparação com SQL. Conferir fonte de obras no tenant piloto: workprojects-{companyId}, payload.companyId exato. Não habilitar em tenant dedicado.
+2. Criar fluxo pausado, ativar com registros preexistentes; nenhuma tarefa retroativa. Criar obra e nova OS; confirmar uma tarefa. Alterar OS A→B, consultar duas vezes, B→A, A→B; conferir apenas uma tarefa por mudança observada e nova ocorrência ao retornar. Testar pausa/reativação, registros removidos, status vazio, concorrência, isolamento, falha e rollback.
+3. Validar IA com credencial de teste, saída inválida, prompt malicioso, ausência de chave; conferir que rascunho fica desativado e nenhuma operação é gravada sem ação explícita.
+4. Rodar suíte, lint, typecheck, build e preview. Aplicar migração aditiva somente após homologação; versão anterior continua usando o mesmo scanner. A API nova bloqueia salvamento se função baseline não estiver instalada.
+5. Pendências: etapas por casa/ambiente, eventos de transição em tempo real, Copilot de consulta gerencial, retentativas externas. Não aprovar produção com base apenas em teste unitário.
