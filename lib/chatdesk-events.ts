@@ -24,7 +24,12 @@ export function parseEvolutionInbound(value: unknown, expectedInstance: string) 
     const extendedText = object(message.extendedTextMessage);
     const reference = object(extendedText.contextInfo).stanzaId;
     const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;
-    const text = message.conversation || extendedText.text || object(message.imageMessage).caption || object(message.buttonsResponseMessage).selectedDisplayText;
+    // Captions and visible interactive labels are customer-provided text.
+    // Do not infer a transcription or use hidden button IDs as instructions.
+    const text = [message.conversation, extendedText.text, object(message.imageMessage).caption,
+      object(message.videoMessage).caption, object(message.documentMessage).caption,
+      object(message.buttonsResponseMessage).selectedDisplayText, object(message.listResponseMessage).title,
+      object(message.templateButtonReplyMessage).selectedDisplayText].find(value=>typeof value==="string"&&value.trim());
     const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
       : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
     const timestamp = Number(row.messageTimestamp);
