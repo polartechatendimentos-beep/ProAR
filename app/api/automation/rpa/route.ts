@@ -16,7 +16,7 @@ export async function GET(request:NextRequest){
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
  const sql=automationSql();
  const [jobs,audit,schedules,workers,scheduleAudit,templates]=await Promise.all([
- sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,batch_id AS "batchId",batch_step AS "batchStep",proar_rpa_waiting_predecessor(company_id,id) AS "waitingPredecessor",schedule_id AS "scheduleId",scheduled_day::text AS "scheduledDay",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+ sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,batch_id AS "batchId",batch_step AS "batchStep",proar_rpa_waiting_predecessor(company_id,id) AS "waitingPredecessor",(SELECT replacement_id FROM proar_rpa_recoveries r WHERE r.company_id=j.company_id AND r.original_id=j.id) AS "replacementId", (status=\'failed\' AND NOT EXISTS(SELECT 1 FROM proar_rpa_batches b WHERE b.id=j.batch_id AND b.company_id=j.company_id AND b.execution_mode=\'sequential\') AND NOT EXISTS(SELECT 1 FROM proar_rpa_recoveries r WHERE r.company_id=j.company_id AND (r.original_id=j.id OR r.replacement_id=j.id))) AS "canRecover",schedule_id AS "scheduleId",scheduled_day::text AS "scheduledDay",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs j WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
  sql.query('SELECT id,job_id AS "jobId",status,actor,attempts,created_at AS "createdAt" FROM proar_rpa_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
  sql.query('SELECT id,kind,local_hour AS "localHour",enabled,last_day::text AS "lastDay" FROM proar_rpa_schedules WHERE company_id=$1 ORDER BY kind',[a.company]),
  sql.query('SELECT worker_id AS "workerId",version,last_seen AS "lastSeen",last_seen>now()-interval \'5 minutes\' AS online FROM proar_rpa_workers WHERE company_id=$1 ORDER BY last_seen DESC LIMIT 50',[a.company]),
@@ -31,6 +31,11 @@ export async function POST(request:NextRequest){
  let body;try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
  if(!body||typeof body!=="object")return reply({error:"Solicitação inválida."},400);
  const sql=automationSql();
+ if(body.operation==="recover"){
+  if(!uuid(body.id)||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.trim().length>1000)return reply({error:"Informe a justificativa da recuperação."},400);
+  const [r]=await sql.query("SELECT proar_rpa_recover($1,$2::uuid,$3,$4) AS id",[a.company,body.id,body.reason,a.actor]);
+  return r?.id?reply({success:true,id:r.id}):reply({error:"Recuperação não permitida para esta tarefa."},409);
+ }
  if(body.operation==="template_create"){
   if((body.executionMode!==undefined&&!["independent","sequential"].includes(body.executionMode))||typeof body.name!=="string"||body.name.trim().length<3||body.name.trim().length>100||!Array.isArray(body.steps)||body.steps.length<1||body.steps.length>8||body.steps.some((s:unknown)=>s!=="pncp_public_probe"&&s!=="bll_public_probe"))return reply({error:"Modelo inválido."},400);
   const [r]=await sql.query("SELECT proar_rpa_template_create_mode($1,$2,$3::jsonb,$4,$5) AS id",[a.company,body.name,JSON.stringify(body.steps),body.executionMode??"independent",a.actor]);return r?.id?reply({success:true,id:r.id}):reply({error:"Modelo inválido."},400);

@@ -1,4 +1,5 @@
 import {validServiceCompetencies} from "./field-service-competencies.ts";
+import {bankEvidenceMatches,bankReference} from "./automation-bank-preview.ts";
 import {PDV_SETTLEMENT_METHODS,isPdvTermTitle,openReceivableCents,validPdvDate,type Receivable} from "./pdv-receivables.ts";
 import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables.ts";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
@@ -679,6 +680,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
     requireAction(actor,"comercial.editar");
     if(!pdvDraftIdValid(command.recordId)||command.recordId!==command.idempotencyKey)throw new OperationError("Identificador do rascunho inválido.");
   }
+  if(command.action==="reconcile"&&command.data?.bankEvidence!==undefined)requireAction(actor,"financeiro.conciliar");
   const existing = state._operations?.[command.idempotencyKey];
   if (existing) {
     if (existing.fingerprint !== fingerprint) throw new OperationError("Identificador já usado para outra operação.", 409);
@@ -803,7 +805,15 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       const movement = list(modules["Razão financeiro"]).find(item => item.id === data.movementId);
       if (!movement || movement.accountId !== data.accountId || !String(data.reference || "").trim()) throw new OperationError("Selecione movimento, conta e referência bancária.");
       if (records.some(item => item.movementId === movement.id)) throw new OperationError("Movimento já conciliado.");
-      records.push({ id: operationId, name: "Conciliação bancária", movementId: movement.id, accountId: data.accountId, reference: data.reference, date: data.date || now.slice(0, 10), createdAt: now, user: actor.username });
+      const evidence=data.bankEvidence;
+      if(evidence!==undefined){
+        const reference=bankReference(data.reference);
+        if(!reference||!bankEvidenceMatches(evidence,movement)||data.date!==evidence.date)throw new OperationError("O lançamento não corresponde à evidência de extrato. Atualize e confira.",409);
+        if(records.some(item=>item.accountId===movement.accountId&&String(item.reference??"").trim().toLowerCase()===reference.toLowerCase()))throw new OperationError("Referência bancária já conciliada nesta conta.",409);
+        records.push({id:operationId,name:"Conciliação bancária",movementId:movement.id,accountId:movement.accountId,reference,date:evidence.date,bankEvidence:{date:evidence.date,amount:evidence.amount,source:"manual_statement_review"},createdAt:now,user:actor.username});
+      }else{
+        records.push({ id: operationId, name: "Conciliação bancária", movementId: movement.id, accountId: data.accountId, reference: data.reference, date: data.date || now.slice(0, 10), createdAt: now, user: actor.username });
+      }
       break;
     }
   }

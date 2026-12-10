@@ -35,10 +35,20 @@ async function probe(kind){
  }catch{return {success:false,code:"navigation_failed"};}
  finally{if(browser)await browser.close().catch(()=>{});}
 }
-await api({operation:"heartbeat",workerId,version:"0.2.0"});
+// Preflight never claims or finishes jobs, and does not open an external website.
+if(process.argv.includes("--preflight")){
+ if(process.getuid?.()===0)throw Error("Execute como usuário sem privilégios.");
+ const browser=await chromium.launch({headless:true,chromiumSandbox:true,timeout:12000});
+ try{const page=await browser.newPage();await page.setContent("<title>ProAR RPA preflight</title>");if(await page.title()!=="ProAR RPA preflight")throw Error("Navegador indisponível.");}finally{await browser.close();}
+ await api({operation:"heartbeat",workerId,version:"0.3.0"});
+ console.log("RPA: sandbox, navegador local e comunicação autenticada verificados. Nenhuma tarefa reivindicada.");
+}else{
+await api({operation:"heartbeat",workerId,version:"0.3.0"});
 const {job}=await api({operation:"claim"});
 if(job){
  const result=await probe(job.job_kind);
  await api({operation:"finish",id:job.job_id,token:job.token,...result});
  console.log("RPA: execução registrada.");
 }else console.log("RPA: nenhuma tarefa disponível.");
+
+}
