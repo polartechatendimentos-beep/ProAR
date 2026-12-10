@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296, 300 | 68 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 297–299 | 212 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296, 300 | 72 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 297–299 | 208 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -417,3 +417,16 @@ Os PRs #387 e #399 têm adaptações nos commits `227c389` e `6f9f178` da branch
 Os 32 testes direcionados cobriram a troca de responsável, a recusa, conversa concluída, perfil sem escrita, repetição de comando e estados da trilha. Também foram executados os fixtures de inbound e perfil, incluindo mensagem própria do WhatsApp Web, duplicação pelo ID e empresas isoladas. Os fixtures do orçamento preservaram a revisão, o escopo e as duas opções de pagamento solicitadas. O conjunto local passou com 890 testes. A operação em prévia autenticada continua pendente. Nenhuma mensagem real foi enviada.
 
 A prévia do commit `7747bc5` compilou e respondeu HTTP 200 em `/atendimento`. A API retornou HTTP 401 sem sessão do ProAR. A conferência autenticada dos perfis e controles na interface ainda está pendente.
+
+## Respostas rápidas e esclarecimento na conversa — itens 86–88 e 97
+
+- **86, parcialmente validado.** Os atalhos `/recebido` e `/obrigado` oferecem textos curtos para uma conversa em andamento. Um modelo aplicável já cadastrado pela empresa tem preferência.
+- **87, parcialmente validado.** O operador pode selecionar parte de um modelo permitido e inserir apenas o trecho na resposta em edição. Se a seleção cortar um campo reconhecido, o campo inteiro permanece para revisão. A inserção também preserva o limite do rascunho.
+- **88, parcialmente validado.** O compositor oferece uma pergunta para a primeira pendência conhecida da triagem, usando apenas os dados da conversa aberta. A pergunta entra no rascunho quando o operador escolhe inseri-la.
+- **97, parcialmente validado.** O atalho `/taxavisita` deixa valor e condições para conferência da tabela aplicável. O comando de envio recusa esses campos ainda em aberto. Não foi inferida tarifa e falta consulta automática à tabela e homologação autenticada.
+
+## Reconciliação do Webmail com a produção — 10 de dezembro de 2026
+
+A branch recebeu os componentes, estilos, rotas e testes do Webmail da produção `99054bb`, incluindo o visual, múltiplas contas, modelos, retornos pessoais e consulta restrita a clientes e suas OS. A integração usa o painel persistente e a seleção da fila por canal, com as conversas de WhatsApp, filtros e automações já desenvolvidos nesta branch. Foram mantidos os fluxos de sugestão de e-mail para revisão e a consulta administrativa às campanhas aprovadas. Esses ajustes não receberam novos IDs.
+
+Os testes locais exercitaram duas contas simuladas, sessão antiga, seleção por conta e validade, identidade de resposta, isolamento por empresa e operador, permissões do cadastro e das OS, rejeição de origem cruzada, restrição administrativa e modelos. A suíte local passou com 908 testes, incluindo os fixtures de WhatsApp Web, perfil e a revisão fictícia do orçamento dos itens 152–153. Nenhuma mensagem real foi enviada. Restam a homologação autenticada do painel, a integração dos demais conflitos da produção, e a reverificação conjunta dos PRs #387 e #399.

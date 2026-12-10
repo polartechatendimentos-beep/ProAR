@@ -1096,19 +1096,70 @@
 
 .webmailShortcut { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:8px 13px; border:1px solid #4c9db2; border-radius:10px; background:linear-gradient(135deg,#15566f,#314b86); color:#f4fbff; font:inherit; font-weight:750; cursor:pointer; }
 .webmailShortcut:hover { filter:brightness(1.12); }
-.webmailShortcut:focus-visible,.webmailDialogHead button:focus-visible { outline:3px solid #73d7f3; outline-offset:2px; }
-.webmailOverlay { position:fixed; z-index:200; inset:0; display:grid; place-items:center; padding:clamp(8px,2vw,24px); background:rgba(4,11,19,.78); backdrop-filter:blur(4px); }
-.webmailDialog { display:grid; grid-template-rows:auto minmax(0,1fr); gap:10px; width:min(1280px,100%); max-height:min(94dvh,1000px); overflow:auto; padding:clamp(12px,2vw,22px); border:1px solid color-mix(in srgb,var(--accent) 50%,var(--line)); border-radius:18px; background:var(--surface); color:var(--ink); box-shadow:0 24px 90px #0009; }
-.webmailDialogHead { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:2px 2px 10px; border-bottom:1px solid var(--line); }
-.webmailDialogHead h2 { margin:0; color:var(--ink); font-size:20px; }
-.webmailDialogHead p { margin:3px 0 0; color:var(--muted); font-size:12px; }
-.webmailDialogHead button { display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface-soft); color:var(--ink); font:inherit; font-weight:700; cursor:pointer; }
-.webmailDialog > section { min-height:0; overflow:auto; }
-@media(max-width:700px) {
- .webmailOverlay { padding:0; }
- .webmailDialog { width:100%; height:100dvh; max-height:100dvh; border-radius:0; padding:12px; }
- .webmailDialogHead h2 { font-size:17px; }
+.webmailShortcut:focus-visible { outline:3px solid #73d7f3; outline-offset:2px; }
+/* Mail stays mounted when switching back to WhatsApp or company tools. */
+.channelLayout {display:grid;gap:16px;min-width:0}
+.operationalPane,.webmailPane {min-width:0}
+.operationalPane[hidden] {display:none}
+.channelLayout[data-email=true] {grid-template-columns:minmax(0,1fr)}
+@media(min-width:1240px) {
+ .channelLayout[data-ready=true][data-email=false] {grid-template-columns:minmax(0,1fr) minmax(235px,270px);align-items:start}
+ .channelLayout[data-email=false] .webmailPane {position:sticky;top:12px}
+ .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:minmax(210px,245px) minmax(0,1fr) minmax(190px,225px)}
+ .channelLayout[data-email=false] .operationalPane .deskCollapsed {grid-template-columns:minmax(210px,245px) minmax(0,1fr) 58px}
 }
+@media(max-width:1239px) {
+ .channelLayout[data-email=false] .webmailPane {grid-row:1}
+}
+
+.channelFilters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft)}
+.channelFilters button {min-width:0;padding:5px 4px;white-space:nowrap}
+.channelFilters button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--accent);color:var(--ink);box-shadow:inset 0 -2px var(--accent)}
+.channelFilters button[data-channel=whatsapp]::before,.channelFilters button[data-channel=email]::before {content:"";width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+.channelFilters button[data-channel=email]::before {background:#a78bfa}
+.channelBadge {justify-self:start;display:inline-flex;padding:2px 6px;border-radius:6px;background:var(--green-soft);color:var(--ink)!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.channelBadge[data-channel=email] {background:color-mix(in srgb,#8f7ce5 22%,var(--surface))}
+.queueCard[data-channel=email] > .contact {border-inline-start:4px solid #8f7ce5;background:color-mix(in srgb,#8f7ce5 10%,var(--surface))}
+.mailSubject {font-weight:720;overflow-wrap:anywhere;color:var(--ink)}
+.mailBack {margin-block-end:8px}
+.mailBack[hidden] {display:none}
+.channelLayout[data-email=true] .operationalPane :is(.nextChat,.mobileNav,.conversation,.assistant) {display:none}
+@media(min-width:1024px) {
+ .channelLayout[data-email=true] {grid-template-columns:minmax(275px,345px) minmax(0,1fr);align-items:start}
+ .channelLayout[data-email=true] .operationalPane .desk {display:block}
+ .channelLayout[data-email=true] .operationalPane .desk .queue {display:flex}
+}
+@media(max-width:1023px) {
+ .channelLayout[data-email=true] .operationalPane {display:none}
+}
+.whatsAppFilters {padding:5px 9px;border:1px solid var(--line);border-radius:9px}
+.whatsAppFilters > summary {cursor:pointer;font-weight:700;color:var(--muted)}
+.whatsAppFilters[open] > summary {margin-bottom:8px}
+.whatsAppFilters[open] > :not(summary) {margin-bottom:8px}
+
+/* A slim mail bar replaces the fourth column, keeping room for the chat. */
+.workspace .channelLayout[data-ready=true][data-email=false] {grid-template-columns:minmax(0,1fr);gap:9px}
+.workspace .channelLayout[data-email=false] .webmailPane {position:static;grid-row:1;min-width:0}
+.workspace .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:minmax(0,1fr)}
+@media(min-width:701px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:clamp(215px,24vw,320px) minmax(0,1fr)}
+}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {grid-template-columns:clamp(250px,24vw,320px) minmax(0,1fr) minmax(210px,254px)}
+ .workspace .channelLayout[data-email=false] .operationalPane .deskCollapsed {grid-template-columns:clamp(250px,24vw,320px) minmax(0,1fr) 58px}
+}
+.workspace .contact .cardMeta {display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;margin:6px 0 3px;max-height:none;overflow:visible}
+.workspace .contact .cardMeta small {margin:0}
+.cardMeta time {font-size:10px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.workspace .contactBody .mailSubject {color:var(--ink);font-size:12px;font-weight:720;margin:4px 0;line-height:1.4;max-height:3em}
+.workspace .contact .unreadMarker {border-radius:6px;padding:1px 6px;background:var(--blue-soft);color:var(--ink)}
+.workspace .messages article:is(.incoming,.outgoing)>p {font-size:14px!important;line-height:1.6}
+.workspace .messages article:is(.incoming,.outgoing)>time {font-size:11px;color:var(--muted)}
+@media(min-width:1024px){
+ .workspace .channelLayout[data-email=true] {grid-template-columns:clamp(260px,25vw,335px) minmax(0,1fr);gap:12px}
+ .workspace .channelLayout[data-email=true] .queue {height:clamp(440px,calc(100dvh - 160px),960px)}
+}
+
 
 .automationHistory {
   display: grid;
@@ -1135,4 +1186,23 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+@media (forced-colors: none) {
+  .workspace[data-proar-appearance="light"] {
+    --mail-turquesa:#00685a;--mail-petroleo:#086373;--mail-oceano:#185b99;--mail-indigo:#44468b;
+  }
+  .workspace[data-proar-appearance="dark"] {
+    --mail-turquesa:#70e3cc;--mail-petroleo:#37c9d9;--mail-oceano:#70b8ff;--mail-indigo:#a1a7f6;
+  }
+  .workspace [data-mail-tone="turquesa"] {--mailbox-accent:var(--mail-turquesa)}
+  .workspace [data-mail-tone="petroleo"] {--mailbox-accent:var(--mail-petroleo)}
+  .workspace [data-mail-tone="oceano"] {--mailbox-accent:var(--mail-oceano)}
+  .workspace [data-mail-tone="indigo"] {--mailbox-accent:var(--mail-indigo)}
+  .workspace .queueCard[data-channel=email] > .contact {
+    border-inline-start-color:var(--mailbox-accent,var(--mail-oceano));
+  }
+  .workspace .queueCard[data-channel=email] > .contact[aria-current=true] {
+    box-shadow:inset 0 0 0 2px var(--mailbox-accent,var(--mail-oceano));
+  }
 }
