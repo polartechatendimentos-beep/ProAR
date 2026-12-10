@@ -15,10 +15,13 @@ export async function GET(request:NextRequest){
  try{
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
  const sql=automationSql();
- const [jobs,audit]=await Promise.all([
- sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
- sql.query('SELECT id,job_id AS "jobId",status,actor,attempts,created_at AS "createdAt" FROM proar_rpa_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company])]);
- return reply({jobs,audit,workerConfigured:(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32});
+ const [jobs,audit,schedules,workers,scheduleAudit]=await Promise.all([
+ sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,schedule_id AS "scheduleId",scheduled_day::text AS "scheduledDay",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+ sql.query('SELECT id,job_id AS "jobId",status,actor,attempts,created_at AS "createdAt" FROM proar_rpa_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
+ sql.query('SELECT id,kind,local_hour AS "localHour",enabled,last_day::text AS "lastDay" FROM proar_rpa_schedules WHERE company_id=$1 ORDER BY kind',[a.company]),
+ sql.query('SELECT worker_id AS "workerId",version,last_seen AS "lastSeen",last_seen>now()-interval \'5 minutes\' AS online FROM proar_rpa_workers WHERE company_id=$1 ORDER BY last_seen DESC LIMIT 50',[a.company]),
+ sql.query('SELECT id,schedule_id AS "scheduleId",actor,enabled,local_hour AS "localHour",created_at AS "createdAt" FROM proar_rpa_schedule_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company])]);
+ return reply({jobs,audit,schedules,workers,scheduleAudit,workerConfigured:(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32});
  }catch{return reply({error:"Fila RPA indisponível."},503);}
 }
 export async function POST(request:NextRequest){
@@ -28,8 +31,13 @@ export async function POST(request:NextRequest){
  let body;try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
  if(!body||typeof body!=="object")return reply({error:"Solicitação inválida."},400);
  const sql=automationSql();
+ if(body.operation==="schedule"){
+  if(!["pncp_public_probe","bll_public_probe"].includes(body.kind)||!Number.isInteger(body.localHour)||body.localHour<0||body.localHour>23||typeof body.enabled!=="boolean")return reply({error:"Agenda inválida."},400);
+  const rows=await sql.query("SELECT proar_rpa_save_schedule($1,$2,$3,$4,$5) AS id",[a.company,body.kind,body.localHour,body.enabled,a.actor]);
+  return rows[0]?.id?reply({success:true}):reply({error:"Agenda inválida."},400);
+ }
  if(body.operation==="enqueue"){
-  if(body.kind!=="pncp_public_probe"||!uuid(body.requestId))return reply({error:"Operação não permitida."},400);
+  if(!["pncp_public_probe","bll_public_probe"].includes(body.kind)||!uuid(body.requestId))return reply({error:"Operação não permitida."},400);
   const rows=await sql.query("INSERT INTO proar_rpa_jobs(company_id,request_id,kind,actor) VALUES($1,$2::uuid,$3,$4) ON CONFLICT(company_id,request_id) DO NOTHING RETURNING id",[a.company,body.requestId,body.kind,a.actor]);
   return reply({success:true,created:rows.length>0});
  }
