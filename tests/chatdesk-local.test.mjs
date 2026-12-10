@@ -1,3 +1,4 @@
+import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';import {runInNewContext} from 'node:vm';import {createHash} from 'node:crypto';
 import {localTriage,localOrderDraft,applyChatCommand,canReadChat,chatSectors} from '../lib/chatdesk-local.ts';
@@ -85,7 +86,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
   evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],
   chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
   changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},
-  localTriage,welcomeMenuReply,canReplyToNewInbound,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
+  localTriage,welcomeMenuReply,canReplyToNewInbound,isMarketingRefusal,revokeMarketingConsent,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   recordAppointmentReply:async()=>false,authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
   dispatchEvolutionJob:async(_company,key,to,text,allowed)=>{if(!await allowed())return {status:'blocked-context'};sends.push({key,to,text});return {status:'accepted',messageId:'provider-'+sends.length};}
  });
@@ -97,7 +98,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
  await send('outside-test','Olá, gostaria de informações');assert.equal(sends.length,1);
  current=null;settings={...settings,botTestPhone:''};
  await send('old','Olá',new Date(now-120000).toISOString());assert.equal(sends.length,1);
- current=null;await send('stop','Não quero mais receber mensagens');assert.equal(sends.length,1);assert.equal(current.optOut,true);
+ current=null;await send('stop','Não quero mais receber mensagens');assert.equal(sends.length,1);assert.equal(current.optOut,true);assert.equal(current.marketingConsent.status,'revoked');assert.equal(current.marketingConsentHistory[0].sourceMessageId,'stop');
  current={...chat(),assignee:'jose',botPaused:true};await send('human','Olá, preciso de ajuda');assert.equal(sends.length,1);
  current=null;settings={...settings,profile:{welcomeMenu:true}};
  await send('hello','Olá, tudo bem?');assert.equal(sends.length,2);assert.match(sends.at(-1).text,/Insumos para instalação/);
