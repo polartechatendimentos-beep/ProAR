@@ -39,10 +39,12 @@ test("aggregate API has tenant admin guard and only an HTTP GET; UI does not sub
   const api=readFileSync(new URL("app/api/atendimento/transmissoes/route.ts",root),"utf8");
   const panel=readFileSync(new URL("app/atendimento/BroadcastDraftPanel.tsx",root),"utf8");
   assert.match(api,/!access\?\.actor\.admin/);
-  assert.match(api,/chatDb\(access.companyId\)/);
-  assert.match(api,/row\.payload\?\.companyId!==access\.companyId/);
+  const scanner=readFileSync(new URL("lib/chatdesk-campaign-audience.ts",root),"utf8");
+  assert.match(scanner,/chatDb\(companyId\)/);
+  assert.match(scanner,/row\.payload\?\.companyId!==companyId/);
   assert.match(api,/Cache-Control":"private, no-store/);
-  assert.match(api,/reply\(\{\.\.\.broadcastAudiencePreview/);
+  assert.match(api,/reply\(await scanMarketingAudience\(access\.companyId,segment\)\)/);
+  assert.match(scanner,/broadcastAudiencePreview\(companyId,audience/);
   assert.doesNotMatch(api,/function (POST|PUT|PATCH|DELETE)|dispatchEvolutionJob/);
   assert.doesNotMatch(panel,/localStorage|sessionStorage|method\s*:|JSON\.stringify/);
 });
