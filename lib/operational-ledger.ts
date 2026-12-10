@@ -1,3 +1,4 @@
+import {validServiceCompetencies} from "./field-service-competencies.ts";
 import {PDV_SETTLEMENT_METHODS,isPdvTermTitle,openReceivableCents,validPdvDate,type Receivable} from "./pdv-receivables.ts";
 import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables.ts";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
@@ -224,6 +225,10 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for(const employee of list(modules.Funcionários)) {
     const before=list(oldModules.Funcionários).find(item=>item.id===employee.id);
     if(before && (!same(employee.employeePermissions,before.employeePermissions)||employee.employeeRole!==before.employeeRole||employee.accessProfile!==before.accessProfile))requireAction(actor,"configuracoes.usuarios");
+    if(!same(employee.serviceCompetencies,before?.serviceCompetencies)){
+      requireAction(actor,"configuracoes.editar");
+      if(employee.serviceCompetencies!==undefined&&!validServiceCompetencies(employee.serviceCompetencies))throw new OperationError("Competências de serviço inválidas. Selecione os tipos cadastrados, sem duplicidade.");
+    }
     const loginChanged=String(employee.employeeUsername||"")!==String(before?.employeeUsername||"")||String(employee.employeePasswordHash||"")!==String(before?.employeePasswordHash||"");
     if(loginChanged){
       requireAction(actor,"configuracoes.usuarios");

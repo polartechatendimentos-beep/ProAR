@@ -1,7 +1,8 @@
 import {agendaToday,validAgendaDate,shiftAgendaDate,type AgendaOrder} from "./agenda-calendar.ts";
 import {recordedVisitMinutes} from "./agenda-visit-timing.ts";
 
-export const serviceTypes=["Manutenção preventiva (PMOC)","Manutenção corretiva","Instalação / infraestrutura","Higienização","Vistoria / orçamento","Atendimento técnico"] as const;
+import {FIELD_SERVICE_TYPES} from "./field-service-competencies.ts";
+export const serviceTypes=FIELD_SERVICE_TYPES;
 const DAY=86400000;
 const normalized=(s:unknown)=>typeof s==="string"?s.trim().normalize("NFC").toLocaleLowerCase("pt-BR"):"";
 const completed=(o:AgendaOrder)=>!/cancelad/i.test(o.status)&&/conclu[ií]d|finalizad/i.test(o.status);
