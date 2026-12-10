@@ -451,3 +451,5 @@ A prévia de `2a7d88d` ficou pronta. O Atendimento respondeu HTTP 200. Sem sess�
 - **117, parcialmente validado.** A gestão vê um aviso na conversa após três transferências em 24 horas. Falta aviso consolidado na fila. Registros antigos sem metadados permanecem no histórico geral.
 
 O teste funcional conferiu transferência, devolução, permissões, campos obrigatórios, proteção contra ação desatualizada e ausência de envio ao cliente. A suíte local passou com 914 testes, incluindo os fixtures simulados de WhatsApp Web, perfil e orçamento revisado. Nenhuma mensagem real foi enviada.
+
+A verificação de tipos passou. A prévia do commit `d2ae6e2` ficou pronta e abriu o Atendimento (HTTP 200). Sem sessão, as APIs de Atendimento e Webmail responderam HTTP 401 e HTTP 403. A homologação autenticada continua pendente. O ensaio com a produção `99054bb` ainda encontrou 15 arquivos em conflito. A reconferência conjunta dos PRs #387 e #399 segue pendente.
