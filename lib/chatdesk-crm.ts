@@ -10,13 +10,17 @@ export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
- budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;
+ budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
-export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
+export type CrmLossReason = "Preço" | "Prazo" | "Concorrência" | "Escopo diferente" | "Capacidade ou equipamento" | "Serviço adiado" | "Outro";
+type LossOrReopen = {action:"loss";phone:string;key:string;budgetId:string;reason:CrmLossReason;comment:string}
+ | {action:"reopen";phone:string;key:string;budgetId:string};
+export type CrmAction=LossOrReopen|{action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
 export class CrmError extends Error {
  readonly status:number;
  constructor(message:string,status=409){super(message);this.status=status;}
 }
+const lossReasons: readonly CrmLossReason[] = ["Preço","Prazo","Concorrência","Escopo diferente","Capacidade ou equipamento","Serviço adiado","Outro"];
 const bounded=(value:unknown,max=120)=>typeof value==="string"?value.trim().slice(0,max):"";
 const normal=(value:unknown)=>bounded(value,500).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 export const crmLeadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"] as const;
@@ -50,6 +54,14 @@ export function parseCrmAction(body:unknown):CrmAction{
   return {action:"source",phone,source};
  }
  if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
+ if((row.action==="loss"||row.action==="reopen")&&sourceKey&&recordId(row.budgetId)){
+  const budgetId=String(row.budgetId);
+  if(row.action==="reopen")return {action:"reopen",phone,key:sourceKey,budgetId};
+  const reason=lossReasons.find(value=>value===row.reason);
+  const comment=typeof row.comment==="string"?row.comment.trim():"";
+  if(!reason||comment.length>600||(reason==="Outro"&&!comment))throw new CrmError("Selecione o motivo e informe um comentário de até 600 caracteres.",400);
+  return {action:"loss",phone,key:sourceKey,budgetId,reason,comment};
+ }
  if(row.action==="convert"&&recordId(row.budgetId))return {action:"convert",phone,budgetId:String(row.budgetId),key:sourceKey};
  throw new CrmError("Ação ou orçamento inválido.",400);
 }
@@ -100,6 +112,9 @@ function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,
  return sources.find(source=>source.explicit&&(source.separate||normal(source.service)!==normal(latest.crmService))&&Date.parse(source.message.at)>boundary
    &&!existing.some(quote=>quote.crmLeadKey===source.id));
 }
+const lostQuote=(quote:Row)=>/^(recusad|rejeitad)/.test(normal(quote.status));
+const hasConversion=(state:ActionState,budgetId:unknown)=>state.serviceOrders.some(order=>order.sourceBudgetId===budgetId)
+ || (state.moduleRecords.Vendas||[]).some(sale=>sale.sourceBudgetId===budgetId);
 function quoteStage(quote:Row,order:Row|undefined):CrmStage {
  if(order||/^convertid/.test(normal(quote.status)))return "converted";
  if(terminalQuote(quote.status))return "closed";
@@ -129,7 +144,11 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const nextActionDateLabel=visitDate ? "Visita agendada" : nextActionDate ? "Validade da proposta" : undefined;
   const stageReason=order ? "OS registrada e vinculada ao orçamento."
    : "Situação registrada no orçamento · "+(bounded(quote.status,80) || "Em elaboração");
-  return {...base,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,stageReason,canConvert};
+  const canManage=caps.draft&&!hasConversion(state,quote.id);
+  const canLose=canManage&&stage==="sent";
+  const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
+  return {...base,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
+   lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
@@ -144,8 +163,8 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  return rows;
 }
 
-type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean};
-export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:CrmAction,now=new Date()):Prepared{
+type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean;loss?:{reason:string;comment:string};reopenedFrom?:string};
+export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:CrmAction,now=new Date(),actor=""):Prepared{
  if(action.action==="source")throw new CrmError("A origem é salva no atendimento, sem alterar o ERP.");
  if(action.phone!==chat.phone)throw new CrmError("Conversa não encontrada.",404);
  const customer=customerFor(state,chat);
@@ -171,6 +190,31 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  const quote=previous.find(row=>row.id===action.budgetId&&(!action.key||row.crmLeadKey===action.key));
  if(!quote)throw new CrmError("Orçamento não vinculado a esta conversa.",404);
  const budgetId=String(quote.id);
+ if(action.action==="loss"){
+  const loss={reason:action.reason,comment:action.comment};
+  if(lostQuote(quote)){
+   if(quote.crmLossReason===loss.reason&&(quote.crmLossComment||"")===loss.comment)return {next:state,budgetId,replay:true,loss};
+   throw new CrmError("Já existe uma recusa registrada para esta proposta.");
+  }
+  if(hasConversion(state,budgetId)||quoteStage(quote,undefined)!=="sent")throw new CrmError("A recusa só pode ser registrada para uma proposta enviada e ainda em negociação.");
+  const updated={...quote,status:"Recusado",crmLossReason:loss.reason,crmLossComment:loss.comment,crmLossAt:now.toISOString(),crmLossBy:actor};
+  return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":quotes(state).map(row=>row===quote?updated:row)}},budgetId,replay:false,loss};
+ }
+ if(action.action==="reopen"){
+  const sourceId="reopen:"+budgetId;
+  const newKey=leadKey(chat,sourceId);
+  const existing=previous.find(row=>row.crmLeadKey===newKey&&row.crmReopenedFrom===budgetId);
+  if(existing)return {next:state,budgetId:String(existing.id),reopenedFrom:budgetId,replay:true};
+  if(chat.optOut||!lostQuote(quote)||hasConversion(state,budgetId)||previous[0]?.id!==budgetId)throw new CrmError("Confira a proposta perdida mais recente antes de recuperar a oportunidade.");
+  const newId="ORC-CRM-"+newKey.slice(0,24).toUpperCase();
+  if(quotes(state).some(row=>row.id===newId))throw new CrmError("Já existe uma referência de recuperação. Confira a base.");
+  const reopened={id:newId,name:"Orçamento • "+bounded(customer.name),client:bounded(customer.name),customerId:customer.id,
+   status:"Em elaboração",category:"Produtos e serviços",description:"Rascunho recuperado pelo Atendimento. Revise itens, valores e condições comerciais.",
+   reference:"Recuperação de "+budgetId,purchaseItems:[],date:agendaToday(now),createdAt:now.toISOString(),
+   crmContactKey:contactKey(chat),crmLeadKey:newKey,crmSourceEventId:sourceId,crmService:bounded(quote.crmService),
+   crmSourceChannel:leadSource(quote.crmSourceChannel),crmReopenedFrom:budgetId,crmReopenedBy:actor};
+  return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[reopened,...quotes(state)]}},budgetId:newId,reopenedFrom:budgetId,replay:false};
+ }
  const prior=linkedOrder(state,quote,customer);
  if(prior)return {next:state,budgetId,orderId:String(prior.id),replay:true};
  if(state.serviceOrders.some(order=>order.sourceBudgetId===budgetId)||(state.moduleRecords.Vendas||[]).some(sale=>sale.sourceBudgetId===budgetId)||terminalQuote(quote.status))throw new CrmError("O orçamento já foi convertido ou encerrado. Confira o registro no ERP.");
@@ -205,5 +249,7 @@ export function confirmedCrmAction(state:ActionState, prepared:Prepared,chat:Cha
  const customer=customerFor(state,chat);
  if(!customer)return false;
  const quote=linkedQuotes(state,chat,customer).find(row=>row.id===prepared.budgetId);
+ if(prepared.loss)return Boolean(quote&&lostQuote(quote)&&quote.crmLossReason===prepared.loss.reason&&(quote.crmLossComment||"")===prepared.loss.comment);
+ if(prepared.reopenedFrom)return Boolean(quote&&quote.crmReopenedFrom===prepared.reopenedFrom);
  return Boolean(quote&&(prepared.orderId?quote.status==="Convertido em OS"&&linkedOrder(state,quote,customer)?.id===prepared.orderId:true));
 }

@@ -66,7 +66,7 @@ export async function POST(request:NextRequest){
   let body:unknown;
   try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
   const action=parseCrmAction(body),caps=capabilities(access);
-  if(!caps[action.action])return reply({error:"Seu perfil não permite esta ação no ERP."},403);
+  if(!(action.action==="loss"||action.action==="reopen"?caps.draft:caps[action.action]))return reply({error:"Seu perfil não permite esta ação no ERP."},403);
   await assertActiveWhatsAppCompany(access.companyId);
   const chat=await readChat(access.companyId,action.phone);
   if(!chat||!canReadChat(access.actor,chat))return reply({error:"Conversa indisponível."},404);
@@ -83,9 +83,9 @@ export async function POST(request:NextRequest){
    return reply({saved:true,source:changed.chat?.source||action.source});
   }
   const state=await operationalState(request,access);
-  const prepared=prepareCrmAction(state,chat,action);
+  const prepared=prepareCrmAction(state,chat,action,new Date(),access.actor.username);
   const success=(replay:boolean)=>reply({saved:true,replay,recordId:prepared.orderId||prepared.budgetId,budgetId:prepared.budgetId,orderId:prepared.orderId,
-   message:replay?"Este registro já foi salvo no ProAR.":prepared.orderId?"OS aberta sem horário ou técnico reservado.":"Rascunho criado sem preço e sem envio ao cliente."});
+   message:replay?"Este registro já foi salvo no ProAR.":action.action==="loss"?"Recusa registrada no orçamento.":action.action==="reopen"?"Oportunidade recuperada em um novo rascunho.":prepared.orderId?"OS aberta sem horário ou técnico reservado.":"Rascunho criado sem preço e sem envio ao cliente."});
   if(prepared.replay)return success(true);
   const headers=new Headers(request.headers);
   headers.set("content-type","application/json");
@@ -97,7 +97,7 @@ export async function POST(request:NextRequest){
    // An overlapping request may have won the same ERP revision. Confirm only the already persisted linkage; never blindly retry a write.
    if(confirmed.conflict){
     const latest=await operationalState(request,access);
-    const landed=prepareCrmAction(latest,chat,action);
+    const landed=prepareCrmAction(latest,chat,action,new Date(),access.actor.username);
     if(landed.replay){prepared.budgetId=landed.budgetId;prepared.orderId=landed.orderId;return success(true);}
    }
    return reply({error:confirmed.error},saved.ok?409:saved.status);

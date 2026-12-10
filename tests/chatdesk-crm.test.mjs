@@ -145,3 +145,33 @@ test("opportunity retains the source that was recorded when its budget was creat
  assert.equal(saved.crmSourceChannel,"Indicação");
  assert.equal(crmItemsForChat(created.next,{...conversation,source:"Site"},caps,stamp)[0].source,"Indicação");
 });
+
+test("loss records the reason and customer comment and reopens without rewriting the rejected proposal",()=>{
+ const created=draft(),base=approve(created,{status:"Enviado"});
+ const key=crmItemsForChat(base,chat,caps,stamp)[0].key;
+ const target={phone,budgetId:created.budgetId,key};
+ const loss=parseCrmAction({...target,action:"loss",reason:"Escopo diferente",comment:"Precisa de equipamento com maior capacidade"});
+ assert.throws(()=>parseCrmAction({...loss,reason:"Outro",comment:""}),/motivo/);
+ assert.throws(()=>prepareCrmAction(approve(created),chat,loss,stamp),/negociação/);
+ const saved=prepareCrmAction(base,chat,loss,stamp,"qa");
+ const original=saved.next.moduleRecords.Orçamentos[0];
+ assert.equal(original.status,"Recusado");
+ assert.equal(original.crmLossBy,"qa");
+ assert.equal(original.crmLossComment,loss.comment);
+ assert.ok(confirmedCrmAction(prepareOperationalState(base,saved.next,{username:"qa",can:()=>true},stamp.toISOString()),saved,chat));
+ assert.equal(prepareCrmAction(saved.next,chat,loss,stamp).replay,true);
+ const reopen=parseCrmAction({...target,action:"reopen"});
+ assert.throws(()=>prepareCrmAction(saved.next,{...chat,optOut:true},reopen,stamp),/recuperar/);
+ const recovered=prepareCrmAction(saved.next,chat,reopen,new Date("2026-12-01T18:00Z"),"qa");
+ const [fresh,old]=recovered.next.moduleRecords.Orçamentos;
+ assert.deepEqual(old,original);
+ assert.equal(fresh.crmReopenedFrom,original.id);
+ assert.equal(fresh.value,undefined);
+ assert.deepEqual(fresh.purchaseItems,[]);
+ assert.equal(fresh.status,"Em elaboração");
+ assert.notEqual(fresh.crmLeadKey,original.crmLeadKey);
+ assert.ok(confirmedCrmAction(prepareOperationalState(saved.next,recovered.next,{username:"qa",can:()=>true},stamp.toISOString()),recovered,chat));
+ assert.equal(prepareCrmAction(recovered.next,chat,reopen,stamp).budgetId,fresh.id);
+ assert.equal(crmItemsForChat(recovered.next,chat,caps,stamp).find(item=>item.budgetId===original.id).canReopen,false);
+ assert.equal(recovered.next.serviceOrders.length,0);
+});

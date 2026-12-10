@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–129, 136–137, 139–140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 92 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 130–135, 138, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 188 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–129, 132–134, 136–137, 139–140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 95 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 130–131, 135, 138, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 185 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -502,3 +502,10 @@ A verificação de tipos passou. A prévia de `d046cd9` abriu o Atendimento (HTT
 Passaram 923 testes locais, incluindo autorização do relatório, origem congelada por orçamento, pausa, recusa, vínculos duplicados ou ambíguos, e os fixtures de WhatsApp Web, perfil e orçamento revisado. Nenhuma mensagem real foi enviada. A tela consolidada ainda precisa de homologação autenticada.
 
 A prévia de `5ee8c52` abriu o Atendimento (HTTP 200). O relatório e o Webmail retornaram HTTP 403 sem sessão. O ensaio de merge com `99054bb` aponta 21 arquivos em conflito, pois o Git também sinaliza arquivos do CRM já combinados manualmente e modificados nesta branch. A integração completa, a homologação autenticada e a reconferência dos PRs #387 e #399 seguem pendentes.
+
+## Registro de recusa e recuperação comercial — itens 132–134
+
+- **132–133, parcialmente validados.** O funil registra a recusa de proposta em negociação com motivo de perda, comentário opcional do cliente, operador e horário. A ação usa a permissão de edição comercial e o acesso de escrita à conversa. O comentário é obrigatório ao selecionar Outro.
+- **134, parcialmente validado.** O operador pode recuperar a proposta recusada mais recente em um novo rascunho vinculado à proposta anterior. O original é preservado e a repetição retorna o mesmo rascunho. Conversas com interrupção solicitada ou propostas convertidas não podem ser recuperadas. A equipe revisa escopo e valores no novo rascunho.
+
+Passaram 924 testes locais, incluindo recusa, proteção contra duplicidade, confirmação da gravação pelo fluxo operacional e preservação da proposta anterior. Os fixtures de inbound, perfil e orçamento revisado passaram. Nenhuma mensagem real foi enviada. A homologação autenticada segue pendente.
