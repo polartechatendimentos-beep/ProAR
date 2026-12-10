@@ -1,4 +1,5 @@
 import {schedulingConflicts,unscheduledVisits,type ScheduledVisit} from "./agenda-conflict-guards.ts";
+import {fieldServiceHistory} from "./field-service-history.ts";
 import {visitTimingSummary} from "./agenda-visit-timing.ts";
 import {technicianProductivity} from "./agenda-technician-metrics.ts";
 import {validAgendaDate,closedAgendaOrder,type AgendaOrder} from "./agenda-calendar.ts";
@@ -15,5 +16,6 @@ export function agendaInsights<T extends AgendaOrder>(companyId:string,orders:T[
  const metrics=technicianProductivity(companyId,visits,startDate,endDate).map(row=>({...row,name:names.get(row.technicianId)||row.technicianId})).sort((a,b)=>a.name.localeCompare(b.name));
  const missingDuration=visits.filter(visit=>visit.date>=startDate&&visit.date<=endDate&&!/cancelad|conclu[ií]d|finalizad/i.test(visit.status)&&(!Number.isInteger(visit.durationMinutes)||visit.durationMinutes<=0||visit.durationMinutes>1440)).length;
  const timing=visitTimingSummary(orders,startDate,endDate);
- return{pending,conflicts:[...pairs.values()],metrics,missingDuration,timing};
+ const history=fieldServiceHistory(companyId,orders,startDate,endDate);
+ return{pending,conflicts:[...pairs.values()],metrics,missingDuration,timing,history};
 }
