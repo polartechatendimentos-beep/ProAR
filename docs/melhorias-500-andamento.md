@@ -479,3 +479,5 @@ Passaram 915 testes locais e a verificação de tipos. A prévia de `57ef62f` ab
 - **118, parcialmente validado.** O responsável ou a gestão pode registrar pendências, compromisso e prazo em conversa aberta. O registro fica interno e mantém o responsável atual. O próximo turno pode abrir a conversa pela lista na fila e consultar os últimos registros na aba Tarefa. A lista reflete as conversas carregadas. A homologação em sessão autenticada e a passagem consolidada por turno seguem pendentes.
 
 Passaram 916 testes locais, incluindo permissões, prazo, repetição do comando, ausência de texto interno na fila e limite temporal de transferências. Os fixtures de WhatsApp Web, perfil, prévia e despacho do orçamento revisado também passaram. Nenhuma mensagem real foi enviada.
+
+A verificação de tipos passou e a prévia de `dced8b6` abriu o Atendimento (HTTP 200). Sem sessão, a API da fila respondeu HTTP 401. A integração com a produção `99054bb` ainda apresenta 15 conflitos no ensaio. Os arquivos do Webmail anteriormente reconciliados permanecem equivalentes aos da produção. Falta reverificar os PRs #387 e #399 após integrar `app/page.tsx`.
