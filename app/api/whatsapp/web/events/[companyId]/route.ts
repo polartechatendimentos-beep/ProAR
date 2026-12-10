@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound } from "../../../../../../lib/chatdesk-events";
 import { requiredSecret } from "../../../../../../lib/security-env";
 import { assertActiveWhatsAppCompany, evolutionConnection, tenantEvolutionAutomationEnabled } from "../../../../../../lib/evolution-tenant";
+import { revokeMarketingConsent } from "../../../../../../lib/chatdesk-marketing-consent";
 import { changeChat, chatSettings } from "../../../../../../lib/chatdesk-store";
 import { localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, handoffSupplementPlan, businessHoursNotice, recordIntakeReply, updateServiceIntake, type ChatConversation } from "../../../../../../lib/chatdesk-local";
 import { applyChatDeliveryReceipt, completeChatSend } from "../../../../../../lib/chatdesk-delivery";
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (previous && previous.messages.length >= 1500) throw new Error("Histórico cheio.");
         const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
         next.optOut ||= triage.optOut;
+        if(triage.optOut){const revoked=revokeMarketingConsent(next,"local-assistant",new Date().toISOString(),"customer_optout",{id:event.id,at:event.at});if(revoked){next.marketingConsent=revoked.marketingConsent;next.marketingConsentHistory=revoked.marketingConsentHistory;}}
         const contextualDetail = settings.botEnabled && settings.botActivatedAt && (!settings.botTestPhone || settings.botTestPhone === event.phone)
           && triage.sector === "Geral" && previous?.messages.some(message => message.direction === "out" && message.actor === "local-assistant"
             && Date.now() - Date.parse(message.at) < 30 * 60_000);

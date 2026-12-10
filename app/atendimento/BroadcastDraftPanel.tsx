@@ -6,6 +6,7 @@ import { MAX_BROADCAST_DRAFT_LENGTH, broadcastDraftTemplates, type BroadcastAudi
 import {chatSectors,chatStages} from "@/lib/chatdesk-local";
 import styles from "./workspace.module.css";
 import {CampaignLibrary} from "./CampaignLibrary";
+import {MarketingConsentPanel} from "./MarketingConsentPanel";
 
 export function BroadcastDraftPanel({companyId}:{companyId:string}) {
   const [message,setMessage]=useState("");
@@ -56,6 +57,7 @@ export function BroadcastDraftPanel({companyId}:{companyId:string}) {
       ? audience.eligible===0?"Nenhum contato com consentimento de marketing verificável nesta consulta."
       : `${audience.eligible} ${audience.eligible===1?"contato elegível":"contatos elegíveis"} nesta consulta. Nenhuma mensagem enviada.`
       :"A conferência não terminou. Nenhum total foi exibido como se fosse definitivo." : "")}{checkedAt&&<small> Consulta: {new Date(checkedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} (Brasília).</small>}</div>
+    <MarketingConsentPanel key={companyId} companyId={companyId} onChanged={resetAudience}/>
     <CampaignLibrary key={companyId} companyId={companyId} message={message} sector={sector} stage={stage} onLoad={fields=>{resetAudience();setMessage(fields.message);setSector(fields.segment.sector||"");setStage(fields.segment.stage||"");}}/>
   </section>;
 }
