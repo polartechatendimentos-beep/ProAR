@@ -870,7 +870,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
   useEffect(()=>{
     if(!open || !window.matchMedia("(max-width: 840px)").matches) return;
     closeFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    drawerCloseRef.current?.focus({preventScroll:true});
+    const focusFrame=window.requestAnimationFrame(()=>drawerCloseRef.current?.focus({preventScroll:true}));
     const escape=(event:KeyboardEvent)=>{
       if(event.key==="Escape" && document.getElementById("proar-modules-sidebar")?.contains(document.activeElement)){
         event.preventDefault();
@@ -878,7 +878,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
       }
     };
     window.addEventListener("keydown",escape);
-    return()=>window.removeEventListener("keydown",escape);
+    return()=>{window.cancelAnimationFrame(focusFrame);window.removeEventListener("keydown",escape);};
   },[open]);
   const closeDrawer=()=>{
     close();

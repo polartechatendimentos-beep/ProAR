@@ -831,6 +831,7 @@ html[data-proar-experience="mobile"] .orders-panel tbody td:nth-child(n+5):not(:
 /* Keep the ERP drawer dismissible even after scrolling a long page or list. */
 .proar-drawer-heading{display:none}
 @media(max-width:840px){
+  .proar-full-system .sidebar{transition-property:transform}
   .proar-full-system .sidebar:not(.open){visibility:hidden;pointer-events:none}
   .proar-full-system .sidebar.open{visibility:visible;overscroll-behavior:contain;z-index:501}
   .proar-full-system .sidebar .proar-drawer-heading{
