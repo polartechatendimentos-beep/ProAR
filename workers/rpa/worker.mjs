@@ -6,13 +6,17 @@ const secret=process.env.PROAR_RPA_WORKER_SECRET||"";
 const origin=new URL(base);
 if(origin.protocol!=="https:"||origin.username||origin.password||origin.pathname!=="/"||origin.search||origin.hash||secret.length<32)throw Error("Configuração RPA inválida.");
 const endpoint=new URL("/api/automation/rpa/worker",origin);
-const allowed=new URL("https://pncp.gov.br/app/editais");
+const targets=Object.freeze({pncp_public_probe:"https://pncp.gov.br/app/editais",bll_public_probe:"https://bll.org.br/editais/"});
+const workerId=process.env.PROAR_RPA_WORKER_ID||"rpa-pilot";
+if(!/^[A-Za-z0-9_.-]{1,80}$/.test(workerId))throw Error("Identidade RPA inválida.");
 async function api(body){
  const response=await fetch(endpoint,{method:"POST",redirect:"error",headers:{"Authorization":"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw Error("Falha na comunicação com a fila.");
  return response.json();
 }
-async function probe(){
+async function probe(kind){
+ if(!Object.hasOwn(targets,kind))return {success:false,code:"worker_failed"};
+ const allowed=new URL(targets[kind]);
  let browser;
  const started=Date.now();
  try{
@@ -31,9 +35,10 @@ async function probe(){
  }catch{return {success:false,code:"navigation_failed"};}
  finally{if(browser)await browser.close().catch(()=>{});}
 }
+await api({operation:"heartbeat",workerId,version:"0.2.0"});
 const {job}=await api({operation:"claim"});
 if(job){
- const result=job.job_kind==="pncp_public_probe"?await probe():{success:false,code:"worker_failed"};
+ const result=await probe(job.job_kind);
  await api({operation:"finish",id:job.job_id,token:job.token,...result});
  console.log("RPA: execução registrada.");
 }else console.log("RPA: nenhuma tarefa disponível.");
