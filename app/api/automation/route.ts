@@ -2,6 +2,7 @@ import { NextRequest,NextResponse } from "next/server";
 import { sessionFromRequest } from "@/lib/permissions";
 import { validateCompanyAccess } from "@/lib/company-access";
 import { automationSql,primaryAutomationCompany,parseDefinition,matches,type Definition } from "@/lib/automation-production";
+import { automationAdvice } from "@/lib/automation-advice";
 import { randomUUID } from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -25,15 +26,21 @@ export async function GET(request:NextRequest){
   try{
     const a=await access(request);if(!a)return fail("Acesso restrito ao administrador da PolarTech.",403);
     const sql=automationSql();
-    const [flows,runs,processes,audit,summary,transitions]=await Promise.all([
+    const [flows,runs,processes,audit,summary,transitions,employees,deadlines,financial,financialSummary,metrics,robots]=await Promise.all([
       sql.query("SELECT id,definition,enabled FROM proar_automation_flows WHERE company_id=$1 ORDER BY created_at DESC",[a.company]),
-      sql.query('SELECT id,flow_id AS "flowId",mode,status,title,detail,source_id AS "sourceId",created_at AS "createdAt",due_at AS "dueAt",(due_at<now() AND status IN (\'pending_task\',\'awaiting_approval\')) AS overdue,responsible,step_no AS "stepNo",process_id AS "processId" FROM proar_automation_runs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+      sql.query('SELECT id,flow_id AS "flowId",mode,status,title,detail,source_id AS "sourceId",created_at AS "createdAt",due_at AS "dueAt",(due_at<now() AND status IN (\'pending_task\',\'awaiting_approval\')) AS overdue,responsible,assignee,escalate_to AS "escalateTo",escalated_at AS "escalatedAt",step_no AS "stepNo",process_id AS "processId" FROM proar_automation_runs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
       sql.query('SELECT id,flow_id AS "flowId",source_id AS "sourceId",branch,step_index+1 AS "stepNo",jsonb_array_length(steps) AS "stepCount",next_at AS "nextAt",finished_at AS "finishedAt",outcome FROM proar_automation_processes WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
       sql.query('SELECT id,entity,entity_id AS "entityId",actor,after_value->>\'status\' AS status,created_at AS "createdAt" FROM proar_automation_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
       sql.query("SELECT count(*) FILTER(WHERE status='pending_task')::int AS tasks,count(*) FILTER(WHERE status='awaiting_approval')::int AS approvals,count(*) FILTER(WHERE status IN ('pending_task','awaiting_approval') AND due_at<now())::int AS overdue,count(*) FILTER(WHERE status='completed')::int AS completed FROM proar_automation_runs WHERE company_id=$1 AND mode='live'",[a.company]),
-      sql.query('SELECT id,flow_id AS "flowId",source_id AS "sourceId",previous_status AS "previousStatus",next_status AS "nextStatus",observed_at AS "observedAt" FROM proar_automation_transitions WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company])
+      sql.query('SELECT id,flow_id AS "flowId",source_id AS "sourceId",previous_status AS "previousStatus",next_status AS "nextStatus",observed_at AS "observedAt" FROM proar_automation_transitions WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
+      sql.query('SELECT username,display_name AS "displayName",can_approve AS "canApprove" FROM proar_automation_employee_directory($1) ORDER BY display_name',[a.company]),
+      sql.query('SELECT kind,source_id AS "sourceId",title,category,due_date::text AS "dueDate",days_left AS "daysLeft",band FROM proar_automation_deadlines($1) ORDER BY due_date,kind,source_id LIMIT 500',[a.company]),
+      sql.query('SELECT source_id AS "sourceId",title,direction,due_date::text AS "dueDate",days_left AS "daysLeft",band,balance::float8 AS balance FROM proar_automation_finance_due($1) ORDER BY due_date,source_id LIMIT 500',[a.company]),
+      sql.query("SELECT coalesce(sum(balance) FILTER (WHERE direction='Receber'),0)::float8 AS receivable,coalesce(sum(balance) FILTER (WHERE direction='Pagar'),0)::float8 AS payable,coalesce(sum(balance) FILTER (WHERE direction='Receber' AND days_left<0),0)::float8 AS overdue,(SELECT count(*)::int FROM proar_automation_reconciliation($1)) AS reconciliation FROM proar_automation_finance_due($1)",[a.company]),
+      sql.query("SELECT proar_automation_metrics($1) AS metrics",[a.company]),
+      sql.query('SELECT id,job_key AS "jobKey",report,actor,created_at AS "createdAt" FROM proar_automation_robot_reports WHERE company_id=$1 ORDER BY created_at DESC LIMIT 30',[a.company])
     ]);
-    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0],transitions});
+    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0],transitions,employees,deadlines,financial,financialSummary:financialSummary[0],metrics:metrics[0]?.metrics,robots,aiConfigured:Boolean(process.env.OPENAI_API_KEY),webhookConfigured:(process.env.PROAR_AUTOMATION_WEBHOOK_SECRET||"").length>=32,robotDaily:process.env.PROAR_AUTOMATION_ROBOT_DAILY==="true"});
   }catch(error){console.error("AUTOMATION_LIST",error instanceof Error?error.name:"error");return fail("Central temporariamente indisponível.",503);}
 }
 export async function POST(request:NextRequest){
@@ -43,8 +50,27 @@ export async function POST(request:NextRequest){
     let body:Record<string,unknown>;
     try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return fail("Requisição inválida.",400);}
     const sql=automationSql();
+    if(body.operation==="robot_report"){
+      const key="manual:"+(uuid(body.requestId)?body.requestId:randomUUID());
+      const rows=await sql.query("SELECT proar_automation_robot($1,$2,$3) AS created",[a.company,key,a.actor]);
+      return reply({success:true,created:rows[0]?.created});
+    }
+    if(body.operation==="ai_advice"){
+      if(!process.env.OPENAI_API_KEY)return fail("IA não configurada.",503);
+      const [row]=await sql.query("SELECT proar_automation_metrics($1) AS metrics",[a.company]);
+      return reply({success:true,advice:await automationAdvice(row.metrics as Record<string,unknown>)});
+    }
     if(body.operation==="save"){
       let d:Definition;try{d=parseDefinition(body.definition);}catch{return fail("Fluxo inválido. Confira os campos.",400);}
+      if(d.advanced){
+        const directory=await sql.query("SELECT username,can_approve FROM proar_automation_employee_directory($1)",[a.company]);
+        for(const step of [...d.advanced.onTrue,...d.advanced.onFalse]){
+          for(const username of [step.assignee,step.escalateTo]){
+            if(username&&!directory.some(e=>e.username===username&&(step.kind!=="approval"||e.can_approve===true)))return fail("Responsável ou substituto inválido para a etapa.",400);
+          }
+          if(step.escalateTo&&(!step.slaMinutes||step.escalateTo===step.assignee))return fail("Escalonamento exige prazo e substituto diferente.",400);
+        }
+      }
       let rows;
       if(body.id==null){
         rows=await sql.query(`WITH saved AS (
@@ -71,7 +97,7 @@ export async function POST(request:NextRequest){
       const row=rows[0] as FlowRow|undefined;return row?reply({success:true,flow:flowView(row)}):fail("Fluxo não encontrado ou gatilho alterado. Crie outro fluxo para mudar o gatilho.",409);
     }
     if(body.operation==="process_queue"){
-      const rows=await sql.query("SELECT proar_automation_scan($1) AS created",[a.company]);return reply({success:true,created:rows[0]?.created});
+      const rows=await sql.query("SELECT proar_automation_scan($1) AS created",[a.company]);const escalated=await sql.query("SELECT proar_automation_escalate($1) AS n",[a.company]);return reply({success:true,created:rows[0]?.created,escalated:escalated[0]?.n});
     }
     if(!uuid(body.id))return fail("ID inválido.",400);
     if(body.operation==="test"||body.operation==="run"){
@@ -99,6 +125,11 @@ export async function POST(request:NextRequest){
         WHERE f.company_id=$1 AND f.id=$2::uuid AND ($4='test' OR (f.enabled AND f.definition->>'trigger'='manual'))
         ON CONFLICT(flow_id,event_key) DO NOTHING RETURNING id`,[a.company,body.id,eventKey,test?"test":"live",status,d.action.title,d.action.detail,a.actor]);
       return reply({success:true,created:rows.length>0});
+    }
+    if(body.operation==="reassign"){
+      if(typeof body.username!=="string"||body.username.length>120)return fail("Responsável inválido.",400);
+      const rows=await sql.query("SELECT proar_automation_reassign($1,$2::uuid,$3,$4) AS assigned",[a.company,body.id,body.username,a.actor]);
+      return rows[0]?.assigned?reply({success:true}):fail("Tarefa ou responsável indisponível.",409);
     }
     if(body.operation==="resolve"){
       const decision=body.decision;

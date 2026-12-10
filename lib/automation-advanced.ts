@@ -1,6 +1,6 @@
 // Motor puro, compartilhado pela validação e pela simulação.
 export type Rule={field:"status"|"category";equals:string;operator:"eq"|"ne"};
-export type Step={kind:"task"|"approval";title:string;detail:string;responsible:string;delayMinutes:number;slaMinutes:number};
+export type Step={kind:"task"|"approval";title:string;detail:string;responsible:string;delayMinutes:number;slaMinutes:number;assignee?:string;escalateTo?:string};
 export type Advanced={join:"all"|"any";rules:Rule[];onTrue:Step[];onFalse:Step[]};
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Objeto inválido.");return v as Record<string,unknown>;};
 function str(v:unknown,max:number,required=false){if(typeof v!=="string"||v.length>max||(required&&!v.trim()))throw Error("Texto inválido.");return v.trim();}
@@ -8,7 +8,7 @@ function minutes(v:unknown,max:number){if(typeof v!=="number"||!Number.isSafeInt
 function steps(v:unknown):Step[]{
  if(!Array.isArray(v)||v.length>8)throw Error("Até oito etapas por caminho.");
  return v.map(raw=>{const x=obj(raw);if(x.kind!=="task"&&x.kind!=="approval")throw Error("Ação inválida.");
- return {kind:x.kind,title:str(x.title,160,true),detail:str(x.detail,1000),responsible:str(x.responsible,120),delayMinutes:minutes(x.delayMinutes,43200),slaMinutes:minutes(x.slaMinutes,43200)};});
+ return {kind:x.kind,title:str(x.title,160,true),detail:str(x.detail,1000),responsible:str(x.responsible,120),delayMinutes:minutes(x.delayMinutes,43200),slaMinutes:minutes(x.slaMinutes,43200),...(x.assignee===undefined?{}:{assignee:str(x.assignee,120).toLowerCase()}),...(x.escalateTo===undefined?{}:{escalateTo:str(x.escalateTo,120).toLowerCase()})};});
 }
 export function parseAdvanced(v:unknown):Advanced{
  const x=obj(v);if(x.join!=="all"&&x.join!=="any")throw Error("Conector inválido.");

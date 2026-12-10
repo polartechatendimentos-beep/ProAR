@@ -2,7 +2,7 @@ import { parseAdvanced,type Advanced } from "./automation-advanced";
 import { neon } from "@neondatabase/serverless";
 import { neonEnabled } from "@/lib/supabase-rest";
 
-export const triggers = ["manual","os.criada","orcamento.criado","venda.criada","compra.criada","financeiro.criado","pmoc.criado","licitacao.importada","cliente.criado","estoque.criado","produto.criado","fornecedor.criado","equipamento.criado","obra.criada","unidade_obra.criada","unidade_obra.status_alterado","os.status_alterado","orcamento.status_alterado","venda.status_alterado","compra.status_alterado","financeiro.status_alterado","pmoc.status_alterado","licitacao.status_alterado"] as const;
+export const triggers = ["manual","os.criada","orcamento.criado","venda.criada","compra.criada","financeiro.criado","pmoc.criado","licitacao.importada","cliente.criado","estoque.criado","produto.criado","fornecedor.criado","equipamento.criado","obra.criada","unidade_obra.criada","unidade_obra.status_alterado","os.status_alterado","orcamento.status_alterado","venda.status_alterado","compra.status_alterado","financeiro.status_alterado","pmoc.status_alterado","licitacao.status_alterado","documento.vencimento","contrato.vencimento","financeiro.receber_vencimento","financeiro.pagar_vencimento","financeiro.conciliacao_pendente","crm.contato_criado","crm.status_alterado","crm.retorno_pendente","integracao.evento","contrato.obrigacao_criada","contrato.obrigacao_vencimento","contrato.aditivo_registrado","fiscal.pendente"] as const;
 export type Trigger = typeof triggers[number];
 export type Condition = {field:"always"|"status"|"category";equals:string};
 export type Action = {kind:"task"|"approval";title:string;detail:string};
