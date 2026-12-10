@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {parseBankCsv,classifyBatch} from "../lib/automation-bank-preview.ts";
+assert.deepEqual(parseBankCsv("data;valor\n09/12/2026;100,00\n2026-12-10;-23.45"),[{date:"2026-12-09",amount:100},{date:"2026-12-10",amount:-23.45}]);
+assert.throws(()=>parseBankCsv("data;valor\n31/02/2026;100"));
+assert.throws(()=>parseBankCsv("data;valor\n2026-12-10;1.234,56"));
+assert.throws(()=>parseBankCsv("data;valor\n2026-12-10;0"));
+const c={movement_id:"x",title:"QA",movement_date:"2026-12-09",amount:100};
+assert.deepEqual(classifyBatch([{line_no:1,candidates:[c]},{line_no:2,candidates:[c]},{line_no:3,candidates:[]}]).map(r=>r.status),["ambiguous","ambiguous","none"]);
+assert.equal(classifyBatch([{line_no:1,candidates:[c]}])[0].status,"unique");
+assert.equal(classifyBatch([{line_no:1,candidates:[c]},{line_no:2,candidates:Array.from({length:51},(_,i)=>({...c,movement_id:"y"+i}))}])[0].status,"ambiguous");
+console.log("CSV e pré-conciliação: datas, valores e ambiguidades OK");
