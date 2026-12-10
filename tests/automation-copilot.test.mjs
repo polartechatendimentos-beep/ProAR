@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {prepareCopilotDraft,previewCopilotDraft} from "../lib/automation-copilot-draft.ts";
+const allowed=["manual","unidade_obra.status_alterado"];
+const step={kind:"task",title:"Conferir fotos",detail:"Validar registro.",responsible:"Pessoa",assignee:"admin",escalateTo:"outro",delayMinutes:0,slaMinutes:60};
+const raw={name:"Revisar obra",trigger:"unidade_obra.status_alterado",fromStatus:"AG. ACABAMENTO",enabled:true,advanced:{join:"all",rules:[{field:"status",operator:"eq",equals:"SERVIÇO CONCLUÍDO"}],onTrue:[step],onFalse:[{...step,title:"Revisar etapa"}]}};
+test("rascunho sempre pausado, sem responsáveis inventados",()=>{const d=prepareCopilotDraft(raw,allowed);assert.equal(d.enabled,false);assert.equal(d.advanced.onTrue[0].assignee,"");assert.equal(d.advanced.onTrue[0].escalateTo,"");assert.equal(d.advanced.onTrue[0].responsible,"");assert.equal(d.advanced.onFalse[0].assignee,"");});
+test("gatilho inválido, ação externa e etapa vazia são recusados",()=>{assert.throws(()=>prepareCopilotDraft({...raw,trigger:"pix.pagar"},allowed));assert.throws(()=>prepareCopilotDraft({...raw,advanced:{...raw.advanced,onTrue:[{...step,kind:"send"}]}},allowed));assert.throws(()=>prepareCopilotDraft({...raw,advanced:{...raw.advanced,onTrue:[]}},allowed));assert.throws(()=>prepareCopilotDraft({...raw,trigger:"manual"},allowed));});
+test("simulação local respeita status anterior e ramificações",()=>{const d=prepareCopilotDraft(raw,allowed);const facts={previousStatus:"AG. ACABAMENTO",status:"SERVIÇO CONCLUÍDO",category:""};assert.equal(previewCopilotDraft(d,facts).branch,"main");assert.equal(previewCopilotDraft(d,{...facts,status:"INÍCIO DE OBRA"}).branch,"alternative");assert.equal(previewCopilotDraft(d,{...facts,previousStatus:""}).branch,"ignored");});
+test("rejeita prazos inválidos e regras fora do catálogo",()=>{assert.throws(()=>prepareCopilotDraft({...raw,advanced:{...raw.advanced,onTrue:[{...step,slaMinutes:-1}]}},allowed));assert.throws(()=>prepareCopilotDraft({...raw,advanced:{...raw.advanced,rules:[{field:"amount",operator:"eq",equals:"10"}]}},allowed));});

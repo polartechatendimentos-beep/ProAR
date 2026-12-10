@@ -1,0 +1,8 @@
+# Copilot de criação de automações — Dynamics 365 / Power Automate (referência)
+Complementa #452 e #451, refs #426. Não é uma integração licenciada com Microsoft Dynamics.
+A central existente ganha descrição em linguagem natural, sugestão de gatilho, regras E/OU, caminhos alternativos, tarefas/aprovações, esperas e SLA. Usa getOpenAiCredential(company) existente. Envia apenas a descrição fornecida, não cadastros ou histórico. Retorno da IA é validado, desativado e sem funcionário atribuído; não salva ou executa. A prévia usa o mesmo avaliador avançado e valores fictícios; não grava histórico. A confirmação carrega o editor de novo fluxo, preservando fluxos salvos. O administrador revisa e usa o botão existente de salvar. Nenhuma migration ou cron novo.
+## Aceite
+- API sem sessão, tenant distinto ou origem inválida: negar. Descrição curta/longa: 400. Sem credencial, erro/timeout ou JSON inválido: 503 sem exposição de resposta ou chave.
+- Testar com chave de homologação e descrição sem dados pessoais. Verificar que o modelo não recebe registros. Testar tentativa de gatilho inexistente, ação externa, ativação e atribuição de funcionário. Verificar regras, status anterior, caminho alternativo, SLA, simulação e ausência de escrita até confirmação de salvamento.
+- Validar #452 antes deste PR; rebase se houver alteração paralela. Rodar CI, build, preview autenticado. Não ativar fluxos e não publicar automaticamente.
+- Limites: valores de status/categoria sugeridos precisam de revisão; a prévia não garante evento real, autorização de execução ou entrega. Sem teste real da IA nesta implementação.
