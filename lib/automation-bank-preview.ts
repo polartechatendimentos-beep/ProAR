@@ -28,3 +28,15 @@ export function classifyBatch(lines:PreviewLine[]){
  for(const line of lines)for(const candidate of line.candidates)counts.set(candidate.movement_id,(counts.get(candidate.movement_id)??0)+1);
  return lines.map(line=>({...line,status:line.candidates.length===0?"none":!limited&&line.candidates.length===1&&counts.get(line.candidates[0].movement_id)===1?"unique":"ambiguous"}));
 }
+
+export function bankEvidenceMatches(row:unknown,movement:{kind?:unknown;createdAt?:unknown;signedValue?:unknown}):boolean{
+ if(!validBankRow(row)||!["Baixa","Estorno"].includes(String(movement.kind))||typeof movement.signedValue!=="number"||!Number.isFinite(movement.signedValue)||typeof movement.createdAt!=="string")return false;
+ const recorded=movement.createdAt.slice(0,10);
+ if(!validBankRow({date:recorded,amount:row.amount}))return false;
+ return Math.round(movement.signedValue*100)===Math.round(row.amount*100)&&Math.abs(Date.parse(recorded)-Date.parse(row.date))<=2*86400000;
+}
+export function bankReference(value:unknown):string|null{
+ if(typeof value!=="string")return null;
+ const clean=value.trim();
+ return clean.length>=3&&clean.length<=200&&!/[\x00-\x1f\x7f]/.test(clean)?clean:null;
+}
