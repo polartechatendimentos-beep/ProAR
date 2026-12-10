@@ -4,10 +4,12 @@ import {sessionFromRequest,hasPermission} from "@/lib/permissions";
 import {procurementAccess} from "@/lib/procurement/access";
 import {validateCompanyAccess} from "@/lib/company-access";
 import {automationSql,primaryAutomationCompany} from "@/lib/automation-production";
+import {analyzeDossierReferences,type DossierReference} from "@/lib/automation-dossier-ai";
 import {extractRequirements} from "@/lib/automation-requirements";
 import {validateExtraction} from "@/lib/bidding-document-audit";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
+export const maxDuration=45;
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 async function access(request:NextRequest){
@@ -24,7 +26,8 @@ export async function GET(request:NextRequest){
  sql.query('SELECT id,report,actor,created_at AS "createdAt" FROM proar_rpa_requirements WHERE company_id=$1 AND file_id=$2::uuid ORDER BY created_at DESC LIMIT 10',[a.company,file]),
  sql.query('SELECT category,received::int,reviewed_current::int AS "reviewedCurrent" FROM proar_rpa_document_inventory($1)',[a.company])]);
  const decisions=await sql.query('SELECT d.id,d.report_id AS "reportId",d.item_no AS "itemNo",d.decision,d.note,d.actor,d.created_at AS "createdAt" FROM proar_rpa_requirement_decisions d JOIN proar_rpa_requirements r ON r.id=d.report_id AND r.company_id=d.company_id WHERE d.company_id=$1 AND r.file_id=$2::uuid ORDER BY d.created_at DESC,d.id DESC LIMIT 1000',[a.company,file]);
- return reply({reports,inventory,decisions});
+ const advice=await sql.query('SELECT ai.id,ai.report_id AS "reportId",ai.result,ai.actor,ai.created_at AS "createdAt" FROM proar_rpa_requirement_ai ai JOIN proar_rpa_requirements r ON r.id=ai.report_id AND r.company_id=ai.company_id WHERE ai.company_id=$1 AND r.file_id=$2::uuid ORDER BY ai.created_at DESC LIMIT 10',[a.company,file]);
+ return reply({reports,inventory,decisions,advice,aiEnabled:process.env.PROAR_DOSSIER_AI_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY)});
  }catch{return reply({error:"Matriz indisponível."},503);}
 }
 export async function POST(request:NextRequest){
@@ -43,6 +46,18 @@ export async function POST(request:NextRequest){
   const hash=createHash("sha256").update(JSON.stringify({text:b.text,extraction,algorithm:1})).digest("hex");
   const [saved]=await sql.query("SELECT proar_rpa_save_requirements($1,$2::uuid,$3,$4::jsonb,$5) AS id",[a.company,b.fileId,hash,JSON.stringify(report),a.actor]);
   return saved?.id?reply({success:true,id:saved.id}):reply({error:"Análise não registrada."},409);
+ }
+ if(b.operation==="ai_analyze"){
+  if(!uuid(b.reportId)||b.consent!==true)return reply({error:"Confirme o envio dos trechos públicos à IA."},400);
+  if(process.env.PROAR_DOSSIER_AI_ENABLED!=="true"||!process.env.OPENAI_API_KEY)return reply({error:"IA documental desabilitada."},503);
+  const [row]=await sql.query("SELECT r.report,ai.id AS existing FROM proar_rpa_requirements r LEFT JOIN proar_rpa_requirement_ai ai ON ai.report_id=r.id AND ai.company_id=r.company_id WHERE r.company_id=$1 AND r.id=$2::uuid",[a.company,b.reportId]);
+  if(!row)return reply({error:"Matriz não encontrada."},404);
+  if(row.existing)return reply({success:true,id:row.existing,reused:true});
+  const report=row.report as {items?:DossierReference[]};
+  if(!Array.isArray(report.items)||!report.items.length)return reply({error:"Matriz sem referências."},422);
+  const result=await analyzeDossierReferences(report.items);
+  const [saved]=await sql.query("SELECT proar_rpa_save_ai($1,$2::uuid,$3::jsonb,$4) AS id",[a.company,b.reportId,JSON.stringify(result),a.actor]);
+  return saved?.id?reply({success:true,id:saved.id}):reply({error:"Análise IA não registrada."},409);
  }
  if(b.operation==="decide"){
   if(!uuid(b.reportId)||!Number.isInteger(b.itemNo)||b.itemNo<0||b.itemNo>119||!["applicable","not_applicable","needs_review"].includes(b.decision)||typeof b.note!=="string"||b.note.trim().length<5||b.note.trim().length>1000)return reply({error:"Decisão inválida."},400);
