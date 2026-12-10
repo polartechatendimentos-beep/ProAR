@@ -426,3 +426,25 @@
  :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .quickPanel footer .primary:not(:disabled){background:linear-gradient(180deg,#40eaf5,#10bfd4)!important;color:#03212e!important;border-color:#64ebf5!important}
  :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .quickPanel footer{border-top:1px solid #2d6072}
 }
+
+/* Field Service: same palette and compact cards as the Agenda. */
+.fieldManagement{margin:16px 0;min-width:0;color:var(--ux-text,#19334e);font-variant-numeric:tabular-nums}
+.fieldHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.fieldHeading small{font-size:10px;font-weight:750;letter-spacing:.08em;color:var(--proar-accent,var(--ux-cyan,#1767d5))}
+.fieldHeading h3{display:flex;align-items:center;gap:8px;margin:5px 0!important;font-size:17px!important}
+.fieldHeading p{margin:0;color:var(--ux-muted,#64788f)!important}
+.fieldKpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.fieldKpis article{min-width:0;display:grid;gap:5px;padding:12px;border:1px solid var(--ux-border,#dce5ef);border-radius:10px;background:var(--ux-card,#fff)}
+.fieldKpis small{font-size:11px;color:var(--ux-muted,#64788f);overflow-wrap:anywhere}
+.fieldKpis strong{font-size:22px!important;line-height:1.2;color:var(--proar-accent,var(--ux-cyan,#1767d5))!important}
+.fieldManagement .insights{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fieldManagement .insights details{min-width:0;overflow-wrap:anywhere;border-color:var(--ux-border,#dce5ef)}
+.fieldManagement .insights summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
+.fieldManagement .insights summary svg{color:var(--proar-accent,var(--ux-cyan,#1767d5));flex-shrink:0}
+.fieldManagement .insights summary span{flex-basis:100%;font-size:11px}
+.fieldManagement .insights article{padding:10px 0;border-top:1px solid var(--ux-border,#dce5ef)}
+.fieldManagement .insights label{display:grid;gap:6px;font-size:12px;margin:8px 0;color:var(--ux-text,#19334e)}
+.fieldManagement .insights :is(input,select){min-width:0;width:100%;padding:9px;border:1px solid var(--ux-border,#dce5ef);border-radius:8px;background:var(--ux-card,#fff);color:var(--ux-text,#19334e);font:inherit}
+.fieldManagement .insights a{display:inline-flex;align-items:center;padding:8px;min-height:36px;color:var(--proar-accent,var(--ux-cyan,#1767d5));font-weight:600}
+.fieldManagement .insights :is(a,summary):focus-visible{outline:2px solid var(--proar-accent,#1767d5);outline-offset:3px}
+@media(max-width:700px){.fieldKpis{grid-template-columns:repeat(2,minmax(0,1fr))}.fieldManagement .insights{grid-template-columns:minmax(0,1fr)}.fieldManagement .insights button{max-width:100%;white-space:normal;text-align:left}}

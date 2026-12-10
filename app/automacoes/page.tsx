@@ -3,6 +3,8 @@ import {useCallback,useEffect,useState} from "react";
 import {Workflow,ArrowLeft,Zap,GitBranch,ClipboardList,RefreshCw,ShieldCheck,Plus} from "lucide-react";
 import Link from "next/link";
 import AdvancedEditor,{type AutomationEmployee} from "./AdvancedEditor";
+import AutomationCopilot from "./AutomationCopilot";
+import WorkOperationsInsight from "./WorkOperationsInsight";
 import styles from "./automation.module.css";
 import type {Definition,Trigger,Condition,Action} from "@/lib/automation-production";
 
@@ -29,7 +31,7 @@ const templates:Definition[]=[
   {...blank(),name:"Financeiro: revisar conciliação",trigger:"financeiro.conciliacao_pendente",action:{kind:"task",title:"Conferir movimento bancário",detail:"Validar referência e comprovante no módulo Financeiro."}},
   {...blank(),name:"Documentos: renovar em até 30 dias",trigger:"documento.vencimento",condition:{field:"status",equals:"Até 30 dias"},action:{kind:"task",title:"Providenciar renovação documental",detail:"Conferir validade no cadastro de origem e providenciar renovação."}},
   {...blank(),name:"Contratos: revisar vigência",trigger:"contrato.vencimento",condition:{field:"status",equals:"Até 30 dias"},action:{kind:"approval",title:"Revisar vigência contratual",detail:"Conferir saldo, prazo e possibilidade legal de prorrogação."}},
-  {...blank(),name:"Obra: unidade concluída",trigger:"unidade_obra.status_alterado",condition:{field:"status",equals:"CONCLUÍDO"},action:{kind:"task",title:"Conferir unidade concluída",detail:"Validar acabamento, fotos e checklist antes do fechamento."}},
+  {...blank(),name:"Obra: unidade concluída",trigger:"unidade_obra.status_alterado",condition:{field:"status",equals:"SERVIÇO CONCLUÍDO"},action:{kind:"task",title:"Conferir unidade concluída",detail:"Validar acabamento, fotos e checklist antes do fechamento."}},
   {...blank(),name:"Orçamento: aprovação",trigger:"orcamento.status_alterado",condition:{field:"status",equals:"Aprovado"},action:{kind:"task",title:"Revisar orçamento aprovado",detail:"Conferir condições e encaminhar ao planejamento."}},
   {...blank(),name:"Ordem de serviço: conferir agendamento",trigger:"os.criada",action:{kind:"task",title:"Conferir nova OS",detail:"Revisar técnico, horário e endereço."}},
   {...blank(),name:"Orçamento: acompanhamento",trigger:"orcamento.criado",action:{kind:"task",title:"Acompanhar orçamento",detail:"Conferir proposta e programar retorno."}},
@@ -62,9 +64,11 @@ export default function AutomationPage(){
     {error&&<p role="alert" className={styles.error}>{error}</p>}{notice&&<p role="status" className={styles.notice}>{notice}</p>}
     {!loaded?<section className={styles.panel}><p>{error?"Entre com a conta administrativa da PolarTech para acessar a central.":"Carregando central..."}</p><button onClick={()=>void load().catch(e=>setError(e.message))}>Tentar novamente</button></section>:<>
       <div className={styles.metrics}>{[[flows.length,"Fluxos"],[flows.filter(f=>f.enabled).length,"Ativos"],[summary.approvals,"Aprovações pendentes"],[summary.tasks,"Tarefas pendentes"]].map(([n,t])=><article key={t}><strong>{n}</strong><span>{t}</span></article>)}</div>
+      <WorkOperationsInsight/>
       <div className={styles.grid}>
         <aside className={styles.panel}><h2>Meus fluxos</h2>{!flows.length&&<p>Nenhum fluxo cadastrado.</p>}{flows.map(f=><button className={styles.flow} aria-pressed={editing===f.id} key={f.id} onClick={()=>{setEditing(f.id);setDraft(f);}}><b>{f.name}</b><small>{f.enabled?"Ativo":"Desativado"}</small></button>)}<h2>Modelos prontos</h2>{templates.map(t=><button className={styles.flow} key={t.name} onClick={()=>reset(t)}>{t.name}</button>)}</aside>
         <section className={styles.panel}><h2>{editing?"Editar fluxo":"Criar fluxo"}</h2>
+          <AutomationCopilot labels={labels} disabled={busy||!loaded} onApply={value=>reset({...value,enabled:false})}/>
           <label>Nome<input value={draft.name} maxLength={120} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
           <div className={styles.step} data-tone="blue"><h3><Zap size={18}/> 1. Gatilho</h3><label>Quando iniciar<select disabled={editing!==null} value={draft.trigger} onChange={e=>setDraft({...draft,trigger:e.target.value as Trigger,fromStatus:""})}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>{draft.trigger.endsWith(".status_alterado")&&<label>Status anterior (opcional; vazio = qualquer)<input maxLength={120} value={draft.fromStatus??""} onChange={e=>setDraft({...draft,fromStatus:e.target.value})}/><small>O status de destino é definido nas condições abaixo.</small></label>}</div>
           <label className={styles.check}><input type="checkbox" checked={!!draft.advanced} onChange={e=>{if(e.target.checked){setDraft({...draft,advanced:{join:"all",rules:draft.condition.field==="always"?[]:[{field:draft.condition.field,operator:"eq",equals:draft.condition.equals}],onTrue:[{...draft.action,responsible:"",delayMinutes:0,slaMinutes:1440}],onFalse:[]}});}else{const {advanced,...base}=draft;setDraft({...base,action:advanced?.onTrue[0]?{kind:advanced.onTrue[0].kind,title:advanced.onTrue[0].title,detail:advanced.onTrue[0].detail}:base.action});}}}/> Modo avançado (regras E/OU e etapas)</label>

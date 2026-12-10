@@ -1,4 +1,6 @@
 import {schedulingConflicts,unscheduledVisits,type ScheduledVisit} from "./agenda-conflict-guards.ts";
+import {fieldServiceHistory} from "./field-service-history.ts";
+import {visitTimingSummary} from "./agenda-visit-timing.ts";
 import {technicianProductivity} from "./agenda-technician-metrics.ts";
 import {validAgendaDate,closedAgendaOrder,type AgendaOrder} from "./agenda-calendar.ts";
 const technicianName=(value:string)=>/^(não definido|nao definido|a definir|sem técnico|técnico a definir)$/i.test(value.trim())?"":value.trim();
@@ -13,5 +15,7 @@ export function agendaInsights<T extends AgendaOrder>(companyId:string,orders:T[
  for(const candidate of scheduled){const [hours,minutes]=candidate.start.split(":").map(Number);if(hours*60+minutes+candidate.durationMinutes>1440)continue;for(const conflict of schedulingConflicts(companyId,candidate,scheduled)){const key=JSON.stringify([candidate.id,conflict.orderId].sort());if(!pairs.has(key))pairs.set(key,{first:orders.find(order=>order.id===candidate.id)!,second:orders.find(order=>order.id===conflict.orderId)!});}}
  const metrics=technicianProductivity(companyId,visits,startDate,endDate).map(row=>({...row,name:names.get(row.technicianId)||row.technicianId})).sort((a,b)=>a.name.localeCompare(b.name));
  const missingDuration=visits.filter(visit=>visit.date>=startDate&&visit.date<=endDate&&!/cancelad|conclu[ií]d|finalizad/i.test(visit.status)&&(!Number.isInteger(visit.durationMinutes)||visit.durationMinutes<=0||visit.durationMinutes>1440)).length;
- return{pending,conflicts:[...pairs.values()],metrics,missingDuration};
+ const timing=visitTimingSummary(orders,startDate,endDate);
+ const history=fieldServiceHistory(companyId,orders,startDate,endDate);
+ return{pending,conflicts:[...pairs.values()],metrics,missingDuration,timing,history};
 }
