@@ -79,7 +79,8 @@
    Scoped to dark authenticated ERP and field mode; light, high contrast and print stay intact. */
 @media screen and (forced-colors:none) {
   html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]):has(.app-shell),
-  html:not([data-proar-high-contrast="true"]) .proar-ui-field[data-proar-appearance="dark"]:not([data-proar-accessible="true"]) {
+  html:not([data-proar-high-contrast="true"]) .proar-ui-field[data-proar-appearance="dark"]:not([data-proar-accessible="true"]),
+  .proar-automation-surface[data-proar-appearance="dark"]:not([data-proar-accessible="true"]) {
     --kbd-bg:#03131f;--kbd-surface:#061c29;--kbd-card:#092432;--kbd-soft:#103443;
     --kbd-hover:#164454;--kbd-line:#285367;--kbd-control:#487789;
     --kbd-action:#08748b;--kbd-action-hover:#096477;--kbd-accent:#58e6f3;
