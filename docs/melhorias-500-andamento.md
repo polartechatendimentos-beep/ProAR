@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 73 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 207 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–106, 115–117, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 78 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 107–114, 118–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 202 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -442,3 +442,12 @@ A prévia de `1b8b6a1` ficou pronta. `/atendimento` retornou HTTP 200. Sem sess�
 A verificação direcionada passou com 35 testes e a suíte local com 913. Os fixtures cobriram seleção do menu, pausa humana, consentimento, cópia da resposta, reentrega, mensagens externas, isolamento de empresas e a revisão do orçamento de R$ 2.500 à vista ou 10 × R$ 277,50, sem inferir taxa. Nenhuma mensagem real foi enviada. A homologação autenticada e a integração integral com produção continuam pendentes.
 
 A prévia de `2a7d88d` ficou pronta. O Atendimento respondeu HTTP 200. Sem sessão, a API da fila respondeu HTTP 401 e a API de observação do Webmail respondeu HTTP 403. As interações autenticadas do painel e a comparação final com os PRs #387 e #399 ainda precisam ser verificadas.
+
+## Transferências entre setores — itens 105–106 e 115–117
+
+- **105 e 115, parcialmente validados.** A transferência exige motivo e resumo e registra setor de origem, destino, operador e horário na conversa. O servidor exige escrita e restringe a ação ao responsável ou à gestão quando já há atribuição. O resumo fica fora da projeção da fila.
+- **106, parcialmente validado.** A ficha mostra se há responsável no setor de destino. A confirmação explícita de aceite e a retenção do responsável anterior (107) seguem pendentes.
+- **116, parcialmente validado.** A devolução preenche setor e resumo da última transferência. O servidor exige o identificador da transferência atual para rejeitar devoluções de telas desatualizadas.
+- **117, parcialmente validado.** A gestão vê um aviso na conversa após três transferências em 24 horas. Falta aviso consolidado na fila. Registros antigos sem metadados permanecem no histórico geral.
+
+O teste funcional conferiu transferência, devolução, permissões, campos obrigatórios, proteção contra ação desatualizada e ausência de envio ao cliente. A suíte local passou com 914 testes, incluindo os fixtures simulados de WhatsApp Web, perfil e orçamento revisado. Nenhuma mensagem real foi enviada.

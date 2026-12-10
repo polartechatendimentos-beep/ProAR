@@ -28,7 +28,7 @@ test('sector read permission cannot authorize writes and collaborators cannot st
  assert.throws(()=>applyChatCommand(financial,mixed,{requestId:id,action:'send',text:'Cobrança'},'2026-11-12T11:00:00Z'),/Acesso negado/);
  assert.throws(()=>applyChatCommand({...chat(),assignee:'outro'},actor,{requestId:id,action:'claim'},'2026-11-12T11:00:00Z'),/atribuído/);
  assert.throws(()=>applyChatCommand({...chat(),optOut:true},actor,{requestId:id,action:'send',text:'Olá'},'2026-11-12T11:00:00Z'),/interrupção/);
- const transferred=applyChatCommand(chat(),actor,{requestId:id,action:'transfer',sector:'Financeiro'},'2026-11-12T11:00:00Z').chat;
+ const transferred=applyChatCommand(chat(),actor,{requestId:id,action:'transfer',sector:'Financeiro',transferReason:'Nota fiscal',transferSummary:'Conferir boleto'},'2026-11-12T11:00:00Z').chat;
  assert.equal(transferred.sector,'Financeiro');assert.equal(transferred.messages.at(-1).actor,'jose');assert.equal(canReadChat(actor,transferred),false);
 });
 test('webhook authentication is per company and rejects own messages, groups and wrong instance',()=>{
@@ -68,4 +68,28 @@ test('only a manager can record renewed consent and automatic replies remain pau
  const blocked={...chat(),optOut:true};assert.throws(()=>applyChatCommand(blocked,actor,{requestId:id,action:'consent',text:'Cliente autorizou por telefone'},'2026-11-12T11:00:00Z'),/Somente a gestão/);
  const renewed=applyChatCommand(blocked,{...actor,admin:true},{requestId:id,action:'consent',text:'Cliente autorizou por telefone'},'2026-11-12T11:00:00Z').chat;
  assert.equal(renewed.optOut,false);assert.equal(renewed.botPaused,true);assert.equal(renewed.messages.at(-1).direction,'event');assert.ok(renewed.messages.at(-1).text.includes('Cliente autorizou por telefone'));
+});
+
+test("transfer and return audit the route without exposing summaries in the queue", async()=>{
+ const {chatQueueSummary}=await import("../lib/chatdesk-local.ts");
+ const now="2026-11-12T11:00:00Z";
+ const input={...chat(),assignee:actor.username};
+ const forward={requestId:id,action:"transfer",sector:"Financeiro",transferReason:"Faturamento",transferSummary:"Conferir nota da visita"};
+ assert.throws(()=>applyChatCommand({...input,assignee:"outro"},actor,forward,now),/responsável/);
+ assert.throws(()=>applyChatCommand({...input,stage:"Concluído"},actor,forward,now),/Reabra/);
+ assert.throws(()=>applyChatCommand(input,actor,{...forward,transferReason:"a".repeat(161)},now),/160/);
+ assert.throws(()=>applyChatCommand(input,actor,{...forward,transferSummary:" "},now),/motivo e o resumo/);
+ const sent=applyChatCommand(input,actor,forward,now).chat;
+ assert.equal(sent.assignee,"");
+ assert.equal(sent.botPaused,true);
+ assert.deepEqual(sent.messages.at(-1).transfer,{from:"Técnico",to:"Financeiro",reason:"Faturamento",summary:"Conferir nota da visita"});
+ assert.doesNotMatch(JSON.stringify(chatQueueSummary(sent)),/Conferir nota/);
+ const finance={...actor,username:"financeiro",sectors:["Financeiro"],writeSectors:["Financeiro"]};
+ const back={...forward,requestId:"00000000-0000-4000-a000-000000000002",action:"transferBack",returnOf:id,transferReason:"Nota conferida"};
+ assert.throws(()=>applyChatCommand(sent,actor,back,now),/Acesso negado/);
+ assert.throws(()=>applyChatCommand(sent,finance,{...back,returnOf:"atrasada"},now),/mudou/);
+ const returned=applyChatCommand(sent,finance,back,now).chat;
+ assert.equal(returned.sector,"Técnico");
+ assert.equal(returned.messages.at(-1).transfer.returnOf,id);
+ assert.equal(returned.messages.filter(message=>message.direction==="out").length,0);
 });

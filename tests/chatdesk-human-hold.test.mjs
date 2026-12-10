@@ -13,7 +13,7 @@ const issue=(chat,action,fields={})=>applyChatCommand(chat,actor,{requestId:"e7a
 
 test("operator takeover actions cancel only unsent automatic replies; notes and manual/in-flight sends stay intact",()=>{
  const messages=[row("pending",{hoursNoticeFor:"exterior"}),row("manual",{actor:"outro"}),row("in-flight",{status:"dispatching"}),row("accepted",{status:"accepted",providerMessageId:"receipt"}),row("unknown",{status:"unknown"})];
- for(const [action,fields] of [["claim",{}],["bot",{paused:true}],["transfer",{sector:"Técnico"}],["stage",{stage:"Concluído"}],["send",{text:"Seguir com a equipe."}],["consent",{text:"Cliente solicitou novamente."}]]){
+ for(const [action,fields] of [["claim",{}],["bot",{paused:true}],["transfer",{sector:"Técnico",transferReason:"Manutenção",transferSummary:"Conferir visita"}],["stage",{stage:"Concluído"}],["send",{text:"Seguir com a equipe."}],["consent",{text:"Cliente solicitou novamente."}]]){
   const chat=issue({...empty(),botPaused:true,assistantHandoffAt:at,messages},action,fields);
   assert.equal(chat.assistantHandoffAt,undefined);
   assert.equal(chat.messages[0].status,"blocked-human");

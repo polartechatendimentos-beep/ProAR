@@ -56,6 +56,54 @@ function QuickReplyExcerpt({text,disabled,onInsert}:{text:string;disabled:boolea
     <button type="button" disabled={disabled||!selection} onClick={()=>onInsert(selection)}>Inserir trecho selecionado</button>
   </div>;
 }
+function ChatTransferPanel({chat,actor,disabled,onTransfer,now}:{
+  chat: ChatConversation; actor: ChatActor; disabled: boolean; now: number;
+  onTransfer: (action: "transfer" | "transferBack", extra: Record<string,unknown>) => void;
+}) {
+  const [sector,setSector] = useState("");
+  const [reason,setReason] = useState("");
+  const [summary,setSummary] = useState("");
+  const [returnOf,setReturnOf] = useState("");
+  const transfers = chat.messages.filter(message=>message.direction==="event" && message.transfer);
+  const latest = transfers.at(-1);
+  const returnTarget = latest?.transfer?.to===chat.sector ? latest.transfer.from : undefined;
+  const busy = disabled || chat.stage==="Concluído" || Boolean(chat.assignee && chat.assignee!==actor.username && !actor.admin);
+  const cutoff = now-24*60*60_000;
+  const recent = transfers.filter(message=>Date.parse(message.at)>=cutoff).length;
+  return <details>
+    <summary>Transferência entre setores</summary>
+    {latest?.transfer?.to===chat.sector && <p role="status">{chat.assignee
+      ? `Setor de destino com responsável: ${chat.assignee}`
+      : "Setor de destino ainda sem responsável"}</p>}
+    {actor.admin && recent>=3 && <p role="status">{recent} transferências nas últimas 24 horas.</p>}
+    <form onSubmit={event=>{
+      event.preventDefault();
+      if (busy || !sector || !reason.trim() || !summary.trim()) return;
+      onTransfer(returnOf?"transferBack":"transfer",{sector,transferReason:reason,transferSummary:summary,returnOf});
+    }}>
+      <fieldset disabled={busy}>
+        <label>Setor de destino<select required value={sector} onChange={event=>{setReturnOf("");setSector(event.target.value);}}>
+          <option value="">Selecione um setor</option>
+          {chatSectors.filter(item=>item!==chat.sector).map(item=><option key={item}>{item}</option>)}
+        </select></label>
+        <label>Motivo<input required maxLength={160} value={reason} onChange={event=>setReason(event.target.value)}/></label>
+        <label>Resumo para o novo setor<textarea required maxLength={1000} value={summary} onChange={event=>setSummary(event.target.value)}/></label>
+        <button type="submit" disabled={!sector || !reason.trim() || !summary.trim()}>{returnOf?"Confirmar devolução":"Transferir atendimento"}</button>
+        {returnTarget && latest?.transfer && <button type="button" onClick={()=>{
+          setReturnOf(latest.id);setSector(returnTarget);setReason("");setSummary(latest.transfer?.summary || "");
+        }}>Preparar devolução para {returnTarget}</button>}
+      </fieldset>
+    </form>
+    <details><summary>Histórico de transferências ({transfers.length})</summary>
+      {transfers.length ? <ol className={styles.automationHistory}>{[...transfers].reverse().map(message=><li key={message.id}>
+        <strong>{message.transfer?.from} → {message.transfer?.to}</strong>
+        <small>{message.actor} · {stamp(message.at)}{message.transfer?.returnOf?" · Devolução":""}</small>
+        {message.transfer?.reason && <p>Motivo · {message.transfer.reason}</p>}
+        {message.transfer?.summary && <p>{message.transfer.summary}</p>}
+      </li>)}</ol> : <p>Nenhuma transferência com registro detalhado.</p>}
+    </details>
+  </details>;
+}
 export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
   const [webmailOpen, setWebmailOpen] = useState(false);
@@ -605,7 +653,7 @@ export default function Atendimento() {
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
       if (data.saved || data.status === "accepted") { pending.current = null; if (action === "send" && extra.quoteId) setQuote(current => current && current.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action === "note", previous => previous === extra.text ? "" : previous); }
-      if (action === "transfer") { selectConversation(""); } else await loadChat(chat.phone);
+      if (action === "transfer" || action === "transferBack") { selectConversation(""); } else await loadChat(chat.phone);
       await loadQueue();
     } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
     finally { if(scope===viewGeneration.current)setBusy(false); }
@@ -822,8 +870,11 @@ export default function Atendimento() {
         <header className={styles.chatHeader}><div className={styles.chatIdentity}><ContactAvatar name={chat.name} stableKey={chat.phone}/><div><h2>{chat.name || "Contato sem nome"}</h2><p>+{chat.phone} • {chat.sector} • {chat.assignee || "Sem responsável"}</p></div></div><div className={styles.chatHeaderActions}><button className={styles.claimAction} disabled={busy || !canWrite} onClick={() => void command("claim")}>Assumir atendimento</button>{answerButton(chat)}</div></header>
         {chat.optOut && <p className={styles.warning}>O cliente pediu a interrupção das mensagens. O envio está bloqueado.</p>}
         <details key={chat.phone} className={styles.threadTools}><summary>Ferramentas da conversa{searchingThread ? " · Busca ativa" : ""}</summary>
-        <div className={styles.actions}><button type="button" onClick={() => setTab("Ações no sistema")}>Cadastro e agendamento</button><select aria-label="Etapa do atendimento" disabled={busy || !canWrite} value={chat.stage} onChange={event => void command("stage", { stage: event.target.value })}>{chatStages.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Transferir para setor" disabled={busy || !canWrite} value="" onChange={event => { if (event.target.value) void command("transfer", { sector: event.target.value }); }}><option value="">Transferir para…</option>{chatSectors.filter(item => item !== chat.sector).map(item => <option key={item}>{item}</option>)}</select></div>
+        <div className={styles.actions}><button type="button" onClick={() => setTab("Ações no sistema")}>Cadastro e agendamento</button><select aria-label="Etapa do atendimento" disabled={busy || !canWrite} value={chat.stage} onChange={event => void command("stage", { stage: event.target.value })}>{chatStages.map(item => <option key={item}>{item}</option>)}</select></div>
         
+        <ChatTransferPanel key={companyId+":"+chat.phone+":"+chat.sector} chat={chat} actor={queue.actor}
+          disabled={busy || !canWrite} now={queueClock} onTransfer={(action,extra)=>void command(action,extra)}/>
+
         {evidence&&<section className={styles.messageEvidence} aria-label="Evidências da conversa">
           <details><summary>Recebimento e envio</summary>
             <div className={styles.messageEvidenceGrid}>

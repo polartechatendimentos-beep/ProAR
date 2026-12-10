@@ -77,7 +77,11 @@ export async function POST(request: NextRequest) {
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");
-    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, messageId: typeof body.messageId === "string" ? body.messageId : undefined, quoteId: typeof body.quoteId === "string" ? body.quoteId : undefined };
+    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, messageId: typeof body.messageId === "string" ? body.messageId : undefined, quoteId: typeof body.quoteId === "string" ? body.quoteId : undefined,
+      transferReason: typeof body.transferReason === "string" ? body.transferReason : undefined,
+      transferSummary: typeof body.transferSummary === "string" ? body.transferSummary : undefined,
+      returnOf: typeof body.returnOf === "string" ? body.returnOf : undefined,
+    };
     if (command.action === "linkOrder") {
       if (!hasPermission(access.session, "os.visualizar")) return reply({ error: "Sem permissão para consultar OS." }, 403);
       const db = await chatDb(access.companyId);
