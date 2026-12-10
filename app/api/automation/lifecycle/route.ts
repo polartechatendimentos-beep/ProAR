@@ -16,7 +16,7 @@ export async function GET(request:NextRequest){
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
  const sql=automationSql();
  const [rows,summary]=await Promise.all([
- sql.query('SELECT kind,source_id AS "sourceId",CASE WHEN eligible THEN customer_id ELSE NULL END AS "customerId",eligible,reason,due_date::text AS "dueDate",balance::float8 AS balance,score FROM proar_lifecycle_candidates($1) ORDER BY eligible DESC,kind,due_date NULLS LAST,source_id LIMIT 200',[a.company]),
+ sql.query('SELECT c.kind,c.source_id AS "sourceId",CASE WHEN c.eligible THEN c.customer_id ELSE NULL END AS "customerId",c.eligible,c.reason,c.due_date::text AS "dueDate",c.balance::float8 AS balance,c.score,coalesce(f.revision,0) AS "followupRevision",f.decision AS "followupDecision",f.review_on::text AS "reviewOn",coalesce(f.contact_paused,false) AS "contactPaused" FROM proar_lifecycle_candidates($1) c LEFT JOIN proar_lifecycle_followup_view($1) f ON f.kind=c.kind AND f.source_id=c.source_id ORDER BY c.eligible DESC,c.kind,c.due_date NULLS LAST,c.source_id LIMIT 200',[a.company]),
  sql.query("SELECT kind,reason,count(*)::int AS total,avg(score)::float8 AS average FROM proar_lifecycle_candidates($1) GROUP BY kind,reason",[a.company])
  ]);
  return reply({rows,summary,checkedAt:new Date().toISOString(),limit:200});
@@ -30,7 +30,7 @@ export async function POST(request:NextRequest){
  const sql=automationSql();
  if(body?.operation==="billing_draft"){
   if(Object.keys(body).some(k=>!["operation","sourceId","customerId","confirmed"].includes(k))||typeof body.sourceId!=="string"||body.sourceId.length>200||typeof body.customerId!=="string"||body.customerId.length>200||body.confirmed!==true)return reply({error:"Confirme a conferência humana."},400);
-  const [r]=await sql.query("SELECT source_id,due_date::text AS due_date,balance::float8 AS balance FROM proar_lifecycle_candidates($1) WHERE kind='billing' AND eligible AND source_id=$2 AND customer_id=$3",[a.company,body.sourceId,body.customerId]);
+  const [r]=await sql.query("SELECT c.source_id,c.due_date::text AS due_date,c.balance::float8 AS balance FROM proar_lifecycle_candidates($1) c LEFT JOIN proar_lifecycle_followup_view($1) f ON f.kind=c.kind AND f.source_id=c.source_id WHERE c.kind='billing' AND c.eligible AND c.source_id=$2 AND c.customer_id=$3 AND NOT coalesce(f.contact_paused,false)",[a.company,body.sourceId,body.customerId]);
   if(!r)return reply({error:"O título não está mais elegível. Atualize a consulta."},409);
   return reply({draft:billingReviewDraft(String(r.source_id),String(r.due_date),Number(r.balance)),checkedAt:new Date().toISOString(),sent:false});
  }
