@@ -1,4 +1,6 @@
 "use client";
+import {ProarModuleTitle} from "@/components/ProarModuleTitle";
+import {FileSignature} from "lucide-react";
 import {useCallback,useEffect,useState} from "react";
 import Link from "next/link";
 import styles from "../automation.module.css";
@@ -19,7 +21,7 @@ export default function PrivateContracts(){
  const current=data.contracts.find(c=>c.id===selected);
  const employee=(v:string)=>data.employees.find(e=>e.username===v)?.displayName??v;
  const employeeOptions=()=>data.employees.map(e=><option key={e.username} value={e.username}>{e.displayName}</option>);
- return <main className={styles.shell}><Link className={styles.back} href="/automacoes">Voltar à Automação 360</Link><header className={styles.hero}><div><small>AUTOMAÇÃO 360</small><h1>Contratos privados</h1><p>Vigência, valores declarados, aditivos e obrigações vinculados aos clientes existentes.</p></div><button disabled={busy} onClick={()=>void load().catch(e=>setMessage(e.message))}>Atualizar</button></header>
+ return <main className={styles.shell}><Link className={styles.back} href="/automacoes">Voltar à Automação 360</Link><header className={styles.hero}><div><small>AUTOMAÇÃO 360</small><ProarModuleTitle icon={FileSignature} moduleName="Vendas">Contratos privados</ProarModuleTitle><p>Vigência, valores declarados, aditivos e obrigações vinculados aos clientes existentes.</p></div><button disabled={busy} onClick={()=>void load().catch(e=>setMessage(e.message))}>Atualizar</button></header>
  <section className={styles.panel}><h2>Novo contrato</h2><p>Controle administrativo. Não assina contratos, não gera notas, pagamentos ou reajustes automaticamente.</p><form onSubmit={e=>{e.preventDefault();void mutate({operation:"create",requestId:crypto.randomUUID(),...draft,amount:Number(draft.amount)},()=>setDraft(blank));}}>
  <label>Cliente<select required value={draft.customerId} onChange={e=>setDraft(d=>({...d,customerId:e.target.value}))}><option value="">Selecione</option>{data.customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
  <label>Número<input required maxLength={80} value={draft.number} onChange={e=>setDraft(d=>({...d,number:e.target.value}))}/></label>
