@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {customerLifecycleTemplates} from "../lib/automation-lifecycle-templates.ts";
 import {parseAdvanced,evaluateAdvanced} from "../lib/automation-advanced.ts";
 test("modelos de ciclo do cliente começam pausados e usam tarefas ou aprovações internas",()=>{
- assert.equal(customerLifecycleTemplates.length,4);
+ assert.equal(customerLifecycleTemplates.length,6);
  for(const template of customerLifecycleTemplates){
   assert.equal(template.enabled,false);
   const a=parseAdvanced(template.advanced);
