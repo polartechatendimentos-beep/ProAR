@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {extractRequirements} from "../lib/automation-requirements.ts";
+const r=extractRequirements("[Página 2]\nCertidão de regularidade do FGTS. Atestado de capacidade técnica.\n[Página 3]\nBalanço patrimonial e DRE. Menor preço. Prazo de entrega de 10 dias úteis.");
+assert.ok(r.items.some(i=>i.category==="FGTS"&&i.page===2));
+assert.ok(r.items.some(i=>i.category==="Atestado técnico"&&i.page===2));
+assert.ok(r.items.some(i=>i.category==="Balanço Patrimonial"&&i.page===3));
+assert.ok(r.items.some(i=>i.category==="Prazos"&&i.page===3));
+assert.equal(extractRequirements("Texto sem referência específica.").items.length,0);
+assert.throws(()=>extractRequirements("x".repeat(250001)));
+console.log("Matriz de referências: páginas, categorias e limites OK");
