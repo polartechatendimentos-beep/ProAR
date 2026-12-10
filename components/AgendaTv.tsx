@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
 import {CalendarDays,ChevronLeft,ChevronRight,Maximize2,X} from "lucide-react";
 import {agendaToday,navigateAgenda,type AgendaOrder} from "../lib/agenda-calendar";
 import {agendaTvDays,agendaTvMode,agendaTvStatus,agendaTvTime,agendaTvWeekLabel,type AgendaTvMode} from "../lib/agenda-tv";
@@ -59,7 +60,7 @@ export function AgendaTv<T extends AgendaOrder>({orders,companyId,display,client
  const title=mode==="Dia"?"Agenda do dia":"Agenda da semana";
  return <>
   <button ref={trigger} type="button" className={styles.trigger} onClick={()=>show("Dia")}><Maximize2 size={16} aria-hidden="true"/> Modo TV</button>
-  {open&&<dialog ref={dialog} className={styles.dialog} aria-labelledby="proar-agenda-tv-title" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}>
+  {open&&createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby="proar-agenda-tv-title" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}>
    <div ref={view} className={styles.screen}>
     <header className={styles.header}>
      <div className={styles.heading}><small>PROAR • {display.companyName}</small><div><CalendarDays aria-hidden="true"/><div><h1 id="proar-agenda-tv-title">{title}</h1><p>{mode==="Semana"?agendaTvWeekLabel(days.map(item=>item.date)):period?dateLabel.format(new Date(period+"T12:00:00Z")):""}</p></div></div></div>
@@ -80,6 +81,6 @@ export function AgendaTv<T extends AgendaOrder>({orders,companyId,display,client
      {item.orders.length?<><div className={styles.weekEvent}><strong className={styles.weekTime}>{agendaTvTime(item.orders[0])}</strong><strong className={styles.weekCustomer}>{clientName(item.orders[0])}</strong>{person(item.orders[0])}</div>{item.orders.length>1&&<button className={styles.more} type="button" onClick={()=>{setAnchor(item.date);change("Dia");}}>+ {item.orders.length-1} {item.orders.length===2?"atendimento":"atendimentos"}</button>}</>:<p className={styles.free}>Sem agendamentos</p>}
     </section>)}</section>}
    </div>
-  </dialog>}
+  </dialog>,document.body)}
  </>;
 }

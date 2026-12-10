@@ -32,7 +32,7 @@
 .columns,.row{display:grid;grid-template-columns:minmax(0,1.03fr) minmax(0,1.26fr) minmax(0,1.22fr) minmax(0,.69fr);align-items:center}
 .columns{padding:0 clamp(10px,1.8vw,35px);font-weight:800;font-size:clamp(13px,1.35vw,28px);text-transform:uppercase}
 .columns>*+*{padding-inline-start:.8em}
-.row{position:relative;min-height:clamp(95px,16vh,195px);padding:clamp(11px,1.8vw,35px);background:var(--tv-card);border:2px solid transparent;border-radius:clamp(10px,1.25vw,25px);overflow-wrap:anywhere}
+.row{position:relative;min-height:clamp(95px,18vh,220px);padding:clamp(11px,1.8vw,35px);background:var(--tv-card);border:2px solid transparent;border-radius:clamp(10px,1.25vw,25px);overflow-wrap:anywhere}
 .row[data-tone="active"]{border-color:var(--tv-cyan);margin-top:8px}
 .ribbon{position:absolute;top:0;left:1.1em;transform:translateY(-54%);border-radius:999px;background:var(--tv-cyan);color:#04212c;padding:.12em .75em;font-weight:850;text-transform:uppercase;font-size:clamp(12px,1.08vw,21px)}
 .slot{font-size:clamp(16px,2.55vw,56px);font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:.25em;letter-spacing:-.032em}
@@ -45,7 +45,7 @@
 .status[data-tone="active"]{background:#d1a8fa;color:#251338}.status[data-tone="done"]{background:#79edc2;color:#102b25}.status[data-tone="pending"]{background:#f7cc7e;color:#362613}
 .empty{padding:1.2em;border-radius:14px;background:var(--tv-card);color:var(--tv-muted)!important}
 .week{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(10px,1.25vw,25px)}
-.day{grid-column:span 3;min-width:0;min-height:clamp(170px,28vh,360px);background:var(--tv-card);border:clamp(2px,.25vw,5px) solid transparent;border-radius:clamp(12px,1.45vw,29px);padding:clamp(12px,1.45vw,29px);overflow-wrap:anywhere}
+.day{grid-column:span 3;min-width:0;min-height:clamp(170px,30vh,360px);background:var(--tv-card);border:clamp(2px,.25vw,5px) solid transparent;border-radius:clamp(12px,1.45vw,29px);padding:clamp(12px,1.45vw,29px);overflow-wrap:anywhere}
 .day:nth-child(n+5){grid-column:span 4}
 .day[data-today="true"]{border-color:var(--tv-cyan)}
 .day header{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:.55em}

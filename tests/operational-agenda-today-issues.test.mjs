@@ -27,6 +27,7 @@ const modules={
  '../lib/agenda-scheduling-suggestions':suggestions,
  '../lib/proar-visual-status':visualStatus,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
+ './AgendaTv':{AgendaTv:()=>null},
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
 let narrow=false;
