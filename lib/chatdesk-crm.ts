@@ -111,8 +111,8 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const order=linkedOrder(state,quote,customer!);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
   const sentAt=Date.parse(String(quote.updatedAt||quote.createdAt||""));
-  const followUpOverdue=stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
-  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Retorno comercial atrasado há mais de 48 horas. Crie uma tarefa de contato.":"Acompanhar o retorno do orçamento."):
+  const followUpOverdue=!chat.optOut&&stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
+  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Orçamento em negociação sem atualização há mais de 48 horas. Confira a resposta do cliente antes de preparar retorno.":"Acompanhar o retorno do orçamento."):
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
   return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
  });

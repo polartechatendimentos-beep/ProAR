@@ -7,6 +7,7 @@ import {hasPermission} from "../../../../lib/permissions";
 import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-confirmation";
 
+import {crmConversionReport} from "@/lib/chatdesk-crm-report";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 type Access=NonNullable<ReturnType<typeof chatAccess>>;
@@ -36,6 +37,12 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);
  if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
+  if(request.nextUrl.searchParams.get("report")==="conversion"){
+   if(!access.actor.admin)return reply({error:"Relatório restrito à administração."},403);
+   await assertActiveWhatsAppCompany(access.companyId);
+   const state=await operationalState(request,access);
+   return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
+  }
   const offset=Number(request.nextUrl.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>100_000)return reply({error:"Página inválida."},400);
   await assertActiveWhatsAppCompany(access.companyId);
@@ -44,7 +51,7 @@ export async function GET(request:NextRequest){
   const caps=capabilities(access);
   const items=page.items.flatMap(chat=>chat&&canReadChat(access.actor,chat)
    ?crmItemsForChat(state,chat,canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}):[]);
-  return reply({items,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});
+  return reply({items,reportAllowed:access.actor.admin,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});
  }catch(error){return error instanceof CrmError?reply({error:error.message},error.status):reply({error:"Não foi possível carregar a fila comercial."},503);}
 }
 

@@ -1,3 +1,4 @@
+import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -59,7 +60,7 @@ test("actual profile store and event handler keep two companies and one identica
   NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
   process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
-  chatSettings:store.chatSettings,localTriage,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
+  chatSettings:store.chatSettings,localTriage,isMarketingRefusal,revokeMarketingConsent,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,
   recordAppointmentReply:async()=>false,changeChat:async(company,to,change)=>{const key=company+":"+to,old=chats.get(key)||null,next=change(old);if(next)chats.set(key,next);return {chat:next||old,changed:Boolean(next)};},
   dispatchEvolutionJob:async(company,_key,to,text,authorize)=>{if(authorize&&!await authorize())return {status:"blocked-context"};outbound.push({company,to,text});return {status:"accepted",messageId:"fake-"+company};},
