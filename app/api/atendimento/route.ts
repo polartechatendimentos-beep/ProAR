@@ -80,6 +80,7 @@ export async function POST(request: NextRequest) {
     const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, messageId: typeof body.messageId === "string" ? body.messageId : undefined, quoteId: typeof body.quoteId === "string" ? body.quoteId : undefined,
       transferReason: typeof body.transferReason === "string" ? body.transferReason : undefined,
       transferSummary: typeof body.transferSummary === "string" ? body.transferSummary : undefined,
+      transferId: typeof body.transferId === "string" ? body.transferId : undefined,
       returnOf: typeof body.returnOf === "string" ? body.returnOf : undefined,
     };
     if (command.action === "linkOrder") {

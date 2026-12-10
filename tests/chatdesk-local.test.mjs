@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';import {runInNewContext} from 'node:vm';import {createHash} from 'node:crypto';
-import {localTriage,localOrderDraft,applyChatCommand,canReadChat,chatSectors} from '../lib/chatdesk-local.ts';
+import {localTriage,localOrderDraft,applyChatCommand,canReadChat,canAcceptChatTransfer,chatQueueSummary,chatSectors} from '../lib/chatdesk-local.ts';
 import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound} from '../lib/chatdesk-events.ts';
 const source=async path=>stripTypeScriptTypes(await readFile(new URL(path,import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
 const actor={username:'jose',displayName:'José da Silva',role:'Técnico',admin:false,sectors:['Técnico'],writeSectors:['Técnico'],canWrite:true};
@@ -29,7 +29,7 @@ test('sector read permission cannot authorize writes and collaborators cannot st
  assert.throws(()=>applyChatCommand({...chat(),assignee:'outro'},actor,{requestId:id,action:'claim'},'2026-11-12T11:00:00Z'),/atribuído/);
  assert.throws(()=>applyChatCommand({...chat(),optOut:true},actor,{requestId:id,action:'send',text:'Olá'},'2026-11-12T11:00:00Z'),/interrupção/);
  const transferred=applyChatCommand(chat(),actor,{requestId:id,action:'transfer',sector:'Financeiro',transferReason:'Nota fiscal',transferSummary:'Conferir boleto'},'2026-11-12T11:00:00Z').chat;
- assert.equal(transferred.sector,'Financeiro');assert.equal(transferred.messages.at(-1).actor,'jose');assert.equal(canReadChat(actor,transferred),false);
+ assert.equal(transferred.sector,'Técnico');assert.equal(transferred.pendingTransfer.to,'Financeiro');assert.equal(canReadChat(actor,transferred),true);
 });
 test('webhook authentication is per company and rejects own messages, groups and wrong instance',()=>{
  const secret='s'.repeat(32),token=chatWebhookToken('a',secret);assert.equal(validChatWebhookToken('a',secret,token),true);assert.equal(validChatWebhookToken('b',secret,token),false);assert.equal(validChatWebhookToken('a',secret,'x'),false);
@@ -70,26 +70,50 @@ test('only a manager can record renewed consent and automatic replies remain pau
  assert.equal(renewed.optOut,false);assert.equal(renewed.botPaused,true);assert.equal(renewed.messages.at(-1).direction,'event');assert.ok(renewed.messages.at(-1).text.includes('Cliente autorizou por telefone'));
 });
 
-test("transfer and return audit the route without exposing summaries in the queue", async()=>{
- const {chatQueueSummary}=await import("../lib/chatdesk-local.ts");
+test("transfer retains the origin owner until one authorized destination operator accepts",async()=>{
  const now="2026-11-12T11:00:00Z";
  const input={...chat(),assignee:actor.username};
- const forward={requestId:id,action:"transfer",sector:"Financeiro",transferReason:"Faturamento",transferSummary:"Conferir nota da visita"};
- assert.throws(()=>applyChatCommand({...input,assignee:"outro"},actor,forward,now),/responsável/);
- assert.throws(()=>applyChatCommand({...input,stage:"Concluído"},actor,forward,now),/Reabra/);
- assert.throws(()=>applyChatCommand(input,actor,{...forward,transferReason:"a".repeat(161)},now),/160/);
- assert.throws(()=>applyChatCommand(input,actor,{...forward,transferSummary:" "},now),/motivo e o resumo/);
- const sent=applyChatCommand(input,actor,forward,now).chat;
- assert.equal(sent.assignee,"");
- assert.equal(sent.botPaused,true);
- assert.deepEqual(sent.messages.at(-1).transfer,{from:"Técnico",to:"Financeiro",reason:"Faturamento",summary:"Conferir nota da visita"});
- assert.doesNotMatch(JSON.stringify(chatQueueSummary(sent)),/Conferir nota/);
+ const request={requestId:id,action:"transfer",sector:"Financeiro",transferReason:"Faturamento",transferSummary:"Conferir nota da visita"};
+ assert.throws(()=>applyChatCommand({...input,assignee:"outro"},actor,request,now),/responsável/);
+ assert.throws(()=>applyChatCommand({...input,stage:"Concluído"},actor,request,now),/Reabra/);
+ assert.throws(()=>applyChatCommand(input,actor,{...request,transferSummary:" "},now),/motivo e o resumo/);
+ const pending=applyChatCommand(input,actor,request,now).chat;
+ assert.equal(pending.assignee,actor.username);
+ assert.equal(pending.sector,"Técnico");
+ assert.equal(pending.botPaused,true);
+ assert.doesNotMatch(JSON.stringify(chatQueueSummary(pending)),/Conferir nota/);
  const finance={...actor,username:"financeiro",sectors:["Financeiro"],writeSectors:["Financeiro"]};
- const back={...forward,requestId:"00000000-0000-4000-a000-000000000002",action:"transferBack",returnOf:id,transferReason:"Nota conferida"};
- assert.throws(()=>applyChatCommand(sent,actor,back,now),/Acesso negado/);
- assert.throws(()=>applyChatCommand(sent,finance,{...back,returnOf:"atrasada"},now),/mudou/);
- const returned=applyChatCommand(sent,finance,back,now).chat;
- assert.equal(returned.sector,"Técnico");
- assert.equal(returned.messages.at(-1).transfer.returnOf,id);
- assert.equal(returned.messages.filter(message=>message.direction==="out").length,0);
+ const accept={requestId:"00000000-0000-4000-a000-000000000002",action:"acceptTransfer",transferId:id};
+ assert.equal(canReadChat(finance,pending),false);
+ assert.throws(()=>applyChatCommand(pending,{...finance,writeSectors:[]},accept,now),/Acesso negado/);
+ assert.throws(()=>applyChatCommand(pending,actor,accept,now),/não está disponível/);
+ assert.throws(()=>applyChatCommand(pending,finance,{...accept,transferId:"atrasada"},now),/mudou/);
+ const accepted=applyChatCommand(pending,finance,accept,now).chat;
+ assert.equal(accepted.assignee,finance.username);
+ assert.equal(accepted.sector,"Financeiro");
+ assert.equal(accepted.pendingTransfer,undefined);
+ assert.equal(accepted.messages.at(-1).transfer.summary,request.transferSummary);
+ assert.equal(applyChatCommand(accepted,finance,accept,now).replay,true);
+ assert.throws(()=>applyChatCommand(accepted,finance,{...accept,requestId:"00000000-0000-4000-a000-000000000005"},now),/mudou/);
+ assert.equal(accepted.messages.some(message=>message.direction==="out"),false);
+ const back={...request,requestId:"00000000-0000-4000-a000-000000000003",action:"transferBack",returnOf:accept.requestId};
+ const returned=applyChatCommand(accepted,finance,back,now).chat;
+ assert.equal(returned.pendingTransfer.to,"Técnico");
+ assert.equal(returned.assignee,finance.username);
+ const cancelled=applyChatCommand(returned,finance,{...back,requestId:"00000000-0000-4000-a000-000000000004",action:"cancelTransfer",transferId:back.requestId},now).chat;
+ assert.equal(cancelled.pendingTransfer,undefined);
+ assert.equal(cancelled.assignee,finance.username);
+ const code=await source('../lib/chatdesk-store.ts');
+ const {listChats,listFullVisibleChats}=runInNewContext(code+'\n({listChats,listFullVisibleChats})',{
+  createHash,canReadChat,canAcceptChatTransfer,chatQueueSummary,
+  resolveTenantDb:async()=>({url:"https://db.test",key:"fake"}),tenantHeaders:()=>({}),
+  databaseFetch:async()=>Response.json([{payload:pending},{payload:{...pending,companyId:"other"}}]),
+ });
+ const visible=await listChats("a",finance,0);
+ assert.equal(visible.items.length,0);
+ assert.equal(visible.transfers.length,1);
+ assert.equal(visible.transfers[0].id,id);
+ assert.deepEqual(Object.keys(visible.transfers[0]).sort(),["from","id","phone","requestedAt","to"]);
+ assert.equal((await listFullVisibleChats("a",finance,0)).items.length,0);
+ assert.equal((await listChats("a",{...finance,writeSectors:[]},0)).transfers.length,0);
 });

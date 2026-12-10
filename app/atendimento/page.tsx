@@ -32,7 +32,8 @@ import { MessageFlowDrafts } from "./MessageFlowDrafts";
 import { useAttendancePalette } from "./useAttendancePalette";
 
 type HistoryItem = { status: string; recipient: string; createdAt: string; error?: string };
-type Queue = { companyId: string; actor: ChatActor; items: ChatConversation[]; hasMore: boolean; nextOffset: number; settings: LocalChatSettings; history: HistoryItem[] };
+type TransferInvitation = { id: string; phone: string; from: ChatConversation["sector"]; to: ChatConversation["sector"]; requestedAt: string };
+type Queue = { transfers?: TransferInvitation[]; companyId: string; actor: ChatActor; items: ChatConversation[]; hasMore: boolean; nextOffset: number; settings: LocalChatSettings; history: HistoryItem[] };
 const tabs = ["Atendimentos", "CRM", "Automações", "Lembretes", "Assistente local", "Ações no sistema", "Conexão"] as const;
 const mainTabs = ["Atendimentos", "CRM", "Ações no sistema", "Automações"] as const;
 const adminTabs = ["Lembretes", "Assistente local", "Conexão"] as const;
@@ -58,7 +59,7 @@ function QuickReplyExcerpt({text,disabled,onInsert}:{text:string;disabled:boolea
 }
 function ChatTransferPanel({chat,actor,disabled,onTransfer,now}:{
   chat: ChatConversation; actor: ChatActor; disabled: boolean; now: number;
-  onTransfer: (action: "transfer" | "transferBack", extra: Record<string,unknown>) => void;
+  onTransfer: (action: "transfer" | "transferBack" | "cancelTransfer", extra: Record<string,unknown>) => void;
 }) {
   const [sector,setSector] = useState("");
   const [reason,setReason] = useState("");
@@ -72,16 +73,21 @@ function ChatTransferPanel({chat,actor,disabled,onTransfer,now}:{
   const recent = transfers.filter(message=>Date.parse(message.at)>=cutoff).length;
   return <details>
     <summary>Transferência entre setores</summary>
+    {chat.pendingTransfer && <div>
+      <p role="status">Aguardando aceite de {chat.pendingTransfer.to}. {chat.assignee
+        ? `${chat.assignee} continua responsável.` : "A conversa permanece no setor atual."}</p>
+      <button type="button" disabled={busy} onClick={()=>onTransfer("cancelTransfer",{transferId:chat.pendingTransfer?.id})}>Cancelar transferência</button>
+    </div>}
     {latest?.transfer?.to===chat.sector && <p role="status">{chat.assignee
       ? `Setor de destino com responsável: ${chat.assignee}`
       : "Setor de destino ainda sem responsável"}</p>}
     {actor.admin && recent>=3 && <p role="status">{recent} transferências nas últimas 24 horas.</p>}
     <form onSubmit={event=>{
       event.preventDefault();
-      if (busy || !sector || !reason.trim() || !summary.trim()) return;
+      if (busy || chat.pendingTransfer || !sector || !reason.trim() || !summary.trim()) return;
       onTransfer(returnOf?"transferBack":"transfer",{sector,transferReason:reason,transferSummary:summary,returnOf});
     }}>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || Boolean(chat.pendingTransfer)}>
         <label>Setor de destino<select required value={sector} onChange={event=>{setReturnOf("");setSector(event.target.value);}}>
           <option value="">Selecione um setor</option>
           {chatSectors.filter(item=>item!==chat.sector).map(item=><option key={item}>{item}</option>)}
@@ -351,7 +357,10 @@ export default function Atendimento() {
           const old = cached.get(item.phone);
           return old && old.sector === item.sector && old.revision > item.revision ? old : item;
         });
-        return {...data,items:offset ? [...new Map([...previous.items,...fresh].map(item=>[item.phone,item])).values()] : fresh};
+        const transfers = offset
+          ? [...new Map([...(previous.transfers ?? []),...(data.transfers ?? [])].map(item=>[item.id,item])).values()]
+          : data.transfers;
+        return {...data,transfers,items:offset ? [...new Map([...previous.items,...fresh].map(item=>[item.phone,item])).values()] : fresh};
       });
       setSettings(previous => previous || data.settings);
       setQueueClock(Date.now());
@@ -640,6 +649,34 @@ export default function Atendimento() {
       title={`${label} (sem enviar mensagem)`} disabled={busy || dismissBusy}
       onClick={()=>void markAnswered(item)}><CheckCheck size={16} aria-hidden="true"/>{!short && label}</button>;
   }
+  async function acceptTransfer(invitation: TransferInvitation) {
+    if (busy) return;
+    const scope = viewGeneration.current;
+    setBusy(true);
+    setFeedback("");
+    try {
+      const response = await fetch("/api/atendimento", {
+        method: "POST",
+        headers: {...requestHeaders(), "Content-Type": "application/json"},
+        body: JSON.stringify({
+          phone: invitation.phone, action: "acceptTransfer", transferId: invitation.id, requestId: crypto.randomUUID(),
+        }),
+      });
+      const data = await response.json();
+      if (scope !== viewGeneration.current) return;
+      if (!response.ok) throw new Error(data.error || "Não foi possível aceitar a transferência.");
+      setInboxChannel("whatsapp");
+      selectConversation(invitation.phone);
+      setFeedback("Transferência aceita. Você é responsável pela conversa.");
+    } catch (error) {
+      if (scope === viewGeneration.current) setFeedback(error instanceof Error ? error.message : "Falha ao aceitar a transferência.");
+    } finally {
+      if (scope === viewGeneration.current) {
+        setBusy(false);
+        await loadQueue();
+      }
+    }
+  }
   async function command(action: string, extra: Record<string, unknown> = {}) {
     const scope=viewGeneration.current;
     if (!chat || !queue) return;
@@ -653,7 +690,7 @@ export default function Atendimento() {
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
       if (data.saved || data.status === "accepted") { pending.current = null; if (action === "send" && extra.quoteId) setQuote(current => current && current.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action === "note", previous => previous === extra.text ? "" : previous); }
-      if (action === "transfer" || action === "transferBack") { selectConversation(""); } else await loadChat(chat.phone);
+      await loadChat(chat.phone);
       await loadQueue();
     } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
     finally { if(scope===viewGeneration.current)setBusy(false); }
@@ -838,6 +875,14 @@ export default function Atendimento() {
           {sortedWorkloads.length > 0 && <details><summary>Conversas abertas por atendente</summary><ul>{sortedWorkloads.map(([name,count]) => <li key={name}>{name} · {count}</li>)}</ul><small>Dados da fila carregada.</small></details>}
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
         </section>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
+        {inboxChannel!=="email" && Boolean(queue.transfers?.length) && <details>
+          <summary>Transferências para aceitar ({queue.transfers?.length})</summary>
+          <ul className={styles.automationHistory}>{queue.transfers?.map(invitation=><li key={invitation.id}>
+            <strong>{invitation.from} → {invitation.to}</strong>
+            <small>Final {invitation.phone.slice(-4)} · {stamp(invitation.requestedAt)}</small>
+            <button type="button" disabled={busy} onClick={()=>void acceptTransfer(invitation)}>Aceitar e assumir</button>
+          </li>)}</ul>
+        </details>}
         {inboxChannel!=="whatsapp" && mailInbox.unavailable>0 && <small className={styles.queueScope}>E-mail parcialmente indisponível.</small>}
         {inboxChannel==="all" && onlyWhatsAppFilters && <small className={styles.queueScope}>Os filtros de atendimento ativos mostram só WhatsApp.</small>}
         {inboxChannel==="email" && <button type="button" onClick={()=>openBox(true)}>{mailInbox.connected?"Abrir caixa de e-mail completa":"Conectar caixa de e-mail"}</button>}

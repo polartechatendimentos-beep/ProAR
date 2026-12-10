@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–106, 115–117, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 78 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 107–114, 118–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 202 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 115–117, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 79 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–114, 118–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 201 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -453,3 +453,11 @@ A prévia de `2a7d88d` ficou pronta. O Atendimento respondeu HTTP 200. Sem sess�
 O teste funcional conferiu transferência, devolução, permissões, campos obrigatórios, proteção contra ação desatualizada e ausência de envio ao cliente. A suíte local passou com 914 testes, incluindo os fixtures simulados de WhatsApp Web, perfil e orçamento revisado. Nenhuma mensagem real foi enviada.
 
 A verificação de tipos passou. A prévia do commit `d2ae6e2` ficou pronta e abriu o Atendimento (HTTP 200). Sem sessão, as APIs de Atendimento e Webmail responderam HTTP 401 e HTTP 403. A homologação autenticada continua pendente. O ensaio com a produção `99054bb` ainda encontrou 15 arquivos em conflito. A reconferência conjunta dos PRs #387 e #399 segue pendente.
+
+## Aceite e responsabilidade nas transferências — itens 106–107
+
+A solicitação conserva setor e responsável de origem até o aceite. O destino recebe na fila uma solicitação com setores, horário e final do telefone na interface. O perfil precisa ter leitura e escrita no setor de destino para aceitar. A fila e a busca aplicam a autorização original à conversa e não expõem o histórico ou resumo antes da troca de setor. A gestão e o responsável podem cancelar a solicitação. Encerrar a conversa também a cancela.
+
+O aceite grava o novo setor, o responsável e o evento de transferência numa única atualização da conversa. A repetição com o mesmo identificador é idempotente. Um segundo aceite ou uma solicitação desatualizada é recusada. A devolução usa a mesma etapa de aceite. Os itens 106–107 estão parcialmente validados até a homologação com perfis reais de origem e destino.
+
+A suíte local passou com 914 testes. O cenário simulou a conservação do responsável, aceite por perfil autorizado, cancelamento, devolução, repetição, rejeição de perfil somente de leitura e exclusão de registros de outra empresa. Os fixtures de WhatsApp Web, perfil e dos itens 152–153 também passaram. Nenhuma mensagem real foi enviada.

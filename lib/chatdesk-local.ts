@@ -34,9 +34,10 @@ export type ServiceIntake = {
 export type ChatAutomationReason = {flowId:string;flowName:string;matchMode:"any"|"all";matchStrategy?:ChatAutomationMatchStrategy;matchedKeywords:string[];sector:ChatSector;routedSector?:ChatSector;routedStage?:ChatStage;appliedTags?:string[]};
 export type ChatAutomationAction = "claimed" | "paused" | "resumed";
 export type ChatTransfer = { from: ChatSector; to: ChatSector; reason: string; summary: string; returnOf?: string };
+export type PendingChatTransfer = ChatTransfer & { id: string; requestedAt: string };
 export type ChatMessage = { transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
-export type ChatConversation = { marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { pendingTransfer?: PendingChatTransfer; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -725,8 +726,17 @@ export function canRetryChatMessage(chat: ChatConversation, actor: ChatActor, me
     && !chat.messages.some(item => item.retryOfId === message.id && item.status !== "blocked-context");
 }
 
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string }, now: string) {
-  if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
+export function canAcceptChatTransfer(actor: ChatActor, chat: ChatConversation) {
+  const pending = chat.pendingTransfer;
+  return Boolean(pending && pending.from === chat.sector && chat.stage !== "Concluído"
+    && (actor.admin || (actor.sectors.includes(pending.to) && actor.writeSectors.includes(pending.to))));
+}
+
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string }, now: string) {
+  const canWriteSource = canReadChat(actor, chat) && (actor.admin || actor.writeSectors.includes(chat.sector));
+  if (!canWriteSource && !(command.action === "acceptTransfer" && canAcceptChatTransfer(actor, chat))) {
+    throw new Error("Acesso negado para este atendimento.");
+  }
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
   if (chat.messages.length >= 1500) throw new Error("Este atendimento atingiu o limite do histórico. Solicite arquivamento à gestão.");
@@ -765,6 +775,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
         throw new Error("Somente o responsável ou a gestão pode transferir esta conversa.");
       }
       if (next.stage === "Concluído") throw new ChatPendingChanged("Reabra a conversa antes de transferir.");
+      if (next.pendingTransfer) throw new ChatPendingChanged("Já existe uma transferência aguardando aceite.");
       const previous = next.messages.findLast(message => message.direction === "event" && message.transfer);
       const returning = command.action === "transferBack";
       if (returning && (!previous?.transfer || previous.id !== command.returnOf || previous.transfer.to !== next.sector)) {
@@ -776,18 +787,41 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       const summary = command.transferSummary?.trim() || "";
       if (reason.length > 160 || summary.length > 1000) throw new Error("Informe um motivo de até 160 caracteres e um resumo de até 1.000.");
       if (!reason || !summary) throw new Error("Informe o motivo e o resumo da transferência.");
-      const from = next.sector;
-      next.sector = destination;
-      next.assignee = "";
+      next.pendingTransfer = {
+        id: command.requestId, requestedAt: now, from: next.sector, to: destination, reason, summary,
+        ...(returning ? { returnOf: previous!.id } : {}),
+      };
       next.botPaused = true;
+      event(`${actor.displayName} solicitou transferência para ${destination}.`);
+      break;
+    }
+    case "acceptTransfer": {
+      const pending = next.pendingTransfer;
+      if (!pending || pending.id !== command.transferId || !canAcceptChatTransfer(actor, next)) {
+        throw new ChatPendingChanged("Esta transferência mudou ou não está disponível ao seu setor.");
+      }
+      const { id: _id, requestedAt: _requestedAt, ...transfer } = pending;
+      next.sector = transfer.to;
+      next.assignee = actor.username;
+      next.botPaused = true;
+      delete next.pendingTransfer;
       next.messages.push({
         id: command.requestId, direction: "event", actor: actor.username, at: now,
-        text: `${actor.displayName} transferiu o atendimento de ${from} para ${destination}.`,
-        transfer: { from, to: destination, reason, summary, ...(returning ? { returnOf: previous!.id } : {}) },
+        text: `${actor.displayName} aceitou a transferência de ${transfer.from} para ${transfer.to}.`,
+        transfer,
       });
       break;
     }
-    case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") { delete next.assistantHandoffAt; delete next.snoozedUntil; } event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
+    case "cancelTransfer": {
+      if (!actor.admin && next.assignee && next.assignee !== actor.username) throw new Error("Somente o responsável ou a gestão pode cancelar.");
+      if (!next.pendingTransfer || next.pendingTransfer.id !== command.transferId) {
+        throw new ChatPendingChanged("Esta transferência mudou. Atualize a conversa.");
+      }
+      delete next.pendingTransfer;
+      event(`${actor.displayName} cancelou a transferência pendente.`);
+      break;
+    }
+    case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") { delete next.assistantHandoffAt; delete next.snoozedUntil; delete next.pendingTransfer; } event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
     case "snooze":
     case "resume": {
       if (!actor.admin && next.assignee && next.assignee !== actor.username) throw new Error("Somente o responsável ou a gestão pode alterar o adiamento.");
@@ -845,6 +879,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       if (typeof command.paused !== "boolean") throw new Error("Estado inválido.");
       if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Solicite a liberação ao responsável.");
       if (!command.paused) {
+        if (next.pendingTransfer) throw new ChatPendingChanged("Resolva a transferência pendente antes de liberar o assistente.");
         if (!next.botPaused) throw new ChatPendingChanged("O assistente já está liberado. Atualize a conversa.");
         if (next.optOut) throw new ChatPendingChanged("Registre a nova autorização do cliente antes de liberar o assistente.");
         if (next.stage === "Concluído") throw new ChatPendingChanged("Reabra o atendimento antes de liberar o assistente.");
@@ -891,7 +926,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     }
     default: throw new Error("Operação inválida.");
   }
-  if (["claim", "claimNext", "transfer", "transferBack", "send", "retrySend", "consent"].includes(command.action)
+  if (["claim", "claimNext", "transfer", "transferBack", "acceptTransfer", "send", "retrySend", "consent"].includes(command.action)
     || (command.action==="bot"&&command.paused) || (command.action==="stage"&&next.stage==="Concluído")) {
     delete next.assistantHandoffAt;
     next.messages=cancelPendingAutomaticReplies(next).messages;
@@ -954,7 +989,7 @@ export function sortChatQueue(items: ChatConversation[], nowMs: number) {
 }
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   // Internal notes and receipt buffering never leave the summary or count as a public reply.
-  const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, ...visible } = chat;
+  const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, pendingTransfer: _pendingTransfer, ...visible } = chat;
   const incoming = chat.messages.findLast(message => message.direction === "in");
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const subject = [intake?.service, intake?.symptom].map(value => value?.trim()).filter(Boolean).join(" · ").replace(/\s+/g, " ").trim().slice(0, 140);

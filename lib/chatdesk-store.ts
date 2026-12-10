@@ -7,7 +7,7 @@ import { assertActiveWhatsAppCompany } from "./evolution-tenant";
 import { resolveTenantDb, tenantHeaders } from "./tenant-rest";
 import { databaseFetch, supabaseRest } from "./supabase-rest";
 import { commitJsonState } from "./state-commit";
-import { chatSectors, canReadChat, chatQueueSummary, defaultChatQuickReplies, validateChatQuickReplies, validateBusinessHours, validateChatAutomationFlows, type ChatQuickReply, type ChatActor, type ChatConversation, type ChatSector, type LocalChatSettings } from "./chatdesk-local";
+import { chatSectors, canReadChat, canAcceptChatTransfer, chatQueueSummary, defaultChatQuickReplies, validateChatQuickReplies, validateBusinessHours, validateChatAutomationFlows, type ChatQuickReply, type ChatActor, type ChatConversation, type ChatSector, type LocalChatSettings } from "./chatdesk-local";
 
 export function chatAccess(request: NextRequest) {
   const session = sessionFromRequest(request);
@@ -63,16 +63,26 @@ export async function changeChat(companyId: string, phone: string, transform: (c
   }
   throw new Error("Outro colaborador atualizou este atendimento. Atualize e tente novamente.");
 }
-export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
+async function chatPage(companyId: string, offset: number, pageSize = 100) {
   const db = await chatDb(companyId);
   const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc,id.asc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
   if (!response.ok) throw new Error("Fila indisponível.");
   const rows = await response.json() as { payload: ChatConversation }[];
-  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId && canReadChat(actor, chat)).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
+  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
+}
+export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
+  const page = await chatPage(companyId, offset, pageSize);
+  return { ...page, items: page.items.filter(chat => canReadChat(actor, chat)) };
 }
 export async function listChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
-  const page = await listFullVisibleChats(companyId, actor, offset, pageSize);
-  return { ...page, items: page.items.map(chatQueueSummary) };
+  const page = await chatPage(companyId, offset, pageSize);
+  const transfers = page.items.flatMap(chat => {
+    const pending = chat.pendingTransfer;
+    if (!pending || !canAcceptChatTransfer(actor, chat)) return [];
+    const { id, from, to, requestedAt } = pending;
+    return [{ id, from, to, requestedAt, phone: chat.phone }];
+  });
+  return { ...page, transfers, items: page.items.filter(chat => canReadChat(actor, chat)).map(chatQueueSummary) };
 }
 export async function searchVisibleChats(companyId: string, actor: ChatActor, offset: number, query: string, filters: typeof emptyMessageFilters) {
   const page = await listFullVisibleChats(companyId, actor, offset, 25);
