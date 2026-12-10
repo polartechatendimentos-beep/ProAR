@@ -827,3 +827,28 @@ html[data-proar-experience="mobile"] .orders-panel tbody td:nth-child(n+5):not(:
 :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card .stat-top .trend { background:var(--kbd-light-soft); color:var(--kbd-light-accent)!important; }
 :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card.red .stat-top .trend { background:#fce8ed; color:#86263d!important; }
 :root[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) .proar-full-system .dashboard-order-card:focus-visible { outline-color:var(--kbd-light-accent)!important; }
+
+/* Keep the ERP drawer dismissible even after scrolling a long page or list. */
+.proar-drawer-heading{display:none}
+@media(max-width:840px){
+  .proar-full-system .sidebar:not(.open){visibility:hidden;pointer-events:none}
+  .proar-full-system .sidebar.open{visibility:visible;overscroll-behavior:contain;z-index:501}
+  .proar-full-system .sidebar .proar-drawer-heading{
+    position:sticky;top:0;z-index:2;display:flex;align-items:center;
+    justify-content:space-between;gap:8px;flex:0 0 auto;padding:8px 12px;
+    color:#e5f5ff;background:#102b3c;border-bottom:1px solid #375c71;
+    font-size:14px;
+  }
+  .proar-full-system .proar-drawer-heading button{
+    display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;
+    color:inherit;border:1px solid #52758a;border-radius:10px;background:transparent;
+  }
+  .proar-full-system .proar-drawer-heading button:focus-visible{
+    outline:2px solid #a6efff;outline-offset:2px;
+  }
+}
+@media(max-width:800px){
+  .proar-full-system.has-mobile-nav .sidebar{
+    bottom:calc(var(--proar-mobile-nav-space) + env(safe-area-inset-bottom));
+  }
+}
