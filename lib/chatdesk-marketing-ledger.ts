@@ -29,7 +29,10 @@ export function ledgerContactDecision(ledger:MarketingLedger|null,campaign:Campa
  if(!ledger)return "history_unavailable";
  validateMarketingLedger(ledger,candidate.companyId,candidate.contactKey);
  if(Date.parse(ledger.baseline.verifiedAt)>now)return "history_unavailable";
- return marketingContactDecision(ledger.companyId,campaign.id,candidate,ledger.attempts,true,now);
+ const result=marketingContactDecision(ledger.companyId,campaign.id,candidate,ledger.attempts,true,now);
+ // An unresolved reservation can still be dispatched; it must not coexist with another claim.
+ if(result==="eligible"&&ledger.attempts.some(a=>a.status==="reserved"))return "frequency";
+ return result;
 }
 export function reserveMarketingAttempt(ledger:MarketingLedger,campaign:Campaign,candidate:MarketingCandidate,id:string,at:string):MarketingLedger{
  const now=Date.parse(at);if(!Number.isFinite(now)||campaignReadiness(campaign,now)!=="provider_pending")throw new LedgerError("campaign_not_ready");
