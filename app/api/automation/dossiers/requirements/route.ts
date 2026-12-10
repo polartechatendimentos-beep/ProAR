@@ -26,7 +26,7 @@ export async function GET(request:NextRequest){
  sql.query('SELECT id,report,actor,created_at AS "createdAt" FROM proar_rpa_requirements WHERE company_id=$1 AND file_id=$2::uuid ORDER BY created_at DESC LIMIT 10',[a.company,file]),
  sql.query('SELECT category,received::int,reviewed_current::int AS "reviewedCurrent" FROM proar_rpa_document_inventory($1)',[a.company])]);
  const decisions=await sql.query('SELECT d.id,d.report_id AS "reportId",d.item_no AS "itemNo",d.decision,d.note,d.actor,d.created_at AS "createdAt" FROM proar_rpa_requirement_decisions d JOIN proar_rpa_requirements r ON r.id=d.report_id AND r.company_id=d.company_id WHERE d.company_id=$1 AND r.file_id=$2::uuid ORDER BY d.created_at DESC,d.id DESC LIMIT 1000',[a.company,file]);
- const advice=await sql.query('SELECT ai.id,ai.report_id AS "reportId",ai.result,ai.actor,ai.created_at AS "createdAt" FROM proar_rpa_requirement_ai ai JOIN proar_rpa_requirements r ON r.id=ai.report_id AND r.company_id=ai.company_id WHERE ai.company_id=$1 AND r.file_id=$2::uuid ORDER BY ai.created_at DESC LIMIT 10',[a.company,file]);
+ const advice=await sql.query('SELECT ai.id,ai.report_id AS "reportId",ai.batch_start AS "batchStart",ai.result,ai.actor,ai.created_at AS "createdAt" FROM (SELECT id,company_id,report_id,0 AS batch_start,result,actor,created_at FROM proar_rpa_requirement_ai UNION ALL SELECT id,company_id,report_id,batch_start,result,actor,created_at FROM proar_rpa_requirement_ai_batches) ai JOIN proar_rpa_requirements r ON r.id=ai.report_id AND r.company_id=ai.company_id WHERE ai.company_id=$1 AND r.file_id=$2::uuid ORDER BY ai.created_at DESC LIMIT 60',[a.company,file]);
  return reply({reports,inventory,decisions,advice,aiEnabled:process.env.PROAR_DOSSIER_AI_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY)});
  }catch{return reply({error:"Matriz indisponível."},503);}
 }
@@ -50,13 +50,16 @@ export async function POST(request:NextRequest){
  if(b.operation==="ai_analyze"){
   if(!uuid(b.reportId)||b.consent!==true)return reply({error:"Confirme o envio dos trechos públicos à IA."},400);
   if(process.env.PROAR_DOSSIER_AI_ENABLED!=="true"||!process.env.OPENAI_API_KEY)return reply({error:"IA documental desabilitada."},503);
-  const [row]=await sql.query("SELECT r.report,ai.id AS existing FROM proar_rpa_requirements r LEFT JOIN proar_rpa_requirement_ai ai ON ai.report_id=r.id AND ai.company_id=r.company_id WHERE r.company_id=$1 AND r.id=$2::uuid",[a.company,b.reportId]);
+  const offset=b.batchStart??0;
+  if(typeof offset!=="number"||!Number.isInteger(offset)||offset<0||offset>100||offset%20!==0)return reply({error:"Lote inválido."},400);
+  const [row]=await sql.query("SELECT r.report FROM proar_rpa_requirements r WHERE r.company_id=$1 AND r.id=$2::uuid",[a.company,b.reportId]);
   if(!row)return reply({error:"Matriz não encontrada."},404);
-  if(row.existing)return reply({success:true,id:row.existing,reused:true});
+  const [existing]=offset===0?await sql.query("SELECT id FROM proar_rpa_requirement_ai WHERE company_id=$1 AND report_id=$2::uuid",[a.company,b.reportId]):await sql.query("SELECT id FROM proar_rpa_requirement_ai_batches WHERE company_id=$1 AND report_id=$2::uuid AND batch_start=$3",[a.company,b.reportId,offset]);
+  if(existing?.id)return reply({success:true,id:existing.id,reused:true});
   const report=row.report as {items?:DossierReference[]};
-  if(!Array.isArray(report.items)||!report.items.length)return reply({error:"Matriz sem referências."},422);
-  const result=await analyzeDossierReferences(report.items);
-  const [saved]=await sql.query("SELECT proar_rpa_save_ai($1,$2::uuid,$3::jsonb,$4) AS id",[a.company,b.reportId,JSON.stringify(result),a.actor]);
+  if(!Array.isArray(report.items)||report.items.length<=offset)return reply({error:"Matriz sem referências."},422);
+  const result=await analyzeDossierReferences(report.items,offset);
+  const [saved]=offset===0?await sql.query("SELECT proar_rpa_save_ai($1,$2::uuid,$3::jsonb,$4) AS id",[a.company,b.reportId,JSON.stringify(result),a.actor]):await sql.query("SELECT proar_rpa_save_ai_batch($1,$2::uuid,$3,$4::jsonb,$5) AS id",[a.company,b.reportId,offset,JSON.stringify(result),a.actor]);
   return saved?.id?reply({success:true,id:saved.id}):reply({error:"Análise IA não registrada."},409);
  }
  if(b.operation==="decide"){
