@@ -500,3 +500,5 @@ A verificação de tipos passou. A prévia de `d046cd9` abriu o Atendimento (HTT
 - **139–140, parcialmente validados.** O relatório consolidado da produção foi integrado à branch com acesso administrativo. A conversão por origem usa o canal salvo na criação do orçamento CRM, com grupo explícito para registros antigos sem origem gravada. OS e venda com vínculos válidos contam uma vez por orçamento. A conversão por serviço segue disponível na página e no relatório consolidado.
 
 Passaram 923 testes locais, incluindo autorização do relatório, origem congelada por orçamento, pausa, recusa, vínculos duplicados ou ambíguos, e os fixtures de WhatsApp Web, perfil e orçamento revisado. Nenhuma mensagem real foi enviada. A tela consolidada ainda precisa de homologação autenticada.
+
+A prévia de `5ee8c52` abriu o Atendimento (HTTP 200). O relatório e o Webmail retornaram HTTP 403 sem sessão. O ensaio de merge com `99054bb` aponta 21 arquivos em conflito, pois o Git também sinaliza arquivos do CRM já combinados manualmente e modificados nesta branch. A integração completa, a homologação autenticada e a reconferência dos PRs #387 e #399 seguem pendentes.
