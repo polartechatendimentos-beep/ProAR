@@ -5,6 +5,7 @@ import {parseBroadcastSegment} from "@/lib/chatdesk-broadcast-draft";
 import styles from "./workspace.module.css";
 import {CampaignOperations} from "./CampaignOperations";
 import {CampaignContactHistory} from "./CampaignContactHistory";
+import {OfficialMarketingCheck} from "./OfficialMarketingCheck";
 const statusLabels={draft:"Rascunho",review:"Em revisão",approved:"Aprovada (editorial)",archived:"Arquivada"};
 const eventLabels={create:"Criada",edit:"Editada",review:"Enviada para revisão",approve:"Aprovada editorialmente",reopen:"Reaberta",archive:"Arquivada",schedule_check:"Conferência programada",cancel_check:"Conferência cancelada",check_audience:"Público conferido"};
 type Props={companyId:string;message:string;sector:string;stage:string;onLoad:(fields:CampaignFields)=>void};
@@ -42,7 +43,7 @@ export function CampaignLibrary({companyId,message,sector,stage,onLoad}:Props){
   <div className={styles.campaignActions}><button type="button" disabled={busy||revision===null||name.trim().length<2||message.trim().length<2||!!current&&current.status!=="draft"} onClick={save}>{current?"Salvar alterações":"Salvar novo rascunho"}</button><button type="button" disabled={busy} onClick={()=>{setSelected(null);setName("");setPlannedDate("");setFeedback("Novo registro; o texto atual continua no editor.");}}>Novo registro</button><button type="button" disabled={busy} onClick={()=>void load()}>Atualizar biblioteca</button></div>
   {current&&<p>Selecionada: <b>{current.name}</b> · {statusLabels[current.status]}{changed?" · Editor diferente do conteúdo salvo":""}</p>}
   {feedback&&<p role="status">{feedback}</p>}
-  {revision!==null&&<><CampaignOperations campaigns={campaigns} now={loadedAt}/><CampaignContactHistory key={companyId} companyId={companyId} campaigns={campaigns}/></>}
+  {revision!==null&&<><CampaignOperations campaigns={campaigns} now={loadedAt}/><CampaignContactHistory key={companyId} companyId={companyId} campaigns={campaigns}/><OfficialMarketingCheck key={"meta:"+companyId} companyId={companyId} campaigns={campaigns}/></>}
   <label>Filtrar situação<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todas</option>{Object.entries(statusLabels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
   <p>{campaigns.length}/50 registros · {campaigns.filter(c=>c.status==="review").length} em revisão · {campaigns.filter(c=>c.status==="approved").length} aprovadas editorialmente</p>
   {campaigns.filter(c=>filter==="all"||c.status===filter).map(c=><article className={styles.campaignRecord} key={c.id}><b>{c.name}</b><small>{statusLabels[c.status]} · {c.plannedDate||"Sem data planejada"} · {c.segment.sector||"Todos os setores"} / {c.segment.stage||"Todas as etapas"}</small><p>{c.message}</p><div className={styles.campaignActions}><button type="button" disabled={busy} onClick={()=>select(c)}>Carregar</button>
