@@ -15,13 +15,13 @@ export async function GET(request:NextRequest){
  try{
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
  const sql=automationSql();
- const [jobs,audit,schedules,workers,scheduleAudit]=await Promise.all([
- sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,schedule_id AS "scheduleId",scheduled_day::text AS "scheduledDay",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
+ const [jobs,audit,schedules,workers,scheduleAudit,templates]=await Promise.all([
+ sql.query('SELECT id,kind,status,attempts,actor,approved_by AS "approvedBy",result,batch_id AS "batchId",batch_step AS "batchStep",schedule_id AS "scheduleId",scheduled_day::text AS "scheduledDay",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_rpa_jobs WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]),
  sql.query('SELECT id,job_id AS "jobId",status,actor,attempts,created_at AS "createdAt" FROM proar_rpa_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),
  sql.query('SELECT id,kind,local_hour AS "localHour",enabled,last_day::text AS "lastDay" FROM proar_rpa_schedules WHERE company_id=$1 ORDER BY kind',[a.company]),
  sql.query('SELECT worker_id AS "workerId",version,last_seen AS "lastSeen",last_seen>now()-interval \'5 minutes\' AS online FROM proar_rpa_workers WHERE company_id=$1 ORDER BY last_seen DESC LIMIT 50',[a.company]),
- sql.query('SELECT id,schedule_id AS "scheduleId",actor,enabled,local_hour AS "localHour",created_at AS "createdAt" FROM proar_rpa_schedule_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company])]);
- return reply({jobs,audit,schedules,workers,scheduleAudit,workerConfigured:(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32});
+ sql.query('SELECT id,schedule_id AS "scheduleId",actor,enabled,local_hour AS "localHour",created_at AS "createdAt" FROM proar_rpa_schedule_audit WHERE company_id=$1 ORDER BY id DESC LIMIT 100',[a.company]),sql.query('SELECT id,name,steps,actor,created_at AS "createdAt" FROM proar_rpa_templates WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company])]);
+ return reply({jobs,audit,schedules,workers,scheduleAudit,templates,workerConfigured:(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32});
  }catch{return reply({error:"Fila RPA indisponível."},503);}
 }
 export async function POST(request:NextRequest){
@@ -31,6 +31,14 @@ export async function POST(request:NextRequest){
  let body;try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
  if(!body||typeof body!=="object")return reply({error:"Solicitação inválida."},400);
  const sql=automationSql();
+ if(body.operation==="template_create"){
+  if(typeof body.name!=="string"||body.name.trim().length<3||body.name.trim().length>100||!Array.isArray(body.steps)||body.steps.length<1||body.steps.length>8||body.steps.some((s:unknown)=>s!=="pncp_public_probe"&&s!=="bll_public_probe"))return reply({error:"Modelo inválido."},400);
+  const [r]=await sql.query("SELECT proar_rpa_template_create($1,$2,$3::jsonb,$4) AS id",[a.company,body.name,JSON.stringify(body.steps),a.actor]);return r?.id?reply({success:true,id:r.id}):reply({error:"Modelo inválido."},400);
+ }
+ if(body.operation==="template_enqueue"){
+  if(!uuid(body.templateId)||!uuid(body.requestId))return reply({error:"Modelo inválido."},400);
+  const [r]=await sql.query("SELECT proar_rpa_template_enqueue($1,$2::uuid,$3::uuid,$4) AS id",[a.company,body.templateId,body.requestId,a.actor]);return r?.id?reply({success:true,id:r.id}):reply({error:"Modelo indisponível."},409);
+ }
  if(body.operation==="schedule"){
   if(!["pncp_public_probe","bll_public_probe"].includes(body.kind)||!Number.isInteger(body.localHour)||body.localHour<0||body.localHour>23||typeof body.enabled!=="boolean")return reply({error:"Agenda inválida."},400);
   const rows=await sql.query("SELECT proar_rpa_save_schedule($1,$2,$3,$4,$5) AS id",[a.company,body.kind,body.localHour,body.enabled,a.actor]);
