@@ -4,6 +4,7 @@ import {useState} from "react";
 import {ArrowRight, Inbox, ListFilter, MessageSquareText, Workflow} from "lucide-react";
 import {evaluateMailFlow,flowTextMax,flowWordsMax,mailFlowCatalog,validateMailFlows,type MailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import styles from "./webmail.module.css";
+import {WebmailCampaignDraft} from "./WebmailCampaignDraft";
 
 const path="/api/atendimento/webmail/fluxos";
 export async function mailFlowConfig(companyId:string,signal:AbortSignal,config?:MailFlowsConfig):Promise<MailFlowsConfig>{
@@ -61,6 +62,7 @@ export function WebmailFlowEditor({config,companyId,companyName,onSave}:{config:
        </output>
      </fieldset>
    </div>
+   <WebmailCampaignDraft key={companyId} companyId={companyId}/>
    <div className={styles.tools}><button type="button" className={styles.primary} disabled={busy||!dirty} onClick={()=>void save()}>{busy?"Salvando…":"Salvar fluxos"}</button><small role="status">{feedback}</small></div>
  </details>;
 }

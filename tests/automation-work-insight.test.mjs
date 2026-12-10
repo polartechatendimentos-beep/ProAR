@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {summarizeWorkMap} from "../lib/automation-work-insight.ts";
+const now=Date.parse("2026-12-09T12:00:00Z"),old="2026-11-01T12:00:00Z";
+const unit=(id,status,updatedAt=old)=>({id,status,updatedAt});
+const map=units=>({workId:"obra",name:"Obra teste",updatedAt:old,units,unitCount:units.length});
+test("classifica etapas reais e sinaliza concentração sem atualização",()=>{const d=summarizeWorkMap(map([unit("1","AG. FRIGORÍGENA"),unit("2","AG FRIGORIGENA"),unit("3","FIM"),unit("4","INÍCIO DE OBRA","2026-12-08T12:00:00Z")]),now,7);assert.equal(d.completed,1);assert.equal(d.inProgress,2);assert.equal(d.notStarted,1);assert.equal(d.stale,2);assert.equal(d.completionPercent,25);assert.equal(d.bottleneck,"AG. FRIGORÍGENA");});
+test("não presume atraso ou início para status e datas desconhecidos",()=>{const d=summarizeWorkMap(map([unit("1","desconhecido"),unit("2","AG. ACABAMENTO",""),unit("3","AG. EXAUSTOR","2027-01-01T12:00:00Z")]),now,7);assert.equal(d.unknown,1);assert.equal(d.missingDate,2);assert.equal(d.stale,0);assert.equal(d.completionPercent,null);});
+test("não conta unidade duplicada, sem id ou fora da amostra",()=>{const m=map([unit("1","FIM"),unit("1","AG. ACABAMENTO"),unit("","FIM")]);const d=summarizeWorkMap({...m,unitCount:4},now,7);assert.equal(d.total,1);assert.equal(d.duplicate,1);assert.equal(d.invalid,1);assert.equal(d.truncated,true);assert.equal(d.completionPercent,null);});
+test("janelas distintas e vazio são tratados sem previsão inventada",()=>{const m=map([unit("1","AG. ACABAMENTO","2026-11-29T12:00:00Z")]);assert.equal(summarizeWorkMap(m,now,7).stale,1);assert.equal(summarizeWorkMap(m,now,14).stale,0);assert.equal(summarizeWorkMap(map([]),now,7).completionPercent,null);assert.throws(()=>summarizeWorkMap(m,now,1));});

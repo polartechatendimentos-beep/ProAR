@@ -83,3 +83,17 @@
 .hero :global(.proar-module-title-icon){width:42px;height:42px;display:grid;place-items:center;flex:0 0 42px;border:1px solid #527989;border-radius:11px;background:#103443;color:#58e6f3}
 .hero :global(.proar-module-title-text){overflow-wrap:anywhere}
 @media(max-width:540px){.moduleNav{padding:8px;gap:6px}.moduleNav a{flex-basis:125px;min-height:44px;padding:8px;font-size:12px}.hero :global(.proar-module-title-icon){width:36px;height:36px;flex-basis:36px}}
+
+/* Dynamics/Copilot and Automation 360 blocks introduced after the original theme. */
+.visualFlow{border:1px solid var(--auto-line);border-radius:12px;padding:14px;margin:12px 0;background:var(--auto-soft);color:var(--auto-text)}
+.visualBranches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px}
+.visualBranches>div{min-width:0}.visualNode{display:grid;gap:5px;text-align:center;border:1px solid var(--auto-line);border-radius:9px;padding:10px;background:var(--auto-card);color:var(--auto-text);overflow-wrap:anywhere}
+.visualNode[draggable=true]{cursor:grab}.visualNode .actions{justify-content:center}
+.visualArrow{text-align:center;color:var(--auto-accent);font-weight:bold}.visualBranches h4{margin:12px 0 0;font-size:13px}
+.templateGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:8px;margin:12px 0}
+.shell .templateGrid button{justify-content:flex-start;text-align:left;white-space:normal;min-height:44px}
+.copilot{min-width:0;overflow-wrap:anywhere}.workInsight{margin:16px 0;min-width:0}
+.eyebrow{font-size:11px!important;letter-spacing:.06em;font-weight:700;color:var(--auto-accent)!important}
+.progress{width:100%;height:12px;accent-color:var(--auto-action);margin:8px 0}
+.shell .panel h2,.shell .copilot summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){.shell .workInsight .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.shell .panel .actions>label{flex:1 1 100%}}

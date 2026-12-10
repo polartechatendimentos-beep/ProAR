@@ -1,0 +1,6 @@
+# Automação 360 — segmentação e ciclo do cliente
+- Segmentação por setor e etapa CRM no simulador de público de marketing. Consentimento explícito e evidência válida continuam obrigatórios; opt-out e revogação de qualquer registro do mesmo telefone prevalecem independentemente do filtro. A API retorna apenas contagem agregada; não fornece lista de destinatários e continua somente GET.
+- Três modelos editáveis de rascunho de campanha, sem agendamento, gravação ou envio.
+- Quatro modelos pausados de processos internos usando o motor operacional v3 existente: pós-venda, retorno comercial, conferência financeira e PMOC. Revisão humana obrigatória; nenhuma cobrança, emissão, reserva ou mensagem automática. Os status são exemplos que o administrador precisa conferir na base real. Prazos são relativos ao motor, não vencimentos contratuais; cada etapa depende do fluxo operacional.
+- Antes de ativar retorno comercial, verificar o cron CRM já existente de 48 horas para evitar tarefas sobrepostas. Antes de ativar qualquer modelo, testar a regra e conferir responsável.
+- Pendentes: persistência e aprovação de campanhas, integração com provedor para envio permitido, consentimento auditável no cadastro, relatórios históricos, gatilhos reais de vencimento e pesquisa de satisfação. Não confundir prévia com envio.
