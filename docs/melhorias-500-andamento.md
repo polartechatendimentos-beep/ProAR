@@ -509,3 +509,5 @@ A prévia de `5ee8c52` abriu o Atendimento (HTTP 200). O relatório e o Webmail 
 - **134, parcialmente validado.** O operador pode recuperar a proposta recusada mais recente em um novo rascunho vinculado à proposta anterior. O original é preservado e a repetição retorna o mesmo rascunho. Conversas com interrupção solicitada ou propostas convertidas não podem ser recuperadas. A equipe revisa escopo e valores no novo rascunho.
 
 Passaram 924 testes locais, incluindo recusa, proteção contra duplicidade, confirmação da gravação pelo fluxo operacional e preservação da proposta anterior. Os fixtures de inbound, perfil e orçamento revisado passaram. Nenhuma mensagem real foi enviada. A homologação autenticada segue pendente.
+
+A verificação de tipos passou. A prévia de `5c2ebaf` abriu o Atendimento (HTTP 200) e a API CRM exigiu autenticação (HTTP 403). O exercício autenticado de recusa e recuperação e a reconciliação final com produção seguem pendentes.
