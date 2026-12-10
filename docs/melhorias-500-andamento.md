@@ -461,3 +461,5 @@ A solicitação conserva setor e responsável de origem até o aceite. O destino
 O aceite grava o novo setor, o responsável e o evento de transferência numa única atualização da conversa. A repetição com o mesmo identificador é idempotente. Um segundo aceite ou uma solicitação desatualizada é recusada. A devolução usa a mesma etapa de aceite. Os itens 106–107 estão parcialmente validados até a homologação com perfis reais de origem e destino.
 
 A suíte local passou com 914 testes. O cenário simulou a conservação do responsável, aceite por perfil autorizado, cancelamento, devolução, repetição, rejeição de perfil somente de leitura e exclusão de registros de outra empresa. Os fixtures de WhatsApp Web, perfil e dos itens 152–153 também passaram. Nenhuma mensagem real foi enviada.
+
+A verificação de tipos passou. A prévia de `a80ea11` abriu o Atendimento (HTTP 200) e a API exigiu sessão (HTTP 401). Falta homologar o aceite com perfis distintos. A integração restante com a produção e a conferência conjunta dos PRs #387 e #399 continuam pendentes.
