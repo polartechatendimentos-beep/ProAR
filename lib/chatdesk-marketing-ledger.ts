@@ -7,6 +7,7 @@ export type MarketingLedger={companyId:string;contactKey:string;revision:number;
 export class LedgerError extends Error{readonly code:string;constructor(code:string){super(code);this.code=code;}}
 const statuses=new Set(["reserved","accepted","unknown","delivered","read","failed","cancelled"]);
 const validId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9:_-]{1,150}$/.test(v);
+const validProviderId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9._:=+/-]{1,300}$/.test(v);
 const timestamp=(v:unknown):v is string=>typeof v==="string"&&Number.isFinite(Date.parse(v));
 export function validateMarketingLedger(raw:unknown,companyId:string,contactKey:string):MarketingLedger{
  if(!raw||typeof raw!=="object")throw new LedgerError("history_unavailable");
@@ -14,7 +15,7 @@ export function validateMarketingLedger(raw:unknown,companyId:string,contactKey:
  if(s.companyId!==companyId||s.contactKey!==contactKey||!Number.isSafeInteger(s.revision)||s.revision<1||!s.baseline||!timestamp(s.baseline.verifiedAt)||!validId(s.baseline.reference)||typeof s.baseline.actor!=="string"||!s.baseline.actor.trim()||!Array.isArray(s.attempts)||s.attempts.length>MARKETING_LEDGER_LIMIT)throw new LedgerError("history_unavailable");
  const ids=new Set<string>();
  for(const a of s.attempts){
-  if(!a||a.companyId!==companyId||a.contactKey!==contactKey||!validId(a.id)||ids.has(a.id)||!validId(a.campaignId)||!statuses.has(a.status)||!timestamp(a.at)||!timestamp(a.updatedAt)||Date.parse(a.updatedAt)<Date.parse(a.at)||!Array.isArray(a.events)||!a.events.length||a.events.length>10||a.events.some(e=>!e||!timestamp(e.at)||(!statuses.has(e.status)&&e.status!=="started"))||a.startedAt!==undefined&&(!timestamp(a.startedAt)||Date.parse(a.startedAt)<Date.parse(a.at)||Date.parse(a.startedAt)>Date.parse(a.updatedAt))||a.providerMessageId!==undefined&&!validId(a.providerMessageId))throw new LedgerError("history_unavailable");
+  if(!a||a.companyId!==companyId||a.contactKey!==contactKey||!validId(a.id)||ids.has(a.id)||!validId(a.campaignId)||!statuses.has(a.status)||!timestamp(a.at)||!timestamp(a.updatedAt)||Date.parse(a.updatedAt)<Date.parse(a.at)||!Array.isArray(a.events)||!a.events.length||a.events.length>10||a.events.some(e=>!e||!timestamp(e.at)||(!statuses.has(e.status)&&e.status!=="started"))||a.startedAt!==undefined&&(!timestamp(a.startedAt)||Date.parse(a.startedAt)<Date.parse(a.at)||Date.parse(a.startedAt)>Date.parse(a.updatedAt))||a.providerMessageId!==undefined&&!validProviderId(a.providerMessageId))throw new LedgerError("history_unavailable");
   if(a.status==="cancelled"&&a.startedAt||!["reserved","cancelled"].includes(a.status)&&!a.startedAt||["accepted","delivered","read"].includes(a.status)&&!a.providerMessageId)throw new LedgerError("history_unavailable");
   ids.add(a.id);
  }
@@ -48,7 +49,7 @@ export function transitionMarketingAttempt(ledger:MarketingLedger,id:string,tran
  if(!a||!timestamp(at)||Date.parse(at)<Date.parse(a.updatedAt))throw new LedgerError("invalid_transition");
  const allowed=to==="started"?a.status==="reserved"&&!a.startedAt:
  to==="cancelled"?a.status==="reserved"&&!a.startedAt:
- to==="accepted"?(a.status==="reserved"&&!!a.startedAt||a.status==="unknown")&&validId(transition.providerMessageId):
+ to==="accepted"?(a.status==="reserved"&&!!a.startedAt||a.status==="unknown")&&validProviderId(transition.providerMessageId):
  to==="unknown"?a.status==="reserved"&&!!a.startedAt:
  to==="failed"?a.status==="reserved"&&!!a.startedAt||a.status==="accepted"||a.status==="unknown":
  to==="delivered"?a.status==="accepted"&&transition.providerMessageId===a.providerMessageId:
