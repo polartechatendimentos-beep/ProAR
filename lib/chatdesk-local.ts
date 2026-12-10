@@ -35,8 +35,8 @@ export type ChatAutomationReason = {flowId:string;flowName:string;matchMode:"any
 export type ChatAutomationAction = "claimed" | "paused" | "resumed";
 export type ChatTransfer = { from: ChatSector; to: ChatSector; reason: string; summary: string; returnOf?: string };
 export type PendingChatTransfer = ChatTransfer & { id: string; requestedAt: string };
-export type ChatMessage = { transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
-export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
+export type ChatMessage = { internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
+export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string; sourceNoteId?:string };
 export type ChatConversation = { pendingTransfer?: PendingChatTransfer; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
@@ -732,7 +732,7 @@ export function canAcceptChatTransfer(actor: ChatActor, chat: ChatConversation) 
     && (actor.admin || (actor.sectors.includes(pending.to) && actor.writeSectors.includes(pending.to))));
 }
 
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string; taskOwner?: string; sourceNoteId?: string }, now: string) {
   const canWriteSource = canReadChat(actor, chat) && (actor.admin || actor.writeSectors.includes(chat.sector));
   if (!canWriteSource && !(command.action === "acceptTransfer" && canAcceptChatTransfer(actor, chat))) {
     throw new Error("Acesso negado para este atendimento.");
@@ -804,6 +804,11 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       next.sector = transfer.to;
       next.assignee = actor.username;
       next.botPaused = true;
+      if (next.followUpTask?.status === "Pendente"
+        && next.followUpTask.ownerUsername === "team:"+transfer.from) {
+        next.followUpTask.ownerUsername = "team:"+transfer.to;
+        next.followUpTask.ownerName = "Equipe "+transfer.to;
+      }
       delete next.pendingTransfer;
       next.messages.push({
         id: command.requestId, direction: "event", actor: actor.username, at: now,
@@ -862,7 +867,11 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       if (!Number.isFinite(due) || due <= created || due > created + 365 * 86400000) throw new Error("Escolha um prazo futuro, dentro de 12 meses.");
       if (note.length < 3 || note.length > 300) throw new Error("Descreva a tarefa em 3 a 300 caracteres.");
       if (next.followUpTask?.status === "Pendente") throw new Error("Conclua a tarefa de retorno atual antes de criar outra.");
-      next.followUpTask = { id: command.requestId, dueAt: new Date(due).toISOString(), note, ownerUsername: actor.username, ownerName: actor.displayName, createdAt: now, status: "Pendente" };
+      if (command.taskOwner && !["self","sector"].includes(command.taskOwner)) throw new Error("Responsável da tarefa inválido.");
+      const source = command.sourceNoteId && next.messages.find(message=>message.id===command.sourceNoteId && message.direction==="note");
+      if (command.sourceNoteId && !source) throw new ChatPendingChanged("A nota original não está disponível nesta conversa.");
+      const assignedToSector = command.taskOwner === "sector";
+      next.followUpTask = { ...(source ? {sourceNoteId: source.id} : {}), id: command.requestId, dueAt: new Date(due).toISOString(), note, ownerUsername: assignedToSector ? "team:"+next.sector : actor.username, ownerName: assignedToSector ? "Equipe "+next.sector : actor.displayName, createdAt: now, status: "Pendente" };
       event(`Tarefa de retorno criada por ${actor.displayName} para ${new Date(due).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}.`);
       break;
     }
@@ -902,6 +911,14 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       });
       next.assignee ||= actor.username;
       next.botPaused = true;
+      break;
+    }
+    case "replyNote": {
+      const source = next.messages.find(message=>message.direction==="note" && message.id===command.sourceNoteId);
+      const text = command.text?.trim() || "";
+      if (!source) throw new ChatPendingChanged("A nota original não está disponível nesta conversa.");
+      if (!text || text.length>3000) throw new Error("Escreva uma resposta interna de até 3.000 caracteres.");
+      next.messages.push({ id: command.requestId, direction: "note", internalReplyTo: source.id, text, actor: actor.username, at: now });
       break;
     }
     case "note": case "send": {
@@ -989,11 +1006,11 @@ export function sortChatQueue(items: ChatConversation[], nowMs: number) {
 }
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   // Internal notes and receipt buffering never leave the summary or count as a public reply.
-  const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, pendingTransfer: _pendingTransfer, ...visible } = chat;
+  const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, pendingTransfer: _pendingTransfer, followUpTask, ...visible } = chat;
   const incoming = chat.messages.findLast(message => message.direction === "in");
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const subject = [intake?.service, intake?.symptom].map(value => value?.trim()).filter(Boolean).join(" · ").replace(/\s+/g, " ").trim().slice(0, 140);
   const site = intake?.site?.replace(/\s+/g, " ").trim().slice(0, 100);
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { subject, site, city: intake?.city?.trim().slice(0, 100), service: intake?.service?.trim().slice(0, 100), unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  return { ...visible, followUpTask: followUpTask && {...followUpTask,note:"",sourceNoteId:undefined}, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { subject, site, city: intake?.city?.trim().slice(0, 100), service: intake?.service?.trim().slice(0, 100), unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }

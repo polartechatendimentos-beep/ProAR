@@ -238,6 +238,9 @@ export default function Atendimento() {
   const [pinReason, setPinReason] = useState("");
   const [followUpDue,setFollowUpDue]=useState("");
   const [followUpNote,setFollowUpNote]=useState("");
+  const [followUpOwner,setFollowUpOwner]=useState("self");
+  const [followUpSource,setFollowUpSource]=useState("");
+  const [noteReply,setNoteReply]=useState<{phone:string;companyId:string;id:string}|null>(null);
   const [note, setNote] = useState(false);
   const [quote, setQuote] = useState<{ companyId: string; phone: string; id: string } | null>(null);
   const quotedCustomerMessage = quote && chat && quote.companyId === chat.companyId && quote.phone === chat.phone
@@ -316,6 +319,7 @@ export default function Atendimento() {
     setMailInbox({items:[],connected:0,unavailable:0});
     setQuickReplyQuery("");setQuickReplyShortcut("");
     setSelected(""); setChat(null); setQueue(null); setSnoozeDue(""); setSettings(null);
+    setFollowUpSource("");setFollowUpNote("");setFollowUpDue("");setFollowUpOwner("self");setNoteReply(null);
     setDrafts({}); setExpandedComposer(false); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch(""); setArchive(null); setArchiveBusy(false);
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
@@ -394,7 +398,7 @@ export default function Atendimento() {
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
-  function selectConversation(phone: string, query = "", messageKey = "", filters = emptyMessageFilters) { setWebmailOpen(false); preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadVisibility("all"); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setExpandedComposer(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
+  function selectConversation(phone: string, query = "", messageKey = "", filters = emptyMessageFilters) { setFollowUpSource("");setFollowUpNote("");setFollowUpDue("");setFollowUpOwner("self");setNoteReply(null);setWebmailOpen(false); preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadVisibility("all"); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setSnoozeDue(""); setPinDue(""); setPinReason(""); setNote(false); setExpandedComposer(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
     const params = new URLSearchParams(window.location.hash.slice(1));
@@ -689,7 +693,9 @@ export default function Atendimento() {
       const data = await response.json(); if(scope!==viewGeneration.current)return;
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
-      if (data.saved || data.status === "accepted") { pending.current = null; if (action === "send" && extra.quoteId) setQuote(current => current && current.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action === "note", previous => previous === extra.text ? "" : previous); }
+      if (data.saved || data.status === "accepted") { pending.current = null;
+        if(action==="followUp"){setFollowUpSource("");setFollowUpNote("");setFollowUpDue("");setFollowUpOwner("self");}
+        if(action==="replyNote")setNoteReply(null); if (action === "send" && extra.quoteId) setQuote(current => current && current.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "replyNote" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action !== "send", previous => previous === extra.text ? "" : previous); }
       await loadChat(chat.phone);
       await loadQueue();
     } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
@@ -993,6 +999,21 @@ export default function Atendimento() {
           setNote(false);
           document.getElementById("chat-message")?.focus();
         }}>Responder citando</button>}
+        {item.direction==="note" && <>
+          {item.internalReplyTo && <button type="button" onClick={()=>{
+            const key="note-"+item.internalReplyTo;
+            setLinkedMessage(key);
+            document.getElementById("proar-chat-msg-"+key)?.scrollIntoView({block:"nearest"});
+          }}>Ver nota original</button>}
+          <button type="button" disabled={!canWrite || busy} onClick={()=>{
+            setNoteReply({id:item.id,phone:chat.phone,companyId});setNote(true);
+            document.getElementById("chat-message")?.focus();
+          }}>Responder à equipe</button>
+          <button type="button" disabled={!canWrite || busy || chat.followUpTask?.status==="Pendente"} onClick={()=>{
+            setFollowUpSource(item.id);setFollowUpNote(item.text.trim().slice(0,300));
+            setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");
+          }}>Criar tarefa da nota</button>
+        </>}
         {canRetryChatMessage(chat, queue.actor, item) && <button type="button" disabled={busy} onClick={() => {
           if (window.confirm("Reenviar esta mensagem ao cliente?")) void command("retrySend", { messageId: item.id });
         }}>Reenviar mensagem com falha</button>}</article>;
@@ -1021,10 +1042,13 @@ export default function Atendimento() {
           <p>{quotedCustomerMessage.text.slice(0, 160)}</p>
           <button type="button" disabled={busy} onClick={() => setQuote(null)}>Remover citação</button>
         </blockquote>}<div className={styles.composerControls}><button type="button" aria-controls="chat-message" aria-expanded={expandedComposer} onClick={() => setExpandedComposer(value => !value)}>{expandedComposer ? "Reduzir área de redação" : "Ampliar área de redação"}</button></div>
+        {note && noteReply?.phone===chat.phone && noteReply.companyId===companyId && <p role="status">
+          Respondendo a uma nota interna <button type="button" onClick={()=>setNoteReply(null)}>Remover vínculo</button>
+        </p>}
         {otherReply && <p className={styles.composerNotice} role="status">A equipe registrou outra resposta às {stamp(otherReply.at)} enquanto você escrevia. Confira o histórico antes de enviar.</p>}
         {incompleteTemplate && <p className={styles.composerNotice} role="status">Preencha antes de enviar: {pendingReplyFields.map(field => `[${field}]`).join(", ")}.</p>}
         {missingAttachment && <p className={styles.composerNotice} role="status">O texto menciona um anexo. Esta resposta envia somente texto. Abra Foto, vídeo ou áudio para anexar o arquivo.</p>}
-        <label className={styles.srOnly} htmlFor="chat-message">{note ? "Nota interna" : "Mensagem ao cliente"}</label><textarea id="chat-message" onKeyDown={event=>{if(event.key==="Tab"&&!note&&canWrite&&!busy&&!chat.optOut){const reply=quickReplies.find(item=>item.shortcut===text.trim().toLowerCase());if(reply){event.preventDefault();insertQuickReply(reply.text,reply.shortcut);}}}} value={text} maxLength={3000} onChange={event => setText(event.target.value)} placeholder={note ? "Observação visível somente para a equipe" : "Sua assinatura será adicionada pelo ProAR"}/>{!note && text.trim() && <details><summary>Prévia do texto ao cliente</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{formatOutgoingReply(chatSignature(queue.actor), text)}</pre></details>}{!note&&<ChatReplyAssistant key={`${companyId}:${chat.phone}`} phone={chat.phone} companyId={companyId} draft={text} disabled={!canWrite||busy||chat.optOut} canRemember={queue.actor.admin} onApply={setText} onOpenSettings={()=>setTab("Assistente local")}/>}{!note && canWrite && !chat.optOut && <MediaUpload key={chat.companyId+":"+chat.phone} phone={chat.phone} companyId={chat.companyId}/>}<div className={styles.sendBar}>{!note&&<a className={styles.attachmentLink} href={`https://wa.me/${chat.phone}`} target="_blank" rel="noopener noreferrer">Anexos no WhatsApp</a>}<small>{note ? "NOTA INTERNA • Não será enviada ao WhatsApp" : `WhatsApp · +${chat.phone} · ${queue.actor.displayName}`}</small><button disabled={busy || !canWrite || !text.trim() || (!note && chat.optOut) || incompleteTemplate} onClick={() => void command(note ? "note" : "send", { text, ...(!note && quotedCustomerMessage ? { quoteId: quotedCustomerMessage.id } : {}) })}>{note ? <StickyNote size={15}/> : <Send size={15}/>} {busy ? "Salvando…" : note ? "Salvar nota" : "Enviar resposta"}</button></div></div>
+        <label className={styles.srOnly} htmlFor="chat-message">{note ? "Nota interna" : "Mensagem ao cliente"}</label><textarea id="chat-message" onKeyDown={event=>{if(event.key==="Tab"&&!note&&canWrite&&!busy&&!chat.optOut){const reply=quickReplies.find(item=>item.shortcut===text.trim().toLowerCase());if(reply){event.preventDefault();insertQuickReply(reply.text,reply.shortcut);}}}} value={text} maxLength={3000} onChange={event => setText(event.target.value)} placeholder={note ? "Observação visível somente para a equipe" : "Sua assinatura será adicionada pelo ProAR"}/>{!note && text.trim() && <details><summary>Prévia do texto ao cliente</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{formatOutgoingReply(chatSignature(queue.actor), text)}</pre></details>}{!note&&<ChatReplyAssistant key={`${companyId}:${chat.phone}`} phone={chat.phone} companyId={companyId} draft={text} disabled={!canWrite||busy||chat.optOut} canRemember={queue.actor.admin} onApply={setText} onOpenSettings={()=>setTab("Assistente local")}/>}{!note && canWrite && !chat.optOut && <MediaUpload key={chat.companyId+":"+chat.phone} phone={chat.phone} companyId={chat.companyId}/>}<div className={styles.sendBar}>{!note&&<a className={styles.attachmentLink} href={`https://wa.me/${chat.phone}`} target="_blank" rel="noopener noreferrer">Anexos no WhatsApp</a>}<small>{note ? "NOTA INTERNA • Não será enviada ao WhatsApp" : `WhatsApp · +${chat.phone} · ${queue.actor.displayName}`}</small><button disabled={busy || !canWrite || !text.trim() || (!note && chat.optOut) || incompleteTemplate} onClick={() => void command(note ? (noteReply?.phone===chat.phone && noteReply.companyId===companyId?"replyNote":"note") : "send", { text, ...(note && noteReply?.phone===chat.phone && noteReply.companyId===companyId ? {sourceNoteId:noteReply.id} : {}), ...(!note && quotedCustomerMessage ? { quoteId: quotedCustomerMessage.id } : {}) })}>{note ? <StickyNote size={15}/> : <Send size={15}/>} {busy ? "Salvando…" : note ? "Salvar nota" : "Enviar resposta"}</button></div></div>
       </>}</section>
       <aside className={`${styles.assistant} ${!assistantOpen?styles.assistantCollapsed:""}`} aria-label="Contexto do atendimento"><div className={styles.assistantTitle}><button type="button" className={styles.assistantToggle} aria-label={assistantOpen?"Recolher painel lateral":"Expandir painel lateral"} aria-expanded={assistantOpen} onClick={()=>setAssistantOpen(value=>!value)}><Bot size={19}/></button><div><h2>Contexto do atendimento</h2><span>Cliente, serviços e próxima ação</span></div></div><nav className={styles.contextTabs} aria-label="Informações do atendimento">{(["Cliente","OS e agenda","Assistente","Tarefa"] as const).map(item=><button key={item} aria-pressed={contextTab===item} onClick={()=>setContextTab(item)}>{item}</button>)}</nav>{chat?<><section hidden={contextTab!=="Cliente"} className={styles.contextPanel} aria-label="Cliente do atendimento"><div className={styles.chatIdentity}><ContactAvatar name={chat.name} stableKey={chat.phone}/><strong>{chat.name || "Contato sem nome"}</strong></div><ChatdeskCustomerContext key={`${companyId}:${chat.phone}`} companyId={companyId} phone={chat.phone} onAction={()=>setTab("Ações no sistema")} onInsertVisit={canWrite && !chat.optOut ? message => {
           setNote(false); updateDraft(chat.phone, false, previous => previous.trim() ? previous + "\n\n" + message : message);
@@ -1081,13 +1105,17 @@ export default function Atendimento() {
               {isChatSnoozed(chat, queueClock) && <button type="button" disabled={busy || !canWrite || Boolean(chat.assignee && !queue.actor.admin && chat.assignee !== queue.actor.username)} onClick={() => void command("resume")}>Voltar à fila agora</button>}
             </form>
           </details>
-          <h3>Próximo passo</h3><p>A tarefa fica vinculada a esta conversa e atribuída a quem a criar.</p>
+          <h3>Próximo passo</h3><p>A tarefa pode ficar com você ou com a equipe do setor atual.</p>
           {chat.followUpTask?.status==="Pendente" ? <article className={styles.followUpTaskCard} data-status="pending">
             <span className={styles.badge}>RETORNO PENDENTE</span><strong>{chat.followUpTask.note}</strong>
             <small>Prazo: {stamp(chat.followUpTask.dueAt)}</small><small>Responsável: {chat.followUpTask.ownerName}</small>
-            <button type="button" disabled={!canWrite||busy||(!queue.actor.admin&&chat.followUpTask.ownerUsername!==queue.actor.username)} onClick={()=>void command("completeFollowUp")}>Concluir tarefa</button>
-          </article> : <form className={styles.followUpForm} onSubmit={event=>{event.preventDefault();if(!followUpDue||!followUpNote.trim())return;void command("followUp",{dueAt:new Date(followUpDue).toISOString(),text:followUpNote.trim()});}}>
+            <button type="button" disabled={!canWrite||busy||(!queue.actor.admin&&chat.followUpTask.ownerUsername!==queue.actor.username&&chat.followUpTask.ownerUsername!=="team:"+chat.sector)} onClick={()=>void command("completeFollowUp")}>Concluir tarefa</button>
+          </article> : <form className={styles.followUpForm} onSubmit={event=>{event.preventDefault();if(!followUpDue||!followUpNote.trim())return;void command("followUp",{dueAt:new Date(followUpDue).toISOString(),text:followUpNote.trim(),taskOwner:followUpOwner,sourceNoteId:followUpSource});}}>
             {chat.followUpTask?.status==="Concluída"&&<p>Último retorno concluído em {chat.followUpTask.completedAt?stamp(chat.followUpTask.completedAt):"data não informada"}.</p>}
+            {followUpSource&&<p>Vinculada à nota interna selecionada. <button type="button" onClick={()=>setFollowUpSource("")}>Remover vínculo</button></p>}
+            <label>Responsável<select value={followUpOwner} onChange={event=>setFollowUpOwner(event.target.value)}>
+              <option value="self">Eu</option><option value="sector">Equipe {chat.sector}</option>
+            </select></label>
             <label>Data e horário<input type="datetime-local" required value={followUpDue} onChange={event=>setFollowUpDue(event.target.value)}/></label>
             <label>O que precisa ser feito?<textarea required minLength={3} maxLength={300} value={followUpNote} onChange={event=>setFollowUpNote(event.target.value)} placeholder="Ex.: Retornar após enviar o orçamento"/></label>
             <small>O prazo aparece na fila e o responsável pode concluir por esta conversa.</small>

@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 115–117, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 79 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–114, 118–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 201 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–117, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 81 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 118–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 199 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -463,3 +463,10 @@ O aceite grava o novo setor, o responsável e o evento de transferência numa ú
 A suíte local passou com 914 testes. O cenário simulou a conservação do responsável, aceite por perfil autorizado, cancelamento, devolução, repetição, rejeição de perfil somente de leitura e exclusão de registros de outra empresa. Os fixtures de WhatsApp Web, perfil e dos itens 152–153 também passaram. Nenhuma mensagem real foi enviada.
 
 A verificação de tipos passou. A prévia de `a80ea11` abriu o Atendimento (HTTP 200) e a API exigiu sessão (HTTP 401). Falta homologar o aceite com perfis distintos. A integração restante com a produção e a conferência conjunta dos PRs #387 e #399 continuam pendentes.
+
+## Tarefas e respostas a notas internas — itens 111–112
+
+- **111, parcialmente validado.** A ação na nota abre o formulário com o texto inicial e mantém o vínculo com a nota de origem. O operador revisa a descrição, define o prazo e escolhe atribuir a si ou à equipe do setor. O aceite da transferência move a tarefa de equipe pendente para a equipe de destino. A escolha de um colega nominal continua pendente.
+- **112, parcialmente validado.** A resposta fica como nota interna vinculada à original, com acesso pelo histórico da conversa. A operação não troca o responsável nem envia mensagem ao cliente. Falta aviso de nova resposta à recepção fora da conversa.
+
+O teste funcional conferiu origem da nota, prazo, atribuição e conclusão por setor, transferência da tarefa e ausência de texto interno na projeção da fila. A suíte cobre os fixtures de WhatsApp Web e do orçamento revisado. Nenhuma mensagem real foi enviada.

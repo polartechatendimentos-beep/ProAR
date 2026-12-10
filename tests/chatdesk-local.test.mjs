@@ -117,3 +117,30 @@ test("transfer retains the origin owner until one authorized destination operato
  assert.equal((await listFullVisibleChats("a",finance,0)).items.length,0);
  assert.equal((await listChats("a",{...finance,writeSectors:[]},0)).transfers.length,0);
 });
+
+test("converts an internal note into a sector task and keeps replies internal",()=>{
+ const now="2026-11-12T11:00:00Z";
+ const op=(n,action,extra={})=>({requestId:"00000000-0000-4000-a000-00000000000"+n,action,...extra});
+ const original=applyChatCommand(chat(),actor,op(1,"note",{text:"Apenas equipe"}),now).chat;
+ const task=op(2,"followUp",{sourceNoteId:id,taskOwner:"sector",text:"Conferir endereço",dueAt:"2026-11-13T11:00:00Z"});
+ assert.throws(()=>applyChatCommand(original,actor,{...task,sourceNoteId:"M1"},now),/nota original/);
+ assert.throws(()=>applyChatCommand(original,actor,{...task,taskOwner:"terceiro"},now),/Responsável/);
+ const assigned=applyChatCommand(original,actor,task,now).chat;
+ assert.equal(assigned.followUpTask.sourceNoteId,id);
+ assert.equal(assigned.followUpTask.ownerUsername,"team:Técnico");
+ assert.equal(assigned.followUpTask.dueAt,"2026-11-13T11:00:00.000Z");
+ assert.doesNotMatch(JSON.stringify(chatQueueSummary(assigned)),/Apenas equipe|Conferir endereço/);
+ const received=applyChatCommand(assigned,{...actor,username:"ana"},op(3,"replyNote",{sourceNoteId:id,text:"Endereço conferido"}),now).chat;
+ assert.equal(received.messages.at(-1).direction,"note");
+ assert.equal(received.messages.at(-1).internalReplyTo,id);
+ assert.equal(received.assignee,assigned.assignee);
+ assert.throws(()=>applyChatCommand(received,{...actor,writeSectors:[]},op(4,"completeFollowUp"),now),/Acesso negado/);
+ const completed=applyChatCommand(received,{...actor,username:"ana"},op(4,"completeFollowUp"),now).chat;
+ assert.equal(completed.followUpTask.completedBy,"ana");
+ assert.equal(completed.messages.some(message=>message.direction==="out"),false);
+ const pending=applyChatCommand(assigned,actor,op(5,"transfer",{sector:"Financeiro",transferReason:"Conferir nota",transferSummary:"Validar endereço de faturamento"}),now).chat;
+ const finance={...actor,username:"financeiro",sectors:["Financeiro"],writeSectors:["Financeiro"]};
+ const accepted=applyChatCommand(pending,finance,op(6,"acceptTransfer",{transferId:pending.pendingTransfer.id}),now).chat;
+ assert.equal(pending.followUpTask.ownerUsername,"team:Técnico");
+ assert.equal(accepted.followUpTask.ownerUsername,"team:Financeiro");
+});
