@@ -1,3 +1,4 @@
+import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting} from "../lib/chatdesk-company-profile.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const env = {PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'};
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
-    process:{env}, structuredClone, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
+    process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,

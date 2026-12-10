@@ -84,3 +84,5 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  assert.ok(result.every(r=>r.saved&&r.budgetId===state.moduleRecords.Orçamentos[0].id));
  assert.deepEqual(result.map(r=>r.replay).sort(),[false,true]);
 });
+
+test("commercial follow-up ignores opted out contact",()=>{const created=draft();const state=approve(created,{status:"Enviado",updatedAt:"2026-11-20T12:00:00Z"});assert.equal(crmItemsForChat(state,chat,caps,stamp)[0].followUpOverdue,true);assert.equal(crmItemsForChat(state,{...chat,optOut:true},caps,stamp)[0].followUpOverdue,false);});
