@@ -27,7 +27,7 @@ test("valida dados e não aceita comandos de envio ou mudanças durante decisão
 });
 test("API usa sessão, revisão otimista e não tem mecanismo de disparo",()=>{
  const api=readFileSync(new URL("../app/api/atendimento/campanhas/route.ts",import.meta.url),"utf8");
- assert.match(api,/!access\?\.actor\.admin/);assert.match(api,/previous.companyId!==companyId/);assert.match(api,/revision!==state.revision/);assert.match(api,/commitJsonState/);assert.doesNotMatch(api,/dispatchEvolutionJob|sendMessage|cron/);
+ assert.match(api,/!access\?\.actor\.admin/);const store=readFileSync(new URL("../lib/chatdesk-campaign-store.ts",import.meta.url),"utf8");assert.match(store,/previous.companyId!==companyId/);assert.match(api,/readCampaignState\(access.companyId\)/);assert.match(api,/revision!==state.revision/);assert.match(api,/commitJsonState/);assert.doesNotMatch(api,/dispatchEvolutionJob|sendMessage|cron/);
 });
 
 test("conferência agendada requer aprovação, horário válido e consulta real; não duplica nem autoriza envio",()=>{
