@@ -15,6 +15,11 @@ export async function POST(request:NextRequest){
  let b;try{b=JSON.parse(raw);}catch{return reply({error:"JSON inválido."},400);}
  if(!b||typeof b!=="object")return reply({error:"Operação inválida."},400);
  const sql=automationSql();
+ if(b.operation==="heartbeat"){
+  if(typeof b.workerId!=="string"||typeof b.version!=="string"||!/^[A-Za-z0-9_.-]{1,80}$/.test(b.workerId)||!/^[A-Za-z0-9_.-]{1,40}$/.test(b.version))return reply({error:"Identidade inválida."},400);
+  const rows=await sql.query("SELECT proar_rpa_heartbeat($1,$2,$3) AS ok",[company,b.workerId,b.version]);
+  return rows[0]?.ok?reply({success:true}):reply({error:"Identidade inválida."},400);
+ }
  if(b.operation==="claim"){
   const rows=await sql.query("SELECT * FROM proar_rpa_claim($1)",[company]);
   return reply({job:rows[0]??null});
