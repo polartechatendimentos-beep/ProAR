@@ -1,3 +1,4 @@
+:root { --proar-premium-background:radial-gradient(ellipse at 93% 0%,#08768b29,transparent 34%),radial-gradient(ellipse at 0% 88%,#05677e25,transparent 33%),linear-gradient(120deg,#041925,#03141f 58%,#041b28); }
 /* PolarTech • teclado de referência: grafite, azul-ardósia, teclas foscas.
    Tokens semânticos compartilhados. Cores de status não fazem parte da decoração. */
 :root {
@@ -88,7 +89,6 @@
     --kbd-rail:radial-gradient(ellipse at 0% 90%,#075f7755,transparent 35%),linear-gradient(180deg,#031722,#041521 65%,#052331);
     --kbd-blue-reference:#0b7287;--kbd-blue-frost:#65e7f2;--kbd-blue-depth:#071e2c;--kbd-blue-surface:#103443;
     --kbd-blue-sheen:var(--kbd-header);--kbd-blue-action:linear-gradient(135deg,#087f96,#08677e);
-    --proar-premium-background:radial-gradient(ellipse at 93% 0%,#08768b29,transparent 34%),radial-gradient(ellipse at 0% 88%,#05677e25,transparent 33%),linear-gradient(120deg,#041925,#03141f 58%,#041b28);
     --proar-premium-panel:linear-gradient(145deg,#0a2a39,#061d2b 68%,#071f2d);
     --proar-premium-header:radial-gradient(ellipse 58% 270% at 107% -148%,transparent 66%,#19dbef55 66.3%,#0a6c8038 67%,transparent 82%),radial-gradient(ellipse at 99% 0%,#0a778b55,transparent 31%),var(--kbd-header);
     --proar-premium-rail:radial-gradient(ellipse 420px 560px at -180px 115%,transparent 65%,#23dcf16b 65.5%,#0d90a846 66%,transparent 80%),var(--kbd-rail);
