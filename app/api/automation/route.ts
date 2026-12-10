@@ -3,6 +3,7 @@ import { sessionFromRequest } from "@/lib/permissions";
 import { validateCompanyAccess } from "@/lib/company-access";
 import { automationSql,primaryAutomationCompany,parseDefinition,matches,type Definition } from "@/lib/automation-production";
 import { automationAdvice } from "@/lib/automation-advice";
+import { generateAutomationDraft } from "@/lib/automation-copilot";
 import { randomUUID } from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -49,6 +50,11 @@ export async function POST(request:NextRequest){
     const raw=await request.text();if(raw.length>32000)return fail("Requisição grande demais.",413);
     let body:Record<string,unknown>;
     try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return fail("Requisição inválida.",400);}
+    if(body.operation==="draft_ai"){
+      if(typeof body.description!=="string"||body.description.trim().length<12||body.description.length>1200)return fail("Descreva uma rotina em 12 a 1.200 caracteres, sem dados pessoais.",400);
+      try{return reply({success:true,draft:await generateAutomationDraft(a.company,body.description.trim()),reviewRequired:true});}
+      catch{return fail("Não foi possível gerar um rascunho. Confira a credencial de IA ou use o editor manual.",503);}
+    }
     const sql=automationSql();
     if(body.operation==="robot_report"){
       const key="manual:"+(uuid(body.requestId)?body.requestId:randomUUID());
