@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
+import {crmConversionReport} from "../lib/chatdesk-crm-report.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
 import {stateSaveOutcome} from "../lib/state-save-confirmation.ts";
@@ -60,7 +61,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const actor={username:"qa",admin:false,canWrite:true,sectors:["Comercial"],writeSectors:["Comercial"]};
  let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0;
  let pending=0,release;const barrier=new Promise(resolve=>{release=resolve;});
- const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,
+ const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,crmConversionReport,CrmError,canReadChat,stateSaveOutcome,
   hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
   getState:async()=>Response.json({state,canonicalCompanyId:chat.companyId}),
   putState:async request=>{
@@ -72,6 +73,11 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  };
  const route=runInNewContext(source+"\n({GET,POST})",deps);
  const request=(body,origin="https://proar.test")=>({headers:new Headers({origin,"sec-fetch-site":"same-origin"}),url:"https://proar.test/api/atendimento/crm",nextUrl:new URL("https://proar.test/api/atendimento/crm"),text:async()=>JSON.stringify(body)});
+ const reportRequest={...request(null),nextUrl:new URL("https://proar.test/api/atendimento/crm?report=conversion")};
+ assert.equal((await route.GET(reportRequest)).status,403);
+ access={...access,actor:{...actor,admin:true}};
+ assert.equal((await route.GET(reportRequest)).status,200);
+ access={...access,actor};
  const listing=await (await route.GET(request(null))).json();
  assert.equal(listing.companyId,chat.companyId);assert.equal(listing.hasMore,true);assert.equal(listing.items[0].stage,"qualified");
  const action={action:"draft",phone,key:listing.items[0].key};
@@ -117,4 +123,25 @@ test("summary totals use only recorded commercial value and conversion requires 
   {service:"Instalação",count:3,converted:1},
   {service:"PMOC",count:2,converted:0},
  ]);
+});
+
+test("commercial follow-up honors scheduled pause and customer opt-out",()=>{
+ const created=draft();
+ const state=approve(created,{status:"Enviado",updatedAt:"2026-11-20T12:00:00Z"});
+ const active=crmItemsForChat(state,chat,caps,stamp)[0];
+ assert.equal(active.followUpOverdue,true);
+ assert.match(active.stageReason,/Enviado/);
+ const optedOut=crmItemsForChat(state,{...chat,optOut:true},caps,stamp)[0];
+ assert.equal(optedOut.followUpOverdue,false);
+ const paused=crmItemsForChat(state,{...chat,snoozedUntil:"2026-12-02T10:00:00Z"},caps,stamp)[0];
+ assert.equal(paused.followUpOverdue,false);
+ assert.equal(paused.followUpPausedUntil,"2026-12-02T10:00:00Z");
+ assert.equal(crmItemsForChat(state,{...chat,snoozedUntil:"2026-12-01T12:00:00Z"},caps,stamp)[0].followUpOverdue,true);
+});
+test("opportunity retains the source that was recorded when its budget was created",()=>{
+ const conversation={...chat,source:"Indicação"};
+ const created=draft(clean(),conversation);
+ const saved=created.next.moduleRecords.Orçamentos[0];
+ assert.equal(saved.crmSourceChannel,"Indicação");
+ assert.equal(crmItemsForChat(created.next,{...conversation,source:"Site"},caps,stamp)[0].source,"Indicação");
 });

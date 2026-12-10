@@ -2,11 +2,12 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
+import { CrmConversionReport } from "./CrmConversionReport";
 
 import type { CrmItem as Item } from "@/lib/chatdesk-crm";
 import { crmNegotiationTotals, crmServiceConversion } from "@/lib/chatdesk-crm-metrics";
 
-type Board={items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
+type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
@@ -125,6 +126,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
+  {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
@@ -170,11 +172,14 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      {(item.stage==="sent" || item.stage==="approved") && !item.commercialOwner &&
       <small className={styles.crmFollowUpAlert}>Proposta sem responsável comercial</small>}
      {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
-     {board.capabilities.source&&<label className={styles.crmSource}>Origem
+     {board.capabilities.source&&!item.budgetId&&<label className={styles.crmSource}>Origem
       <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key} onChange={event=>void saveSource(item,event.target.value)}>
        {leadSources.map(source=><option key={source}>{source}</option>)}
       </select>
      </label>}
+     {item.budgetId&&item.source&&<small>Origem · {item.source}</small>}
+     {item.stageReason&&<small>{item.stageReason}</small>}
+     {item.followUpPausedUntil&&<small>Retorno em pausa até {new Date(item.followUpPausedUntil).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}
      {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno atrasado · mais de 48 h</small>}
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>

@@ -1,13 +1,14 @@
 import {createHash} from "node:crypto";
 import {agendaDates,agendaToday,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
+import {isChatSnoozed} from "./chatdesk-next-action.ts";
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
 
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
- history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;
+ history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;
 };
@@ -18,6 +19,8 @@ export class CrmError extends Error {
 }
 const bounded=(value:unknown,max=120)=>typeof value==="string"?value.trim().slice(0,max):"";
 const normal=(value:unknown)=>bounded(value,500).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+export const crmLeadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"] as const;
+const leadSource=(value:unknown)=>crmLeadSources.find(source=>source===value);
 const key=(parts:string[])=>createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const contactKey=(chat:ChatConversation)=>key([chat.companyId,chat.phone]);
 const leadKey=(chat:ChatConversation,sourceId:string)=>key([chat.companyId,chat.phone,sourceId]);
@@ -43,7 +46,7 @@ export function parseCrmAction(body:unknown):CrmAction{
  const sourceKey=row.key as string|undefined;
  if(row.action==="source"){
   const source=bounded(row.source,32);
-  if(!["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))throw new CrmError("Selecione uma origem válida.",400);
+  if(!leadSource(source))throw new CrmError("Selecione uma origem válida.",400);
   return {action:"source",phone,source};
  }
  if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
@@ -79,7 +82,7 @@ const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=
  ?state.serviceOrders.find(order=>order.id===chat.orderId&&order.customerId===customer.id&&recordId(order.id)):undefined;
 const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
  phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
- source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
+ source:leadSource(chat.source)||"WhatsApp",
  history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)).map(order=>{
   const pmoc=order.pmoc&&typeof order.pmoc==="object"?order.pmoc as Row:{};
   const executions=Array.isArray(order.pmocExecutions)?order.pmocExecutions as Row[]:[];
@@ -114,8 +117,9 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const order=linkedOrder(state,quote,customer!);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
   const sentAt=Date.parse(String(quote.updatedAt||quote.createdAt||""));
-  const followUpOverdue=stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
-  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Retorno comercial atrasado há mais de 48 horas. Crie uma tarefa de contato.":"Acompanhar o retorno do orçamento."):
+  const followUpPausedUntil=stage==="sent" && !chat.optOut && isChatSnoozed(chat,now.getTime()) ? chat.snoozedUntil : undefined;
+  const followUpOverdue=!chat.optOut&&!followUpPausedUntil&&stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
+  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(chat.optOut?"Contato solicitou interrupção.":followUpPausedUntil?"Retorno em pausa até o prazo registrado.":followUpOverdue?"Orçamento em negociação sem atualização há mais de 48 horas. Confira a resposta do cliente antes de preparar retorno.":"Acompanhar o retorno do orçamento.") :
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
   const proposalValidity=typeof quote.endDate==="string" && validAgendaDate(quote.endDate) ? quote.endDate : undefined;
   const proposalDueThisWeek=stage==="sent" && !!proposalValidity && proposalValidity>=today && proposalValidity<=weekEnd;
@@ -123,7 +127,9 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
     && !/conclu|cancel|finaliz|encerr/.test(normal(order.status)) && order.date>=today ? order.date : undefined;
   const nextActionDate=visitDate || (stage==="sent" || stage==="approved" ? proposalValidity : undefined);
   const nextActionDateLabel=visitDate ? "Visita agendada" : nextActionDate ? "Validade da proposta" : undefined;
-  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,canConvert};
+  const stageReason=order ? "OS registrada e vinculada ao orçamento."
+   : "Situação registrada no orçamento · "+(bounded(quote.status,80) || "Em elaboração");
+  return {...base,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
@@ -159,7 +165,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
   const budget={id:budgetId,name:"Orçamento • "+bounded(customer.name),client:bounded(customer.name),customerId:customer.id,
    status:"Em elaboração",category:"Produtos e serviços",description:"Rascunho interno do Atendimento. Revise o serviço, os itens e os valores no módulo Orçamentos.",
    reference:"Atendimento • "+source.service,purchaseItems:[],date,createdAt:now.toISOString(),
-   crmContactKey:contactKey(chat),crmLeadKey:source.id,crmSourceEventId:source.message.id,crmService:source.service};
+   crmContactKey:contactKey(chat),crmLeadKey:source.id,crmSourceEventId:source.message.id,crmService:source.service,crmSourceChannel:leadSource(chat.source)||"WhatsApp"};
   return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[budget,...quotes(state)]}},budgetId,replay:false};
  }
  const quote=previous.find(row=>row.id===action.budgetId&&(!action.key||row.crmLeadKey===action.key));

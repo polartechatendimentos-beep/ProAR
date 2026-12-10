@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 136–137, 140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 88 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 127–135, 138–139, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 192 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–129, 136–137, 139–140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 92 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 130–135, 138, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 188 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -492,3 +492,11 @@ A verificação de tipos passou e a prévia de `dced8b6` abriu o Atendimento (HT
 Passaram 918 testes locais. O cenário do CRM conferiu datas inválidas, vencimento no domingo e na segunda, responsável comercial distinto do atendente, pedidos adicionais, totais e vínculos. O conjunto inclui fixtures de autorização do CRM, WhatsApp Web e orçamento revisado. Nenhuma mensagem real foi enviada.
 
 A verificação de tipos passou. A prévia de `d046cd9` abriu o Atendimento (HTTP 200). As APIs de CRM e Webmail retornaram HTTP 403 sem sessão. A visualização autenticada do funil continua pendente. O ensaio com a produção `99054bb` encontrou 17 arquivos em conflito, incluindo os novos conflitos no módulo CRM e em seu teste relacionados às alterações de produção. Os PRs #387 e #399 ainda precisam de reconferência conjunta após a integração.
+
+## Funil reconciliado e conversão por origem — itens 127–129 e 139–140
+
+- **127–128, parcialmente validados.** O estágio deriva da situação registrada no orçamento e da OS vinculada. O cartão explica a situação que determinou o estágio. Falta uma trilha de eventos datada para cada mudança automática.
+- **129, parcialmente validado.** O indicador de retorno em atraso respeita a pausa da conversa até o prazo registrado e a solicitação de interrupção. A pausa é registrada pela equipe e não exige inferir intenção de texto.
+- **139–140, parcialmente validados.** O relatório consolidado da produção foi integrado à branch com acesso administrativo. A conversão por origem usa o canal salvo na criação do orçamento CRM, com grupo explícito para registros antigos sem origem gravada. OS e venda com vínculos válidos contam uma vez por orçamento. A conversão por serviço segue disponível na página e no relatório consolidado.
+
+Passaram 923 testes locais, incluindo autorização do relatório, origem congelada por orçamento, pausa, recusa, vínculos duplicados ou ambíguos, e os fixtures de WhatsApp Web, perfil e orçamento revisado. Nenhuma mensagem real foi enviada. A tela consolidada ainda precisa de homologação autenticada.
