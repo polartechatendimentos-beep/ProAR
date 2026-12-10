@@ -57,7 +57,7 @@ export function BroadcastDraftPanel({companyId}:{companyId:string}) {
       ? audience.eligible===0?"Nenhum contato com consentimento de marketing verificável nesta consulta."
       : `${audience.eligible} ${audience.eligible===1?"contato elegível":"contatos elegíveis"} nesta consulta. Nenhuma mensagem enviada.`
       :"A conferência não terminou. Nenhum total foi exibido como se fosse definitivo." : "")}{checkedAt&&<small> Consulta: {new Date(checkedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} (Brasília).</small>}</div>
-    <MarketingConsentPanel key={companyId} companyId={companyId} onChanged={resetAudience}/>
-    <CampaignLibrary key={companyId} companyId={companyId} message={message} sector={sector} stage={stage} onLoad={fields=>{resetAudience();setMessage(fields.message);setSector(fields.segment.sector||"");setStage(fields.segment.stage||"");}}/>
+    <MarketingConsentPanel key={"consent:"+companyId} companyId={companyId} onChanged={resetAudience}/>
+    <CampaignLibrary key={"campaign:"+companyId} companyId={companyId} message={message} sector={sector} stage={stage} onLoad={fields=>{resetAudience();setMessage(fields.message);setSector(fields.segment.sector||"");setStage(fields.segment.stage||"");}}/>
   </section>;
 }

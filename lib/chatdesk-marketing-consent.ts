@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import type {ChatConversation,ChatMessage} from "./chatdesk-local";
+import {localTriage,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
 import type {BroadcastConsent} from "./chatdesk-broadcast-draft";
 export const CONSENT_PHRASE="Aceito receber ofertas e promoções pelo WhatsApp";
 export type MarketingConsentEvent=BroadcastConsent&{actor:string;source:"customer_message"|"manual_revocation"|"customer_optout";sourceMessageId?:string;sourceMessageAt?:string};
@@ -10,10 +10,14 @@ export class MarketingConsentError extends Error{
 const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ").replace(/[.!]+$/,"");
 const evidenceId=(company:string,phone:string,id:string)=>"chat:"+createHash("sha256").update(JSON.stringify([company,phone,id])).digest("hex");
 const validTime=(v:unknown,now:number):v is string=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&Date.parse(v)<=now;
+export function isMarketingRefusal(text:string){
+ return /\b(?:nao (?:aceito|autorizo|quero|desejo) (?:mais )?receber|pare de enviar|cancelar (?:as )?promocoes)\b/.test(normalize(text))&&/\b(?:ofertas|promocoes|marketing|publicidade)\b/.test(normalize(text));
+}
 export function marketingConsentCandidates(chat:ChatConversation,now:number){
  if(chat.optOut!==false)return [];
- const barrier=chat.marketingConsent?.status==="revoked"?Date.parse(chat.marketingConsent.recordedAt):-Infinity;
+ let barrier=chat.marketingConsent?.status==="revoked"?Date.parse(chat.marketingConsent.recordedAt):-Infinity;
  if(chat.marketingConsent?.status==="revoked"&&!Number.isFinite(barrier))return [];
+ for(const m of chat.messages)if(m.direction==="in"&&typeof m.text==="string"&&(localTriage(m.text).optOut||isMarketingRefusal(m.text))){if(!validTime(m.at,now))return [];barrier=Math.max(barrier,Date.parse(m.at));}
  return chat.messages.filter(m=>m.direction==="in"&&!m.mediaKind&&typeof m.id==="string"&&m.id.length>0&&m.id.length<=300&&typeof m.text==="string"&&normalize(m.text)===normalize(CONSENT_PHRASE)&&validTime(m.at,now)&&Date.parse(m.at)>barrier)
  .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20).map(m=>({id:m.id,at:m.at,text:m.text}));
 }
