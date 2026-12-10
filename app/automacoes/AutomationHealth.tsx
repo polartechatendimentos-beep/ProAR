@@ -5,9 +5,11 @@ import Link from "next/link";
 import styles from "./automation.module.css";
 type Signal={code:string;severity:string;total:string};
 type Health={status:string;lastStartedAt:string;lastFinishedAt?:string;lastSuccessAt?:string;failureStage?:string;completedCycles:string;failedCycles:string;stale:boolean};
-type Data={health:Health|null;signals:Signal[];workerConfigured:boolean;observedAt:string};
+type Readiness={cronCredential:boolean;workerConfigured:boolean;documentAiEnabled:boolean;operationalAiCredential:boolean;privateStorageDeclared:boolean;outboundConfigured:boolean};
+type Data={readiness?:Readiness;health:Health|null;signals:Signal[];workerConfigured:boolean;observedAt:string};
 const labels:Record<string,string>={overdue_tasks:"Tarefas com SLA vencido",delayed_processes:"Processos prontos há mais de 15 minutos",rpa_failed:"Falhas RPA nas últimas 24 horas",rpa_expired_lease:"Execuções RPA com reserva expirada",rpa_waiting_worker:"Tarefas RPA liberadas há mais de 15 minutos",rpa_recent_workers:"Workers com contato nos últimos 5 minutos",outbound_uncertain:"Envios incertos ou sem confirmação",outbound_failed:"Falhas de envio nas últimas 24 horas",active_flows:"Fluxos ativos"};
 const destinations:Record<string,string>={rpa_failed:"/automacoes/rpa",rpa_expired_lease:"/automacoes/rpa",rpa_waiting_worker:"/automacoes/rpa",outbound_uncertain:"/automacoes/gestao",outbound_failed:"/automacoes/gestao"};
+const readinessLabels:Record<keyof Readiness,string>={cronCredential:"Credencial do processamento agendado",workerConfigured:"Credencial do worker RPA",documentAiEnabled:"IA documental habilitada com credencial",operationalAiCredential:"Credencial da IA operacional",privateStorageDeclared:"Configuração declarada do armazenamento privado",outboundConfigured:"Destino HTTPS e assinatura de saída"};
 const stages:Record<string,string>={scan:"Consulta de eventos",escalate:"Escalonamento",report:"Relatório diário",schedule:"Agenda RPA"};
 const date=(v?:string)=>v?new Date(v).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}):"Sem registro";
 export default function AutomationHealth(){
@@ -26,5 +28,5 @@ export default function AutomationHealth(){
  <p>Worker: {data.workerConfigured?"Credencial configurada":"Não configurado"} • Presença recente não garante execução do navegador.</p>
  {warnings.length===0&&<p><CheckCircle2 size={15} aria-hidden="true"/> Nenhum alerta nas fontes consultadas. Isso não confirma a disponibilidade de integrações externas.</p>}
  {data.signals.map(s=><article className={styles.run} key={s.code}><div><b>{s.severity==="warning"&&Number(s.total)>0&&<AlertTriangle size={15} aria-hidden="true"/>} {labels[s.code]??s.code}</b>{s.code==="outbound_uncertain"&&Number(s.total)>0&&<p>Confirme o recebimento no destino antes de tentar novo envio.</p>}</div><div className={styles.actions}><strong>{s.total}</strong>{destinations[s.code]&&Number(s.total)>0&&<Link href={destinations[s.code]}>Conferir</Link>}</div></article>)}
- <small>Consulta registrada em {date(data.observedAt)}. Sinalização atualizada ao abrir o painel ou clicar em Atualizar.</small></>}</section>;
+ {data.readiness&&<details><summary>Preparação das integrações</summary><p>Indicadores de configuração, não testes de conectividade. Nenhuma chave, destino ou valor secreto é exibido.</p>{Object.entries(readinessLabels).map(([k,label])=><article key={k} className={styles.run}><div><b>{label}</b></div><strong>{data.readiness?.[k as keyof Readiness]?"Declarada":"Pendente"}</strong></article>)}<p>Conectores bancários, fiscais e certidões: esta central não executa consultas diretas aos provedores. A integração depende de credenciais, autorização e homologação específicas.</p><Link href="/automacoes/rpa">Conferir worker e fila RPA</Link></details>}<small>Consulta registrada em {date(data.observedAt)}. Sinalização atualizada ao abrir o painel ou clicar em Atualizar.</small></>}</section>;
 }
