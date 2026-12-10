@@ -2,7 +2,7 @@ import {parseBroadcastSegment,MAX_BROADCAST_DRAFT_LENGTH,type BroadcastSegment} 
 export const CAMPAIGN_LIMIT=50;
 export type CampaignStatus="draft"|"review"|"approved"|"archived";
 export type CampaignFields={name:string;message:string;segment:BroadcastSegment;plannedDate:string};
-export type CampaignEvent={action:"create"|"edit"|"review"|"approve"|"reopen"|"archive"|"schedule_check"|"cancel_check"|"check_audience";actor:string;at:string};
+export type CampaignEvent={action:"create"|"edit"|"review"|"approve"|"reopen"|"archive"|"schedule_check"|"cancel_check"|"check_audience";actor:string;at:string;check?:CampaignCheck};
 export type CampaignCheck={scheduledAt:string;status:"scheduled"|"checked"|"blocked"|"cancelled";checkedAt?:string;eligible?:number;reason?:string};
 export type Campaign=CampaignFields&{check?:CampaignCheck;id:string;status:CampaignStatus;history:CampaignEvent[];updatedAt:string};
 export type CampaignState={companyId:string;revision:number;campaigns:Campaign[]};
@@ -64,7 +64,7 @@ export function applyCampaignCommand(state:CampaignState,command:CampaignCommand
   }else if(command.operation==="reopen"){if(status!=="review"&&status!=="approved")throw new CampaignError("Campanha não pode ser reaberta.",409);status="draft";}
   else if(command.operation==="archive"){if(status==="archived")throw new CampaignError("Campanha já arquivada.",409);status="archived";}
   if(existing.history.length>=100)throw new CampaignError("Limite de histórico atingido; crie outra campanha.",409);
-  campaign={...existing,...(command.operation==="edit"?parseCampaignFields(command.fields):{}),status,...(check?{check:(command.operation==="reopen"||command.operation==="archive")?{...check,status:"cancelled" as const,eligible:undefined,checkedAt:undefined,reason:undefined}:check}:{}),updatedAt:at,history:[...existing.history,event]};
+  campaign={...existing,...(command.operation==="edit"?parseCampaignFields(command.fields):{}),status,...(check?{check:(command.operation==="reopen"||command.operation==="archive")?{...check,status:"cancelled" as const,eligible:undefined,checkedAt:undefined,reason:undefined}:check}:{}),updatedAt:at,history:[...existing.history,{...event,...((command.operation==="schedule_check"||command.operation==="cancel_check"||command.operation==="check_audience")&&check?{check:{...check}}:{})}]};
  }
  const campaigns=[...state.campaigns];if(index<0)campaigns.unshift(campaign);else campaigns[index]=campaign;
  return {...state,revision:state.revision+1,campaigns};

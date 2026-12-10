@@ -51,7 +51,7 @@ export function CampaignLibrary({companyId,message,sector,stage,onLoad}:Props){
     {c.check?.status==="scheduled"&&<><button type="button" disabled={busy} onClick={()=>void mutate({operation:"check_audience",id:c.id})}>Conferir público no horário</button><button type="button" disabled={busy} onClick={()=>void mutate({operation:"cancel_check",id:c.id})}>Cancelar conferência</button></>}
    </div>}
    {c.check&&<p>Conferência: {({scheduled:"Programada",checked:"Conferida",blocked:"Bloqueada",cancelled:"Cancelada"})[c.check.status]} · {new Date(c.check.scheduledAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}{c.check.status==="checked"?" · "+c.check.eligible+" elegíveis na consulta":""}{c.check.reason?" · "+c.check.reason:""}. Não autoriza envio.</p>}
-   <details><summary>Histórico ({c.history.length})</summary>{[...c.history].reverse().map((h,i)=><p key={i}>{eventLabels[h.action]} · {h.actor} · {new Date(h.at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</p>)}</details>
+   <details><summary>Histórico ({c.history.length})</summary>{[...c.history].reverse().map((h,i)=><p key={i}>{eventLabels[h.action]} · {h.actor} · {new Date(h.at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}{h.check?.status==="checked"?" · "+h.check.eligible+" elegíveis":h.check?.status==="blocked"?" · Consulta bloqueada":""}</p>)}</details>
   </article>)}
  </div>;
 }

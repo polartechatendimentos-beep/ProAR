@@ -22,7 +22,7 @@ export async function scanMarketingAudience(companyId:string,segment:BroadcastSe
         const phoneKey=typeof row.id==="string" && row.id.startsWith(prefix)?row.id.slice(prefix.length):"";
         if(!/^[1-9]\d{9,14}$/.test(phoneKey) || row.id<=after || row.payload?.companyId!==companyId ||
           typeof row.payload.phone!=="string" || row.payload.phone.replace(/\D/g,"")!==phoneKey)throw new Error("Fila inconsistente.");
-        const {companyId,phone,optOut,marketingConsent,sector,stage}=row.payload;
+        const {phone,optOut,marketingConsent,sector,stage}=row.payload;
         audience.push({companyId,phone,optOut,marketingConsent,sector,stage});
         after=row.id;
       }
