@@ -3,6 +3,7 @@ import {useCallback,useEffect,useState} from "react";
 import {Workflow,ArrowLeft,Zap,GitBranch,ClipboardList,RefreshCw,ShieldCheck,Plus} from "lucide-react";
 import Link from "next/link";
 import AdvancedEditor,{type AutomationEmployee} from "./AdvancedEditor";
+import AutomationCopilot from "./AutomationCopilot";
 import styles from "./automation.module.css";
 import type {Definition,Trigger,Condition,Action} from "@/lib/automation-production";
 
@@ -27,7 +28,7 @@ const templates:Definition[]=[
   {...blank(),name:"Financeiro: revisar conciliação",trigger:"financeiro.conciliacao_pendente",action:{kind:"task",title:"Conferir movimento bancário",detail:"Validar referência e comprovante no módulo Financeiro."}},
   {...blank(),name:"Documentos: renovar em até 30 dias",trigger:"documento.vencimento",condition:{field:"status",equals:"Até 30 dias"},action:{kind:"task",title:"Providenciar renovação documental",detail:"Conferir validade no cadastro de origem e providenciar renovação."}},
   {...blank(),name:"Contratos: revisar vigência",trigger:"contrato.vencimento",condition:{field:"status",equals:"Até 30 dias"},action:{kind:"approval",title:"Revisar vigência contratual",detail:"Conferir saldo, prazo e possibilidade legal de prorrogação."}},
-  {...blank(),name:"Obra: unidade concluída",trigger:"unidade_obra.status_alterado",condition:{field:"status",equals:"CONCLUÍDO"},action:{kind:"task",title:"Conferir unidade concluída",detail:"Validar acabamento, fotos e checklist antes do fechamento."}},
+  {...blank(),name:"Obra: unidade concluída",trigger:"unidade_obra.status_alterado",condition:{field:"status",equals:"SERVIÇO CONCLUÍDO"},action:{kind:"task",title:"Conferir unidade concluída",detail:"Validar acabamento, fotos e checklist antes do fechamento."}},
   {...blank(),name:"Orçamento: aprovação",trigger:"orcamento.status_alterado",condition:{field:"status",equals:"Aprovado"},action:{kind:"task",title:"Revisar orçamento aprovado",detail:"Conferir condições e encaminhar ao planejamento."}},
   {...blank(),name:"Ordem de serviço: conferir agendamento",trigger:"os.criada",action:{kind:"task",title:"Conferir nova OS",detail:"Revisar técnico, horário e endereço."}},
   {...blank(),name:"Orçamento: acompanhamento",trigger:"orcamento.criado",action:{kind:"task",title:"Acompanhar orçamento",detail:"Conferir proposta e programar retorno."}},

@@ -6,3 +6,6 @@ A central existente ganha descrição em linguagem natural, sugestão de gatilho
 - Testar com chave de homologação e descrição sem dados pessoais. Verificar que o modelo não recebe registros. Testar tentativa de gatilho inexistente, ação externa, ativação e atribuição de funcionário. Verificar regras, status anterior, caminho alternativo, SLA, simulação e ausência de escrita até confirmação de salvamento.
 - Validar #452 antes deste PR; rebase se houver alteração paralela. Rodar CI, build, preview autenticado. Não ativar fluxos e não publicar automaticamente.
 - Limites: valores de status/categoria sugeridos precisam de revisão; a prévia não garante evento real, autorização de execução ou entrega. Sem teste real da IA nesta implementação.
+
+## Biblioteca local
+Seis modelos operacionais sem chamadas de IA: preparação de infraestrutura e exaustão, conferência de entrega de unidade, triagem de OS, revisão de orçamento e cronograma PMOC. Usa status canônicos do cadastro; o scanner compara texto e registros legados podem precisar de revisão. Sem SLA ou funcionário presumido. A seleção apenas preenche a prévia local, a confirmação carrega o editor pausado. Testes incluem bloqueio de gatilho indisponível e caminho alternativo sem ações. Corrigida a importação do componente na página, causa da falha de typecheck do commit inicial.
