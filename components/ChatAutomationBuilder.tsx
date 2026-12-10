@@ -5,6 +5,7 @@ import { chatSectors, chatStages, matchChatAutomation, explainChatAutomationMatc
 import styles from "./ChatAutomationBuilder.module.css";
 
 export function ChatAutomationBuilder({flows,onChange,onSave,saving}:{flows:ChatAutomationFlow[];onChange:(flows:ChatAutomationFlow[])=>void;onSave:()=>void;saving:boolean}){
+ const [exclusionInputs,setExclusionInputs]=useState<Record<string,string>>({});
  const [simulationText,setSimulationText]=useState("");
  const [simulationSector,setSimulationSector]=useState<ChatSector>("Geral");
  const [simulation,setSimulation]=useState<{flow:ChatAutomationFlow|null;reason:ChatAutomationReason|null}|null>(null);
@@ -23,17 +24,6 @@ export function ChatAutomationBuilder({flows,onChange,onSave,saving}:{flows:Chat
    <div><h3>Simular conversa</h3><p>Confira qual regra responderia. O teste é local e não envia mensagens.</p></div>
    <div className={styles.simulationControls}>
     <label>Mensagem fictícia<textarea value={simulationText} maxLength={1000} onChange={event=>{setSimulationText(event.target.value);setSimulation(null);}} placeholder="Ex.: Preciso de um orçamento para instalar um ar-condicionado."/></label>
-    <label>Setor da conversa<select value={simulationSector} onChange={event=>{setSimulationSector(event.target.value as typeof simulationSector);setSimulation(null);}}>{chatSectors.map(item=><option key={item}>{item}</option>)}</select></label>
-    <button type="button" onClick={runSimulation} disabled={!simulationText.trim()||!flows.some(flow=>flow.enabled)}>Simular resposta</button>
-   </div>
-   {simulation&&<div className={simulation.flow?styles.simulationResult:styles.simulationEmpty} role="status">
-    {simulation.flow&&simulation.reason ? <><strong>Fluxo encontrado: {simulation.flow.name}</strong><span>Regra: {simulation.reason.matchMode==="all"?"todas as palavras":"qualquer palavra"} · Identificou: {simulation.reason.matchedKeywords.map(word=>"“"+word+"”").join(", ")} · Setor: {simulation.reason.sector}</span><span>Encaminhamento: {simulation.flow.targetSector||"manter setor"} · Etapa: {simulation.flow.targetStage||"manter etapa"}{simulation.flow.addTags?.length?" · Etiquetas: "+simulation.flow.addTags.join(", "):""}</span><blockquote>{simulation.flow.response}</blockquote></> : <><strong>Nenhuma regra ativa correspondeu.</strong><span>Ajuste as palavras-chave, o setor ou ative um fluxo após revisar e salvar.</span></>}
-   </div>}
-  </section>
-  <section className={styles.simulation} aria-label="Simular conversa fictícia">
-   <div><h3>Simular conversa</h3><p>Confira qual regra responderia. O teste é local e não envia mensagens.</p></div>
-   <div className={styles.simulationControls}>
-    <label>Mensagem fictícia<textarea value={simulationText} maxLength={1000} onChange={event=>{setSimulationText(event.target.value);setSimulation(null);}} placeholder="Ex.: Preciso de um orçamento para instalar um ar-condicionado."/></label>
     <label>Setor da conversa<select value={simulationSector} onChange={event=>{setSimulationSector(event.target.value as ChatSector);setSimulation(null);}}>{chatSectors.map(item=><option key={item}>{item}</option>)}</select></label>
     <button type="button" onClick={runSimulation} disabled={!simulationText.trim()||!flows.some(flow=>flow.enabled)}>Simular resposta</button>
    </div>
@@ -46,6 +36,19 @@ export function ChatAutomationBuilder({flows,onChange,onSave,saving}:{flows:Chat
    <div className={styles.fields}><label>Nome do fluxo<input value={flow.name} maxLength={80} onChange={event=>update(flow.id,{name:event.target.value})} placeholder="Ex.: Orçamento de instalação"/></label><label>Setor para aplicar<select value={flow.sector} onChange={event=>update(flow.id,{sector:event.target.value as ChatAutomationFlow["sector"]})}><option>Todos</option>{chatSectors.map(item=><option key={item}>{item}</option>)}</select></label>
     <label className={styles.wide}>Palavras-chave<textarea value={flow.keywords.join(", ")} onChange={event=>update(flow.id,{keywords:event.target.value.split(/[\n,;]+/).map(item=>item.trim()).filter(Boolean).slice(0,20)})} placeholder="orçamento, instalar, preço"/><small>Separe por vírgula. Busca sem diferenciar maiúsculas e acentos.</small></label>
     <label>Condição<select value={flow.matchMode} onChange={event=>update(flow.id,{matchMode:event.target.value as "any"|"all"})}><option value="any">Quando encontrar qualquer palavra</option><option value="all">Quando encontrar todas</option></select></label>
+    <label>Como reconhecer termos<select value={flow.matchStrategy || "contains"}
+      onChange={event=>update(flow.id,{matchStrategy:event.target.value as ChatAutomationFlow["matchStrategy"]})}>
+      <option value="contains">Trecho da mensagem</option>
+      <option value="words">Palavras ou expressões inteiras</option>
+      <option value="exact">Mensagem inteira</option>
+    </select></label>
+    <label>Termos que impedem a resposta<input value={exclusionInputs[flow.id] ?? (flow.excludeKeywords || []).join(", ")}
+      onChange={event=>{
+        const value=event.target.value;
+        setExclusionInputs(previous=>({...previous,[flow.id]:value}));
+        update(flow.id,{excludeKeywords:value.split(",").map(term=>term.trim()).filter(Boolean).slice(0,20)});
+      }}
+      placeholder="Separe por vírgula"/></label>
     <label>Encaminhar para<select value={flow.targetSector||""} onChange={event=>update(flow.id,{targetSector:(event.target.value||undefined) as ChatAutomationFlow["targetSector"]})}><option value="">Manter setor atual</option>{chatSectors.map(item=><option key={item}>{item}</option>)}</select></label>
     <label>Etapa do funil<select value={flow.targetStage||""} onChange={event=>update(flow.id,{targetStage:(event.target.value||undefined) as ChatAutomationFlow["targetStage"]})}><option value="">Manter etapa atual</option>{chatStages.map(item=><option key={item}>{item}</option>)}</select></label>
     <label>Etiquetas para adicionar<input value={(flow.addTags||[]).join(", ")} maxLength={320} onChange={event=>update(flow.id,{addTags:[...new Set(event.target.value.split(/[\n,;]+/).map(item=>item.trim()).filter(Boolean))].slice(0,10)})} placeholder="Orçamento, Ar-condicionado"/><small>Até 10 etiquetas por fluxo; elas aparecem no cartão do CRM.</small></label>

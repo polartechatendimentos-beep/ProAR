@@ -1,5 +1,6 @@
+import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {chronologicalMessages,insertObservedMessage,isDelayedInbound} from "../lib/chatdesk-event-order.ts";
-import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting} from "../lib/chatdesk-company-profile.ts";
+import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting,welcomeMenuReply} from "../lib/chatdesk-company-profile.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ import {runInNewContext} from 'node:vm';
 import {canReplyToNewInbound, chatWebhookToken, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery} from '../lib/chatdesk-events.ts';
 import {applyChatDeliveryReceipt, completeChatSend} from "../lib/chatdesk-delivery.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
-import {applyChatCommand, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
+import {applyChatCommand, localTriage, matchChatAutomation, explainChatAutomationMatch, isRecentAutomaticReplyEcho, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
 import {tenantSlugFromHost} from "../lib/tenant-host.ts";
 
 test('first-response eligibility excludes old, future, media-only, and courtesy messages', () => {
@@ -40,7 +41,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const env = {PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'};
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
-    process:{env}, structuredClone, recordWhatsAppSync: async () => {}, chronologicalMessages, insertObservedMessage, isDelayedInbound, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
+    process:{env}, structuredClone, recordWhatsAppSync: async () => {}, chronologicalMessages, insertObservedMessage, isDelayedInbound, isMarketingRefusal,revokeMarketingConsent,companyProfileFaq,configuredChatDepartment,configuredChatGreeting,welcomeMenuReply, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, explainChatAutomationMatch, isRecentAutomaticReplyEcho, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
@@ -296,6 +297,28 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(after.messages.find(m=>m.id==="local:hold-after-connector").status,"accepted");
   assert.equal(after.messages.find(m=>m.actor===actor.username&&m.direction==="out").status,"processing");
   assert.equal(after.intake.lastQuestion,undefined);
+
+
+  // With the pilot allowlist unset, a real inbound may use the configured menu.
+  chats.delete(otherPhone);
+  settings={...settings,botTestPhone:undefined,profile:{welcomeMenu:true,departments:["Geral","Técnico"]}};
+  const beforeMenu=jobs.length;
+  await inbound("welcome-menu",otherPhone,instant(),"Olá!");
+  assert.equal(jobs.length,beforeMenu+1);
+  assert.match(jobs.at(-1)[3],/Seja bem-vindo/);
+  const menuText=jobs.at(-1)[3];
+  chats.get(otherPhone).stage = "Concluído";
+  await inbound("automatic-echo",otherPhone,instant(),menuText);
+  assert.equal(jobs.length,beforeMenu+1);
+  assert.equal(chats.get(otherPhone).messages.at(-1).id,"automatic-echo");
+  assert.equal(chats.get(otherPhone).stage,"Concluído");
+  chats.delete(otherPhone);
+  await inbound("welcome-menu-again",otherPhone,instant(),"Olá!");
+  await inbound("valid-choice",otherPhone,instant(),"3");
+  assert.match(jobs.at(-1)[3],/acontecendo com o aparelho/);
+  assert.equal(chats.get(otherPhone).sector,"Técnico");
+  await inbound("marketing-refusal",otherPhone,instant(),"Não quero receber promoções");
+  assert.equal(chats.get(otherPhone).marketingConsent.status,"revoked");
 
 
 

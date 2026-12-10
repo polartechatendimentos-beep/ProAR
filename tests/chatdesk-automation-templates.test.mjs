@@ -42,3 +42,15 @@ test("ordem da lista define a prioridade real e a explicação não inventa pala
   assert.deepEqual(explanation.matchedKeywords, ["orçamento"]);
   assert.equal(explanation.sector, "Geral");
 });
+
+test("simulação e trilha diagnosticam a mesma estratégia e respeitam exclusões",()=>{
+  const rule={...polartechChatAutomationTemplates[0],enabled:true,keywords:["ar"],matchStrategy:"words",excludeKeywords:["cancelar"]};
+  const flows=validateChatAutomationFlows([rule]);
+  assert.equal(matchChatAutomation(flows,"preciso agendar", "Geral"),null);
+  assert.equal(matchChatAutomation(flows,"Quero cancelar o ar", "Geral"),null);
+  const matched=matchChatAutomation(flows,"Preciso de AR-condicionado", "Geral");
+  const reason=explainChatAutomationMatch(matched,"Preciso de AR-condicionado","Geral");
+  assert.equal(reason.matchStrategy,"words");
+  assert.deepEqual(reason.matchedKeywords,["ar"]);
+  assert.equal(matchChatAutomation([{...rule,matchStrategy:"exact"}],"preciso de ar", "Geral"),null);
+});

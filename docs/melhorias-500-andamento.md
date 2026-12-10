@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296, 300 | 72 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 297–299 | 208 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 73 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 207 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -432,3 +432,11 @@ A branch recebeu os componentes, estilos, rotas e testes do Webmail da produçã
 Os testes locais exercitaram duas contas simuladas, sessão antiga, seleção por conta e validade, identidade de resposta, isolamento por empresa e operador, permissões do cadastro e das OS, rejeição de origem cruzada, restrição administrativa e modelos. A suíte local passou com 908 testes, incluindo os fixtures de WhatsApp Web, perfil e a revisão fictícia do orçamento dos itens 152–153. Nenhuma mensagem real foi enviada. Restam a homologação autenticada do painel, a integração dos demais conflitos da produção, e a reverificação conjunta dos PRs #387 e #399.
 
 A prévia de `1b8b6a1` ficou pronta. `/atendimento` retornou HTTP 200. Sem sessão, a API da fila retornou HTTP 401, e as rotas de observação do Webmail e de configuração de fluxos retornaram HTTP 403. A verificação de tipos passou. O ensaio de integração passou de 17 para 14 arquivos em conflito com a produção `99054bb`.
+
+## Recebimento, menu e proteção contra ciclos — itens 227–228, 293–294 e 297
+
+- **227–228, parcialmente validados.** O webhook mantém o ID do provedor, a ordenação de eventos atrasados e o tratamento de mensagens próprias do WhatsApp Web. A integração com o comportamento em produção preserva o menu opcional e registra a revogação de marketing mesmo em evento atrasado.
+- **293–294, parcialmente validados.** Simulação e execução usam o mesmo reconhecimento por trecho, palavra inteira ou mensagem inteira, com termos de exclusão. A trilha registra os termos que realmente corresponderam quando a regra foi aplicada. O encaminhamento humano, a urgência e o tratamento de agenda têm prioridade. Removida a duplicação da seção do simulador.
+- **297, parcialmente validado.** Uma entrada igual a uma resposta automática recente na mesma conversa fica no histórico, sem alterar etapa ou triagem, sem consultar a agenda e sem iniciar outra resposta. A proteção cobre repetições exatas após normalização, inclusive quando a confirmação do envio anterior está incerta. Ciclos com textos diferentes ou fora da janela de cinco minutos continuam pendentes.
+
+A verificação direcionada passou com 35 testes e a suíte local com 913. Os fixtures cobriram seleção do menu, pausa humana, consentimento, cópia da resposta, reentrega, mensagens externas, isolamento de empresas e a revisão do orçamento de R$ 2.500 à vista ou 10 × R$ 277,50, sem inferir taxa. Nenhuma mensagem real foi enviada. A homologação autenticada e a integração integral com produção continuam pendentes.

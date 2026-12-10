@@ -1,3 +1,5 @@
+import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
+import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
 import { formatOutgoingReply, missingReplyFields } from "./chatdesk-composer.ts";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
@@ -29,15 +31,16 @@ export type ServiceIntake = {
   lastQuestion?: string;
   responses?: {key:string; text:string; at:string}[];
 };
-export type ChatAutomationReason = {flowId:string;flowName:string;matchMode:"any"|"all";matchedKeywords:string[];sector:ChatSector;routedSector?:ChatSector;routedStage?:ChatStage;appliedTags?:string[]};
+export type ChatAutomationReason = {flowId:string;flowName:string;matchMode:"any"|"all";matchStrategy?:ChatAutomationMatchStrategy;matchedKeywords:string[];sector:ChatSector;routedSector?:ChatSector;routedStage?:ChatStage;appliedTags?:string[]};
 export type ChatAutomationAction = "claimed" | "paused" | "resumed";
 export type ChatMessage = { automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
-export type ChatConversation = { source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-export type ChatAutomationFlow = { id:string; name:string; enabled:boolean; keywords:string[]; matchMode:"any"|"all"; sector:"Todos"|ChatSector; response:string; targetSector?:ChatSector; targetStage?:ChatStage; addTags?:string[] };
+export type ChatAutomationMatchStrategy = "contains" | "words" | "exact";
+export type ChatAutomationFlow = { id:string; name:string; enabled:boolean; keywords:string[]; matchMode:"any"|"all"; matchStrategy?:ChatAutomationMatchStrategy; excludeKeywords?:string[]; sector:"Todos"|ChatSector; response:string; targetSector?:ChatSector; targetStage?:ChatStage; addTags?:string[] };
 export const polartechChatAutomationTemplates:ChatAutomationFlow[] = [
   {id:"polartech_orcamento",name:"Orçamento de serviço",enabled:false,keywords:["orçamento","cotação","quanto custa","qual o valor"],matchMode:"any",sector:"Todos",response:"Olá! Vamos preparar seu orçamento. Qual serviço você precisa e em qual cidade será realizado? Se for para um aparelho, informe também a marca e a capacidade em BTUs, se souber.",targetSector:"Comercial",targetStage:"Orçamento",addTags:["Orçamento"]},
   {id:"polartech_instalacao",name:"Instalação de ar-condicionado",enabled:false,keywords:["instalação","instalar ar","instalar aparelho","instalação de ar"],matchMode:"any",sector:"Todos",response:"Olá! Para encaminhar seu pedido de instalação, informe a cidade, a capacidade em BTUs e se o aparelho já foi adquirido. A equipe vai conferir as informações e orientar os próximos passos.",targetSector:"Comercial",targetStage:"Em atendimento",addTags:["Instalação"]},
@@ -53,9 +56,16 @@ export function validateChatAutomationFlows(value:unknown):ChatAutomationFlow[]{
     if(!raw||typeof raw!=="object"||Array.isArray(raw))throw new Error(`Automação ${index+1} inválida.`);
     const flow=raw as Record<string,unknown>,id=String(flow.id||"").trim(),name=String(flow.name||"").trim(),response=String(flow.response||"").trim();
     const keywords=Array.isArray(flow.keywords)?flow.keywords.map(item=>String(item).trim()).filter(Boolean).slice(0,20):[];
+    const excludeKeywords=Array.isArray(flow.excludeKeywords)?[...new Set(flow.excludeKeywords.map(item=>String(item).trim()).filter(Boolean))]:[];
+    if(flow.excludeKeywords!==undefined&&!Array.isArray(flow.excludeKeywords))throw new Error(`Palavras de exclusão inválidas na automação ${index+1}.`);
+    if(excludeKeywords.length>20||excludeKeywords.some(word=>word.length<2||word.length>80))throw new Error(`Informe até 20 palavras de exclusão de 2 a 80 caracteres na automação ${index+1}.`);
     const addTags=Array.isArray(flow.addTags)?[...new Set(flow.addTags.map(item=>String(item).trim()).filter(Boolean))].slice(0,10):[];
     const matchMode=flow.matchMode==="all"?"all":"any",sector=String(flow.sector||"Todos");
     const targetSector=String(flow.targetSector||""),targetStage=String(flow.targetStage||"");
+    const matchStrategy=flow.matchStrategy===undefined?"contains":flow.matchStrategy;
+    if(matchStrategy!=="contains"&&matchStrategy!=="words"&&matchStrategy!=="exact")throw new Error(`Correspondência inválida na automação ${index+1}.`);
+    if(matchStrategy==="exact"&&matchMode==="all"&&new Set(keywords.map(automationExactText)).size>1)throw new Error(`Use qualquer expressão para correspondência exata na automação ${index+1}.`);
+    if(matchStrategy==="words"&&keywords.some(word=>!automationWordText(word)))throw new Error(`Informe palavras ou números na automação ${index+1}.`);
     if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||ids.has(id))throw new Error(`Identificação inválida ou repetida na automação ${index+1}.`);
     if(name.length<2||name.length>80)throw new Error(`Informe um nome de 2 a 80 caracteres na automação ${index+1}.`);
     if(!keywords.length||keywords.some(word=>word.length<2||word.length>80))throw new Error(`Informe de 1 a 20 palavras-chave de 2 a 80 caracteres na automação ${index+1}.`);
@@ -65,20 +75,42 @@ export function validateChatAutomationFlows(value:unknown):ChatAutomationFlow[]{
     if(targetStage&&!chatStages.includes(targetStage as ChatStage))throw new Error(`Etapa de destino inválida na automação ${index+1}.`);
     if(addTags.some(tag=>tag.length>30))throw new Error(`As etiquetas da automação ${index+1} devem ter até 30 caracteres.`);
     ids.add(id);
-    return {id,name,enabled:flow.enabled===true,keywords,matchMode,sector:sector as ChatAutomationFlow["sector"],response,...(targetSector?{targetSector:targetSector as ChatSector}:{}),...(targetStage?{targetStage:targetStage as ChatStage}:{}),...(addTags.length?{addTags}:{})};
+    return {id,name,enabled:flow.enabled===true,keywords,matchMode,sector:sector as ChatAutomationFlow["sector"],response,...(matchStrategy!=="contains"?{matchStrategy}:{}),...(excludeKeywords.length?{excludeKeywords}:{}),...(targetSector?{targetSector:targetSector as ChatSector}:{}),...(targetStage?{targetStage:targetStage as ChatStage}:{}),...(addTags.length?{addTags}:{})};
   });
 }
-export function matchChatAutomation(flows:ChatAutomationFlow[]|undefined,text:string,sector:ChatSector){
-  const value=normalized(text);
-  return (flows||[]).find(flow=>flow.enabled&&(flow.sector==="Todos"||flow.sector===sector)&&flow.keywords.length>0&&(flow.matchMode==="all"?flow.keywords.every(keyword=>value.includes(normalized(keyword))):flow.keywords.some(keyword=>value.includes(normalized(keyword)))))||null;
+const automationExactText=(value:string)=>normalized(value).trim().replace(/\s+/g," ");
+const automationWordText=(value:string)=>normalized(value).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
+export function chatAutomationKeywordMatches(text:string,keyword:string,strategy:ChatAutomationMatchStrategy="contains"){
+  if(!keyword.trim())return false;
+  if(strategy==="exact")return automationExactText(text)===automationExactText(keyword);
+  if(strategy==="words"){
+    const term=automationWordText(keyword);
+    return Boolean(term)&&(" "+automationWordText(text)+" ").includes(" "+term+" ");
+  }
+  return normalized(text).includes(normalized(keyword));
 }
+export function matchChatAutomation(flows:ChatAutomationFlow[]|undefined,text:string,sector:ChatSector){
+  return (flows||[]).find(flow=>flow.enabled&&(flow.sector==="Todos"||flow.sector===sector)&&flow.keywords.length>0&&!(flow.excludeKeywords||[]).some(keyword=>chatAutomationKeywordMatches(text,keyword))&&(flow.matchMode==="all"?flow.keywords.every(keyword=>chatAutomationKeywordMatches(text,keyword,flow.matchStrategy)):flow.keywords.some(keyword=>chatAutomationKeywordMatches(text,keyword,flow.matchStrategy))))||null;
+}
+export function isRecentAutomaticReplyEcho(messages: readonly ChatMessage[], incoming: Pick<ChatMessage,"id"|"text"|"at">) {
+  const text = automationExactText(incoming.text);
+  const at = Date.parse(incoming.at);
+  if (!text || !Number.isFinite(at)) return false;
+  return messages.some(message => {
+    const sentAt = Date.parse(message.at);
+    return message.id !== incoming.id && message.direction === "out" && message.actor === "local-assistant"
+      && message.deliveryStatus !== "failed" && ["accepted", "dispatching", "unknown"].includes(message.status || "")
+      && at >= sentAt - 1000 && at - sentAt <= 5 * 60_000 && automationExactText(message.text) === text;
+  });
+}
+
 export function explainChatAutomationMatch(flow:ChatAutomationFlow,text:string,sector:ChatSector):ChatAutomationReason {
-  const value=normalized(text);
   return {
     flowId:flow.id,
     flowName:flow.name,
     matchMode:flow.matchMode,
-    matchedKeywords:flow.keywords.filter(keyword=>value.includes(normalized(keyword))),
+    ...(flow.matchStrategy?{matchStrategy:flow.matchStrategy}:{}),
+    matchedKeywords:flow.keywords.filter(keyword=>chatAutomationKeywordMatches(text,keyword,flow.matchStrategy)),
     sector,
     ...(flow.targetSector?{routedSector:flow.targetSector}:{}),
     ...(flow.targetStage?{routedStage:flow.targetStage}:{}),
