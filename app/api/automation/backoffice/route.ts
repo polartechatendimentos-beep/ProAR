@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {sessionFromRequest,hasPermission} from "@/lib/permissions";
 import {validateCompanyAccess} from "@/lib/company-access";
 import {automationSql,primaryAutomationCompany} from "@/lib/automation-production";
+import {validBankRow,classifyBatch,type PreviewLine} from "@/lib/automation-bank-preview";
 import {createHmac} from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -20,6 +21,13 @@ const raw=await request.text();if(Buffer.byteLength(raw)>8000)return reply({erro
 let b;try{b=JSON.parse(raw);}catch{return reply({error:"JSON inválido."},400);}
 if(!b||typeof b!=="object")return reply({error:"Operação inválida."},400);
 const sql=automationSql();
+if(b.operation==="batch_preview"){
+ if(!a.finance||typeof b.account!=="string"||!b.account||b.account.length>200||!Array.isArray(b.rows)||b.rows.length<1||b.rows.length>100||!b.rows.every(validBankRow))return reply({error:"Lote de extrato inválido."},400);
+ const rows=b.rows.map((r:{date:string;amount:number})=>({date:r.date,amount:r.amount}));
+ const candidates=await sql.query("SELECT line_no,candidates FROM proar_bank_batch_preview($1,$2,$3::jsonb)",[a.company,b.account,JSON.stringify(rows)]);
+ if(candidates.length!==rows.length)return reply({error:"Conta financeira não encontrada."},409);
+ return reply({preview:classifyBatch(candidates as PreviewLine[])});
+}
 if(b.operation==="match"){
  if(!a.finance||typeof b.account!=="string"||!b.account||b.account.length>200||typeof b.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(b.date)||!Number.isFinite(Date.parse(b.date))||new Date(b.date).toISOString().slice(0,10)!==b.date||typeof b.amount!=="number"||!Number.isFinite(b.amount)||Math.abs(b.amount)>1e12||!b.amount)return reply({error:"Dados de extrato inválidos."},400);
  const candidates=await sql.query('SELECT movement_id AS "id",title,movement_date::text AS "date",amount::text FROM proar_bank_candidates($1,$2,$3::date,$4::numeric) LIMIT 50',[a.company,b.account,b.date,b.amount]);return reply({candidates});
