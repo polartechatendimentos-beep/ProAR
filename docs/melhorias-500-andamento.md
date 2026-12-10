@@ -520,3 +520,5 @@ O funil confere a citação pelo ID da mensagem no provedor e pela versão do PD
 O teste em `tests/chatdesk-crm.test.mjs` cobre resposta vinculada, mensagem avulsa, citação de outro assunto, versão anterior, envio com falha, vínculo a outra proposta, isolamento por empresa e repetição da execução. A verificação local também incluiu os fixtures de inbound e perfil e os testes de orçamento. A fonte privada foi conferida integralmente, com os 500 IDs em sequência e sem duplicatas.
 
 Os itens 130 e 131 estão parcialmente validados. Falta homologar a conclusão pelo agendador em desenvolvimento com conta de teste e classificar manualmente uma resposta sem citação. A integração com a produção `99054bb` ainda apresenta 21 conflitos no ensaio. As verificações conjuntas dos PRs #387 e #399 continuam pendentes.
+
+A prévia de `0a158157` ficou pronta. `/atendimento` respondeu HTTP 200. Sem sessão, a API de CRM respondeu HTTP 403, e o agendador sem autorização respondeu HTTP 401. Passaram 925 testes locais e a verificação de tipos. Nenhuma mensagem real foi enviada.
