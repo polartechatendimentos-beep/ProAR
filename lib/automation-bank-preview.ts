@@ -23,7 +23,8 @@ export function parseBankCsv(text:string):BankRow[]{
 export type BankCandidate={movement_id:string;title:string;movement_date:string;amount:number|string};
 export type PreviewLine={line_no:number;candidates:BankCandidate[]};
 export function classifyBatch(lines:PreviewLine[]){
+ const limited=lines.some(line=>line.candidates.length>50);
  const counts=new Map<string,number>();
  for(const line of lines)for(const candidate of line.candidates)counts.set(candidate.movement_id,(counts.get(candidate.movement_id)??0)+1);
- return lines.map(line=>({...line,status:line.candidates.length===0?"none":line.candidates.length===1&&counts.get(line.candidates[0].movement_id)===1?"unique":"ambiguous"}));
+ return lines.map(line=>({...line,status:line.candidates.length===0?"none":!limited&&line.candidates.length===1&&counts.get(line.candidates[0].movement_id)===1?"unique":"ambiguous"}));
 }
