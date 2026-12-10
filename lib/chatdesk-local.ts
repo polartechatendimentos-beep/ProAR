@@ -35,9 +35,10 @@ export type ChatAutomationReason = {flowId:string;flowName:string;matchMode:"any
 export type ChatAutomationAction = "claimed" | "paused" | "resumed";
 export type ChatTransfer = { from: ChatSector; to: ChatSector; reason: string; summary: string; returnOf?: string };
 export type PendingChatTransfer = ChatTransfer & { id: string; requestedAt: string };
-export type ChatMessage = { internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
+export type ChatShiftHandoff = { pending: string; commitment: string; dueAt?: string };
+export type ChatMessage = { shiftHandoff?: ChatShiftHandoff; internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string; sourceNoteId?:string };
-export type ChatConversation = { pendingTransfer?: PendingChatTransfer; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { pendingTransfer?: PendingChatTransfer; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { transferDates?: string[]; shiftHandoffAt?: string; visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -732,7 +733,7 @@ export function canAcceptChatTransfer(actor: ChatActor, chat: ChatConversation) 
     && (actor.admin || (actor.sectors.includes(pending.to) && actor.writeSectors.includes(pending.to))));
 }
 
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string; taskOwner?: string; sourceNoteId?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string; taskOwner?: string; sourceNoteId?: string; commitment?: string }, now: string) {
   const canWriteSource = canReadChat(actor, chat) && (actor.admin || actor.writeSectors.includes(chat.sector));
   if (!canWriteSource && !(command.action === "acceptTransfer" && canAcceptChatTransfer(actor, chat))) {
     throw new Error("Acesso negado para este atendimento.");
@@ -858,6 +859,27 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       }
       next.pin = { reason, until: new Date(until).toISOString() };
       event(`${actor.displayName} fixou a conversa.`);
+      break;
+    }
+    case "shiftHandoff": {
+      if (next.stage === "Concluído") throw new ChatPendingChanged("A passagem de turno exige uma conversa aberta.");
+      if (!actor.admin && next.assignee && next.assignee !== actor.username) {
+        throw new Error("Somente o responsável ou a gestão pode registrar a passagem.");
+      }
+      const pending = command.text?.trim() || "";
+      const commitment = command.commitment?.trim() || "";
+      if (pending.length < 3 || pending.length > 600 || commitment.length > 600) {
+        throw new Error("Informe pendências de 3 a 600 caracteres e compromissos de até 600.");
+      }
+      const due = command.dueAt ? Date.parse(command.dueAt) : undefined;
+      if (due !== undefined && (!commitment || !Number.isFinite(due) || due <= Date.parse(now))) {
+        throw new Error("Informe um compromisso e um prazo futuro.");
+      }
+      next.messages.push({
+        id: command.requestId, direction: "note", actor: actor.username, at: now,
+        text: "Passagem de turno registrada.",
+        shiftHandoff: { pending, commitment, ...(due !== undefined ? { dueAt: new Date(due).toISOString() } : {}) },
+      });
       break;
     }
     case "followUp": {
@@ -1004,6 +1026,15 @@ export function activeChatPin(chat: ChatConversation, nowMs: number) {
 export function sortChatQueue(items: ChatConversation[], nowMs: number) {
   return [...items].sort((a,b)=>{const first=chatQueuePriority(a,nowMs),second=chatQueuePriority(b,nowMs);return first.band-second.band || Number(Boolean(activeChatPin(b,nowMs)))-Number(Boolean(activeChatPin(a,nowMs))) || second.waitingMinutes-first.waitingMinutes || Date.parse(b.updatedAt)-Date.parse(a.updatedAt);});
 }
+export function recentChatTransfers(chat: ChatConversation, nowMs: number) {
+  const timestamps = chat.queueActivity?.transferDates
+    ?? chat.messages.filter(message=>message.direction==="event" && message.transfer).map(message=>message.at);
+  return timestamps.filter(value=>{
+    const at=Date.parse(value);
+    return at<=nowMs && at>nowMs-86400000;
+  }).length;
+}
+
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   // Internal notes and receipt buffering never leave the summary or count as a public reply.
   const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, pendingTransfer: _pendingTransfer, followUpTask, ...visible } = chat;
@@ -1011,6 +1042,10 @@ export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const subject = [intake?.service, intake?.symptom].map(value => value?.trim()).filter(Boolean).join(" · ").replace(/\s+/g, " ").trim().slice(0, 140);
   const site = intake?.site?.replace(/\s+/g, " ").trim().slice(0, 100);
+  const latestTransfer = chat.messages.filter(message=>message.direction==="event" && message.transfer)
+    .map(message=>message.at).filter(value=>Number.isFinite(Date.parse(value)))
+    .sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-3);
+  const shiftHandoffAt = chat.messages.findLast(message=>message.direction==="note" && message.shiftHandoff)?.at;
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, followUpTask: followUpTask && {...followUpTask,note:"",sourceNoteId:undefined}, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { subject, site, city: intake?.city?.trim().slice(0, 100), service: intake?.service?.trim().slice(0, 100), unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  return { ...visible, followUpTask: followUpTask && {...followUpTask,note:"",sourceNoteId:undefined}, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { transferDates:latestTransfer, shiftHandoffAt, subject, site, city: intake?.city?.trim().slice(0, 100), service: intake?.service?.trim().slice(0, 100), unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }

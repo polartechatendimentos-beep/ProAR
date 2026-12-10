@@ -20,7 +20,7 @@ import { ChatdeskCustomerContext } from "../../components/ChatdeskCustomerContex
 import { ChatdeskSystemActions } from "../../components/ChatdeskSystemActions";
 import { WhatsAppWebConnection } from "../../components/WhatsAppWebConnection";
 import { ChatAutomationBuilder } from "../../components/ChatAutomationBuilder";
-import { chatSectors, chatStages, localTriage, localOrderDraft, chatQueuePriority, sortChatQueue, activeChatPin, chatSignature, defaultChatQuickReplies, canMarkChatAnswered, canRetryChatMessage, canQuoteCustomerMessage, type ChatActor, type ChatConversation, type LocalChatSettings } from "../../lib/chatdesk-local";
+import { chatSectors, chatStages, localTriage, localOrderDraft, chatQueuePriority, recentChatTransfers, sortChatQueue, activeChatPin, chatSignature, defaultChatQuickReplies, canMarkChatAnswered, canRetryChatMessage, canQuoteCustomerMessage, type ChatActor, type ChatConversation, type LocalChatSettings } from "../../lib/chatdesk-local";
 import {chatAutomationEvidence, chatAutomationHistory, latestChatEvidence, outgoingEvidence} from "../../lib/chatdesk-message-evidence";
 import { latestTeamReplyDuringDraft, mentionsMissingAttachment, fillReplyTemplate, missingReplyFields, formatOutgoingReply, clarificationQuestion, quickReplyExcerpt } from "../../lib/chatdesk-composer";
 import {chatdeskSummary} from "../../lib/chatdesk-summary";
@@ -69,8 +69,7 @@ function ChatTransferPanel({chat,actor,disabled,onTransfer,now}:{
   const latest = transfers.at(-1);
   const returnTarget = latest?.transfer?.to===chat.sector ? latest.transfer.from : undefined;
   const busy = disabled || chat.stage==="Concluído" || Boolean(chat.assignee && chat.assignee!==actor.username && !actor.admin);
-  const cutoff = now-24*60*60_000;
-  const recent = transfers.filter(message=>Date.parse(message.at)>=cutoff).length;
+  const recent = recentChatTransfers(chat,now);
   return <details>
     <summary>Transferência entre setores</summary>
     {chat.pendingTransfer && <div>
@@ -108,6 +107,37 @@ function ChatTransferPanel({chat,actor,disabled,onTransfer,now}:{
         {message.transfer?.summary && <p>{message.transfer.summary}</p>}
       </li>)}</ol> : <p>Nenhuma transferência com registro detalhado.</p>}
     </details>
+  </details>;
+}
+function ShiftHandoffPanel({chat,disabled,onSave}:{chat:ChatConversation;disabled:boolean;onSave:(values:Record<string,unknown>)=>Promise<boolean>}) {
+  const [pending,setPending]=useState("");
+  const [commitment,setCommitment]=useState("");
+  const [due,setDue]=useState("");
+  const notes=chat.messages.filter(message=>message.direction==="note" && message.shiftHandoff).slice(-10).reverse();
+  return <details>
+    <summary>Passagem de turno</summary>
+    <form onSubmit={async event=>{
+      event.preventDefault();
+      if(disabled || pending.trim().length<3) return;
+      const timestamp=due ? Date.parse(due) : undefined;
+      if(timestamp!==undefined && !Number.isFinite(timestamp)) return;
+      if(await onSave({text:pending,commitment,dueAt:timestamp===undefined?undefined:new Date(timestamp).toISOString()})){
+        setPending("");setCommitment("");setDue("");
+      }
+    }}>
+      <fieldset disabled={disabled}>
+        <label>Pendências<textarea required minLength={3} maxLength={600} value={pending} onChange={event=>setPending(event.target.value)}/></label>
+        <label>Compromissos com o cliente<textarea maxLength={600} value={commitment} onChange={event=>{setCommitment(event.target.value);if(!event.target.value.trim())setDue("");}}/></label>
+        <label>Prazo do compromisso<input type="datetime-local" disabled={!commitment.trim()} value={due} onChange={event=>setDue(event.target.value)}/></label>
+        <button type="submit" disabled={pending.trim().length<3}>Registrar passagem</button>
+      </fieldset>
+    </form>
+    {notes.length>0 && <ol className={styles.automationHistory}>{notes.map(note=><li key={note.id}>
+      <strong>{note.actor} · {stamp(note.at)}</strong>
+      <p>{note.shiftHandoff?.pending}</p>
+      {note.shiftHandoff?.commitment && <p>Compromisso · {note.shiftHandoff.commitment}</p>}
+      {note.shiftHandoff?.dueAt && <small>Prazo · {stamp(note.shiftHandoff.dueAt)}</small>}
+    </li>)}</ol>}
   </details>;
 }
 export default function Atendimento() {
@@ -503,6 +533,9 @@ export default function Atendimento() {
     if (scope === viewGeneration.current && selection.current === phone) setLinkStatus(result);
   }
   const matching = searchMatches.items;
+  const repeatTransfers = queue?.actor.admin ? (queue.items ?? []).filter(item=>
+    item.stage!=="Concluído" && recentChatTransfers(item,queueClock)>=3) : [];
+  const handoffs = (queue?.items ?? []).filter(item=>item.stage!=="Concluído" && item.queueActivity?.shiftHandoffAt);
   function openQueueResult(item: ChatConversation) {
     const match = searchMatches.hits.get(item.phone);
     const query = match && matchesMessageSearch(match, search) ? search : "";
@@ -683,14 +716,14 @@ export default function Atendimento() {
   }
   async function command(action: string, extra: Record<string, unknown> = {}) {
     const scope=viewGeneration.current;
-    if (!chat || !queue) return;
+    if (!chat || !queue) return false;
     const body = { phone: chat.phone, action, ...extra };
     const key = JSON.stringify(body);
     if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
     setBusy(true); setFeedback("");
     try {
       const response = await fetch("/api/atendimento", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ ...body, requestId: pending.current.id }) });
-      const data = await response.json(); if(scope!==viewGeneration.current)return;
+      const data = await response.json(); if(scope!==viewGeneration.current)return false;
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
       if (data.saved || data.status === "accepted") { pending.current = null;
@@ -698,7 +731,8 @@ export default function Atendimento() {
         if(action==="replyNote")setNoteReply(null); if (action === "send" && extra.quoteId) setQuote(current => current && current.id === extra.quoteId && current.phone === chat.phone && current.companyId === chat.companyId ? null : current); if ((action === "note" || action === "replyNote" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action !== "send", previous => previous === extra.text ? "" : previous); }
       await loadChat(chat.phone);
       await loadQueue();
-    } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); }
+      return true;
+    } catch (error) { if(scope!==viewGeneration.current)return false; setFeedback(error instanceof Error ? error.message : "Solicitação sem confirmação. Confira o histórico antes de repetir."); return false; }
     finally { if(scope===viewGeneration.current)setBusy(false); }
   }
   async function startConversation(event: FormEvent<HTMLFormElement>) {
@@ -887,6 +921,23 @@ export default function Atendimento() {
             <strong>{invitation.from} → {invitation.to}</strong>
             <small>Final {invitation.phone.slice(-4)} · {stamp(invitation.requestedAt)}</small>
             <button type="button" disabled={busy} onClick={()=>void acceptTransfer(invitation)}>Aceitar e assumir</button>
+          </li>)}</ul>
+        </details>}
+        {inboxChannel!=="email" && repeatTransfers.length>0 && <details>
+          <summary>{repeatTransfers.length} conversas com transferências repetidas</summary>
+          <ul className={styles.automationHistory}>{repeatTransfers.map(item=><li key={item.phone}>
+            <button type="button" onClick={()=>selectConversation(item.phone)}>{item.name || "Contato sem nome"}</button>
+            <small>{item.sector} · 3 ou mais transferências em 24h</small>
+          </li>)}</ul>
+          <small>Considera as conversas carregadas.</small>
+        </details>}
+        {inboxChannel!=="email" && handoffs.length>0 && <details>
+          <summary>Passagens de turno ({handoffs.length})</summary>
+          <ul className={styles.automationHistory}>{handoffs.map(item=><li key={item.phone}>
+            <button type="button" onClick={()=>{selectConversation(item.phone);setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");}}>
+              {item.name || "Contato sem nome"}
+            </button>
+            <small>{stamp(item.queueActivity!.shiftHandoffAt!)} · {item.sector}</small>
           </li>)}</ul>
         </details>}
         {inboxChannel!=="whatsapp" && mailInbox.unavailable>0 && <small className={styles.queueScope}>E-mail parcialmente indisponível.</small>}
@@ -1105,6 +1156,9 @@ export default function Atendimento() {
               {isChatSnoozed(chat, queueClock) && <button type="button" disabled={busy || !canWrite || Boolean(chat.assignee && !queue.actor.admin && chat.assignee !== queue.actor.username)} onClick={() => void command("resume")}>Voltar à fila agora</button>}
             </form>
           </details>
+          <ShiftHandoffPanel key={companyId+":"+chat.phone} chat={chat}
+            disabled={!canWrite || busy || chat.stage==="Concluído" || Boolean(chat.assignee && chat.assignee!==queue.actor.username && !queue.actor.admin)}
+            onSave={values=>command("shiftHandoff",values)}/>
           <h3>Próximo passo</h3><p>A tarefa pode ficar com você ou com a equipe do setor atual.</p>
           {chat.followUpTask?.status==="Pendente" ? <article className={styles.followUpTaskCard} data-status="pending">
             <span className={styles.badge}>RETORNO PENDENTE</span><strong>{chat.followUpTask.note}</strong>

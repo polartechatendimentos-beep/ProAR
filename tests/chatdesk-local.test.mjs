@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';import {runInNewContext} from 'node:vm';import {createHash} from 'node:crypto';
-import {localTriage,localOrderDraft,applyChatCommand,canReadChat,canAcceptChatTransfer,chatQueueSummary,chatSectors} from '../lib/chatdesk-local.ts';
+import {localTriage,localOrderDraft,applyChatCommand,canReadChat,canAcceptChatTransfer,chatQueueSummary,recentChatTransfers,chatSectors} from '../lib/chatdesk-local.ts';
 import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound} from '../lib/chatdesk-events.ts';
 const source=async path=>stripTypeScriptTypes(await readFile(new URL(path,import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
 const actor={username:'jose',displayName:'José da Silva',role:'Técnico',admin:false,sectors:['Técnico'],writeSectors:['Técnico'],canWrite:true};
@@ -143,4 +143,31 @@ test("converts an internal note into a sector task and keeps replies internal",(
  const accepted=applyChatCommand(pending,finance,op(6,"acceptTransfer",{transferId:pending.pendingTransfer.id}),now).chat;
  assert.equal(pending.followUpTask.ownerUsername,"team:Técnico");
  assert.equal(accepted.followUpTask.ownerUsername,"team:Financeiro");
+});
+
+test("shift handoff remains internal and supervisor counts only recent accepted transfers",()=>{
+ const now="2026-11-12T11:00:00Z";
+ const current={...chat(),assignee:actor.username};
+ const cmd={requestId:id,action:"shiftHandoff",text:"Conferir endereço",commitment:"Retornar ao cliente",dueAt:"2026-11-13T11:00:00Z"};
+ assert.throws(()=>applyChatCommand({...current,assignee:"outra"},actor,cmd,now),/responsável/);
+ assert.throws(()=>applyChatCommand(current,{...actor,writeSectors:[]},cmd,now),/Acesso negado/);
+ assert.throws(()=>applyChatCommand(current,actor,{...cmd,commitment:""},now),/compromisso/);
+ const saved=applyChatCommand(current,actor,cmd,now).chat;
+ assert.equal(saved.assignee,current.assignee);
+ assert.equal(saved.messages.at(-1).direction,"note");
+ assert.deepEqual(saved.messages.at(-1).shiftHandoff,{pending:cmd.text,commitment:cmd.commitment,dueAt:"2026-11-13T11:00:00.000Z"});
+ assert.equal(applyChatCommand(saved,actor,cmd,now).replay,true);
+ const transfer={direction:"event",transfer:{from:"Geral",to:"Técnico",summary:"Resumo interno"}};
+ const next={...saved,messages:[...saved.messages,
+  {...transfer,id:"old",at:"2026-11-11T11:00:00Z"},
+  {...transfer,id:"t3",at:"2026-11-12T10:00:00Z"},
+  {...transfer,id:"t1",at:"2026-11-11T15:00:00Z"},
+  {...transfer,id:"t2",at:"2026-11-11T19:00:00Z"},
+ ]};
+ const summary=chatQueueSummary(next);
+ assert.equal(summary.queueActivity.shiftHandoffAt,now);
+ assert.doesNotMatch(JSON.stringify(summary),/Conferir endereço|Retornar ao cliente|Resumo interno/);
+ assert.equal(recentChatTransfers(next,Date.parse(now)),3);
+ assert.equal(recentChatTransfers(summary,Date.parse(now)),3);
+ assert.equal(recentChatTransfers(summary,Date.parse("2026-11-12T19:00:00Z")),1);
 });

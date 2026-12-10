@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–117, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 81 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 118–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 199 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 82 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 198 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -472,3 +472,10 @@ A verificação de tipos passou. A prévia de `a80ea11` abriu o Atendimento (HTT
 O teste funcional conferiu origem da nota, prazo, atribuição e conclusão por setor, transferência da tarefa e ausência de texto interno na projeção da fila. A suíte cobre os fixtures de WhatsApp Web e do orçamento revisado. Nenhuma mensagem real foi enviada.
 
 Passaram 915 testes locais e a verificação de tipos. A prévia de `57ef62f` abriu o Atendimento (HTTP 200). As APIs de Atendimento e Webmail exigiram sessão (HTTP 401 e 403). A homologação autenticada dos itens 111–112 e os 15 conflitos do ensaio de integração com produção continuam pendentes. A conferência conjunta dos PRs #387 e #399 permanece aberta.
+
+## Supervisão e passagem de turno — itens 117–118
+
+- **117, parcialmente validado.** A supervisão tem uma lista na fila de conversas abertas com pelo menos três transferências registradas nas últimas 24 horas. O aviso considera as conversas carregadas e abre a conversa escolhida. A projeção compartilhada guarda somente horários de transferência e exclui os motivos e resumos da trilha.
+- **118, parcialmente validado.** O responsável ou a gestão pode registrar pendências, compromisso e prazo em conversa aberta. O registro fica interno e mantém o responsável atual. O próximo turno pode abrir a conversa pela lista na fila e consultar os últimos registros na aba Tarefa. A lista reflete as conversas carregadas. A homologação em sessão autenticada e a passagem consolidada por turno seguem pendentes.
+
+Passaram 916 testes locais, incluindo permissões, prazo, repetição do comando, ausência de texto interno na fila e limite temporal de transferências. Os fixtures de WhatsApp Web, perfil, prévia e despacho do orçamento revisado também passaram. Nenhuma mensagem real foi enviada.
