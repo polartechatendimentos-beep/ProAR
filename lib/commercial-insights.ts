@@ -12,7 +12,7 @@ export function commercialInsights(quotes:CommercialRow[],sales:CommercialRow[],
  if(!validAgendaDate(today))throw Error("Data inválida.");
  const qi=index(quotes,"id"),si=index(sales,"id"),oi=index(orders,"id"),sb=index(sales,"sourceBudgetId"),ob=index(orders,"sourceBudgetId");
  const end=shiftAgendaDate(today,3);
- const result={total:0,excluded:0,drafts:0,closed:0,converted:0,open:0,review:0,openCents:0,unpriced:0,expired:0,dueSoon:0,approvedPending:0,missingDate:0,priorities:[] as {id:string;status:string;due:string;reason:string;rank:number;value:number|null}[],sellers:[] as {seller:string;open:number;converted:number;openCents:number;unpriced:number}[]};
+ const result={outcomes:[] as {id:string;state:"converted"|"closed"|"open"|"review"|"draft"}[],total:0,excluded:0,drafts:0,closed:0,converted:0,open:0,review:0,openCents:0,unpriced:0,expired:0,dueSoon:0,approvedPending:0,missingDate:0,priorities:[] as {id:string;status:string;due:string;reason:string;rank:number;value:number|null}[],sellers:[] as {seller:string;open:number;converted:number;openCents:number;unpriced:number}[]};
  const groups=new Map<string,typeof result.sellers[number]>();
  for(const q of quotes){
   if(!id(q.id)||qi.get(id(q.id))?.length!==1){result.excluded++;continue;}result.total++;
@@ -23,12 +23,12 @@ export function commercialInsights(quotes:CommercialRow[],sales:CommercialRow[],
   const conflict=ambiguity(ss,si)||ambiguity(os,oi);
   const linked=!conflict&&(ss.some(r=>valid(r,si))||os.some(r=>valid(r,oi)));
   const seller=id(q.seller)||"Não informado",g=groups.get(seller)??{seller,open:0,converted:0,openCents:0,unpriced:0};groups.set(seller,g);
-  if(conflict||(!linked&&status.startsWith("convertid"))||(linked&&closed.has(status))){result.review++;result.priorities.push({id:q.id,status:q.status??"",due:q.endDate??"",reason:"Conferir vínculo de conversão e situação",rank:0,value:amount});continue;}
-  if(linked){result.converted++;g.converted++;continue;}
-  if(status==="em elaboracao"){result.drafts++;continue;}
-  if(closed.has(status)){result.closed++;continue;}
-  if(!open.has(status)){result.review++;result.priorities.push({id:q.id,status:q.status??"",due:q.endDate??"",reason:"Conferir situação cadastrada",rank:0,value:amount});continue;}
-  result.open++;g.open++;if(amount===null){result.unpriced++;g.unpriced++;}else{result.openCents+=amount;g.openCents+=amount;}
+  if(conflict||(!linked&&status.startsWith("convertid"))||(linked&&closed.has(status))){result.outcomes.push({id:q.id,state:"review"});result.review++;result.priorities.push({id:q.id,status:q.status??"",due:q.endDate??"",reason:"Conferir vínculo de conversão e situação",rank:0,value:amount});continue;}
+  if(linked){result.outcomes.push({id:q.id,state:"converted"});result.converted++;g.converted++;continue;}
+  if(status==="em elaboracao"){result.outcomes.push({id:q.id,state:"draft"});result.drafts++;continue;}
+  if(closed.has(status)){result.outcomes.push({id:q.id,state:"closed"});result.closed++;continue;}
+  if(!open.has(status)){result.outcomes.push({id:q.id,state:"review"});result.review++;result.priorities.push({id:q.id,status:q.status??"",due:q.endDate??"",reason:"Conferir situação cadastrada",rank:0,value:amount});continue;}
+  result.outcomes.push({id:q.id,state:"open"});result.open++;g.open++;if(amount===null){result.unpriced++;g.unpriced++;}else{result.openCents+=amount;g.openCents+=amount;}
   const due=q.endDate??"",validDue=validAgendaDate(due);let reason="Acompanhar retorno",rank=5;
   if(!validDue){result.missingDate++;reason="Conferir validade";rank=1;}
   else if(due<today){result.expired++;reason="Validade vencida — revisar antes de negociar";rank=1;}
