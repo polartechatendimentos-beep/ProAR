@@ -2,7 +2,7 @@ import { NextRequest,NextResponse } from "next/server";
 import { databaseFetch,supabaseRest } from "../../../../lib/supabase-rest";
 import { resolveTenantDb,tenantHeaders } from "../../../../lib/tenant-rest";
 import { changeChat,listFullVisibleChats } from "../../../../lib/chatdesk-store";
-import { crmItemsForChat } from "../../../../lib/chatdesk-crm";
+import { completeAnsweredCrmFollowUp,crmItemsForChat } from "../../../../lib/chatdesk-crm";
 import { chatSectors,type ChatActor,type ChatConversation } from "../../../../lib/chatdesk-local";
 
 export const runtime="nodejs";
@@ -30,7 +30,7 @@ async function readOperationalState(companyId:string){
 export async function GET(request:NextRequest){
  if(unauthorized(request))return NextResponse.json({error:"Cron não autorizado."},{status:401});
  const started=Date.now(),now=new Date();
- const summary={companies:0,chatsScanned:0,tasksCreated:0,alreadyPresent:0,skippedPending:0,errors:0,deferred:false};
+ const summary={companies:0,chatsScanned:0,tasksCreated:0,tasksCompleted:0,alreadyPresent:0,skippedPending:0,errors:0,deferred:false};
  try{
   for(let companyOffset=0;;companyOffset+=100){
    const response=await supabaseRest(`proar_companies?select=id,trade_name,legal_name&status=eq.active&order=id.asc&limit=100&offset=${companyOffset}`);
@@ -48,6 +48,15 @@ export async function GET(request:NextRequest){
      const page=await listFullVisibleChats(company.id,actor,offset,PAGE_SIZE);
      for(const chat of page.items as ChatConversation[]){
       summary.chatsScanned++;
+      if(completeAnsweredCrmFollowUp(state,chat,now)){
+       try{
+        const latestState=await readOperationalState(company.id);
+        const completed=await changeChat(company.id,chat.phone,previous=>previous
+         ?completeAnsweredCrmFollowUp(latestState,previous,now):null);
+        if(completed.changed)summary.tasksCompleted++;
+       }catch{summary.errors++;}
+       continue;
+      }
       const overdue=crmItemsForChat(state,chat,{draft:false,convert:false,source:false},now).find(item=>item.followUpOverdue&&item.budgetId);
       if(!overdue)continue;
       if(chat.followUpTask?.sourceKey===overdue.key){summary.alreadyPresent++;continue;}

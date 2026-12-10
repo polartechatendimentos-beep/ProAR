@@ -15,6 +15,8 @@ import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
 import { databaseFetch } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { archiveBudgetPdf, budgetArchiveHash, budgetArchiveId, readArchivedBudgetPdf } from "../../../../lib/chatdesk-budget-archive";
+import { budgetVersion } from "../../../../lib/chatdesk-budget-version";
+
 async function archiveDb(companyId: string) {
   const db = await chatDb(companyId);
   return { url: db.url, headers: tenantHeaders(db.key), fetcher: databaseFetch };
@@ -23,7 +25,6 @@ export const runtime = "nodejs";
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const sign = (value: string) => createHmac("sha256", requiredSecret("PROAR_SESSION_SECRET")).update(`desk-action:${value}`).digest("hex");
-const budgetVersion = (budget: ReturnType<typeof chatBudgetPreviews>[number]) => hash({ ...budget, orderIds: [] });
 const budgetFilename = (id: string) => "proar-orcamento-" + id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) + ".pdf";
 async function operationalState(request: NextRequest) {
   const response = await getState(request);

@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–129, 132–134, 136–137, 139–140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 95 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 130–131, 135, 138, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 185 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–134, 136–137, 139–140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 97 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 135, 138, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 183 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -511,3 +511,12 @@ A prévia de `5ee8c52` abriu o Atendimento (HTTP 200). O relatório e o Webmail 
 Passaram 924 testes locais, incluindo recusa, proteção contra duplicidade, confirmação da gravação pelo fluxo operacional e preservação da proposta anterior. Os fixtures de inbound, perfil e orçamento revisado passaram. Nenhuma mensagem real foi enviada. A homologação autenticada segue pendente.
 
 A verificação de tipos passou. A prévia de `5c2ebaf` abriu o Atendimento (HTTP 200) e a API CRM exigiu autenticação (HTTP 403). O exercício autenticado de recusa e recuperação e a reconciliação final com produção seguem pendentes.
+
+
+## Vincular resposta à proposta — itens 130 e 131
+
+O funil confere a citação pelo ID da mensagem no provedor e pela versão do PDF da proposta vinculada ao cliente. Ao encontrar uma resposta para a versão vigente, mostra a indicação no cartão e retira o alerta de atraso. Na execução agendada, o sistema relê o ERP e a conversa antes de concluir a tarefa automática correspondente. A resposta mantém o estágio de negociação. A conclusão não altera tarefas manuais nem dispara mensagens.
+
+O teste em `tests/chatdesk-crm.test.mjs` cobre resposta vinculada, mensagem avulsa, citação de outro assunto, versão anterior, envio com falha, vínculo a outra proposta, isolamento por empresa e repetição da execução. A verificação local também incluiu os fixtures de inbound e perfil e os testes de orçamento. A fonte privada foi conferida integralmente, com os 500 IDs em sequência e sem duplicatas.
+
+Os itens 130 e 131 estão parcialmente validados. Falta homologar a conclusão pelo agendador em desenvolvimento com conta de teste e classificar manualmente uma resposta sem citação. A integração com a produção `99054bb` ainda apresenta 21 conflitos no ensaio. As verificações conjuntas dos PRs #387 e #399 continuam pendentes.

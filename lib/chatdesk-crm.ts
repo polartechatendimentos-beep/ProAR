@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {agendaDates,agendaToday,validAgendaDate} from "./agenda-calendar.ts";
-import {actionPhone,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
+import {actionPhone,chatBudgetPreviews,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
+import {budgetVersion} from "./chatdesk-budget-version.ts";
 import {isChatSnoozed} from "./chatdesk-next-action.ts";
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
 
@@ -8,7 +9,7 @@ export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
- history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; stageReason?:string;
+ history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
@@ -122,19 +123,44 @@ function quoteStage(quote:Row,order:Row|undefined):CrmStage {
  return /^(enviado|em negociacao|aguardando retorno)$/.test(normal(quote.status))?"sent":"draft";
 }
 
+function proposalResponse(chat:ChatConversation,budgetId:string,version:string,now:Date) {
+ const sends=chat.messages.filter(message=>message.direction==="out"&&message.budgetDocument?.id===budgetId
+  &&message.budgetDocument.version===version&&message.status==="accepted"&&message.deliveryStatus!=="failed"
+  &&message.providerMessageId&&Date.parse(message.dispatchAt||message.at)<=now.getTime());
+ const latestSendAt=Math.max(...sends.map(message=>Date.parse(message.dispatchAt||message.at)));
+ const sentIds=new Set(sends.map(message=>message.providerMessageId));
+ return chat.messages.find(message=>message.direction==="in"&&message.replyToId&&sentIds.has(message.replyToId)
+  &&Date.parse(message.at)>=latestSendAt&&Date.parse(message.at)<=now.getTime());
+}
+
+export function completeAnsweredCrmFollowUp(state:ActionState,chat:ChatConversation,now:Date):ChatConversation|null {
+ const task=chat.followUpTask;
+ if(task?.sourceRule!=="crm-quote-no-reply-48h"||task.status!=="Pendente")return null;
+ const item=crmItemsForChat(state,chat,{draft:false,convert:false,source:false},now)
+  .find(item=>item.key===task.sourceKey&&item.proposalResponseAt);
+ if(!item)return null;
+ const at=now.toISOString();
+ return {...chat,followUpTask:{...task,status:"Concluída",completedAt:at,completedBy:"system-cron"},
+  messages:chat.messages.length>=1500?chat.messages:[...chat.messages,{id:task.id+"-answered",direction:"event",at,actor:"system-cron",
+   text:"Retorno do orçamento "+item.budgetId+" concluído após resposta vinculada à proposta."}]};
+}
+
 export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:CrmCapabilities,now=new Date()):CrmItem[]{
  const customer=customerFor(state,chat),base=rowBase(state,chat,customer);
  const existing=customer?linkedQuotes(state,chat,customer):[];
  const newDemand=availableDemand(chat,existing,state,customer);
+ const budgetVersions=new Map((existing.length?chatBudgetPreviews(state,chat.phone):[]).map(budget=>[budget.id,budgetVersion(budget)]));
  const today=agendaToday(now);
  const weekEnd=agendaDates(today,"Semana").at(-1) || today;
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
   const order=linkedOrder(state,quote,customer!);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
   const sentAt=Date.parse(String(quote.updatedAt||quote.createdAt||""));
+  const version=budgetVersions.get(String(quote.id));
+  const proposalResponseAt=version?proposalResponse(chat,String(quote.id),version,now)?.at:undefined;
   const followUpPausedUntil=stage==="sent" && !chat.optOut && isChatSnoozed(chat,now.getTime()) ? chat.snoozedUntil : undefined;
-  const followUpOverdue=!chat.optOut&&!followUpPausedUntil&&stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
-  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(chat.optOut?"Contato solicitou interrupção.":followUpPausedUntil?"Retorno em pausa até o prazo registrado.":followUpOverdue?"Orçamento em negociação sem atualização há mais de 48 horas. Confira a resposta do cliente antes de preparar retorno.":"Acompanhar o retorno do orçamento.") :
+  const followUpOverdue=!proposalResponseAt&&!chat.optOut&&!followUpPausedUntil&&stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
+  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(chat.optOut?"Contato solicitou interrupção.":proposalResponseAt?"Revisar a resposta recebida sobre a proposta.":followUpPausedUntil?"Retorno em pausa até o prazo registrado.":followUpOverdue?"Orçamento em negociação sem atualização há mais de 48 horas. Confira a resposta do cliente antes de preparar retorno.":"Acompanhar o retorno do orçamento.") :
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
   const proposalValidity=typeof quote.endDate==="string" && validAgendaDate(quote.endDate) ? quote.endDate : undefined;
   const proposalDueThisWeek=stage==="sent" && !!proposalValidity && proposalValidity>=today && proposalValidity<=weekEnd;
@@ -148,7 +174,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const canLose=canManage&&stage==="sent";
   const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
   return {...base,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
-   lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,stageReason,canConvert};
+   lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),

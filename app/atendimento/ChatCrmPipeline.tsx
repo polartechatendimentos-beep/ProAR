@@ -185,6 +185,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      {item.followUpPausedUntil&&<small>Retorno em pausa até {new Date(item.followUpPausedUntil).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}
      {item.lossReason&&<small>Motivo da perda · {item.lossReason}</small>}
      {item.lossComment&&<small>Comentário do cliente · {item.lossComment}</small>}
+     {item.proposalResponseAt&&<small>Resposta vinculada à proposta</small>}
      {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno atrasado · mais de 48 h</small>}
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>

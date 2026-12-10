@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
-import {parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
+import {chatBudgetPreviews} from "../lib/chatdesk-actions.ts";
+import {budgetVersion} from "../lib/chatdesk-budget-version.ts";
+import {completeAnsweredCrmFollowUp,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
 import {crmConversionReport} from "../lib/chatdesk-crm-report.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
@@ -174,4 +176,35 @@ test("loss records the reason and customer comment and reopens without rewriting
  assert.equal(prepareCrmAction(recovered.next,chat,reopen,stamp).budgetId,fresh.id);
  assert.equal(crmItemsForChat(recovered.next,chat,caps,stamp).find(item=>item.budgetId===original.id).canReopen,false);
  assert.equal(recovered.next.serviceOrders.length,0);
+});
+
+test("a quoted WhatsApp reply closes only the automatic reminder for the current quote revision",()=>{
+ const created=draft(),state=approve(created,{status:"Enviado",updatedAt:"2026-11-28T12:00Z"});
+ const before=crmItemsForChat(state,chat,caps,stamp)[0];
+ const document={id:"request-1",direction:"out",text:"Orçamento",at:"2026-11-28T12:00Z",status:"accepted",
+  providerMessageId:"provider-1",budgetDocument:{id:created.budgetId,version:budgetVersion(chatBudgetPreviews(state,phone)[0]),sha256:"fixture"}};
+ const task={id:"automatic-1",sourceRule:"crm-quote-no-reply-48h",sourceKey:before.key,status:"Pendente"};
+ const conversation={...chat,followUpTask:task,messages:[...chat.messages,document]};
+ const unrelated={...incoming("address","Qual o endereço?"),replyToId:"another-message"};
+ const quoted={...incoming("reply","Qual o prazo desse orçamento?"),replyToId:document.providerMessageId};
+ for(const message of [unrelated,incoming("generic","Oi"),{...quoted,at:"2026-11-27T12:00Z"},{...quoted,at:"2026-12-03T10:00Z"}]){
+  const unchanged={...conversation,messages:[...conversation.messages,message]};
+  assert.equal(completeAnsweredCrmFollowUp(state,unchanged,stamp),null);
+  assert.equal(crmItemsForChat(state,unchanged,caps,stamp)[0].followUpOverdue,true);
+ }
+ const answered={...conversation,messages:[...conversation.messages,quoted]};
+ const item=crmItemsForChat(state,answered,caps,stamp)[0];
+ assert.equal(item.proposalResponseAt,quoted.at);
+ assert.equal(item.followUpOverdue,false);
+ assert.equal(item.stage,"sent");
+ const completed=completeAnsweredCrmFollowUp(state,answered,stamp);
+ assert.equal(completed.followUpTask.status,"Concluída");
+ assert.equal(completed.followUpTask.completedBy,"system-cron");
+ assert.equal(completed.messages.length,answered.messages.length+1);
+ assert.equal(completeAnsweredCrmFollowUp(state,completed,stamp),null);
+ assert.equal(completeAnsweredCrmFollowUp(state,{...answered,companyId:"outra-empresa"},stamp),null);
+ assert.equal(completeAnsweredCrmFollowUp(state,{...answered,followUpTask:{...task,sourceRule:undefined}},stamp),null);
+ assert.equal(completeAnsweredCrmFollowUp(state,{...answered,followUpTask:{...task,sourceKey:"outra-proposta"}},stamp),null);
+ assert.equal(completeAnsweredCrmFollowUp(approve(created,{status:"Enviado",value:2500}),answered,stamp),null);
+ assert.equal(completeAnsweredCrmFollowUp(state,{...answered,messages:[...chat.messages,{...document,deliveryStatus:"failed"},quoted]},stamp),null);
 });
