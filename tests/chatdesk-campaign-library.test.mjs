@@ -29,3 +29,19 @@ test("API usa sessão, revisão otimista e não tem mecanismo de disparo",()=>{
  const api=readFileSync(new URL("../app/api/atendimento/campanhas/route.ts",import.meta.url),"utf8");
  assert.match(api,/!access\?\.actor\.admin/);assert.match(api,/previous.companyId!==companyId/);assert.match(api,/revision!==state.revision/);assert.match(api,/commitJsonState/);assert.doesNotMatch(api,/dispatchEvolutionJob|sendMessage|cron/);
 });
+
+test("conferência agendada requer aprovação, horário válido e consulta real; não duplica nem autoriza envio",()=>{
+ const approved=act(act(act(empty,"create",{fields}),"review"),"approve");
+ const command={operation:"schedule_check",id,scheduledAt:"2026-12-10T12:00:00.000Z"};
+ const scheduled=applyCampaignCommand(approved,parseCampaignCommand({...command,revision:approved.revision}).command,"admin",at);
+ assert.equal(scheduled.campaigns[0].check.status,"scheduled");
+ assert.throws(()=>applyCampaignCommand(scheduled,command,"admin",at));
+ assert.throws(()=>applyCampaignCommand(scheduled,{operation:"check_audience",id},"admin",at,{complete:true,eligible:3}));
+ const checked=applyCampaignCommand(scheduled,{operation:"check_audience",id},"admin",command.scheduledAt,{complete:true,eligible:3});
+ assert.equal(checked.campaigns[0].check.eligible,3);
+ assert.throws(()=>applyCampaignCommand(checked,{operation:"check_audience",id},"admin",command.scheduledAt,{complete:true,eligible:3}));
+ const blocked=applyCampaignCommand(scheduled,{operation:"check_audience",id},"admin",command.scheduledAt,{complete:false,eligible:null});
+ assert.equal(blocked.campaigns[0].check.status,"blocked");
+ assert.equal(act(scheduled,"reopen").campaigns[0].check.status,"cancelled");
+ assert.equal(act(scheduled,"cancel_check").campaigns[0].check.status,"cancelled");
+});

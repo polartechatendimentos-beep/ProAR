@@ -6,7 +6,9 @@ import {databaseFetch} from "@/lib/supabase-rest";
 import {tenantHeaders} from "@/lib/tenant-rest";
 import {commitJsonState} from "@/lib/state-commit";
 import {applyCampaignCommand,parseCampaignCommand,CampaignError,CAMPAIGN_LIMIT,type CampaignState} from "@/lib/chatdesk-campaign-library";
+import {scanMarketingAudience} from "@/lib/chatdesk-campaign-audience";
 export const runtime="nodejs";
+export const maxDuration=30;
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const recordId=(companyId:string)=>"chatdesk-campaign-library:"+createHash("sha256").update(companyId).digest("hex");
 async function readState(companyId:string){
@@ -37,7 +39,13 @@ export async function POST(request:NextRequest){
   const {db,id,headers,previous,state}=await readState(access.companyId);
   const conflict=()=>reply({error:"Outro administrador alterou a biblioteca. Atualize antes de continuar."},409);
   if(revision!==state.revision)return conflict();
-  const next=applyCampaignCommand(state,command,access.actor.username,new Date().toISOString());
+  let preview;
+  if(command.operation==="check_audience"){
+   const c=state.campaigns.find(c=>c.id===command.id);
+   if(!c||c.status!=="approved"||c.check?.status!=="scheduled"||Date.parse(c.check.scheduledAt)>Date.now())return reply({error:"Conferência ainda não disponível."},409);
+   try{preview=await scanMarketingAudience(access.companyId,c.segment);}catch{preview={complete:false,eligible:null};}
+  }
+  const next=applyCampaignCommand(state,command,access.actor.username,new Date().toISOString(),preview);
   const result=await commitJsonState(databaseFetch,db.url,headers,id,previous,next);
   if(result.conflict)return conflict();
   if(!result.ok)return reply({error:"Não foi possível salvar a campanha."},503);
