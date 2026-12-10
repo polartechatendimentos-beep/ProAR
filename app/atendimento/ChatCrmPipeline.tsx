@@ -3,13 +3,15 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
 
-type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
+import type { CrmItem as Item } from "@/lib/chatdesk-crm";
+import { crmNegotiationTotals, crmServiceConversion } from "@/lib/chatdesk-crm-metrics";
+
 type Board={items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
 const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
-function displayStage(item:Item){
+function displayStage(item:Item):string{
  if(item.stage!=="converted")return item.stage;
  const status=String(item.orderStatus||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
  if(/cancelada|cancelado/.test(status))return "closed";
@@ -107,6 +109,11 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
   const converted=opportunities.filter(item=>Boolean(item.orderId)).length;
   return {source,count:opportunities.length,converted,rate:opportunities.length?Math.round(converted*100/opportunities.length):0};
  }).filter(item=>item.count>0);
+ const negotiation=crmNegotiationTotals(visibleItems);
+ const serviceConversion=crmServiceConversion(visibleItems);
+ const expiring=visibleItems.filter(item=>item.budgetId && item.proposalDueThisWeek)
+  .sort((a,b)=>(a.nextActionDate || "").localeCompare(b.nextActionDate || ""));
+ const dayLabel=(date:string)=>date.split("-").reverse().join("/");
  const money=(value:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);
  return <section className={styles.crmPanel}>
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
@@ -122,6 +129,23 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
   </section>}
+  {board&&negotiation.length>0&&<details className={styles.crmSourceSummary}>
+   <summary>Valor em negociação por responsável e etapa</summary>
+   <ul>{negotiation.map(row=><li key={JSON.stringify([row.owner,row.stage])}>
+    {row.owner || "Sem responsável comercial"} · {stageLabels[row.stage]} · {row.count} · {money(row.value)}
+   </li>)}</ul>
+  </details>}
+  {board&&expiring.length>0&&<details className={styles.crmSourceSummary}>
+   <summary>Propostas enviadas que vencem nesta semana ({expiring.length})</summary>
+   <ul>{expiring.map(item=><li key={item.key}>
+    <Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId || "")}>{item.customerName} · {item.budgetId}</Link>
+    {item.nextActionDate&&<> · {dayLabel(item.nextActionDate)}</>}
+   </li>)}</ul>
+  </details>}
+  {board&&serviceConversion.length>0&&<details className={styles.crmSourceSummary}>
+   <summary>Conversão em OS por serviço</summary>
+   <ul>{serviceConversion.map(row=><li key={row.service}>{row.service} · {row.converted} de {row.count} · {Math.round(100*row.converted/row.count)}%</li>)}</ul>
+  </details>}
   {board&&<div className={styles.crmFilters}>
    <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
@@ -140,6 +164,11 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
     {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
      <strong>{item.customerName||"Contato do WhatsApp"}</strong>
      {item.service&&<small>{item.service}</small>}
+     {item.demandKind==="additional"&&<small>Pedido adicional</small>}
+     {item.demandKind==="first"&&<small>Primeira oportunidade registrada para a conversa</small>}
+     {item.commercialOwner&&<small>Responsável comercial · {item.commercialOwner}</small>}
+     {(item.stage==="sent" || item.stage==="approved") && !item.commercialOwner &&
+      <small className={styles.crmFollowUpAlert}>Proposta sem responsável comercial</small>}
      {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
      {board.capabilities.source&&<label className={styles.crmSource}>Origem
       <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key} onChange={event=>void saveSource(item,event.target.value)}>
@@ -153,6 +182,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      </details>}
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
+     {item.nextActionDate&&<small>{item.nextActionDateLabel} · <time dateTime={item.nextActionDate}>{dayLabel(item.nextActionDate)}</time></small>}
      <div className={styles.crmCardActions}>
       <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
       {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}

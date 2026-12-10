@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 82 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 198 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 136–137, 140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 88 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 127–135, 138–139, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 192 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -481,3 +481,12 @@ Passaram 915 testes locais e a verificação de tipos. A prévia de `57ef62f` ab
 Passaram 916 testes locais, incluindo permissões, prazo, repetição do comando, ausência de texto interno na fila e limite temporal de transferências. Os fixtures de WhatsApp Web, perfil, prévia e despacho do orçamento revisado também passaram. Nenhuma mensagem real foi enviada.
 
 A verificação de tipos passou e a prévia de `dced8b6` abriu o Atendimento (HTTP 200). Sem sessão, a API da fila respondeu HTTP 401. A integração com a produção `99054bb` ainda apresenta 15 conflitos no ensaio. Os arquivos do Webmail anteriormente reconciliados permanecem equivalentes aos da produção. Falta reverificar os PRs #387 e #399 após integrar `app/page.tsx`.
+
+## Próximos passos, propostas e indicadores do funil — itens 121–122, 126, 136–137 e 140
+
+- **121–122, parcialmente validados.** O cartão mostra validade da proposta ou data da visita vinculada, quando registradas nas fontes operacionais. Demandas qualificadas exibem primeira oportunidade na conversa ou pedido adicional identificado após oportunidade anterior. Faltam prazo editável por oportunidade e distinção de cliente antigo sem oportunidade registrada.
+- **126, parcialmente validado.** Proposta enviada ou aprovada sem vendedor cadastrado recebe alerta no cartão.
+- **136–137, parcialmente validados.** O funil soma valores registrados por vendedor e etapa e lista propostas enviadas com vencimento de hoje até domingo, no calendário de Brasília. Os indicadores usam os registros visíveis após filtros e paginação.
+- **140, parcialmente validado.** O quadro compara oportunidades e conversões em OS por serviço. Considera somente OS vinculadas à oportunidade. Falta visão consolidada além da página.
+
+Passaram 918 testes locais. O cenário do CRM conferiu datas inválidas, vencimento no domingo e na segunda, responsável comercial distinto do atendente, pedidos adicionais, totais e vínculos. O conjunto inclui fixtures de autorização do CRM, WhatsApp Web e orçamento revisado. Nenhuma mensagem real foi enviada.

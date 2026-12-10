@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
+import {agendaDates,agendaToday,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
 
@@ -8,6 +8,7 @@ export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;
+ nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;
 };
 export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
@@ -107,6 +108,8 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  const customer=customerFor(state,chat),base=rowBase(state,chat,customer);
  const existing=customer?linkedQuotes(state,chat,customer):[];
  const newDemand=availableDemand(chat,existing,state,customer);
+ const today=agendaToday(now);
+ const weekEnd=agendaDates(today,"Semana").at(-1) || today;
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
   const order=linkedOrder(state,quote,customer!);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
@@ -114,16 +117,23 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const followUpOverdue=stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
   const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Retorno comercial atrasado há mais de 48 horas. Crie uma tarefa de contato.":"Acompanhar o retorno do orçamento."):
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
-  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
+  const proposalValidity=typeof quote.endDate==="string" && validAgendaDate(quote.endDate) ? quote.endDate : undefined;
+  const proposalDueThisWeek=stage==="sent" && !!proposalValidity && proposalValidity>=today && proposalValidity<=weekEnd;
+  const visitDate=typeof order?.date==="string" && validAgendaDate(order.date)
+    && !/conclu|cancel|finaliz|encerr/.test(normal(order.status)) && order.date>=today ? order.date : undefined;
+  const nextActionDate=visitDate || (stage==="sent" || stage==="approved" ? proposalValidity : undefined);
+  const nextActionDateLabel=visitDate ? "Visita agendada" : nextActionDate ? "Validade da proposta" : undefined;
+  return {...base,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
-  rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
+  rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
    nextAction:!customer?"Confira se o telefone pertence a um único cliente ativo no ProAR.":chat.optOut?"Contato solicitou interrupção.":"Criar rascunho interno, sem preço nem envio."});
  }
  if(!rows.length){
   const order=explicitChatOrder(state,chat,customer);
   rows.push({...base,key:contactKey(chat),service:bounded(order?.service)||bounded(chat.intake?.service),stage:order?"converted":chat.stage==="Concluído"?"closed":"contact",
-   orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction:order?"Acompanhar a OS vinculada.":"Aguardando uma solicitação de serviço identificável."});
+   nextActionDate:order && typeof order.date==="string" && validAgendaDate(order.date) && order.date>=today && !/conclu|cancel|finaliz|encerr/.test(normal(order.status)) ? order.date : undefined,
+   nextActionDateLabel:"Visita agendada",orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction:order?"Acompanhar a OS vinculada.":"Aguardando uma solicitação de serviço identificável."});
  }
  return rows;
 }

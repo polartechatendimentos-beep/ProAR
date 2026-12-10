@@ -48,7 +48,7 @@ test("same contact creates an additional lead only by selecting a new explicit r
  const created=draft(),state=approve(created,{status:"Cancelado"});
  const another={...chat,messages:[...chat.messages,incoming("second","Novo orçamento para higienização","2026-12-01T17:00Z")]};
  const [old,current]=crmItemsForChat(state,another,caps,stamp);
- assert.equal(old.stage,"closed");assert.equal(current.service,"Higienização");
+ assert.equal(old.stage,"closed");assert.equal(current.service,"Higienização");assert.equal(current.demandKind,"additional");
  assert.equal(prepareCrmAction(state,another,{action:"draft",phone},stamp).budgetId,created.budgetId);
  const next=prepareCrmAction(state,another,{action:"draft",phone,key:current.key},stamp);
  assert.notEqual(next.budgetId,created.budgetId);
@@ -83,4 +83,38 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  assert.equal(writes,2);assert.equal(state.moduleRecords.Orçamentos.length,1);
  assert.ok(result.every(r=>r.saved&&r.budgetId===state.moduleRecords.Orçamentos[0].id));
  assert.deepEqual(result.map(r=>r.replay).sort(),[false,true]);
+});
+
+
+test("CRM deadlines follow the current São Paulo week and keep commercial ownership separate from chat assignment",()=>{
+ const created=draft();
+ const now=new Date("2026-12-10T15:00:00Z");
+ const sent=(endDate,seller)=>crmItemsForChat(approve(created,{status:"Enviado",endDate,seller}),{...chat,assignee:"recepcao"},caps,now)[0];
+ const sunday=sent("2026-12-13"," Ana ");
+ assert.equal(sunday.commercialOwner,"Ana");
+ assert.equal(sunday.nextActionDate,"2026-12-13");
+ assert.equal(sunday.nextActionDateLabel,"Validade da proposta");
+ assert.equal(sunday.proposalDueThisWeek,true);
+ assert.equal(sent("2026-12-14","").proposalDueThisWeek,false);
+ assert.equal(sent("2026-12-09","").proposalDueThisWeek,false);
+ assert.equal(sent("2026-02-30","").nextActionDate,undefined);
+ assert.equal(sent("2026-12-10","").commercialOwner,"");
+});
+test("summary totals use only recorded commercial value and conversion requires a linked order",async()=>{
+ const {crmNegotiationTotals,crmServiceConversion}=await import("../lib/chatdesk-crm-metrics.ts");
+ const items=[
+  {commercialOwner:"Ana",stage:"sent",value:100,service:"Instalação"},
+  {commercialOwner:"Ana",stage:"sent",service:"Instalação"},
+  {stage:"approved",value:200,service:"PMOC"},
+  {commercialOwner:"Ana",stage:"converted",value:300,service:"Instalação",orderId:"OS-1"},
+  {stage:"converted",service:"PMOC"},
+ ];
+ assert.deepEqual(crmNegotiationTotals(items),[
+  {owner:"",stage:"approved",count:1,value:200},
+  {owner:"Ana",stage:"sent",count:2,value:100},
+ ]);
+ assert.deepEqual(crmServiceConversion(items),[
+  {service:"Instalação",count:3,converted:1},
+  {service:"PMOC",count:2,converted:0},
+ ]);
 });
