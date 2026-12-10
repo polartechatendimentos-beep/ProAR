@@ -415,3 +415,5 @@ A lista privada foi conferida novamente, com 500 IDs distintos e completos. A pr
 Os PRs #387 e #399 têm adaptações nos commits `227c389` e `6f9f178` da branch. O conflito em `app/page.tsx` exige reconferência dos dois fluxos após integrar a produção.
 
 Os 32 testes direcionados cobriram a troca de responsável, a recusa, conversa concluída, perfil sem escrita, repetição de comando e estados da trilha. Também foram executados os fixtures de inbound e perfil, incluindo mensagem própria do WhatsApp Web, duplicação pelo ID e empresas isoladas. Os fixtures do orçamento preservaram a revisão, o escopo e as duas opções de pagamento solicitadas. O conjunto local passou com 890 testes. A operação em prévia autenticada continua pendente. Nenhuma mensagem real foi enviada.
+
+A prévia do commit `7747bc5` compilou e respondeu HTTP 200 em `/atendimento`. A API retornou HTTP 401 sem sessão do ProAR. A conferência autenticada dos perfis e controles na interface ainda está pendente.
