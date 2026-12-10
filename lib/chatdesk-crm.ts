@@ -7,16 +7,19 @@ import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage}
 
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
+type ProposalReplyKind="proposal"|"other";
+type ProposalReplyReview={kind:ProposalReplyKind;messageId:string;version:string;actor:string;reviewedAt:string;messageAt:string};
+type ProposalReplyCandidate={id:string;at:string;text:string;kind?:ProposalReplyKind};
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
- history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; stageReason?:string;
+ history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; proposalReview?:{version:string;candidates:ProposalReplyCandidate[]}; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
 export type CrmLossReason = "Preço" | "Prazo" | "Concorrência" | "Escopo diferente" | "Capacidade ou equipamento" | "Serviço adiado" | "Outro";
 type LossOrReopen = {action:"loss";phone:string;key:string;budgetId:string;reason:CrmLossReason;comment:string}
  | {action:"reopen";phone:string;key:string;budgetId:string};
-export type CrmAction=LossOrReopen|{action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
+export type CrmAction=LossOrReopen|{action:"reviewReply";phone:string;key:string;budgetId:string;version:string;messageId:string;kind:ProposalReplyKind}|{action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
 export class CrmError extends Error {
  readonly status:number;
  constructor(message:string,status=409){super(message);this.status=status;}
@@ -55,6 +58,11 @@ export function parseCrmAction(body:unknown):CrmAction{
   return {action:"source",phone,source};
  }
  if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
+ if(row.action==="reviewReply"&&sourceKey&&recordId(row.budgetId)&&typeof row.version==="string"
+  &&/^[a-f0-9]{64}$/.test(row.version)&&typeof row.messageId==="string"&&row.messageId.length>0&&row.messageId.length<=220
+  &&(row.kind==="proposal"||row.kind==="other")){
+  return {action:"reviewReply",phone,key:sourceKey,budgetId:String(row.budgetId),version:row.version,messageId:row.messageId,kind:row.kind};
+ }
  if((row.action==="loss"||row.action==="reopen")&&sourceKey&&recordId(row.budgetId)){
   const budgetId=String(row.budgetId);
   if(row.action==="reopen")return {action:"reopen",phone,key:sourceKey,budgetId};
@@ -123,14 +131,32 @@ function quoteStage(quote:Row,order:Row|undefined):CrmStage {
  return /^(enviado|em negociacao|aguardando retorno)$/.test(normal(quote.status))?"sent":"draft";
 }
 
-function proposalResponse(chat:ChatConversation,budgetId:string,version:string,now:Date) {
- const sends=chat.messages.filter(message=>message.direction==="out"&&message.budgetDocument?.id===budgetId
-  &&message.budgetDocument.version===version&&message.status==="accepted"&&message.deliveryStatus!=="failed"
-  &&message.providerMessageId&&Date.parse(message.dispatchAt||message.at)<=now.getTime());
- const latestSendAt=Math.max(...sends.map(message=>Date.parse(message.dispatchAt||message.at)));
+function proposalReplies(chat:ChatConversation,quote:Row,version:string,now:Date) {
+ const upper=now.getTime();
+ const sends=chat.messages.filter(message=>message.direction==="out"&&message.budgetDocument?.id===quote.id
+  &&message.budgetDocument?.version===version&&message.status==="accepted"&&message.deliveryStatus!=="failed"
+  &&message.providerMessageId&&Date.parse(message.dispatchAt||message.at)<=upper);
+ // Older quotes may have been sent outside the archived PDF flow.
+ const lower=sends.length?Math.max(...sends.map(message=>Date.parse(message.dispatchAt||message.at)))
+  :Date.parse(String(quote.updatedAt||quote.createdAt||""));
  const sentIds=new Set(sends.map(message=>message.providerMessageId));
- return chat.messages.find(message=>message.direction==="in"&&message.replyToId&&sentIds.has(message.replyToId)
-  &&Date.parse(message.at)>=latestSendAt&&Date.parse(message.at)<=now.getTime());
+ const reviews=proposalReplyReviews(quote,version);
+ const messages=chat.messages.filter(message=>message.direction==="in"&&message.id.length<=220
+  &&Date.parse(message.at)>=lower&&Date.parse(message.at)<=upper)
+  .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+ const quoted=messages.find(message=>message.replyToId&&sentIds.has(message.replyToId));
+ const reviewedAt=reviews.filter(review=>review.kind==="proposal"&&Date.parse(review.messageAt)>=lower&&Date.parse(review.messageAt)<=upper)
+  .map(review=>review.messageAt);
+ const responseAt=[...reviewedAt,...(quoted?[quoted.at]:[])].sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
+ const candidates=messages.filter(message=>!message.replyToId||!sentIds.has(message.replyToId)).slice(0,8)
+  .map(message=>({id:message.id,at:message.at,text:bounded(message.text,160)||"Mensagem sem texto",
+   kind:reviews.find(review=>review.messageId===message.id)?.kind}));
+ return {responseAt,candidates};
+}
+
+function proposalReplyReviews(quote:Row,version:string):ProposalReplyReview[] {
+ return Array.isArray(quote.crmReplyReviews)?quote.crmReplyReviews.filter((review):review is ProposalReplyReview=>
+  Boolean(review&&review.version===version&&typeof review.messageId==="string"&&(review.kind==="proposal"||review.kind==="other"))):[];
 }
 
 export function completeAnsweredCrmFollowUp(state:ActionState,chat:ChatConversation,now:Date):ChatConversation|null {
@@ -157,7 +183,9 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
   const sentAt=Date.parse(String(quote.updatedAt||quote.createdAt||""));
   const version=budgetVersions.get(String(quote.id));
-  const proposalResponseAt=version?proposalResponse(chat,String(quote.id),version,now)?.at:undefined;
+  const replies=version?proposalReplies(chat,quote,version,now):undefined;
+  const proposalResponseAt=replies?.responseAt;
+  const proposalReview=caps.draft&&stage==="sent"&&version&&replies?.candidates.length?{version,candidates:replies.candidates}:undefined;
   const followUpPausedUntil=stage==="sent" && !chat.optOut && isChatSnoozed(chat,now.getTime()) ? chat.snoozedUntil : undefined;
   const followUpOverdue=!proposalResponseAt&&!chat.optOut&&!followUpPausedUntil&&stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
   const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(chat.optOut?"Contato solicitou interrupção.":proposalResponseAt?"Revisar a resposta recebida sobre a proposta.":followUpPausedUntil?"Retorno em pausa até o prazo registrado.":followUpOverdue?"Orçamento em negociação sem atualização há mais de 48 horas. Confira a resposta do cliente antes de preparar retorno.":"Acompanhar o retorno do orçamento.") :
@@ -174,7 +202,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const canLose=canManage&&stage==="sent";
   const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
   return {...base,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
-   lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,stageReason,canConvert};
+   lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,proposalReview,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
@@ -189,7 +217,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  return rows;
 }
 
-type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean;loss?:{reason:string;comment:string};reopenedFrom?:string};
+type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean;loss?:{reason:string;comment:string};reopenedFrom?:string;replyReview?:ProposalReplyReview};
 export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:CrmAction,now=new Date(),actor=""):Prepared{
  if(action.action==="source")throw new CrmError("A origem é salva no atendimento, sem alterar o ERP.");
  if(action.phone!==chat.phone)throw new CrmError("Conversa não encontrada.",404);
@@ -216,6 +244,22 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  const quote=previous.find(row=>row.id===action.budgetId&&(!action.key||row.crmLeadKey===action.key));
  if(!quote)throw new CrmError("Orçamento não vinculado a esta conversa.",404);
  const budgetId=String(quote.id);
+ if(action.action==="reviewReply"){
+  const budget=chatBudgetPreviews(state,chat.phone).find(item=>item.id===budgetId);
+  if(!budget||budgetVersion(budget)!==action.version||quoteStage(quote,undefined)!=="sent"||hasConversion(state,budgetId))
+   throw new CrmError("A proposta mudou ou foi encerrada. Atualize o funil.");
+  const candidates=proposalReplies(chat,quote,action.version,now).candidates;
+  const candidate=candidates.find(message=>message.id===action.messageId);
+  if(!candidate)
+   throw new CrmError("A mensagem não está disponível para classificar nesta proposta.");
+  const reviews=proposalReplyReviews(quote,action.version);
+  const previousReview=reviews.find(review=>review.messageId===action.messageId);
+  if(previousReview?.kind===action.kind)return {next:state,budgetId,replay:true,replyReview:previousReview};
+  const replyReview={kind:action.kind,version:action.version,messageId:action.messageId,messageAt:candidate.at,actor,reviewedAt:now.toISOString()};
+  const updated={...quote,crmReplyReviews:[replyReview,...reviews.filter(review=>review.messageId!==action.messageId)].slice(0,100)};
+  return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":quotes(state).map(row=>row===quote?updated:row)}},
+   budgetId,replay:false,replyReview};
+ }
  if(action.action==="loss"){
   const loss={reason:action.reason,comment:action.comment};
   if(lostQuote(quote)){
@@ -275,6 +319,11 @@ export function confirmedCrmAction(state:ActionState, prepared:Prepared,chat:Cha
  const customer=customerFor(state,chat);
  if(!customer)return false;
  const quote=linkedQuotes(state,chat,customer).find(row=>row.id===prepared.budgetId);
+ if(prepared.replyReview){
+  const review=prepared.replyReview;
+  return Boolean(quote&&proposalReplyReviews(quote,review.version).some(saved=>saved.messageId===review.messageId
+   &&saved.kind===review.kind&&saved.actor===review.actor&&saved.messageAt===review.messageAt&&saved.reviewedAt===review.reviewedAt));
+ }
  if(prepared.loss)return Boolean(quote&&lostQuote(quote)&&quote.crmLossReason===prepared.loss.reason&&(quote.crmLossComment||"")===prepared.loss.comment);
  if(prepared.reopenedFrom)return Boolean(quote&&quote.crmReopenedFrom===prepared.reopenedFrom);
  return Boolean(quote&&(prepared.orderId?quote.status==="Convertido em OS"&&linkedOrder(state,quote,customer)?.id===prepared.orderId:true));

@@ -61,10 +61,10 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const file=new URL("../app/api/atendimento/crm/route.ts",import.meta.url);
  const source=stripTypeScriptTypes(await readFile(file,"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const actor={username:"qa",admin:false,canWrite:true,sectors:["Comercial"],writeSectors:["Comercial"]};
- let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0;
+ let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0,commercialWrite=true;
  let pending=0,release;const barrier=new Promise(resolve=>{release=resolve;});
  const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,crmConversionReport,CrmError,canReadChat,stateSaveOutcome,
-  hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
+  hasPermission:(_session,permission)=>permission!=="comercial.editar"||commercialWrite,assertActiveWhatsAppCompany:async()=>{},readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
   getState:async()=>Response.json({state,canonicalCompanyId:chat.companyId}),
   putState:async request=>{
     const input=await request.json();writes++;
@@ -91,6 +91,23 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  assert.equal(writes,2);assert.equal(state.moduleRecords.Orçamentos.length,1);
  assert.ok(result.every(r=>r.saved&&r.budgetId===state.moduleRecords.Orçamentos[0].id));
  assert.deepEqual(result.map(r=>r.replay).sort(),[false,true]);
+ const now=Date.now(),sentAt=new Date(now-3*86400000).toISOString();
+ state.moduleRecords.Orçamentos[0]={...state.moduleRecords.Orçamentos[0],status:"Enviado",value:2500,updatedAt:sentAt};
+ const customerReply=incoming("unquoted","Aceitam cartão?",new Date(now-1000).toISOString());
+ activeChat={...chat,messages:[...chat.messages,customerReply]};
+ const commercialCard=crmItemsForChat(state,activeChat,caps)[0];
+ const review={action:"reviewReply",phone,key:commercialCard.key,budgetId:commercialCard.budgetId,
+  version:commercialCard.proposalReview.version,messageId:customerReply.id,kind:"proposal"};
+ commercialWrite=false;
+ assert.equal((await route.POST(request(review))).status,403);
+ commercialWrite=true;
+ activeChat={...activeChat,assignee:"outro"};
+ assert.equal((await route.POST(request(review))).status,403);
+ activeChat={...activeChat,assignee:actor.username};
+ assert.equal((await route.POST(request(review))).status,200);
+ assert.equal(writes,3);
+ assert.equal(crmItemsForChat(state,activeChat,caps)[0].proposalResponseAt,customerReply.at);
+
 });
 
 
@@ -207,4 +224,33 @@ test("a quoted WhatsApp reply closes only the automatic reminder for the current
  assert.equal(completeAnsweredCrmFollowUp(state,{...answered,followUpTask:{...task,sourceKey:"outra-proposta"}},stamp),null);
  assert.equal(completeAnsweredCrmFollowUp(approve(created,{status:"Enviado",value:2500}),answered,stamp),null);
  assert.equal(completeAnsweredCrmFollowUp(state,{...answered,messages:[...chat.messages,{...document,deliveryStatus:"failed"},quoted]},stamp),null);
+});
+
+test("authorized CRM review distinguishes an unquoted proposal answer from unrelated inbound",()=>{
+ const created=draft(),state=approve(created,{status:"Enviado",updatedAt:"2026-11-28T12:00Z"});
+ const inbound=incoming("message-1","Posso pagar em dez vezes?");
+ const different=incoming("message-2","Qual o endereço da loja?");
+ const conversation={...chat,messages:[...chat.messages,inbound,different,{...inbound,id:"outgoing",direction:"out"}]};
+ const card=crmItemsForChat(state,conversation,caps,stamp)[0];
+ assert.ok(card.proposalReview.candidates.some(item=>item.id===inbound.id));
+ assert.equal(crmItemsForChat(state,conversation,{draft:false,convert:false,source:false},stamp)[0].proposalReview,undefined);
+ const action=parseCrmAction({action:"reviewReply",phone,key:card.key,budgetId:card.budgetId,
+  version:card.proposalReview.version,messageId:different.id,kind:"other"});
+ const other=prepareCrmAction(state,conversation,action,stamp,"qa");
+ assert.equal(crmItemsForChat(other.next,conversation,caps,stamp)[0].followUpOverdue,true);
+ const update={...action,messageId:inbound.id,kind:"proposal"};
+ const reviewed=prepareCrmAction(other.next,conversation,update,stamp,"qa");
+ const saved=prepareOperationalState(other.next,reviewed.next,{username:"qa",can:()=>true},stamp.toISOString());
+ assert.ok(confirmedCrmAction(saved,reviewed,conversation));
+ assert.equal(crmItemsForChat(saved,conversation,caps,stamp)[0].proposalResponseAt,inbound.at);
+ const taskConversation={...conversation,followUpTask:{id:"task",sourceRule:"crm-quote-no-reply-48h",sourceKey:card.key,status:"Pendente"}};
+ assert.equal(completeAnsweredCrmFollowUp(saved,taskConversation,stamp).followUpTask.status,"Concluída");
+ assert.equal(prepareCrmAction(saved,conversation,update,stamp,"qa").replay,true);
+ assert.throws(()=>prepareCrmAction(saved,conversation,{...update,messageId:"outgoing"},stamp),/não está disponível/);
+ assert.throws(()=>prepareCrmAction(saved,{...conversation,companyId:"outra"},update,stamp),/não vinculado/);
+ const revision={...saved,moduleRecords:{...saved.moduleRecords,Orçamentos:[{...saved.moduleRecords.Orçamentos[0],value:2500}]}};
+ assert.throws(()=>prepareCrmAction(revision,conversation,update,stamp),/proposta mudou/);
+ assert.equal(crmItemsForChat(revision,conversation,caps,stamp)[0].followUpOverdue,true);
+ const corrected=prepareCrmAction(saved,conversation,{...update,kind:"other"},stamp,"qa");
+ assert.equal(crmItemsForChat(corrected.next,conversation,caps,stamp)[0].proposalResponseAt,undefined);
 });

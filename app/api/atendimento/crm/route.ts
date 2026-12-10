@@ -66,7 +66,7 @@ export async function POST(request:NextRequest){
   let body:unknown;
   try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
   const action=parseCrmAction(body),caps=capabilities(access);
-  if(!(action.action==="loss"||action.action==="reopen"?caps.draft:caps[action.action]))return reply({error:"Seu perfil não permite esta ação no ERP."},403);
+  if(!(action.action==="loss"||action.action==="reopen"||action.action==="reviewReply"?caps.draft:caps[action.action]))return reply({error:"Seu perfil não permite esta ação no ERP."},403);
   await assertActiveWhatsAppCompany(access.companyId);
   const chat=await readChat(access.companyId,action.phone);
   if(!chat||!canReadChat(access.actor,chat))return reply({error:"Conversa indisponível."},404);
@@ -85,7 +85,7 @@ export async function POST(request:NextRequest){
   const state=await operationalState(request,access);
   const prepared=prepareCrmAction(state,chat,action,new Date(),access.actor.username);
   const success=(replay:boolean)=>reply({saved:true,replay,recordId:prepared.orderId||prepared.budgetId,budgetId:prepared.budgetId,orderId:prepared.orderId,
-   message:replay?"Este registro já foi salvo no ProAR.":action.action==="loss"?"Recusa registrada no orçamento.":action.action==="reopen"?"Oportunidade recuperada em um novo rascunho.":prepared.orderId?"OS aberta sem horário ou técnico reservado.":"Rascunho criado sem preço e sem envio ao cliente."});
+   message:replay?"Este registro já foi salvo no ProAR.":action.action==="reviewReply"?"Classificação da mensagem salva.":action.action==="loss"?"Recusa registrada no orçamento.":action.action==="reopen"?"Oportunidade recuperada em um novo rascunho.":prepared.orderId?"OS aberta sem horário ou técnico reservado.":"Rascunho criado sem preço e sem envio ao cliente."});
   if(prepared.replay)return success(true);
   const headers=new Headers(request.headers);
   headers.set("content-type","application/json");

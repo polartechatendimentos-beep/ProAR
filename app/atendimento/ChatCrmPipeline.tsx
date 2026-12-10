@@ -8,7 +8,7 @@ import type { CrmItem as Item } from "@/lib/chatdesk-crm";
 import { crmNegotiationTotals, crmServiceConversion } from "@/lib/chatdesk-crm-metrics";
 
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
-type Confirmation={item:Item;action:"draft"|"convert"|"loss"|"reopen"};
+type Confirmation={item:Item;action:"draft"|"convert"|"loss"|"reopen"|"reviewReply"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
 const lossReasons=["Preço","Prazo","Concorrência","Escopo diferente","Capacidade ou equipamento","Serviço adiado","Outro"];
@@ -38,6 +38,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  const offset=offsets.at(-1)??0;
  const [lossReason,setLossReason]=useState("");
  const [lossComment,setLossComment]=useState("");
+ const [reviewMessage,setReviewMessage]=useState("");
+ const [reviewKind,setReviewKind]=useState<"proposal"|"other">("proposal");
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const locked=useRef(false);
  const readRequest=useRef<AbortController|null>(null);
@@ -86,7 +88,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
   const abort=new AbortController();writeRequest.current=abort;
   locked.current=true;setBusy(true);setError("");setStatus("");
   try{
-   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action!=="draft"?{budgetId:item.budgetId}:{}),...(action==="loss"?{reason:lossReason,comment:lossComment}:{})}),signal:abort.signal});
+   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action!=="draft"?{budgetId:item.budgetId}:{}),...(action==="loss"?{reason:lossReason,comment:lossComment}:{}),...(action==="reviewReply"?{messageId:reviewMessage,kind:reviewKind,version:item.proposalReview?.version}:{})}),signal:abort.signal});
    const data=await response.json();
    if(!live.current||abort.signal.aborted)return;
    if(!response.ok||data.saved!==true){
@@ -197,6 +199,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      <div className={styles.crmCardActions}>
       <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
       {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
+      {item.proposalReview&&<button type="button" onClick={()=>{setReviewMessage("");setReviewKind("proposal");setConfirmation({item,action:"reviewReply"});}}>Classificar resposta</button>}
       {item.canLose&&<button type="button" onClick={()=>{setLossReason("");setLossComment("");setConfirmation({item,action:"loss"});}}>Registrar recusa</button>}
       {item.canReopen&&<button type="button" onClick={()=>setConfirmation({item,action:"reopen"})}>Recuperar oportunidade</button>}
       {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
@@ -205,16 +208,30 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    </section>)}
   </div>}
   {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
-   <h3>{{draft:"Preparar orçamento interno",convert:"Gerar OS do orçamento aprovado",loss:"Registrar motivo da recusa",reopen:"Recuperar oportunidade"}[confirmation.action]}</h3>
+   <h3>{{draft:"Preparar orçamento interno",convert:"Gerar OS do orçamento aprovado",reviewReply:"Classificar resposta do cliente",loss:"Registrar motivo da recusa",reopen:"Recuperar oportunidade"}[confirmation.action]}</h3>
    <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
-   <p>{{draft:"Salvar sem preço definido. Revise itens e valores em Orçamentos antes de enviar ao cliente.",convert:"A OS ficará aberta e vinculada ao orçamento. Nenhum horário, cobrança ou envio será criado.",loss:"O orçamento ficará marcado como recusado com o motivo registrado.",reopen:"O ProAR criará um novo rascunho para revisão, com vínculo à proposta anterior."}[confirmation.action]}</p>
+   <p>{{draft:"Salvar sem preço definido. Revise itens e valores em Orçamentos antes de enviar ao cliente.",convert:"A OS ficará aberta e vinculada ao orçamento. Nenhum horário, cobrança ou envio será criado.",reviewReply:"Selecione a mensagem e informe se ela trata desta proposta. A classificação é interna.",loss:"O orçamento ficará marcado como recusado com o motivo registrado.",reopen:"O ProAR criará um novo rascunho para revisão, com vínculo à proposta anterior."}[confirmation.action]}</p>
    {confirmation.action==="loss"&&<div>
     <label>Motivo<select value={lossReason} onChange={event=>setLossReason(event.target.value)}>
      <option value="">Selecione</option>{lossReasons.map(reason=><option key={reason}>{reason}</option>)}
     </select></label>
     <label>Comentário do cliente<textarea maxLength={600} value={lossComment} onChange={event=>setLossComment(event.target.value)}/></label>
    </div>}
-   <button type="button" disabled={busy||(confirmation.action==="loss"&&(!lossReason||(lossReason==="Outro"&&!lossComment.trim())))} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
+   {confirmation.action==="reviewReply"&&<div>
+    <label>Mensagem recebida<select value={reviewMessage} onChange={event=>{
+     setReviewMessage(event.target.value);
+     setReviewKind(confirmation.item.proposalReview?.candidates.find(candidate=>candidate.id===event.target.value)?.kind||"proposal");
+    }}>
+     <option value="">Selecione</option>
+     {confirmation.item.proposalReview?.candidates.map(candidate=><option key={candidate.id} value={candidate.id}>
+      {new Date(candidate.at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} · {candidate.text}
+     </option>)}
+    </select></label>
+    <label>Assunto<select value={reviewKind} onChange={event=>setReviewKind(event.target.value==="other"?"other":"proposal")}>
+     <option value="proposal">Sobre esta proposta</option><option value="other">Outro assunto</option>
+    </select></label>
+   </div>}
+   <button type="button" disabled={busy||(confirmation.action==="reviewReply"&&!reviewMessage)||(confirmation.action==="loss"&&(!lossReason||(lossReason==="Outro"&&!lossComment.trim())))} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
    <button type="button" disabled={busy} onClick={()=>setConfirmation(null)}>Cancelar</button>
   </section>}
   {!denied&&children}

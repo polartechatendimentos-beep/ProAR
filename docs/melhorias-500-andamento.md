@@ -522,3 +522,9 @@ O teste em `tests/chatdesk-crm.test.mjs` cobre resposta vinculada, mensagem avul
 Os itens 130 e 131 estão parcialmente validados. Falta homologar a conclusão pelo agendador em desenvolvimento com conta de teste e classificar manualmente uma resposta sem citação. A integração com a produção `99054bb` ainda apresenta 21 conflitos no ensaio. As verificações conjuntas dos PRs #387 e #399 continuam pendentes.
 
 A prévia de `0a158157` ficou pronta. `/atendimento` respondeu HTTP 200. Sem sessão, a API de CRM respondeu HTTP 403, e o agendador sem autorização respondeu HTTP 401. Passaram 925 testes locais e a verificação de tipos. Nenhuma mensagem real foi enviada.
+
+### Classificação manual dos itens 130 e 131
+
+No cartão de uma proposta em negociação, “Classificar resposta” permite selecionar uma mensagem recebida recente e registrar “Sobre esta proposta” ou “Outro assunto”. O CRM valida a mensagem na conversa, a versão da proposta, o vínculo com o cliente e as permissões de edição comercial e da conversa. A gravação guarda o autor, a data e o vínculo com a mensagem. O agendador usa a classificação “Sobre esta proposta” para encerrar o lembrete automático ao processar a fila. “Outro assunto” mantém um lembrete pendente. Se a classificação for corrigida após a conclusão automática, o alerta volta a refletir o histórico atual, mas a tarefa concluída não é reaberta automaticamente.
+
+A suíte local validou o fluxo de gravação e recarregamento, a negativa de acesso sem permissão comercial ou com outro responsável, revisão comercial desatualizada, isolamento por empresa, correção da classificação, repetição e encerramento da tarefa automática com dados fictícios. O teste da execução agendada com sessão e base de desenvolvimento continua pendente. Os itens permanecem parcialmente validados.
