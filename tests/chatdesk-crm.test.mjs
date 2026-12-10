@@ -254,3 +254,34 @@ test("authorized CRM review distinguishes an unquoted proposal answer from unrel
  const corrected=prepareCrmAction(saved,conversation,{...update,kind:"other"},stamp,"qa");
  assert.equal(crmItemsForChat(corrected.next,conversation,caps,stamp)[0].proposalResponseAt,undefined);
 });
+
+test("CRM draft preserves collected facts and explicit deal type without copying another request or setting prices",()=>{
+ const conversation={...chat,messages:[
+  incoming("old","Avenida Antiga 1","2026-12-01T14:00Z"),
+  incoming("demand","Orçamento para instalar um ar","2026-12-01T15:00Z"),
+  incoming("details","Rua das Flores 20; sala 4; 12000 BTUs","2026-12-01T15:10Z"),
+  incoming("new","Novo orçamento para higienização na Rua Nova 15","2026-12-01T15:20Z"),
+ ]};
+ const state=clean(), card=crmItemsForChat(state,conversation,caps,stamp)[0];
+ assert.equal(crmItemsForChat(state,conversation,{draft:false,convert:false,source:false},stamp)[0].draftContext,undefined);
+ assert.ok(card.draftContext.some(row=>row.field==="address"&&row.text==="Rua das Flores 20"));
+ assert.ok(card.draftContext.some(row=>row.field==="room"&&row.text==="sala 4"));
+ assert.ok(card.draftContext.some(row=>row.field==="capacity"&&row.text.includes("12000")));
+ assert.ok(!card.draftContext.some(row=>/Antiga|Nova/.test(row.text)));
+ const action=parseCrmAction({action:"draft",key:card.key,phone,businessKind:"recurring",contextVersion:card.draftContextVersion});
+ assert.throws(()=>parseCrmAction({...action,businessKind:"desconhecido"}),/tipo de oportunidade/);
+ const changed={...conversation,messages:conversation.messages.map(message=>message.id==="details"
+  ?{...message,text:"Rua Corrigida 10; sala 4; 12000 BTUs"}:message)};
+ assert.throws(()=>prepareCrmAction(state,changed,action,stamp),/dados do atendimento mudaram/);
+ const prepared=prepareCrmAction(state,conversation,action,stamp);
+ const saved=prepareOperationalState(state,prepared.next,{username:"qa",can:()=>true},stamp.toISOString());
+ const quote=saved.moduleRecords.Orçamentos[0];
+ assert.ok(confirmedCrmAction(saved,prepared,conversation));
+ assert.equal(quote.crmBusinessKind,"recurring");
+ assert.deepEqual(quote.crmDraftContext,card.draftContext);
+ assert.deepEqual(quote.purchaseItems,[]);
+ assert.equal(quote.value,undefined);
+ assert.equal(quote.structureId,undefined);
+ assert.equal(crmItemsForChat(saved,conversation,caps,stamp)[0].businessKind,"recurring");
+ assert.equal(prepareCrmAction(saved,conversation,action,stamp).replay,true);
+});

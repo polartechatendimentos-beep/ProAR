@@ -12,6 +12,7 @@ type Confirmation={item:Item;action:"draft"|"convert"|"loss"|"reopen"|"reviewRep
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
 const lossReasons=["Preço","Prazo","Concorrência","Escopo diferente","Capacidade ou equipamento","Serviço adiado","Outro"];
+const businessKinds={"one-off":"Venda avulsa",recurring:"Contrato recorrente"};
 const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
 function displayStage(item:Item):string{
  if(item.stage!=="converted")return item.stage;
@@ -31,6 +32,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  const [busy,setBusy]=useState(false);
  const [sourceBusy,setSourceBusy]=useState("");
  const [search,setSearch]=useState("");
+ const [businessFilter,setBusinessFilter]=useState("");
+ const [draftKind,setDraftKind]=useState<Item["businessKind"]>();
  const [sourceFilter,setSourceFilter]=useState("Todas");
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
@@ -88,7 +91,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
   const abort=new AbortController();writeRequest.current=abort;
   locked.current=true;setBusy(true);setError("");setStatus("");
   try{
-   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action!=="draft"?{budgetId:item.budgetId}:{}),...(action==="loss"?{reason:lossReason,comment:lossComment}:{}),...(action==="reviewReply"?{messageId:reviewMessage,kind:reviewKind,version:item.proposalReview?.version}:{})}),signal:abort.signal});
+   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action!=="draft"?{budgetId:item.budgetId}:{businessKind:draftKind,contextVersion:item.draftContextVersion}),...(action==="loss"?{reason:lossReason,comment:lossComment}:{}),...(action==="reviewReply"?{messageId:reviewMessage,kind:reviewKind,version:item.proposalReview?.version}:{})}),signal:abort.signal});
    const data=await response.json();
    if(!live.current||abort.signal.aborted)return;
    if(!response.ok||data.saved!==true){
@@ -103,7 +106,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
 
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
- const visibleItems=allItems.filter(item=>(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
+ const visibleItems=allItems.filter(item=>(!businessFilter||(item.businessKind||"unclassified")===businessFilter)&&(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
  const actual=[...new Set(visibleItems.map(displayStage))];
  const stages=[...knownStages.filter(stage=>actual.includes(stage)),...actual.filter(stage=>!knownStages.includes(stage))];
  const activeCount=visibleItems.filter(item=>!["completed","invoiced","paid","closed"].includes(displayStage(item))).length;
@@ -156,6 +159,9 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
   {board&&<div className={styles.crmFilters}>
    <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
+   <label>Tipo de oportunidade<select value={businessFilter} onChange={event=>setBusinessFilter(event.target.value)}>
+    <option value="">Todos</option><option value="recurring">Contrato recorrente</option><option value="one-off">Venda avulsa</option><option value="unclassified">Sem classificação</option>
+   </select></label>
    <span>Os indicadores e filtros consideram os atendimentos carregados nesta página.</span>
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
@@ -183,6 +189,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
       </select>
      </label>}
      {item.budgetId&&item.source&&<small>Origem · {item.source}</small>}
+     {item.businessKind&&<small>{businessKinds[item.businessKind]}</small>}
      {item.stageReason&&<small>{item.stageReason}</small>}
      {item.followUpPausedUntil&&<small>Retorno em pausa até {new Date(item.followUpPausedUntil).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}
      {item.lossReason&&<small>Motivo da perda · {item.lossReason}</small>}
@@ -198,7 +205,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      {item.nextActionDate&&<small>{item.nextActionDateLabel} · <time dateTime={item.nextActionDate}>{dayLabel(item.nextActionDate)}</time></small>}
      <div className={styles.crmCardActions}>
       <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
-      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
+      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>{setDraftKind(undefined);setConfirmation({item,action:"draft"});}}>Criar rascunho</button>}
       {item.proposalReview&&<button type="button" onClick={()=>{setReviewMessage("");setReviewKind("proposal");setConfirmation({item,action:"reviewReply"});}}>Classificar resposta</button>}
       {item.canLose&&<button type="button" onClick={()=>{setLossReason("");setLossComment("");setConfirmation({item,action:"loss"});}}>Registrar recusa</button>}
       {item.canReopen&&<button type="button" onClick={()=>setConfirmation({item,action:"reopen"})}>Recuperar oportunidade</button>}
@@ -211,6 +218,12 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <h3>{{draft:"Preparar orçamento interno",convert:"Gerar OS do orçamento aprovado",reviewReply:"Classificar resposta do cliente",loss:"Registrar motivo da recusa",reopen:"Recuperar oportunidade"}[confirmation.action]}</h3>
    <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
    <p>{{draft:"Salvar sem preço definido. Revise itens e valores em Orçamentos antes de enviar ao cliente.",convert:"A OS ficará aberta e vinculada ao orçamento. Nenhum horário, cobrança ou envio será criado.",reviewReply:"Selecione a mensagem e informe se ela trata desta proposta. A classificação é interna.",loss:"O orçamento ficará marcado como recusado com o motivo registrado.",reopen:"O ProAR criará um novo rascunho para revisão, com vínculo à proposta anterior."}[confirmation.action]}</p>
+   {confirmation.action==="draft"&&<div>
+    <label>Tipo de oportunidade<select value={draftKind||""} onChange={event=>setDraftKind(event.target.value==="recurring"?"recurring":event.target.value==="one-off"?"one-off":undefined)}>
+     <option value="">Sem classificação</option><option value="recurring">Contrato recorrente</option><option value="one-off">Venda avulsa</option>
+    </select></label>
+    {!!confirmation.item.draftContext?.length&&<dl>{confirmation.item.draftContext.map(fact=><div key={fact.field}><dt>{fact.label}</dt><dd>{fact.text}</dd></div>)}</dl>}
+   </div>}
    {confirmation.action==="loss"&&<div>
     <label>Motivo<select value={lossReason} onChange={event=>setLossReason(event.target.value)}>
      <option value="">Selecione</option>{lossReasons.map(reason=><option key={reason}>{reason}</option>)}

@@ -487,6 +487,7 @@ async function prepareCatalogImage(file: File): Promise<{dataUrl:string;name:str
 const companyIdFromCnpj = (cnpj: string) => normalizeCnpj(cnpj) || `empresa-${Date.now()}`;
 
 type ModuleRecord = {
+  crmDraftContext?: {field:string;label:string;text:string}[];
   sourceBudgetId?: string;
   tracking?: TenderTracking;
   procurement?: ProcurementData;
@@ -1696,6 +1697,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
   };
   const update = (id: string, changes: Partial<PurchaseItem>) => setCart(current => current.map(item => item.id === id ? { ...item, ...changes } : item));
   const clearDraft=()=>{restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
+  const editingChatContext=budgets.find(record=>record.id===editingBudgetId)?.crmDraftContext;
   const editBudget=(record:ModuleRecord, local=false)=>{
     if (budgetSaveLock.current || record.status === "Substituído") return;
     restoredBudgetId.current=local?record.id:null;
@@ -1859,6 +1861,10 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
         </div>
       </section>
 
+      {!!editingChatContext?.length ? <details className="panel">
+        <summary>Dados informados no Atendimento</summary>
+        <dl>{editingChatContext.map(fact=><div key={fact.field}><dt>{fact.label}</dt><dd>{fact.text}</dd></div>)}</dl>
+      </details> : null}
       {budgetError && <div role="alert" className="pdv-notice"><AlertTriangle size={16}/>{budgetError}</div>}
       {(localBudgetDrafts.length>0||localBudgetError)&&<section className="panel" aria-label="Orçamentos guardados neste aparelho">
         <h3>Orçamentos guardados neste aparelho</h3>

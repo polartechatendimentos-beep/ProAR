@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {agendaDates,agendaToday,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,chatBudgetPreviews,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
+import {crmBudgetContext} from "./chatdesk-crm-budget-context.ts";
 import {budgetVersion} from "./chatdesk-budget-version.ts";
 import {isChatSnoozed} from "./chatdesk-next-action.ts";
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
@@ -10,16 +11,18 @@ export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 type ProposalReplyKind="proposal"|"other";
 type ProposalReplyReview={kind:ProposalReplyKind;messageId:string;version:string;actor:string;reviewedAt:string;messageAt:string};
 type ProposalReplyCandidate={id:string;at:string;text:string;kind?:ProposalReplyKind};
+type CrmBusinessKind = "one-off"|"recurring";
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; proposalReview?:{version:string;candidates:ProposalReplyCandidate[]}; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
+ businessKind?:CrmBusinessKind; draftContext?:ReturnType<typeof crmBudgetContext>; draftContextVersion?:string;
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
 export type CrmLossReason = "Preço" | "Prazo" | "Concorrência" | "Escopo diferente" | "Capacidade ou equipamento" | "Serviço adiado" | "Outro";
 type LossOrReopen = {action:"loss";phone:string;key:string;budgetId:string;reason:CrmLossReason;comment:string}
  | {action:"reopen";phone:string;key:string;budgetId:string};
-export type CrmAction=LossOrReopen|{action:"reviewReply";phone:string;key:string;budgetId:string;version:string;messageId:string;kind:ProposalReplyKind}|{action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
+export type CrmAction=LossOrReopen|{action:"reviewReply";phone:string;key:string;budgetId:string;version:string;messageId:string;kind:ProposalReplyKind}|{action:"draft";phone:string;key?:string;businessKind?:CrmBusinessKind;contextVersion?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
 export class CrmError extends Error {
  readonly status:number;
  constructor(message:string,status=409){super(message);this.status=status;}
@@ -30,6 +33,7 @@ const normal=(value:unknown)=>bounded(value,500).normalize("NFD").replace(/[\u03
 export const crmLeadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"] as const;
 const leadSource=(value:unknown)=>crmLeadSources.find(source=>source===value);
 const key=(parts:string[])=>createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const contextVersion=(context:ReturnType<typeof crmBudgetContext>)=>key([JSON.stringify(context)]);
 const contactKey=(chat:ChatConversation)=>key([chat.companyId,chat.phone]);
 const leadKey=(chat:ChatConversation,sourceId:string)=>key([chat.companyId,chat.phone,sourceId]);
 const quotes=(state:ActionState)=>state.moduleRecords["Orçamentos"]||[];
@@ -57,7 +61,13 @@ export function parseCrmAction(body:unknown):CrmAction{
   if(!leadSource(source))throw new CrmError("Selecione uma origem válida.",400);
   return {action:"source",phone,source};
  }
- if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
+ if(row.action==="draft"){
+  if(row.businessKind!==undefined&&row.businessKind!=="recurring"&&row.businessKind!=="one-off")
+   throw new CrmError("Selecione um tipo de oportunidade válido.",400);
+  if(row.contextVersion!==undefined&&(typeof row.contextVersion!=="string"||!/^[a-f0-9]{64}$/.test(row.contextVersion)))
+   throw new CrmError("Referência dos dados do atendimento inválida.",400);
+  return {action:"draft",phone,key:sourceKey,businessKind:row.businessKind,contextVersion:row.contextVersion};
+ }
  if(row.action==="reviewReply"&&sourceKey&&recordId(row.budgetId)&&typeof row.version==="string"
   &&/^[a-f0-9]{64}$/.test(row.version)&&typeof row.messageId==="string"&&row.messageId.length>0&&row.messageId.length<=220
   &&(row.kind==="proposal"||row.kind==="other")){
@@ -90,6 +100,12 @@ const sourceMessages=(chat:ChatConversation)=>chat.messages.flatMap(message=>{
  const demand=knownService(message);
  return demand?[{...demand,message,id:leadKey(chat,message.id)}]:[];
 }).sort((a,b)=>Date.parse(a.message.at)-Date.parse(b.message.at));
+function demandBudgetContext(chat:ChatConversation, source:ReturnType<typeof sourceMessages>[number], now:Date){
+ const started=Date.parse(source.message.at);
+ const next=sourceMessages(chat).find(item=>Date.parse(item.message.at)>started&&item.explicit
+  &&(item.separate||item.service!==source.service));
+ return crmBudgetContext(chat.messages,source.message,source.service,next?Date.parse(next.message.at):Infinity,now);
+}
 const linkedQuotes=(state:ActionState,chat:ChatConversation,customer:Row)=>quotes(state)
  .filter(quote=>quote.crmContactKey===contactKey(chat)&&quote.customerId===customer.id&&typeof quote.crmSourceEventId==="string"
   &&quote.crmLeadKey===leadKey(chat,quote.crmSourceEventId)&&recordId(quote.id))
@@ -201,11 +217,12 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const canManage=caps.draft&&!hasConversion(state,quote.id);
   const canLose=canManage&&stage==="sent";
   const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
-  return {...base,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
+  return {...base,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
    lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,proposalReview,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
-  rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
+  const draftContext=caps.draft&&customer?demandBudgetContext(chat,newDemand,now):undefined;
+  rows.push({...base,key:newDemand.id,service:newDemand.service,stage:"qualified", demandKind:existing.length?"additional":"first",draftContext,draftContextVersion:draftContext?contextVersion(draftContext):undefined,canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
    nextAction:!customer?"Confira se o telefone pertence a um único cliente ativo no ProAR.":chat.optOut?"Contato solicitou interrupção.":"Criar rascunho interno, sem preço nem envio."});
  }
  if(!rows.length){
@@ -217,7 +234,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  return rows;
 }
 
-type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean;loss?:{reason:string;comment:string};reopenedFrom?:string;replyReview?:ProposalReplyReview};
+type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean;loss?:{reason:string;comment:string};reopenedFrom?:string;replyReview?:ProposalReplyReview;draft?:{businessKind?:CrmBusinessKind;context:ReturnType<typeof crmBudgetContext>}};
 export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:CrmAction,now=new Date(),actor=""):Prepared{
  if(action.action==="source")throw new CrmError("A origem é salva no atendimento, sem alterar o ERP.");
  if(action.phone!==chat.phone)throw new CrmError("Conversa não encontrada.",404);
@@ -235,11 +252,14 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
   const budgetId="ORC-CRM-"+source.id.slice(0,24).toUpperCase();
   if(quotes(state).some(quote=>quote.id===budgetId))throw new CrmError("Já existe uma referência para esta oportunidade. Confira a base.");
   const date=agendaToday(now);
+  const context=demandBudgetContext(chat,source,now);
+  if(action.contextVersion&&action.contextVersion!==contextVersion(context))
+   throw new CrmError("Os dados do atendimento mudaram. Feche a confirmação e revise o cartão atualizado.");
   const budget={id:budgetId,name:"Orçamento • "+bounded(customer.name),client:bounded(customer.name),customerId:customer.id,
    status:"Em elaboração",category:"Produtos e serviços",description:"Rascunho interno do Atendimento. Revise o serviço, os itens e os valores no módulo Orçamentos.",
    reference:"Atendimento • "+source.service,purchaseItems:[],date,createdAt:now.toISOString(),
-   crmContactKey:contactKey(chat),crmLeadKey:source.id,crmSourceEventId:source.message.id,crmService:source.service,crmSourceChannel:leadSource(chat.source)||"WhatsApp"};
-  return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[budget,...quotes(state)]}},budgetId,replay:false};
+   crmContactKey:contactKey(chat),crmLeadKey:source.id,crmSourceEventId:source.message.id,crmService:source.service,crmSourceChannel:leadSource(chat.source)||"WhatsApp",crmBusinessKind:action.businessKind,crmDraftContext:context};
+  return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[budget,...quotes(state)]}},budgetId,replay:false,draft:{businessKind:action.businessKind,context}};
  }
  const quote=previous.find(row=>row.id===action.budgetId&&(!action.key||row.crmLeadKey===action.key));
  if(!quote)throw new CrmError("Orçamento não vinculado a esta conversa.",404);
@@ -282,7 +302,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
    status:"Em elaboração",category:"Produtos e serviços",description:"Rascunho recuperado pelo Atendimento. Revise itens, valores e condições comerciais.",
    reference:"Recuperação de "+budgetId,purchaseItems:[],date:agendaToday(now),createdAt:now.toISOString(),
    crmContactKey:contactKey(chat),crmLeadKey:newKey,crmSourceEventId:sourceId,crmService:bounded(quote.crmService),
-   crmSourceChannel:leadSource(quote.crmSourceChannel),crmReopenedFrom:budgetId,crmReopenedBy:actor};
+   crmSourceChannel:leadSource(quote.crmSourceChannel),crmReopenedFrom:budgetId,crmReopenedBy:actor,crmBusinessKind:quote.crmBusinessKind};
   return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[reopened,...quotes(state)]}},budgetId:newId,reopenedFrom:budgetId,replay:false};
  }
  const prior=linkedOrder(state,quote,customer);
@@ -319,6 +339,8 @@ export function confirmedCrmAction(state:ActionState, prepared:Prepared,chat:Cha
  const customer=customerFor(state,chat);
  if(!customer)return false;
  const quote=linkedQuotes(state,chat,customer).find(row=>row.id===prepared.budgetId);
+ if(prepared.draft)return Boolean(quote&&quote.crmBusinessKind===prepared.draft.businessKind
+  &&JSON.stringify(quote.crmDraftContext)===JSON.stringify(prepared.draft.context));
  if(prepared.replyReview){
   const review=prepared.replyReview;
   return Boolean(quote&&proposalReplyReviews(quote,review.version).some(saved=>saved.messageId===review.messageId

@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–134, 136–137, 139–140, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 97 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 135, 138, 141–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 183 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–141, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 99 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 181 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -530,3 +530,11 @@ No cartão de uma proposta em negociação, “Classificar resposta” permite s
 A suíte local validou o fluxo de gravação e recarregamento, a negativa de acesso sem permissão comercial ou com outro responsável, revisão comercial desatualizada, isolamento por empresa, correção da classificação, repetição e encerramento da tarefa automática com dados fictícios. O teste da execução agendada com sessão e base de desenvolvimento continua pendente. Os itens permanecem parcialmente validados.
 
 A prévia de `2c3b353` ficou pronta. O Atendimento respondeu HTTP 200, o CRM sem sessão respondeu HTTP 403 e o agendador sem autorização respondeu HTTP 401. Passaram 926 testes locais e a verificação de tipos. Nenhuma mensagem real foi enviada. O novo ensaio de integração com `99054bb` apontou 20 arquivos em conflito. O teste de CRM deixou de apresentar conflito textual no ensaio.
+
+
+## Tipo de oportunidade e dados do atendimento no orçamento — itens 135 e 141
+
+- **135.** A confirmação do rascunho aceita uma classificação explícita de venda avulsa ou contrato recorrente. O cartão preserva a classificação e o filtro permite separar as oportunidades na página atual. Registros antigos continuam sem classificação. O rascunho recuperado herda o tipo da oportunidade anterior. A classificação não cria contrato nem renova contrato.
+- **141.** O rascunho conserva um resumo interno de local, ambiente, endereço, bairro, cidade, aparelho e capacidade quando esses dados podem ser extraídos da conversa a partir do pedido selecionado. O atendente vê o resumo antes de confirmar. Mudanças no resumo exigem nova conferência. O editor da Gestão exibe os dados registrados. O rascunho permanece sem itens e sem preço até revisão comercial. O resumo não integra o PDF enviado ao cliente.
+
+O fixture verifica isolamento entre pedidos na mesma conversa, divergência entre o resumo apresentado e o reprocessado, perfil sem edição, confirmação da gravação, repetição da ação, tipo explícito, ausência de preço e capacidade digitada como 12000 BTUs. A lista privada foi lida integralmente e os 500 IDs foram conferidos sem lacunas. Os itens ficam parcialmente validados até a conferência da interface com sessão em desenvolvimento. A classificação de oportunidades legadas continua pendente.
