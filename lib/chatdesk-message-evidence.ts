@@ -29,3 +29,18 @@ export function latestChatEvidence(messages: readonly ChatMessage[]) {
   }
   return {incoming,outgoing,outbound:outgoing?outgoingEvidence(outgoing):undefined,outboundPrecedesInbound:Boolean(incoming&&outgoing&&outgoingAt<incomingAt)};
 }
+
+/** The caller supplies the conversation already authorized by the attendance API. */
+export function chatAutomationHistory(messages: readonly ChatMessage[]) {
+  return messages.filter(message =>
+    message.actor === "local-assistant" || message.automationReason || message.automationAction
+  ).sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+}
+
+export function chatAutomationEvidence(message: ChatMessage): string {
+  if (message.direction === "out") return outgoingEvidence(message).label;
+  if (message.status === "blocked-human") return "Bloqueada pela equipe";
+  if (message.status === "blocked-optout") return "Bloqueada por solicitação do cliente";
+  if (message.status === "blocked-context") return "Bloqueada por mudança no atendimento";
+  return "Registrada";
+}

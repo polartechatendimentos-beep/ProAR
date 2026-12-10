@@ -194,10 +194,10 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 
 | Módulo | Estado | IDs | Quantidade |
 | --- | --- | --- | ---: |
-| Atendimento | Existente | 2, 4, 41 | 3 |
+| Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294 | 66 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 295–300 | 215 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–85, 89–90, 92, 94–95, 99, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296, 300 | 68 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 86–88, 97, 100–142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 297–299 | 212 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -401,3 +401,17 @@ A caixa continua usando a mesma sessão por empresa e usuário, com envio condic
 O parser usado nos dois sentidos agora preserva legendas de vídeo e documento, nomes de documento, citações em mídias e texto de opções selecionadas. Lê documentos com legenda dentro de mensagens temporárias. A conversa diferencia um anexo identificado de conteúdo indisponível. As classificações dos itens seguem como parcialmente validadas. Registros antigos sem os dados originais e a reprodução de anexos em sessão autenticada seguem pendentes.
 
 Passaram 27 testes dos fixtures de inbound, perfil, prévia e despacho de orçamento. Os fixtures confirmaram que respostas externas entram no histórico uma vez por ID do provedor e que empresas com o mesmo telefone e ID mantêm seus registros separados. O orçamento fictício preservou escopo, revisão 2, R$ 2.500 à vista e 10 × R$ 277,50, total de R$ 2.775, sem inferir taxa. Os testes não transmitiram mensagens reais.
+
+## Retomada do assistente e histórico de automações — itens 295, 296 e 300
+
+- **295, existente e verificado no fluxo local.** Assumir a conversa pausa o assistente. O fixture do webhook assume a conversa entre a reserva e a autorização de envio, libera novamente e repete o evento. O despacho da resposta cancelada não ocorre.
+- **296, parcialmente validado.** A equipe pode liberar uma conversa pausada. A operação exige escrita no setor e o responsável atual ou a gestão quando já há atribuição. Conversas concluídas exigem reabertura. A recusa do cliente exige nova autorização antes da retomada. A liberação é registrada e vale para novas mensagens elegíveis. A interface avisa e pede confirmação antes de remover o responsável.
+- **300, parcialmente validado.** A aba Assistente da conversa lista as respostas automáticas e os eventos estruturados de assumir, pausar e liberar. Mostra regra, horário e evidência de envio quando registrados. Exclui notas, mensagens comuns e eventos sem indicação de automação. Abrange os registros retidos na conversa, inclusive respostas antigas marcadas como automáticas. Eventos manuais antigos sem marcadores e ações automáticas de outros subsistemas ainda precisam de reconciliação.
+
+## Pré-integração com a produção — 10 de dezembro de 2026
+
+A lista privada foi conferida novamente, com 500 IDs distintos e completos. A produção no commit `f684cd1` contém os merges dos PRs #415 (`7d33947`), #416 (`d7f1700`) e #417 (`fe1f626`). Eles complementam a Central e não alteram a contagem do escopo. A branch e a produção divergiam em 68 e 39 commits, respectivamente, antes deste lote. O ensaio de merge encontrou conflitos em Atendimento, no webhook, no Webmail, na página de Gestão e em testes. A integração efetiva continua pendente. Na resolução, conferir em conjunto o visual, o painel fixo, as múltiplas contas, os modelos, os retornos pessoais e a consulta ao cadastro.
+
+Os PRs #387 e #399 têm adaptações nos commits `227c389` e `6f9f178` da branch. O conflito em `app/page.tsx` exige reconferência dos dois fluxos após integrar a produção.
+
+Os 32 testes direcionados cobriram a troca de responsável, a recusa, conversa concluída, perfil sem escrita, repetição de comando e estados da trilha. Também foram executados os fixtures de inbound e perfil, incluindo mensagem própria do WhatsApp Web, duplicação pelo ID e empresas isoladas. Os fixtures do orçamento preservaram a revisão, o escopo e as duas opções de pagamento solicitadas. O conjunto local passou com 890 testes. A operação em prévia autenticada continua pendente. Nenhuma mensagem real foi enviada.

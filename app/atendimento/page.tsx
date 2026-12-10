@@ -19,7 +19,7 @@ import { ChatdeskSystemActions } from "../../components/ChatdeskSystemActions";
 import { WhatsAppWebConnection } from "../../components/WhatsAppWebConnection";
 import { ChatAutomationBuilder } from "../../components/ChatAutomationBuilder";
 import { chatSectors, chatStages, localTriage, localOrderDraft, chatQueuePriority, sortChatQueue, activeChatPin, chatSignature, defaultChatQuickReplies, canMarkChatAnswered, canRetryChatMessage, canQuoteCustomerMessage, type ChatActor, type ChatConversation, type LocalChatSettings } from "../../lib/chatdesk-local";
-import {latestChatEvidence, outgoingEvidence} from "../../lib/chatdesk-message-evidence";
+import {chatAutomationEvidence, chatAutomationHistory, latestChatEvidence, outgoingEvidence} from "../../lib/chatdesk-message-evidence";
 import { latestTeamReplyDuringDraft, mentionsMissingAttachment, fillReplyTemplate, missingReplyFields, formatOutgoingReply } from "../../lib/chatdesk-composer";
 import {chatdeskSummary} from "../../lib/chatdesk-summary";
 import {chatWaitingLabel, nextUnansweredChat, unansweredChats, isChatSnoozed, latestChatInbound, isClosingThanks} from "../../lib/chatdesk-next-action";
@@ -838,7 +838,31 @@ export default function Atendimento() {
           setMobilePane("conversa"); window.requestAnimationFrame(() => document.getElementById("chat-message")?.focus());
         } : undefined}/></section><section hidden={contextTab!=="OS e agenda"} className={styles.contextPanel} aria-label="OS e agenda do atendimento"><h3>Serviços e agendamento</h3><button onClick={()=>setTab("Ações no sistema")}>Consultar, cadastrar ou agendar</button><details><summary>Rascunho da solicitação de OS</summary><p>{draft?.client} • +{draft?.phone}</p><pre>{draft?.symptoms}</pre><p>{draft?.notes}</p></details><label>Vincular OS existente<input value={orderId} maxLength={80} onChange={event => setOrderId(event.target.value)} placeholder="Número da OS"/></label><button disabled={busy || !canWrite || !orderId.trim()} onClick={() => void command("linkOrder", { orderId })}>Vincular OS</button>{chat.orderId && <p>OS vinculada: <b>{chat.orderId}</b></p>}</section><section hidden={contextTab!=="Assistente"} className={styles.contextPanel} aria-label="Assistente do atendimento"><span className={styles.badge}>ASSISTENTE LOCAL</span><strong>{assistant.sector}{assistant.urgent ? " • Atenção prioritária" : ""}</strong><p>{assistant.reason}</p>{assistant.mixed && <p>A mensagem envolve mais de um setor. Confira antes de transferir.</p>}<blockquote>{assistant.reply}</blockquote><button disabled={!canWrite} onClick={() => { setNote(false); updateDraft(chat.phone,false,assistant.reply); setMobilePane("conversa"); }}>Usar sugestão na resposta</button><p>São sugestões por regras, sem diagnóstico técnico automático.</p>{chat.intake && <div aria-label="Ficha do atendimento"><h3>Ficha do atendimento</h3>{chat.intake.urgent&&<p role="status"><strong>Prioridade técnica:</strong> foi relatado possível risco.</p>}{!!chat.intake.intents?.length&&<p><strong>Assuntos:</strong> {chat.intake.intents.join(", ")}.</p>}<dl>{([
   ["Serviço",chat.intake.service],["Problema relatado",chat.intake.symptom],["Desde quando",chat.intake.since],["Município",chat.intake.city],["Bairro",chat.intake.district],["Unidade",chat.intake.site],["Endereço",chat.intake.address],["Sala ou setor",chat.intake.room],["Equipamento",chat.intake.appliance],["Capacidade",chat.intake.capacity],["Tubulação de cobre",chat.intake.infrastructure],["Período indicado",chat.intake.preference],["Anexo recebido",chat.intake.media]
-] as const).filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{chat.intake.lastQuestion&&<p><strong>Última pergunta:</strong> {chat.intake.lastQuestion}</p>}{!!chat.intake.responses?.length&&<details><summary>Respostas recentes aceitas pelo WhatsApp</summary><ul>{chat.intake.responses.map((answer,index)=><li key={answer.at+":"+index}>{answer.text}</li>)}</ul></details>}{chat.intake.pending.length>0&&<p><strong>Dados que faltam:</strong> {chat.intake.pending.join(", ")}.</p>}<p>Dados informados na conversa, ainda sujeitos à conferência da equipe.</p></div>}<button disabled={!canWrite || busy} onClick={() => void command("bot", { paused: !chat.botPaused })}>{chat.botPaused ? "Liberar para assistente" : "Pausar assistente"}</button>{chat.optOut && queue.actor.admin && <details><summary>Registrar nova autorização do cliente</summary><label>Como o cliente autorizou a retomada?<textarea value={consentReason} maxLength={500} onChange={event => setConsentReason(event.target.value)}/></label><button disabled={busy || consentReason.trim().length < 10} onClick={() => void command("consent", { text: consentReason })}>Registrar autorização e manter assistente pausado</button></details>}</section><section hidden={contextTab!=="Tarefa"} className={styles.contextPanel} aria-label="Tarefa de retorno">
+] as const).filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{chat.intake.lastQuestion&&<p><strong>Última pergunta:</strong> {chat.intake.lastQuestion}</p>}{!!chat.intake.responses?.length&&<details><summary>Respostas recentes aceitas pelo WhatsApp</summary><ul>{chat.intake.responses.map((answer,index)=><li key={answer.at+":"+index}>{answer.text}</li>)}</ul></details>}{chat.intake.pending.length>0&&<p><strong>Dados que faltam:</strong> {chat.intake.pending.join(", ")}.</p>}<p>Dados informados na conversa, ainda sujeitos à conferência da equipe.</p></div>}<p role="status">{chat.optOut ? "Automação bloqueada a pedido do cliente."
+  : chat.stage === "Concluído" ? "Atendimento concluído."
+  : chat.botPaused ? "Assistente pausado nesta conversa."
+  : queue.settings.botEnabled ? "Assistente liberado nesta conversa." : "Assistente desativado na configuração da empresa."}</p>
+        {chat.botPaused && <p>A liberação remove o responsável atual e vale para novas mensagens elegíveis.</p>}
+        <button type="button" disabled={!canWrite || busy || Boolean(chat.assignee && chat.assignee !== queue.actor.username && !queue.actor.admin)
+          || (chat.botPaused && (chat.optOut || chat.stage === "Concluído"))} onClick={() => {
+          if (chat.botPaused && chat.assignee && !window.confirm("Liberar o assistente e remover o responsável atual?")) return;
+          void command("bot", { paused: !chat.botPaused });
+        }}>{chat.botPaused ? "Liberar para assistente" : "Pausar assistente"}</button>
+        <details>
+          <summary>Histórico de automações desta conversa</summary>
+          {(() => {
+            const entries = chatAutomationHistory(chat.messages);
+            if (!entries.length) return <p>Nenhuma ação automática ou mudança do assistente registrada.</p>;
+            return <ol className={styles.automationHistory}>{entries.map(message => (
+              <li key={message.direction + "-" + message.id}>
+                <time dateTime={message.at}>{stamp(message.at)}</time>
+                {message.automationReason && <strong>{message.automationReason.flowName}</strong>}
+                <small>{chatAutomationEvidence(message)}</small>
+                <p>{message.text}</p>
+              </li>
+            ))}</ol>;
+          })()}
+        </details>{chat.optOut && queue.actor.admin && <details><summary>Registrar nova autorização do cliente</summary><label>Como o cliente autorizou a retomada?<textarea value={consentReason} maxLength={500} onChange={event => setConsentReason(event.target.value)}/></label><button disabled={busy || consentReason.trim().length < 10} onClick={() => void command("consent", { text: consentReason })}>Registrar autorização e manter assistente pausado</button></details>}</section><section hidden={contextTab!=="Tarefa"} className={styles.contextPanel} aria-label="Tarefa de retorno">
           <details key={chat.phone}><summary>Fixar conversa</summary>
             {pin && <p>{pin.reason} · Até {stamp(pin.until)}</p>}
             <form className={styles.followUpForm} onSubmit={event=>{

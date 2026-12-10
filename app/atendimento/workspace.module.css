@@ -1109,3 +1109,30 @@
  .webmailDialog { width:100%; height:100dvh; max-height:100dvh; border-radius:0; padding:12px; }
  .webmailDialogHead h2 { font-size:17px; }
 }
+
+.automationHistory {
+  display: grid;
+  gap: 8px;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+.automationHistory li {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--blue);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.automationHistory time,
+.automationHistory small {
+  color: var(--muted);
+}
+.automationHistory p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
