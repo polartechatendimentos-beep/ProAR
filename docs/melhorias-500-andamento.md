@@ -490,3 +490,5 @@ A verificação de tipos passou e a prévia de `dced8b6` abriu o Atendimento (HT
 - **140, parcialmente validado.** O quadro compara oportunidades e conversões em OS por serviço. Considera somente OS vinculadas à oportunidade. Falta visão consolidada além da página.
 
 Passaram 918 testes locais. O cenário do CRM conferiu datas inválidas, vencimento no domingo e na segunda, responsável comercial distinto do atendente, pedidos adicionais, totais e vínculos. O conjunto inclui fixtures de autorização do CRM, WhatsApp Web e orçamento revisado. Nenhuma mensagem real foi enviada.
+
+A verificação de tipos passou. A prévia de `d046cd9` abriu o Atendimento (HTTP 200). As APIs de CRM e Webmail retornaram HTTP 403 sem sessão. A visualização autenticada do funil continua pendente. O ensaio com a produção `99054bb` encontrou 17 arquivos em conflito, incluindo os novos conflitos no módulo CRM e em seu teste relacionados às alterações de produção. Os PRs #387 e #399 ainda precisam de reconferência conjunta após a integração.
