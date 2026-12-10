@@ -4,6 +4,7 @@ import {Workflow,ArrowLeft,Zap,GitBranch,ClipboardList,RefreshCw,ShieldCheck,Plu
 import Link from "next/link";
 import AdvancedEditor,{type AutomationEmployee} from "./AdvancedEditor";
 import AutomationCopilot from "./AutomationCopilot";
+import WorkOperationsInsight from "./WorkOperationsInsight";
 import styles from "./automation.module.css";
 import type {Definition,Trigger,Condition,Action} from "@/lib/automation-production";
 
@@ -61,6 +62,7 @@ export default function AutomationPage(){
     {error&&<p role="alert" className={styles.error}>{error}</p>}{notice&&<p role="status" className={styles.notice}>{notice}</p>}
     {!loaded?<section className={styles.panel}><p>{error?"Entre com a conta administrativa da PolarTech para acessar a central.":"Carregando central..."}</p><button onClick={()=>void load().catch(e=>setError(e.message))}>Tentar novamente</button></section>:<>
       <div className={styles.metrics}>{[[flows.length,"Fluxos"],[flows.filter(f=>f.enabled).length,"Ativos"],[summary.approvals,"Aprovações pendentes"],[summary.tasks,"Tarefas pendentes"]].map(([n,t])=><article key={t}><strong>{n}</strong><span>{t}</span></article>)}</div>
+      <WorkOperationsInsight/>
       <div className={styles.grid}>
         <aside className={styles.panel}><h2>Meus fluxos</h2>{!flows.length&&<p>Nenhum fluxo cadastrado.</p>}{flows.map(f=><button className={styles.flow} aria-pressed={editing===f.id} key={f.id} onClick={()=>{setEditing(f.id);setDraft(f);}}><b>{f.name}</b><small>{f.enabled?"Ativo":"Desativado"}</small></button>)}<h2>Modelos prontos</h2>{templates.map(t=><button className={styles.flow} key={t.name} onClick={()=>reset(t)}>{t.name}</button>)}</aside>
         <section className={styles.panel}><h2>{editing?"Editar fluxo":"Criar fluxo"}</h2>

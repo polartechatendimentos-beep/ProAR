@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {parseProcurementId,normalizeDossier} from "../lib/automation-dossier.ts";
+const id=parseProcurementId({cnpj:"12345678901234",year:2026,sequence:123});
+const detail={anoCompra:2026,sequencialCompra:123,orgaoEntidade:{cnpj:id.cnpj,razaoSocial:"Órgão QA"},objetoCompra:"Serviço QA",valorTotalEstimado:1000};
+const result=normalizeDossier(id,detail,[{sequencialDocumento:2,titulo:"Edital",url:"https://example.invalid"},{sequencialDocumento:2,titulo:"Edital"}]);
+assert.equal(result.documents.length,1);
+assert.equal(result.documents[0].url,"https://pncp.gov.br/api/pncp/v1/orgaos/12345678901234/compras/2026/123/arquivos/2");
+assert.equal(result.truncated,true);
+assert.throws(()=>parseProcurementId({cnpj:"../../",year:2026,sequence:1}));
+assert.throws(()=>normalizeDossier(id,{...detail,sequencialCompra:456},[]));
+assert.throws(()=>normalizeDossier(id,detail,{error:"indisponível"}));
+console.log("Dossiê: identidade, deduplicação, limites e origem fixa OK");
