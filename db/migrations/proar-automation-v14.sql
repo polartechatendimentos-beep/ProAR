@@ -122,3 +122,74 @@ LANGUAGE sql STABLE AS $$
  FROM remaining
 $$;
 
+
+CREATE OR REPLACE FUNCTION proar_automation_sources(p_company text,p_trigger text)
+RETURNS TABLE(source_id text, source_status text, source_category text)
+LANGUAGE sql STABLE AS $$
+  SELECT DISTINCT ON (q.source_id) q.source_id,q.source_status,q.source_category FROM (
+  SELECT item->>'id' AS source_id,coalesce(item->>'status','') AS source_status,coalesce(item->>'category','') AS source_category
+  FROM proar_state s
+  CROSS JOIN LATERAL (
+    SELECT CASE replace(p_trigger,'.status_alterado',CASE WHEN p_trigger LIKE 'os.%' THEN '.criada' WHEN p_trigger LIKE 'venda.%' OR p_trigger LIKE 'compra.%' THEN '.criada' WHEN p_trigger LIKE 'licitacao.%' THEN '.importada' ELSE '.criado' END)
+      WHEN 'cliente.criado' THEN s.payload->'customers'
+      WHEN 'estoque.criado' THEN s.payload->'moduleRecords'->'Estoque'
+      WHEN 'produto.criado' THEN s.payload->'moduleRecords'->'Produtos'
+      WHEN 'fornecedor.criado' THEN s.payload->'moduleRecords'->'Fornecedores'
+      WHEN 'equipamento.criado' THEN s.payload->'moduleRecords'->'Equipamentos'
+      WHEN 'os.criada' THEN s.payload->'serviceOrders'
+      WHEN 'orcamento.criado' THEN s.payload->'moduleRecords'->'Orçamentos'
+      WHEN 'venda.criada' THEN s.payload->'moduleRecords'->'Vendas'
+      WHEN 'compra.criada' THEN s.payload->'moduleRecords'->'Compras'
+      WHEN 'financeiro.criado' THEN s.payload->'moduleRecords'->'Financeiro'
+      WHEN 'pmoc.criado' THEN s.payload->'moduleRecords'->'PMOC'
+      WHEN 'licitacao.importada' THEN s.payload->'moduleRecords'->'Oportunidades importadas'
+      ELSE '[]'::jsonb END AS records
+  ) a
+  CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(a.records)='array' THEN a.records ELSE '[]'::jsonb END) item
+  WHERE s.id=p_company AND coalesce(s.payload->>'_companyId',p_company)=p_company
+    AND length(coalesce(item->>'id','')) BETWEEN 1 AND 200
+  UNION ALL
+  SELECT item->>'id','',coalesce(item->>'category','')
+  FROM proar_state w CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'projects')='array' THEN w.payload->'projects' ELSE '[]'::jsonb END) item
+  WHERE p_trigger='obra.criada' AND w.id='workprojects-'||p_company AND w.payload->>'companyId'=p_company AND length(coalesce(item->>'id','')) BETWEEN 1 AND 200
+  UNION ALL
+  SELECT jsonb_build_array(w.payload->>'workId',item->>'id')::text,coalesce(item->>'status',''),coalesce(item->>'kind','')
+  FROM proar_state w CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'houses')='array' THEN w.payload->'houses' ELSE '[]'::jsonb END) item
+  WHERE p_trigger IN ('unidade_obra.criada','unidade_obra.status_alterado') AND w.id='workmap-'||p_company AND w.payload->>'companyId'=p_company
+    AND nullif(w.payload->>'workId','') IS NOT NULL AND length(coalesce(item->>'id','')) BETWEEN 1 AND 100
+  UNION ALL
+  SELECT jsonb_build_array(d.kind,d.source_id,d.due_date,d.band)::text,d.band,d.category
+  FROM proar_automation_deadlines(p_company) d
+  WHERE d.days_left<=30 AND ((p_trigger='documento.vencimento' AND d.kind<>'contract') OR (p_trigger='contrato.vencimento' AND d.kind='contract'))
+  UNION ALL
+  SELECT jsonb_build_array(d.source_id,d.due_date,d.band)::text,d.band,d.direction
+  FROM proar_automation_finance_due(p_company) d
+  WHERE d.days_left<=30 AND ((p_trigger='financeiro.receber_vencimento' AND d.direction='Receber') OR (p_trigger='financeiro.pagar_vencimento' AND d.direction='Pagar'))
+  UNION ALL
+  SELECT m.source_id,'Pendente de conciliação',m.kind FROM proar_automation_reconciliation(p_company) m WHERE p_trigger='financeiro.conciliacao_pendente'
+  UNION ALL
+  SELECT encode(sha256(convert_to(s.id,'UTF8')),'hex'),coalesce(s.payload->>'stage',''),coalesce(s.payload->>'sector','')
+  FROM proar_state s WHERE p_trigger IN ('crm.contato_criado','crm.status_alterado') AND s.id LIKE 'chatdesk:%' AND s.payload->>'companyId'=p_company
+  UNION ALL
+  SELECT encode(sha256(convert_to(s.id||':'||(s.payload->'followUpTask'->>'id'),'UTF8')),'hex'),'Pendente',coalesce(s.payload->>'sector','')
+  FROM proar_state s WHERE p_trigger='crm.retorno_pendente' AND s.id LIKE 'chatdesk:%' AND s.payload->>'companyId'=p_company AND s.payload->'followUpTask'->>'status'='Pendente' AND nullif(s.payload->'followUpTask'->>'id','') IS NOT NULL
+  UNION ALL
+  SELECT e.event_id,e.status,e.category FROM proar_automation_integration_events e
+  WHERE p_trigger='integracao.evento' AND e.company_id=p_company
+  UNION ALL
+  SELECT o.id::text,o.status,'Obrigação contratual' FROM proar_private_contract_obligations o JOIN proar_private_contracts c ON c.id=o.contract_id AND c.company_id=o.company_id
+  WHERE p_trigger='contrato.obrigacao_criada' AND o.company_id=p_company AND c.status IN ('draft','active')
+  UNION ALL
+  SELECT jsonb_build_array(o.id,o.due_date,CASE WHEN o.due_date<d.today THEN 'Vencido' WHEN o.due_date=d.today THEN 'Vence hoje' WHEN o.due_date<=d.today+7 THEN 'Até 7 dias' ELSE 'Até 30 dias' END)::text,
+  CASE WHEN o.due_date<d.today THEN 'Vencido' WHEN o.due_date=d.today THEN 'Vence hoje' WHEN o.due_date<=d.today+7 THEN 'Até 7 dias' ELSE 'Até 30 dias' END,'Obrigação contratual'
+  FROM proar_private_contract_obligations o JOIN proar_private_contracts c ON c.id=o.contract_id AND c.company_id=o.company_id
+  CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date today) d
+  WHERE p_trigger='contrato.obrigacao_vencimento' AND o.company_id=p_company AND c.status='active' AND o.status='pending' AND o.due_date<=d.today+30
+  UNION ALL
+  SELECT a.id::text,'Registrado','Aditivo contratual' FROM proar_private_contract_amendments a
+  WHERE p_trigger='contrato.aditivo_registrado' AND a.company_id=p_company
+  ) q ORDER BY q.source_id,q.source_status,q.source_category
+$$;
+
+
+
