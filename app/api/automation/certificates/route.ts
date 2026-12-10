@@ -32,7 +32,7 @@ export async function POST(request:NextRequest){
   const sql=automationSql();
   const [candidate]=await sql.query("SELECT category FROM proar_certificate_candidates($1) WHERE document_id=$2 AND sha256=$3",[a.company,b.documentId,b.sha256]);
   const [company]=await sql.query("SELECT regexp_replace(cnpj,'[^0-9]','','g') AS document FROM proar_companies WHERE id=$1",[a.company]);
-  if(!candidate||typeof company?.document!=="string"||!/^\\d{14}$/.test(company.document))return reply({error:"Documento ou CNPJ cadastrado indisponível."},409);
+  if(!candidate||typeof company?.document!=="string"||!/^\d{14}$/.test(company.document))return reply({error:"Documento ou CNPJ cadastrado indisponível."},409);
   const result=await queryCertificateAdapter({documentId:b.documentId,sha256:b.sha256,category:String(candidate.category),companyDocument:company.document});
   const [r]=await sql.query("SELECT proar_certificate_provider_record($1,$2,$3,$4,$5,$6,$7::timestamptz,$8) AS id",[a.company,b.documentId,b.sha256,candidate.category,result.outcome,result.protocol,result.checkedAt,a.actor]);
   return r?.id?reply({success:true,id:r.id}):reply({error:"Evidência não registrada."},409);
