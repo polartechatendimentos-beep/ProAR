@@ -470,3 +470,5 @@ A verificação de tipos passou. A prévia de `a80ea11` abriu o Atendimento (HTT
 - **112, parcialmente validado.** A resposta fica como nota interna vinculada à original, com acesso pelo histórico da conversa. A operação não troca o responsável nem envia mensagem ao cliente. Falta aviso de nova resposta à recepção fora da conversa.
 
 O teste funcional conferiu origem da nota, prazo, atribuição e conclusão por setor, transferência da tarefa e ausência de texto interno na projeção da fila. A suíte cobre os fixtures de WhatsApp Web e do orçamento revisado. Nenhuma mensagem real foi enviada.
+
+Passaram 915 testes locais e a verificação de tipos. A prévia de `57ef62f` abriu o Atendimento (HTTP 200). As APIs de Atendimento e Webmail exigiram sessão (HTTP 401 e 403). A homologação autenticada dos itens 111–112 e os 15 conflitos do ensaio de integração com produção continuam pendentes. A conferência conjunta dos PRs #387 e #399 permanece aberta.
