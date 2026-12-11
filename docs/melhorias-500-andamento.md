@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–141, 143, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 99 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 142, 144–147, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 181 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–141, 143, 145–147, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 102 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 142, 144, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 178 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -548,3 +548,15 @@ Os 20 conflitos com a produção `99054bb` foram resolvidos na branch de desenvo
 O histórico de vendas do PR #387 mantém a tela e os estilos do PDV. A carteira de clientes reúne os filtros e a paginação da produção com os cartões móveis e a ficha da padronização do PR #399. A conferência visual autenticada desses fluxos continua pendente. A suíte local inclui WhatsApp Web, inbound, perfis, Webmail e orçamento revisado. O merge não muda o estado dos itens da lista e nenhuma mensagem real foi enviada.
 
 Passaram 1.007 testes, a verificação de tipos e a compilação local. A primeira prévia do merge falhou por um fechamento duplicado no CSS do Webmail. A correção `4b65866` gerou uma prévia pronta no Vercel. Atendimento, Clientes e Vendas retornaram HTTP 200. Sem sessão, as APIs de CRM e Webmail retornaram HTTP 403. O ensaio de merge após a correção retornou sem conflitos contra `99054bb`. A prévia ainda precisa de homologação autenticada com dados fictícios.
+
+## Rascunho comercial estruturado no Atendimento — itens 145–147
+
+- **145, parcialmente validado.** A consulta comercial pode agrupar linhas por unidade, sala ou equipamento. Cada grupo exibe subtotal próprio e mantém a identificação da origem do preço, a unidade comercial e a quantidade real.
+- **146, parcialmente validado.** Um serviço pode ser duplicado para outro aparelho. A nova linha conserva item, preço e regra de preço, recebe agrupamento de equipamento e permite ajustar a quantidade sem sobrescrever a linha original.
+- **147, parcialmente validado.** Cada linha pode ser classificada como mão de obra, material ou deslocamento. A prévia combina as três categorias no mesmo rascunho, preserva subtotais por grupo e total geral.
+
+O rascunho é local à tela e não cria orçamento, reserva estoque ou horário, nem envia mensagem. Produtos não podem usar a ação de duplicação destinada a serviços. Quantidades acima de três casas decimais ou fora do intervalo permitido são rejeitadas. Preço ausente permanece como “a confirmar”, sem inferência automática.
+
+Os testes de unidade cobrem agrupamento, duplicação, ajuste de quantidade, combinação das três categorias, unidade comercial, preço pendente e entradas inválidas. A homologação autenticada da interface no desktop e no celular e a persistência desse rascunho em um orçamento formal continuam pendentes, portanto os três itens não foram classificados como concluídos.
+
+Passaram 1.011 testes e a compilação de produção. A suíte incluiu os fixtures de perfil, inbound, mensagens enviadas fora do ProAR, deduplicação pelo ID do provedor, isolamento entre empresas e orçamento revisado de R$ 2.500 à vista ou 10 × R$ 277,50. Nenhuma mensagem real foi enviada.
