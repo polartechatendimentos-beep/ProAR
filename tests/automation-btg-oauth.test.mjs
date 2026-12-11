@@ -25,3 +25,13 @@ assert.equal(validatedBtgQr(png+"?url=other",BTG_SANDBOX_COMPANY,"qa-location"),
 assert.equal(validatedBtgQr(png.replace("static.empresas.btgpactual.com","evil.invalid"),BTG_SANDBOX_COMPANY,"qa-location"),null);
 assert.equal(validatedBtgQr(png,"00000000000000","qa-location"),null);
 console.log("BTG OAuth: PKCE, criptografia, escopos e origem de imagem OK");
+
+const confidential=startAuthorization("qa-client","https://example.invalid/callback",true);
+const confidentialUrl=new URL(confidential.url);
+assert.equal(confidentialUrl.searchParams.get("prompt"),"login");
+assert.equal(confidentialUrl.searchParams.has("code_challenge"),false);
+assert.equal(confidentialUrl.searchParams.get("state"),confidential.state);
+const rotated=validateBtgToken({...raw,refresh_token:"test-refresh-value-000000000"});
+assert.equal(rotated.refreshToken,"test-refresh-value-000000000");
+assert.equal(validateBtgToken({...raw,refresh_token:"bad"}).refreshToken,null);
+assert.equal(validateBtgToken(raw).refreshToken,null);
