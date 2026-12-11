@@ -1,8 +1,8 @@
 // BTG Empresas Pix Cash-in: sandbox only until production authorization and homologation.
 const base="https://api.sandbox.empresas.btgpactual.com/v1";
-export function btgSandboxConfig(){
- const company=process.env.PROAR_BTG_SANDBOX_COMPANY_ID||"",token=process.env.PROAR_BTG_SANDBOX_ACCESS_TOKEN||"",key=process.env.PROAR_BTG_SANDBOX_PIX_KEY||"";
- return process.env.PROAR_BTG_SANDBOX_ENABLED==="true"&&/^\d{14}$/.test(company)&&token.length>=20&&key.length>=3&&key.length<=100?{company,token,key}:null;
+export function btgSandboxConfig(accessToken?:string){
+ const company=process.env.PROAR_BTG_SANDBOX_COMPANY_ID||"",token=accessToken??process.env.PROAR_BTG_SANDBOX_ACCESS_TOKEN??"",key=process.env.PROAR_BTG_SANDBOX_PIX_KEY||"";
+ return process.env.PROAR_BTG_SANDBOX_ENABLED==="true"&&company==="30306294000145"&&token.length>=20&&key.length>=3&&key.length<=100?{company,token,key}:null;
 }
 export function pixCents(value:unknown):number|null{
  if(typeof value!=="number"||!Number.isFinite(value))return null;
@@ -15,7 +15,7 @@ const object=(x:unknown):Obj=>{if(!x||typeof x!=="object"||Array.isArray(x))thro
 export function parseBtgCreated(raw:unknown,company:string,cents:number,key:string){
  const r=object(raw),amount=object(r.amount),location=object(r.location);
  if(r.taxId!==company||r.pixKey!==key||r.status!=="ACTIVE"||pixCents(amount.value)!==cents||amount.allowCustomerChangeValue!==false||!identifier(r.id)||!identifier(r.txId)||!identifier(location.id)||typeof r.emv!=="string"||r.emv.length<20||r.emv.length>2048||!/^[\x20-\x7e]+$/.test(r.emv))throw Error("Cobrança divergente.");
- return {bankId:r.id,txId:r.txId,locationId:location.id,emv:r.emv};
+ return {bankId:r.id,txId:r.txId,locationId:location.id,emv:r.emv,qrUrl:validatedBtgQr(location.url,company,location.id)};
 }
 export function parseBtgObservation(raw:unknown,expected:{company:string;cents:number;bankId:string;txId:string;locationId:string},key:string){
  const root=object(raw);
@@ -44,4 +44,9 @@ export async function createBtgSandboxCharge(config:NonNullable<ReturnType<typeo
 }
 export async function observeBtgSandboxCharge(config:NonNullable<ReturnType<typeof btgSandboxConfig>>,expected:Parameters<typeof parseBtgObservation>[1]){
  return parseBtgObservation(await call(config,"GET",new URLSearchParams({locationId:expected.locationId})),expected,config.key);
+}
+
+export function validatedBtgQr(value:unknown,company:string,locationId:string):string|null{
+ if(typeof value!=="string"||company!=="30306294000145"||!identifier(locationId))return null;
+ try{const u=new URL(value);return u.origin==="https://static.empresas.btgpactual.com"&&!u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/pix/dynamic/qrcode/"+company+"/"+locationId+".png"?u.href:null;}catch{return null;}
 }
