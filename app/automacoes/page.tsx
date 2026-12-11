@@ -2,6 +2,7 @@
 import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import AutomationHealth from "./AutomationHealth";
 import LifecycleReminders from "./relacionamento/LifecycleReminders";
+import PmocAutomationPanel from "./PmocAutomationPanel";
 import {useCallback,useEffect,useState} from "react";
 import {Workflow,ArrowLeft,Zap,GitBranch,ClipboardList,RefreshCw,ShieldCheck,Plus} from "lucide-react";
 import Link from "next/link";
@@ -90,6 +91,7 @@ export default function AutomationPage(){
       <section className={styles.panel}><h2>Indicadores e processos</h2><p>{summary.completed} etapas concluídas • {summary.overdue} etapas atrasadas</p>{processes.map(p=><article className={styles.run} key={p.id}><div><strong>{flows.find(f=>f.id===p.flowId)?.name??"Fluxo"} — etapa {p.stepNo}/{p.stepCount}</strong><p>Caminho {p.branch==="true"?"principal":"alternativo"} {p.sourceId?" • Registro "+p.sourceId:""}</p><small>{p.finishedAt?(p.outcome==="rejected"?"Rejeitado":"Concluído"):p.nextAt?"Próxima etapa "+new Date(p.nextAt).toLocaleString("pt-BR"):"Aguardando decisão ou conclusão"}</small></div></article>)}</section>
       <AutomationHealth/>
       <LifecycleReminders compact/>
+      <PmocAutomationPanel/>
       <OperationalReport runs={runs} flows={flows}/>
       <WorkOperationsInsight/>
       <section className={styles.panel}><h2>Auditoria de automações</h2><p>Últimas 100 alterações.</p>{audit.map(a=><article className={styles.run} key={a.id}><div><b>{a.entity.endsWith("flows")?"Configuração do fluxo":"Execução"} {a.status??""}</b><p>{a.actor} • {new Date(a.createdAt).toLocaleString("pt-BR")}</p></div></article>)}</section>
