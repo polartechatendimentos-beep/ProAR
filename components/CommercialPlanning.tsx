@@ -1,6 +1,7 @@
 "use client";
 import {useMemo,useState} from "react";
 import {SavedCommercialGoals} from "./SavedCommercialGoals";
+import {FiscalRevenueForecast} from "./FiscalRevenueForecast";
 import {commercialPlanning,goalComparison} from "@/lib/commercial-planning";
 import type {CommercialRow} from "@/lib/commercial-insights";
 import styles from "./CommercialInsights.module.css";
@@ -21,5 +22,6 @@ export function CommercialPlanning({companyId,quotes,sales,outcomes,today}:{comp
  {goal&&<div className={styles.goal}><p>Meta global: {money(goal.target)} · alcance registrado {percent(goal.attainment)} · falta {money(goal.remaining)}{goal.scenarioRemaining!==null?" · falta no cenário "+money(goal.scenarioRemaining):""}</p><progress max={100} value={Math.min(100,goal.attainment)} aria-label="Alcance da meta global simulada"/></div>}
  <h4>Metas por vendedor cadastrado</h4><p>O nome do vendedor é um campo de texto, não identidade verificada. As metas não são distribuídas automaticamente e não interferem em comissões.</p><div className={styles.table}><table><thead><tr><th>Vendedor</th><th>Vendas elegíveis</th><th>Propostas elegíveis</th><th>Meta simulada (R$)</th><th>Alcance</th><th>Falta</th></tr></thead><tbody>{d.sellers.map(s=>{const g=goalComparison(s.actual,number(Object.hasOwn(goals,s.seller)?goals[s.seller]:""),null);return <tr key={s.seller}><td>{s.seller}</td><td>{money(s.actual)}</td><td>{money(s.pipeline)}</td><td><input aria-label={"Meta simulada de "+s.seller} type="number" min="0" step="0.01" value={Object.hasOwn(goals,s.seller)?goals[s.seller]:""} onChange={e=>setGoals(old=>({...old,[s.seller]:e.target.value}))}/></td><td>{g?percent(g.attainment):"—"}</td><td>{g?money(g.remaining):"—"}</td></tr>})}</tbody></table></div>
  <SavedCommercialGoals key={companyId+":"+d.month} companyId={companyId} month={d.month} actual={d.actual} sellers={d.sellers.map(s=>({seller:s.seller,actual:s.actual}))}/>
+ <FiscalRevenueForecast key={companyId+":"+d.month} currentMonth={d.month}/>
  <p className={styles.note}>Cenário exploratório da base carregada, não previsão estatística validada. Não altera proposta, meta corporativa, venda ou registro financeiro.</p></details>;
 }
