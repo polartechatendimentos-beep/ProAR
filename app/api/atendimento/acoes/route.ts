@@ -39,7 +39,7 @@ function actionPermission(access: NonNullable<ReturnType<typeof chatAccess>>, ki
   const permissions = kind === "customer" ? ["clientes.visualizar", "clientes.editar"] as const : ["os.visualizar", "os.editar", "clientes.visualizar"] as const;
   if (!permissions.every(permission => hasPermission(access.session, permission))) throw new Error("Seu perfil não permite esta ação no sistema.");
   // Scoped technicians cannot check the complete team calendar for overlapping bookings.
-  if (["schedule", "reschedule"].includes(kind) && /^(técnico|tecnico|prestador)/i.test(access.session.role)) throw new Error("Peça ao responsável pela agenda para distribuir este atendimento.");
+  if (["waiting", "schedule", "reschedule"].includes(kind) && /^(técnico|tecnico|prestador)/i.test(access.session.role)) throw new Error("Peça ao responsável pela agenda para distribuir este atendimento.");
 }
 export async function GET(request: NextRequest) {
   const access = chatAccess(request);
@@ -194,7 +194,7 @@ export async function GET(request: NextRequest) {
     const requestedModule = String(request.nextUrl.searchParams.get("module") || "");
     const moduleRows = requestedModule && Object.hasOwn(state.moduleRecords,requestedModule) ? state.moduleRecords[requestedModule] : [];
     const records = moduleRows.filter(row => !query || [row.id,row.name,row.client,row.description,row.status,row.date].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(query))).slice(0,50).map(row=>({id:row.id,name:row.name||row.description||row.client||row.id,client:row.client,status:row.status,date:row.date}));
-    return reply({ modules, customers, orders, technicians, records, limited: true, mode: "local-guided", capabilities: { customer: hasPermission(access.session,"clientes.editar") && hasPermission(access.session,"clientes.visualizar"), schedule: hasPermission(access.session,"os.editar") && technicians.length > 0 && !/^(técnico|tecnico|prestador)/i.test(access.session.role), reschedule: hasPermission(access.session,"os.editar") && hasPermission(access.session,"os.visualizar") && hasPermission(access.session,"clientes.visualizar") && technicians.length > 0 && !/^(técnico|tecnico|prestador)/i.test(access.session.role), confirmation: hasPermission(access.session,"os.editar") } });
+    return reply({ modules, customers, orders, technicians, records, limited: true, mode: "local-guided", capabilities: { waiting: hasPermission(access.session,"os.editar") && hasPermission(access.session,"os.visualizar") && hasPermission(access.session,"clientes.visualizar") && !/^(técnico|tecnico|prestador)/i.test(access.session.role), customer: hasPermission(access.session,"clientes.editar") && hasPermission(access.session,"clientes.visualizar"), schedule: hasPermission(access.session,"os.editar") && technicians.length > 0 && !/^(técnico|tecnico|prestador)/i.test(access.session.role), reschedule: hasPermission(access.session,"os.editar") && hasPermission(access.session,"os.visualizar") && hasPermission(access.session,"clientes.visualizar") && technicians.length > 0 && !/^(técnico|tecnico|prestador)/i.test(access.session.role), confirmation: hasPermission(access.session,"os.editar") } });
   } catch { return reply({ error: "Não foi possível consultar os dados da empresa. Atualize a sessão e tente novamente." }, 503); }
 }
 async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnType<typeof chatAccess>>, body: Record<string, unknown>) {
@@ -315,6 +315,6 @@ export async function POST(request: NextRequest) {
     const expectedTeam = prepared.record.technicianIds;
     const teamMismatch = Array.isArray(expectedTeam) && JSON.stringify(persisted?.technicianIds) !== JSON.stringify(expectedTeam);
     if (!persisted || persisted.id !== prepared.record.id || teamMismatch || (action.kind === "reschedule" && (persisted.date !== prepared.record.date || persisted.time !== prepared.record.time || persisted.tech !== prepared.record.tech))) return reply({error:"Gravação sem confirmação do registro. Consulte o sistema antes de repetir."},409);
-    return reply({ saved: true, recordId: prepared.record.id, message: action.kind === "customer" ? "Cliente cadastrado no ProAR." : action.kind === "reschedule" ? "Horário atualizado na mesma OS. Nenhuma mensagem foi enviada." : "Agendamento criado na agenda do ProAR. A confirmação do cliente está pendente." });
+    return reply({ saved: true, recordId: prepared.record.id, message: action.kind === "waiting" ? "OS aberta na fila de primeira visita." : action.kind === "customer" ? "Cliente cadastrado no ProAR." : action.kind === "reschedule" ? "Horário atualizado na mesma OS. Nenhuma mensagem foi enviada." : "Agendamento criado na agenda do ProAR. A confirmação do cliente está pendente." });
   } catch (error) { return reply({ error: error instanceof Error ? error.message : "Ação indisponível." },400); }
 }

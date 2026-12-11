@@ -269,3 +269,28 @@ test("consulta e agenda uma OS da espera com revisão, sem duplicar OS ou enviar
  for(const patch of [{status:"Cancelada"},{checkOutAt:"feito"},{time:"11:00"},{date:"2026-11-20"}])
   assert.deepEqual(waiting({...data,serviceOrders:[{...order,...patch}]}),[]);
 });
+
+test("pedido sem OS entra na espera sem reservar horário e usa a mesma OS na primeira visita", async()=>{
+ const command="aguardar | C1 | Visita técnica | Rua A | Alta";
+ const intake=parseDeskAction(command);
+ const opened=prepareDeskAction(state(),intake,requestId,now);
+ assert.equal(opened.record.status,"Aberta");
+ assert.equal(opened.record.priority,"Alta");
+ assert.equal(opened.record.time,"");
+ assert.equal(opened.record.tech,"");
+ assert.throws(()=>prepareDeskAction(opened.next,intake,randomUUID(),now),/já aguarda/);
+ const h=routeHarness();
+ const review=await h.call({command});
+ assert.deepEqual(h.counts(),{puts:0,sends:0});
+ const saved=await h.call({command,review:review.review});
+ assert.equal(saved.saved,true);
+ assert.equal((await h.call({command,review:review.review})).replay,true);
+ const date=new Date(Date.now()+172800000).toISOString().slice(0,10);
+ const book=["programar",saved.recordId,date,"09:00","60","T1","Primeira visita"].join(" | ");
+ const slot=await h.call({command:book});
+ assert.equal((await h.call({command:book,review:slot.review})).recordId,saved.recordId);
+ assert.deepEqual(h.counts(),{puts:2,sends:0});
+ h.deny();
+ assert.ok((await h.call({command})).status>=400);
+ assert.deepEqual(h.counts(),{puts:2,sends:0});
+});

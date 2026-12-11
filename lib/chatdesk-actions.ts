@@ -3,7 +3,7 @@ import { uppercaseRegistrationText } from "./registration-uppercase.ts";
 /** Deliberately bounded local commands. Incoming WhatsApp text is never executed. */
 export type ActionRow = Record<string, unknown>;
 export type ActionState = { customers: ActionRow[]; serviceOrders: ActionRow[]; moduleRecords: Record<string, ActionRow[]>; _revision?: number };
-export type DeskAction = { kind: "customer" | "schedule" | "reschedule" | "confirmation"; fields: string[]; firstVisitOnly?: boolean };
+export type DeskAction = { kind: "customer" | "waiting" | "schedule" | "reschedule" | "confirmation"; fields: string[]; firstVisitOnly?: boolean };
 const digits = (value: unknown) => String(value || "").replace(/\D/g, "");
 export function actionPhone(value: unknown) {
   let phone = digits(value);
@@ -14,10 +14,10 @@ export function actionPhone(value: unknown) {
 export function parseDeskAction(command: string): DeskAction {
   if (command.length > 2500) throw new Error("Comando muito longo.");
   const [verb, ...fields] = command.split("|").map(value => value.trim());
-  const verbs = { cadastrar: "customer", agendar: "schedule", reagendar: "reschedule", programar: "reschedule", confirmar: "confirmation" } as const;
+  const verbs = { cadastrar: "customer", aguardar: "waiting", agendar: "schedule", reagendar: "reschedule", programar: "reschedule", confirmar: "confirmation" } as const;
   const kind = Object.hasOwn(verbs,verb.toLowerCase()) ? verbs[verb.toLowerCase() as keyof typeof verbs] : undefined;
   if (!kind) throw new Error("Use cadastrar, agendar, reagendar ou confirmar, separando os campos por |.");
-  const count = kind === "customer" ? 3 : kind === "schedule" ? 7 : kind === "reschedule" ? 5 : 1;
+  const count = kind === "waiting" ? 4 : kind === "customer" ? 3 : kind === "schedule" ? 7 : kind === "reschedule" ? 5 : 1;
   const withExtraField = (kind === "schedule" || kind === "reschedule") && fields.length === count + 1;
   if ((!withExtraField && fields.length !== count) || fields.some(value => !value || value.length > 500)) throw new Error("Preencha todos os campos do modelo de comando.");
   return verb.toLowerCase() === "programar" ? { kind, fields, firstVisitOnly:true } : { kind, fields };
@@ -36,7 +36,7 @@ export function awaitsFirstVisit(order: ActionRow) {
 }
 export function savedDeskAction(state: ActionState, action: DeskAction, requestId: string) {
   if (action.kind === "customer") return state.customers.find(row => row.id === `CLI-CHAT-${requestId}`);
-  if (action.kind === "schedule") return state.serviceOrders.find(row => row.id === `OS-CHAT-${requestId}`);
+  if (action.kind === "schedule" || action.kind === "waiting") return state.serviceOrders.find(row => row.id === `OS-CHAT-${requestId}`);
   if (action.kind === "reschedule") return state.serviceOrders.find(row => row.id === action.fields[0] && row.chatdeskScheduleRequestId === requestId);
 }
 export function prepareDeskAction(state: ActionState, action: DeskAction, requestId: string, now = new Date()): { next: ActionState; record: ActionRow; replay: boolean; summary: string; phone?: string } {
@@ -55,6 +55,19 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
     const record = { id, name, legalName: name, phone, whatsapp: phone, address, doc: "", contact: name, units: 0, status: "Ativo", createdAt: now.toISOString(), source: "Central de atendimento", changeReason: "Cadastro solicitado pelo assistente operacional" };
     next.customers.push(record);
     return { next, record, replay: false, summary: `Cadastrar ${name} • ${phone} • ${address}. CPF/CNPJ não informado; cadastro inicial para atendimento.` };
+  }
+  if (action.kind === "waiting") {
+    const [customerId, service, address, priority] = action.fields;
+    const customer = next.customers.find(row => row.id === customerId);
+    if (!customer || /inativ/i.test(String(customer.status))) throw new Error("Selecione um cliente ativo.");
+    if (!["Baixa","Normal","Alta","Urgente"].includes(priority)) throw new Error("Escolha a prioridade da visita.");
+    const duplicate = next.serviceOrders.find(row => row.customerId === customerId && awaitsFirstVisit(row)
+      && normalize(row.service) === normalize(service) && normalize(row.address) === normalize(address));
+    if (duplicate) throw new Error(`Este serviço já aguarda agendamento para o endereço na OS ${duplicate.id}.`);
+    const record = { id, customerId, client:customer.name, service, address, priority, status:"Aberta", tone:"blue",
+      date:"", time:"", tech:"", createdAt:now.toISOString(), source:"Central de atendimento", changeReason:"Entrada na fila de primeira visita" };
+    next.serviceOrders.push(record);
+    return { next, record, replay:false, summary:`Abrir OS na fila de primeira visita para ${customer.name} • ${service} • ${address} • prioridade ${priority}. A data e a equipe serão definidas no agendamento.` };
   }
   if (action.kind === "confirmation") {
     const order = next.serviceOrders.find(row => row.id === action.fields[0]);
