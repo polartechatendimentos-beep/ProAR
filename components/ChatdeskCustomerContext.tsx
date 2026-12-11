@@ -16,7 +16,7 @@ function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; sho
     {showOptional && <small>{item.optional ? "Opcional" : "Escopo principal"}</small>}
   </li>)}</ul>;
 }
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingVisits?:Order[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingVisits?:(Order & {priority:string})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
 function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
@@ -125,7 +125,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
     {data.equipmentOptions.length>0 && <label>Equipamento<select value={equipmentId} onChange={event=>setEquipmentId(event.target.value)}><option value="">Todos os equipamentos</option>{data.equipmentOptions.map(item=><option key={item.id} value={item.id}>{[item.name||item.id,item.serialNumber].filter(Boolean).join(" • ")}</option>)}</select></label>}
     {loadedFilter!==query?<p role="status">Atualizando o histórico…</p>:<>
       {!!data.waitingVisits?.length && <details open><summary>Aguardando primeiro agendamento ({data.waitingVisits.length})</summary>
-        {data.waitingVisits.map(order=><article key={order.id}><b>{order.id}</b><span>{[order.unit,order.service].filter(Boolean).join(" · ")}</span></article>)}
+        {data.waitingVisits.map(order=><article key={order.id}><b>{order.id}</b><span>{[order.priority,order.unit,order.service].filter(Boolean).join(" · ")}</span></article>)}
       </details>}
       {!!data.materialPending?.length && <details open><summary>OS aguardando peça ou material ({data.materialPending.length})</summary>
         {data.materialPending.map(order=><article key={order.id}><b>{order.id} · {order.status}</b>

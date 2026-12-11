@@ -261,11 +261,16 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
       && normalize(row.status) !== "cliente confirmado" && ["", "pendente"].includes(normalize(row.appointmentConfirmation)),
 
   });
+  const priorities = ["Urgente", "Alta", "Normal", "Baixa"];
+  const waitingVisits = filteredOrders.filter(awaitsFirstVisit).map(row => {
+    const priority = priorities.find(value => normalize(value) === normalize(row.priority)) || "Normal";
+    return { ...projectOrder(row), priority };
+  }).sort((a,b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
   const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits:filteredOrders.filter(awaitsFirstVisit).map(projectOrder), visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }

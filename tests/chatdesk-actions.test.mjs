@@ -246,6 +246,10 @@ test("consulta e agenda uma OS da espera com revisão, sem duplicar OS ou enviar
  const {chatCustomerContext}=await import("../lib/chatdesk-actions.ts");
  const waiting=state=>chatCustomerContext(state,"17999990000",{unit:"UBS"},now).waitingVisits;
  assert.deepEqual(waiting(data).map(row=>row.id),[order.id]);
+ const priorities=[undefined,"Baixa","Alta","Urgente"];
+ const queue=priorities.map((priority,index)=>({...order,id:"OS-"+index,priority}));
+ assert.deepEqual(waiting({...data,serviceOrders:queue}).map(row=>[row.id,row.priority]),
+  [["OS-3","Urgente"],["OS-2","Alta"],["OS-0","Normal"],["OS-1","Baixa"]]);
  const action=parseDeskAction("reagendar | OS-ESPERA | 2026-11-20 | 11:00 | 60 | T1 | Primeiro agendamento");
  const scheduled=prepareDeskAction(data,action,requestId,now);
  assert.equal(scheduled.record.status,"Agendada");
