@@ -40,6 +40,17 @@ test("recusa horário passado, técnico inválido e agenda incompleta", () => {
   assert.throws(() => chatAgendaAvailability(state,phone,"2026-12-10","08:00","10:30",30,"T1",now),/Informe data/);
 });
 
+test("sugere somente a disponibilidade simultânea de dois técnicos distintos", () => {
+  const team = {...state,moduleRecords:{"Funcionários":[...state.moduleRecords["Funcionários"],{id:"T2",name:"Segundo técnico",status:"Ativo"}]},
+    serviceOrders:[
+      {date,time:"08:00",durationMinutes:30,employeeId:"T1"},
+      {date,time:"08:30",durationMinutes:30,technicianIds:["T3","T2"]},
+    ]};
+  const query = id => chatAgendaAvailability(team,phone,date,"08:00","09:30",30,"T1",now,undefined,id);
+  assert.deepEqual(query("T2").slots,[{start:"09:00",end:"09:30"}]);
+  assert.throws(()=>query("T1"),/distintos/);
+  assert.throws(()=>query("inexistente"),/cadastro único/);
+});
 test("considera o deslocamento antes e depois das visitas do técnico", () => {
   const visit = {date,time:"09:00",durationMinutes:30,employeeId:"T1",address:"Rua A, 10"};
   const other = {date,time:"10:15",durationMinutes:15,employeeId:"T2",customerId:"C1",address:"Rua B, 20"};

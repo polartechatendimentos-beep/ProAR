@@ -254,16 +254,18 @@ export async function POST(request: NextRequest) {
       try { actionPermission(access, "schedule"); }
       catch { return reply({ error: "Seu perfil não permite consultar horários da equipe." }, 403); }
       const {phone,date,from,to,duration,technicianId,specialty,address,travelMinutes} = body;
+      const secondTechnicianId = body.secondTechnicianId ?? "";
       if (![phone,date,from,to,duration,technicianId,specialty,address,travelMinutes].every(value => typeof value === "string") ||
-        !/^55\d{10,11}$/.test(phone)) return reply({ error: "Consulta de agenda inválida." }, 400);
+        typeof secondTechnicianId !== "string" || !/^55\d{10,11}$/.test(phone)) return reply({ error: "Consulta de agenda inválida." }, 400);
       const chat = await readChat(access.companyId, phone);
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
       const state = await operationalState(request);
-      if (!chatAgendaTechnicians(state, specialty).some(row => row.id === technicianId)) {
+      const candidates = chatAgendaTechnicians(state, specialty);
+      if (![technicianId, ...(secondTechnicianId ? [secondTechnicianId] : [])].every(id => candidates.some(row => row.id === id))) {
         return reply({ error: "Selecione um técnico disponível para a especialidade indicada." }, 400);
       }
       const travel = travelMinutes || address ? {address,minutes:Number(travelMinutes)} : undefined;
-      return reply(chatAgendaAvailability(state, phone, date, from, to, Number(duration), technicianId, new Date(), travel));
+      return reply(chatAgendaAvailability(state, phone, date, from, to, Number(duration), technicianId, new Date(), travel, secondTechnicianId));
     }
     const command = String(body.command || "");
     const action = parseDeskAction(command);

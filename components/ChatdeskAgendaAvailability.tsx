@@ -64,6 +64,10 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
         <fieldset disabled={busy}>
           <label>Técnico<select name="technicianId" required defaultValue=""><option value="">Selecione</option>
             {technicians.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+          {technicians.length > 1 && <label>Segundo técnico<select name="secondTechnicianId" defaultValue="">
+            <option value="">Visita com um técnico</option>
+            {technicians.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select></label>}
           <label>Data<input type="date" name="date" required/></label>
           <label>De<input type="time" name="from" required/></label>
           <label>Até<input type="time" name="to" required/></label>

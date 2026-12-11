@@ -22,7 +22,7 @@ export function chatAgendaTechnicians(state: ActionState, specialty = "") {
 
 type TravelEstimate = { address: string; minutes: number };
 
-export function chatAgendaAvailability(state: ActionState, phone: string, date: string, from: string, to: string, duration: number, technicianId: string, now = new Date(), travel?: TravelEstimate) {
+export function chatAgendaAvailability(state: ActionState, phone: string, date: string, from: string, to: string, duration: number, technicianId: string, now = new Date(), travel?: TravelEstimate, secondTechnicianId = "") {
   if (!validAgendaDate(date) || date < agendaToday(now) || !validTime.test(from) || !validTime.test(to) ||
       minutes(to) <= minutes(from) || !Number.isInteger(duration) || duration < 15 || duration > 480) {
     throw new Error("Informe data, faixa de horários e duração entre 15 e 480 minutos.");
@@ -33,16 +33,21 @@ export function chatAgendaAvailability(state: ActionState, phone: string, date: 
   }
   const customer = uniqueAppointmentCustomer(state.customers, phone);
   if (!customer || /inativ|excluid|arquivad/.test(nameKey(customer.status))) throw new Error("Vincule um cadastro ativo à conversa.");
-  const technicians = (state.moduleRecords["Funcionários"] || []).filter(row =>
-    row.id === technicianId && !/inativ|excluid|arquivad/.test(nameKey(row.status)));
-  if (technicians.length !== 1 || !technicianId) throw new Error("Selecione um técnico ativo.");
-  const name = nameKey(technicians[0].name || technicians[0].employeeName);
+  const ids = secondTechnicianId ? [technicianId, secondTechnicianId] : [technicianId];
+  const staff = state.moduleRecords["Funcionários"] || [];
+  if (new Set(ids).size !== ids.length || ids.some(id => !id || staff.filter(row => row.id === id).length !== 1)) {
+    throw new Error("Selecione um técnico ativo ou dois técnicos distintos e com cadastro único.");
+  }
+  const technicians = staff.filter(row => typeof row.id === "string" && ids.includes(row.id) &&
+    !/inativ|excluid|arquivad|bloquead/.test(nameKey(row.status)));
+  if (technicians.length !== ids.length) throw new Error("Selecione um técnico ativo.");
+  const names = technicians.map(row => nameKey(row.name || row.employeeName)).filter(Boolean);
   const customerName = nameKey(customer.name);
   const busy: {start:number; end:number}[] = [];
   for (const order of state.serviceOrders) {
     if (order.date !== date || /cancelad|concluid|finalizad|encerrad|faturad/.test(nameKey(order.status))) continue;
-    const linked = order.employeeId || order.techId;
-    const technicianMatches = linked === technicianId || (name && nameKey(order.tech) === name);
+    const linked = [order.employeeId, order.techId, ...(Array.isArray(order.technicianIds) ? order.technicianIds : [])];
+    const technicianMatches = ids.some(id => linked.includes(id)) || names.includes(nameKey(order.tech));
     const customerMatches = order.customerId === customer.id || (!order.customerId && customerName && nameKey(order.client) === customerName);
     if (!technicianMatches && !customerMatches) continue;
     if (!validTime.test(String(order.time ?? ""))) return { slots: [], incomplete: true };
