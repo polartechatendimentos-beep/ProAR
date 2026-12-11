@@ -1,5 +1,6 @@
 import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
+import { canQuickReleaseAssistant } from "./chatdesk-assistant-status.ts";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
@@ -672,7 +673,7 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
     && (!chat.assignee || actor.admin || chat.assignee === actor.username)
     && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
 }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; expectedRevision?: number }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -716,6 +717,11 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       event(`Tarefa de retorno concluída por ${actor.displayName}.`);
       break;
     }
+    case "releaseAssistant":
+      if(!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision!==next.revision||!canQuickReleaseAssistant(next,actor))throw new ChatPendingChanged("A conversa mudou ou está com a equipe. Atualize e confira antes de liberar.");
+      next.botPaused=false;
+      event(`Assistente liberado por ${actor.displayName} para novas mensagens.`);
+      break;
     case "bot": if (typeof command.paused !== "boolean") throw new Error("Estado inválido."); if (next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Solicite a liberação ao responsável."); next.botPaused = command.paused; delete next.assistantHandoffAt; if (!next.botPaused) { next.assignee = ""; } event(`Assistente ${next.botPaused ? "pausado" : "liberado"} por ${actor.displayName}.`); break;
     case "note": case "send": {
       const text = String(command.text || "").trim();
