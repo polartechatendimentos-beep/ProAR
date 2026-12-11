@@ -95,6 +95,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
     </>}
     {!!data.budgets?.length && <details><summary>Prévia dos orçamentos</summary>{pdfStatus && <p role="alert">{pdfStatus}</p>}{data.budgets.map(budget => <article key={budget.id}>
       <b>{budget.id}{budget.reference ? " · " + budget.reference : ""}</b>
+      {budget.alternativeToBudgetId && <small>Alternativa ao orçamento {budget.alternativeToBudgetId}</small>}
       <span>Total {currency(budget.total)} · {budget.paymentMethod || "Pagamento não informado"}</span>
       {!!budget.discount && <small>Desconto geral de {currency(budget.discount)}</small>}
       <small>{budget.validUntil ? "Válido até " + budget.validUntil.split("-").reverse().join("/") : "Validade não informada"}</small>

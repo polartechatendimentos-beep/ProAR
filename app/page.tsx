@@ -571,6 +571,7 @@ type ModuleRecord = {
   subtotal?: number;
   surcharge?: number;
   reference?: string;
+  alternativeToBudgetId?: string;
   seller?: string;
   approvalRequired?: boolean;
   approvalStatus?: "Pendente" | "Aprovado" | "Rejeitado";
@@ -1667,6 +1668,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
   const [quickCreate, setQuickCreate] = useState<"customer" | "structure" | null>(null);
   const [editingBudgetId,setEditingBudgetId]=useState<string | null>(null);
   const [editingEndDate,setEditingEndDate]=useState<string | null>(null);
+  const [alternativeSource, setAlternativeSource] = useState<ModuleRecord | null>(null);
   const [budgetSaving,setBudgetSaving]=useState(false);
   const [budgetError,setBudgetError]=useState("");
   const budgetSaveLock=useRef(false);
@@ -1723,10 +1725,11 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     setSearch("");
   };
   const update = (id: string, changes: Partial<PurchaseItem>) => setCart(current => current.map(item => item.id === id ? { ...item, ...changes } : item));
-  const clearDraft=()=>{restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
+  const clearDraft=()=>{restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);setAlternativeSource(null);};
   const editingChatContext=budgets.find(record=>record.id===editingBudgetId)?.crmDraftContext;
   const editBudget=(record:ModuleRecord, local=false)=>{
     if (budgetSaveLock.current || record.status === "Substituído") return;
+    setAlternativeSource(null);
     restoredBudgetId.current=local?record.id:null;
     newBudgetId.current=local?record.id:null;
     setBudgetError("");
@@ -1751,6 +1754,32 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     setNotice(local?"Rascunho reaberto deste aparelho. Confira os valores e salve quando tiver conexão.":`Alterando ${record.id}. Salve para confirmar as mudanças.`);
   };
 
+  function createAlternative(source: ModuleRecord) {
+    if (offline || budgetSaving || budgetSaveLock.current || !source.customerId || source.alternativeToBudgetId) return;
+    if (cart.length && !window.confirm("Descartar as alterações abertas e preparar uma alternativa?")) return;
+    restoredBudgetId.current = null;
+    newBudgetId.current = null;
+    setBudgetError("");
+    setEditingBudgetId(null);
+    setEditingEndDate(null);
+    setDiscount(0);
+    setSurcharge(0);
+    setObservations("");
+    setReference("");
+    setSearch("");
+    setAlternativeSource(source);
+    setBudgetCustomerId(source.customerId);
+    setCustomer(source.client);
+    setUnit(source.structureId || "");
+    setCart((source.purchaseItems || []).map(item => ({ ...item, id: "ORC-ITEM-" + crypto.randomUUID() })));
+    setValidity(7);
+    setPriceTable("Padrão");
+    setSeller(source.seller || "");
+    setPayment(source.paymentMethod || "PIX");
+    setNotice("Alternativa ao orçamento " + source.id + ". Ajuste o escopo e confira os valores antes de salvar.");
+    setTab("novo");
+  }
+
   const save = async (status:"Em elaboração"|"Enviado") => {
     if(budgetSaveLock.current)return;
     setNotice("");
@@ -1771,6 +1800,10 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     }
     let budgetLocation:HierarchySelection | undefined;
     const selectedCustomer=customers.find(item=>item.id===budgetCustomerId) || customers.find(item=>item.name===customer);
+    if (alternativeSource && (offline || selectedCustomer?.id !== alternativeSource.customerId)) {
+      setBudgetError("Salve a alternativa online para o mesmo cliente da proposta original.");
+      return;
+    }
     if(selectedCustomer && isMunicipalCustomer(selectedCustomer)) {
       try { budgetLocation=hierarchySelection(selectedCustomer,customerHierarchy(selectedCustomer,structures,customers),unit); }
       catch(error) { setBudgetError(error instanceof Error?error.message:"Local inválido."); return; }
@@ -1797,6 +1830,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
       discountPercent: subtotal > 0 ? (discount / subtotal) * 100 : 0,
       surcharge,
       reference,
+      ...(alternativeSource ? { alternativeToBudgetId: alternativeSource.id } : {}),
       seller,
       category:"Produtos e serviços",
       purchaseItems:cart,
@@ -1947,6 +1981,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
           return <article id={`budget-record-${record.id}`} tabIndex={focusedId===record.id?0:undefined} aria-current={focusedId===record.id?"true":undefined} key={record.id} onDoubleClick={()=>editBudget(record)} title="Dê dois cliques para alterar este orçamento">
             <div className="budget-saved-identity"><small>{record.id}</small><strong>{record.client || "Consumidor final"}</strong><small>{record.purchaseItems?.length ?? 0} item(ns) • {record.reference ? `Ref. ${record.reference} • ` : ""}{record.endDate ? `Válido até ${new Date(`${record.endDate}T12:00:00`).toLocaleDateString("pt-BR")}` : record.createdAt}</small></div>
             <div className="budget-saved-value"><small>Valor total</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
+            {record.alternativeToBudgetId && <small>Alternativa a {record.alternativeToBudgetId}</small>}
             <label className="budget-saved-status" data-proar-tone={tone}><small>Situação</small><select aria-label={`Status do orçamento ${record.id}`} value={status} disabled={replaced || budgetSaving} onChange={event=>onSave({...record,status:event.target.value,changeReason:`Status comercial atualizado para ${event.target.value}`})}>{!choices.includes(status)&&<option value={status} disabled>{status}</option>}{choices.map(choice=><option key={choice}>{choice}</option>)}</select></label>
             <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" disabled={replaced || budgetSaving} onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")}><ShoppingBag size={14}/> Converter em venda</button>{!record.approvalRequired && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||!isQuoteApproved(record)} title="Disponível após aprovação do orçamento"><ClipboardList size={14}/> Converter em OS</button>{!replaced && !/cancelad|convertid/i.test(status) && <button type="button" className="outline-btn" disabled={budgetSaving} onClick={async () => {
               if (budgetSaveLock.current || !window.confirm("Marcar este orçamento como substituído? Ele permanecerá no histórico e sairá da ficha do Atendimento.")) return;
@@ -1956,7 +1991,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
                 const saved = await onSave({ ...record, status: "Substituído", changeReason: "Proposta substituída" });
                 setNotice(saved ? "Orçamento marcado como substituído." : "Não foi possível confirmar a alteração.");
               } finally { budgetSaveLock.current = false; setBudgetSaving(false); }
-            }}>Marcar como substituído</button>}<button type="button" className="danger" disabled={replaced || budgetSaving} aria-label={`Excluir orçamento ${record.id}`} title="Excluir orçamento" onClick={() => onDelete(record)}><Trash2 size={14}/> Excluir</button></div>
+            }}>Marcar como substituído</button>}{record.customerId && !record.alternativeToBudgetId && !replaced && !/cancelad|convertid/i.test(status) && <button type="button" disabled={offline || budgetSaving} onClick={() => createAlternative(record)}>Criar alternativa</button>}<button type="button" className="danger" disabled={replaced || budgetSaving} aria-label={`Excluir orçamento ${record.id}`} title="Excluir orçamento" onClick={() => onDelete(record)}><Trash2 size={14}/> Excluir</button></div>
           </article>;
         })}</div> : <div className="linked-empty"><FileText size={22}/><h4>Nenhum orçamento salvo</h4></div>}
       </div>

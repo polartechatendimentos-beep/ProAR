@@ -47,6 +47,21 @@ test("conversion requires explicit customer acceptance, validity, alçada and sa
  assert.equal(crmItemsForChat(saved,chat,caps,stamp)[0].orderStatus,"Aberta");
  assert.throws(()=>convert({...eligible,moduleRecords:{...eligible.moduleRecords,Vendas:[{id:"VEN-1",sourceBudgetId:created.budgetId}]}},created),/já foi convertido/);
 });
+test("alternativa comercial salva um escopo independente com vínculo ao orçamento original do cliente",()=>{
+ const created=draft();
+ const original=approve(created).moduleRecords.Orçamentos[0];
+ const base={...created.next,moduleRecords:{...created.next.moduleRecords,Orçamentos:[original]}};
+ const alternative={id:"ORC-ALT",alternativeToBudgetId:original.id,customerId:customer.id,client:customer.name,
+  status:"Em elaboração",value:80,purchaseItems:[{id:"SRV-2",description:"Higienização",kind:"Serviço",quantity:1,unitValue:80}]};
+ const actor={username:"qa",can:()=>true};
+ const save=(row)=>prepareOperationalState(base,{...base,moduleRecords:{...base.moduleRecords,Orçamentos:[original,row]}},actor,stamp.toISOString());
+ const saved=save(alternative);
+ assert.equal(saved.moduleRecords.Orçamentos[0].purchaseItems[0].description,"Instalação");
+ assert.equal(chatBudgetPreviews(saved,phone).find(row=>row.id===alternative.id).alternativeToBudgetId,original.id);
+ assert.throws(()=>save({...alternative,customerId:"OUTRO"}),/mesmo cliente/);
+ assert.throws(()=>save({...alternative,alternativeToBudgetId:"ORC-FALTA"}),/mesmo cliente/);
+ assert.throws(()=>prepareOperationalState(saved,{...saved,moduleRecords:{...saved.moduleRecords,Orçamentos:[alternative]}},actor,stamp.toISOString()),/preservar o histórico|proposta original/);
+});
 test("serviços opcionais ficam na proposta e não entram no total ou na conversão em OS",()=>{
  const created=draft();
  const required={id:"SRV-1",description:"Instalação",kind:"Serviço",quantity:1,unitValue:150};

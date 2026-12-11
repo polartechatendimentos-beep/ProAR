@@ -278,6 +278,20 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
+    if (before && before.alternativeToBudgetId !== budget.alternativeToBudgetId) {
+      throw new OperationError("O vínculo da alternativa com a proposta original não pode ser alterado.");
+    }
+    if (budget.alternativeToBudgetId !== undefined) {
+      const sources = list(modules.Orçamentos).filter(item => item.id === budget.alternativeToBudgetId);
+      const source = sources.length === 1 ? sources[0] : undefined;
+      const validLink = typeof budget.alternativeToBudgetId === "string" && budget.customerId && source &&
+        source.id !== budget.id && !source.alternativeToBudgetId && source.customerId === budget.customerId;
+      const validCreation = before || (source && !/cancelad|convertid|substituid/.test(normalize(source.status)) &&
+        list(oldModules.Orçamentos).some(item => item.id === source.id && item.customerId === budget.customerId));
+      if (!validLink || !validCreation) {
+        throw new OperationError("Vincule a alternativa a uma proposta original salva do mesmo cliente.");
+      }
+    }
     const lines = list(budget.purchaseItems);
     if (lines.some(item => item?.optional === true) && !same(before, budget)) {
       const valid = lines.every(item => item &&

@@ -256,6 +256,9 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
     .map(row => ({
       id: String(row.id),
       reference: typeof row.reference === "string" ? row.reference : "",
+      ...(typeof row.alternativeToBudgetId === "string" && (state.moduleRecords["Orçamentos"] || [])
+        .some(source => source.id === row.alternativeToBudgetId && source.customerId === customer.id)
+        ? { alternativeToBudgetId: row.alternativeToBudgetId } : {}),
       validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
       total: row.value as number,
       ...(typeof row.discount === "number" && Number.isFinite(row.discount) && row.discount > 0 ? { discount: row.discount } : {}),

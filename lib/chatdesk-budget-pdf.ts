@@ -16,6 +16,7 @@ export function budgetPdf(budget: Budget, customer: string) {
     y += 2;
   }
   write("Orçamento " + budget.id, 17);
+  if (budget.alternativeToBudgetId) write("Alternativa ao orçamento " + budget.alternativeToBudgetId);
   if (budget.reference) write(budget.reference);
   write("Cliente: " + customer);
   if (budget.validUntil) write("Válido até " + budget.validUntil.split("-").reverse().join("/"));
