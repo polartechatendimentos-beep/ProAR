@@ -302,3 +302,20 @@ test("ficha técnica preserva composição anterior e rejeita alteração pelo c
  const result=prepareOperationalState(saved,edit,admin);
  assert.equal(result.serviceOrders[0].catalogItems[0].technicalSheetSnapshot[0].quantityPerUnit,2);
 });
+
+test("conciliação de extrato revalida conta, data, valor e preserva razão",()=>{
+ const paid=run(base(),settlement()),movement=paid.moduleRecords["Razão financeiro"].find(m=>m.kind==="Baixa");
+ const row={date:movement.createdAt.slice(0,10),amount:movement.signedValue};
+ const data={movementId:movement.id,accountId:movement.accountId,reference:"EXT-QA-01",date:row.date,bankEvidence:row};
+ const cmd=command("reconcile",data);
+ assert.throws(()=>run(paid,{...cmd,data:{...data,bankEvidence:{...row,amount:row.amount+1}}}),/não corresponde/);
+ assert.throws(()=>run(paid,{...cmd,data:{...data,date:"2026-08-01",bankEvidence:{...row,date:"2026-08-01"}}}),/não corresponde/);
+ assert.throws(()=>run(paid,{...cmd,data:{...data,reference:"  "}}),/referência bancária/);
+ assert.throws(()=>run(paid,cmd,denied),/não autorizada/);
+ const next=run(paid,cmd);
+ assert.equal(next.moduleRecords["Conciliações"][0].bankEvidence.source,"manual_statement_review");
+ assert.deepEqual(next.moduleRecords["Razão financeiro"],paid.moduleRecords["Razão financeiro"]);
+ assert.equal(applyOperationalCommand(next,cmd,admin).replay,true);
+ assert.throws(()=>applyOperationalCommand(next,cmd,denied),/não autorizada/);
+ assert.throws(()=>run(next,command("reconcile",{...data,reference:"EXT-QA-02"})),/já conciliado/);
+});

@@ -2,9 +2,10 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
+import {CrmConversionReport} from "./CrmConversionReport";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
-type Board={items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
+type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
@@ -118,6 +119,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
+  {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>

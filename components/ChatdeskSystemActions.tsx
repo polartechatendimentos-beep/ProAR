@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import {ChatdeskCommercialLookup} from "./ChatdeskCommercialLookup";
+import type {ServiceIntake} from "../lib/chatdesk-local";
 import { mentionsMultipleVisitSlots, parseAppointmentVoice, type AppointmentVoiceDraft } from "../lib/chatdesk-voice";
 import styles from "../app/atendimento/workspace.module.css";
 type Row = Record<string,string>;
@@ -7,7 +9,7 @@ type Context = { records: Row[]; customers: Row[]; orders: Row[]; technicians: R
 type VoiceRecognition = { lang:string; continuous:boolean; interimResults:boolean; maxAlternatives:number; onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null; onerror:((event:{error?:string})=>void)|null; onend:(()=>void)|null; start:()=>void; stop:()=>void };
 type VoiceConstructor = new()=>VoiceRecognition;
 type CepMatch = {zipCode:string;street:string;complement:string;neighborhood:string;city:string;state:string};
-export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {companyId:string;phone?:string;name?:string}) {
+export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake }: {companyId:string;phone?:string;name?:string;intake?:ServiceIntake}) {
   const [context,setContext] = useState<Context|null>(null);
   const [query,setQuery] = useState(phone);
   const [module,setModule] = useState("");
@@ -15,6 +17,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
   const [fields,setFields] = useState<Record<string,string>>({name,phone});
   const [review,setReview] = useState<{command:string;review:string;summary:string;kind:string}|null>(null);
   const [feedback,setFeedback] = useState("");
+  const [slotCheck,setSlotCheck]=useState<{command:string;text:string}|null>(null);
   const [busy,setBusy] = useState(false);
   const [log,setLog] = useState<string[]>([]);
   const [voiceTranscript,setVoiceTranscript] = useState("");
@@ -84,8 +87,9 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
     setFields(previous=>({...previous,order:row.id,date:row.date||"",time:row.time||"",duration:String(row.duration||60),tech:matchedTechnicians.length===1?matchedTechnicians[0].id:""}));
     setFeedback(`Altere apenas a programação da ${row.id}. O cliente e o serviço serão mantidos.`);
   }
+  const currentCommand=()=>kind === "customer" ? ["cadastrar",value("name"),value("phone"),value("address")].join(" | ") : kind === "schedule" ? ["agendar",value("customer"),value("date"),value("time"),value("duration")||"60",value("tech"),value("service"),value("address")].join(" | ") : kind === "reschedule" ? ["reagendar",value("order"),value("date"),value("time"),value("duration")||"60",value("tech")].join(" | ") : ["confirmar",value("order")].join(" | ");
   async function run(execute=false) {
-    const command = execute ? review!.command : kind === "customer" ? ["cadastrar",value("name"),value("phone"),value("address")].join(" | ") : kind === "schedule" ? ["agendar",value("customer"),value("date"),value("time"),value("duration")||"60",value("tech"),value("service"),value("address")].join(" | ") : kind === "reschedule" ? ["reagendar",value("order"),value("date"),value("time"),value("duration")||"60",value("tech")].join(" | ") : ["confirmar",value("order")].join(" | ");
+    const command=execute?review!.command:currentCommand();
     setBusy(true);setFeedback("");
     try {
       const response = await fetch("/api/atendimento/acoes",{method:"POST",headers,body:JSON.stringify({command,...(execute?{review:review!.review}:{})})});
@@ -97,6 +101,17 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
       else setReview({...data,command});
     }catch(error){setFeedback(error instanceof Error?error.message:"Ação sem confirmação. Consulte o sistema antes de repetir.");}
     finally{setBusy(false);}
+  }
+  async function checkSlot(){
+    const command=currentCommand();setBusy(true);setSlotCheck(null);
+    try{const r=await fetch("/api/atendimento/acoes",{method:"POST",headers,body:JSON.stringify({command,checkSlot:true})});const d=await r.json();if(!r.ok)throw Error(d.error||"Consulta indisponível.");setSlotCheck({command,text:d.available?"Nenhum conflito identificado na validação atual do ProAR. Horário não reservado; confira deslocamento e confirme a ação.":d.reason||"Horário não validado."});}catch(e){setSlotCheck({command,text:e instanceof Error?e.message:"Consulta indisponível."});}finally{setBusy(false);}
+  }
+  function useIntake(){
+    if(!intake)return;
+    setKind("schedule");setReview(null);setSlotCheck(null);
+    setFields(previous=>({...previous,service:[intake.service,intake.symptom].filter(Boolean).join(" • ").replace(/\|/g," ").slice(0,500),address:[intake.address,intake.district,intake.city,intake.site,intake.room].filter(Boolean).join(" • ").replace(/\|/g," ").slice(0,500),date:"",time:"",tech:"",customer:""}));
+    setFeedback("Rascunho preenchido com o relato da conversa. Consulte e selecione o cadastro correto, confira endereço, serviço, técnico e horário.");
+    if(phone)void consult(phone);
   }
   function startVoice() {
     if(listening){voiceRef.current?.stop();return;}
@@ -166,6 +181,8 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
       {module && <div className={styles.tableWrap}><table><caption>Registros do módulo selecionado • até 50 resultados</caption><thead><tr><th>ID</th><th>Registro</th><th>Cliente</th><th>Data</th><th>Status</th></tr></thead><tbody>{context.records.map(row=><tr key={row.id}><td>{row.id}</td><td>{row.name}</td><td>{row.client}</td><td>{row.date}</td><td>{row.status}</td></tr>)}</tbody></table></div>}
       <div className={styles.tableWrap}><table><caption>Clientes encontrados</caption><thead><tr><th>Cliente</th><th>ID</th><th>Contato</th><th>Ação</th></tr></thead><tbody>{context.customers.map(row=><tr key={row.id}><td>{row.name}</td><td>{row.id}</td><td>{row.phone}</td><td><button onClick={()=>{setKind("schedule");setFields(previous=>({...previous,customer:row.id,address:row.address||"",date:"",time:"",service:""}));setReview(null);}}>Agendar</button></td></tr>)}</tbody></table></div>
       <div className={styles.tableWrap}><table><caption>Agendamentos encontrados</caption><thead><tr><th>OS / Cliente</th><th>Data e hora</th><th>Técnico</th><th>Confirmação</th><th>Ação</th></tr></thead><tbody>{context.orders.map(row=><tr key={row.id}><td>{row.id}<br/>{row.client}</td><td>{row.date} {row.time}</td><td>{row.tech}</td><td>{row.confirmation}</td><td><button onClick={()=>{setKind("confirmation");edit("order",row.id);}}>Pedir confirmação</button>{context.capabilities.reschedule&&/^(agendada|reagendada|cliente confirmado)$/i.test(row.status||"")&&<button type="button" disabled={busy} onClick={()=>chooseReschedule(row)}>Reagendar esta OS</button>}</td></tr>)}</tbody></table></div></>}
+    <ChatdeskCommercialLookup key={companyId+":"+phone} companyId={companyId} disabled={busy} onService={service=>{setKind("schedule");edit("service",service);setFeedback("Serviço selecionado do catálogo. Complete os dados do agendamento.");}}/>
+    {intake&&(intake.service||intake.symptom)&&<section className={styles.actionReview}><h3>Rascunho do atendimento atual</h3><p>{[intake.service,intake.symptom,intake.city,intake.district,intake.address,intake.appliance].filter(Boolean).join(" • ")}</p><button type="button" disabled={busy} onClick={useIntake}>Preencher rascunho de OS</button><small>Não cria uma OS até a revisão e confirmação.</small></section>}
     <section className={styles.voiceCapture} aria-label="Agendamento por áudio">
       <div><span className={styles.badge}>DITADO EM PORTUGUÊS</span><h3>Agendar por áudio</h3><p>Dite o nome, endereço, problema e, se souber, a data e o horário. Use um relato por visita. O ProAR prepara um rascunho para revisão; não cria a OS automaticamente.</p></div>
       <button type="button" disabled={busy} onClick={startVoice}>{listening?"Parar gravação":"Falar com o microfone"}</button>
@@ -181,6 +198,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "" }: {com
       {kind === "schedule" && <>{voiceDraft?.name&&<label>Nome informado por áudio<input value={value("voiceName")} onChange={event=>edit("voiceName",event.target.value)} maxLength={150}/></label>}<label>Cliente<select required value={value("customer")} onChange={event=>{const id=event.target.value;const selected=context?.customers.find(row=>row.id===id);setReview(null);setFields(previous=>({...previous,customer:id,address:selected?.address||""}));}}><option value="">Consulte e selecione o cliente</option>{context?.customers.map(row=><option key={row.id} value={row.id}>{row.name} • {row.id}</option>)}</select></label><div className={styles.actions}><label>Data<input required type="date" value={value("date")} onChange={event=>edit("date",event.target.value)}/></label><label>Horário de Brasília<input required type="time" value={value("time")} onChange={event=>edit("time",event.target.value)}/></label><label>Duração em minutos<input type="number" min={15} max={480} value={value("duration")||"60"} onChange={event=>edit("duration",event.target.value)}/></label></div><label>Técnico<select required value={value("tech")} onChange={event=>edit("tech",event.target.value)}><option value="">Consulte e selecione o técnico</option>{context?.technicians.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><label>Serviço<input required value={value("service")} maxLength={500} onChange={event=>edit("service",event.target.value)}/></label></>}
       {kind === "schedule" && <label>Endereço do atendimento<input required maxLength={500} value={value("address")} onChange={event=>edit("address",event.target.value)}/></label>}
       {kind === "confirmation" && <><label>Número da OS<input required value={value("order")} onChange={event=>edit("order",event.target.value)}/></label><p>O destinatário e o horário serão carregados da OS. A resposta CONFIRMAR + número da OS registra a presença; REAGENDAR registra um pedido, sem mudar o horário automaticamente.</p></>}
+      {["schedule","reschedule"].includes(kind)&&<><button type="button" disabled={busy} onClick={()=>void checkSlot()}>Verificar horário sem reservar</button>{slotCheck?.command===currentCommand()&&<p role="status">{slotCheck.text}</p>}</>}
       <button disabled={busy}>Preparar ação</button>
     </form>
     {review && <section className={styles.actionReview} aria-label="Revisão da ação"><h3>Confira os dados</h3><p>{review.summary}</p><div className={styles.actions}><button disabled={busy} onClick={()=>void run(true)}>{review.kind==="confirmation"?"Enviar confirmação pelo WhatsApp":"Executar no ProAR"}</button><button disabled={busy} onClick={()=>setReview(null)}>Descartar</button></div></section>}

@@ -1,0 +1,22 @@
+[Unit]
+Description=ProAR RPA - processar uma tarefa aprovada
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=proar-rpa
+Group=proar-rpa
+WorkingDirectory=/opt/proar-rpa
+EnvironmentFile=/etc/proar-rpa/worker.env
+Environment=HOME=/var/lib/proar-rpa
+Environment=PLAYWRIGHT_BROWSERS_PATH=/var/lib/proar-rpa/browsers
+ExecStart=/usr/bin/node /opt/proar-rpa/worker.mjs
+TimeoutStartSec=100
+UMask=0077
+StateDirectory=proar-rpa
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/var/lib/proar-rpa

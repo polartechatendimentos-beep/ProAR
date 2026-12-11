@@ -10,15 +10,17 @@ const prior={id:"prior",direction:"out",at:"2026-12-09T01:39:00Z",status:"accept
 const chat={id:"x",companyId:"fixture",phone:"5517999990000",name:"Contato",stage:"Novo contato",sector:"Geral",revision:1,
  assignee:"",optOut:false,botPaused:true,messages:[prior,inbound],requests:[],updatedAt:inbound.at};
 const actor={username:"operador",displayName:"Teste",role:"Atendente",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:false};
-const command={action:"releaseAssistant",requestId:"11111111-1111-4111-8111-111111111111"};
+const command={action:"releaseAssistant",expectedRevision:chat.revision,requestId:"11111111-1111-4111-8111-111111111111"};
 
 test("quick release checks authority and protects an intervening human claim or handoff",()=>{
  assert.equal(canQuickReleaseAssistant(chat,actor),true);
  assert.equal(canQuickReleaseAssistant(chat,{...actor,writeSectors:[]}),false);
+ assert.throws(()=>applyChatCommand(chat,actor,{...command,expectedRevision:undefined},day+"02Z"),/conversa mudou/);
  const result=applyChatCommand(chat,actor,command,day+"02Z").chat;
  assert.equal(result.botPaused,false);
  assert.equal(result.messages.filter(row=>row.direction==="out").length,1);
  assert.equal(applyChatCommand(result,actor,command,day+"03Z").replay,true);
+ assert.throws(()=>applyChatCommand({...chat,revision:2},actor,command,day+"02Z"),/conversa mudou/);
  for(const change of [{assignee:"operador"},{optOut:true},{assistantHandoffAt:inbound.at},{stage:"Concluído"}]){
    assert.equal(canQuickReleaseAssistant({...chat,...change},{...actor,admin:true}),false);
    assert.throws(()=>applyChatCommand({...chat,...change},{...actor,admin:true},command,day+"03Z"),/conversa mudou/);

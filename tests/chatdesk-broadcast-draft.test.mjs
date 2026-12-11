@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {broadcastAudiencePreview} from "../lib/chatdesk-broadcast-draft.ts";
+import {broadcastAudiencePreview,parseBroadcastSegment,broadcastDraftTemplates} from "../lib/chatdesk-broadcast-draft.ts";
 
 const now=Date.parse("2026-12-01T12:00:00Z");
 const companyId="tenant-fixture";
@@ -39,10 +39,27 @@ test("aggregate API has tenant admin guard and only an HTTP GET; UI does not sub
   const api=readFileSync(new URL("app/api/atendimento/transmissoes/route.ts",root),"utf8");
   const panel=readFileSync(new URL("app/atendimento/BroadcastDraftPanel.tsx",root),"utf8");
   assert.match(api,/!access\?\.actor\.admin/);
-  assert.match(api,/chatDb\(access.companyId\)/);
-  assert.match(api,/row\.payload\?\.companyId!==access\.companyId/);
+  const scanner=readFileSync(new URL("lib/chatdesk-campaign-audience.ts",root),"utf8");
+  assert.match(scanner,/chatDb\(companyId\)/);
+  assert.match(scanner,/row\.payload\?\.companyId!==companyId/);
   assert.match(api,/Cache-Control":"private, no-store/);
-  assert.match(api,/reply\(\{\.\.\.broadcastAudiencePreview/);
+  assert.match(api,/reply\(await scanMarketingAudience\(access\.companyId,segment\)\)/);
+  assert.match(scanner,/broadcastAudiencePreview\(companyId,audience/);
   assert.doesNotMatch(api,/function (POST|PUT|PATCH|DELETE)|dispatchEvolutionJob/);
   assert.doesNotMatch(panel,/localStorage|sessionStorage|method\s*:|JSON\.stringify/);
+});
+
+test("segmenta consentimentos sem permitir revogação fora do segmento",()=>{
+ const a=row("5511990000001",{sector:"Comercial",stage:"Concluído"});
+ const b=row("5511990000002",{sector:"PMOC",stage:"Em atendimento"});
+ const duplicate=row("5511990000001",{sector:"Financeiro",stage:"Novo contato",marketingConsent:allowed({status:"revoked"})});
+ const segment=parseBroadcastSegment("Comercial","Concluído");
+ assert.equal(broadcastAudiencePreview(companyId,[a,b],now,true,segment).eligible,1);
+ assert.equal(broadcastAudiencePreview(companyId,[a,b,duplicate],now,true,segment).eligible,0);
+ assert.equal(broadcastAudiencePreview(companyId,[a,b],now,true,{sector:"PMOC"}).eligible,1);
+ assert.equal(broadcastAudiencePreview(companyId,[a,b],now,true,{stage:"Novo contato"}).eligible,0);
+ assert.deepEqual(broadcastAudiencePreview(companyId,[a],now,false,segment),{eligible:null,complete:false});
+ assert.throws(()=>parseBroadcastSegment("Qualquer","Concluído"));
+ assert.throws(()=>parseBroadcastSegment("Comercial","Inexistente"));
+ assert.ok(broadcastDraftTemplates.every(t=>t.text.includes("PARAR")&&t.text.length<=1000));
 });

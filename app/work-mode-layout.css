@@ -1,0 +1,100 @@
+/* Keep the workspace width independent of its longest control or status label. */
+.app-shell .houses-app {
+  --works-accent: #12629d;
+  --works-success: #126348;
+  --works-danger: #a21846;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[data-proar-system-theme="dark"] .app-shell .houses-app {
+  --works-accent: #72d1ff;
+  --works-success: #73e5b8;
+  --works-danger: #fda4b7;
+}
+html[data-proar-high-contrast="true"] .app-shell .houses-app {
+  --works-accent: var(--ux-text);
+  --works-success: var(--ux-text);
+  --works-danger: var(--ux-text);
+}
+.app-shell .houses-app :where(*, *::before, *::after) { box-sizing: border-box; }
+.app-shell .houses-app > *,
+.app-shell .houses-app :is(.work-manager-actions,.houses-progress,.houses-toolbar label,.houses-toolbar input,.house-card-top>div,.work-block-summary,.work-block-summary button,.block-section,.house-grid,.house-grid>article,.house-grid article>footer,.work-today-kpis button,.houses-kpis article) { min-width: 0; }
+.app-shell .houses-app :is(.work-manager-bar,.work-external-access-card,.material-planning,.work-today-panel,.work-block-overview,.block-section) {
+  background: var(--ux-card) !important;
+  color: var(--ux-text) !important;
+  border: 1px solid var(--ux-border) !important;
+  border-radius: 14px !important;
+}
+.app-shell .houses-app :is(.work-manager-bar,.work-external-access-card) > div:first-child > span,
+.app-shell .houses-app .house-card-top>span {
+  background: var(--ux-soft) !important;
+  color: var(--works-accent) !important;
+  flex-shrink: 0;
+}
+.app-shell .houses-app :is(.houses-legend>span,.house-status) {
+  color: var(--ux-text) !important;
+  background: var(--ux-soft) !important;
+  border: 1px solid var(--ux-border) !important;
+  white-space: normal;
+}
+.app-shell .houses-app .house-status span { color: var(--ux-text) !important; white-space: normal; font-size: .75rem; }
+.app-shell .houses-app .house-status i { flex: none; }
+.app-shell .houses-app .houses-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-shell .houses-app .houses-legend>span { flex: 0 1 auto; font-size: .72rem; }
+.app-shell .houses-app .block-section>header>b { color: var(--works-success) !important; }
+.app-shell .houses-app :is(.houses-kpis small,.houses-kpis em,.work-block-summary small,.house-date) {
+  color: var(--ux-muted) !important; white-space: normal; line-height: 1.35;
+}
+.app-shell .houses-app .work-block-summary button span { color: var(--works-accent) !important; }
+html[data-proar-system-theme] .proar-full-system .houses-app :is(.houses-hero h2,.work-today-panel h3,.work-today-kpis strong) { color: var(--ux-text) !important; }
+html[data-proar-system-theme] .proar-full-system .houses-app :is(.houses-hero p,.houses-progress>span,.work-today-kpis small) { color: var(--ux-muted) !important; }
+.app-shell .houses-app .work-today-panel footer {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  background: var(--ux-soft) !important; color: var(--ux-text) !important;
+}
+.app-shell .houses-app :is(.work-manager-actions button,.work-external-access-card>button,.houses-public-share>button,.houses-public-share>a,.work-today-panel footer button,.block-report-actions button,.house-grid article>footer button) {
+  min-width: 0; max-width: 100%; white-space: normal !important; line-height: 1.25;
+}
+@media (max-width: 767px) {
+  .app-shell .houses-app .houses-toolbar { position: static !important; }
+  .app-shell .houses-app :is(.houses-kpis,.work-today-kpis,.work-block-summary) {
+    display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 7px !important;
+  }
+  .app-shell .houses-app .work-block-summary button { width: 100%; }
+  .app-shell .houses-app .houses-kpis article { padding: 8px; min-height: 76px; }
+  .app-shell .houses-app .houses-kpis small { white-space: normal; font-size: .68rem; }
+  .app-shell .houses-app .work-next-actions {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-inline: 0; padding-inline: 0;
+  }
+  .app-shell .houses-app .work-next-actions button { min-width: 0; white-space: normal; }
+  .app-shell .houses-app .houses-public-share>span { grid-row: 1; }
+  .app-shell .houses-app .house-grid article>footer { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .app-shell .houses-app :is(.work-manager-actions button,.houses-public-share>button,.houses-public-share>a,.work-today-panel footer button,.block-report-actions button,.house-grid article>footer button) { min-height: 44px !important; }
+  .app-shell .houses-app :is(.work-manager-bar,.houses-toolbar) :is(input,select) { width: 100%; min-width: 0; }
+}
+
+/* The shell footer is 48px tall; workspace action groups must size to their contents. */
+.app-shell .houses-app :is(.work-today-panel>footer,.house-grid article>footer,.material-room-totals,.material-summary>footer) {
+  height: auto !important;
+  min-height: 0;
+  padding: 8px;
+  background: var(--ux-card) !important;
+  color: var(--ux-text) !important;
+}
+.app-shell .houses-app :is(.houses-kpis article,.block-section>header,.house-grid>article,.work-today-kpis button,.work-next-actions button,.houses-public-share) {
+  background: var(--ux-surface) !important;
+  color: var(--ux-text) !important;
+  border-color: var(--ux-border) !important;
+}
+html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,small,em) {
+  color: var(--ux-text) !important;
+}
+.app-shell .houses-app :is(.work-today-panel header>b,.houses-progress>div strong,.block-section>header strong) {
+  color: var(--works-accent) !important;
+}
+.app-shell .houses-app :is(.work-today-kpis button.warning,.work-next-actions button:hover) { border-color: var(--ux-border2) !important; }
+@media (max-width: 767px) {
+  .app-shell .houses-app .work-today-panel>footer { display: grid; grid-template-columns: minmax(0,1fr); }
+  .app-shell .houses-app .work-today-panel>footer>button { width: 100%; }
+}

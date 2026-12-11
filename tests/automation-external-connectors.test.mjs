@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {normalizeMerchantReceipts,paymentSearchUrl} from "../lib/automation-merchant-receipts.ts";
+import {validateCertificateResponse} from "../lib/automation-certificate-adapter.ts";
+const p={id:123,collector_id:99,status:"approved",currency_id:"BRL",live_mode:true,transaction_amount_refunded:0,transaction_amount:100,date_approved:"2026-12-09T13:00:00Z",payer:{email:"private@example.invalid"}};
+assert.deepEqual(normalizeMerchantReceipts({results:[p,{...p,id:124,status:"pending"}],paging:{total:52}},"99"),{items:[{id:"123",date:p.date_approved,gross:100,status:"approved"}],excluded:1,total:52,partial:true});
+assert.throws(()=>normalizeMerchantReceipts({results:[p],paging:{total:1}},"98"));
+assert.throws(()=>normalizeMerchantReceipts({results:[p,p],paging:{total:2}},"99"));
+assert.equal(paymentSearchUrl().origin,"https://api.mercadopago.com");
+const req={documentId:"qa",sha256:"a".repeat(64),category:"FGTS",companyDocument:"00000000000000"};
+const r={...req,outcome:"confirmed",protocol:"QA-01",checkedAt:new Date().toISOString()};
+assert.equal(validateCertificateResponse(r,req).protocol,"QA-01");
+assert.throws(()=>validateCertificateResponse({...r,sha256:"b".repeat(64)},req));
+assert.throws(()=>validateCertificateResponse({...r,checkedAt:"2020-01-01T00:00:00Z"},req));
+console.log("Conectores: escopo de conta, minimização de dados e vínculo documental OK");
