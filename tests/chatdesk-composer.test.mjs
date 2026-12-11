@@ -59,3 +59,14 @@ test("rascunho de acesso usa endereço da OS selecionada ou solicita o endereço
  assert.equal(get({status:"Concluída"}),undefined);
  assert.equal(get({checkInAt:"2026-12-07T12:00Z"}),undefined);
 });
+
+test("deslocamento exige status da OS e horário vencido exige conferência humana",()=>{
+ const now=new Date("2026-12-08T02:30:00Z");
+ const order={date:"2026-12-07",time:"23:00",customerId:"C",status:"Agendada"};
+ const rows=[{id:"previsto"},{id:"rota",status:"Técnico a caminho",time:"23:45"},
+  {id:"amanha",date:"2026-12-08"},{id:"outro",customerId:"B"},
+  {id:"iniciada",checkInAt:"sim"},{id:"cancelada",status:"Cancelada"},{id:"sem-hora",time:""}];
+ const state={customers:[{id:"C",phone:"17999990000"}],moduleRecords:{},serviceOrders:rows.map(row=>({...order,...row}))};
+ assert.deepEqual(chatCustomerContext(state,"17999990000",{},now).visitUpdates.map(row=>[row.id,row.onWay]),[["previsto",false],["rota",true]]);
+ assert.deepEqual(chatCustomerContext(state,"17999990000",{unit:"Outra"},now).visitUpdates,[]);
+});

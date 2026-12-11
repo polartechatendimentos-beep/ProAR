@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–172, 176, 179–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 121 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 173–175, 177–178, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 159 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–172, 176–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 123 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 173–175, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 157 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -643,3 +643,7 @@ Em Ações no sistema, o operador pode criar uma única OS com dois técnicos. A
 A Central pede o motivo e o apresenta na revisão. Ao gravar, a OS registra o horário anterior, o novo, a duração, a equipe e o motivo em seu histórico interno. O evento tem ID próprio da operação e fica fora do histórico público. Chamadas anteriores que não informam motivo continuam aceitas. O teste com dados fictícios cobre a preservação do histórico anterior, a revisão e a repetição da gravação. Parcialmente validado. Faltam aviso ativo dirigido aos técnicos e homologação autenticada.
 
 - **176, parcialmente validado.** Na ficha da conversa, a próxima visita permite preparar uma mensagem editável para confirmar endereço, pessoa que receberá a equipe e instruções de entrada. Usa o endereço da OS quando informado, respeita o acesso de escrita e a recusa de contato. A confirmação pelo cliente e o registro estruturado da resposta continuam pendentes.
+
+### Itens 177 e 178 — comunicação de deslocamento e atraso
+
+A ficha da conversa mostra as visitas do dia cujo status registra técnico a caminho ou cujo horário passou e a equipe precisa verificar. O aviso de deslocamento depende do status registrado na OS. Para preparar o aviso de atraso, o atendente informa uma previsão de chegada. Ambos usam o compositor editável e a permissão existente, sem disparo ao abrir a ficha. Teste fictício cobre data em Brasília, unidade, outro cliente e OS iniciada ou cancelada. Parcialmente validados. Falta homologar edição e revisão dos rascunhos com operador autenticado.

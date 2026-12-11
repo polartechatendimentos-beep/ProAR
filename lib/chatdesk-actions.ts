@@ -200,7 +200,7 @@ export function appointmentReplyAllowed(order: ActionRow, customer: ActionRow | 
 
 export function chatCustomerContext(state: ActionState, rawPhone: string, filters: {unit?: string; equipmentId?: string} = {}, now = new Date()) {
   const matches = customersByPhone(state.customers, actionPhone(rawPhone));
-  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
+  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], visitUpdates:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
   const customer = matches[0];
   const uniqueName = state.customers.filter(row=>row.name===customer.name).length===1;
   const belongs = (row: ActionRow) => row.customerId ? row.customerId===customer.id : uniqueName && row.client===customer.name;
@@ -217,6 +217,15 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   // Noon in São Paulo keeps the calendar date stable across month and year boundaries.
   const today = now.toLocaleDateString("sv-SE", {timeZone:"America/Sao_Paulo"});
   const tomorrow = new Date(Date.parse(today + "T12:00:00-03:00") + 86400000).toISOString().slice(0,10);
+  const visitUpdates = filteredOrders.filter(row => {
+    if (row.date !== today || row.startedAt || row.checkInAt || row.checkOutAt) return false;
+    const onWay = normalize(row.status) === "tecnico a caminho";
+    return onWay || (confirmableStatus(row) && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(row.time))
+      && new Date(today + "T" + row.time + ":00-03:00") < now);
+  }).reverse().map(row => ({
+    id:String(row.id), service:String(row.service || ""), date:today, time:String(row.time || ""),
+    onWay:normalize(row.status) === "tecnico a caminho",
+  }));
   const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
     accessRequest: confirmableStatus(row) && futureSlot(row,now)
       ? `Para a visita de ${String(row.date).split("-").reverse().join("/")} às ${row.time}, pode confirmar ${row.address ? "se o endereço é " + String(row.address).trim() : "o endereço completo"}? Quem poderá receber a equipe no local? Se houver portaria ou instruções para a entrada, por favor nos avise.`
@@ -236,7 +245,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }

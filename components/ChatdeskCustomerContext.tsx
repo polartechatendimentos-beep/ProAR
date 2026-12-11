@@ -16,7 +16,7 @@ function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; sho
     {showOptional && <small>{item.optional ? "Opcional" : "Escopo principal"}</small>}
   </li>)}</ul>;
 }
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
 function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
@@ -124,6 +124,33 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
   return <section className={styles.customerContext} aria-label="Ficha do cliente"><span className={styles.eyebrow}><Building2 size={13}/> FICHA DO CLIENTE</span>{error?<p role="alert">{error}</p>:!data?<p>Consultando cadastro e histórico…</p>:data.customer?<><h3>{data.customer.name}</h3><small>{data.customer.id}</small><p>{data.customer.address||"Endereço não informado."}</p><div className={styles.contextStats}><span><Wrench size={13}/>{data.equipmentCount} equipamento(s)</span><span><CalendarDays size={13}/>{data.orderCount} OS</span></div>{data.units.length>0 && <label>Unidade<select value={unit} onChange={event=>setUnit(event.target.value)}><option value="">Todas as unidades</option>{data.units.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}
     {data.equipmentOptions.length>0 && <label>Equipamento<select value={equipmentId} onChange={event=>setEquipmentId(event.target.value)}><option value="">Todos os equipamentos</option>{data.equipmentOptions.map(item=><option key={item.id} value={item.id}>{[item.name||item.id,item.serialNumber].filter(Boolean).join(" • ")}</option>)}</select></label>}
     {loadedFilter!==query?<p role="status">Atualizando o histórico…</p>:<>
+      {!!data.visitUpdates?.length && <details open><summary>Deslocamento e horário de hoje</summary>
+        {data.visitUpdates.map(order => <article key={order.id}>
+          <b>{order.id} · {order.service}</b>
+          <small>{order.time} · {order.onWay ? "Técnico a caminho" : "Horário previsto passou. Confira com a equipe."}</small>
+          {onInsertVisit && order.onWay && <button type="button" onClick={() => onInsertVisit(
+            `A equipe está a caminho para a visita de hoje referente à OS ${order.id}.`
+          )}>Preparar aviso de deslocamento</button>}
+          {onInsertVisit && <details><summary>Informar atraso confirmado pela equipe</summary>
+            <form onSubmit={event => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const estimate = String(new FormData(form).get("estimate") || "");
+              if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(estimate)) return;
+              const input = form.elements.namedItem("estimate") as HTMLInputElement;
+              const arrival = new Date(order.date + "T" + estimate + ":00-03:00");
+              if (arrival.getTime() <= Date.now() || (order.time && estimate <= order.time)) {
+                input.setCustomValidity("Informe uma previsão para hoje após o horário atual e o horário original da visita.");
+                input.reportValidity();
+                return;
+              }
+              onInsertVisit(`A equipe informou um atraso para a visita de hoje referente à OS ${order.id}. A nova previsão de chegada é às ${estimate} (horário de Brasília). Esse horário funciona para você?`);
+              form.reset();
+            }}>
+              <label>Nova previsão de chegada informada pela equipe<input required type="time" name="estimate" onInput={event=>event.currentTarget.setCustomValidity("")}/></label>
+              <button type="submit">Inserir aviso no rascunho</button>
+            </form></details>}
+        </article>)}</details>}
       <details open><summary>Próximas visitas</summary>{data.upcoming.length?data.upcoming.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small>{order.previousVisit && <small>Horário anterior: {order.previousVisit.date.split("-").reverse().join("/")} às {order.previousVisit.time}</small>}
         {order.whatsappConfirmedAt && <small>Confirmação pelo WhatsApp do cliente em {new Date(order.whatsappConfirmedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} (Brasília)</small>}
         {order.needsConfirmationTomorrow && <strong>Visita amanhã · confirmação pendente</strong>}
