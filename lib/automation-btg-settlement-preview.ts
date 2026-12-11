@@ -29,3 +29,18 @@ export function previewBtgSandboxSettlement(state:ErpState,company:string,receip
  if(matches.length!==1)throw new OperationError("Conciliação simulada não confirmada.",409);
  return {simulation:true as const,persisted:false as const,titleId:title.id,amountCents:receipt.amountCents,balanceBeforeCents:receipt.amountCents,balanceAfterCents:0,simulatedStatus:"Recebida",reconciliationValidated:true,accountName:String(accounts[0].name||"Conta selecionada"),simulatedAt:now};
 }
+
+
+export const BTG_BATCH_LIMIT=5;
+/** Each item is checked independently against the same snapshot, not applied as a batch. */
+export function previewBtgSettlementBatch(state:ErpState,company:string,receipts:readonly SandboxReceipt[],accountId:string,actor:Actor,now=new Date().toISOString()){
+ if(!actor.can("financeiro.baixar")||!actor.can("financeiro.conciliar")||!actor.can("financeiro.visualizar"))throw new OperationError("Perfil sem permissão para simular baixa e conciliação.",403);
+ if(state._companyId!==company||receipts.length<1||receipts.length>BTG_BATCH_LIMIT)throw new OperationError("Seleção de simulação inválida.",409);
+ const duplicate=(keys:string[])=>new Set(keys).size!==keys.length;
+ if(duplicate(receipts.map(r=>r.id.toLowerCase()))||duplicate(receipts.map(r=>r.titleId))||duplicate(receipts.map(r=>r.endToEnd.trim().toLowerCase())))throw new OperationError("Cobrança, título ou referência repetida no lote.",409);
+ const results=receipts.map(r=>{
+  try{return {id:r.id,titleId:r.titleId,status:"validated" as const,preview:previewBtgSandboxSettlement(state,company,r,accountId,actor,now)};}
+  catch(e){if(e instanceof OperationError&&e.status!==403)return {id:r.id,titleId:r.titleId,status:"review" as const,reason:e.message};throw e;}
+ });
+ return {simulation:true as const,persisted:false as const,independent:true as const,validated:results.filter(r=>r.status==="validated").length,review:results.filter(r=>r.status==="review").length,results,simulatedAt:now};
+}
