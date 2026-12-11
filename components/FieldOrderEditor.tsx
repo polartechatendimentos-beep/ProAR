@@ -156,6 +156,15 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     if(!result.cleared)setNotice("OS confirmada no servidor. Não foi possível limpar a cópia deste aparelho.");
     else if(!result.refreshed)setNotice("OS confirmada no servidor. Atualize a lista para ver o novo estado.");
   }
+  useEffect(()=>{
+    if(!pendingSubmission || pendingSubmission.blocked || !navigator.onLine || !draftReady || olderDraft || confirmed)return;
+    // A pending save may retry on reconnection. Check-in and completion require explicit technician confirmation.
+    if(pendingSubmission.command.action!=="save")return;
+    const onReconnect=()=>{if(navigator.onLine&&!operationLock.current&&submissionRef.current&&!submissionRef.current.blocked)void retrySubmission();};
+    window.addEventListener("online",onReconnect);
+    if(navigator.onLine)onReconnect();
+    return()=>window.removeEventListener("online",onReconnect);
+  },[pendingSubmission,draftReady,olderDraft,confirmed]);
   async function retrySubmission(){
     if(operationLock.current||!submissionRef.current||submissionRef.current.blocked)return;
     operationLock.current=true;setBusy(true);
