@@ -15,8 +15,9 @@ export async function GET(request:NextRequest){try{
  const sql=automationSql(),hash=digestState(state);
  const [r]=await sql.query("SELECT proar_btg_oauth_consume($1,$2,$3) AS cipher",[company,hash,s.username]);
  if(typeof r?.cipher!=="string")return back("denied");
- const verifier=unsealBtg(r.cipher,config.secret,company+":"+s.username+":"+hash),token=await exchangeBtgCode(config,code,verifier);
+ const verifier=unsealBtg(r.cipher,config.secret,company+":"+s.username+":"+hash+":"+config.clientId+":"+config.confidential),token=await exchangeBtgCode(config,code,verifier);
  const cipher=sealBtg(token.accessToken,config.secret,company+":"+config.clientId+":"+BTG_SANDBOX_COMPANY);
- await sql.query("INSERT INTO proar_btg_oauth_tokens(company_id,bank_company,client_id,token_cipher,expires_at,actor) VALUES($1,$2,$3,$4,now()+($5::integer*interval '1 second'),$6) ON CONFLICT(company_id) DO UPDATE SET bank_company=EXCLUDED.bank_company,client_id=EXCLUDED.client_id,token_cipher=EXCLUDED.token_cipher,expires_at=EXCLUDED.expires_at,actor=EXCLUDED.actor,updated_at=now()",[company,BTG_SANDBOX_COMPANY,config.clientId,cipher,token.expiresIn,s.username]);
+ const refreshCipher=config.confidential&&process.env.PROAR_BTG_SANDBOX_REFRESH_ENABLED==="true"&&token.refreshToken?sealBtg(token.refreshToken,config.secret,company+":"+config.clientId+":refresh:"+BTG_SANDBOX_COMPANY):null;
+ await sql.query("INSERT INTO proar_btg_oauth_tokens(company_id,bank_company,client_id,token_cipher,expires_at,actor,refresh_cipher,refresh_until,refresh_status) VALUES($1,$2,$3,$4,now()+($5::integer*interval '1 second'),$6,$7,CASE WHEN $7::text IS NOT NULL THEN now()+interval '10 days' END,CASE WHEN $7::text IS NOT NULL THEN 'ready' ELSE 'manual' END) ON CONFLICT(company_id) DO UPDATE SET bank_company=EXCLUDED.bank_company,client_id=EXCLUDED.client_id,token_cipher=EXCLUDED.token_cipher,expires_at=EXCLUDED.expires_at,actor=EXCLUDED.actor,refresh_cipher=EXCLUDED.refresh_cipher,refresh_until=EXCLUDED.refresh_until,refresh_status=EXCLUDED.refresh_status,refresh_lease=NULL,refresh_started_at=NULL,updated_at=now()",[company,BTG_SANDBOX_COMPANY,config.clientId,cipher,token.expiresIn,s.username,refreshCipher]);
  return back("connected");
 }catch{return back("failed");}}
