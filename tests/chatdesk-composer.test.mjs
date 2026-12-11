@@ -32,3 +32,18 @@ test("visit draft comes from the selected customer's future confirmed appointmen
   assert.deepEqual(chatCustomerContext(state,"5517999990000",{unit:"Centro"},now).upcoming.map(item => item.id),["OS-1"]);
   assert.equal(chatCustomerContext(state,"5517999990000",{unit:"Outra"},now).upcoming.length,0);
 });
+
+test("visita de amanhã usa a data de Brasília e distingue resposta do WhatsApp de alteração manual", () => {
+  const now = new Date("2027-01-01T01:30:00Z"); // 31/12 às 22h30 em Brasília
+  const order = {id:"OS-1", customerId:"C1", date:"2027-01-01", time:"09:00", status:"Agendada"};
+  const state = {customers:[{id:"C1",phone:"17999990000"}],moduleRecords:{}};
+  const view = patch => chatCustomerContext({...state,serviceOrders:[{...order,...patch}]},
+    "5517999990000",{},now).upcoming[0];
+  assert.equal(view({}).needsConfirmationTomorrow,true);
+  for (const patch of [{date:"2027-01-02"},{status:"Cliente confirmado"},{appointmentConfirmation:"Reagendamento solicitado"}])
+    assert.equal(view(patch).needsConfirmationTomorrow,false);
+  const confirmation = {appointmentConfirmation:"Confirmado",appointmentConfirmedAt:now.toISOString()};
+  assert.equal(view(confirmation).whatsappConfirmedAt,undefined);
+  assert.equal(view({...confirmation,appointmentReplyMessageId:"fixture-in"}).whatsappConfirmedAt,now.toISOString());
+  assert.equal(view({...confirmation,appointmentReplyMessageId:"fixture-in",appointmentConfirmedAt:"inválido"}).whatsappConfirmedAt,undefined);
+});

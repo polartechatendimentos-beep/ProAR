@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 116 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 164 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171, 179–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 119 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 172–178, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 161 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -616,3 +616,20 @@ O fixture cobre proposta substituída, isolamento por cliente e preservação da
 - **165, parcialmente validado.** A consulta de horários no Atendimento aceita um segundo técnico. O servidor cruza conflitos dos dois profissionais e do cliente, além da margem de deslocamento quando informada. O filtro de especialidade é conferido para ambos. O teste cobre disponibilidade simultânea e rejeição de equipe inválida. A consulta é indicativa. Falta homologação autenticada e gravação de uma equipe pela ação de agendamento do Atendimento.
 
 - **169, parcialmente validado.** Em OS e agenda, o atendente pode selecionar duas janelas sem sobreposição da consulta e inseri-las com a data no rascunho editável. A oferta depende de permissão de escrita, contato elegível e consulta sem visitas incompletas. Falta homologação autenticada do compositor em desktop e celular.
+
+## Visitas na ficha do cliente — 171, 179 e 180
+
+- **171, parcialmente validado.** Ao mudar data ou hora pela Central, a mesma OS guarda o horário anterior e a ficha mostra os dois. Teste de reagendamento verifica a identidade da OS, a revisão e a preservação do horário anterior. Registros antigos sem esse histórico continuam mostrando o horário disponível.
+- **179, parcialmente validado.** A ficha identifica a confirmação pelo WhatsApp do cliente vinculado à OS e exibe o horário de Brasília quando há ID da resposta e data válida. A identidade individual de quem usou um telefone compartilhado segue sem comprovação.
+- **180, parcialmente validado.** A ficha destaca visitas do dia seguinte com confirmação pendente. O teste cobre virada do ano no horário de Brasília, visita confirmada e pedido de reagendamento. A visualização abrange as próximas três visitas do cliente. Pendentes a visão consolidada e a homologação autenticada.
+
+### Coordenação com os demais chats em 11/12/2026
+
+| Origem e escopo independente | Evidência e próxima verificação |
+| --- | --- |
+| TOTVS, Dynamics 365 e SendPulse/SendPlus no ProAR | Acompanhamento comum na issue #426. Os PRs #452 (distribuição e SLA) e #463 (monitoramento) constam como mesclados. Os PRs #449 (condições, obras e status) e #456 (Copilot) constam abertos. Conferir migração em banco de desenvolvimento e interação dos fluxos antes de integrar. Pix BTG tem homologação bancária própria. |
+| Layout no ProAR | O histórico pede revisão de 27 pontos. Conferir telas e permissões em desktop e celular antes de atribuir conclusão a cada ponto. |
+| Agenda/Neon | A referência do chat inclui a visão semanal para TV. Conferir projeto e branch do piloto antes de validar persistência e sincronização. A consulta pela conversa é tratada nos IDs do Atendimento. |
+| Consumer/Colibri no ProFood | Escopo do Salgado D’Maria inclui pedidos, cozinha e iFood. A entrega pertence ao projeto ProFood. Ainda falta confirmar aqui o repositório e a branch do projeto e validar persistência do pedido até a cozinha. |
+
+O desenvolvimento deste pacote ocorre em `polartechatendimentos-beep/ProAR`, branch `dev/500-melhorias-proar-20261206`. As referências externas acima não alteram a contagem dos IDs.

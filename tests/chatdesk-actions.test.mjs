@@ -103,6 +103,8 @@ test('rescheduling preserves OS, customer, location and service; rejects conflic
  const changed=prepareDeskAction(original.next,reschedule,editId,now);
  assert.equal(changed.next.serviceOrders.length,1);
  for(const key of ['id','customerId','address','service','technicalNote'])assert.equal(changed.record[key],original.record[key]);
+ assert.equal(changed.record.previousVisitDate,original.record.date);
+ assert.equal(changed.record.previousVisitTime,'10:00');
  assert.equal(changed.record.status,'Reagendada');
  assert.equal(changed.record.appointmentConfirmation,'Pendente');
  assert.equal(changed.record.appointmentReplyMessageId,null);

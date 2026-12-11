@@ -105,7 +105,7 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   if (existing) {
     const oldSlot = `${String(existing.date || "").split("-").reverse().join("/")} ${existing.time || ""}`.trim();
     const sameSlot = existing.date === date && existing.time === time;
-    const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!sameSlot ? { appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status: sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada", chatdeskScheduleRequestId: requestId, changeReason: "Programação alterada pela Central de atendimento" };
+    const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!sameSlot ? { previousVisitDate: existing.date, previousVisitTime: existing.time, appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status: sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada", chatdeskScheduleRequestId: requestId, changeReason: "Programação alterada pela Central de atendimento" };
     next.serviceOrders = next.serviceOrders.map(row => row.id === existing.id ? record : row);
     return { next, record, replay: false, summary: `Reagendar ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${techName}. A mesma OS será preservada. Nenhuma mensagem será enviada.` };
   }
@@ -183,8 +183,20 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     (!filters.equipmentId || (Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
   const orderSlot = (row: ActionRow) => `${row.date || ""} ${row.time || ""}`;
   filteredOrders.sort((a,b) => orderSlot(b).localeCompare(orderSlot(a)));
+  // Noon in São Paulo keeps the calendar date stable across month and year boundaries.
+  const today = now.toLocaleDateString("sv-SE", {timeZone:"America/Sao_Paulo"});
+  const tomorrow = new Date(Date.parse(today + "T12:00:00-03:00") + 86400000).toISOString().slice(0,10);
   const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
     visitMessage: confirmedVisitMessage(row, now),
+    previousVisit: row.appointmentScheduleRevision && row.previousVisitDate && row.previousVisitTime
+      ? {date:String(row.previousVisitDate), time:String(row.previousVisitTime)} : undefined,
+    whatsappConfirmedAt: row.customerId === customer.id && row.appointmentConfirmation === "Confirmado"
+      && typeof row.appointmentReplyMessageId === "string" && row.appointmentReplyMessageId.trim()
+      && typeof row.appointmentConfirmedAt === "string" && Number.isFinite(Date.parse(row.appointmentConfirmedAt))
+      ? row.appointmentConfirmedAt : undefined,
+    needsConfirmationTomorrow: row.date === tomorrow && confirmableStatus(row)
+      && normalize(row.status) !== "cliente confirmado" && ["", "pendente"].includes(normalize(row.appointmentConfirmation)),
+
   });
   const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {
