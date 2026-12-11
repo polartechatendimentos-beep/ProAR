@@ -14,8 +14,8 @@ export async function POST(request:NextRequest){try{
  const body=JSON.parse(raw),sql=automationSql();
  if(body?.operation==="disconnect"){await sql.query("DELETE FROM proar_btg_oauth_tokens WHERE company_id=$1",[company]);await sql.query("DELETE FROM proar_btg_oauth_requests WHERE company_id=$1",[company]);return reply({success:true});}
  if(body?.operation!=="authorize"||body.confirm!==true)return reply({error:"Autorização explícita necessária."},400);
- const a=startAuthorization(config.clientId,config.redirectUri),hash=digestState(a.state);
+ const a=startAuthorization(config.clientId,config.redirectUri,config.confidential),hash=digestState(a.state);
  await sql.query("DELETE FROM proar_btg_oauth_requests WHERE company_id=$1 AND (actor=$2 OR expires_at<=now())",[company,s.username]);
- await sql.query("INSERT INTO proar_btg_oauth_requests(company_id,state_hash,actor,verifier_cipher,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[company,hash,s.username,sealBtg(a.verifier,config.secret,company+":"+s.username+":"+hash)]);
+ await sql.query("INSERT INTO proar_btg_oauth_requests(company_id,state_hash,actor,verifier_cipher,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[company,hash,s.username,sealBtg(a.verifier,config.secret,company+":"+s.username+":"+hash+":"+config.clientId+":"+config.confidential)]);
  return reply({authorizationUrl:a.url});
 }catch{return reply({error:"Não foi possível preparar autorização."},503);}}
