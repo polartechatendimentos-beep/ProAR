@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–141, 143, 145–147, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 102 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 142, 144, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 178 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 104 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 176 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -562,3 +562,10 @@ Os testes de unidade cobrem agrupamento, duplicação, ajuste de quantidade, com
 Passaram 1.011 testes e a compilação de produção. A suíte incluiu os fixtures de perfil, inbound, mensagens enviadas fora do ProAR, deduplicação pelo ID do provedor, isolamento entre empresas e orçamento revisado de R$ 2.500 à vista ou 10 × R$ 277,50. Nenhuma mensagem real foi enviada.
 
 A prévia de `c71ba63` ficou pronta no Vercel. O Atendimento respondeu HTTP 200. Sem sessão, a consulta comercial e o Webmail responderam HTTP 403. A interface estruturada ainda precisa de conferência autenticada com dados fictícios antes de qualquer promoção.
+
+## Tabela contratual por unidade no Atendimento
+
+- **142, parcialmente validado.** Em Ações no sistema, a cotação consulta unidades vinculadas pelo ID do cliente da conversa e certames vigentes da unidade selecionada. Um único contrato é selecionado automaticamente. Se houver vários, o operador escolhe. As linhas usam unidade comercial e preço registrados no certame. A rota exige leitura da conversa e permissões de clientes, comercial e licitações na empresa da sessão.
+- **144, parcialmente validado.** A busca sinaliza resultados do catálogo que estão fora da tabela e bloqueia sua inclusão na cotação contratual. Preço ou unidade cadastral inválidos também bloqueiam inclusão. A consulta de tabela padrão continua disponível como opção separada.
+
+Os testes com dados fictícios cobrem unidades distintas, associação a outro cliente, telefone ambíguo, vigência no calendário de Brasília, suspensão, preço contratado, registro inválido e item fora da tabela. Falta conferir a interface autenticada com dados de desenvolvimento e integrar a composição ao orçamento formal.

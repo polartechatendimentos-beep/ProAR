@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
-import { chatdeskCatalog } from "../../../../lib/chatdesk-commercial-context";
+import { chatdeskCatalog, commercialContractContext, contractCatalog } from "../../../../lib/chatdesk-commercial-context";
 import { chatAccess, readChat, changeChat, chatDb } from "../../../../lib/chatdesk-store";
 import { canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
@@ -66,11 +66,42 @@ export async function GET(request: NextRequest) {
     }
     const state = await operationalState(request);
     const catalogQuery=request.nextUrl.searchParams.get("catalogQuery");
+    const catalogPhone = request.nextUrl.searchParams.get("catalogPhone");
+    const catalogUnit = request.nextUrl.searchParams.get("catalogUnit") || undefined;
+    const catalogContract = request.nextUrl.searchParams.get("catalogContract");
+    const catalogUnits = request.nextUrl.searchParams.has("catalogUnits");
+    let contractContext: ReturnType<typeof commercialContractContext> | undefined;
+    if (catalogUnits || catalogUnit || catalogContract) {
+      if (!(["clientes.visualizar", "comercial.editar", "licitacoes.visualizar"] as const)
+        .every(permission => hasPermission(access.session, permission))) return reply({ error: "Seu perfil não permite consultar tabelas contratuais." }, 403);
+      if (!catalogPhone || !/^55\d{10,11}$/.test(catalogPhone)) return reply({ error: "Selecione uma conversa de cliente." }, 400);
+      const chat = await readChat(access.companyId, catalogPhone);
+      if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
+      contractContext = commercialContractContext(state, catalogPhone, catalogUnit);
+      if (catalogUnit && !contractContext.unit) return reply({ error: "Unidade indisponível para este cliente." }, 404);
+      if (catalogUnits) return reply({
+        units: contractContext.units,
+        contracts: contractContext.contracts.map(row => ({ id: row.id, name: row.contractNumber || row.name || row.id })),
+      });
+    }
     if(catalogQuery!==null){
       const allowed=["Produtos","Serviços"].filter(module=>Object.hasOwn(state.moduleRecords,module));
       const quantity=Number(request.nextUrl.searchParams.get("quantity")||"1");
-      const records=chatdeskCatalog(state,catalogQuery,quantity,allowed);
+      let records;
+      try { records = chatdeskCatalog(state,catalogQuery,quantity,allowed); }
+      catch (error) { return reply({ error: error instanceof Error ? error.message : "Quantidade inválida." }, 400); }
       const canStock=hasPermission(access.session,"estoque.visualizar");
+      if (contractContext) {
+        const eligible = catalogContract ? contractContext.contracts.filter(row => row.id === catalogContract) : contractContext.contracts;
+        if (eligible.length !== 1) return reply({ error: "Selecione um contrato vigente para esta unidade." }, 409);
+        const contract = eligible[0];
+        return reply({
+          catalog: contractCatalog(contract, catalogQuery, quantity, records).map(row => ({ ...row, stock: canStock ? row.stock : null })),
+          checkedAt: new Date().toISOString(),
+          priceTable: String(contract.contractNumber || contract.name || contract.id),
+          limited: true,
+        });
+      }
       return reply({catalog:records.map(row=>({...row,stock:canStock?row.stock:null})),checkedAt:new Date().toISOString(),priceTable:"Padrão",limited:true});
     }
     const contextPhone = request.nextUrl.searchParams.get("contextPhone");

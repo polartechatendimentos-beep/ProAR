@@ -7,10 +7,10 @@ const bounded=(value:unknown,max=120)=>String(value??"").replace(/\s+/g," ").tri
 const validQuantity=(value:number)=>Number.isFinite(value)&&value>0&&value<=10000&&Math.abs(value*1000-Math.round(value*1000))<1e-6;
 const money=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 
-export function commercialLine(row:CommercialCatalogRow,lineId:string):CommercialDraftLine{
+export function commercialLine(row:CommercialCatalogRow,lineId:string, unitName?: string):CommercialDraftLine{
  if(!bounded(lineId,100))throw Error("Identificação da linha inválida.");
  if(!validQuantity(row.quantity))throw Error("Quantidade inválida.");
- return {...row,lineId:bounded(lineId,100),costKind:row.kind==="Produto"?"Material":"Mão de obra",groupKind:"Unidade",groupLabel:"Unidade principal",total:row.unitPrice===null?null:Math.round(row.unitPrice*row.quantity*100)/100};
+ return {...row,lineId:bounded(lineId,100),costKind:row.kind==="Produto"?"Material":"Mão de obra",groupKind:"Unidade",groupLabel:bounded(unitName)||"Unidade principal",total:row.unitPrice===null?null:Math.round(Math.round(row.unitPrice*100)*row.quantity)/100};
 }
 
 export function editCommercialLine(line:CommercialDraftLine,patch:Partial<Pick<CommercialDraftLine,"quantity"|"costKind"|"groupKind"|"groupLabel">>):CommercialDraftLine{
@@ -20,7 +20,7 @@ export function editCommercialLine(line:CommercialDraftLine,patch:Partial<Pick<C
  if(!["Mão de obra","Material","Deslocamento"].includes(costKind))throw Error("Tipo de custo inválido.");
  if(!["Unidade","Sala","Equipamento"].includes(groupKind))throw Error("Agrupamento inválido.");
  const groupLabel=bounded(patch.groupLabel??line.groupLabel);
- return {...line,...patch,quantity,costKind,groupKind,groupLabel,total:line.unitPrice===null?null:Math.round(line.unitPrice*quantity*100)/100};
+ return {...line,...patch,quantity,costKind,groupKind,groupLabel,total:line.unitPrice===null?null:Math.round(Math.round(line.unitPrice*100)*quantity)/100};
 }
 
 export function duplicateCommercialService(line:CommercialDraftLine,lineId:string):CommercialDraftLine{
