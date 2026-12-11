@@ -13,6 +13,8 @@ test("durable claim precedes provider call and competing workers cannot duplicat
  assert.equal(f.calls(),1);assert.ok(results.includes("accepted"));assert.equal(f.state().attempts[0].status,"accepted");
  assert.equal(await dispatchReservedMarketing("job",f.deps),"not_available");
  const receipt={id:"wamid.fixture==",phone:"5517999990000",status:"read",at};
+ assert.equal(reconcileCloudReceipt(f.state(),{...receipt,at:"2026-12-10T11:59:59Z"},at),null);
+ assert.equal(reconcileCloudReceipt(f.state(),{...receipt,at:"2026-12-10T12:02:00Z"},at),null);
  const read=reconcileCloudReceipt(f.state(),receipt,at);assert.equal(read.attempts[0].status,"read");
  assert.equal(reconcileCloudReceipt(read,{...receipt,status:"delivered"},at),null);
  assert.equal(reconcileCloudReceipt(read,{...receipt,id:"wrong"},at),null);

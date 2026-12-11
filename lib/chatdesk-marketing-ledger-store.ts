@@ -1,4 +1,5 @@
-import {createHash} from "node:crypto";
+import {marketingContactKey} from "@/lib/chatdesk-marketing-contact-key";
+export {marketingContactKey} from "@/lib/chatdesk-marketing-contact-key";
 import {chatDb,readChat} from "@/lib/chatdesk-store";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {normalizeWhatsAppPhone} from "@/lib/chatdesk-phone";
@@ -9,7 +10,6 @@ import {broadcastAudiencePreview} from "@/lib/chatdesk-broadcast-draft";
 import {readCampaignState} from "@/lib/chatdesk-campaign-store";
 import {validateMarketingLedger,ledgerContactDecision,reserveMarketingAttempt,LedgerError,type MarketingLedger} from "@/lib/chatdesk-marketing-ledger";
 import type {Campaign} from "@/lib/chatdesk-campaign-library";
-export const marketingContactKey=(companyId:string,phone:string)=>createHash("sha256").update(JSON.stringify([companyId,normalizeWhatsAppPhone(phone)])).digest("hex");
 const recordId=(key:string)=>"chatdesk-marketing-ledger:"+key;
 export async function readMarketingLedger(companyId:string,phone:string){
  await assertActiveWhatsAppCompany(companyId);
