@@ -774,7 +774,7 @@ function highlightGlobalSearch(value: string, query: string) {
   );
 }
 
-function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingItems, visitAlertCount, onSearchSelect, onPendingSelect, userName, userRole, onSwitchUser, online, syncing, onPull }: { title: string; subtitle: string; currentModule:string; onMenu: () => void; onNew: (option: string) => void; searchItems: GlobalSearchItem[]; pendingItems: PendingItem[]; visitAlertCount:number; onSearchSelect: (item: GlobalSearchItem) => void; onPendingSelect: (item: PendingItem) => void; userName: string; userRole: string; onSwitchUser: () => void; online: boolean; syncing: boolean; onPull: () => void; onPush: () => void }) {
+function Header({ title, subtitle, currentModule, onMenu, menuOpen, searchItems, pendingItems, visitAlertCount, onSearchSelect, onPendingSelect, userName, userRole, onSwitchUser, online, syncing, onPull }: { title: string; subtitle: string; currentModule:string; onMenu: () => void; menuOpen: boolean; onNew: (option: string) => void; searchItems: GlobalSearchItem[]; pendingItems: PendingItem[]; visitAlertCount:number; onSearchSelect: (item: GlobalSearchItem) => void; onPendingSelect: (item: PendingItem) => void; userName: string; userRole: string; onSwitchUser: () => void; online: boolean; syncing: boolean; onPull: () => void; onPush: () => void }) {
   const [searchOpen,setSearchOpen]=useState(false);
   const [pendingOpen,setPendingOpen]=useState(false);
   const [query,setQuery]=useState("");
@@ -828,7 +828,7 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
   const ModuleIcon=navGroups.flatMap(group=>group.items).find(item=>item.name===currentModule)?.icon??Grid2X2;
   return <header className="topbar topbar-user-only">
     <div className="headline">
-      <button className="menu-toggle" aria-label="Abrir menu" onClick={onMenu}><Menu size={20}/></button>
+      <button type="button" className="menu-toggle" aria-label={menuOpen?"Fechar menu":"Abrir menu"} aria-controls="proar-modules-sidebar" aria-expanded={menuOpen} onClick={onMenu}>{menuOpen?<X size={20}/>:<Menu size={20}/>}</button>
       <div className="headline-copy"><div className="eyebrow"><span>PROAR</span><ChevronRight size={10}/><b>{currentModule}</b><i>BY TAV's</i></div><ProarModuleTitle moduleName={currentModule} icon={ModuleIcon}>{title}</ProarModuleTitle><p>{subtitle}</p></div>
     </div>
     <div className="top-actions top-actions-user-only">
@@ -867,6 +867,35 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
   const selectedRelease=PROAR_RELEASES.find(item=>item.version===selectedVersion)??CURRENT_PROAR_RELEASE;
   const noteClass=(type:ReleaseNoteType)=>type.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const allowed = (name: string) => canNavigateModule(name,{role,permissions},entitledModules);
+  const drawerCloseRef=useRef<HTMLButtonElement>(null);
+  const closeFocusRef=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if(!open || !window.matchMedia("(max-width: 840px)").matches) return;
+    closeFocusRef.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    const focusFrame=window.requestAnimationFrame(()=>drawerCloseRef.current?.focus({preventScroll:true}));
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==="Escape" && document.getElementById("proar-modules-sidebar")?.contains(document.activeElement)){
+        event.preventDefault();
+        drawerCloseRef.current?.click();
+      }
+    };
+    window.addEventListener("keydown",escape);
+    return()=>{window.cancelAnimationFrame(focusFrame);window.removeEventListener("keydown",escape);};
+  },[open]);
+  const closeDrawer=()=>{
+    close();
+    closeFocusRef.current?.focus({preventScroll:true});
+    closeFocusRef.current=null;
+  };
+  const chooseModule=(name:string)=>{
+    setCurrent(name);
+    close();
+    if(window.matchMedia("(max-width: 840px)").matches){
+      document.getElementById("conteudo-principal")?.focus({preventScroll:true});
+      window.scrollTo({top:0,left:0,behavior:"instant"});
+    }
+    closeFocusRef.current=null;
+  };
   const home={name:"Painel inicial",label:"Início",icon:LayoutDashboard};
   const agenda={name:"Agenda",label:"Agenda",icon:CalendarDays};
   const os={name:"Ordens de serviço",label:"OS",icon:ClipboardList};
@@ -880,12 +909,13 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
     : [home,agenda,os,pdv]
   ).filter(item=>allowed(item.name)).slice(0,4);
   return <>
-    {open && <button className="backdrop" aria-label="Fechar menu" onClick={close} />}
+    {open && <button type="button" className="backdrop" aria-hidden="true" tabIndex={-1} onClick={closeDrawer} />}
     <aside id="proar-modules-sidebar" className={`sidebar ${open ? "open" : ""}`}>
+      <div className="proar-drawer-heading"><strong>Menu do ProAR</strong><button ref={drawerCloseRef} type="button" aria-label="Fechar menu de módulos" onClick={closeDrawer}><X size={20} aria-hidden="true"/></button></div>
       <div className="brand"><div className="brand-mark brand-logo"><img src="/brand/proar-system-512.png?v=20261015" alt="Ícone ProAR"/></div><div className="brand-copy"><strong>ProAR</strong><small>GESTÃO DE SERVIÇOS</small><em>BY TAV's</em></div></div>
       <nav aria-label="Módulos do ProAR completo">{navGroups.map(group => { const visibleItems = group.items.filter(item => allowed(item.name)); return visibleItems.length ? <div className="nav-group" key={group.label}>
         <p>{group.label}</p>
-        {visibleItems.map(({icon: Icon, name, badge}) => <button key={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); close(); }}>
+        {visibleItems.map(({icon: Icon, name, badge}) => <button key={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => chooseModule(name)}>
           <span className="nav-icon"><Icon size={17} strokeWidth={1.9}/></span><span>{name}</span>{badge && <em>{badge}</em>}
         </button>)}
       </div> : null; })}</nav>
@@ -906,7 +936,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
       <footer><span>Histórico de melhorias do ProAR</span><button type="button" className="primary-btn" onClick={()=>setVersionOpen(false)}>Entendi</button></footer>
     </section></div>}
     <nav className="mobile-nav" aria-label="Navegação rápida" style={{"--proar-mobile-nav-items":mobileItems.length+1} as React.CSSProperties}>
-      {mobileItems.map(({name,label,icon:Icon})=><button key={name} type="button" data-proar-brand-nav data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current===name?"active":""} onClick={()=>{setCurrent(name);close();}}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>)}
+      {mobileItems.map(({name,label,icon:Icon})=><button key={name} type="button" data-proar-brand-nav data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current===name?"active":""} onClick={()=>chooseModule(name)}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>)}
       <button type="button" aria-controls="proar-modules-sidebar" aria-expanded={open} onClick={toggle}><Menu size={18} aria-hidden="true"/><span>Menu</span></button>
     </nav>
   </>;
@@ -6471,7 +6501,7 @@ export default function Home() {
   return <CustomerHierarchyProvider customers={customerRecords} records={moduleRecords["Unidades e setores"] ?? []} equipment={(moduleRecords.Equipamentos ?? []) as unknown as Record<string,unknown>[]} orders={serviceOrders as unknown as Record<string,unknown>[]}><div className={`app-shell ${mobileExperience?"mobile-operation-policy mobile-dedicated-experience":"proar-full-system has-mobile-nav"}`}>{!selectedOrder&&<CompanyReportLetterhead company={activeCompany}/>}<a className="proar-skip-link" href="#conteudo-principal">Pular para o conteúdo</a><ConnectivityBanner/><ChatGPTAssistant/>
     <div data-testid="proar-sidebar"><Sidebar current={current} setCurrent={setCurrent} open={menuOpen} toggle={()=>setMenuOpen(value=>!value)} close={() => setMenuOpen(false)} permissions={authenticatedUser.permissions} role={authenticatedUser.role} entitledModules={effectiveEntitledModules}/></div>
     <main id="conteudo-principal" tabIndex={-1} className="main">
-      <Header currentModule={current} title={current === "Painel inicial" ? `Olá, ${authenticatedUser.displayName.split(" ")[0]}` : titles[current] || current} subtitle={subtitles[current] || "Controle integrado da sua operação."} onMenu={() => setMenuOpen(true)} onNew={openNew} searchItems={globalSearchItems} pendingItems={pendingItems} visitAlertCount={visitAlerts.length} onSearchSelect={openGlobalSearch} onPendingSelect={openPending} userName={authenticatedUser.displayName} userRole={authenticatedUser.role ?? "Utilizador"} onSwitchUser={logout} online={online} syncing={syncing} onPull={() => void pullFromDatabase()} onPush={() => void pushToDatabase()}/>
+      <Header currentModule={current} title={current === "Painel inicial" ? `Olá, ${authenticatedUser.displayName.split(" ")[0]}` : titles[current] || current} subtitle={subtitles[current] || "Controle integrado da sua operação."} menuOpen={menuOpen} onMenu={() => setMenuOpen(value=>!value)} onNew={openNew} searchItems={globalSearchItems} pendingItems={pendingItems} visitAlertCount={visitAlerts.length} onSearchSelect={openGlobalSearch} onPendingSelect={openPending} userName={authenticatedUser.displayName} userRole={authenticatedUser.role ?? "Utilizador"} onSwitchUser={logout} online={online} syncing={syncing} onPull={() => void pullFromDatabase()} onPush={() => void pushToDatabase()}/>
       {syncPhase !== "idle" && <div className={`sync-progress ${syncPhase}`} role="status" aria-label={syncPhase === "complete" ? "Dados atualizados" : "Sincronizando dados"}><i/></div>}
       {databaseMode !== "online" && <div className={`database-contingency ${databaseMode}`} role="status">
         <AlertTriangle size={16}/>
