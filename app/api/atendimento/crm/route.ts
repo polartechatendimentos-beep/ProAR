@@ -61,7 +61,7 @@ export async function POST(request:NextRequest){
  if(request.headers.get("sec-fetch-site")!=="same-origin"||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem inválida."},403);
  if(request.nextUrl.searchParams.get("report")==="advice"){
   const a=chatAccess(request);
-  if(!a||!a.actor.admin||!hasPermission(a.session,"comercial.visualizar"))return reply({error:"Acesso restrito à administração."},403);
+  if(!a||!a.actor.admin||!hasPermission(a.session,"comercial.editar"))return reply({error:"Acesso restrito à administração."},403);
   try{
    const raw=await request.text();if(raw.length>100)return reply({error:"Solicitação inválida."},413);
    const b=JSON.parse(raw);if(!b||Object.keys(b).length!==1||b.confirm!==true)return reply({error:"Confirme a análise agregada."},400);
