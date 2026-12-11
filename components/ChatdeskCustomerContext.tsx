@@ -16,7 +16,7 @@ function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; sho
     {showOptional && <small>{item.optional ? "Opcional" : "Escopo principal"}</small>}
   </li>)}</ul>;
 }
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
 function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
@@ -124,6 +124,16 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
   return <section className={styles.customerContext} aria-label="Ficha do cliente"><span className={styles.eyebrow}><Building2 size={13}/> FICHA DO CLIENTE</span>{error?<p role="alert">{error}</p>:!data?<p>Consultando cadastro e histórico…</p>:data.customer?<><h3>{data.customer.name}</h3><small>{data.customer.id}</small><p>{data.customer.address||"Endereço não informado."}</p><div className={styles.contextStats}><span><Wrench size={13}/>{data.equipmentCount} equipamento(s)</span><span><CalendarDays size={13}/>{data.orderCount} OS</span></div>{data.units.length>0 && <label>Unidade<select value={unit} onChange={event=>setUnit(event.target.value)}><option value="">Todas as unidades</option>{data.units.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}
     {data.equipmentOptions.length>0 && <label>Equipamento<select value={equipmentId} onChange={event=>setEquipmentId(event.target.value)}><option value="">Todos os equipamentos</option>{data.equipmentOptions.map(item=><option key={item.id} value={item.id}>{[item.name||item.id,item.serialNumber].filter(Boolean).join(" • ")}</option>)}</select></label>}
     {loadedFilter!==query?<p role="status">Atualizando o histórico…</p>:<>
+      {!!data.materialPending?.length && <details open><summary>OS aguardando peça ou material ({data.materialPending.length})</summary>
+        {data.materialPending.map(order=><article key={order.id}><b>{order.id} · {order.status}</b>
+          <span>{[order.unit,order.service].filter(Boolean).join(" · ")}</span></article>)}
+      </details>}
+      {!!data.sharedAddresses?.length && <details><summary>Visitas que podem ser combinadas</summary>
+        {data.sharedAddresses.map(group=><article key={group.visits[0].id}>
+          <b>{group.address}</b>{group.unit && <small>{group.unit}</small>}
+          <ul>{group.visits.map(visit=><li key={visit.id}>{visit.date?.split("-").reverse().join("/")} às {visit.time} · {visit.id} · {visit.service}</li>)}</ul>
+        </article>)}
+      </details>}
       {!!data.visitUpdates?.length && <details open><summary>Deslocamento e horário de hoje</summary>
         {data.visitUpdates.map(order => <article key={order.id}>
           <b>{order.id} · {order.service}</b>

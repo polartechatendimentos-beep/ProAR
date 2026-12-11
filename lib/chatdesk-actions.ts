@@ -200,9 +200,9 @@ export function appointmentReplyAllowed(order: ActionRow, customer: ActionRow | 
 
 export function chatCustomerContext(state: ActionState, rawPhone: string, filters: {unit?: string; equipmentId?: string} = {}, now = new Date()) {
   const matches = customersByPhone(state.customers, actionPhone(rawPhone));
-  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], visitUpdates:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
+  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], sharedAddresses:[], materialPending:[], visitUpdates:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
   const customer = matches[0];
-  const uniqueName = state.customers.filter(row=>row.name===customer.name).length===1;
+  const uniqueName = typeof customer.name === "string" && Boolean(customer.name.trim()) && state.customers.filter(row=>row.name===customer.name).length===1;
   const belongs = (row: ActionRow) => row.customerId ? row.customerId===customer.id : uniqueName && row.client===customer.name;
   const orders = state.serviceOrders.filter(belongs);
   const equipment = (state.moduleRecords.Equipamentos || []).filter(belongs);
@@ -217,6 +217,22 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   // Noon in São Paulo keeps the calendar date stable across month and year boundaries.
   const today = now.toLocaleDateString("sv-SE", {timeZone:"America/Sao_Paulo"});
   const tomorrow = new Date(Date.parse(today + "T12:00:00-03:00") + 86400000).toISOString().slice(0,10);
+  type SiteVisit = {id:string; date:string; time:string; service:string};
+  const sites = new Map<string, {address:string; unit:string; visits:SiteVisit[]}>();
+  for (const row of filteredOrders) {
+    const address = typeof row.address === "string" ? row.address.trim() : "";
+    if (!address || !confirmableStatus(row) || !futureSlot(row,now)) continue;
+    const unit = unitName(row);
+    const key = JSON.stringify([address.toLocaleLowerCase("pt-BR").replace(/\s+/g," "), row.unitId || unit]);
+    const group = sites.get(key) ?? {address, unit, visits:[]};
+    group.visits.push({id:String(row.id), date:String(row.date), time:String(row.time), service:String(row.service || "")});
+    sites.set(key,group);
+  }
+  const sharedAddresses = [...sites.values()].filter(group=>group.visits.length > 1);
+  for (const group of sharedAddresses) group.visits.reverse();
+  const materialPending = filteredOrders.filter(row =>
+    ["aguardando peca","aguardando material","aguardando pecas","aguardando materiais"].includes(normalize(row.status))
+  ).map(row => ({id:String(row.id), service:String(row.service || ""), unit:unitName(row), status:String(row.status)}));
   const visitUpdates = filteredOrders.filter(row => {
     if (row.date !== today || row.startedAt || row.checkInAt || row.checkOutAt) return false;
     const onWay = normalize(row.status) === "tecnico a caminho";
@@ -245,7 +261,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, sharedAddresses, materialPending, visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }

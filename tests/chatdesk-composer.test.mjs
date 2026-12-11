@@ -70,3 +70,20 @@ test("deslocamento exige status da OS e horário vencido exige conferência huma
  assert.deepEqual(chatCustomerContext(state,"17999990000",{},now).visitUpdates.map(row=>[row.id,row.onWay]),[["previsto",false],["rota",true]]);
  assert.deepEqual(chatCustomerContext(state,"17999990000",{unit:"Outra"},now).visitUpdates,[]);
 });
+
+test("triagem agrupa visitas futuras só no endereço e unidade selecionados e mostra as OS aguardando material",()=>{
+ const now=new Date("2026-12-11T12:00:00Z");
+ const customer={id:"C",name:"Clínica fictícia",phone:"17999990000"};
+ const base={customerId:"C",date:"2026-12-12",time:"09:00",status:"Agendada",address:"Rua A, 20",unit:"UBS"};
+ const rows=[{id:"A"},{id:"B",time:"10:00",address:" rua A,   20 "},{id:"C",address:"Rua A, 20-B"},
+  {id:"D",unit:"Anexo"},{id:"E",date:"2026-12-10"},{id:"F",customerId:"Outro"},
+  {id:"G",status:"Aguardando peça"},{id:"H",status:"Concluída"},{id:"I",address:""},
+  {id:"J",status:"Aguardando material",unit:"Escola"}];
+ const state={customers:[customer],moduleRecords:{},serviceOrders:rows.map(row=>({...base,...row}))};
+ const context=chatCustomerContext(state,customer.phone,{unit:"UBS"},now);
+ assert.deepEqual(context.sharedAddresses.map(g=>g.visits.map(v=>v.id)),[["A","B"]]);
+ assert.deepEqual(context.materialPending.map(v=>v.id),["G"]);
+ assert.equal(chatCustomerContext(state,customer.phone,{unit:"Escola"},now).materialPending[0].id,"J");
+ state.customers.push({...customer,id:"outro"});
+ assert.deepEqual(chatCustomerContext(state,customer.phone,{},now).sharedAddresses,[]);
+});
