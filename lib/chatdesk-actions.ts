@@ -18,8 +18,8 @@ export function parseDeskAction(command: string): DeskAction {
   const kind = Object.hasOwn(verbs,verb.toLowerCase()) ? verbs[verb.toLowerCase() as keyof typeof verbs] : undefined;
   if (!kind) throw new Error("Use cadastrar, agendar, reagendar ou confirmar, separando os campos por |.");
   const count = kind === "customer" ? 3 : kind === "schedule" ? 7 : kind === "reschedule" ? 5 : 1;
-  const withSecondTechnician = kind === "schedule" && fields.length === count + 1;
-  if ((!withSecondTechnician && fields.length !== count) || fields.some(value => !value || value.length > 500)) throw new Error("Preencha todos os campos do modelo de comando.");
+  const withExtraField = (kind === "schedule" || kind === "reschedule") && fields.length === count + 1;
+  if ((!withExtraField && fields.length !== count) || fields.some(value => !value || value.length > 500)) throw new Error("Preencha todos os campos do modelo de comando.");
   return { kind, fields };
 }
 const normalize = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
@@ -127,9 +127,18 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   if (existing) {
     const oldSlot = `${String(existing.date || "").split("-").reverse().join("/")} ${existing.time || ""}`.trim();
     const sameSlot = existing.date === date && existing.time === time;
-    const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!sameSlot ? { previousVisitDate: existing.date, previousVisitTime: existing.time, appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status: sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada", chatdeskScheduleRequestId: requestId, changeReason: "Programação alterada pela Central de atendimento" };
+    const reason = action.fields[5];
+    const status = sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada";
+    const timeline = Array.isArray(existing.timeline) ? existing.timeline : [];
+    const newSlot = date.split("-").reverse().join("/") + " às " + time;
+    const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!sameSlot ? { previousVisitDate: existing.date, previousVisitTime: existing.time, appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status, chatdeskScheduleRequestId: requestId,
+      changeReason: reason || "Programação alterada pela Central de atendimento",
+      timeline: [...timeline, {id:"reschedule:" + requestId, createdAt:now.toISOString(), previousStatus:existing.status,
+        status, technician:teamLabel, internalNote:`Reprogramação de ${oldSlot || "horário a definir"} para ${newSlot} (${durationMinutes} min).${reason ? " Motivo: " + reason : ""}`,
+        customerVisible:false, whatsappQueued:false}],
+     };
     next.serviceOrders = next.serviceOrders.map(row => row.id === existing.id ? record : row);
-    return { next, record, replay: false, summary: `Reagendar ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${teamLabel}. A mesma OS será preservada. Nenhuma mensagem será enviada.` };
+    return { next, record, replay: false, summary: `Reagendar ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${teamLabel}. ${reason ? "Motivo: " + reason + ". " : ""}A mesma OS será preservada. Nenhuma mensagem será enviada.` };
   }
   const record = { id, customerId, client: customer.name, unit: "", service, ...timing, address, status: "Agendada", createdAt: now.toISOString(), source: "Central de atendimento", changeReason: "Agendamento solicitado pelo assistente operacional" };
   next.serviceOrders.push(record);
@@ -209,6 +218,9 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   const today = now.toLocaleDateString("sv-SE", {timeZone:"America/Sao_Paulo"});
   const tomorrow = new Date(Date.parse(today + "T12:00:00-03:00") + 86400000).toISOString().slice(0,10);
   const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
+    accessRequest: confirmableStatus(row) && futureSlot(row,now)
+      ? `Para a visita de ${String(row.date).split("-").reverse().join("/")} às ${row.time}, pode confirmar ${row.address ? "se o endereço é " + String(row.address).trim() : "o endereço completo"}? Quem poderá receber a equipe no local? Se houver portaria ou instruções para a entrada, por favor nos avise.`
+      : undefined,
     visitMessage: confirmedVisitMessage(row, now),
     previousVisit: row.appointmentScheduleRevision && row.previousVisitDate && row.previousVisitTime
       ? {date:String(row.previousVisitDate), time:String(row.previousVisitTime)} : undefined,

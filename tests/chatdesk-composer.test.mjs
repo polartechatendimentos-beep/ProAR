@@ -47,3 +47,15 @@ test("visita de amanhã usa a data de Brasília e distingue resposta do WhatsApp
   assert.equal(view({...confirmation,appointmentReplyMessageId:"fixture-in"}).whatsappConfirmedAt,now.toISOString());
   assert.equal(view({...confirmation,appointmentReplyMessageId:"fixture-in",appointmentConfirmedAt:"inválido"}).whatsappConfirmedAt,undefined);
 });
+
+test("rascunho de acesso usa endereço da OS selecionada ou solicita o endereço da visita",()=>{
+ const now=new Date("2026-12-07T12:00Z");
+ const customer={id:"C",phone:"17999990000",address:"Endereço de cobrança"};
+ const order={id:"OS",customerId:"C",date:"2026-12-08",time:"12:00",status:"Agendada"};
+ const get=patch=>chatCustomerContext({customers:[customer],serviceOrders:[{...order,...patch}],moduleRecords:{}},customer.phone,{},now).upcoming[0]?.accessRequest;
+ assert.match(get({address:"Unidade fictícia"}),/08\/12\/2026 às 12:00.*Unidade fictícia/);
+ assert.match(get({}),/endereço completo/);
+ assert.doesNotMatch(get({}),/cobrança/);
+ assert.equal(get({status:"Concluída"}),undefined);
+ assert.equal(get({checkInAt:"2026-12-07T12:00Z"}),undefined);
+});

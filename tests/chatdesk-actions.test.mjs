@@ -218,3 +218,23 @@ test("Central revisa e grava a dupla uma vez e exige permissão antes da execuç
  assert.match((await denied.call({command,review:pending.review})).error,/perfil/);
  assert.deepEqual(denied.counts(),{puts:0,sends:0});
 });
+
+test("reagendamento registra motivo interno da equipe uma vez e mantém os eventos anteriores",()=>{
+ const original=prepareDeskAction(state(),parseDeskAction(schedule),requestId,now);
+ original.record.timeline=[{id:"anterior",customerVisible:true}];
+ const reason="Portaria solicitou visita à tarde";
+ const action=parseDeskAction(["reagendar",original.record.id,"2026-11-20","14:30","60","T1",reason].join(" | "));
+ const reviewed=prepareDeskAction(original.next,action,editId,now);
+ assert.ok(reviewed.summary.includes(reason));
+ assert.equal(reviewed.record.changeReason,reason);
+ const [before,event]=reviewed.record.timeline;
+ assert.equal(before.id,"anterior");
+ assert.equal(event.technician,"Lucas");
+ assert.ok(event.internalNote.includes(reason));
+ assert.match(event.internalNote,/10:00.*14:30/);
+ assert.equal(event.customerVisible,false);
+ assert.equal(event.whatsappQueued,false);
+ const replay=prepareDeskAction(reviewed.next,action,editId,now);
+ assert.equal(replay.record.timeline.length,2);
+ assert.equal(original.record.timeline.length,1);
+});

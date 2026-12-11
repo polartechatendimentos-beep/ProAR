@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 import { compareChatBudgets } from "../lib/chatdesk-budget-comparison";
-type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;previousVisit?:{date:string;time:string};whatsappConfirmedAt?:string;needsConfirmationTomorrow?:boolean;visitMessage?:string};
+type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;previousVisit?:{date:string;time:string};whatsappConfirmedAt?:string;needsConfirmationTomorrow?:boolean;accessRequest?:string;visitMessage?:string};
 type Budget = ReturnType<typeof import("../lib/chatdesk-actions").chatBudgetPreviews>[number] & { version: string; acceptanceAuthorization?: string };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const percent = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%";
@@ -127,6 +127,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
       <details open><summary>Próximas visitas</summary>{data.upcoming.length?data.upcoming.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small>{order.previousVisit && <small>Horário anterior: {order.previousVisit.date.split("-").reverse().join("/")} às {order.previousVisit.time}</small>}
         {order.whatsappConfirmedAt && <small>Confirmação pelo WhatsApp do cliente em {new Date(order.whatsappConfirmedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} (Brasília)</small>}
         {order.needsConfirmationTomorrow && <strong>Visita amanhã · confirmação pendente</strong>}
+        {onInsertVisit && order.accessRequest && <button type="button" onClick={() => { if (order.accessRequest) onInsertVisit(order.accessRequest); }}>Preparar confirmação de endereço e acesso</button>}
         {onInsertVisit && order.visitMessage && <button type="button" onClick={() => { if (order.visitMessage) onInsertVisit(order.visitMessage); }}>Inserir visita confirmada no rascunho</button>}</article>):<p>Nenhuma visita com data e horário para esta seleção.</p>}</details>
       <details><summary>Ordens de serviço • {data.filteredOrderCount} encontrada(s)</summary>{data.orders.length?data.orders.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small></article>):<p>Nenhuma OS para esta seleção.</p>}{data.filteredOrderCount>data.orders.length && <p>Mostrando as cinco OS mais recentes desta seleção.</p>}</details>
     </>}
