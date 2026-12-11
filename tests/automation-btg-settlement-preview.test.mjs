@@ -30,3 +30,20 @@ test("bloqueia valor, estado, conta, escopo e permissões divergentes",()=>{
  const duplicate=base();duplicate.moduleRecords.Financeiro.push({...duplicate.moduleRecords.Financeiro[0]});assert.throws(()=>run(duplicate));
  const reconciled=base();reconciled.moduleRecords["Conciliações"]=[{reference:receipt.endToEnd}];assert.throws(()=>run(reconciled),/já identificada/);
 });
+
+test("rejeita referências Pix já utilizadas mesmo com espaços ou caixa divergente",()=>{
+ for(const reference of ["  qa-end-to-end  ","  simulacao-btg-qa-end-to-end  "]){
+  const state=base();state.moduleRecords["Conciliações"]=[{reference}];
+  const before=structuredClone(state);
+  assert.throws(()=>previewBtgSandboxSettlement(state,company,receipt,"BANK",actor,now),/já identificada/);
+  assert.deepEqual(state,before);
+ }
+});
+test("rejeita identificador malformado e saldos inconsistentes antes da simulação",()=>{
+ assert.throws(()=>previewBtgSandboxSettlement(base(),company,{...receipt,id:"-".repeat(36)},"BANK",actor,now),/Confirmação simulada indisponível/);
+ for(const [value,settledValue,amountCents] of [[90,-10,10000],[0,-100,10000],[100.001,0,10000],[100,100,10000],[100,101,10000]]){
+  const state=base();Object.assign(state.moduleRecords.Financeiro[0],{value,settledValue});const before=structuredClone(state);
+  assert.throws(()=>previewBtgSandboxSettlement(state,company,{...receipt,amountCents},"BANK",actor,now),/saldo atual diverge/);
+  assert.deepEqual(state,before);
+ }
+});
