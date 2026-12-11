@@ -12,9 +12,11 @@ const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{
 async function access(request:NextRequest){const s=sessionFromRequest(request),company=primaryAutomationCompany();if(!s||s.role!=="Administrador"||s.companyId!==company||!hasPermission(s,"financeiro.visualizar")||!hasPermission(s,"financeiro.editar")||!(await validateCompanyAccess(company)).ok)return null;return {company,actor:s.username};}
 export async function GET(request:NextRequest){try{
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
- const charges=await automationSql().query('SELECT id,reference,amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
+ const sql=automationSql();
+ const charges=await sql.query('SELECT id,reference,title_id AS "titleId",amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
+ const [titles,history]=await Promise.all([sql.query('SELECT title_id AS id,title,balance_cents::text AS "balanceCents" FROM proar_btg_receivable_candidates($1) c WHERE NOT EXISTS(SELECT 1 FROM proar_btg_pix_sandbox p WHERE p.company_id=$1 AND p.title_id=c.title_id) ORDER BY title LIMIT 200',[a.company]),sql.query('SELECT charge_id AS "chargeId",old_status AS "oldStatus",new_status AS "newStatus",created_at AS "createdAt" FROM proar_btg_pix_sandbox_history WHERE company_id=$1 ORDER BY id DESC LIMIT 500',[a.company])]);
  const session=await btgCompanySession(a.company);
- return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,environment:"sandbox",charges});
+ return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,environment:"sandbox",charges,titles,history});
 }catch{return reply({error:"Central Pix de testes indisponível."},503);}}
 export async function POST(request:NextRequest){try{
  const a=await access(request);if(!a||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Acesso restrito."},403);
@@ -22,11 +24,12 @@ export async function POST(request:NextRequest){try{
  let b;try{b=JSON.parse(raw);}catch{return reply({error:"JSON inválido."},400);}
  const {config}=await btgCompanySession(a.company);if(!config)return reply({error:"Sandbox BTG ainda não configurado."},428);
  const sql=automationSql();
- if(b?.operation==="create"){
+ if(b?.operation==="create"||b?.operation==="create_linked"){
  const cents=pixCents(b.amount);
- if(b.confirm!==true||!uuid(b.requestId)||typeof b.reference!=="string"||!/^[A-Za-z0-9_.-]{3,100}$/.test(b.reference)||cents===null)return reply({error:"Dados inválidos."},400);
- const [row]=await sql.query("SELECT * FROM proar_btg_pix_begin($1,$2::uuid,$3,$4,$5,$6)",[a.company,b.requestId,b.reference,cents,config.company,a.actor]);
- if(!row?.charge_id)return reply({error:"Referência já utilizada ou divergente. Consulte o histórico."},409);
+ const linked=b.operation==="create_linked";
+ if(b.confirm!==true||!uuid(b.requestId)||cents===null||(linked?(typeof b.titleId!=="string"||!b.titleId||b.titleId.length>200):(typeof b.reference!=="string"||!/^[A-Za-z0-9_.-]{3,100}$/.test(b.reference)||b.reference.startsWith("TESTE-TITULO-"))))return reply({error:"Dados inválidos."},400);
+ const [row]=linked?await sql.query("SELECT * FROM proar_btg_pix_begin_linked($1,$2::uuid,$3,$4,$5,$6)",[a.company,b.requestId,b.titleId,cents,config.company,a.actor]):await sql.query("SELECT * FROM proar_btg_pix_begin($1,$2::uuid,$3,$4,$5,$6)",[a.company,b.requestId,b.reference,cents,config.company,a.actor]);
+ if(!row?.charge_id)return reply({error:"Referência já utilizada, título indisponível ou saldo alterado. Atualize e consulte o histórico."},409);
  if(!row.created)return reply({id:row.charge_id,reused:true});
  try{
  const v=await createBtgSandboxCharge(config,String(row.charge_id),cents);
