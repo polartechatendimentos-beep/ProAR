@@ -1306,7 +1306,12 @@
   .workspace .queueList .queueCard[data-channel=email] {
     --channel-mail:var(--mailbox-accent,var(--mail-oceano));
   }
-  .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
+  .workspace .queueCard[data-channel=email] > .contact {
+    border-inline-start-color:var(--mailbox-accent,var(--mail-oceano));
+  }
+  .workspace .queueCard[data-channel=email] > .contact[aria-current=true] {
+    box-shadow:inset 0 0 0 2px var(--mailbox-accent,var(--mail-oceano));
+  }  .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
   .workspace .queueControls .channelFilters [data-channel=email] svg {color:var(--mail-oceano)}
 }
 
@@ -1525,10 +1530,3 @@
 .campaignLibrary{display:grid;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.campaignLibrary label{display:grid;gap:5px;min-width:0}.campaignActions{display:flex;flex-wrap:wrap;gap:8px}.campaignActions button{min-height:36px}.campaignRecord{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);overflow-wrap:anywhere}.campaignRecord p{white-space:pre-wrap;margin:0}.campaignRecord small{color:var(--muted)}.campaignRecord details p{font-size:12px;margin-top:6px}
 
 .campaignMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.campaignMetrics>div{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;background:var(--surface-soft);min-width:0}.campaignMetrics strong{font-size:22px;font-variant-numeric:tabular-nums}.campaignMetrics small{overflow-wrap:anywhere;color:var(--muted)}
-  .workspace .queueCard[data-channel=email] > .contact {
-    border-inline-start-color:var(--mailbox-accent,var(--mail-oceano));
-  }
-  .workspace .queueCard[data-channel=email] > .contact[aria-current=true] {
-    box-shadow:inset 0 0 0 2px var(--mailbox-accent,var(--mail-oceano));
-  }
-}
