@@ -20,6 +20,49 @@ function evolutionDocumentName(document: Record<string, unknown>) {
 
 export const evolutionMessageWithoutText = "Mensagem sem texto. Consulte o anexo no WhatsApp.";
 
+function evolutionContent(value: unknown) {
+  let message = object(value);
+  // Both wrappers can be nested. View-once payloads keep their existing handling.
+  for (let depth = 0; depth < 5; depth++) {
+    const wrapper = message.ephemeralMessage ?? message.documentWithCaptionMessage;
+    if (!wrapper) break;
+    message = object(object(wrapper).message);
+  }
+  const extendedText = object(message.extendedTextMessage);
+  const image = object(message.imageMessage);
+  const video = object(message.videoMessage);
+  const document = object(message.documentMessage);
+  const audio = object(message.audioMessage);
+  const buttons = object(message.buttonsResponseMessage);
+  const list = object(message.listResponseMessage);
+  const template = object(message.templateButtonReplyMessage);
+  const mediaFileName = evolutionDocumentName(document);
+  const replyToId = [extendedText, image, video, document, audio, buttons, list, template]
+    .map(part => object(part.contextInfo).stanzaId)
+    .find((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(id));
+  const text = [message.conversation, extendedText.text, image.caption, video.caption, document.caption,
+    buttons.selectedDisplayText, list.title, template.selectedDisplayText]
+    .find((value): value is string => typeof value === "string" && Boolean(value.trim()));
+  const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
+    : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
+  return {replyToId, mediaKind, mediaFileName, text:text?.slice(0,8000)};
+}
+
+export function evolutionGroupHistory(rows:unknown[], groupId:string) {
+  const seen = new Set<string>();
+  return rows.flatMap(item => {
+    const row = object(item), key = object(row.key);
+    if (key.remoteJid !== groupId || typeof key.id !== "string" || !key.id || key.id.length > 512 || seen.has(key.id)) return [];
+    const timestamp = Number(row.messageTimestamp);
+    const at = timestamp >= 1e12 ? timestamp / 1000 : timestamp;
+    if (!Number.isFinite(at) || at <= 0 || at * 1000 > Date.now() + 300000) return [];
+    const {text, mediaKind, mediaFileName} = evolutionContent(row.message);
+    const author = key.fromMe === true ? "Equipe" : String(row.pushName || key.participant || "Participante").slice(0,100);
+    seen.add(key.id);
+    return [{id:key.id, at, author, text:text ?? (mediaKind ? "" : "Anexo ou evento"), mediaKind, mediaFileName}];
+  }).sort((a,b)=>b.at-a.at).slice(0,50).reverse();
+}
+
 function parseEvolutionMessages(value: unknown, expectedInstance: string, fromMe: boolean) {
   const body = object(value);
   if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
@@ -29,30 +72,7 @@ function parseEvolutionMessages(value: unknown, expectedInstance: string, fromMe
     if (key.fromMe !== fromMe || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
     const jid = [key.remoteJidAlt, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
     if (typeof jid !== "string") return [];
-    let message = object(row.message);
-    // Both wrappers can be nested. View-once payloads keep their existing handling.
-    for (let depth = 0; depth < 5; depth++) {
-      const wrapper = message.ephemeralMessage ?? message.documentWithCaptionMessage;
-      if (!wrapper) break;
-      message = object(object(wrapper).message);
-    }
-    const extendedText = object(message.extendedTextMessage);
-    const image = object(message.imageMessage);
-    const video = object(message.videoMessage);
-    const document = object(message.documentMessage);
-    const audio = object(message.audioMessage);
-    const buttons = object(message.buttonsResponseMessage);
-    const list = object(message.listResponseMessage);
-    const template = object(message.templateButtonReplyMessage);
-    const mediaFileName = evolutionDocumentName(document);
-    const replyToId = [extendedText, image, video, document, audio, buttons, list, template]
-      .map(part => object(part.contextInfo).stanzaId)
-      .find((id): id is string => typeof id === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(id));
-    const text = [message.conversation, extendedText.text, image.caption, video.caption, document.caption,
-      buttons.selectedDisplayText, list.title, template.selectedDisplayText]
-      .find((value): value is string => typeof value === "string" && Boolean(value.trim()));
-    const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
-      : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
+    const {replyToId, mediaKind, mediaFileName, text} = evolutionContent(row.message);
     const timestamp = Number(row.messageTimestamp);
     const millis = timestamp > 1000000000000 ? timestamp : timestamp * 1000;
     if (!Number.isFinite(millis) || millis <= 0 || millis > Date.now() + 300000 || !Number.isFinite(new Date(millis).getTime())) return [];

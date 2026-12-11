@@ -52,3 +52,17 @@ test("buscas salvas valorizam a grafia original e removem termos repetidos ou in
   assert.deepEqual(savedAttendanceSearches([" Orçamento ", true, "orcamento", "", "OS-42"]), ["Orçamento", "OS-42"]);
   assert.deepEqual(savedAttendanceSearches(null), []);
 });
+
+test("histórico de grupo exibe anexos e legendas uma vez, com autoria e horário corretos",async()=>{
+ const {evolutionGroupHistory}=await import("../lib/chatdesk-events.ts");
+ const group="123456@g.us",at=1700000000;
+ const row=(id,message,fromMe=false)=>({key:{id,remoteJid:group,fromMe},message,messageTimestamp:at,pushName:"Pessoa fictícia"});
+ const pdf=row("doc",{ephemeralMessage:{message:{documentWithCaptionMessage:{message:{documentMessage:{fileName:"pasta/Visita.pdf",caption:"Revisão da visita"}}}}}},true);
+ const other={...pdf,key:{...pdf.key,id:"outro",remoteJid:"222222@g.us"}};
+ const history=evolutionGroupHistory([other,pdf,{...pdf}, {...row("audio",{audioMessage:{}}),messageTimestamp:(at+1)*1000},row("oculto",{viewOnceMessage:{message:{imageMessage:{caption:"Privada"}}}})],group);
+ assert.equal(history.length,3);
+ const doc=history.find(item=>item.id==="doc");
+ assert.deepEqual([doc.author,doc.mediaKind,doc.mediaFileName,doc.text],["Equipe","documento","Visita.pdf","Revisão da visita"]);
+ assert.deepEqual([history.at(-1).mediaKind,history.at(-1).at,history.at(-1).author],["áudio",at+1,"Pessoa fictícia"]);
+ assert.equal(history.find(item=>item.id==="oculto").text,"Anexo ou evento");
+});
