@@ -300,6 +300,30 @@ test("authorized CRM review distinguishes an unquoted proposal answer from unrel
  assert.equal(crmItemsForChat(corrected.next,conversation,caps,stamp)[0].proposalResponseAt,undefined);
 });
 
+test("aceite manual vincula mensagem à revisão enviada e aprova uma única vez",()=>{
+ const created=draft(),state=approve(created,{status:"Enviado",updatedAt:"2026-11-28T12:00Z"});
+ const [budget]=chatBudgetPreviews(state,phone);
+ const document={id:"sent",direction:"out",text:"Orçamento",at:"2026-11-28T12:00Z",status:"accepted",
+  providerMessageId:"provider-current",budgetDocument:{id:budget.id,version:budgetVersion(budget),sha256:"fixture"}};
+ const inbound={...incoming("accept","Confirmo a aprovação"),replyToId:document.providerMessageId};
+ const conversation={...chat,messages:[...chat.messages,document,inbound]};
+ const card=crmItemsForChat(state,conversation,caps,stamp)[0];
+ assert.ok(card.proposalReview.acceptanceCandidates.some(row=>row.id===inbound.id));
+ const action=parseCrmAction({action:"reviewReply",phone,key:card.key,budgetId:card.budgetId,
+  version:card.proposalReview.version,messageId:inbound.id,kind:"acceptance"});
+ const prepared=prepareCrmAction(state,conversation,action,stamp,"qa");
+ const saved=prepareOperationalState(state,prepared.next,{username:"qa",can:()=>true},stamp.toISOString());
+ assert.equal(saved.moduleRecords.Orçamentos[0].status,"Aprovado");
+ assert.ok(confirmedCrmAction(saved,prepared,conversation));
+ assert.equal(prepareCrmAction(saved,conversation,action,stamp).replay,true);
+ assert.equal(crmItemsForChat(saved,conversation,caps,stamp)[0].acceptanceEvidenceAt,inbound.at);
+ const revised={...saved,moduleRecords:{...saved.moduleRecords,Orçamentos:[{...saved.moduleRecords.Orçamentos[0],value:170}]}};
+ assert.throws(()=>prepareCrmAction(revised,conversation,{action:"convert",phone,budgetId:budget.id},stamp),/revisão aprovada mudou/);
+ assert.deepEqual(saved.serviceOrders,[]);
+ assert.throws(()=>prepareCrmAction(state,{...conversation,messages:[...chat.messages,inbound]},action,stamp),/não está disponível/);
+ assert.throws(()=>prepareCrmAction(state,{...conversation,messages:[...chat.messages,document,{...inbound,replyToId:"previous"}]},action,stamp),/não está disponível/);
+ assert.throws(()=>prepareCrmAction(state,{...conversation,optOut:true},action,stamp),/proposta mudou/);
+});
 test("CRM draft preserves collected facts and explicit deal type without copying another request or setting prices",()=>{
  const conversation={...chat,messages:[
   incoming("old","Avenida Antiga 1","2026-12-01T14:00Z"),

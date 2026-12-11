@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 157, 159–160, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 109 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155–156, 158, 161–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 171 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–160, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 110 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 161–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 170 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -600,3 +600,7 @@ O fixture cobre proposta substituída, isolamento por cliente e preservação da
 ## Empenho ou autorização junto ao aceite
 
 - **157, parcialmente validado.** O aceite do orçamento oferece um campo opcional para o número de empenho ou autorização. O servidor exige edição comercial e valida o vínculo com a transição para aprovado. O número fica disponível na Gestão e na ficha comercial autorizada do Atendimento. O teste cobre gravação, permissão, tamanho, tentativa fora do aceite e tentativa de sobrescrever o registro aprovado. Falta homologação autenticada na prévia.
+
+## Evidência de aceite no Atendimento
+
+- **156, parcialmente validado.** A classificação do CRM permite confirmar aceite explícito a partir de uma mensagem recebida após o envio do PDF da revisão vigente. O servidor verifica versão, cliente, conversa, validade, alçada e permissão comercial, e registra o aceite junto à aprovação. O teste cobre confirmação, repetição, ausência de envio comprovado, citação de outra mensagem e contato com interrupção solicitada. Falta homologação autenticada.

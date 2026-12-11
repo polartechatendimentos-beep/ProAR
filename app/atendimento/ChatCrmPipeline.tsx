@@ -42,7 +42,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  const [lossReason,setLossReason]=useState("");
  const [lossComment,setLossComment]=useState("");
  const [reviewMessage,setReviewMessage]=useState("");
- const [reviewKind,setReviewKind]=useState<"proposal"|"other">("proposal");
+ const [reviewKind,setReviewKind]=useState<"proposal"|"other"|"acceptance">("proposal");
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const locked=useRef(false);
  const readRequest=useRef<AbortController|null>(null);
@@ -195,6 +195,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      {item.lossReason&&<small>Motivo da perda · {item.lossReason}</small>}
      {item.lossComment&&<small>Comentário do cliente · {item.lossComment}</small>}
      {item.proposalResponseAt&&<small>Resposta vinculada à proposta</small>}
+     {item.acceptanceEvidenceAt&&<small>Aceite desta revisão em {new Date(item.acceptanceEvidenceAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}
      {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno atrasado · mais de 48 h</small>}
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>
@@ -233,16 +234,17 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    {confirmation.action==="reviewReply"&&<div>
     <label>Mensagem recebida<select value={reviewMessage} onChange={event=>{
      setReviewMessage(event.target.value);
-     setReviewKind(confirmation.item.proposalReview?.candidates.find(candidate=>candidate.id===event.target.value)?.kind||"proposal");
     }}>
      <option value="">Selecione</option>
-     {confirmation.item.proposalReview?.candidates.map(candidate=><option key={candidate.id} value={candidate.id}>
+     {(reviewKind==="acceptance"?confirmation.item.proposalReview?.acceptanceCandidates:confirmation.item.proposalReview?.candidates)?.map(candidate=><option key={candidate.id} value={candidate.id}>
       {new Date(candidate.at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} · {candidate.text}
      </option>)}
     </select></label>
-    <label>Assunto<select value={reviewKind} onChange={event=>setReviewKind(event.target.value==="other"?"other":"proposal")}>
+    <label>Assunto<select value={reviewKind} onChange={event=>{setReviewMessage("");setReviewKind(event.target.value==="acceptance"?"acceptance":event.target.value==="other"?"other":"proposal");}}>
      <option value="proposal">Sobre esta proposta</option><option value="other">Outro assunto</option>
+     {!!confirmation.item.proposalReview?.acceptanceCandidates.length && <option value="acceptance">Aceite explícito desta revisão</option>}
     </select></label>
+    {reviewKind==="acceptance" && <p>Confirme somente se o texto selecionado aprova a proposta. A confirmação registra a aprovação no orçamento.</p>}
    </div>}
    <button type="button" disabled={busy||(confirmation.action==="reviewReply"&&!reviewMessage)||(confirmation.action==="loss"&&(!lossReason||(lossReason==="Outro"&&!lossComment.trim())))} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
    <button type="button" disabled={busy} onClick={()=>setConfirmation(null)}>Cancelar</button>

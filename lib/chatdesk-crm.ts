@@ -8,15 +8,16 @@ import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage}
 
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
-type ProposalReplyKind="proposal"|"other";
+type ProposalReplyKind="proposal"|"other"|"acceptance";
 type ProposalReplyReview={kind:ProposalReplyKind;messageId:string;version:string;actor:string;reviewedAt:string;messageAt:string};
 type ProposalReplyCandidate={id:string;at:string;text:string;kind?:ProposalReplyKind};
 type CrmBusinessKind = "one-off"|"recurring";
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
- history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; proposalReview?:{version:string;candidates:ProposalReplyCandidate[]}; stageReason?:string;
+ history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; proposalReview?:{version:string;candidates:ProposalReplyCandidate[];acceptanceCandidates:ProposalReplyCandidate[]}; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  businessKind?:CrmBusinessKind; draftContext?:ReturnType<typeof crmBudgetContext>; draftContextVersion?:string;
+ acceptanceEvidenceAt?:string;
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
 export type CrmLossReason = "Preço" | "Prazo" | "Concorrência" | "Escopo diferente" | "Capacidade ou equipamento" | "Serviço adiado" | "Outro";
@@ -70,7 +71,7 @@ export function parseCrmAction(body:unknown):CrmAction{
  }
  if(row.action==="reviewReply"&&sourceKey&&recordId(row.budgetId)&&typeof row.version==="string"
   &&/^[a-f0-9]{64}$/.test(row.version)&&typeof row.messageId==="string"&&row.messageId.length>0&&row.messageId.length<=220
-  &&(row.kind==="proposal"||row.kind==="other")){
+  &&(row.kind==="proposal"||row.kind==="other"||row.kind==="acceptance")){
   return {action:"reviewReply",phone,key:sourceKey,budgetId:String(row.budgetId),version:row.version,messageId:row.messageId,kind:row.kind};
  }
  if((row.action==="loss"||row.action==="reopen")&&sourceKey&&recordId(row.budgetId)){
@@ -161,18 +162,26 @@ function proposalReplies(chat:ChatConversation,quote:Row,version:string,now:Date
   &&Date.parse(message.at)>=lower&&Date.parse(message.at)<=upper)
   .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  const quoted=messages.find(message=>message.replyToId&&sentIds.has(message.replyToId));
- const reviewedAt=reviews.filter(review=>review.kind==="proposal"&&Date.parse(review.messageAt)>=lower&&Date.parse(review.messageAt)<=upper)
+ const reviewedAt=reviews.filter(review=>review.kind!=="other"&&Date.parse(review.messageAt)>=lower&&Date.parse(review.messageAt)<=upper)
   .map(review=>review.messageAt);
  const responseAt=[...reviewedAt,...(quoted?[quoted.at]:[])].sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
  const candidates=messages.filter(message=>!message.replyToId||!sentIds.has(message.replyToId)).slice(0,8)
   .map(message=>({id:message.id,at:message.at,text:bounded(message.text,160)||"Mensagem sem texto",
    kind:reviews.find(review=>review.messageId===message.id)?.kind}));
- return {responseAt,candidates};
+ const acceptanceCandidates = messages.filter(message => bounded(message.text,160) &&
+  sends.some(sent => Date.parse(sent.dispatchAt || sent.at) <= Date.parse(message.at)) &&
+  (!message.replyToId || sentIds.has(message.replyToId))).slice(0,8)
+  .map(message=>({id:message.id,at:message.at,text:bounded(message.text,160)}));
+ return {responseAt,candidates,acceptanceCandidates};
 }
 
 function proposalReplyReviews(quote:Row,version:string):ProposalReplyReview[] {
  return Array.isArray(quote.crmReplyReviews)?quote.crmReplyReviews.filter((review):review is ProposalReplyReview=>
-  Boolean(review&&review.version===version&&typeof review.messageId==="string"&&(review.kind==="proposal"||review.kind==="other"))):[];
+  Boolean(review&&review.version===version&&typeof review.messageId==="string"&&["proposal","other","acceptance"].includes(review.kind))):[];
+}
+
+function recordedAcceptance(quote: Row): ProposalReplyReview | undefined {
+ return Array.isArray(quote.crmReplyReviews) ? quote.crmReplyReviews.find(review => review?.kind === "acceptance") : undefined;
 }
 
 export function completeAnsweredCrmFollowUp(state:ActionState,chat:ChatConversation,now:Date):ChatConversation|null {
@@ -196,12 +205,15 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  const weekEnd=agendaDates(today,"Semana").at(-1) || today;
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
   const order=linkedOrder(state,quote,customer!);
-  const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut;
+  const stage=quoteStage(quote,order);
   const sentAt=Date.parse(String(quote.updatedAt||quote.createdAt||""));
   const version=budgetVersions.get(String(quote.id));
+  const acceptance = recordedAcceptance(quote);
+  const canConvert=caps.convert&&stage==="approved"&&commercialEligibility(quote,now)&&!chat.optOut&&(!acceptance||acceptance.version===version);
   const replies=version?proposalReplies(chat,quote,version,now):undefined;
   const proposalResponseAt=replies?.responseAt;
-  const proposalReview=caps.draft&&stage==="sent"&&version&&replies?.candidates.length?{version,candidates:replies.candidates}:undefined;
+  const proposalReview=caps.draft&&stage==="sent"&&version&&replies&&(replies.candidates.length||replies.acceptanceCandidates.length)
+   ?{version,candidates:replies.candidates,acceptanceCandidates:released(quote)&&activeQuote(quote,now)&&!chat.optOut?replies.acceptanceCandidates:[]}:undefined;
   const followUpPausedUntil=stage==="sent" && !chat.optOut && isChatSnoozed(chat,now.getTime()) ? chat.snoozedUntil : undefined;
   const followUpOverdue=!proposalResponseAt&&!chat.optOut&&!followUpPausedUntil&&stage==="sent"&&Number.isFinite(sentAt)&&now.getTime()-sentAt>=48*60*60*1000;
   const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(chat.optOut?"Contato solicitou interrupção.":proposalResponseAt?"Revisar a resposta recebida sobre a proposta.":followUpPausedUntil?"Retorno em pausa até o prazo registrado.":followUpOverdue?"Orçamento em negociação sem atualização há mais de 48 horas. Confira a resposta do cliente antes de preparar retorno.":"Acompanhar o retorno do orçamento.") :
@@ -217,7 +229,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const canManage=caps.draft&&!hasConversion(state,quote.id);
   const canLose=canManage&&stage==="sent";
   const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
-  return {...base,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
+  return {...base,acceptanceEvidenceAt:acceptance?.version===version?acceptance?.messageAt:undefined,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
    lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,proposalReview,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
@@ -266,17 +278,24 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  const budgetId=String(quote.id);
  if(action.action==="reviewReply"){
   const budget=chatBudgetPreviews(state,chat.phone).find(item=>item.id===budgetId);
-  if(!budget||budgetVersion(budget)!==action.version||quoteStage(quote,undefined)!=="sent"||hasConversion(state,budgetId))
+  if(!budget||budgetVersion(budget)!==action.version||hasConversion(state,budgetId))
    throw new CrmError("A proposta mudou ou foi encerrada. Atualize o funil.");
-  const candidates=proposalReplies(chat,quote,action.version,now).candidates;
+  const reviews=proposalReplyReviews(quote,action.version);
+  const previousReview=reviews.find(review=>review.messageId===action.messageId);
+  if(action.kind==="acceptance"&&previousReview?.kind==="acceptance"&&customerApproved(quote))
+   return {next:state,budgetId,replay:true,replyReview:previousReview};
+  if(quoteStage(quote,undefined)!=="sent" || (action.kind==="acceptance"&&(chat.optOut||!released(quote)||!activeQuote(quote,now))))
+   throw new CrmError("A proposta mudou ou foi encerrada. Atualize o funil.");
+  const replies=proposalReplies(chat,quote,action.version,now);
+  const candidates=action.kind==="acceptance"?replies.acceptanceCandidates:replies.candidates;
   const candidate=candidates.find(message=>message.id===action.messageId);
   if(!candidate)
    throw new CrmError("A mensagem não está disponível para classificar nesta proposta.");
-  const reviews=proposalReplyReviews(quote,action.version);
-  const previousReview=reviews.find(review=>review.messageId===action.messageId);
   if(previousReview?.kind===action.kind)return {next:state,budgetId,replay:true,replyReview:previousReview};
   const replyReview={kind:action.kind,version:action.version,messageId:action.messageId,messageAt:candidate.at,actor,reviewedAt:now.toISOString()};
-  const updated={...quote,crmReplyReviews:[replyReview,...reviews.filter(review=>review.messageId!==action.messageId)].slice(0,100)};
+  const history: ProposalReplyReview[] = Array.isArray(quote.crmReplyReviews) ? quote.crmReplyReviews : [];
+  const updated={...quote,...(action.kind==="acceptance"?{status:"Aprovado"}:{}),crmReplyReviews:[replyReview,
+   ...history.filter(review=>review&&(review.version!==action.version||review.messageId!==action.messageId))].slice(0,100)};
   return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":quotes(state).map(row=>row===quote?updated:row)}},
    budgetId,replay:false,replyReview};
  }
@@ -310,6 +329,11 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  if(state.serviceOrders.some(order=>order.sourceBudgetId===budgetId)||(state.moduleRecords.Vendas||[]).some(sale=>sale.sourceBudgetId===budgetId)||terminalQuote(quote.status))throw new CrmError("O orçamento já foi convertido ou encerrado. Confira o registro no ERP.");
  if(chat.optOut)throw new CrmError("O contato solicitou interrupção. Revise o atendimento.");
  if(!commercialEligibility(quote,now))throw new CrmError("É necessário o aceite explícito do cliente, orçamento vigente e alçada aprovada quando aplicável.");
+ const acceptance = recordedAcceptance(quote);
+ if(acceptance){
+  const budget=chatBudgetPreviews(state,chat.phone).find(item=>item.id===budgetId);
+  if(!budget||budgetVersion(budget)!==acceptance.version)throw new CrmError("A revisão aprovada mudou. Registre um novo aceite antes de abrir a OS.");
+ }
  if(typeof quote.value!=="number"||!Number.isFinite(quote.value)||quote.value<0||!Array.isArray(quote.purchaseItems))throw new CrmError("Revise os itens e o valor aprovado antes de abrir a OS.");
  const items=quote.purchaseItems.filter(row=>row&&typeof row==="object"&&row.kind!=="Custo adicional"&&!(row.kind==="Serviço"&&row.optional===true));
  if(!items.length||items.length>150||!items.some(item=>item.kind==="Serviço")||items.some(item=>!["Serviço","Produto"].includes(item.kind)
@@ -343,7 +367,7 @@ export function confirmedCrmAction(state:ActionState, prepared:Prepared,chat:Cha
   &&JSON.stringify(quote.crmDraftContext)===JSON.stringify(prepared.draft.context));
  if(prepared.replyReview){
   const review=prepared.replyReview;
-  return Boolean(quote&&proposalReplyReviews(quote,review.version).some(saved=>saved.messageId===review.messageId
+  return Boolean(quote&&(review.kind!=="acceptance"||customerApproved(quote))&&proposalReplyReviews(quote,review.version).some(saved=>saved.messageId===review.messageId
    &&saved.kind===review.kind&&saved.actor===review.actor&&saved.messageAt===review.messageAt&&saved.reviewedAt===review.reviewedAt));
  }
  if(prepared.loss)return Boolean(quote&&lostQuote(quote)&&quote.crmLossReason===prepared.loss.reason&&(quote.crmLossComment||"")===prepared.loss.comment);
