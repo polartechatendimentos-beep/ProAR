@@ -1,3 +1,4 @@
+import {btgSandboxConfig} from "@/lib/automation-btg-pix";
 import {merchantConfigured} from "@/lib/automation-merchant-receipts";
 import {certificateAdapterConfigured} from "@/lib/automation-certificate-adapter";
 import {NextRequest,NextResponse} from "next/server";
@@ -18,7 +19,7 @@ export async function GET(request:NextRequest){
  const workerConfigured=(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32;
  const outboundConfigured=(()=>{try{const u=new URL(process.env.PROAR_AUTOMATION_OUTBOUND_URL||"");return u.protocol==="https:"&&!u.username&&!u.password&&!u.hash&&!u.port&&(process.env.PROAR_AUTOMATION_OUTBOUND_SECRET||"").length>=32;}catch{return false;}})();
  const fiscalConfigured=(url:string|undefined,token:string|undefined)=>{try{const u=new URL(url||"");return !!token&&u.protocol==="https:"&&!u.username&&!u.password&&!u.hash;}catch{return false;}};
- const readiness={merchantConfigured:merchantConfigured(),certificateAdapterConfigured:certificateAdapterConfigured(),dfeConfigured:fiscalConfigured(process.env.NFE_DISTRIBUTION_API_URL,process.env.NFE_DISTRIBUTION_API_TOKEN),nfseConfigured:fiscalConfigured(process.env.PROAR_SEFIN_NACIONAL_ADAPTER_URL,process.env.PROAR_SEFIN_NACIONAL_ADAPTER_TOKEN),cronCredential:Boolean(process.env.CRON_SECRET),workerConfigured,documentAiEnabled:process.env.PROAR_DOSSIER_AI_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY),operationalAiCredential:Boolean(process.env.OPENAI_API_KEY),privateStorageDeclared:Boolean(process.env.BLOB_READ_WRITE_TOKEN||process.env.BLOB_STORE_ID),outboundConfigured};
+ const readiness={btgSandboxConfigured:!!btgSandboxConfig(),merchantConfigured:merchantConfigured(),certificateAdapterConfigured:certificateAdapterConfigured(),dfeConfigured:fiscalConfigured(process.env.NFE_DISTRIBUTION_API_URL,process.env.NFE_DISTRIBUTION_API_TOKEN),nfseConfigured:fiscalConfigured(process.env.PROAR_SEFIN_NACIONAL_ADAPTER_URL,process.env.PROAR_SEFIN_NACIONAL_ADAPTER_TOKEN),cronCredential:Boolean(process.env.CRON_SECRET),workerConfigured,documentAiEnabled:process.env.PROAR_DOSSIER_AI_ENABLED==="true"&&Boolean(process.env.OPENAI_API_KEY),operationalAiCredential:Boolean(process.env.OPENAI_API_KEY),privateStorageDeclared:Boolean(process.env.BLOB_READ_WRITE_TOKEN||process.env.BLOB_STORE_ID),outboundConfigured};
  return reply({readiness,health:health[0]??null,signals,workerConfigured:(process.env.PROAR_RPA_WORKER_SECRET||"").length>=32,observedAt:new Date().toISOString()});
  }catch{return reply({error:"Monitoramento indisponível."},503);}
 }
