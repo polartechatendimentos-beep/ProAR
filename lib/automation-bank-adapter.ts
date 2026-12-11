@@ -12,7 +12,8 @@ export function bankAdapterConfig(){
 export function statementPeriod(from:unknown,to:unknown){
  if(!validBankRow({date:from,amount:1})||!validBankRow({date:to,amount:1})||typeof from!=="string"||typeof to!=="string")return null;
  const diff=(Date.parse(to)-Date.parse(from))/86400000;
- const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+ const today=["year","month","day"].map(k=>parts.find(p=>p.type===k)?.value??"").join("-");
  return diff>=0&&diff<=6&&to<=today?{from,to}:null;
 }
 export function normalizeStatement(raw:unknown,req:StatementRequest){
