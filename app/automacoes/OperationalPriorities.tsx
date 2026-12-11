@@ -1,0 +1,13 @@
+"use client";
+import {useEffect,useState} from "react";
+import Link from "next/link";
+import {ListChecks,RefreshCw} from "lucide-react";
+import {operationalGroups,type OperationalGroup,type PriorityCode} from "@/lib/automation-operational-priorities";
+import styles from "./automation.module.css";
+type Data={available:OperationalGroup[];priorities:{code:PriorityCode;group:OperationalGroup;label:string;description:string;href:string;total:number}[];observedAt:string;complete:boolean};
+const labels:Record<OperationalGroup,string>={operations:"Operações",relationship:"Relacionamento",campaigns:"Campanhas"};
+export default function OperationalPriorities(){
+ const [data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(true),[refresh,setRefresh]=useState(0);
+ useEffect(()=>{const a=new AbortController();setBusy(true);setData(null);setError("");void fetch("/api/automation/priorities",{cache:"no-store",signal:a.signal}).then(async r=>{const b=await r.json();if(!r.ok)throw Error(b.error);if(!a.signal.aborted)setData(b);}).catch(e=>{if(!a.signal.aborted)setError(e.message||"Consulta indisponível.");}).finally(()=>{if(!a.signal.aborted)setBusy(false);});return()=>a.abort();},[refresh]);
+ return <section className={styles.panel}><div className={styles.history}><h2><ListChecks size={17} aria-hidden="true"/> Prioridades operacionais integradas</h2><button disabled={busy} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={15}/> Atualizar</button></div><p>Resumo consultivo com ordem de revisão definida por regras. Não é uma fila de execução, não reinicia processos e não envia mensagens.</p>{error&&<p role="alert" className={styles.error}>{error}</p>}{busy&&<p>Consultando fontes...</p>}{data&&<><div className={styles.metrics}>{operationalGroups.map(g=><article key={g}><strong>{data.available.includes(g)?data.priorities.filter(p=>p.group===g).length:"—"}</strong><span>{labels[g]} · {data.available.includes(g)?"tipos de pendência":"fonte indisponível"}</span></article>)}</div>{!data.complete&&<p role="alert">Consulta parcial. Fontes indisponíveis não foram consideradas como zero.</p>}{!data.priorities.length&&<p>{data.complete?"Nenhuma pendência nos indicadores consultados.":"Nenhuma pendência nas fontes disponíveis."} Isso não garante a integridade de todos os processos.</p>}{data.priorities.map(p=><article className={styles.run} key={p.code}><div><b>{p.label} · {p.total}</b><p>{p.description}</p><small>{labels[p.group]}</small></div><Link href={p.href}>Conferir</Link></article>)}<small>Consulta: {new Date(data.observedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}. Os tipos de pendência podem se referir aos mesmos registros; não são somados como casos únicos.</small></>}</section>;
+}
