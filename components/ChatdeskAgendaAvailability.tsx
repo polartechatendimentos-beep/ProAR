@@ -23,9 +23,10 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
     setSlots([]);
     try {
       const search = new URLSearchParams({contextPhone:phone,agendaAvailability:"1",specialty:selectedSpecialty});
-      params?.forEach((value, key) => { if (typeof value === "string") search.set(key, value); });
-      const response = await fetch("/api/atendimento/acoes?" + search, {
-        headers:{"X-Proar-Company-ID":companyId}, cache:"no-store", signal:controller.signal,
+      const body = params && Object.fromEntries([...params.entries()].map(([key,value]) => [key,String(value).trim()]));
+      const response = await fetch("/api/atendimento/acoes" + (body ? "" : "?" + search), {
+        headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"}, cache:"no-store", signal:controller.signal,
+        ...(body ? {method:"POST",body:JSON.stringify({...body,kind:"agendaAvailability",phone,specialty:selectedSpecialty})} : {}),
       });
       const data = await response.json();
       if (controller.signal.aborted) return;
@@ -67,6 +68,9 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
           <label>De<input type="time" name="from" required/></label>
           <label>Até<input type="time" name="to" required/></label>
           <label>Duração (min)<input type="number" name="duration" min="15" max="480" required/></label>
+          <label>Endereço da nova visita<input name="address" maxLength={300} autoComplete="off"/></label>
+          <label>Deslocamento estimado (min)<input type="number" name="travelMinutes" min="1" max="240"/></label>
+          <small>Preencha os dois campos para considerar o deslocamento entre endereços. Use o tempo estimado pela equipe.</small>
           <button type="submit">{busy ? "Consultando…" : "Buscar horários"}</button>
         </fieldset>
       </form>}

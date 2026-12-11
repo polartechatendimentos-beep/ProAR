@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–162, 164, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 113 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 163, 165–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 167 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–164, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 114 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 165–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 166 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -610,3 +610,5 @@ O fixture cobre proposta substituída, isolamento por cliente e preservação da
 - **161–162, parcialmente validados.** O painel OS e agenda consulta uma faixa no dia escolhido para um técnico ativo e usa a duração prevista para sugerir inícios em intervalos de 15 minutos. A consulta respeita a empresa da sessão e as permissões da agenda e da conversa. O teste cobre conflitos do técnico e do cliente, horários passados, duração, dados incompletos e ausência de gravação. Falta teste autenticado na prévia. Deslocamento, especialidades e recursos compartilhados ficam nos itens seguintes.
 
 - **164, parcialmente validado.** A consulta de agenda do Atendimento filtra técnicos pelas competências confirmadas no cadastro. O servidor confere novamente a competência ao consultar horários. O fixture cobre técnicos inativos, homônimos, cadastros sem competência e tipos inválidos. VRF está disponível no cadastro de competências e no filtro. Falta homologação autenticada.
+
+- **163, parcialmente validado.** O atendente pode informar o endereço da nova visita e uma estimativa de deslocamento. A consulta reserva essa margem antes e depois de visitas do técnico em endereços diferentes ou desconhecidos e mantém os conflitos do cliente sem margem adicional. O teste sintético cobre endereços iguais e diferentes, horários limítrofes e estimativas inválidas. Falta homologar a interface. A margem é informada pela equipe, sem cálculo automático de rota.

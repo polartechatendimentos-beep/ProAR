@@ -20,10 +20,16 @@ export function chatAgendaTechnicians(state: ActionState, specialty = "") {
   return staff.filter(row => eligible.has(row.name.trim())).map(({id,name}) => ({id,name}));
 }
 
-export function chatAgendaAvailability(state: ActionState, phone: string, date: string, from: string, to: string, duration: number, technicianId: string, now = new Date()) {
+type TravelEstimate = { address: string; minutes: number };
+
+export function chatAgendaAvailability(state: ActionState, phone: string, date: string, from: string, to: string, duration: number, technicianId: string, now = new Date(), travel?: TravelEstimate) {
   if (!validAgendaDate(date) || date < agendaToday(now) || !validTime.test(from) || !validTime.test(to) ||
       minutes(to) <= minutes(from) || !Number.isInteger(duration) || duration < 15 || duration > 480) {
     throw new Error("Informe data, faixa de horários e duração entre 15 e 480 minutos.");
+  }
+  const destination = nameKey(travel?.address).replace(/\s+/g, " ");
+  if (travel && (!destination || destination.length > 300 || !Number.isInteger(travel.minutes) || travel.minutes < 1 || travel.minutes > 240)) {
+    throw new Error("Informe o endereço da visita e uma estimativa de deslocamento entre 1 e 240 minutos.");
   }
   const customer = uniqueAppointmentCustomer(state.customers, phone);
   if (!customer || /inativ|excluid|arquivad/.test(nameKey(customer.status))) throw new Error("Vincule um cadastro ativo à conversa.");
@@ -43,7 +49,9 @@ export function chatAgendaAvailability(state: ActionState, phone: string, date: 
     const start = minutes(String(order.time));
     const length = Number(order.estimatedDurationMinutes ?? order.durationMinutes);
     if (!Number.isInteger(length) || length < 1 || start + length > 1440) return { slots: [], incomplete: true };
-    busy.push({ start, end: start+length });
+    const previousAddress = nameKey(order.address).replace(/\s+/g, " ");
+    const buffer = travel && technicianMatches && (!previousAddress || previousAddress !== destination) ? travel.minutes : 0;
+    busy.push({ start: start-buffer, end: start+length+buffer });
   }
   const slots = [];
   for (let start = minutes(from); start + duration <= minutes(to) && slots.length < 8; start+=15) {

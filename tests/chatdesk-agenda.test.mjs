@@ -39,3 +39,18 @@ test("recusa horário passado, técnico inválido e agenda incompleta", () => {
   assert.throws(() => chatAgendaAvailability(state,phone,date,"08:00","10:30",30,"T2",now),/técnico/);
   assert.throws(() => chatAgendaAvailability(state,phone,"2026-12-10","08:00","10:30",30,"T1",now),/Informe data/);
 });
+
+test("considera o deslocamento antes e depois das visitas do técnico", () => {
+  const visit = {date,time:"09:00",durationMinutes:30,employeeId:"T1",address:"Rua A, 10"};
+  const other = {date,time:"10:15",durationMinutes:15,employeeId:"T2",customerId:"C1",address:"Rua B, 20"};
+  const query = (address, length = 15) => chatAgendaAvailability({...state,serviceOrders:[visit,other]},phone,date,"08:30","11:00",15,"T1",now,{address,minutes:length});
+  const distant = query("Rua C, 30").slots.map(slot => slot.start);
+  assert.ok(distant.includes("08:30"));
+  assert.ok(!distant.includes("08:45"));
+  assert.ok(!distant.includes("09:30"));
+  assert.ok(distant.includes("09:45"));
+  assert.ok(distant.includes("10:00"));
+  assert.ok(distant.includes("10:30"));
+  assert.ok(query("rua a, 10").slots.some(slot => slot.start === "09:30"));
+  assert.throws(() => query("Rua C, 30", 241), /estimativa de deslocamento/);
+});
