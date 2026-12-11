@@ -1,0 +1,45 @@
+import {NextRequest,NextResponse} from "next/server";
+import {sessionFromRequest,hasPermission} from "@/lib/permissions";
+import {validateCompanyAccess} from "@/lib/company-access";
+import {automationSql,primaryAutomationCompany} from "@/lib/automation-production";
+import {btgSandboxConfig,pixCents,createBtgSandboxCharge,observeBtgSandboxCharge} from "@/lib/automation-btg-pix";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+export const maxDuration=30;
+const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(x);
+async function access(request:NextRequest){const s=sessionFromRequest(request),company=primaryAutomationCompany();if(!s||s.role!=="Administrador"||s.companyId!==company||!hasPermission(s,"financeiro.visualizar")||!hasPermission(s,"financeiro.editar")||!(await validateCompanyAccess(company)).ok)return null;return {company,actor:s.username};}
+export async function GET(request:NextRequest){try{
+ const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
+ const charges=await automationSql().query('SELECT id,reference,amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
+ return reply({configured:!!btgSandboxConfig(),environment:"sandbox",charges});
+}catch{return reply({error:"Central Pix de testes indisponível."},503);}}
+export async function POST(request:NextRequest){try{
+ const a=await access(request);if(!a||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Acesso restrito."},403);
+ const raw=await request.text();if(Buffer.byteLength(raw)>3000)return reply({error:"Solicitação muito grande."},413);
+ let b;try{b=JSON.parse(raw);}catch{return reply({error:"JSON inválido."},400);}
+ const config=btgSandboxConfig();if(!config)return reply({error:"Sandbox BTG ainda não configurado."},428);
+ const sql=automationSql();
+ if(b?.operation==="create"){
+ const cents=pixCents(b.amount);
+ if(b.confirm!==true||!uuid(b.requestId)||typeof b.reference!=="string"||!/^[A-Za-z0-9_.-]{3,100}$/.test(b.reference)||cents===null)return reply({error:"Dados inválidos."},400);
+ const [row]=await sql.query("SELECT * FROM proar_btg_pix_begin($1,$2::uuid,$3,$4,$5,$6)",[a.company,b.requestId,b.reference,cents,config.company,a.actor]);
+ if(!row?.charge_id)return reply({error:"Referência já utilizada ou divergente. Consulte o histórico."},409);
+ if(!row.created)return reply({id:row.charge_id,reused:true});
+ try{
+ const v=await createBtgSandboxCharge(config,String(row.charge_id),cents);
+ const [saved]=await sql.query("SELECT proar_btg_pix_created($1,$2::uuid,$3,$4,$5,$6) AS ok",[a.company,row.charge_id,v.bankId,v.txId,v.locationId,v.emv]);
+ if(!saved?.ok)throw Error("Registro não confirmado.");
+ return reply({id:row.charge_id,success:true});
+ }catch{await sql.query("SELECT proar_btg_pix_uncertain($1,$2::uuid)",[a.company,row.charge_id]).catch(()=>{});return reply({error:"Criação não confirmada. Não repita a cobrança; confira o sandbox do BTG.",id:row.charge_id},503);}
+ }
+ if(b?.operation==="observe"){
+ if(!uuid(b.id))return reply({error:"Identificador inválido."},400);
+ const [r]=await sql.query("SELECT bank_company,bank_id,tx_id,location_id,amount_cents,status FROM proar_btg_pix_sandbox WHERE company_id=$1 AND id=$2::uuid",[a.company,b.id]);
+ if(!r||r.bank_company!==config.company||!["active","review"].includes(String(r.status))||!r.bank_id||!r.tx_id||!r.location_id)return reply({error:"Cobrança indisponível para consulta."},409);
+ const v=await observeBtgSandboxCharge(config,{company:config.company,cents:Number(r.amount_cents),bankId:String(r.bank_id),txId:String(r.tx_id),locationId:String(r.location_id)});
+ const [saved]=await sql.query("SELECT proar_btg_pix_observe($1,$2::uuid,$3,$4,$5,$6,$7) AS ok",[a.company,b.id,config.company,r.tx_id,Number(r.amount_cents),v.status,v.endToEnd]);
+ return saved?.ok?reply({success:true,status:v.status}):reply({error:"Observação não registrada."},409);
+ }
+ return reply({error:"Operação inválida."},400);
+}catch{return reply({error:"Operação não confirmada. Consulte o histórico."},503);}}
