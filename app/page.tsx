@@ -572,6 +572,7 @@ type ModuleRecord = {
   surcharge?: number;
   reference?: string;
   alternativeToBudgetId?: string;
+  acceptanceAuthorization?: string;
   seller?: string;
   approvalRequired?: boolean;
   approvalStatus?: "Pendente" | "Aprovado" | "Rejeitado";
@@ -1871,12 +1872,17 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
 
   const registerAcceptance = async (record: ModuleRecord) => {
     if (budgetSaveLock.current || isQuoteApproved(record) || record.approvalRequired || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")) return;
-    if (!window.confirm(`O cliente confirmou o aceite de ${record.id}? Esta ação registra o aceite, mas não cria a OS.`)) return;
+    const authorization = window.prompt(`Registrar o aceite confirmado de ${record.id}. Informe o número de empenho ou autorização, se houver. Deixe em branco para registrar somente o aceite.`, record.acceptanceAuthorization || "");
+    if (authorization === null) return;
+    if (authorization.trim().length > 120) {
+      setNotice("O número de empenho ou autorização deve ter até 120 caracteres.");
+      return;
+    }
     budgetSaveLock.current=true;
     setBudgetSaving(true);
     setNotice("");
     try {
-      setNotice(await onSave({...record,status:"Aprovado"}) ? "Aceite registrado. A conversão em OS está disponível." : "O banco não confirmou o aceite. Tente novamente.");
+      setNotice(await onSave({...record,status:"Aprovado",acceptanceAuthorization:authorization.trim() || undefined}) ? "Aceite registrado. A conversão em OS está disponível." : "O banco não confirmou o aceite. Tente novamente.");
     } catch {
       setNotice("Não foi possível confirmar o aceite. Tente novamente.");
     } finally {
@@ -1982,6 +1988,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
             <div className="budget-saved-identity"><small>{record.id}</small><strong>{record.client || "Consumidor final"}</strong><small>{record.purchaseItems?.length ?? 0} item(ns) • {record.reference ? `Ref. ${record.reference} • ` : ""}{record.endDate ? `Válido até ${new Date(`${record.endDate}T12:00:00`).toLocaleDateString("pt-BR")}` : record.createdAt}</small></div>
             <div className="budget-saved-value"><small>Valor total</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
             {record.alternativeToBudgetId && <small>Alternativa a {record.alternativeToBudgetId}</small>}
+            {record.acceptanceAuthorization && <small>Empenho ou autorização do aceite: {record.acceptanceAuthorization}</small>}
             <label className="budget-saved-status" data-proar-tone={tone}><small>Situação</small><select aria-label={`Status do orçamento ${record.id}`} value={status} disabled={replaced || budgetSaving} onChange={event=>onSave({...record,status:event.target.value,changeReason:`Status comercial atualizado para ${event.target.value}`})}>{!choices.includes(status)&&<option value={status} disabled>{status}</option>}{choices.map(choice=><option key={choice}>{choice}</option>)}</select></label>
             <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" disabled={replaced || budgetSaving} onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")}><ShoppingBag size={14}/> Converter em venda</button>{!record.approvalRequired && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||!isQuoteApproved(record)} title="Disponível após aprovação do orçamento"><ClipboardList size={14}/> Converter em OS</button>{!replaced && !/cancelad|convertid/i.test(status) && <button type="button" className="outline-btn" disabled={budgetSaving} onClick={async () => {
               if (budgetSaveLock.current || !window.confirm("Marcar este orçamento como substituído? Ele permanecerá no histórico e sairá da ficha do Atendimento.")) return;

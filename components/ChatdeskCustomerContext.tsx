@@ -4,7 +4,7 @@ import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 import { compareChatBudgets } from "../lib/chatdesk-budget-comparison";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;visitMessage?:string};
-type Budget = ReturnType<typeof import("../lib/chatdesk-actions").chatBudgetPreviews>[number] & { version: string };
+type Budget = ReturnType<typeof import("../lib/chatdesk-actions").chatBudgetPreviews>[number] & { version: string; acceptanceAuthorization?: string };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const percent = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%";
 function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; showOptional?: boolean}) {
@@ -130,6 +130,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
     {!!data.budgets?.length && <details><summary>Prévia dos orçamentos</summary>{pdfStatus && <p role="alert">{pdfStatus}</p>}{data.budgets.map(budget => <article key={budget.id}>
       <b>{budget.id}{budget.reference ? " · " + budget.reference : ""}</b>
       {budget.alternativeToBudgetId && <small>Alternativa ao orçamento {budget.alternativeToBudgetId}</small>}
+      {budget.acceptanceAuthorization && <small>Empenho ou autorização do aceite: {budget.acceptanceAuthorization}</small>}
       <span>Total {currency(budget.total)} · {budget.paymentMethod || "Pagamento não informado"}</span>
       {!!budget.discount && <small>Desconto geral de {currency(budget.discount)}</small>}
       <small>{budget.validUntil ? "Válido até " + budget.validUntil.split("-").reverse().join("/") : "Validade não informada"}</small>

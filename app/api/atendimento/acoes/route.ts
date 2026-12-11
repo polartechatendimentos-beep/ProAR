@@ -129,11 +129,16 @@ export async function GET(request: NextRequest) {
       }
       const maySendBudget = mayViewBudget && !chat.optOut && (access.actor.admin ||
         (access.actor.writeSectors.includes(chat.sector) && (!chat.assignee || chat.assignee === access.actor.username)));
+      const context = chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId});
       return reply({
         context: {
-          ...chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId}),
+          ...context,
           maySendBudget,
-          budgets: budgets.map(budget => ({ ...budget, version: budgetVersion(budget) })),
+          budgets: budgets.map(budget => {
+            const record = (state.moduleRecords["Orçamentos"] || []).find(row => row.id === budget.id && row.customerId === context.customer?.id);
+            const authorization = typeof record?.acceptanceAuthorization === "string" ? record.acceptanceAuthorization.slice(0, 120) : undefined;
+            return { ...budget, version: budgetVersion(budget), acceptanceAuthorization: authorization };
+          }),
           budgetComparisonHistory: mayViewBudget ? chatBudgetPreviews(state, contextPhone, false, true) : [],
         },
       });

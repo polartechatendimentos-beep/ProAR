@@ -36,5 +36,6 @@ test("form keeps a stable draft identity and clears only after database confirma
   assert.ok(budget.indexOf("if(!await onSave(record))")<budget.indexOf("clearDraft();"));
   assert.ok(app.includes("order.creationRequestId===data.creationRequestId"));
   assert.ok(app.includes("serviceCode:nfseConfig.serviceCode"));
-  assert.ok(app.includes("window.confirm(`O cliente confirmou o aceite"));
+  assert.ok(app.includes("window.prompt(`Registrar o aceite confirmado"));
+  assert.ok(app.includes("if (authorization === null) return;"));
 });

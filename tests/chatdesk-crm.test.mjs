@@ -47,6 +47,22 @@ test("conversion requires explicit customer acceptance, validity, alçada and sa
  assert.equal(crmItemsForChat(saved,chat,caps,stamp)[0].orderStatus,"Aberta");
  assert.throws(()=>convert({...eligible,moduleRecords:{...eligible.moduleRecords,Vendas:[{id:"VEN-1",sourceBudgetId:created.budgetId}]}},created),/já foi convertido/);
 });
+test("registra referência de empenho somente junto ao aceite e com permissão comercial",()=>{
+ const created=draft();
+ const base=approve(created,{status:"Em negociação"});
+ const row=base.moduleRecords.Orçamentos[0];
+ const save=(previous, record, can=()=>true)=>prepareOperationalState(previous,{
+  ...previous,moduleRecords:{...previous.moduleRecords,Orçamentos:[record]},
+ },{username:"qa",can},stamp.toISOString());
+ const accepted={...row,status:"Aprovado",acceptanceAuthorization:"NE 2026/001"};
+ const saved=save(base,accepted);
+ assert.equal(saved.moduleRecords.Orçamentos[0].acceptanceAuthorization,"NE 2026/001");
+ assert.deepEqual(saved.serviceOrders,[]);
+ assert.throws(()=>save(base,accepted,()=>false));
+ assert.throws(()=>save(base,{...accepted,status:"Em negociação"}),/junto ao aceite/);
+ assert.throws(()=>save(base,{...accepted,acceptanceAuthorization:"x".repeat(121)}),/junto ao aceite/);
+ assert.throws(()=>save(saved,{...accepted,acceptanceAuthorization:"NE 2026/002"}),/junto ao aceite/);
+});
 test("alternativa comercial salva um escopo independente com vínculo ao orçamento original do cliente",()=>{
  const created=draft();
  const original=approve(created).moduleRecords.Orçamentos[0];

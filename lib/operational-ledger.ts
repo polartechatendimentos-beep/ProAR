@@ -278,6 +278,17 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
+    if (budget.acceptanceAuthorization !== before?.acceptanceAuthorization) {
+      requireAction(actor, "comercial.editar");
+      const authorization = budget.acceptanceAuthorization;
+      const validAuthorization = authorization === undefined || (typeof authorization === "string" &&
+        authorization.length > 0 && authorization.length <= 120 && authorization === authorization.trim() &&
+        !/[\u0000-\u001f\u007f]/.test(authorization));
+      if (!before || !["enviado", "em negociacao", "aguardando retorno"].includes(normalize(before.status)) ||
+        normalize(budget.status) !== "aprovado" || before.approvalRequired || !validAuthorization) {
+        throw new OperationError("Registre o empenho ou autorização junto ao aceite de uma proposta em negociação.");
+      }
+    }
     if (before && before.alternativeToBudgetId !== budget.alternativeToBudgetId) {
       throw new OperationError("O vínculo da alternativa com a proposta original não pode ser alterado.");
     }
