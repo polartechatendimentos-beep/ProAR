@@ -35,3 +35,22 @@ RETURNS TABLE(title_id text,title text,balance_cents bigint,origin_kind text,ori
  SELECT count(*) n,min(v->>'status') status FROM jsonb_array_elements(CASE WHEN jsonb_typeof(o.payload->'moduleRecords'->'Orçamentos')='array' THEN o.payload->'moduleRecords'->'Orçamentos' ELSE '[]'::jsonb END) v WHERE v->>'id'=o.source_budget
  ) b
 $$;
+
+CREATE OR REPLACE FUNCTION proar_btg_pix_begin_linked(p_company text,p_request uuid,p_title text,p_cents bigint,p_bank text,p_actor text)
+RETURNS TABLE(charge_id uuid,created boolean) LANGUAGE plpgsql AS $$
+DECLARE cid uuid; ref text;
+BEGIN
+ IF p_bank IS DISTINCT FROM '30306294000145' OR p_cents IS NULL OR p_cents NOT BETWEEN 1 AND 100000000 OR length(coalesce(p_title,'')) NOT BETWEEN 1 AND 200 THEN RETURN; END IF;
+ -- A retry must keep the identical request and amount, even if the title changed meanwhile.
+ RETURN QUERY SELECT s.id,false FROM proar_btg_pix_sandbox s WHERE s.company_id=p_company AND s.request_id=p_request AND s.title_id=p_title AND s.amount_cents=p_cents AND s.bank_company=p_bank;
+ IF FOUND THEN RETURN; END IF;
+ PERFORM 1 FROM proar_state WHERE id=p_company AND payload->>'_companyId'=p_company FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM proar_btg_receivable_origins(p_company) c WHERE c.title_id=p_title AND c.balance_cents=p_cents) THEN RETURN; END IF;
+ ref:='TESTE-TITULO-'||encode(sha256(convert_to(p_title,'UTF8')),'hex');
+ INSERT INTO proar_btg_pix_sandbox(company_id,request_id,reference,amount_cents,bank_company,actor,title_id)
+ VALUES(p_company,p_request,ref,p_cents,p_bank,p_actor,p_title)
+ ON CONFLICT DO NOTHING RETURNING id INTO cid;
+ IF cid IS NOT NULL THEN RETURN QUERY SELECT cid,true; RETURN; END IF;
+ RETURN QUERY SELECT s.id,false FROM proar_btg_pix_sandbox s WHERE s.company_id=p_company AND s.request_id=p_request AND s.title_id=p_title AND s.amount_cents=p_cents AND s.bank_company=p_bank;
+END;
+$$;
