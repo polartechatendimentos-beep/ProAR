@@ -2,19 +2,53 @@
 import { useEffect, useRef, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
+import { compareChatBudgets } from "../lib/chatdesk-budget-comparison";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;visitMessage?:string};
 type Budget = ReturnType<typeof import("../lib/chatdesk-actions").chatBudgetPreviews>[number] & { version: string };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const percent = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%";
-function BudgetScope({items}: {items: Budget["scope"]}) {
+function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; showOptional?: boolean}) {
   return <ul>{items.map((item,index) => <li key={index}>
     {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
     {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}
     {item.priceRule && <small>Origem do preço: {item.priceRule}</small>}
     {!!item.discountPercent && <small>Desconto do item: {percent(item.discountPercent)}</small>}
+    {showOptional && <small>{item.optional ? "Opcional" : "Escopo principal"}</small>}
   </li>)}</ul>;
 }
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type BudgetSnapshot = Omit<Budget, "version">;
+
+function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
+  const choices = history.filter(item => item.id !== revised.id);
+  const [originalId, setOriginalId] = useState("");
+  const original = choices.find(item => item.id === originalId);
+  if (!choices.length) return null;
+  const changes = original && compareChatBudgets(original, revised);
+  const installments = (values: number[]) => values.length ?
+    values.map(value => currency(value / 100)).join(" + ") + " · Total " + currency(values.reduce((sum, value) => sum + value, 0) / 100) : "Sem parcelas";
+  return <details>
+    <summary>Comparar com outra proposta</summary>
+    <label>Proposta original<select value={original ? originalId : ""} onChange={event => setOriginalId(event.target.value)}>
+      <option value="">Selecione a proposta original</option>
+      {choices.map(item => <option key={item.id} value={item.id}>{[item.id, item.reference].filter(Boolean).join(" · ")}</option>)}
+    </select></label>
+    {changes && <div aria-live="polite">
+      <p>Original {originalId} → Revisada {revised.id}</p>
+      {changes.reference && <p>Referência {changes.reference.before || "—"} → {changes.reference.after || "—"}</p>}
+      {changes.total && <p>Total {currency(changes.total.before)} → {currency(changes.total.after)}</p>}
+      {changes.discount && <p>Desconto geral {currency(changes.discount.before)} → {currency(changes.discount.after)}</p>}
+      {changes.validity && <p>Validade {changes.validity.before || "—"} → {changes.validity.after || "—"}</p>}
+      {changes.payment && <p>Pagamento {changes.payment.before || "—"} → {changes.payment.after || "—"}</p>}
+      {changes.installments && <p>Parcelas {installments(changes.installments.before)} → {installments(changes.installments.after)}</p>}
+      {!changes.scopeComplete && <p>O escopo exibido está incompleto. Confira as propostas na Gestão.</p>}
+      {!!changes.removed.length && <section><b>Itens removidos ou alterados na original</b><BudgetScope items={changes.removed} showOptional/></section>}
+      {!!changes.added.length && <section><b>Itens incluídos ou alterados na revisada</b><BudgetScope items={changes.added} showOptional/></section>}
+      {changes.scopeComplete && !changes.reference && !changes.total && !changes.discount && !changes.validity && !changes.payment &&
+        !changes.installments && !changes.removed.length && !changes.added.length && <p>Sem diferenças nos campos comparados.</p>}
+    </div>}
+  </details>;
+}
 export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}:{ companyId:string; phone:string; onAction:()=>void; onInsertVisit?:(message:string)=>void }) {
   const [data,setData] = useState<Context|null>(null);
   const [error,setError] = useState("");
@@ -116,6 +150,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
       </div>}
       {data.maySendBudget && <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void sendBudget(budget)}>Enviar esta revisão pelo WhatsApp</button>}
       <BudgetScope items={budget.scope.filter(item => !item.optional)}/>
+      {loadedFilter === query && <CompareBudget revised={budget} history={data.budgetComparisonHistory || []}/>}
       {budget.scope.some(item => item.optional) && <section aria-label="Serviços opcionais">
         <b>Serviços opcionais · fora do total</b>
         <BudgetScope items={budget.scope.filter(item => item.optional)}/>

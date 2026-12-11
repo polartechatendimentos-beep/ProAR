@@ -239,7 +239,7 @@ export function queueLinkedUnit(state: Pick<ActionState, "customers" | "serviceO
   return typeof unit === "string" ? unit.replace(/\s+/g, " ").trim().slice(0,100) || undefined : undefined;
 }
 
-export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrders = false) {
+export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrders = false, comparisonHistory = false) {
   const customer = uniqueAppointmentCustomer(state.customers, phone);
   if (!customer) return [];
   const ordersByBudget = new Map<string, string[]>();
@@ -249,10 +249,10 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
     if (!ids.includes(order.id)) ordersByBudget.set(order.sourceBudgetId, [...ids, order.id]);
   }
   return (state.moduleRecords?.["Orçamentos"] || [])
-    .filter(row => row.customerId === customer.id && typeof row.id === "string" && !/substituid|cancelad/.test(normalize(row.status))
+    .filter(row => row.customerId === customer.id && typeof row.id === "string" && (comparisonHistory || !/substituid|cancelad/.test(normalize(row.status)))
       && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0)
     .sort((first, second) => String(second.date || "").localeCompare(String(first.date || "")))
-    .slice(0, 5)
+    .slice(0, comparisonHistory ? 20 : 5)
     .map(row => ({
       id: String(row.id),
       reference: typeof row.reference === "string" ? row.reference : "",

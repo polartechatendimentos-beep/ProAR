@@ -134,6 +134,7 @@ export async function GET(request: NextRequest) {
           ...chatCustomerContext(hasPermission(access.session, "os.visualizar") ? state : { ...state, serviceOrders: [] },contextPhone,{unit,equipmentId}),
           maySendBudget,
           budgets: budgets.map(budget => ({ ...budget, version: budgetVersion(budget) })),
+          budgetComparisonHistory: mayViewBudget ? chatBudgetPreviews(state, contextPhone, false, true) : [],
         },
       });
     }

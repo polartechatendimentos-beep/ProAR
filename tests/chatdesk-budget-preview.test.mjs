@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { chatBudgetPreviews } from "../lib/chatdesk-actions.ts";
 import { budgetVersion } from "../lib/chatdesk-budget-version.ts";
 import { budgetPdf } from "../lib/chatdesk-budget-pdf.ts";
+import { compareChatBudgets } from "../lib/chatdesk-budget-comparison.ts";
 
 const phone = "5517999990000";
 function fixture() {
@@ -29,6 +30,24 @@ function fixture() {
     ],
   };
 }
+
+test("compara revisão com original substituída sem reativar envio nem expor outro cliente", () => {
+  const state = fixture();
+  const original = state.moduleRecords["Orçamentos"][0];
+  original.purchaseItems = [original.purchaseItems[0]];
+  original.value = 1000;
+  original.paymentInstallments = [];
+  const history = chatBudgetPreviews(state, phone, false, true);
+  assert.deepEqual(history.map(row => row.id), ["ORC-001", "ORC-002"]);
+  const active = chatBudgetPreviews(state, phone);
+  assert.deepEqual(active.map(row => row.id), ["ORC-002"]);
+  const diff = compareChatBudgets(history[0], active[0]);
+  assert.deepEqual(diff.total, {before:1000, after:2500});
+  assert.equal(diff.reference.after,"Revisão 2");
+  assert.equal(diff.added.length,2);
+  assert.equal(diff.removed.length,0);
+  assert.deepEqual(diff.installments.after, Array(10).fill(27750));
+});
 
 test("a prévia preserva escopo, revisão e as duas condições financeiras gravadas", () => {
   const result=chatBudgetPreviews(fixture(),phone);
