@@ -1,18 +1,20 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { FIELD_SERVICE_TYPES } from "../lib/field-service-competencies";
 
 type Technician = {id:string;name:string};
 type Slot = {start:string;end:string};
 
 export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string;phone:string}) {
-  const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [technicians, setTechnicians] = useState<Technician[] | null>(null);
+  const [specialty, setSpecialty] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
-  async function query(params?: FormData) {
+  async function query(params?: FormData, selectedSpecialty = specialty) {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -20,7 +22,7 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
     setMessage("");
     setSlots([]);
     try {
-      const search = new URLSearchParams({contextPhone:phone,agendaAvailability:"1"});
+      const search = new URLSearchParams({contextPhone:phone,agendaAvailability:"1",specialty:selectedSpecialty});
       params?.forEach((value, key) => { if (typeof value === "string") search.set(key, value); });
       const response = await fetch("/api/atendimento/acoes?" + search, {
         headers:{"X-Proar-Company-ID":companyId}, cache:"no-store", signal:controller.signal,
@@ -30,7 +32,7 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
       if (!response.ok) throw new Error(data.error || "Agenda indisponível.");
       if (!params) {
         setTechnicians(data.technicians);
-        if (!data.technicians.length) setMessage("Nenhum técnico disponível para consulta.");
+        if (!data.technicians.length) setMessage(selectedSpecialty ? "Nenhum técnico ativo com essa competência confirmada." : "Nenhum técnico disponível para consulta.");
       } else {
         setSlots(data.slots);
         setMessage(data.incomplete ? "Há visitas sem horário ou duração confirmados. Revise a agenda." :
@@ -49,8 +51,15 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
   }
 
   return <details><summary>Consultar horários da equipe</summary>
-    {!technicians.length ? <button type="button" disabled={busy} onClick={() => void query()}>Carregar técnicos</button> :
-      <form onSubmit={submit} onChange={() => {setSlots([]);setMessage("");}}>
+    <label>Especialidade<select value={specialty} disabled={busy} onChange={event => {
+      const value = event.target.value;
+      setSpecialty(value);
+      setTechnicians(null);
+      void query(undefined, value);
+    }}><option value="">Todas as especialidades</option>
+      {FIELD_SERVICE_TYPES.map(service => <option key={service}>{service}</option>)}</select></label>
+    {technicians === null && <button type="button" disabled={busy} onClick={() => void query()}>Carregar técnicos</button>}
+    {!!technicians?.length && <form key={specialty} onSubmit={submit} onChange={() => {setSlots([]);setMessage("");}}>
         <fieldset disabled={busy}>
           <label>Técnico<select name="technicianId" required defaultValue=""><option value="">Selecione</option>
             {technicians.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>

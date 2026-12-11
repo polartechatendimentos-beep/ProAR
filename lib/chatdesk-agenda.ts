@@ -1,10 +1,24 @@
 import { agendaToday, validAgendaDate } from "./agenda-calendar.ts";
 import { type ActionState, uniqueAppointmentCustomer } from "./chatdesk-actions.ts";
+import { FIELD_SERVICE_TYPES, technicianCompetencyCandidates } from "./field-service-competencies.ts";
 
 const validTime = /^([01]\d|2[0-3]):[0-5]\d$/;
 const minutes = (time: string) => Number(time.slice(0,2))*60 + Number(time.slice(3));
 const timeLabel = (value: number) => String(Math.floor(value/60)).padStart(2,"0") + ":" + String(value%60).padStart(2,"0");
 const nameKey = (name: unknown) => String(name ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+
+export function chatAgendaTechnicians(state: ActionState, specialty = "") {
+  const staff = (state.moduleRecords["Funcionários"] || []).flatMap(row => {
+    if (typeof row.id !== "string" || !row.id) return [];
+    const name = String(row.name || row.employeeName || row.id);
+    return [{id:row.id,name,status:String(row.status ?? ""),serviceCompetencies:row.serviceCompetencies}];
+  });
+  if (!specialty) return staff.filter(row => !/inativ|arquivad|excluid|bloquead/.test(nameKey(row.status)))
+    .map(({id,name}) => ({id,name}));
+  if (!FIELD_SERVICE_TYPES.some(type => type === specialty)) throw new Error("Selecione uma especialidade cadastrada.");
+  const eligible = new Set(technicianCompetencyCandidates(staff, specialty).eligible);
+  return staff.filter(row => eligible.has(row.name.trim())).map(({id,name}) => ({id,name}));
+}
 
 export function chatAgendaAvailability(state: ActionState, phone: string, date: string, from: string, to: string, duration: number, technicianId: string, now = new Date()) {
   if (!validAgendaDate(date) || date < agendaToday(now) || !validTime.test(from) || !validTime.test(to) ||

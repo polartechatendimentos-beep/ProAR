@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatAgendaAvailability } from "../lib/chatdesk-agenda.ts";
+import { chatAgendaAvailability, chatAgendaTechnicians } from "../lib/chatdesk-agenda.ts";
 
 const phone = "5517999990000";
 const date = "2026-12-11";
@@ -13,6 +13,19 @@ const state = {
     {date,time:"09:30",durationMinutes:30,employeeId:"T2",customerId:"C1"},
   ],
 };
+test("filtra equipes pelas competências confirmadas, recusa especialidade desconhecida e ignora homônimos", () => {
+  const data = {...state,moduleRecords:{"Funcionários":[
+    {id:"A",name:"Ana",status:"Ativo",serviceCompetencies:["Higienização"]},
+    {id:"B",name:"Beto",status:"Inativo",serviceCompetencies:["Higienização"]},
+    {id:"C",name:"Caio",status:"Ativo",serviceCompetencies:["Manutenção preventiva (PMOC)"]},
+    {id:"D",name:"Dani",status:"Ativo"},
+    {id:"E",name:"Eva",status:"Ativo",serviceCompetencies:["Higienização"]},
+    {id:"F",name:"Eva",status:"Ativo"},
+  ]}};
+  assert.deepEqual(chatAgendaTechnicians(data,"Higienização"),[{id:"A",name:"Ana"}]);
+  assert.deepEqual(chatAgendaTechnicians(data,"Manutenção preventiva (PMOC)"),[{id:"C",name:"Caio"}]);
+  assert.throws(() => chatAgendaTechnicians(data,"Desconhecido"),/especialidade cadastrada/);
+});
 test("sugere horários conforme duração e elimina conflitos do técnico e do cliente", () => {
   const original = structuredClone(state);
   const query = duration => chatAgendaAvailability(state,phone,date,"08:00","10:30",duration,"T1",now);

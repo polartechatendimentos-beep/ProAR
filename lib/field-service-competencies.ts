@@ -1,4 +1,4 @@
-export const FIELD_SERVICE_TYPES=["Manutenção preventiva (PMOC)","Manutenção corretiva","Instalação / infraestrutura","Higienização","Vistoria / orçamento","Atendimento técnico"] as const;
+export const FIELD_SERVICE_TYPES=["Manutenção preventiva (PMOC)","Manutenção corretiva","Instalação / infraestrutura","Higienização","Vistoria / orçamento","Atendimento técnico","VRF"] as const;
 export type FieldServiceType=typeof FIELD_SERVICE_TYPES[number];
 export type FieldTechnician={id:string;name:string;status?:string;serviceCompetencies?:unknown};
 const key=(v:unknown)=>typeof v==="string"?v.trim().normalize("NFC").toLocaleLowerCase("pt-BR").replace(/\s+/g," "):"";

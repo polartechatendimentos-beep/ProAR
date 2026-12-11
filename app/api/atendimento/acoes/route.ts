@@ -17,7 +17,7 @@ import { databaseFetch } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { archiveBudgetPdf, budgetArchiveHash, budgetArchiveId, readArchivedBudgetPdf } from "../../../../lib/chatdesk-budget-archive";
 import { budgetVersion } from "../../../../lib/chatdesk-budget-version";
-import { chatAgendaAvailability } from "../../../../lib/chatdesk-agenda";
+import { chatAgendaAvailability, chatAgendaTechnicians } from "../../../../lib/chatdesk-agenda";
 
 async function archiveDb(companyId: string) {
   const db = await chatDb(companyId);
@@ -114,10 +114,13 @@ export async function GET(request: NextRequest) {
       if (request.nextUrl.searchParams.has("agendaAvailability")) {
         try { actionPermission(access, "schedule"); }
         catch { return reply({ error: "Seu perfil não permite consultar horários da equipe." }, 403); }
-        const employees = (state.moduleRecords["Funcionários"] || []).filter(row => typeof row.id === "string" && !/inativ|arquivad|excluid/i.test(String(row.status)));
         const params = request.nextUrl.searchParams;
-        if (!params.has("date")) return reply({ technicians: employees.map(row => ({id:row.id,name:row.name || row.employeeName || row.id})) });
         try {
+          const technicians = chatAgendaTechnicians(state, params.get("specialty") || "");
+          if (!params.has("date")) return reply({ technicians });
+          if (!technicians.some(row => row.id === params.get("technicianId"))) {
+            return reply({ error: "Selecione um técnico disponível para a especialidade indicada." }, 400);
+          }
           return reply(chatAgendaAvailability(state, contextPhone, params.get("date") || "", params.get("from") || "",
             params.get("to") || "", Number(params.get("duration")), params.get("technicianId") || ""));
         } catch (error) {
