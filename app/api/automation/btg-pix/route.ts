@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {sessionFromRequest,hasPermission} from "@/lib/permissions";
 import {validateCompanyAccess} from "@/lib/company-access";
 import {automationSql,primaryAutomationCompany} from "@/lib/automation-production";
+import {btgWebhookConfig} from "@/lib/automation-btg-webhook";
 import {btgCompanySession} from "@/lib/automation-btg-session";
 import {pixCents,createBtgSandboxCharge,observeBtgSandboxCharge} from "@/lib/automation-btg-pix";
 export const runtime="nodejs";
@@ -13,10 +14,10 @@ async function access(request:NextRequest){const s=sessionFromRequest(request),c
 export async function GET(request:NextRequest){try{
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
  const sql=automationSql();
- const charges=await sql.query('SELECT id,reference,title_id AS "titleId",poll_enabled AS "pollEnabled",poll_attempts AS "pollAttempts",poll_failures AS "pollFailures",poll_next_at AS "pollNextAt",poll_last_at AS "pollLastAt",poll_result AS "pollResult",amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
+ const charges=await sql.query('SELECT id,reference,title_id AS "titleId",(SELECT count(*)::int FROM proar_btg_sandbox_webhook_events e WHERE e.company_id=p.company_id AND e.charge_id=p.id) AS "webhookCount",(SELECT event_kind FROM proar_btg_sandbox_webhook_events e WHERE e.company_id=p.company_id AND e.charge_id=p.id ORDER BY received_at DESC LIMIT 1) AS "lastWebhook",poll_enabled AS "pollEnabled",poll_attempts AS "pollAttempts",poll_failures AS "pollFailures",poll_next_at AS "pollNextAt",poll_last_at AS "pollLastAt",poll_result AS "pollResult",amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox p WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
  const [titles,history]=await Promise.all([sql.query('SELECT title_id AS id,title,balance_cents::text AS "balanceCents",origin_kind AS "originKind",origin_id AS "originId",budget_id AS "budgetId" FROM proar_btg_receivable_origins($1) c WHERE NOT EXISTS(SELECT 1 FROM proar_btg_pix_sandbox p WHERE p.company_id=$1 AND p.title_id=c.title_id) ORDER BY title LIMIT 200',[a.company]),sql.query('SELECT charge_id AS "chargeId",old_status AS "oldStatus",new_status AS "newStatus",created_at AS "createdAt" FROM proar_btg_pix_sandbox_history WHERE company_id=$1 ORDER BY id DESC LIMIT 500',[a.company])]);
  const session=await btgCompanySession(a.company);
- return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,refreshConfigured:session.refreshConfigured,refreshStatus:session.refreshStatus,environment:"sandbox",pollConfigured:process.env.PROAR_BTG_SANDBOX_POLL_ENABLED==="true",charges,titles,history});
+ return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,refreshConfigured:session.refreshConfigured,refreshStatus:session.refreshStatus,environment:"sandbox",webhookConfigured:!!btgWebhookConfig(),pollConfigured:process.env.PROAR_BTG_SANDBOX_POLL_ENABLED==="true",charges,titles,history});
 }catch{return reply({error:"Central Pix de testes indisponível."},503);}}
 export async function POST(request:NextRequest){try{
  const a=await access(request);if(!a||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Acesso restrito."},403);
