@@ -34,8 +34,8 @@ export async function GET(request:NextRequest){
  by_channel AS (SELECT channel,count(*)::int AS total FROM samples GROUP BY channel),
  current_totals AS (SELECT count(*)::int AS orders,count(*) FILTER(WHERE eligible AND NOT paused)::int AS pending,count(*) FILTER(WHERE eligible AND paused)::int AS paused,count(*) FILTER(WHERE reason NOT IN ('recorded','review'))::int AS blocked,count(*) FILTER(WHERE reason='recorded')::int AS recorded FROM current_feedback),
  visible AS (
- SELECT source_id AS "sourceId",'recovery'::text AS purpose,score,created_at AS "recordedAt",paused FROM samples WHERE score<=2
- UNION ALL SELECT source_id,'feedback',NULL::smallint,NULL::timestamptz,false FROM current_feedback WHERE eligible AND NOT paused
+ SELECT source_id AS "sourceId",customer_id AS "customerId",'recovery'::text AS purpose,score,created_at AS "recordedAt",paused FROM samples WHERE score<=2
+ UNION ALL SELECT source_id,customer_id,'feedback',NULL::smallint,NULL::timestamptz,false FROM current_feedback WHERE eligible AND NOT paused
  ), limited AS (SELECT * FROM visible ORDER BY CASE purpose WHEN 'recovery' THEN 0 ELSE 1 END,score NULLS LAST,"recordedAt" DESC NULLS LAST,"sourceId" LIMIT 100)
  SELECT to_jsonb(s) AS summary,to_jsonb(t) AS current,coalesce((SELECT jsonb_agg(to_jsonb(b) ORDER BY b.score) FROM by_score b),'[]'::jsonb) AS distribution,coalesce((SELECT jsonb_agg(to_jsonb(b) ORDER BY b.channel) FROM by_channel b),'[]'::jsonb) AS channels,coalesce((SELECT jsonb_agg(to_jsonb(l) ORDER BY CASE l.purpose WHEN 'recovery' THEN 0 ELSE 1 END,l.score NULLS LAST,l."recordedAt" DESC NULLS LAST,l."sourceId") FROM limited l),'[]'::jsonb) AS rows FROM summary s CROSS JOIN current_totals t`;
  const [r]=await sql.query(query,[company,days]);
@@ -47,7 +47,7 @@ export async function POST(request:NextRequest){
  const company=await access(request);if(!company||request.headers.get("origin")!==request.nextUrl.origin||request.headers.get("sec-fetch-site")!=="same-origin")return reply({error:"Acesso não autorizado."},403);
  const raw=await request.text();if(raw.length>4000)return reply({error:"Requisição grande demais."},413);
  let f;try{f=parseCommunicationReview(JSON.parse(raw));}catch(e){return reply({error:e instanceof Error?e.message:"Solicitação inválida."},400);}
- const [r]=await automationSql().query("SELECT c.source_id FROM proar_lifecycle_candidates($1) c LEFT JOIN proar_lifecycle_followup_view($1) v ON v.kind=c.kind AND v.source_id=c.source_id JOIN proar_state s ON s.id=$1 AND coalesce(s.payload->>'_companyId',$1)=$1 WHERE c.kind='feedback' AND c.source_id=$2 AND NOT coalesce(v.contact_paused,false) AND (($3='feedback' AND c.eligible) OR ($3='recovery' AND c.reason='recorded' AND c.score BETWEEN 1 AND 2))",[company,f.sourceId,f.purpose]);
+ const [r]=await automationSql().query("SELECT c.source_id FROM proar_lifecycle_candidates($1) c LEFT JOIN proar_lifecycle_followup_view($1) v ON v.kind=c.kind AND v.source_id=c.source_id JOIN proar_state s ON s.id=$1 AND coalesce(s.payload->>'_companyId',$1)=$1 WHERE c.kind='feedback' AND c.source_id=$2 AND c.customer_id=$4 AND NOT coalesce(v.contact_paused,false) AND (($3='feedback' AND c.eligible) OR ($3='recovery' AND c.reason='recorded' AND c.score BETWEEN 1 AND 2))",[company,f.sourceId,f.purpose,f.customerId]);
  if(!r)return reply({error:"A OS não está mais disponível para esta revisão. Atualize a central."},409);
  return reply({...communicationReviewDraft(f.purpose,f.channel),sent:false,checkedAt:new Date().toISOString()});
  }catch{return reply({error:"Não foi possível preparar a prévia."},503);}

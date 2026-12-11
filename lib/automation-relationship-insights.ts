@@ -6,8 +6,8 @@ const id=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=200
 export function parseCommunicationReview(input:unknown){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("Solicitação inválida.");
  const v=input as Record<string,unknown>;
- if(Object.keys(v).some(k=>!["sourceId","purpose","channel","confirmed"].includes(k))||!id(v.sourceId)||(v.purpose!=="feedback"&&v.purpose!=="recovery")||!communicationChannels.includes(v.channel as CommunicationChannel)||v.confirmed!==true)throw Error("Confirme a conferência do cliente e do canal autorizado.");
- return {sourceId:v.sourceId,purpose:v.purpose as CommunicationPurpose,channel:v.channel as CommunicationChannel};
+ if(Object.keys(v).some(k=>!["sourceId","customerId","purpose","channel","confirmed"].includes(k))||!id(v.sourceId)||!id(v.customerId)||(v.purpose!=="feedback"&&v.purpose!=="recovery")||!communicationChannels.includes(v.channel as CommunicationChannel)||v.confirmed!==true)throw Error("Confirme a conferência do cliente e do canal autorizado.");
+ return {sourceId:v.sourceId,customerId:v.customerId,purpose:v.purpose as CommunicationPurpose,channel:v.channel as CommunicationChannel};
 }
 export function communicationReviewDraft(purpose:CommunicationPurpose,channel:CommunicationChannel){
  const message=purpose==="feedback"?"Olá! Gostaríamos de saber como foi sua experiência com nosso atendimento. Você poderia avaliar o serviço de 1 a 5, sendo 1 insatisfeito e 5 muito satisfeito? Sua opinião nos ajuda a melhorar. Obrigado!":"Olá! Gostaríamos de entender melhor sua experiência com nosso atendimento. Se puder nos contar o que precisa ser melhorado, vamos analisar o caso com nossa equipe e retornar com os próximos passos. Obrigado pela oportunidade de melhorar.";
