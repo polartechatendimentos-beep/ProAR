@@ -17,6 +17,7 @@ import { databaseFetch } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { archiveBudgetPdf, budgetArchiveHash, budgetArchiveId, readArchivedBudgetPdf } from "../../../../lib/chatdesk-budget-archive";
 import { budgetVersion } from "../../../../lib/chatdesk-budget-version";
+import { chatAgendaAvailability } from "../../../../lib/chatdesk-agenda";
 
 async function archiveDb(companyId: string) {
   const db = await chatDb(companyId);
@@ -110,6 +111,19 @@ export async function GET(request: NextRequest) {
       const equipmentId = request.nextUrl.searchParams.get("equipmentId") || undefined;
       const chat = await readChat(access.companyId, contextPhone);
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Conversa indisponível." }, 404);
+      if (request.nextUrl.searchParams.has("agendaAvailability")) {
+        try { actionPermission(access, "schedule"); }
+        catch { return reply({ error: "Seu perfil não permite consultar horários da equipe." }, 403); }
+        const employees = (state.moduleRecords["Funcionários"] || []).filter(row => typeof row.id === "string" && !/inativ|arquivad|excluid/i.test(String(row.status)));
+        const params = request.nextUrl.searchParams;
+        if (!params.has("date")) return reply({ technicians: employees.map(row => ({id:row.id,name:row.name || row.employeeName || row.id})) });
+        try {
+          return reply(chatAgendaAvailability(state, contextPhone, params.get("date") || "", params.get("from") || "",
+            params.get("to") || "", Number(params.get("duration")), params.get("technicianId") || ""));
+        } catch (error) {
+          return reply({ error: error instanceof Error ? error.message : "Consulta indisponível." }, 400);
+        }
+      }
       const mayViewBudget = hasPermission(access.session, "comercial.editar") && hasPermission(access.session, "clientes.visualizar");
       const budgets = mayViewBudget ? chatBudgetPreviews(state, contextPhone, hasPermission(access.session, "os.visualizar")) : [];
       const pdfId = request.nextUrl.searchParams.get("budgetPdf");

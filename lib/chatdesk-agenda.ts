@@ -1,0 +1,41 @@
+import { agendaToday, validAgendaDate } from "./agenda-calendar.ts";
+import { type ActionState, uniqueAppointmentCustomer } from "./chatdesk-actions.ts";
+
+const validTime = /^([01]\d|2[0-3]):[0-5]\d$/;
+const minutes = (time: string) => Number(time.slice(0,2))*60 + Number(time.slice(3));
+const timeLabel = (value: number) => String(Math.floor(value/60)).padStart(2,"0") + ":" + String(value%60).padStart(2,"0");
+const nameKey = (name: unknown) => String(name ?? "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+
+export function chatAgendaAvailability(state: ActionState, phone: string, date: string, from: string, to: string, duration: number, technicianId: string, now = new Date()) {
+  if (!validAgendaDate(date) || date < agendaToday(now) || !validTime.test(from) || !validTime.test(to) ||
+      minutes(to) <= minutes(from) || !Number.isInteger(duration) || duration < 15 || duration > 480) {
+    throw new Error("Informe data, faixa de horários e duração entre 15 e 480 minutos.");
+  }
+  const customer = uniqueAppointmentCustomer(state.customers, phone);
+  if (!customer || /inativ|excluid|arquivad/.test(nameKey(customer.status))) throw new Error("Vincule um cadastro ativo à conversa.");
+  const technicians = (state.moduleRecords["Funcionários"] || []).filter(row =>
+    row.id === technicianId && !/inativ|excluid|arquivad/.test(nameKey(row.status)));
+  if (technicians.length !== 1 || !technicianId) throw new Error("Selecione um técnico ativo.");
+  const name = nameKey(technicians[0].name || technicians[0].employeeName);
+  const customerName = nameKey(customer.name);
+  const busy: {start:number; end:number}[] = [];
+  for (const order of state.serviceOrders) {
+    if (order.date !== date || /cancelad|concluid|finalizad|encerrad|faturad/.test(nameKey(order.status))) continue;
+    const linked = order.employeeId || order.techId;
+    const technicianMatches = linked === technicianId || (name && nameKey(order.tech) === name);
+    const customerMatches = order.customerId === customer.id || (!order.customerId && customerName && nameKey(order.client) === customerName);
+    if (!technicianMatches && !customerMatches) continue;
+    if (!validTime.test(String(order.time ?? ""))) return { slots: [], incomplete: true };
+    const start = minutes(String(order.time));
+    const length = Number(order.estimatedDurationMinutes ?? order.durationMinutes);
+    if (!Number.isInteger(length) || length < 1 || start + length > 1440) return { slots: [], incomplete: true };
+    busy.push({ start, end: start+length });
+  }
+  const slots = [];
+  for (let start = minutes(from); start + duration <= minutes(to) && slots.length < 8; start+=15) {
+    const end = start+duration;
+    if (new Date(date+"T"+timeLabel(start)+":00-03:00") <= now || busy.some(entry => start < entry.end && end > entry.start)) continue;
+    slots.push({ start:timeLabel(start), end:timeLabel(end) });
+  }
+  return { slots, incomplete: false };
+}
