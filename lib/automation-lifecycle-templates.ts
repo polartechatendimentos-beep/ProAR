@@ -7,7 +7,7 @@ function model(name:string,trigger:Definition["trigger"],status:string,steps:Ste
  return {name,trigger,enabled:false,condition:{field:"always",equals:""},action:{kind:first.kind,title:first.title,detail:first.detail},advanced:{join:"all",rules:status?[{field:"status",operator:"eq",equals:status}]:[],onTrue:steps,onFalse:[]}};
 }
 export const customerLifecycleTemplates:Definition[]=[
- model("Pós-venda: OS concluída","os.status_alterado","Concluído",[
+ model("Pós-venda: OS concluída","os.status_alterado","Concluída",[
   task("Conferir conclusão da OS","Revisar checklist, fotos e garantia; verificar se a OS permanece concluída.","Técnico"),
   task("Preparar pesquisa de satisfação","Conferir vínculo do cliente e autorização de contato. Preparar pesquisa para revisão humana; não enviar automaticamente.","Comercial",1440)
  ]),
