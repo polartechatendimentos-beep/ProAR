@@ -657,3 +657,5 @@ A ficha da conversa mostra as visitas do dia cujo status registra técnico a cam
 ### Item 173 — espera pelo primeiro agendamento
 
 A ficha lista OS abertas sem data nem hora, respeitando cliente, unidade, equipamento e leitura de OS. Em Ações no sistema, a equipe pode programar a primeira visita na própria OS, com revisão, permissões de agenda e verificação de conflitos. Teste fictício valida saída da espera, preservação do ID, repetição sem duplicação e zero disparos. Parcialmente validado. A fila exibe a prioridade da OS e ordena urgente, alta, normal e baixa. O teste também cobre registros antigos sem prioridade, apresentados como normais. As solicitações sem OS e a homologação autenticada ainda estão pendentes.
+
+No item 173, o botão da própria OS em espera abre o formulário com a OS, a duração e os técnicos disponíveis para o perfil. A revisão de primeira visita verifica novamente a situação da OS e rejeita uma nova programação se outro atendente já a retirou da espera. O teste de rota usa somente dados fictícios e cobre repetição da confirmação e tentativa com nova revisão. A navegação com sessão de operador na prévia continua pendente.

@@ -258,11 +258,13 @@ test("consulta e agenda uma OS da espera com revisão, sem duplicar OS ou enviar
  assert.equal(scheduled.record.previousVisitDate,undefined);
  const h=routeHarness(data);
  const date=new Date(Date.now()+172800000).toISOString().slice(0,10);
- const command=["reagendar",order.id,date,"11:00","60","T1","Primeiro agendamento"].join(" | ");
+ const command=["programar",order.id,date,"11:00","60","T1","Primeiro agendamento"].join(" | ");
  const review=await h.call({command});
  assert.match(review.summary,/primeira visita/);
  assert.equal((await h.call({command,review:review.review})).recordId,order.id);
  assert.equal((await h.call({command,review:review.review})).replay,true);
+ assert.ok((await h.call({command})).status >= 400);
+ assert.throws(()=>prepareDeskAction(scheduled.next,parseDeskAction(command),"99999999-9999-4999-9999-999999999999",now),/saiu da espera/);
  assert.deepEqual(h.counts(),{puts:1,sends:0});
  for(const patch of [{status:"Cancelada"},{checkOutAt:"feito"},{time:"11:00"},{date:"2026-11-20"}])
   assert.deepEqual(waiting({...data,serviceOrders:[{...order,...patch}]}),[]);

@@ -3,7 +3,7 @@ import { uppercaseRegistrationText } from "./registration-uppercase.ts";
 /** Deliberately bounded local commands. Incoming WhatsApp text is never executed. */
 export type ActionRow = Record<string, unknown>;
 export type ActionState = { customers: ActionRow[]; serviceOrders: ActionRow[]; moduleRecords: Record<string, ActionRow[]>; _revision?: number };
-export type DeskAction = { kind: "customer" | "schedule" | "reschedule" | "confirmation"; fields: string[] };
+export type DeskAction = { kind: "customer" | "schedule" | "reschedule" | "confirmation"; fields: string[]; firstVisitOnly?: boolean };
 const digits = (value: unknown) => String(value || "").replace(/\D/g, "");
 export function actionPhone(value: unknown) {
   let phone = digits(value);
@@ -14,13 +14,13 @@ export function actionPhone(value: unknown) {
 export function parseDeskAction(command: string): DeskAction {
   if (command.length > 2500) throw new Error("Comando muito longo.");
   const [verb, ...fields] = command.split("|").map(value => value.trim());
-  const verbs = { cadastrar: "customer", agendar: "schedule", reagendar: "reschedule", confirmar: "confirmation" } as const;
+  const verbs = { cadastrar: "customer", agendar: "schedule", reagendar: "reschedule", programar: "reschedule", confirmar: "confirmation" } as const;
   const kind = Object.hasOwn(verbs,verb.toLowerCase()) ? verbs[verb.toLowerCase() as keyof typeof verbs] : undefined;
   if (!kind) throw new Error("Use cadastrar, agendar, reagendar ou confirmar, separando os campos por |.");
   const count = kind === "customer" ? 3 : kind === "schedule" ? 7 : kind === "reschedule" ? 5 : 1;
   const withExtraField = (kind === "schedule" || kind === "reschedule") && fields.length === count + 1;
   if ((!withExtraField && fields.length !== count) || fields.some(value => !value || value.length > 500)) throw new Error("Preencha todos os campos do modelo de comando.");
-  return { kind, fields };
+  return verb.toLowerCase() === "programar" ? { kind, fields, firstVisitOnly:true } : { kind, fields };
 }
 const normalize = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
 const confirmableStatus = (row: ActionRow) => !row.startedAt && !row.checkInAt && ["agendada", "reagendada", "cliente confirmado"].includes(normalize(row.status));
@@ -74,6 +74,7 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   const moving = action.kind === "reschedule";
   const existing = moving ? next.serviceOrders.find(row => row.id === action.fields[0]) : undefined;
   const firstVisit = Boolean(existing && awaitsFirstVisit(existing));
+  if (action.firstVisitOnly && !firstVisit) throw new Error("Esta OS saiu da espera. Atualize a ficha antes de programar a visita.");
   if (moving && !firstVisit && (!existing || existing.startedAt || existing.checkInAt || !["agendada","reagendada","cliente confirmado"].includes(normalize(existing.status)))) {
     throw new Error("Selecione uma OS agendada, reagendada ou confirmada. Não é possível reprogramar uma OS encerrada ou em execução por aqui.");
   }
@@ -264,7 +265,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   const priorities = ["Urgente", "Alta", "Normal", "Baixa"];
   const waitingVisits = filteredOrders.filter(awaitsFirstVisit).map(row => {
     const priority = priorities.find(value => normalize(value) === normalize(row.priority)) || "Normal";
-    return { ...projectOrder(row), priority };
+    return { ...projectOrder(row), priority, duration:Number(row.estimatedDurationMinutes || row.durationMinutes) || 60 };
   }).sort((a,b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
   const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {

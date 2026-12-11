@@ -152,6 +152,8 @@ export async function GET(request: NextRequest) {
         context: {
           ...context,
           maySendBudget,
+          waitingTechnicians: context.waitingVisits.length && hasPermission(access.session,"os.editar") && hasPermission(access.session,"clientes.visualizar") && !/^(técnico|tecnico|prestador)/i.test(access.session.role)
+            ? chatAgendaTechnicians(state) : [],
           budgets: budgets.map(budget => {
             const record = (state.moduleRecords["Orçamentos"] || []).find(row => row.id === budget.id && row.customerId === context.customer?.id);
             const authorization = typeof record?.acceptanceAuthorization === "string" ? record.acceptanceAuthorization.slice(0, 120) : undefined;
