@@ -560,3 +560,5 @@ O rascunho é local à tela e não cria orçamento, reserva estoque ou horário,
 Os testes de unidade cobrem agrupamento, duplicação, ajuste de quantidade, combinação das três categorias, unidade comercial, preço pendente e entradas inválidas. A homologação autenticada da interface no desktop e no celular e a persistência desse rascunho em um orçamento formal continuam pendentes, portanto os três itens não foram classificados como concluídos.
 
 Passaram 1.011 testes e a compilação de produção. A suíte incluiu os fixtures de perfil, inbound, mensagens enviadas fora do ProAR, deduplicação pelo ID do provedor, isolamento entre empresas e orçamento revisado de R$ 2.500 à vista ou 10 × R$ 277,50. Nenhuma mensagem real foi enviada.
+
+A prévia de `c71ba63` ficou pronta no Vercel. O Atendimento respondeu HTTP 200. Sem sessão, a consulta comercial e o Webmail responderam HTTP 403. A interface estruturada ainda precisa de conferência autenticada com dados fictícios antes de qualquer promoção.
