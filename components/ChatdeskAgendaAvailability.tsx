@@ -5,10 +5,12 @@ import { FIELD_SERVICE_TYPES } from "../lib/field-service-competencies";
 type Technician = {id:string;name:string};
 type Slot = {start:string;end:string};
 
-export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string;phone:string}) {
+export function ChatdeskAgendaAvailability({companyId, phone, onInsertOffer}: {companyId:string;phone:string;onInsertOffer?:(text:string)=>void}) {
   const [technicians, setTechnicians] = useState<Technician[] | null>(null);
   const [specialty, setSpecialty] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
+  const [offerDate, setOfferDate] = useState("");
+  const [selected, setSelected] = useState<Slot[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -21,6 +23,8 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
     setBusy(true);
     setMessage("");
     setSlots([]);
+    setSelected([]);
+    setOfferDate("");
     try {
       const search = new URLSearchParams({contextPhone:phone,agendaAvailability:"1",specialty:selectedSpecialty});
       const body = params && Object.fromEntries([...params.entries()].map(([key,value]) => [key,String(value).trim()]));
@@ -36,6 +40,7 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
         if (!data.technicians.length) setMessage(selectedSpecialty ? "Nenhum técnico ativo com essa competência confirmada." : "Nenhum técnico disponível para consulta.");
       } else {
         setSlots(data.slots);
+        if (!data.incomplete) setOfferDate(String(params.get("date") || ""));
         setMessage(data.incomplete ? "Há visitas sem horário ou duração confirmados. Revise a agenda." :
           data.slots.length ? "Horários indicativos. Confirme a agenda antes de oferecer a visita." : "Nenhum horário encontrado nesta faixa.");
       }
@@ -79,6 +84,16 @@ export function ChatdeskAgendaAvailability({companyId, phone}: {companyId:string
         </fieldset>
       </form>}
     {message && <p role="status">{message}</p>}
-    {!!slots.length && <ul>{slots.map(slot => <li key={slot.start}>{slot.start}–{slot.end}</li>)}</ul>}
+    {!!slots.length && <ul>{slots.map(slot => <li key={slot.start}>{offerDate && onInsertOffer ? <label>
+      <input type="checkbox" checked={selected.includes(slot)}
+        disabled={!selected.includes(slot) && (selected.length >= 2 || selected.some(other => slot.start < other.end && other.start < slot.end))}
+        onChange={event => setSelected(event.target.checked ? [...selected,slot] : selected.filter(other => other !== slot))}/>
+      {slot.start}–{slot.end}</label> : <>{slot.start}–{slot.end}</>}</li>)}</ul>}
+    {!!slots.length && offerDate && onInsertOffer && <button type="button" disabled={selected.length !== 2}
+      onClick={() => {
+        const windows = [...selected].sort((a,b) => a.start.localeCompare(b.start)).map(slot => slot.start + " às " + slot.end);
+        onInsertOffer("Para a visita em " + offerDate.split("-").reverse().join("/") + ", temos duas opções de horário: das " + windows.join(" ou das ") + ". Qual você prefere? Vamos confirmar a disponibilidade antes de agendar.");
+        setSelected([]);
+      }}>Inserir dois horários no rascunho</button>}
   </details>;
 }

@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 115 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 165 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 116 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 164 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -614,3 +614,5 @@ O fixture cobre proposta substituída, isolamento por cliente e preservação da
 - **163, parcialmente validado.** O atendente pode informar o endereço da nova visita e uma estimativa de deslocamento. A consulta reserva essa margem antes e depois de visitas do técnico em endereços diferentes ou desconhecidos e mantém os conflitos do cliente sem margem adicional. O teste sintético cobre endereços iguais e diferentes, horários limítrofes e estimativas inválidas. Falta homologar a interface. A margem é informada pela equipe, sem cálculo automático de rota.
 
 - **165, parcialmente validado.** A consulta de horários no Atendimento aceita um segundo técnico. O servidor cruza conflitos dos dois profissionais e do cliente, além da margem de deslocamento quando informada. O filtro de especialidade é conferido para ambos. O teste cobre disponibilidade simultânea e rejeição de equipe inválida. A consulta é indicativa. Falta homologação autenticada e gravação de uma equipe pela ação de agendamento do Atendimento.
+
+- **169, parcialmente validado.** Em OS e agenda, o atendente pode selecionar duas janelas sem sobreposição da consulta e inseri-las com a data no rascunho editável. A oferta depende de permissão de escrita, contato elegível e consulta sem visitas incompletas. Falta homologação autenticada do compositor em desktop e celular.
