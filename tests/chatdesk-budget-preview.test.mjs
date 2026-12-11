@@ -73,3 +73,19 @@ test("descontos aparecem na revisão e no PDF sem reduzir quantidades ou mudar a
   assert.match(pdf, /Desconto geral: R\$ 50,00/);
   assert.match(pdf, /277,50/);
 });
+
+test("a revisão separa serviço opcional no PDF e mantém as duas opções de pagamento", () => {
+  const state = fixture();
+  const [original] = chatBudgetPreviews(state, phone);
+  state.moduleRecords["Orçamentos"][2].purchaseItems.push({
+    description: "Limpeza adicional", kind: "Serviço", optional: true, quantity: 1, unitValue: 200,
+  });
+  const [budget] = chatBudgetPreviews(state, phone);
+  assert.equal(budget.scope.at(-1).optional, true);
+  assert.equal(budget.total, 2500);
+  assert.equal(budget.installments.reduce((sum, value) => sum + value, 0), 277500);
+  assert.notEqual(budgetVersion(budget), budgetVersion(original));
+  const pdf = Buffer.from(budgetPdf(budget, "Cliente fictício")).toString("latin1");
+  assert.ok(pdf.indexOf("fora do total") >= 0);
+  assert.ok(pdf.indexOf("Limpeza adicional") > pdf.indexOf("fora do total"));
+});

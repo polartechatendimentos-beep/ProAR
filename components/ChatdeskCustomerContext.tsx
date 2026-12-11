@@ -6,6 +6,14 @@ type Order = {id:string;service?:string;status?:string;date?:string;time?:string
 type Budget = ReturnType<typeof import("../lib/chatdesk-actions").chatBudgetPreviews>[number] & { version: string };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const percent = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%";
+function BudgetScope({items}: {items: Budget["scope"]}) {
+  return <ul>{items.map((item,index) => <li key={index}>
+    {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
+    {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}
+    {item.priceRule && <small>Origem do preço: {item.priceRule}</small>}
+    {!!item.discountPercent && <small>Desconto do item: {percent(item.discountPercent)}</small>}
+  </li>)}</ul>;
+}
 type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}:{ companyId:string; phone:string; onAction:()=>void; onInsertVisit?:(message:string)=>void }) {
   const [data,setData] = useState<Context|null>(null);
@@ -106,12 +114,11 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
         <button type="button" onClick={() => setPdfPreview(null)}>Fechar prévia</button>
       </div>}
       {data.maySendBudget && <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void sendBudget(budget)}>Enviar esta revisão pelo WhatsApp</button>}
-      <ul>{budget.scope.map((item,index) => <li key={index}>
-        {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
-        {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}
-        {item.priceRule && <small>Origem do preço: {item.priceRule}</small>}
-        {!!item.discountPercent && <small>Desconto do item: {percent(item.discountPercent)}</small>}
-      </li>)}</ul>
+      <BudgetScope items={budget.scope.filter(item => !item.optional)}/>
+      {budget.scope.some(item => item.optional) && <section aria-label="Serviços opcionais">
+        <b>Serviços opcionais · fora do total</b>
+        <BudgetScope items={budget.scope.filter(item => item.optional)}/>
+      </section>}
     </article>)}</details>}
     <details><summary>Equipamentos • até 5 registros</summary>{data.equipment.length?data.equipment.map(item=><article key={item.id}><b>{item.name||item.id}</b><span>{[item.brand,item.model,item.capacityBtus?`${item.capacityBtus} BTUs`:""].filter(Boolean).join(" • ")}</span>{item.serialNumber&&<small>Série: {item.serialNumber}</small>}</article>):<p>Nenhum equipamento disponível ao seu perfil.</p>}</details></>:<p>{data.ambiguous?"Mais de um cadastro usa este telefone. Confira o cliente em Ações no sistema.":"Cadastro não localizado para este telefone. Você pode consultar ou iniciar um cadastro."}</p>}<button onClick={onAction}>{data?.customer?"Consultar ou agendar atendimento":"Consultar ou cadastrar cliente"}</button></section>;
 }

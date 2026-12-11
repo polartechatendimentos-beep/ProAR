@@ -20,11 +20,17 @@ export function budgetPdf(budget: Budget, customer: string) {
   write("Cliente: " + customer);
   if (budget.validUntil) write("Válido até " + budget.validUntil.split("-").reverse().join("/"));
   write("Escopo", 13);
-  for (const item of budget.scope) {
+  function writeItem(item: Budget["scope"][number]) {
     const quantity = item.quantity === null ? "" : item.quantity + (item.unit ? " " + item.unit : "") + " × ";
     const unitPrice = item.unitValue === null ? "" : "  |  " + money(item.unitValue) + " por unidade";
     const discount = item.discountPercent ? "  |  Desconto: " + item.discountPercent.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%" : "";
     write(quantity + item.description + unitPrice + discount);
+  }
+  for (const item of budget.scope.filter(item => !item.optional)) writeItem(item);
+  const optional = budget.scope.filter(item => item.optional);
+  if (optional.length) {
+    write("Serviços opcionais (fora do total)", 13);
+    for (const item of optional) writeItem(item);
   }
   write("Condições de pagamento", 13);
   if (budget.discount) write("Desconto geral: " + money(budget.discount));

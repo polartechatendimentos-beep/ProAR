@@ -278,6 +278,25 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
+    const lines = list(budget.purchaseItems);
+    if (lines.some(item => item?.optional === true) && !same(before, budget)) {
+      const valid = lines.every(item => item &&
+        (item.optional !== true || item.kind === "Serviço") &&
+        ["Serviço", "Produto", "Custo adicional"].includes(item.kind) &&
+        typeof item.quantity === "number" && Number.isFinite(item.quantity) && item.quantity > 0 &&
+        typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 &&
+        (item.discountPercent === undefined || (typeof item.discountPercent === "number" &&
+          Number.isFinite(item.discountPercent) && item.discountPercent >= 0 && item.discountPercent <= 100)));
+      const required = lines.filter(item => item && item.optional !== true);
+      if (!valid || !required.length) throw new OperationError("Revise os itens do escopo principal e os serviços opcionais.");
+      const subtotal = required.reduce((sum, item) =>
+        sum + item.quantity * item.unitValue * (1 - (item.discountPercent ?? 0) / 100), 0);
+      const total = Math.max(0, subtotal - (budget.discount ?? 0) + (budget.surcharge ?? 0));
+      if (typeof budget.value !== "number" || !Number.isFinite(total) ||
+        Math.round(total * 100) !== Math.round(budget.value * 100)) {
+        throw new OperationError("O total deve corresponder ao escopo principal do orçamento.");
+      }
+    }
     const discountPercent=Number(budget.discountPercent||0);
     if(!same(before,budget) && discountPercent>10) {
       ensureApproval("Orçamentos",budget,`Desconto comercial de ${discountPercent.toFixed(1)}% acima da alçada de 10%.`,Number(budget.value||0),`budget-discount:${discountPercent.toFixed(4)}:value:${Number(budget.value||0).toFixed(2)}`);

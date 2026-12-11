@@ -269,6 +269,7 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
           unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure.slice(0, 24) : "",
           unitValue: typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 ? item.unitValue : null,
           priceRule: typeof item.priceRule === "string" ? item.priceRule.slice(0, 150) : "",
+          ...(item.kind === "Serviço" && item.optional === true ? { optional: true } : {}),
           ...(typeof item.discountPercent === "number" && Number.isFinite(item.discountPercent) &&
             item.discountPercent > 0 && item.discountPercent <= 100 ? { discountPercent: item.discountPercent } : {}),
         }] : []),

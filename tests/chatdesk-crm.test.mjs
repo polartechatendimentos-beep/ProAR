@@ -47,6 +47,20 @@ test("conversion requires explicit customer acceptance, validity, alçada and sa
  assert.equal(crmItemsForChat(saved,chat,caps,stamp)[0].orderStatus,"Aberta");
  assert.throws(()=>convert({...eligible,moduleRecords:{...eligible.moduleRecords,Vendas:[{id:"VEN-1",sourceBudgetId:created.budgetId}]}},created),/já foi convertido/);
 });
+test("serviços opcionais ficam na proposta e não entram no total ou na conversão em OS",()=>{
+ const created=draft();
+ const required={id:"SRV-1",description:"Instalação",kind:"Serviço",quantity:1,unitValue:150};
+ const optional={id:"SRV-2",description:"Higienização",kind:"Serviço",quantity:2,unitValue:80,optional:true};
+ const state=approve(created,{purchaseItems:[required,optional]});
+ const actor={username:"qa",can:()=>true};
+ const saved=prepareOperationalState(created.next,state,actor,stamp.toISOString());
+ assert.equal(chatBudgetPreviews(saved,phone)[0].scope[1].optional,true);
+ const order=convert(saved,created).next.serviceOrders[0];
+ assert.deepEqual(order.catalogItems.map(item=>item.id),["SRV-1"]);
+ assert.equal(order.total,150);
+ assert.throws(()=>prepareOperationalState(created.next,approve(created,{purchaseItems:[required,optional],value:310}),actor,stamp.toISOString()),/escopo principal/);
+ assert.throws(()=>convert(approve(created,{purchaseItems:[optional]}),created),/serviço válido/);
+});
 test("same contact creates an additional lead only by selecting a new explicit request after the previous quote ended",()=>{
  const created=draft(),state=approve(created,{status:"Cancelado"});
  const another={...chat,messages:[...chat.messages,incoming("second","Novo orçamento para higienização","2026-12-01T17:00Z")]};

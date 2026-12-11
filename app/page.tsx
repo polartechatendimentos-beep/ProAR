@@ -744,6 +744,7 @@ type PurchaseItem = {
   productId?: string;
   registerProduct?: boolean;
   kind?: "Produto" | "Serviço" | "Custo adicional";
+  optional?: true;
   unitOfMeasure?: string;
   discountPercent?: number;
   priceRule?: string;
@@ -1699,7 +1700,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
   const items = catalog.filter(item => (item.kind === "Produto" || item.kind === "Serviço") && item.status !== "Inativo" && (kindFilter === "Todos" || item.kind === kindFilter) && `${item.name} ${item.id} ${item.category}`.toLowerCase().includes(search.toLowerCase()));
   const itemTotal=(item:PurchaseItem)=>item.quantity*item.unitValue*(1-Math.min(100,Math.max(0,item.discountPercent??0))/100);
   const productsTotal = cart.filter(item => item.kind === "Produto").reduce((sum, item) => sum + itemTotal(item), 0);
-  const servicesTotal = cart.filter(item => item.kind === "Serviço").reduce((sum, item) => sum + itemTotal(item), 0);
+  const servicesTotal = cart.filter(item => item.kind === "Serviço" && !item.optional).reduce((sum, item) => sum + itemTotal(item), 0);
   const additionalCosts = cart.filter(item => item.kind === "Custo adicional").reduce((sum, item) => sum + itemTotal(item), 0);
   const subtotal = productsTotal + servicesTotal + additionalCosts;
   const total = Math.max(0, subtotal - discount + surcharge);
@@ -1754,8 +1755,8 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     if(budgetSaveLock.current)return;
     setNotice("");
     setBudgetError("");
-    if (!customer || !cart.length) {
-      setBudgetError(!customer?"Selecione o cliente do orçamento.":"Adicione pelo menos um produto ou serviço.");
+    if (!customer || !cart.some(item => item.kind !== "Serviço" || !item.optional)) {
+      setBudgetError(!customer?"Selecione o cliente do orçamento.":"Adicione pelo menos um item ao escopo principal.");
       const target=!customer?budgetCustomerField.current:budgetItemsField.current;
       target?.scrollIntoView({block:"nearest"});
       target?.querySelector<HTMLElement>("input,button,select")?.focus();
@@ -1915,7 +1916,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
       </section>
 
       <section className="budget-line-items panel" inert={budgetSaving}>
-        <div className="budget-line-table-wrap"><table><thead><tr><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>QTD.</th><th>UN.</th><th>VALOR UNIT.</th><th>DESC. %</th><th>TOTAL</th><th></th></tr></thead><tbody>{cart.map(item=><tr key={item.id}><td><b>{item.productId||item.id}</b><small>{item.kind}</small></td><td><strong>{item.description}</strong></td><td><input aria-label={`Quantidade ${item.description}`} type="number" min="0.001" step="0.001" value={item.quantity} onChange={event=>update(item.id,{quantity:Number(event.target.value)})}/></td><td><input aria-label={`Unidade ${item.description}`} value={item.unitOfMeasure||""} onChange={event=>update(item.id,{unitOfMeasure:event.target.value.toUpperCase().slice(0,6)})}/></td><td><input aria-label={`Valor unitário ${item.description}`} type="number" min="0" step="0.01" value={item.unitValue} onChange={event=>update(item.id,{unitValue:Number(event.target.value)})}/></td><td><input aria-label={`Desconto ${item.description}`} type="number" min="0" max="100" step="0.01" value={item.discountPercent??0} onChange={event=>update(item.id,{discountPercent:Math.min(100,Math.max(0,Number(event.target.value)))})}/></td><td><strong>R$ {itemTotal(item).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></td><td><button title="Remover item" onClick={()=>setCart(current=>current.filter(record=>record.id!==item.id))}><Trash2 size={14}/></button></td></tr>)}</tbody></table></div>
+        <div className="budget-line-table-wrap"><table><thead><tr><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>QTD.</th><th>ESCOPO</th><th>UN.</th><th>VALOR UNIT.</th><th>DESC. %</th><th>TOTAL</th><th></th></tr></thead><tbody>{cart.map(item=><tr key={item.id}><td><b>{item.productId||item.id}</b><small>{item.kind}</small></td><td><strong>{item.description}</strong></td><td><input aria-label={`Quantidade ${item.description}`} type="number" min="0.001" step="0.001" value={item.quantity} onChange={event=>update(item.id,{quantity:Number(event.target.value)})}/></td><td>{item.kind === "Serviço" ? <select aria-label={`Escopo de ${item.description}`} value={item.optional ? "optional" : "required"} onChange={event=>update(item.id,{optional:event.target.value==="optional" || undefined})}><option value="required">Obrigatório</option><option value="optional">Opcional</option></select> : "Incluído"}</td><td><input aria-label={`Unidade ${item.description}`} value={item.unitOfMeasure||""} onChange={event=>update(item.id,{unitOfMeasure:event.target.value.toUpperCase().slice(0,6)})}/></td><td><input aria-label={`Valor unitário ${item.description}`} type="number" min="0" step="0.01" value={item.unitValue} onChange={event=>update(item.id,{unitValue:Number(event.target.value)})}/></td><td><input aria-label={`Desconto ${item.description}`} type="number" min="0" max="100" step="0.01" value={item.discountPercent??0} onChange={event=>update(item.id,{discountPercent:Math.min(100,Math.max(0,Number(event.target.value)))})}/></td><td><strong>R$ {itemTotal(item).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong>{item.optional && <small>Fora do total</small>}</td><td><button title="Remover item" onClick={()=>setCart(current=>current.filter(record=>record.id!==item.id))}><Trash2 size={14}/></button></td></tr>)}</tbody></table></div>
         {!cart.length&&<div className="budget-lines-empty"><div><Plus size={24}/></div><b>Nenhum item adicionado</b><p>Use a busca acima para localizar produtos e serviços.</p></div>}
       </section>
 
@@ -5869,6 +5870,10 @@ export default function Home() {
     if(!latest){setSavedMessage("Orçamento não encontrado. Atualize e tente novamente.");return;}
     budget=latest;
     if (/substitu[ií]d/i.test(budget.status || "")) { setSavedMessage("Este orçamento foi substituído."); return; }
+    if (budget.purchaseItems?.some(item => item.kind === "Serviço" && item.optional)) {
+      budget = { ...budget, purchaseItems: budget.purchaseItems.filter(item => item.kind !== "Serviço" || !item.optional) };
+      if (!budget.purchaseItems?.length) { setSavedMessage("O orçamento precisa ter itens no escopo principal."); return; }
+    }
     const linked=serviceOrders.find(item=>item.sourceBudgetId===budget.id);
     if(linked || (moduleRecords.Vendas??[]).some(item=>item.sourceBudgetId===budget.id) || /convertid/i.test(budget.status||"")){setSavedMessage("Este orçamento já foi convertido.");return;}
     if(target==="Ordem de serviço" && !isQuoteApproved(budget)){setSavedMessage("Confirme a aprovação do orçamento antes de gerar a OS.");return;}

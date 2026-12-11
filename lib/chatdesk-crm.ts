@@ -311,7 +311,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  if(chat.optOut)throw new CrmError("O contato solicitou interrupção. Revise o atendimento.");
  if(!commercialEligibility(quote,now))throw new CrmError("É necessário o aceite explícito do cliente, orçamento vigente e alçada aprovada quando aplicável.");
  if(typeof quote.value!=="number"||!Number.isFinite(quote.value)||quote.value<0||!Array.isArray(quote.purchaseItems))throw new CrmError("Revise os itens e o valor aprovado antes de abrir a OS.");
- const items=quote.purchaseItems.filter(row=>row&&typeof row==="object"&&row.kind!=="Custo adicional");
+ const items=quote.purchaseItems.filter(row=>row&&typeof row==="object"&&row.kind!=="Custo adicional"&&!(row.kind==="Serviço"&&row.optional===true));
  if(!items.length||items.length>150||!items.some(item=>item.kind==="Serviço")||items.some(item=>!["Serviço","Produto"].includes(item.kind)
   ||!bounded(item.description,180)||!bounded(item.productId||item.id,120)||!Number.isFinite(item.quantity)||item.quantity<=0))throw new CrmError("Revise os itens aprovados. O orçamento deve conter um serviço válido.");
  const structureIds=[quote.structureId,quote.unitId,quote.sectorId,quote.roomId].filter(Boolean);
