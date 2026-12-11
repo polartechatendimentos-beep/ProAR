@@ -13,17 +13,23 @@ async function access(request:NextRequest){const s=sessionFromRequest(request),c
 export async function GET(request:NextRequest){try{
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
  const sql=automationSql();
- const charges=await sql.query('SELECT id,reference,title_id AS "titleId",amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
+ const charges=await sql.query('SELECT id,reference,title_id AS "titleId",poll_enabled AS "pollEnabled",poll_attempts AS "pollAttempts",poll_failures AS "pollFailures",poll_next_at AS "pollNextAt",poll_last_at AS "pollLastAt",poll_result AS "pollResult",amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
  const [titles,history]=await Promise.all([sql.query('SELECT title_id AS id,title,balance_cents::text AS "balanceCents" FROM proar_btg_receivable_candidates($1) c WHERE NOT EXISTS(SELECT 1 FROM proar_btg_pix_sandbox p WHERE p.company_id=$1 AND p.title_id=c.title_id) ORDER BY title LIMIT 200',[a.company]),sql.query('SELECT charge_id AS "chargeId",old_status AS "oldStatus",new_status AS "newStatus",created_at AS "createdAt" FROM proar_btg_pix_sandbox_history WHERE company_id=$1 ORDER BY id DESC LIMIT 500',[a.company])]);
  const session=await btgCompanySession(a.company);
- return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,environment:"sandbox",charges,titles,history});
+ return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,environment:"sandbox",pollConfigured:process.env.PROAR_BTG_SANDBOX_POLL_ENABLED==="true",charges,titles,history});
 }catch{return reply({error:"Central Pix de testes indisponível."},503);}}
 export async function POST(request:NextRequest){try{
  const a=await access(request);if(!a||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Acesso restrito."},403);
  const raw=await request.text();if(Buffer.byteLength(raw)>3000)return reply({error:"Solicitação muito grande."},413);
  let b;try{b=JSON.parse(raw);}catch{return reply({error:"JSON inválido."},400);}
- const {config}=await btgCompanySession(a.company);if(!config)return reply({error:"Sandbox BTG ainda não configurado."},428);
  const sql=automationSql();
+ if(b?.operation==="poll_toggle"){
+  if(!uuid(b.id)||typeof b.enabled!=="boolean"||b.confirm!==true)return reply({error:"Solicitação inválida."},400);
+  if(b.enabled&&(process.env.PROAR_BTG_SANDBOX_POLL_ENABLED!=="true"||!(await btgCompanySession(a.company)).config))return reply({error:"Consulta programada não configurada."},428);
+  const [r]=await sql.query("SELECT proar_btg_poll_enable($1,$2::uuid,$3) AS ok",[a.company,b.id,b.enabled]);
+  return r?.ok?reply({success:true}):reply({error:"Cobrança indisponível ou limite de consultas atingido."},409);
+ }
+ const {config}=await btgCompanySession(a.company);if(!config)return reply({error:"Sandbox BTG ainda não configurado."},428);
  if(b?.operation==="create"||b?.operation==="create_linked"){
  const cents=pixCents(b.amount);
  const linked=b.operation==="create_linked";
