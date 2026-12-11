@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {previewBtgSandboxSettlement} from "../lib/automation-btg-settlement-preview.ts";
+import {previewBtgSandboxSettlement,previewBtgSettlementBatch} from "../lib/automation-btg-settlement-preview.ts";
 const company="qa-company",now="2026-12-10T13:00:00Z",actor={username:"qa",can:()=>true};
 const base=()=>({_companyId:company,customers:[],serviceOrders:[],moduleRecords:{Financeiro:[{id:"F1",name:"QA título",value:100,settledValue:0,status:"Em aberto",transactionType:"Receber"}],"Contas financeiras":[{id:"BANK",name:"QA Banco",status:"Ativo",type:"Banco",openingBalance:0}]}});
 const receipt={id:"44800000-0000-4000-8000-000000000030",titleId:"F1",amountCents:10000,status:"paid",endToEnd:"QA-END-TO-END",bankCompany:"30306294000145",environment:"sandbox"};
@@ -46,4 +46,25 @@ test("rejeita identificador malformado e saldos inconsistentes antes da simulaç
   assert.throws(()=>previewBtgSandboxSettlement(state,company,{...receipt,amountCents},"BANK",actor,now),/saldo atual diverge/);
   assert.deepEqual(state,before);
  }
+});
+
+test("lote de conferência avalia independentemente e preserva snapshot",()=>{
+ const state=base();state.moduleRecords.Financeiro.push({id:"F2",name:"QA título 2",value:50,settledValue:0,status:"Em aberto",transactionType:"Receber"});
+ const second={...receipt,id:"44800000-0000-4000-8000-000000000031",titleId:"F2",amountCents:5000,endToEnd:"QA-SECOND-END"};
+ const before=structuredClone(state);
+ const result=previewBtgSettlementBatch(state,company,[receipt,second],"BANK",actor,now);
+ assert.equal(result.validated,2);assert.equal(result.review,0);assert.equal(result.persisted,false);assert.equal(result.independent,true);
+ assert.deepEqual(state,before);assert.equal(Object.hasOwn(result,"state"),false);
+ const mixed=previewBtgSettlementBatch(state,company,[receipt,{...second,amountCents:4999}],"BANK",actor,now);
+ assert.equal(mixed.validated,1);assert.equal(mixed.review,1);assert.equal(mixed.results[1].status,"review");assert.deepEqual(state,before);
+});
+test("lote rejeita cobrança, título, EndToEnd repetidos, escopo e limite",()=>{
+ const state=base(),second={...receipt,id:"44800000-0000-4000-8000-000000000031",titleId:"F2",endToEnd:"QA-SECOND-END"};
+ const run=(receipts,co=company,a=actor)=>previewBtgSettlementBatch(state,co,receipts,"BANK",a,now);
+ assert.throws(()=>run([receipt,receipt]),/repetida/);
+ assert.throws(()=>run([receipt,{...second,titleId:"F1"}]),/repetida/);
+ assert.throws(()=>run([receipt,{...second,endToEnd:receipt.endToEnd.toLowerCase()}]),/repetida/);
+ assert.throws(()=>run([]),/inválida/);assert.throws(()=>run(Array(6).fill(receipt)),/inválida/);
+ assert.throws(()=>run([receipt],"other"),/inválida/);
+ assert.throws(()=>run([receipt],company,{username:"qa",can:()=>false}),e=>e.status===403);
 });
