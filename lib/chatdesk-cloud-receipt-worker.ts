@@ -1,4 +1,5 @@
 import {timingSafeEqual} from "node:crypto";
+import {marketingContactKey} from "./chatdesk-marketing-contact-key.ts";
 import type {CloudReceipt} from "./chatdesk-cloud-marketing";
 import type {MarketingLedger} from "./chatdesk-marketing-ledger";
 import {reconcileCloudReceipt} from "./chatdesk-marketing-dispatch.ts";
@@ -17,7 +18,7 @@ export async function applyMarketingReceipts(companyId:string,receipts:CloudRece
   for(let attempt=0;attempt<2;attempt++){
    const ledger=await deps.read(receipt.phone);
    if(!ledger){result.ignored++;settled=true;break;}
-   if(ledger.companyId!==companyId)throw Error("Invalid tenant.");
+   if(ledger.companyId!==companyId||ledger.contactKey!==marketingContactKey(companyId,receipt.phone))throw Error("Invalid tenant or contact.");
    const next=reconcileCloudReceipt(ledger,receipt,deps.now());
    if(!next){result.ignored++;settled=true;break;}
    const status=await deps.commit(receipt.phone,ledger,next);

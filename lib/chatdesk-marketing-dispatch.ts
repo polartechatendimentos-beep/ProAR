@@ -36,7 +36,8 @@ export function reconcileCloudReceipt(ledger:MarketingLedger,receipt:CloudReceip
  const attempt=ledger.attempts.find(a=>a.providerMessageId===receipt.id);
  if(!attempt)return null;
  if(receipt.status==="accepted"||attempt.status===receipt.status||attempt.status==="read"||attempt.status==="delivered"&&receipt.status!=="read")return null;
- if(Date.parse(receipt.at)<Date.parse(attempt.at)||!Number.isFinite(Date.parse(receipt.at)))return null;
+ const eventAt=Date.parse(receipt.at),started=Date.parse(attempt.startedAt||""),observed=Date.parse(at);
+ if(!Number.isFinite(eventAt)||!Number.isFinite(started)||!Number.isFinite(observed)||eventAt<Math.floor(started/1000)*1000||eventAt>observed+60000)return null;
  try{return transitionMarketingAttempt(ledger,attempt.id,receipt.status==="failed"?{status:"failed"}:{status:receipt.status,providerMessageId:receipt.id},at);}
  catch(e){if(e instanceof LedgerError)return null;throw e;}
 }
