@@ -12,6 +12,7 @@ const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"
 export async function GET(request:NextRequest){
  const secret=process.env.CRON_SECRET||"",a=Buffer.from(request.headers.get("authorization")||""),b=Buffer.from("Bearer "+secret);
  if(!secret||a.length!==b.length||!timingSafeEqual(a,b))return reply({error:"Não autorizado."},401);
+ if(process.env.PROAR_BTG_SANDBOX_ENABLED!=="true")return reply({status:"disabled"});
  const polling=process.env.PROAR_BTG_SANDBOX_POLL_ENABLED==="true",refresh=process.env.PROAR_BTG_SANDBOX_REFRESH_ENABLED==="true";
  if(!polling&&!refresh)return reply({status:"disabled"});
  const company=primaryAutomationCompany();

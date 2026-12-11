@@ -27,10 +27,6 @@
     {
       "path": "/api/cron/campaign-checks",
       "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/btg-pix-sandbox",
-      "schedule": "*/5 * * * *"
     }
   ]
 }

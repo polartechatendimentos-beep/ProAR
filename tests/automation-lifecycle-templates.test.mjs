@@ -13,7 +13,7 @@ test("modelos de ciclo do cliente começam pausados e usam tarefas ou aprovaçõ
   assert.equal(template.action.title,a.onTrue[0].title);
  }
  const post=customerLifecycleTemplates[0].advanced;
- assert.equal(evaluateAdvanced(post,{status:"Concluído"}).matched,true);
+ assert.equal(evaluateAdvanced(post,{status:"Concluída"}).matched,true);
  assert.equal(evaluateAdvanced(post,{status:"Pendente"}).matched,false);
- assert.equal(evaluateAdvanced(post,{status:"Concluído"}).steps[1].delayMinutes,1440);
+ assert.equal(evaluateAdvanced(post,{status:"Concluída"}).steps[1].delayMinutes,1440);
 });
