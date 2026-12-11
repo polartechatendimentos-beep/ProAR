@@ -2,7 +2,8 @@ import {NextRequest,NextResponse} from "next/server";
 import {sessionFromRequest,hasPermission} from "@/lib/permissions";
 import {validateCompanyAccess} from "@/lib/company-access";
 import {automationSql,primaryAutomationCompany} from "@/lib/automation-production";
-import {btgSandboxConfig,pixCents,createBtgSandboxCharge,observeBtgSandboxCharge} from "@/lib/automation-btg-pix";
+import {btgCompanySession} from "@/lib/automation-btg-session";
+import {pixCents,createBtgSandboxCharge,observeBtgSandboxCharge} from "@/lib/automation-btg-pix";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=30;
@@ -11,14 +12,15 @@ const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[a-f0-9]{8}-[a-f0-9]{
 async function access(request:NextRequest){const s=sessionFromRequest(request),company=primaryAutomationCompany();if(!s||s.role!=="Administrador"||s.companyId!==company||!hasPermission(s,"financeiro.visualizar")||!hasPermission(s,"financeiro.editar")||!(await validateCompanyAccess(company)).ok)return null;return {company,actor:s.username};}
 export async function GET(request:NextRequest){try{
  const a=await access(request);if(!a)return reply({error:"Acesso restrito."},403);
- const charges=await automationSql().query('SELECT id,reference,amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
- return reply({configured:!!btgSandboxConfig(),environment:"sandbox",charges});
+ const charges=await automationSql().query('SELECT id,reference,amount_cents::text AS "amountCents",status,tx_id AS "txId",emv,(qr_url IS NOT NULL) AS "qrAvailable",end_to_end AS "endToEnd",created_at AS "createdAt",updated_at AS "updatedAt" FROM proar_btg_pix_sandbox WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[a.company]);
+ const session=await btgCompanySession(a.company);
+ return reply({configured:!!session.config,oauthConfigured:session.oauthConfigured,expiresAt:session.expiresAt,environment:"sandbox",charges});
 }catch{return reply({error:"Central Pix de testes indisponível."},503);}}
 export async function POST(request:NextRequest){try{
  const a=await access(request);if(!a||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Acesso restrito."},403);
  const raw=await request.text();if(Buffer.byteLength(raw)>3000)return reply({error:"Solicitação muito grande."},413);
  let b;try{b=JSON.parse(raw);}catch{return reply({error:"JSON inválido."},400);}
- const config=btgSandboxConfig();if(!config)return reply({error:"Sandbox BTG ainda não configurado."},428);
+ const {config}=await btgCompanySession(a.company);if(!config)return reply({error:"Sandbox BTG ainda não configurado."},428);
  const sql=automationSql();
  if(b?.operation==="create"){
  const cents=pixCents(b.amount);
@@ -30,6 +32,7 @@ export async function POST(request:NextRequest){try{
  const v=await createBtgSandboxCharge(config,String(row.charge_id),cents);
  const [saved]=await sql.query("SELECT proar_btg_pix_created($1,$2::uuid,$3,$4,$5,$6) AS ok",[a.company,row.charge_id,v.bankId,v.txId,v.locationId,v.emv]);
  if(!saved?.ok)throw Error("Registro não confirmado.");
+ if(v.qrUrl)await sql.query("UPDATE proar_btg_pix_sandbox SET qr_url=$3 WHERE company_id=$1 AND id=$2::uuid AND location_id=$4",[a.company,row.charge_id,v.qrUrl,v.locationId]).catch(()=>{});
  return reply({id:row.charge_id,success:true});
  }catch{await sql.query("SELECT proar_btg_pix_uncertain($1,$2::uuid)",[a.company,row.charge_id]).catch(()=>{});return reply({error:"Criação não confirmada. Não repita a cobrança; confira o sandbox do BTG.",id:row.charge_id},503);}
  }
