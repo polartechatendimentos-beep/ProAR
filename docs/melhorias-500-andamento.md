@@ -569,3 +569,5 @@ A prévia de `c71ba63` ficou pronta no Vercel. O Atendimento respondeu HTTP 200.
 - **144, parcialmente validado.** A busca sinaliza resultados do catálogo que estão fora da tabela e bloqueia sua inclusão na cotação contratual. Preço ou unidade cadastral inválidos também bloqueiam inclusão. A consulta de tabela padrão continua disponível como opção separada.
 
 Os testes com dados fictícios cobrem unidades distintas, associação a outro cliente, telefone ambíguo, vigência no calendário de Brasília, suspensão, preço contratado, registro inválido e item fora da tabela. Falta conferir a interface autenticada com dados de desenvolvimento e integrar a composição ao orçamento formal.
+
+No commit `e484725`, 1.013 testes passaram e o build verificou os tipos. A prévia do Vercel ficou pronta. O Atendimento respondeu HTTP 200 e a consulta de unidades sem sessão retornou HTTP 403. A verificação usou dados fictícios e não enviou mensagens.
