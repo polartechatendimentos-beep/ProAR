@@ -40,3 +40,32 @@ export function bankReference(value:unknown):string|null{
  const clean=value.trim();
  return clean.length>=3&&clean.length<=200&&!/[\x00-\x1f\x7f]/.test(clean)?clean:null;
 }
+
+export type StatementRow=BankRow&{reference:string};
+// Restricted OFX bank statement subset: SGML scalar tags or XML closing tags.
+// No XML entity expansion, network, multiple accounts, or credit card statements.
+export function parseBankOfx(text:string):StatementRow[]{
+ if(text.length>262144||/<!DOCTYPE|<!ENTITY/i.test(text))throw Error("OFX inválido ou acima de 256 KB.");
+ const upper=text.toUpperCase();
+ const blocks=[...text.matchAll(/<STMTRS\s*>([\s\S]*?)<\/STMTRS\s*>/gi)];
+ if(blocks.length!==1||(upper.match(/<STMTRS\s*>/g)||[]).length!==1||/<CCSTMTRS\s*>/i.test(text))throw Error("Selecione um extrato bancário OFX de uma única conta.");
+ const body=blocks[0][1];
+ const field=(s:string,tag:string)=>{
+  const matches=[...s.matchAll(new RegExp("<"+tag+"\\s*>([^<\\r\\n]+)","gi"))];
+  if(matches.length!==1)throw Error("Campo OFX ausente ou duplicado: "+tag+".");
+  return matches[0][1].trim();
+ };
+ if(field(body,"CURDEF")!=="BRL"||!/<BANKACCTFROM\s*>[\s\S]*?<\/BANKACCTFROM\s*>/i.test(body))throw Error("Somente conta bancária em BRL.");
+ const lists=[...body.matchAll(/<BANKTRANLIST\s*>([\s\S]*?)<\/BANKTRANLIST\s*>/gi)];
+ if(lists.length!==1)throw Error("Lista de lançamentos OFX inválida.");
+ const list=lists[0][1],entries=[...list.matchAll(/<STMTTRN\s*>([\s\S]*?)<\/STMTTRN\s*>/gi)];
+ if(!entries.length||entries.length>100||entries.length!==(list.match(/<STMTTRN\s*>/gi)||[]).length)throw Error("Informe de 1 a 100 lançamentos completos.");
+ const seen=new Set<string>();
+ return entries.map((entry,i)=>{
+  const date=field(entry[1],"DTPOSTED"),amount=field(entry[1],"TRNAMT"),reference=bankReference(field(entry[1],"FITID"));
+  if(!/^\d{8}(?:\d{6}(?:\.\d{1,6})?(?:\[[^\]<>]{1,30}\])?)?$/.test(date)||! /^-?\d{1,10}(?:\.\d{1,2})?$/.test(amount)||!reference||! /^[A-Za-z0-9_.:/-]{3,200}$/.test(reference)||seen.has(reference.toLowerCase()))throw Error("Lançamento OFX inválido ou repetido: "+(i+1)+".");
+  const row={date:date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8),amount:Number(amount),reference};
+  if(!validBankRow(row))throw Error("Data ou valor OFX inválido: "+(i+1)+".");
+  seen.add(reference.toLowerCase());return row;
+ });
+}
