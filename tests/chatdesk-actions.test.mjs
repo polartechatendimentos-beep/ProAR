@@ -238,3 +238,28 @@ test("reagendamento registra motivo interno da equipe uma vez e mantém os event
  assert.equal(replay.record.timeline.length,2);
  assert.equal(original.record.timeline.length,1);
 });
+
+test("consulta e agenda uma OS da espera com revisão, sem duplicar OS ou enviar mensagem",async()=>{
+ const data=state();
+ const order={id:"OS-ESPERA",customerId:"C1",client:"Maria",status:"Aberta",service:"Retorno",unit:"UBS"};
+ data.serviceOrders.push(order);
+ const {chatCustomerContext}=await import("../lib/chatdesk-actions.ts");
+ const waiting=state=>chatCustomerContext(state,"17999990000",{unit:"UBS"},now).waitingVisits;
+ assert.deepEqual(waiting(data).map(row=>row.id),[order.id]);
+ const action=parseDeskAction("reagendar | OS-ESPERA | 2026-11-20 | 11:00 | 60 | T1 | Primeiro agendamento");
+ const scheduled=prepareDeskAction(data,action,requestId,now);
+ assert.equal(scheduled.record.status,"Agendada");
+ assert.equal(scheduled.next.serviceOrders.length,1);
+ assert.deepEqual(waiting(scheduled.next),[]);
+ assert.equal(scheduled.record.previousVisitDate,undefined);
+ const h=routeHarness(data);
+ const date=new Date(Date.now()+172800000).toISOString().slice(0,10);
+ const command=["reagendar",order.id,date,"11:00","60","T1","Primeiro agendamento"].join(" | ");
+ const review=await h.call({command});
+ assert.match(review.summary,/primeira visita/);
+ assert.equal((await h.call({command,review:review.review})).recordId,order.id);
+ assert.equal((await h.call({command,review:review.review})).replay,true);
+ assert.deepEqual(h.counts(),{puts:1,sends:0});
+ for(const patch of [{status:"Cancelada"},{checkOutAt:"feito"},{time:"11:00"},{date:"2026-11-20"}])
+  assert.deepEqual(waiting({...data,serviceOrders:[{...order,...patch}]}),[]);
+});

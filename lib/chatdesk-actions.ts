@@ -31,6 +31,9 @@ function futureSlot(row: ActionRow, now: Date) {
   return start > now && new Date(`${date}T12:00:00Z`).toISOString().slice(0,10) === date;
 }
 const closedOrder = (row: ActionRow) => /cancelad|concluid|finalizad|encerrad|faturad/.test(normalize(row.status));
+export function awaitsFirstVisit(order: ActionRow) {
+  return normalize(order.status) === "aberta" && !order.date && !order.time && !order.startedAt && !order.checkInAt && !order.checkOutAt;
+}
 export function savedDeskAction(state: ActionState, action: DeskAction, requestId: string) {
   if (action.kind === "customer") return state.customers.find(row => row.id === `CLI-CHAT-${requestId}`);
   if (action.kind === "schedule") return state.serviceOrders.find(row => row.id === `OS-CHAT-${requestId}`);
@@ -70,7 +73,8 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   }
   const moving = action.kind === "reschedule";
   const existing = moving ? next.serviceOrders.find(row => row.id === action.fields[0]) : undefined;
-  if (moving && (!existing || existing.startedAt || existing.checkInAt || !["agendada","reagendada","cliente confirmado"].includes(normalize(existing.status)))) {
+  const firstVisit = Boolean(existing && awaitsFirstVisit(existing));
+  if (moving && !firstVisit && (!existing || existing.startedAt || existing.checkInAt || !["agendada","reagendada","cliente confirmado"].includes(normalize(existing.status)))) {
     throw new Error("Selecione uma OS agendada, reagendada ou confirmada. Não é possível reprogramar uma OS encerrada ou em execução por aqui.");
   }
   const [targetId, date, time, rawDuration, tech, service, address] = action.fields;
@@ -128,17 +132,17 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
     const oldSlot = `${String(existing.date || "").split("-").reverse().join("/")} ${existing.time || ""}`.trim();
     const sameSlot = existing.date === date && existing.time === time;
     const reason = action.fields[5];
-    const status = sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada";
+    const status = firstVisit ? "Agendada" : sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada";
     const timeline = Array.isArray(existing.timeline) ? existing.timeline : [];
     const newSlot = date.split("-").reverse().join("/") + " às " + time;
-    const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!sameSlot ? { previousVisitDate: existing.date, previousVisitTime: existing.time, appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status, chatdeskScheduleRequestId: requestId,
+    const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!firstVisit && !sameSlot ? { previousVisitDate: existing.date, previousVisitTime: existing.time, appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status, chatdeskScheduleRequestId: requestId,
       changeReason: reason || "Programação alterada pela Central de atendimento",
       timeline: [...timeline, {id:"reschedule:" + requestId, createdAt:now.toISOString(), previousStatus:existing.status,
-        status, technician:teamLabel, internalNote:`Reprogramação de ${oldSlot || "horário a definir"} para ${newSlot} (${durationMinutes} min).${reason ? " Motivo: " + reason : ""}`,
+        status, technician:teamLabel, internalNote: firstVisit ? `Primeira visita programada para ${newSlot} (${durationMinutes} min).${reason ? " Motivo: " + reason : ""}` : `Reprogramação de ${oldSlot || "horário a definir"} para ${newSlot} (${durationMinutes} min).${reason ? " Motivo: " + reason : ""}`,
         customerVisible:false, whatsappQueued:false}],
      };
     next.serviceOrders = next.serviceOrders.map(row => row.id === existing.id ? record : row);
-    return { next, record, replay: false, summary: `Reagendar ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${teamLabel}. ${reason ? "Motivo: " + reason + ". " : ""}A mesma OS será preservada. Nenhuma mensagem será enviada.` };
+    return { next, record, replay: false, summary: `${firstVisit ? "Programar primeira visita da" : "Reagendar"} ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${teamLabel}. ${reason ? "Motivo: " + reason + ". " : ""}A mesma OS será preservada. Nenhuma mensagem será enviada.` };
   }
   const record = { id, customerId, client: customer.name, unit: "", service, ...timing, address, status: "Agendada", createdAt: now.toISOString(), source: "Central de atendimento", changeReason: "Agendamento solicitado pelo assistente operacional" };
   next.serviceOrders.push(record);
@@ -200,7 +204,7 @@ export function appointmentReplyAllowed(order: ActionRow, customer: ActionRow | 
 
 export function chatCustomerContext(state: ActionState, rawPhone: string, filters: {unit?: string; equipmentId?: string} = {}, now = new Date()) {
   const matches = customersByPhone(state.customers, actionPhone(rawPhone));
-  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], sharedAddresses:[], materialPending:[], visitUpdates:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
+  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], sharedAddresses:[], materialPending:[], waitingVisits:[], visitUpdates:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
   const customer = matches[0];
   const uniqueName = typeof customer.name === "string" && Boolean(customer.name.trim()) && state.customers.filter(row=>row.name===customer.name).length===1;
   const belongs = (row: ActionRow) => row.customerId ? row.customerId===customer.id : uniqueName && row.client===customer.name;
@@ -261,7 +265,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, sharedAddresses, materialPending, visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits:filteredOrders.filter(awaitsFirstVisit).map(projectOrder), visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }

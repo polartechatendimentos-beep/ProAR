@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–172, 174–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 125 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 173, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 155 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 126 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 154 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -653,3 +653,7 @@ A ficha da conversa mostra as visitas do dia cujo status registra técnico a cam
 - **174, parcialmente validado.** A ficha agrupa as visitas futuras do cliente com endereço e unidade coincidentes. Mostra as OS, datas e serviços para decisão do atendente. Faltam a reprogramação conjunta e a homologação autenticada.
 - **175, parcialmente validado.** A ficha reúne as OS que a operação marcou como aguardando peça ou material. Os filtros de unidade e equipamento e a permissão de leitura de OS também se aplicam à lista. A checagem de recebimento no estoque e o bloqueio por peça específica seguem pendentes.
 - Teste com dados fictícios verifica complemento do endereço, unidade, cliente, visita encerrada, data anterior e telefone ambíguo.
+
+### Item 173 — espera pelo primeiro agendamento
+
+A ficha lista OS abertas sem data nem hora, respeitando cliente, unidade, equipamento e leitura de OS. Em Ações no sistema, a equipe pode programar a primeira visita na própria OS, com revisão, permissões de agenda e verificação de conflitos. Teste fictício valida saída da espera, preservação do ID, repetição sem duplicação e zero disparos. Parcialmente validado. As solicitações sem OS, a priorização da fila e a homologação autenticada ainda estão pendentes.
