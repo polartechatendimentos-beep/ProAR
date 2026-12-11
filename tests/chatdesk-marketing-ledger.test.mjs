@@ -3,8 +3,7 @@ import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
-import {createHash} from "node:crypto";
-import {normalizeWhatsAppPhone} from "../lib/chatdesk-phone.ts";
+import {marketingContactKey} from "../lib/chatdesk-marketing-contact-key.ts";
 import {commitJsonState} from "../lib/state-commit.ts";
 import {initializeMarketingLedger,reserveMarketingAttempt,transitionMarketingAttempt,ledgerContactDecision,validateMarketingLedger} from "../lib/chatdesk-marketing-ledger.ts";
 const at="2026-12-10T12:00:00Z",now=Date.parse(at),candidate={companyId:"a",contactKey:"c",consent:true,optOut:false};
@@ -48,8 +47,8 @@ test("unresolved old reservation blocks a second campaign and concurrent revisio
  const r=reserveMarketingAttempt(ledger(),campaign,candidate,"old",at);
  const later=now+8*86400000;
  assert.equal(ledgerContactDecision(r,{...campaign,id:"next"},candidate,later),"frequency");
- const code=stripTypeScriptTypes(readFileSync(new URL("../lib/chatdesk-marketing-ledger-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
- const company="fixture",phone="5517999990000",key=createHash("sha256").update(JSON.stringify([company,phone])).digest("hex");
+ const code=stripTypeScriptTypes(readFileSync(new URL("../lib/chatdesk-marketing-ledger-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export \{[^\n]*\} from [^\n]*;$/gm,"").replace(/^export /gm,"");
+ const company="fixture",phone="5517999990000",key=marketingContactKey(company,phone);
  const initial=initializeMarketingLedger(company,key,{verifiedAt:at,reference:"fixture:audit",actor:"test"});
  let saved=null;
  const fake=async(url,options={})=>{
@@ -57,7 +56,7 @@ test("unresolved old reservation blocks a second campaign and concurrent revisio
   if(options.method==="PATCH"){const revision=new URL(url).searchParams.get("payload->>revision");if(revision!=="eq."+saved?.revision)return Response.json([]);saved=JSON.parse(options.body).payload;return Response.json([{payload:saved}]);}
   return Response.json(saved?[{payload:saved}]:[]);
  };
- const store=runInNewContext(code+"\n({readMarketingLedger,commitMarketingLedger})",{createHash,normalizeWhatsAppPhone,encodeURIComponent,assertActiveWhatsAppCompany:async()=>{},chatDb:async()=>({url:"https://fixture.invalid",key:"fixture"}),tenantHeaders:()=>({}),databaseFetch:fake,validateMarketingLedger,commitJsonState});
+ const store=runInNewContext(code+"\n({readMarketingLedger,commitMarketingLedger})",{marketingContactKey,encodeURIComponent,assertActiveWhatsAppCompany:async()=>{},chatDb:async()=>({url:"https://fixture.invalid",key:"fixture"}),tenantHeaders:()=>({}),databaseFetch:fake,validateMarketingLedger,commitJsonState});
  assert.equal((await store.readMarketingLedger(company,phone)).previous,null);
  assert.equal(await store.commitMarketingLedger(company,phone,0,initial),"saved");
  const next=reserveMarketingAttempt(initial,campaign,{companyId:company,contactKey:key,consent:true,optOut:false},"first",at);
