@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatBudgetPreviews } from "../lib/chatdesk-actions.ts";
+import { budgetVersion } from "../lib/chatdesk-budget-version.ts";
+import { budgetPdf } from "../lib/chatdesk-budget-pdf.ts";
 
 const phone = "5517999990000";
 function fixture() {
@@ -51,4 +53,23 @@ test("o identificador de origem só expõe OS do mesmo cliente quando autorizada
   const state=fixture();
   state.customers.push({id:"C9",phone});
   assert.deepEqual(chatBudgetPreviews(state,phone,true),[]);
+});
+
+test("descontos aparecem na revisão e no PDF sem reduzir quantidades ou mudar as condições gravadas", () => {
+  const state = fixture();
+  const [original] = chatBudgetPreviews(state, phone);
+  const revision = state.moduleRecords["Orçamentos"][2];
+  revision.purchaseItems[0].discountPercent = 10;
+  revision.discount = 50;
+  const [budget] = chatBudgetPreviews(state, phone);
+  assert.equal(budget.scope[0].quantity, 2);
+  assert.equal(budget.scope[0].discountPercent, 10);
+  assert.equal(budget.discount, 50);
+  assert.equal(budget.total, original.total);
+  assert.deepEqual(budget.installments, original.installments);
+  assert.notEqual(budgetVersion(budget), budgetVersion(original));
+  const pdf = Buffer.from(budgetPdf(budget, "Cliente fictício")).toString("latin1");
+  assert.match(pdf, /Desconto: 10%/);
+  assert.match(pdf, /Desconto geral: R\$ 50,00/);
+  assert.match(pdf, /277,50/);
 });

@@ -22,9 +22,12 @@ export function budgetPdf(budget: Budget, customer: string) {
   write("Escopo", 13);
   for (const item of budget.scope) {
     const quantity = item.quantity === null ? "" : item.quantity + (item.unit ? " " + item.unit : "") + " × ";
-    write(quantity + item.description + (item.unitValue === null ? "" : "  |  " + money(item.unitValue) + " por unidade"));
+    const unitPrice = item.unitValue === null ? "" : "  |  " + money(item.unitValue) + " por unidade";
+    const discount = item.discountPercent ? "  |  Desconto: " + item.discountPercent.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%" : "";
+    write(quantity + item.description + unitPrice + discount);
   }
   write("Condições de pagamento", 13);
+  if (budget.discount) write("Desconto geral: " + money(budget.discount));
   write((budget.paymentMethod ? budget.paymentMethod + " · " : "Valor registrado: ") + money(budget.total));
   if (budget.installments.length) {
     const first = budget.installments[0];

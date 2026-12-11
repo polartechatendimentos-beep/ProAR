@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
 import styles from "../app/atendimento/workspace.module.css";
 type Order = {id:string;service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;visitMessage?:string};
-type Budget = { scopeComplete: boolean; version: string; id: string; reference: string; validUntil: string; total: number; paymentMethod: string; scope: { description: string; quantity: number | null; unit: string; unitValue: number | null; priceRule: string }[]; installments: number[]; orderIds: string[] };
+type Budget = ReturnType<typeof import("../lib/chatdesk-actions").chatBudgetPreviews>[number] & { version: string };
 const currency = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const percent = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%";
 type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];orderCount:number;equipmentCount:number;orders:Order[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}:{ companyId:string; phone:string; onAction:()=>void; onInsertVisit?:(message:string)=>void }) {
   const [data,setData] = useState<Context|null>(null);
@@ -87,6 +88,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
     {!!data.budgets?.length && <details><summary>Prévia dos orçamentos</summary>{pdfStatus && <p role="alert">{pdfStatus}</p>}{data.budgets.map(budget => <article key={budget.id}>
       <b>{budget.id}{budget.reference ? " · " + budget.reference : ""}</b>
       <span>Total {currency(budget.total)} · {budget.paymentMethod || "Pagamento não informado"}</span>
+      {!!budget.discount && <small>Desconto geral de {currency(budget.discount)}</small>}
       <small>{budget.validUntil ? "Válido até " + budget.validUntil.split("-").reverse().join("/") : "Validade não informada"}</small>
       {budget.installments.length > 0 && <small>
         {budget.installments.every(value => value === budget.installments[0])
@@ -108,6 +110,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit}
         {item.quantity !== null ? item.quantity + (item.unit ? " " + item.unit : "") + " × " : ""}{item.description}
         {item.unitValue !== null && <> · {currency(item.unitValue)}{item.unit ? " / " + item.unit : " por unidade"}</>}
         {item.priceRule && <small>Origem do preço: {item.priceRule}</small>}
+        {!!item.discountPercent && <small>Desconto do item: {percent(item.discountPercent)}</small>}
       </li>)}</ul>
     </article>)}</details>}
     <details><summary>Equipamentos • até 5 registros</summary>{data.equipment.length?data.equipment.map(item=><article key={item.id}><b>{item.name||item.id}</b><span>{[item.brand,item.model,item.capacityBtus?`${item.capacityBtus} BTUs`:""].filter(Boolean).join(" • ")}</span>{item.serialNumber&&<small>Série: {item.serialNumber}</small>}</article>):<p>Nenhum equipamento disponível ao seu perfil.</p>}</details></>:<p>{data.ambiguous?"Mais de um cadastro usa este telefone. Confira o cliente em Ações no sistema.":"Cadastro não localizado para este telefone. Você pode consultar ou iniciar um cadastro."}</p>}<button onClick={onAction}>{data?.customer?"Consultar ou agendar atendimento":"Consultar ou cadastrar cliente"}</button></section>;

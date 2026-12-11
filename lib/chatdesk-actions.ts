@@ -258,6 +258,7 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
       reference: typeof row.reference === "string" ? row.reference : "",
       validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
       total: row.value as number,
+      ...(typeof row.discount === "number" && Number.isFinite(row.discount) && row.discount > 0 ? { discount: row.discount } : {}),
       scopeComplete: !Array.isArray(row.purchaseItems) || (row.purchaseItems.length <= 50 && row.purchaseItems.every(item => typeof item?.description === "string")),
       paymentMethod: typeof row.paymentMethod === "string" ? row.paymentMethod : "",
       orderIds: ordersByBudget.get(String(row.id)) || [],
@@ -268,6 +269,8 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
           unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure.slice(0, 24) : "",
           unitValue: typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 ? item.unitValue : null,
           priceRule: typeof item.priceRule === "string" ? item.priceRule.slice(0, 150) : "",
+          ...(typeof item.discountPercent === "number" && Number.isFinite(item.discountPercent) &&
+            item.discountPercent > 0 && item.discountPercent <= 100 ? { discountPercent: item.discountPercent } : {}),
         }] : []),
       installments: (Array.isArray(row.paymentInstallments) ? row.paymentInstallments : [])
         .flatMap(item => typeof item?.value === "number" && Number.isFinite(item.value) && item.value > 0 ? [Math.round(item.value * 100)] : []),

@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 104 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 149–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 176 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149, 152–154, 159, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 105 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 150–151, 155–158, 160–181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 175 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -571,3 +571,9 @@ A prévia de `c71ba63` ficou pronta no Vercel. O Atendimento respondeu HTTP 200.
 Os testes com dados fictícios cobrem unidades distintas, associação a outro cliente, telefone ambíguo, vigência no calendário de Brasília, suspensão, preço contratado, registro inválido e item fora da tabela. Falta conferir a interface autenticada com dados de desenvolvimento e integrar a composição ao orçamento formal.
 
 No commit `e484725`, 1.013 testes passaram e o build verificou os tipos. A prévia do Vercel ficou pronta. O Atendimento respondeu HTTP 200 e a consulta de unidades sem sessão retornou HTTP 403. A verificação usou dados fictícios e não enviou mensagens.
+
+## Descontos na revisão do orçamento
+
+- **149, parcialmente validado.** O editor da Gestão já registra descontos por item e no total em campos separados da quantidade. A ficha do Atendimento e o PDF da revisão agora exibem os descontos registrados, preservando quantidades, preços originais e totais gravados. Mudanças de desconto invalidam a revisão anterior no fluxo de envio. Falta homologar a edição e a consulta com sessão de teste.
+
+O fixture exibiu quatro instalações em três linhas, preservou a Revisão 2 e manteve R$ 2.500 à vista e 10 × R$ 277,50. O teste confirmou o desconto no PDF gerado localmente e a atualização da assinatura da revisão. Os testes de envio usam transporte simulado.
