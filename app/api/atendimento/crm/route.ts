@@ -8,6 +8,8 @@ import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-confirmation";
 
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
+import {crmAdviceMetrics,crmLocalAdvice} from "@/lib/crm-commercial-advice";
+import {generateCrmCommercialAdvice} from "@/lib/crm-commercial-ai";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 type Access=NonNullable<ReturnType<typeof chatAccess>>;
@@ -41,7 +43,7 @@ export async function GET(request:NextRequest){
    if(!access.actor.admin)return reply({error:"Relatório restrito à administração."},403);
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
-   return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
+   const report=crmConversionReport(state);return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report,localAdvice:crmLocalAdvice(crmAdviceMetrics(report))});
   }
   const offset=Number(request.nextUrl.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>100_000)return reply({error:"Página inválida."},400);
@@ -57,6 +59,18 @@ export async function GET(request:NextRequest){
 
 export async function POST(request:NextRequest){
  if(request.headers.get("sec-fetch-site")!=="same-origin"||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem inválida."},403);
+ if(request.nextUrl.searchParams.get("report")==="advice"){
+  const a=chatAccess(request);
+  if(!a||!a.actor.admin||!hasPermission(a.session,"comercial.visualizar"))return reply({error:"Acesso restrito à administração."},403);
+  try{
+   const raw=await request.text();if(raw.length>100)return reply({error:"Solicitação inválida."},413);
+   const b=JSON.parse(raw);if(!b||Object.keys(b).length!==1||b.confirm!==true)return reply({error:"Confirme a análise agregada."},400);
+   await assertActiveWhatsAppCompany(a.companyId);
+   const state=await operationalState(request,a),metrics=crmAdviceMetrics(crmConversionReport(state));
+   const advice=await generateCrmCommercialAdvice(expectedStateCompany(a),metrics);
+   return reply({companyId:a.companyId,revision:state._revision,advice,checkedAt:new Date().toISOString()});
+  }catch{return reply({error:"Análise de IA indisponível. Utilize as recomendações locais."},503);}
+ }
  const access=chatAccess(request);
  if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
