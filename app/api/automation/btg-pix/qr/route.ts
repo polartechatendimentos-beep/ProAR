@@ -7,6 +7,8 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=15;
 export async function GET(request:NextRequest){try{
+ // A desativação do sandbox também impede consultas externas de QR já armazenados.
+ if(process.env.PROAR_BTG_SANDBOX_ENABLED!=="true")return new NextResponse(null,{status:503,headers:{"Cache-Control":"no-store"}});
  const s=sessionFromRequest(request),company=primaryAutomationCompany(),id=request.nextUrl.searchParams.get("id")||"";
  if(!s||s.companyId!==company||s.role!=="Administrador"||!hasPermission(s,"financeiro.visualizar")||!(await validateCompanyAccess(company)).ok)return new NextResponse(null,{status:403});
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))return new NextResponse(null,{status:400});
