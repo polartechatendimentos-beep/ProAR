@@ -1097,6 +1097,9 @@
 .webmailShortcut { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:8px 13px; border:1px solid #4c9db2; border-radius:10px; background:linear-gradient(135deg,#15566f,#314b86); color:#f4fbff; font:inherit; font-weight:750; cursor:pointer; }
 .webmailShortcut:hover { filter:brightness(1.12); }
 .webmailShortcut:focus-visible { outline:3px solid #73d7f3; outline-offset:2px; }
+
+.webmailShortcut { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:38px; padding:8px 13px; border:1px solid #4c9db2; border-radius:10px; background:linear-gradient(135deg,#15566f,#314b86); color:#f4fbff; font:inherit; font-weight:750; cursor:pointer; }
+.webmailShortcut:hover { filter:brightness(1.12); }
 /* Mail stays mounted when switching back to WhatsApp or company tools. */
 .channelLayout {display:grid;gap:16px;min-width:0}
 .operationalPane,.webmailPane {min-width:0}
@@ -1160,6 +1163,107 @@
  .workspace .channelLayout[data-email=true] .queue {height:clamp(440px,calc(100dvh - 160px),960px)}
 }
 
+/* Shared inbox: filters stay above a separately scrolling list on desktop. */
+.workspace .desk > .queue {padding:0;min-height:0;overflow:hidden}
+.queueControls {flex:none;display:grid;gap:7px;padding:12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.workspace .queueControls :is(.queueTitle,.searchField) {margin:0}
+.queueList {display:flex;flex-direction:column;gap:6px;min-height:0;padding:8px 10px 12px;flex:1;overflow:auto;scrollbar-width:thin}
+.queueList > * {flex:none}
+.workspace .queueControls .channelFilters button {display:flex;justify-content:center;align-items:center;gap:4px;font-size:12px}
+.workspace .queueControls .channelFilters button::before {display:none}
+.workspace .queueControls .channelFilters [data-channel="email"] svg {color:var(--overview-violet)}
+.workspace .queueControls .channelFilters [data-channel="whatsapp"] svg {color:var(--overview-mint)}
+.workspace .queueList .queueCard > .contact {min-height:66px!important}
+.workspace .queueList .queueCard[data-channel=email][data-unread=true] > .contact {background:color-mix(in srgb,#8f7ce5 18%,var(--surface))}
+.workspace .queueList .queueCard[data-channel=email] > .contact[aria-current=true] {box-shadow:inset 0 0 0 2px #8f7ce5;background:color-mix(in srgb,#8f7ce5 23%,var(--surface))}
+.workspace .queueList .contact .cardMeta {margin:3px 0}
+.workspace .queueList .contact .cardMeta time {font-size:11px}
+.threadDay {flex:none;align-self:center;display:flex;margin:3px 0}
+.threadDay time {padding:4px 10px;background:var(--surface);border:1px solid var(--line);border-radius:20px;font-size:12px;font-weight:700;color:var(--ink)}
+.workspace .chatHeaderActions .contextShortcut {display:inline-flex;align-items:center;gap:5px}
+.workspace .chatHeaderActions .contextShortcut[aria-expanded=true] {background:var(--blue-soft);color:var(--ink)}
+@media(min-width:701px) and (max-width:1100px) {
+  .workspace .desk > .assistantCollapsed {display:none}
+}
+@media(max-width:700px) {
+  .workspace .desk > .queue,.queueList {overflow:visible}
+  .workspace .chatHeaderActions .contextShortcut {display:none}
+}
+
+/* Canais e situações usam acentos distintos sem mudar o fundo do ProAR. */
+@media (forced-colors: none) {
+  .workspace[data-proar-appearance] {
+    --channel-mail: var(--proar-violet);
+    --channel-chat: var(--proar-emerald);
+    --channel-all: var(--proar-cyan);
+  }
+  .workspace .queueControls {
+    background:linear-gradient(148deg,color-mix(in srgb,var(--channel-all) 12%,var(--surface)),var(--surface) 85%);
+  }
+  .workspace .queueControls .channelFilters button {--channel-tone:var(--channel-all)}
+  .workspace .queueControls .channelFilters button[data-channel=whatsapp] {--channel-tone:var(--channel-chat)}
+  .workspace .queueControls .channelFilters button[data-channel=email] {--channel-tone:var(--channel-mail)}
+  .workspace.workspace .queueControls .channelFilters button {
+    color:var(--ink)!important;
+    background:color-mix(in srgb,var(--channel-tone) 9%,var(--surface))!important;
+    border-color:color-mix(in srgb,var(--channel-tone) 40%,var(--line))!important;
+  }
+  .workspace .queueControls .channelFilters button svg {color:var(--channel-tone)}
+  .workspace.workspace .queueControls .channelFilters button:is(:hover,[aria-pressed=true]) {
+    background:color-mix(in srgb,var(--channel-tone) 21%,var(--surface))!important;
+    border-color:var(--channel-tone)!important;
+  }
+  .workspace .queueControls .channelFilters button[aria-pressed=true] {box-shadow:inset 0 -3px var(--channel-tone)}
+  .workspace .queueList .queueCard[data-channel=email] {--queue-accent:var(--channel-mail)}
+  .workspace .queueList .queueCard[data-tone=neutral] {--queue-accent:var(--channel-chat)}
+  .workspace.workspace[data-proar-appearance] .queueList .queueCard > .contact {
+    background:linear-gradient(108deg,color-mix(in srgb,var(--queue-accent) 17%,var(--surface)),var(--surface) 92%)!important;
+    border-inline-start-color:var(--queue-accent)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .queueList .queueCard > .contact:is(:hover,[aria-current=true]) {
+    background:color-mix(in srgb,var(--queue-accent) 24%,var(--surface))!important;
+  }
+  .workspace .queueList .queueCard > .contact[aria-current=true] {box-shadow:inset 0 0 0 2px var(--queue-accent)}
+  .workspace .queueList .channelBadge {--badge-tone:var(--channel-chat)}
+  .workspace .queueList .channelBadge[data-channel=email] {--badge-tone:var(--channel-mail)}
+  .workspace.workspace .queueList .contact :is(.channelBadge,.unreadMarker) {
+    color:var(--badge-tone,var(--channel-mail))!important;
+    background:color-mix(in srgb,var(--badge-tone,var(--channel-mail)) 13%,var(--surface))!important;
+    border:1px solid color-mix(in srgb,var(--badge-tone,var(--channel-mail)) 35%,var(--line));
+    font-weight:750;
+  }
+  .workspace.workspace[data-proar-appearance] .conversation .chatHeader {
+    background:linear-gradient(100deg,color-mix(in srgb,var(--channel-chat) 15%,var(--surface)),var(--surface-soft) 88%)!important;
+    box-shadow:inset 0 3px var(--channel-chat);
+  }
+  .workspace.workspace[data-proar-appearance] .messages .incoming {
+    background:color-mix(in srgb,var(--proar-cyan) 12%,var(--surface))!important;
+    color:var(--ink)!important;
+    border-inline-start:3px solid var(--proar-cyan)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .messages .outgoing {
+    background:color-mix(in srgb,var(--channel-chat) 20%,var(--surface))!important;
+    color:var(--ink)!important;
+    border-inline-end:3px solid var(--channel-chat)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .messages .note {
+    background:color-mix(in srgb,var(--proar-amber) 15%,var(--surface))!important;
+    color:var(--ink)!important;
+    border-inline-start:3px solid var(--proar-amber)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .conversation .composer {
+    --compose-tone:var(--channel-chat);
+    border-block-start:2px solid var(--compose-tone)!important;
+  }
+  .workspace.workspace[data-proar-appearance] .conversation .composerNote {--compose-tone:var(--proar-amber)}
+  .workspace.workspace[data-proar-appearance] .conversation .composer [data-compose-mode][aria-pressed=true] {
+    color:var(--ink)!important;
+    background:color-mix(in srgb,var(--compose-tone) 21%,var(--surface))!important;
+    border-color:var(--compose-tone)!important;
+  }
+}
+
+/* Four mailbox accents drawn from the aqua-to-indigo reference. */
 
 .automationHistory {
   display: grid;
@@ -1199,6 +1303,228 @@
   .workspace [data-mail-tone="petroleo"] {--mailbox-accent:var(--mail-petroleo)}
   .workspace [data-mail-tone="oceano"] {--mailbox-accent:var(--mail-oceano)}
   .workspace [data-mail-tone="indigo"] {--mailbox-accent:var(--mail-indigo)}
+  .workspace .queueList .queueCard[data-channel=email] {
+    --channel-mail:var(--mailbox-accent,var(--mail-oceano));
+  }
+  .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
+  .workspace .queueControls .channelFilters [data-channel=email] svg {color:var(--mail-oceano)}
+}
+
+/* Central premium — hierarchy and compact desktop triage; existing channel/priority semantics remain. */
+.railWordmark {color:#d9f5ff;font-size:12px;font-weight:800;line-height:1}
+.railNav {display:flex;flex-direction:column;align-items:center;gap:8px}
+.deskOverview {display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.deskOverview article {flex:1 1 150px;min-width:0;display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.deskOverview article[data-overview="mail"] {--overview-tone:var(--overview-cyan,var(--blue))}
+.deskOverview article[data-overview="waiting"] {--overview-tone:var(--overview-amber,#ad760d)}
+.deskOverview article[data-overview="unread"] {--overview-tone:var(--overview-violet,#7653ba)}
+.deskOverview article[data-overview="sla"] {--overview-tone:var(--overview-mint,#087e60)}
+.overviewIcon {display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line);border-radius:10px;color:var(--overview-tone,var(--blue));background:var(--surface-soft)}
+.deskOverview article div {display:grid;min-width:0;gap:1px;line-height:1.2}
+.deskOverview article small {font-size:11px;font-weight:650;color:var(--ink)}
+.deskOverview article strong {font-size:23px;font-weight:780;color:var(--ink);font-variant-numeric:tabular-nums}
+.deskOverview article div>span {font-size:10px;color:var(--muted)}
+.workspace .deskOverview .overviewOpen {flex:0 0 auto;align-self:center;min-height:43px;padding:10px 15px;background:var(--desk-action);color:var(--kbd-on-action);border-color:var(--desk-control);font-weight:750}
+.workspace .channelLayout[data-desk-overview=true] .webmailPane {display:none}
+.workspace .channelLayout[data-desk-overview=true] {gap:0}
+.workspace .queueScope {display:flex;align-items:center;gap:6px}
+.workspace .whatsAppFilters>summary {display:flex;align-items:center;gap:7px}
+.workspace .whatsAppFilters>summary::after {content:"▾";margin-left:auto}
+.workspace .whatsAppFilters[open]>summary::after {content:"▴"}
+.workspace .queueControls .searchField {grid-row:2}
+.workspace .queueControls .channelFilters {grid-row:3}
+.workspace .queueControls .queueTitle {padding:6px 0;background:none!important}
+.workspace .queueTitle .eyebrow {font-size:9px}
+.workspace .queueTitle h2 {font-size:19px}
+.workspace .queueTitle>button {font-size:11px;min-height:36px;white-space:nowrap}
+.workspace .contextTabs button {display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:34px;white-space:normal}
+.workIllustration {position:relative;display:grid;place-items:center;width:112px;height:96px;border-radius:26px;margin:0 auto 4px;color:var(--blue);background:var(--surface);border:1px solid var(--line)}
+.workIllustration>span {position:absolute;top:8px;right:0;display:grid;place-items:center;width:49px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface-soft);color:var(--blue)}
+.workspace .chatEmpty .queueSummary article {display:grid;justify-items:center;align-content:center;gap:4px;min-height:87px;padding:11px 8px}
+.workspace .chatEmpty .queueSummary article>svg {color:inherit}
+.nextActionsPanel {width:100%;max-width:560px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px;text-align:left}
+.nextActionsPanel h3,.contextIdle h3 {display:flex;align-items:center;gap:7px;margin:0;font-size:13px;font-weight:750}
+.nextActionsPanel>p {font-size:11px!important;margin:3px 0 9px!important}
+.workspace .nextActionsPanel .landingActions {justify-content:flex-start;flex-wrap:wrap;margin:0;gap:6px}
+.workspace .nextActionsPanel .landingActions button {flex:1 1 125px;min-height:38px;white-space:normal}
+.contextIdle {display:grid;gap:10px;text-align:center}
+.contextIdleIcon {display:grid;place-items:center;margin:4px auto;width:55px;height:55px;border:1px solid var(--line);border-radius:14px;color:var(--blue);background:var(--surface)}
+.contextIdle h3 {justify-content:center}
+.contextIdle p {margin:0}
+.contextIdle dl {margin:4px 0;padding:8px 0;border-block:1px solid var(--line)}
+.contextIdle dl>div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;font-size:11px}
+.contextIdle dt {display:flex;align-items:center;gap:7px;text-align:left}
+.contextIdle dd {margin:0;color:var(--muted)}
+.contextIdle button {width:100%}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(270px,25vw,360px) minmax(0,1fr) clamp(225px,20vw,300px)}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {gap:12px;height:clamp(480px,calc(100dvh - 270px),1040px)}
+ .workspace .channelLayout[data-email=false] .operationalPane .deskCollapsed {grid-template-columns:clamp(270px,25vw,360px) minmax(0,1fr) 58px}
+ .workspace .channelLayout[data-desk-overview=true] .operationalPane .desk:has(.queue) {min-height:480px}
+}
+@media(max-width:700px) {
+ .deskOverview {gap:6px}
+ .deskOverview article {flex-basis:calc(50% - 8px);padding:8px;gap:7px}
+ .deskOverview article strong {font-size:19px}
+ .overviewIcon {width:31px;height:31px}
+ .workspace .deskOverview .overviewOpen {width:100%}
+ .workspace .queueTitle>button {white-space:normal}
+ .workspace .chatEmpty .queueSummary {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) {
+  --desk-bg:#071923;--surface:#0c2533;--surface-soft:#0a202e;--ink:#edf7fc;--muted:#a9c1d0;--line:#285065;--blue:#67ddeb;--blue-soft:#123e4d;
+  --desk-header:linear-gradient(125deg,#0b2e40,#092330 74%);--desk-rail:#071b29;
+  --desk-action:#087b93;--desk-action-hover:#09697e;--desk-control:#386b81;--desk-hover:#133b4b;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .header {background:var(--desk-header)!important;border:1px solid var(--line);box-shadow:none}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .deskOverview article {background:linear-gradient(125deg,color-mix(in srgb,var(--overview-tone,var(--blue)) 9%,var(--surface)),var(--surface));border-color:color-mix(in srgb,var(--overview-tone,var(--blue)) 35%,var(--line))}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .overviewIcon {background:color-mix(in srgb,var(--overview-tone,var(--blue)) 14%,var(--surface));border-color:transparent}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .workIllustration {background:radial-gradient(circle,#125367,#0c2837);box-shadow:0 0 24px #2bbbd118;border-color:#276177}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatEmpty {background:radial-gradient(ellipse at 50% 20%,#103747,#0a202e 70%)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail .railActive {background:#125064;color:#9cf5fa}
+}
+
+/* Reference fidelity: full-width triage, cyan accents and accessible real-data panels. */
+.railWordmark small {display:block;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;font-weight:500;color:#b5d4df;margin-top:4px}
+.priorityBar {display:flex;gap:7px;align-items:center;border:1px solid var(--line);background:var(--surface-soft);border-radius:8px;padding:7px 9px;min-height:32px;color:var(--ink)}
+.priorityBar small {margin-left:auto;font-size:9px;white-space:nowrap}
+.priorityHeading {display:flex;align-items:center;gap:7px;font-size:12px;padding:6px 3px 2px;color:var(--ink)}
+.priorityHeading[data-group=high] svg {color:#ff8187}
+.priorityHeading[data-group=medium] svg {color:#fbc75a}
+.priorityHeading[data-group=email] svg {color:var(--channel-mail,var(--blue))}
+.channelCount {display:inline-block;font-size:10px;font-weight:700;min-width:18px;padding:1px 4px;border-radius:9px;background:var(--blue-soft);color:var(--ink)}
+.workspace .queueControls .channelFilters button {padding-inline:5px;gap:4px}
+.workspace .contact .previewLine {margin:4px 0 2px;font-size:12px;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.workspace .queueList .channelBadge {display:inline-flex;align-items:center;gap:4px}
+.heroArtwork {width:clamp(175px,18vw,270px);height:auto;flex:none;align-self:center;line-height:0;margin:0 auto}
+.heroArtwork svg {width:100%;height:auto;display:block}
+.detailTabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:10px}
+.workspace .detailTabs button {font-size:11px;padding:7px 3px;min-width:0;gap:4px;border:0;border-radius:7px 7px 0 0;white-space:nowrap}
+.workspace .detailTabs button[aria-pressed=true] {background:var(--blue-soft);box-shadow:inset 0 -3px var(--blue);color:var(--ink)}
+.detailContent {min-width:0}
+.detailContent[hidden],.detailContent .contextTabs[hidden] {display:none!important}
+.selectedDetails {margin:0 0 12px;padding:8px 0;border-block:1px solid var(--line)}
+.selectedDetails>div {display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.3fr);gap:8px;padding:7px 0;font-size:11px}
+.selectedDetails dt {display:flex;align-items:center;gap:6px}
+.selectedDetails dd {margin:0;text-align:right;overflow-wrap:anywhere}
+.contextQuick {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.workspace .contextQuick button {min-width:0;min-height:62px;padding:6px 3px;display:flex;flex-direction:column;white-space:normal;font-size:10px}
+.contextIdle .contextQuick {width:100%}
+.detailHistory article {border-bottom:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}
+.detailHistory article p {white-space:pre-wrap;margin:4px 0}
+.workspace .contextIdle h3 {font-size:14px}
+.workspace .contextIdle p {font-size:12px!important;line-height:1.55}
+.workspace .chatEmpty {justify-content:flex-start;gap:7px;overflow:auto;padding:clamp(10px,1.5vw,22px) 14px}
+.workspace .chatEmpty h2 {font-size:clamp(21px,2.1vw,30px);line-height:1.25}
+.workspace .chatEmpty>p {font-size:13px!important;line-height:1.55;max-width:480px}
+.workspace .chatEmpty .queueSummary {margin:8px 0;max-width:100%;gap:8px}
+.workspace .chatEmpty .queueSummary article {display:grid;grid-template-columns:auto 1fr;justify-items:center;align-content:center;gap:6px;min-height:75px;padding:9px}
+.workspace .chatEmpty .queueSummary article>span {grid-column:1/-1;white-space:normal;text-align:center;font-size:11px}
+.workspace .chatEmpty .queueSummary article>strong {font-size:25px;justify-self:start}
+.nextActionsPanel {max-width:100%;padding:10px}
+.workspace .nextActionsPanel .landingActions button {flex:1 1 115px;min-height:44px;font-size:11px}
+.workspace .contextIdle dl {padding-block:5px}
+.workspace .contextIdle dl>div {padding:6px 0}
+@media(min-width:1101px) {
+ .workspace .content {margin-left:88px;padding:12px 16px 7px;max-width:none}
+ .workspace .rail {width:88px;padding:15px 8px}
+ .workspace .rail :is(button,a) {width:48px;min-height:46px}
+ .workspace .rail .brandMark {width:44px;min-height:44px}
+ .workspace .header {padding:10px 12px;margin-bottom:8px;min-height:78px}
+ .workspace .header h1 {font-size:clamp(22px,2vw,30px)}
+ .workspace .header p {font-size:13px}
+ .workspace .areaBar {margin-bottom:8px}
+ .workspace .tabs button {font-size:13px;min-height:43px;padding-inline:15px}
+ .workspace .deskOverview article {padding:9px 11px;min-height:61px}
+ .workspace .deskOverview article small {font-size:12px}
+ .workspace .deskOverview article div>span {font-size:11px}
+ .workspace .deskOverview .overviewOpen {min-height:46px;font-size:13px}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:minmax(255px,28%) minmax(0,1fr) minmax(245px,26%)}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(440px,calc(100dvh - 260px));min-height:440px;gap:10px}
+ .workspace .channelLayout[data-desk-overview=true] .operationalPane .desk:has(.queue) {min-height:440px}
+ .workspace .channelLayout[data-desk-overview=true] .operationalPane .nextChat {padding-block:5px;margin-bottom:7px}
+ .workspace .queueControls {padding:10px;gap:8px}
+ .workspace .queueTitle h2 {font-size:21px}
+ .workspace .queueTitle>button {min-height:34px;font-size:12px}
+ .workspace .queueList .contact {min-height:76px!important;padding-block:8px!important}
+ .workspace .queueList .contact strong {font-size:13px}
+ .workspace .queueList .contactBody>small {font-size:10px}
+ .workspace .assistant:not(.assistantCollapsed) {padding:9px 10px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle {margin:0 0 6px;padding:3px 0;background:none!important}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle>div {display:none}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle {justify-content:flex-end;position:absolute;right:10px;top:8px}
+ .workspace .assistant:not(.assistantCollapsed) {position:relative}
+ .workspace .assistant:not(.assistantCollapsed) .detailTabs {margin-right:29px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantToggle {min-height:26px;width:26px;padding:0}
+ .workspace .assistant:not(.assistantCollapsed) .assistantToggle svg {width:15px}
+}
+@media(max-height:760px) and (min-width:1101px) {
+ .workspace .heroArtwork {width:clamp(145px,14vw,205px)}
+ .workspace .chatEmpty {padding-top:9px;gap:4px}
+ .workspace .chatEmpty .queueSummary {margin:5px 0}
+ .workspace .chatEmpty .queueSummary article {min-height:65px;padding:6px}
+ .workspace .contextIdle {gap:6px}
+ .workspace .contextIdleIcon {width:43px;height:43px}
+}
+@media(max-width:700px) {.heroArtwork {width:180px}.detailTabs button {min-height:40px}.channelCount {font-size:9px}.priorityBar small {display:none}.contextQuick button {min-height:44px}}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) {--desk-bg:#041623;--surface:#0b2635;--surface-soft:#061e2c;--ink:#f1f9fc;--muted:#aec7d5;--line:#285367;--blue:#2ce2f2;--blue-soft:#103c4c;--desk-action:#087f96;--desk-header:linear-gradient(110deg,#082a3b,#05202e);--desk-rail:#041925}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .header {background:radial-gradient(ellipse at 100% 0%,#0c5263 0,transparent 38%),var(--desk-header)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .tabs button[aria-current=page] {background:linear-gradient(150deg,#086478,#063947)!important;border-color:#32e5ef!important;box-shadow:inset 0 -3px #29e6f2,0 0 12px #08b6cb30!important;color:#fff!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) :is(.overviewOpen,.queueTitle>button) {background:linear-gradient(180deg,#3cecf7,#00b7d1)!important;color:#022533!important;border-color:#58effb!important;box-shadow:0 4px 14px #01bdd52b!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatEmpty {background:radial-gradient(ellipse at 50% 13%,#0b3b4b 0,#061f2e 62%)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatEmpty>.eyebrow {color:#53edf6!important;font-size:11px;letter-spacing:.15em}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .nextActionsPanel {background:linear-gradient(125deg,#0c3444,#092635);border-color:#246076}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail .railActive {border:1px solid #20d9eb;background:linear-gradient(145deg,#0d5063,#082f40);box-shadow:0 0 14px #09bdd12b;color:#5ff4ff}
+}
+
+/* Fundo da referência aprovada: ondas curvas de luz, sem imagens externas ou dados. */
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) {
+   --desk-bg:#03131f;--surface:#092432;--surface-soft:#061c29;
+   --desk-header:linear-gradient(110deg,#082b3b,#041c2b 74%,#031620);
+   --desk-rail:#031722;--line:#255064;
+   background:
+     radial-gradient(ellipse at 93% 0%,#08768b29 0%,transparent 34%),
+     radial-gradient(ellipse at 0% 88%,#05677e25 0%,transparent 33%),
+     linear-gradient(120deg,#041925 0%,#03141f 58%,#041b28 100%)!important;
+   min-height:100dvh;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .header {
+   background:
+     radial-gradient(ellipse 58% 270% at 107% -148%,transparent 66%,#19dbef55 66.3%,#0a6c8038 67%,transparent 82%),
+     radial-gradient(ellipse 60% 240% at 112% -121%,transparent 67%,#0ca7be36 67.4%,#0f85941c 68%,transparent 84%),
+     radial-gradient(ellipse at 99% 0%,#0a778b55,transparent 31%),
+     linear-gradient(110deg,#082b3b,#051d2b 72%,#03151f)!important;
+   border-color:#21576b;box-shadow:0 8px 30px #0002;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .rail {
+   background:
+     radial-gradient(ellipse 290px 380px at -145px 110%,transparent 65%,#23dcf16b 65.5%,#0d90a846 66%,transparent 80%),
+     radial-gradient(ellipse 290px 430px at -160px 109%,transparent 68%,#0aa3bc4d 68.4%,#0b657d32 69%,transparent 85%),
+     radial-gradient(ellipse at 0% 91%,#075f7755,transparent 37%),
+     linear-gradient(180deg,#031722,#041521 65%,#052331)!important;
+   border-right:1px solid #1d5366;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content {background:transparent!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content :is(.queue,.assistant,.conversation) {
+   background:linear-gradient(145deg,#0a2a39,#061d2b 62%,#071f2d)!important;
+   border-color:#28586c!important;box-shadow:0 6px 22px #0002;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .chatEmpty {
+   background:
+     radial-gradient(ellipse at 50% 12%,#09566c4d 0%,transparent 43%),
+     linear-gradient(155deg,#082b3c,#041b29 65%,#062331)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content :is(.queueControls,.assistantEmpty) {background:transparent!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .tabs {background:#051d2b80!important;border-color:#215467!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .content .nextActionsPanel {background:linear-gradient(135deg,#0c384a,#082634 80%)!important}
+}
+
+.campaignLibrary{display:grid;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.campaignLibrary label{display:grid;gap:5px;min-width:0}.campaignActions{display:flex;flex-wrap:wrap;gap:8px}.campaignActions button{min-height:36px}.campaignRecord{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);overflow-wrap:anywhere}.campaignRecord p{white-space:pre-wrap;margin:0}.campaignRecord small{color:var(--muted)}.campaignRecord details p{font-size:12px;margin-top:6px}
+
+.campaignMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.campaignMetrics>div{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;background:var(--surface-soft);min-width:0}.campaignMetrics strong{font-size:22px;font-variant-numeric:tabular-nums}.campaignMetrics small{overflow-wrap:anywhere;color:var(--muted)}
   .workspace .queueCard[data-channel=email] > .contact {
     border-inline-start-color:var(--mailbox-accent,var(--mail-oceano));
   }

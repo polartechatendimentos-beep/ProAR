@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
+import { chatdeskCatalog } from "../../../../lib/chatdesk-commercial-context";
 import { chatAccess, readChat, changeChat, chatDb } from "../../../../lib/chatdesk-store";
 import { canReadChat } from "../../../../lib/chatdesk-local";
 import { hasPermission } from "../../../../lib/permissions";
@@ -64,6 +65,14 @@ export async function GET(request: NextRequest) {
       } });
     }
     const state = await operationalState(request);
+    const catalogQuery=request.nextUrl.searchParams.get("catalogQuery");
+    if(catalogQuery!==null){
+      const allowed=["Produtos","Serviços"].filter(module=>Object.hasOwn(state.moduleRecords,module));
+      const quantity=Number(request.nextUrl.searchParams.get("quantity")||"1");
+      const records=chatdeskCatalog(state,catalogQuery,quantity,allowed);
+      const canStock=hasPermission(access.session,"estoque.visualizar");
+      return reply({catalog:records.map(row=>({...row,stock:canStock?row.stock:null})),checkedAt:new Date().toISOString(),priceTable:"Padrão",limited:true});
+    }
     const contextPhone = request.nextUrl.searchParams.get("contextPhone");
     if (contextPhone) {
       const unit = request.nextUrl.searchParams.get("unit") || undefined;
@@ -191,6 +200,13 @@ export async function POST(request: NextRequest) {
     const action = parseDeskAction(command);
     actionPermission(access, action.kind);
     const state = await operationalState(request);
+    if(body.checkSlot===true){
+      if(body.review||!["schedule","reschedule"].includes(action.kind))return reply({error:"Selecione uma programação para consulta."},400);
+      try{
+        const prepared=prepareDeskAction(state,action,randomUUID());
+        return reply({available:true,summary:prepared.summary,checkedAt:new Date().toISOString(),reserved:false});
+      }catch(error){return reply({available:false,reason:error instanceof Error?error.message:"Não foi possível verificar o horário.",reserved:false});}
+    }
     let requestId = randomUUID();
     if (body.review) {
       const [encoded, signature] = String(body.review).split(".");

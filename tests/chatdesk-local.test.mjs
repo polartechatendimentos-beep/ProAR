@@ -1,3 +1,4 @@
+import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';import {runInNewContext} from 'node:vm';import {createHash} from 'node:crypto';
 import {localTriage,localOrderDraft,applyChatCommand,canReadChat,canAcceptChatTransfer,chatQueueSummary,recentChatTransfers,chatSectors} from '../lib/chatdesk-local.ts';
@@ -170,4 +171,41 @@ test("shift handoff remains internal and supervisor counts only recent accepted 
  assert.equal(recentChatTransfers(next,Date.parse(now)),3);
  assert.equal(recentChatTransfers(summary,Date.parse(now)),3);
  assert.equal(recentChatTransfers(summary,Date.parse("2026-11-12T19:00:00Z")),1);
+});
+
+test('contextual webhook handles ordinary customers, honors the test allowlist and never replays an inbound',async()=>{
+ const {pilotReplyPlan,eventReplyPlan,matchChatAutomation,explainChatAutomationMatch,isRecentAutomaticReplyEcho,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake}=await import('../lib/chatdesk-local.ts');
+ const {chronologicalMessages,insertObservedMessage,isDelayedInbound}=await import('../lib/chatdesk-event-order.ts');
+ const {welcomeMenuReply}=await import('../lib/chatdesk-company-profile.ts');
+ const {canReplyToNewInbound}=await import('../lib/chatdesk-events.ts');
+ const {authorizeAutomaticDelivery,markAutomaticReplyBlocked}=await import('../lib/chatdesk-automatic-hold.ts');
+ const {completeChatSend}=await import('../lib/chatdesk-delivery.ts');
+ const code=await source('../app/api/whatsapp/web/events/[companyId]/route.ts');
+ const phone='5517999990000',now=Date.now(),activatedAt=new Date(now-60000).toISOString();
+ let current=null,sends=[],settings={botEnabled:true,botActivatedAt:activatedAt,botTestPhone:'',companyName:'Teste',greeting:'',flows:[]};
+ const webhook=runInNewContext(code+'\nPOST',{
+  NextResponse:{json:(body,options={})=>({body,status:options.status??200})},validChatWebhookToken:()=>true,requiredSecret:()=> 's'.repeat(32),
+  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'}},Date,JSON,structuredClone,chronologicalMessages,insertObservedMessage,isDelayedInbound,recordWhatsAppSync:async()=>{},assertActiveWhatsAppCompany:async()=>{},
+  evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],
+  chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
+  changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},
+  localTriage,welcomeMenuReply,canReplyToNewInbound,isMarketingRefusal,revokeMarketingConsent,pilotReplyPlan,eventReplyPlan,matchChatAutomation,explainChatAutomationMatch,isRecentAutomaticReplyEcho,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
+  recordAppointmentReply:async()=>false,authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
+  dispatchEvolutionJob:async(_company,key,to,text,allowed)=>{if(!await allowed())return {status:'blocked-context'};sends.push({key,to,text});return {status:'accepted',messageId:'provider-'+sends.length};}
+ });
+ const send=async(id,text,at=new Date(now-1000).toISOString())=>webhook({headers:new Headers(),text:async()=>JSON.stringify({instance:'instance',events:[{id,text,phone,name:'Cliente de teste',at}]})},{params:Promise.resolve({companyId:'a'})});
+ assert.equal((await send('unknown','Vocês atendem aqui na minha região?')).status,200);
+ assert.equal(sends.length,1);assert.equal(current.messages.find(m=>m.id==='unknown').pilotTurn,undefined);
+ assert.equal((await send('unknown','Vocês atendem aqui na minha região?')).status,200);assert.equal(sends.length,1);
+ current=null;settings={...settings,botTestPhone:'5517888880000'};
+ await send('outside-test','Olá, gostaria de informações');assert.equal(sends.length,1);
+ current=null;settings={...settings,botTestPhone:''};
+ await send('old','Olá',new Date(now-120000).toISOString());assert.equal(sends.length,1);
+ current=null;await send('stop','Não quero mais receber mensagens');assert.equal(sends.length,1);assert.equal(current.optOut,true);assert.equal(current.marketingConsent.status,'revoked');assert.equal(current.marketingConsentHistory[0].sourceMessageId,'stop');
+ current={...chat(),assignee:'jose',botPaused:true};await send('human','Olá, preciso de ajuda');assert.equal(sends.length,1);
+ current=null;settings={...settings,profile:{welcomeMenu:true}};
+ await send('hello','Olá, tudo bem?');assert.equal(sends.length,2);assert.match(sends.at(-1).text,/Insumos para instalação/);
+ await send('select','4');assert.equal(sends.length,3);assert.match(sends.at(-1).text,/segunda via/);assert.equal(current.sector,'Financeiro');
+ await send('select','4');assert.equal(sends.length,3);
+ current=null;await send('specific','Meu ar está pingando água');assert.equal(sends.length,4);assert.doesNotMatch(sends.at(-1).text,/Insumos para instalação/);
 });

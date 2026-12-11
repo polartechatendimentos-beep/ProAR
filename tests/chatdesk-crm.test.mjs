@@ -285,3 +285,5 @@ test("CRM draft preserves collected facts and explicit deal type without copying
  assert.equal(crmItemsForChat(saved,conversation,caps,stamp)[0].businessKind,"recurring");
  assert.equal(prepareCrmAction(saved,conversation,action,stamp).replay,true);
 });
+
+test("commercial follow-up ignores opted out contact",()=>{const created=draft();const state=approve(created,{status:"Enviado",updatedAt:"2026-11-20T12:00:00Z"});assert.equal(crmItemsForChat(state,chat,caps,stamp)[0].followUpOverdue,true);assert.equal(crmItemsForChat(state,{...chat,optOut:true},caps,stamp)[0].followUpOverdue,false);});

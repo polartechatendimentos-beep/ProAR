@@ -1,4 +1,5 @@
 "use client";
+import {moduleBrandTone} from "../lib/proar-brand-palette";
 import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, CalendarDays, ChartNoAxesCombined, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3, FileChartColumn, FileText, Filter, MoreHorizontal, ShieldCheck, ShoppingBag, ShoppingCart, TrendingUp, UsersRound, WalletCards, Zap } from "lucide-react";
 import {sortOrdersByTime} from "../lib/daily-usability";
@@ -119,7 +120,7 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
   const visibleShortcuts = roleShortcuts.filter(item=>canNavigate(item.module));
   return <div className="dashboard-accents">
     {visibleShortcuts.length > 0 && <section className="role-shortcuts" aria-label="Atalhos do perfil">
-      {visibleShortcuts.map(({label,module,icon:Icon,accent,caption})=><button type="button" key={module} data-dashboard-accent={accent} onClick={()=>onNavigate(module)}><span className="shortcut-icon"><Icon size={17} aria-hidden="true"/></span><span className="shortcut-label">{label}<small>{caption}</small></span><ChevronRight className="shortcut-arrow" size={15} aria-hidden="true"/></button>)}
+      {visibleShortcuts.map(({label,module,icon:Icon,accent,caption})=><button type="button" key={module} data-dashboard-accent={accent} data-proar-brand={moduleBrandTone(module)} data-proar-brand-detail onClick={()=>onNavigate(module)}><span className="shortcut-icon"><Icon size={17} aria-hidden="true"/></span><span className="shortcut-label">{label}<small>{caption}</small></span><ChevronRight className="shortcut-arrow" size={15} aria-hidden="true"/></button>)}
     </section>}
     <section className="command-row">
       <div className="periods">{["Hoje", "Semana", "Este mês", "Ano"].map(p => <button type="button" aria-pressed={period===p} className={period === p ? "active" : ""} onClick={() => setPeriod(p)} key={p}>{p}</button>)}</div>

@@ -1,0 +1,11 @@
+[Unit]
+Description=Consultar fila ProAR RPA a cada dois minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+Unit=proar-rpa.service
+
+[Install]
+WantedBy=timers.target

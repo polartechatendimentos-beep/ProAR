@@ -68,12 +68,12 @@ export async function GET(request:NextRequest){
        const taskId=`auto-48h-${overdue.key.slice(0,28)}`;
        const createdAt=now.toISOString();
        const changed=await changeChat(company.id,chat.phone,previous=>{
-        if(!previous)return null;
+        if(!previous||previous.optOut)return null;
         const stillOverdue=crmItemsForChat(latestState,previous,{draft:false,convert:false,source:false},now).some(item=>item.key===overdue.key&&item.followUpOverdue&&item.budgetId===overdue.budgetId);
         if(!stillOverdue||previous.followUpTask?.sourceKey===overdue.key||previous.followUpTask?.status==="Pendente")return null;
         const ownerUsername=previous.assignee||`team:${previous.sector}`;
         const ownerName=previous.assignee||`Fila ${previous.sector}`;
-        const note=`O orçamento ${overdue.budgetId} enviado há mais de 48 horas ainda não tem resposta. Retornar ao cliente e registrar o resultado.`;
+        const note=`O orçamento ${overdue.budgetId} está em negociação sem atualização registrada há mais de 48 horas. Conferir resposta, validade e autorização de contato antes de preparar retorno.`;
         const followUpTask={id:taskId,sourceKey:overdue.key,sourceRule:"crm-quote-no-reply-48h",dueAt,note,ownerUsername,ownerName,createdAt,status:"Pendente" as const};
         const event={id:taskId,direction:"event" as const,text:`Tarefa automática criada: ${note}`,at:createdAt,actor:"system-cron"};
         return {...previous,followUpTask,updatedAt:createdAt,messages:[...previous.messages.slice(-299),event]};
