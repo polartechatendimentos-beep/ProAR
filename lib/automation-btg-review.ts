@@ -1,6 +1,6 @@
 export type BtgReviewCharge={status:string;titleId?:string|null;endToEnd?:string|null;lastWebhook?:string|null;pollFailures?:number|null;pollResult?:string|null};
 export type BtgReviewKind="review"|"pending"|"confirmed"|"linked";
-export const btgReviewLabels:Record<BtgReviewKind,string>={review:"Requer conferência",pending:"Aguardando confirmação",confirmed:"Confirmado no sandbox, sem título",linked:"Disponível para simular baixa"};
+export const btgReviewLabels:Record<BtgReviewKind,string>={review:"Requer conferência",pending:"Aguardando confirmação",confirmed:"Confirmado no sandbox, sem título",linked:"Candidato à simulação de baixa"};
 /** Classificação consultiva. Um aviso webhook nunca equivale a pagamento confirmado. */
 export function classifyBtgReview(c:BtgReviewCharge):BtgReviewKind{
  if(c.status==="paid"){
