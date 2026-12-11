@@ -187,7 +187,7 @@ export async function GET(request: NextRequest) {
     const matchedCustomerIds = new Set(matchedCustomers.map(row=>row.id));
     const customers = matchedCustomers.slice(0,30).map(row => ({ id: row.id, name: row.name, phone: row.phone || row.whatsapp, whatsapp: row.whatsapp, address: row.address }));
     const orders = state.serviceOrders.filter(row=>matches(row)||matchedCustomerIds.has(row.customerId)).slice(0,50).map(row => ({ id: row.id, client: row.client, service: row.service, address: row.address, duration: row.estimatedDurationMinutes || row.durationMinutes, technicianId: row.employeeId || row.techId, date: row.date, time: row.time, tech: row.tech, status: row.status, confirmation: row.appointmentConfirmation || "Pendente" }));
-    const technicians = (state.moduleRecords["Funcionários"] || []).filter(row => !/inativ/i.test(String(row.status))).map(row => ({ id: row.id, name: row.name || row.employeeName || row.id }));
+    const technicians = chatAgendaTechnicians(state);
     const requestedModule = String(request.nextUrl.searchParams.get("module") || "");
     const moduleRows = requestedModule && Object.hasOwn(state.moduleRecords,requestedModule) ? state.moduleRecords[requestedModule] : [];
     const records = moduleRows.filter(row => !query || [row.id,row.name,row.client,row.description,row.status,row.date].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(query))).slice(0,50).map(row=>({id:row.id,name:row.name||row.description||row.client||row.id,client:row.client,status:row.status,date:row.date}));
@@ -309,7 +309,9 @@ export async function POST(request: NextRequest) {
     const result = await saved.json();
     if (!saved.ok || !result.saved) return reply({ error: result.error || "Não foi possível salvar a ação." },saved.status);
     const persisted = result.state && savedDeskAction(result.state, action, requestId);
-    if (!persisted || persisted.id !== prepared.record.id || (action.kind === "reschedule" && (persisted.date !== prepared.record.date || persisted.time !== prepared.record.time || persisted.tech !== prepared.record.tech))) return reply({error:"Gravação sem confirmação do registro. Consulte o sistema antes de repetir."},409);
+    const expectedTeam = prepared.record.technicianIds;
+    const teamMismatch = Array.isArray(expectedTeam) && JSON.stringify(persisted?.technicianIds) !== JSON.stringify(expectedTeam);
+    if (!persisted || persisted.id !== prepared.record.id || teamMismatch || (action.kind === "reschedule" && (persisted.date !== prepared.record.date || persisted.time !== prepared.record.time || persisted.tech !== prepared.record.tech))) return reply({error:"Gravação sem confirmação do registro. Consulte o sistema antes de repetir."},409);
     return reply({ saved: true, recordId: prepared.record.id, message: action.kind === "customer" ? "Cliente cadastrado no ProAR." : action.kind === "reschedule" ? "Horário atualizado na mesma OS. Nenhuma mensagem foi enviada." : "Agendamento criado na agenda do ProAR. A confirmação do cliente está pendente." });
   } catch (error) { return reply({ error: error instanceof Error ? error.message : "Ação indisponível." },400); }
 }

@@ -633,3 +633,7 @@ O fixture cobre proposta substituída, isolamento por cliente e preservação da
 | Consumer/Colibri no ProFood | Escopo do Salgado D’Maria inclui pedidos, cozinha e iFood. A entrega pertence ao projeto ProFood. Ainda falta confirmar aqui o repositório e a branch do projeto e validar persistência do pedido até a cozinha. |
 
 O desenvolvimento deste pacote ocorre em `polartechatendimentos-beep/ProAR`, branch `dev/500-melhorias-proar-20261206`. As referências externas acima não alteram a contagem dos IDs.
+
+### Item 165 — agendamento com dois profissionais
+
+Em Ações no sistema, o operador pode criar uma única OS com dois técnicos. A consulta, a revisão e a gravação conferem sobreposição dos dois profissionais, inclusive quando um deles atua como auxiliar em outra OS. A revisão apresenta seus nomes. O reagendamento preserva os auxiliares e os indicadores da agenda consideram os IDs de toda a equipe. Testes fictícios cobrem criação, alteração de horário, profissional repetido, conflito e horários contíguos. Continua parcialmente validado até homologação autenticada do fluxo com dois profissionais na prévia.

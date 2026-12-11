@@ -49,8 +49,8 @@ test('confirmation uses actual linked customer and requires explicit reply, acce
  assert.equal(allowed(order,prepared.next.customers[0],'5517999990000','2026-11-12T09:30:00Z',{...job,status:'unknown'}),false);
 });
 const source=stripTypeScriptTypes(await readFile(new URL('../app/api/atendimento/acoes/route.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
-function routeHarness(){
- let current=state(),username='admin',companyId='A',writable=true,puts=0,sends=0;
+function routeHarness(initial=state()){
+ let current=initial,username='admin',companyId='A',writable=true,puts=0,sends=0;
  class Request{constructor(url,init={}){this.url=url;this.headers=new Headers(init.headers);this.body=init.body;this.nextUrl=new URL(url);}async text(){return this.body;}async json(){return JSON.parse(this.body);}}
  const sandbox={createHash,createHmac,randomUUID,timingSafeEqual,Buffer,Headers,URL,Date,JSON,NextRequest:Request,NextResponse:{json:(data,init={})=>({status:init.status||200,ok:!init.status||init.status<400,json:async()=>data})},chatAccess:()=>({companyId,session:{username,role:'Administrador'},actor:{displayName:'Admin',role:'Administrador'}}),hasPermission:()=>writable,requiredSecret:()=> 'x'.repeat(64),assertActiveWhatsAppCompany:async()=>{},parseDeskAction,prepareDeskAction,appointmentSource,savedDeskAction,customerDuplicateCandidates,actionPhoneForSearch:actionPhone,getState:async()=>({ok:true,json:async()=>({state:structuredClone(current)})}),putState:async request=>{puts++;const payload=await request.json();assert.equal(payload._baseRevision,current._revision);current={...payload,_revision:current._revision+1};return{ok:true,status:200,json:async()=>({saved:true,state:current})}},dispatchEvolutionJob:async()=>{sends++;return{status:'accepted'}}};
  vm.runInNewContext(source,sandbox);
@@ -113,7 +113,7 @@ test('rescheduling preserves OS, customer, location and service; rejects conflic
  const movedBack=prepareDeskAction(changed.next,parseDeskAction(`reagendar | ${original.record.id} | 2026-11-20 | 10:00 | 60 | T1`),'00000000-0000-4000-a000-000000000003',now);
  assert.notEqual(appointmentSource(movedBack.record),appointmentSource(original.record));
  const clash=structuredClone(original.next);
- clash.serviceOrders.push({id:'OS-clash',date:'2026-11-20',time:'11:00',tech:'LUCAS ',status:'Agendada'});
+ clash.serviceOrders.push({id:'OS-clash',date:'2026-11-20',time:'11:00',durationMinutes:45,tech:'LUCAS ',status:'Agendada'});
  assert.throws(()=>prepareDeskAction(clash,reschedule,editId,now),/Conflito de agenda/);
  original.record.status='Concluída';
  assert.throws(()=>prepareDeskAction(original.next,reschedule,editId,now),/Selecione uma OS/);
@@ -182,4 +182,39 @@ test("the duplicate endpoint checks customer permissions and performs no writes 
  h.deny();
  assert.equal((await h.duplicates(query)).status,403);
  assert.deepEqual(h.counts(),{puts:0,sends:0});
+});
+
+test("agenda uma dupla e bloqueia sobreposição em qualquer posição, inclusive ao reagendar",()=>{
+ const data=state();
+ data.moduleRecords["Funcionários"].push({id:"T2",name:"Eva",status:"Ativo"});
+ const pair=parseDeskAction(schedule+" | T2");
+ const saved=prepareDeskAction(data,pair,requestId,now);
+ assert.deepEqual(saved.record.technicianIds,["T1","T2"]);
+ assert.match(saved.summary,/Lucas e Eva/);
+ const changed=prepareDeskAction(saved.next,parseDeskAction("reagendar | "+saved.record.id+" | 2026-11-20 | 09:00 | 30 | T1"),editId,now);
+ assert.deepEqual(changed.record.technicianIds,["T1","T2"]);
+ data.serviceOrders.push({id:"OS-outro",customerId:"C2",tech:"Outro",technicianIds:["T3","T2"],date:"2026-11-20",time:"10:30",durationMinutes:30});
+ assert.throws(()=>prepareDeskAction(data,pair,requestId,now),/Conflito/);
+ assert.throws(()=>prepareDeskAction(data,parseDeskAction(schedule.replace("| T1 |","| T2 |")),requestId,now),/Conflito/);
+ assert.throws(()=>prepareDeskAction(data,parseDeskAction(schedule+" | T1"),requestId,now),/distintos/);
+ assert.doesNotThrow(()=>prepareDeskAction(data,parseDeskAction((schedule+" | T2").replace("10:00","11:00")),requestId,now));
+});
+
+test("Central revisa e grava a dupla uma vez e exige permissão antes da execução",async()=>{
+ const data=state();
+ data.moduleRecords["Funcionários"].push({id:"T2",name:"Eva",status:"Ativo"});
+ const command=schedule.replace("2026-11-20",new Date(Date.now()+172800000).toISOString().slice(0,10))+" | T2";
+ const h=routeHarness(data);
+ assert.equal((await h.call({command,checkSlot:true})).available,true);
+ const review=await h.call({command});
+ assert.match(review.summary,/Lucas e Eva/);
+ assert.deepEqual(h.counts(),{puts:0,sends:0});
+ assert.equal((await h.call({command,review:review.review})).saved,true);
+ assert.equal((await h.call({command,review:review.review})).replay,true);
+ assert.deepEqual(h.counts(),{puts:1,sends:0});
+ const denied=routeHarness(data);
+ const pending=await denied.call({command});
+ denied.deny();
+ assert.match((await denied.call({command,review:pending.review})).error,/perfil/);
+ assert.deepEqual(denied.counts(),{puts:0,sends:0});
 });

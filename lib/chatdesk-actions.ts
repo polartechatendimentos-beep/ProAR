@@ -18,7 +18,8 @@ export function parseDeskAction(command: string): DeskAction {
   const kind = Object.hasOwn(verbs,verb.toLowerCase()) ? verbs[verb.toLowerCase() as keyof typeof verbs] : undefined;
   if (!kind) throw new Error("Use cadastrar, agendar, reagendar ou confirmar, separando os campos por |.");
   const count = kind === "customer" ? 3 : kind === "schedule" ? 7 : kind === "reschedule" ? 5 : 1;
-  if (fields.length !== count || fields.some(value => !value || value.length > 500)) throw new Error("Preencha todos os campos do modelo de comando.");
+  const withSecondTechnician = kind === "schedule" && fields.length === count + 1;
+  if ((!withSecondTechnician && fields.length !== count) || fields.some(value => !value || value.length > 500)) throw new Error("Preencha todos os campos do modelo de comando.");
   return { kind, fields };
 }
 const normalize = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
@@ -82,12 +83,24 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   const durationMinutes = Number(rawDuration);
   if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480) throw new Error("Duração deve estar entre 15 e 480 minutos.");
   const employees = next.moduleRecords["Funcionários"] || [];
-  const active = employees.filter(row => !/inativ/i.test(String(row.status)));
+  const active = employees.filter(row => !/inativ|arquivad|excluid|bloquead/.test(normalize(row.status)));
   const byId = active.filter(row => row.id === tech);
   const matches = byId.length ? byId : active.filter(row => [row.name, row.employeeName].some(value => normalize(value) === normalize(tech)));
   if (matches.length !== 1) throw new Error("Técnico ativo não encontrado de forma única. Selecione pelo ID na consulta.");
   const employee = matches[0];
   const techName = String(employee.name || employee.employeeName || employee.id);
+  const previousTeam = Array.isArray(existing?.technicianIds) ? existing.technicianIds : [];
+  const secondaryIds = moving
+    ? previousTeam.filter(id => id !== existing?.employeeId && id !== existing?.techId)
+    : action.fields.slice(7);
+  const team = [employee, ...secondaryIds.map(id => {
+    const matches = active.filter(row => row.id === id);
+    if (matches.length !== 1 || id === employee.id) throw new Error("Selecione profissionais ativos e distintos para a equipe.");
+    return matches[0];
+  })];
+  const teamIds = team.map(member => member.id);
+  const teamNames = team.map(member => normalize(member.name || member.employeeName || member.id));
+  const teamLabel = team.map(member => String(member.name || member.employeeName || member.id)).join(" e ");
   const minute = (value: unknown) => { const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || "")); return match ? Number(match[1])*60 + Number(match[2]) : NaN; };
   const from = minute(time), to = from + durationMinutes;
   if (to > 1440) throw new Error("O atendimento precisa terminar no mesmo dia.");
@@ -99,19 +112,28 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   } else if (existing!.date === date && existing!.time === time && normalize(existing!.tech) === normalize(techName) && Number(existing!.estimatedDurationMinutes || existing!.durationMinutes) === durationMinutes) {
     throw new Error("A OS já está programada com esses dados. Nenhuma alteração é necessária.");
   }
-  const conflict = next.serviceOrders.find(order => order.id !== existing?.id && order.date === date && !closedOrder(order) && (normalize(order.tech) === normalize(techName) || order.employeeId === employee.id || order.techId === employee.id || sameCustomer(order)) && from < minute(order.time) + (Number(order.estimatedDurationMinutes || order.durationMinutes) || 60) && to > minute(order.time));
+  const conflict = next.serviceOrders.find(order => {
+    if (order.id === existing?.id || order.date !== date || closedOrder(order)) return false;
+    const assigned = [order.employeeId, order.techId, ...(Array.isArray(order.technicianIds) ? order.technicianIds : [])];
+    if (!assigned.some(id => teamIds.includes(id)) && !teamNames.includes(normalize(order.tech)) && !sameCustomer(order)) return false;
+    const start = minute(order.time);
+    const duration = Number(order.estimatedDurationMinutes ?? order.durationMinutes);
+    if (!Number.isFinite(start) || !Number.isInteger(duration) || duration <= 0 || start + duration > 1440)
+      throw new Error(`Revise o horário e a duração de ${order.id} antes de agendar esta equipe ou cliente.`);
+    return from < start + duration && to > start;
+  });
   if (conflict) throw new Error(`Conflito de agenda com ${conflict.id}. Escolha outro horário.`);
-  const timing = { tech: techName, employeeId: employee.id, techId: employee.id, date, time, durationMinutes, estimatedDurationMinutes: durationMinutes, tone: "blue", avatar: techName.slice(0,2).toUpperCase(), appointmentConfirmation: "Pendente" };
+  const timing = { ...(teamIds.length > 1 || previousTeam.length ? {technicianIds:teamIds} : {}), tech: techName, employeeId: employee.id, techId: employee.id, date, time, durationMinutes, estimatedDurationMinutes: durationMinutes, tone: "blue", avatar: techName.slice(0,2).toUpperCase(), appointmentConfirmation: "Pendente" };
   if (existing) {
     const oldSlot = `${String(existing.date || "").split("-").reverse().join("/")} ${existing.time || ""}`.trim();
     const sameSlot = existing.date === date && existing.time === time;
     const record = { ...existing, ...timing, appointmentConfirmation: sameSlot ? (existing.appointmentConfirmation || "Pendente") : "Pendente", ...(!sameSlot ? { previousVisitDate: existing.date, previousVisitTime: existing.time, appointmentScheduleRevision: requestId, appointmentConfirmedAt: null, appointmentReplyMessageId: null } : {}), status: sameSlot && existing.status === "Cliente confirmado" ? existing.status : "Reagendada", chatdeskScheduleRequestId: requestId, changeReason: "Programação alterada pela Central de atendimento" };
     next.serviceOrders = next.serviceOrders.map(row => row.id === existing.id ? record : row);
-    return { next, record, replay: false, summary: `Reagendar ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${techName}. A mesma OS será preservada. Nenhuma mensagem será enviada.` };
+    return { next, record, replay: false, summary: `Reagendar ${existing.id} • ${customer.name} • ${existing.service || "Serviço já cadastrado"} • de ${oldSlot || "horário a definir"} para ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${teamLabel}. A mesma OS será preservada. Nenhuma mensagem será enviada.` };
   }
   const record = { id, customerId, client: customer.name, unit: "", service, ...timing, address, status: "Agendada", createdAt: now.toISOString(), source: "Central de atendimento", changeReason: "Agendamento solicitado pelo assistente operacional" };
   next.serviceOrders.push(record);
-  return { next, record, replay: false, summary: `Agendar ${customer.name} • ${service} • ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${techName} • ${address}. Confirmação do cliente pendente.` };
+  return { next, record, replay: false, summary: `Agendar ${customer.name} • ${service} • ${date.split("-").reverse().join("/")} às ${time} (${durationMinutes} min) • ${teamLabel} • ${address}. Confirmação do cliente pendente.` };
 }
 function actionPhoneSafe(value: unknown) { try { return actionPhone(value); } catch { return ""; } }
 function customersByPhone(customers: readonly ActionRow[], phone: string) {
