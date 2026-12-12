@@ -108,3 +108,11 @@ export function matchesGroupMessage(message: MessagePreviewFields & { author: st
   if (media && message.mediaKind !== media) return false;
   return matchesMessageSearch(message, query) || foldSearch(message.author).includes(foldSearch(query));
 }
+
+export function mergeGroupMessages<T extends {id:string; at:number}>(loaded:T[], older:T[]) {
+  const byId = new Map(loaded.map(message => [message.id, message]));
+  for (const message of older) {
+    if (!byId.has(message.id)) byId.set(message.id, message);
+  }
+  return [...byId.values()].sort((a,b)=>a.at-b.at);
+}

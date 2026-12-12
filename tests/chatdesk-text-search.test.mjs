@@ -87,3 +87,13 @@ test("grupo combina participante, legenda ou nome de arquivo com o tipo escolhid
   assert.equal(matchesGroupMessage(message,"julia","foto"),false);
   assert.equal(matchesGroupMessage(message,"outro",""),false);
 });
+
+test("histórico de grupo acrescenta página antiga sem duplicar a borda nem substituir a mensagem mais recente", async()=>{
+  const {mergeGroupMessages}=await import("../lib/chatdesk-text-search.ts");
+  const loaded=[{id:"b",at:20,text:"atual"},{id:"c",at:30,text:"novo"}];
+  const older=[{id:"b",at:20,text:"anterior"},{id:"a",at:10,text:"antigo"}];
+  const merged=mergeGroupMessages(loaded,older);
+  assert.deepEqual(merged,[older[1],...loaded]);
+  assert.deepEqual(mergeGroupMessages(merged,older),merged);
+  assert.deepEqual(mergeGroupMessages(merged,[]),merged);
+});

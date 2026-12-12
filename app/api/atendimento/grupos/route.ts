@@ -26,9 +26,13 @@ export async function GET(request: NextRequest) {
       return reply({groups:rows.filter(row=>groupId.test(row?.id)).map(row=>({id:row.id,name:String(row.subject||row.id)}))});
     }
     if (!groupId.test(id)) return reply({error:"Grupo inválido."},400);
-    const result = await evolutionRequestWithConfig(config,"chat/findMessages",{where:{key:{remoteJid:id}},page:1,offset:50});
+    const page = Number(request.nextUrl.searchParams.get("page") ?? 1);
+    if (!Number.isSafeInteger(page) || page < 1) return reply({error:"Página inválida."},400);
+    const result = await evolutionRequestWithConfig(config,"chat/findMessages",{where:{key:{remoteJid:id}},page,offset:50});
     const rows = result?.messages?.records;
     if (!Array.isArray(rows)) throw Error();
-    return reply({messages:evolutionGroupHistory(rows,id)});
+    const pages = Number(result.messages.pages);
+    const more = rows.length > 0 && (Number.isSafeInteger(pages) && pages > 0 ? page < pages : rows.length >= 50);
+    return reply({messages:evolutionGroupHistory(rows,id), nextPage: more ? page + 1 : null});
   } catch {return reply({error:"Não foi possível consultar os grupos no WhatsApp da empresa."},502);}
 }
