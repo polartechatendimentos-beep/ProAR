@@ -1,16 +1,28 @@
-export type FinanceTitle={id?:unknown;transactionType?:unknown;status?:unknown;value?:unknown;settledValue?:unknown;dueDate?:unknown;date?:unknown};
+export type FinanceTitle={id?:unknown;customerId?:unknown;transactionType?:unknown;status?:unknown;value?:unknown;settledValue?:unknown;dueDate?:unknown;date?:unknown};
 export function financeDay(value:unknown):value is string{return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;}
 export function financeCents(value:unknown):number|null{
  if(typeof value!=="number"||!Number.isFinite(value))return null;
  const n=Math.round(value*100);return Number.isSafeInteger(n)&&n>=0&&n<=100000000000&&Math.abs(value*100-n)<0.001?n:null;
 }
-type Bucket={count:number;cents:number;overdueCount:number;overdueCents:number;dueTodayCount:number;dueTodayCents:number;undatedCount:number;undatedCents:number};
-const bucket=():Bucket=>({count:0,cents:0,overdueCount:0,overdueCents:0,dueTodayCount:0,dueTodayCents:0,undatedCount:0,undatedCents:0});
+export const agingRanges=["overdue_90_plus","overdue_31_90","overdue_1_30","today","next_7","next_8_30","next_31_90","next_90_plus","undated"] as const;
+export type AgingRange=typeof agingRanges[number];
+type AgingCell={count:number;cents:number};
+const agingBucket=()=>Object.fromEntries(agingRanges.map(k=>[k,{count:0,cents:0}])) as Record<AgingRange,AgingCell>;
+export function financeAgingRange(d:unknown,today:string):AgingRange{
+ if(!financeDay(today))throw Error("Data de referência inválida.");
+ if(!financeDay(d))return "undated";
+ const days=Math.round((Date.parse(d)-Date.parse(today))/86400000);
+ return days< -90?"overdue_90_plus":days< -30?"overdue_31_90":days<0?"overdue_1_30":days===0?"today":days<=7?"next_7":days<=30?"next_8_30":days<=90?"next_31_90":"next_90_plus";
+}
+type Bucket={aging:Record<AgingRange,AgingCell>;count:number;cents:number;overdueCount:number;overdueCents:number;dueTodayCount:number;dueTodayCents:number;undatedCount:number;undatedCents:number};
+const bucket=():Bucket=>({aging:agingBucket(),count:0,cents:0,overdueCount:0,overdueCents:0,dueTodayCount:0,dueTodayCents:0,undatedCount:0,undatedCents:0});
 export function financeOverview(titles:readonly FinanceTitle[],today:string){
  if(!financeDay(today)||titles.length>10000)throw Error("Fonte financeira inválida ou acima do limite.");
  const ids=new Map<string,number>();
  for(const t of titles)if(typeof t?.id==="string"&&t.id.trim())ids.set(t.id,(ids.get(t.id)??0)+1);
  const receive=bucket(),pay=bucket();let excluded=0,closed=0,cancelled=0;
+ const collection:{id:string;dueDate:string;amountCents:number;daysLate:number;stage:"before_due"|"due_today"|"late_1_7"|"late_8_30"|"late_31_plus"}[]=[];
+ const calendar=Array.from({length:90},(_,i)=>({date:new Date(Date.parse(today)+i*86400000).toISOString().slice(0,10),receiveCents:0,payCents:0,receiveCount:0,payCount:0}));
  for(const t of titles){
   if(!t||typeof t.id!=="string"||!t.id.trim()||ids.get(t.id)!==1){excluded++;continue;}
   if(typeof t.status==="string"&&/cancelad/i.test(t.status)){cancelled++;continue;}
@@ -21,11 +33,14 @@ export function financeOverview(titles:readonly FinanceTitle[],today:string){
   if(s===v||!(t.status==="Em aberto"||t.status==="Vencida"||t.status===part)){excluded++;continue;}
   const b=isPay?pay:receive,open=v-s; b.count++;b.cents+=open;
   const d=t.dueDate??t.date;
+  const range=b.aging[financeAgingRange(d,today)];range.count++;range.cents+=open;
+  if(financeDay(d)){const offset=Math.round((Date.parse(d)-Date.parse(today))/86400000);const day=calendar[offset];if(day){if(isPay){day.payCents+=open;day.payCount++;}else{day.receiveCents+=open;day.receiveCount++;}}if(!isPay&&offset<=3){const daysLate=-offset;collection.push({id:t.id,dueDate:d,amountCents:open,daysLate,stage:offset>0?"before_due":offset===0?"due_today":daysLate<=7?"late_1_7":daysLate<=30?"late_8_30":"late_31_plus"});}}
   if(!financeDay(d)){b.undatedCount++;b.undatedCents+=open;}
   else if(d<today){b.overdueCount++;b.overdueCents+=open;}
   else if(d===today){b.dueTodayCount++;b.dueTodayCents+=open;}
  }
- return {today,receive,pay,excluded,closed,cancelled,total:titles.length,complete:excluded===0,netOpenCents:receive.cents-pay.cents};
+ collection.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||a.id.localeCompare(b.id));
+ return {today,receive,pay,calendar,collection:{total:collection.length,items:collection.slice(0,50)},excluded,closed,cancelled,total:titles.length,complete:excluded===0,netOpenCents:receive.cents-pay.cents};
 }
 export function hybridBillingReadiness(titles:readonly FinanceTitle[],titleId:string,today:string){
  if(!financeDay(today)||titles.length>10000||typeof titleId!=="string"||!titleId.trim())throw Error("Seleção inválida.");
