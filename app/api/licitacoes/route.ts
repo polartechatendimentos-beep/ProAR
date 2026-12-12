@@ -1,3 +1,4 @@
+import {regionalScanBatch} from "@/lib/procurement/regional-scan";
 import {fetchOlimpiaTenders} from "@/lib/procurement/olimpia-connector";
 import {tenderSearchMatches,pncpProposalQuery,withinTenderWindow,procurementDateIso} from "@/lib/procurement/search-relevance";
 import {procurementAccess} from "@/lib/procurement/access";
@@ -32,6 +33,7 @@ const MAX_RETRIES = 1;
 const PNCP_CONCURRENCY = 8;
 const COMPRAS_CONCURRENCY = 2;
 const CITY_CODES: Record<string, { ibge: string; distance: number }> = {
+  "monte aprazivel": { ibge: "3531407", distance: 21 },
   "jose bonifacio": { ibge: "3525706", distance: 62 },
   "sao jose do rio preto": {ibge:"3549805",distance:15},
   "olimpia": {ibge:"3533908",distance:62},
@@ -282,7 +284,7 @@ function filterStoredItems(items: PncpTender[], term: string, radius: number) {
   });
 }
 
-async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radius?: number; all?: boolean; term?: string; city?:string }) {
+async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radius?: number; all?: boolean; term?: string; city?:string; regionalBatch?:ReturnType<typeof regionalScanBatch> }) {
   const today = options?.start ?? new Date();
   const end = options?.end ?? new Date(today.getTime() + 366 * 86400000);
   const dataFinal = end.toISOString().slice(0, 10).replaceAll("-", "");
@@ -296,23 +298,38 @@ async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radi
   // do PNCP e retryar somente falhas transitórias mantém resultados parciais.
   const startedAt = new Map<string, number>();
   const scanDeadline=Date.now()+70000;
-  const regionalCities=municipality?[municipality]:[CITY_CODES["sao jose do rio preto"],CITY_CODES.olimpia,CITY_CODES.mirassol];
-  const pncpTasks=[...regionalCities.flatMap(city=>[6,8,12].map(modality=>({uf:"SP",modality,ibge:city.ibge}))),...(municipality?[]:Array.from(UFS).flatMap(uf=>MODALITIES.map(modality=>({uf,modality,ibge:undefined as string|undefined}))))];
-  const [pncpSettled, comprasSettled, municipalSettled,bllResult,fiorilliResult,olimpiaResult] = await Promise.all([
+  const regionalCities=municipality?[municipality]:[CITY_CODES["monte aprazivel"],CITY_CODES.mirassol,CITY_CODES["sao jose do rio preto"],CITY_CODES.olimpia,CITY_CODES["jose bonifacio"]].filter(city=>(municipalityDistances[city.ibge]??city.distance)<=(options?.radius??300));
+  const pncpTasks=options?.regionalBatch?options.regionalBatch.cities.flatMap(city=>MODALITIES.map(modality=>({uf:city.uf,modality,ibge:city.ibge}))):[...regionalCities.flatMap(city=>[6,8,12].map(modality=>({uf:"SP",modality,ibge:city.ibge}))),...(municipality?[]:Array.from(UFS).flatMap(uf=>MODALITIES.map(modality=>({uf,modality,ibge:undefined as string|undefined}))))];
+  // An exact PNCP control number must not depend on statewide page limits.
+  const exact=normalizedTerm.match(/^(\d{14})-1-(\d{1,6})\/(\d{4})$/);
+  const lookupExact=async()=>{
+    if(!exact)return null;
+    const [,cnpj,sequence,year]=exact,started=Date.now();
+    const diagnostic:SourceDiagnostic={source:"PNCP · consulta por identificador",status:"error",attempts:1,durationMs:0,count:0,mode:"direct"};
+    try{
+      const response=await fetch(`${PNCP_CONSULTA_BASE}/orgaos/${cnpj}/compras/${Number(year)}/${Number(sequence)}`,{headers:{Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+      if(!response.ok)throw new Error(`PNCP HTTP ${response.status}`);
+      const item=await response.json() as PncpTender;
+      if(!item.objetoCompra||item.numeroControlePNCP!==normalizedTerm)throw new Error("O PNCP não confirmou o identificador solicitado.");
+      return {items:[{...item,sourcePortal:item.sourcePortal??identifySource(item),publicationSystem:publicationSystem(item.usuarioNome),disputePlatform:disputePlatformFromUrl(item.linkSistemaOrigem),ingestedFrom:["PNCP"]}] as PncpTender[],diagnostic:{...diagnostic,status:"ok" as const,count:1,durationMs:Date.now()-started}};
+    }catch(error){return {items:[] as PncpTender[],diagnostic:{...diagnostic,durationMs:Date.now()-started,error:error instanceof Error?error.message:"Consulta por identificador indisponível."}};}
+  };
+  const [pncpSettled, comprasSettled, municipalSettled,bllResult,fiorilliResult,olimpiaResult,exactResult] = await Promise.all([
     runLimited(pncpTasks,PNCP_CONCURRENCY,async task=>{
       const {uf,modality}=task,key=`PNCP-${uf}-${task.ibge||"estadual"}-modalidade-${modality}`;startedAt.set(key,Date.now());
       const value=await fetchPages(dataFinal,uf,modality,task.ibge?5:uf==="SP"?TARGETED_PNCP_PAGES:3,task.ibge,scanDeadline);
       return {value,diagnostic:{source:key,status:value.error?"error" as const:"ok" as const,attempts:value.attempts,durationMs:Date.now()-(startedAt.get(key)??Date.now()),count:value.items.length,pagesRead:value.pagesRead,truncated:value.truncated,error:value.error}};
     }),
-    runLimited(MODALITIES, COMPRAS_CONCURRENCY, async code => {
+    runLimited(options?.regionalBatch?[]:MODALITIES, COMPRAS_CONCURRENCY, async code => {
       const key = `Compras.gov.br-${code}`; startedAt.set(key, Date.now());
       const value = await fetchCompras(publicationStart, publicationEnd, code, municipality?.ibge);
       return { value, diagnostic: { source: key, status: "ok" as const, attempts: value.attempts, durationMs: Date.now() - (startedAt.get(key) ?? Date.now()), count: value.items.length } };
     }),
-    Promise.all(MUNICIPAL_SOURCES.filter(source=>source.distance <= (options?.radius??300)).map(fetchMunicipalSource)),
-    fetchBllTenders(),
-    fetchFiorilliTenders({year:today.getFullYear(),radius:options?.radius??300}),
-    (options?.radius??300)>=62?fetchOlimpiaTenders():Promise.resolve(null),
+    Promise.all((options?.regionalBatch?[]:MUNICIPAL_SOURCES).filter(source=>source.distance <= (options?.radius??300)).map(fetchMunicipalSource)),
+    options?.regionalBatch?Promise.resolve({items:[],diagnostic:null}):fetchBllTenders(),
+    options?.regionalBatch?Promise.resolve({items:[],diagnostics:[]}):fetchFiorilliTenders({year:today.getFullYear(),radius:options?.radius??300}),
+    !options?.regionalBatch&&(options?.radius??300)>=62?fetchOlimpiaTenders():Promise.resolve(null),
+    options?.regionalBatch?Promise.resolve(null):lookupExact(),
   ]);
   const raw = [
     ...pncpSettled.flatMap(result => result.status === "fulfilled" ? result.value.value.items.map(item=>({...item,sourcePortal:item.sourcePortal??identifySource(item),publicationSystem:publicationSystem(item.usuarioNome),disputePlatform:disputePlatformFromUrl(item.linkSistemaOrigem),sourceOrigins:[...new Set(["PNCP",item.sourcePortal??identifySource(item),...(publicationSystem(item.usuarioNome)?[publicationSystem(item.usuarioNome)!]:[])])],ingestedFrom:["PNCP"]})) : []),
@@ -321,8 +338,10 @@ async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radi
     ...bllResult.items,
     ...fiorilliResult.items,
     ...(olimpiaResult?.items??[]),
+    ...(exactResult?.items??[]),
   ];
   const diagnostics: SourceDiagnostic[] = [
+    ...(exactResult?[exactResult.diagnostic]:[]),
     ...pncpSettled.map((result, index) => result.status === "fulfilled" ? result.value.diagnostic : { source: `PNCP-${pncpTasks[index].uf}-modalidade-${pncpTasks[index].modality}`, status: "error" as const, attempts: MAX_RETRIES + 1, durationMs: Date.now() - (startedAt.get(`PNCP-${pncpTasks[index].uf}-modalidade-${pncpTasks[index].modality}`) ?? Date.now()), count: 0, error: result.reason instanceof Error ? result.reason.message : String(result.reason) }),
     ...comprasSettled.map((result, index) => result.status === "fulfilled" ? result.value.diagnostic : { source: `Compras.gov.br-${MODALITIES[index]}`, status: "error" as const, attempts: MAX_RETRIES + 1, durationMs: Date.now() - (startedAt.get(`Compras.gov.br-${MODALITIES[index]}`) ?? Date.now()), count: 0, error: result.reason instanceof Error ? result.reason.message : String(result.reason) }),
     ...municipalSettled.map(result=>result.diagnostic),
@@ -414,7 +433,7 @@ export async function GET(request: NextRequest) {
     const endParam = request.nextUrl.searchParams.get("dataFinal");
     const start = startParam ? new Date(`${startParam}T12:00:00-03:00`) : new Date();
     const end = endParam ? new Date(`${endParam}T23:59:59-03:00`) : new Date(Date.now() + 366 * 86400000);
-    const radius = Math.min(1000, Math.max(1, Number(request.nextUrl.searchParams.get("raio_km") ?? request.nextUrl.searchParams.get("raio") ?? (filters.strictRadius||400))));
+    const radius = Math.min(1000, Math.max(1, Number(request.nextUrl.searchParams.get("raio_km") ?? request.nextUrl.searchParams.get("raio") ?? (filters.strictRadius||200))));
     const term = (request.nextUrl.searchParams.get("termo") ?? request.nextUrl.searchParams.get("q") ?? "").trim();
     const municipalityModeRaw=request.nextUrl.searchParams.get("municipiosModo")||"all";
     const municipalityMode=municipalityModeRaw==="include"||municipalityModeRaw==="exclude"?municipalityModeRaw:"all";
@@ -426,7 +445,10 @@ export async function GET(request: NextRequest) {
     if(municipalityMode==="include"&&!selectedMunicipalities.length)return privateJson({data:[],error:"Selecione ao menos um município ou altere o filtro para todos no raio."},{status:400});
     const requestedPortals = (request.nextUrl.searchParams.get("portais") ?? "").split(",").map(value => value.trim()).filter(Boolean);
     const orderBy = request.nextUrl.searchParams.get("ordenar_por") === "valor" ? "valor" : "distancia";
-    const result = await searchAutomaticTenders({ start, end, radius, all: !term, term,city:filters.city });
+    const batchOffset=request.nextUrl.searchParams.get("regionalOffset");
+    if(batchOffset!==null&&(!/^\d{1,5}$/.test(batchOffset)||municipalityMode!=="all"||term||filters.city))return privateJson({error:"Varredura regional requer todos os municípios e busca sem termo.",data:[]},{status:400});
+    const regionalBatch=batchOffset===null?undefined:regionalScanBatch(radius,Number(batchOffset));
+    const result = await searchAutomaticTenders({ start, end, radius, all: !term, term,city:filters.city,regionalBatch });
     const portalAliases: Record<string, string> = {
       pncp: "PNCP", "compras.gov.br": "Compras.gov.br", comprasgov: "Compras.gov.br", bec: "BEC-SP", "bec-sp": "BEC-SP",
       compraspublicas: "Portal de Compras Públicas", "portal de compras públicas": "Portal de Compras Públicas",
@@ -449,7 +471,7 @@ export async function GET(request: NextRequest) {
       ? (b.valorTotalEstimado ?? 0) - (a.valorTotalEstimado ?? 0)
       : (a.distanciaMirassol ?? Number.MAX_SAFE_INTEGER) - (b.distanciaMirassol ?? Number.MAX_SAFE_INTEGER));
 
-    if (!result.data.length && result.failedSources.length >= UFS.length) {
+    if (!regionalBatch && !result.data.length && result.failedSources.length >= UFS.length) {
       const store = await readMonitorStore();
       const storedMatches = applyFilters(filterStoredItems(store.items ?? [], term, radius));
       if (storedMatches.length) return privateJson({ data: storedMatches, lastScan: store.lastScan, source: "Última busca válida filtrada", radius, warning: "Consulta oficial temporariamente indisponível; exibindo somente resultados salvos compatíveis com a pesquisa." });
@@ -463,6 +485,7 @@ export async function GET(request: NextRequest) {
     const directSourceCount=result.diagnostics.filter(item=>item.mode==="direct").length;
     const scanCoverage={...result.coverage,origin:{city:"Mirassol",uf:"SP"},municipalitiesInRadius:citiesInRadius.length,municipalitiesWithResults:municipalitiesWithResults.size,sourceRuns:result.diagnostics.length,directSourceRuns:directSourceCount,geographyCoverage:["SP","MG","MS","PR","GO"],radiusKm:radius,method:"Busca nas fontes públicas conectadas por UF/modalidade, seguida de filtro geográfico; conectores municipais diretos aparecem individualmente no diagnóstico."};
     return privateJson({
+      regionalBatch:regionalBatch?{total:regionalBatch.total,nextOffset:regionalBatch.nextOffset,attempted:regionalBatch.cities.length,complete:regionalBatch.cities.filter(city=>MODALITIES.every(modality=>result.diagnostics.some(d=>d.source===`PNCP-${city.uf}-${city.ibge}-modalidade-${modality}`&&d.status==="ok"&&!d.truncated))).length}:undefined,
       data: result.data, resultados: result.data, source: "PNCP, Compras.gov.br e conectores regionais", radius, raio_km: radius, portalCounts, partial: result.failedSources.length > 0 || result.coverage.truncated, sourceDiagnostics: result.diagnostics, coverage: scanCoverage, kpis: { total_editais: result.data.filter(item=>item.validationStatus==="active_confirmed").length, valor_total_estimado: result.data.filter(item=>item.validationStatus==="active_confirmed").reduce((sum,item)=>sum+(item.valorTotalEstimado??0),0), homologadas_historico: result.data.filter(item=>item.validationStatus==="history").length, dados_incompletos: result.data.filter(item=>item.validationStatus==="incomplete").length, portais_ativos: Object.keys(portalCounts).length },
       warning: result.coverage.truncated ? "Consulta parcial: o limite de páginas/resultados foi atingido ou uma página não respondeu. Os registros já carregados foram preservados; refine os filtros ou atualize." : unavailablePortals.length ? `Fonte sem consulta direta confirmada nesta rotina: ${unavailablePortals.join(", ")}. Registros podem chegar pelo PNCP. Nenhum resultado fictício foi gerado.` : result.failedSources.length ? `Consulta parcial: ${result.failedSources.join(", ")} não respondeu. Os demais resultados foram carregados.` : "",
     });
@@ -470,7 +493,7 @@ export async function GET(request: NextRequest) {
     console.error("PNCP search failed", error);
     const store = await readMonitorStore();
     const term = (request.nextUrl.searchParams.get("termo") ?? request.nextUrl.searchParams.get("q") ?? "").trim();
-    const radius = Math.min(1000, Math.max(1, Number(request.nextUrl.searchParams.get("raio_km") ?? request.nextUrl.searchParams.get("raio") ?? (filters.strictRadius||400))));
+    const radius = Math.min(1000, Math.max(1, Number(request.nextUrl.searchParams.get("raio_km") ?? request.nextUrl.searchParams.get("raio") ?? (filters.strictRadius||200))));
     const storedMatches = applyFilters(filterStoredItems(store.items ?? [], term, radius));
     if (storedMatches.length) return privateJson({ data: storedMatches, lastScan: store.lastScan, source: "Última busca válida filtrada", radius, warning: "Consulta oficial temporariamente indisponível; exibindo somente resultados salvos compatíveis com a pesquisa." });
     return privateJson({ data: [], warning: "Os portais oficiais estão temporariamente indisponíveis. Use Atualizar para tentar novamente." });
