@@ -45,3 +45,10 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 - Para WhatsApp, consulta registro de atendimento da própria empresa e exige consentimento explícito de marketing com evidência e sem recusa, reutilizando a regra de transmissões. Limite inicial de 50 telefones por conferência, em lotes de cinco; os demais ficam sem confirmação. Falha de consulta invalida a conferência. E-mail sempre permanece pendente de avaliação de base legal e bloqueios.
 - A revisão é pontual e não autoriza envio. Não há aprovação final, fila de disparo, integração global de bloqueios, agendamento ou follow-up. Antes de qualquer envio futuro, revalidar consentimentos, bloqueios de todos os módulos, regras do provedor e finalidade.
 - Testar pesquisas distintas com mesmo identificador, recusa e exclusão, consentimento concedido/revogado, duplicidade, falhas da base, isolamento de empresa e limite de 50.
+
+## Funil e acompanhamento interno
+- Na biblioteca de pesquisas, abra Funil comercial e carregue os dados salvos. O quadro Kanban possui oito etapas, com registro manual de movimentação, data da próxima tarefa, observações e valor estimado em centavos. Não realiza envio, visita, proposta, cobrança, baixa ou criação no CRM geral.
+- Indicadores por pesquisa: abertas, ganhas, perdidas, suspensas, tarefas vencidas e de hoje (America/Sao_Paulo), valor estimado aberto. Não representam faturamento efetivo.
+- Histórico limitado a 30 registros por oportunidade; alteração concorrente exige recarregar. Ao excluir a pesquisa ou remover a oportunidade, seu histórico é excluído; recusas persistentes permanecem. Limite de armazenamento agregado existente permanece aplicável.
+- Empresas bloqueadas, descartadas ou fora do raio não podem avançar ou programar novas tarefas; permite registro de encerramento. A perda de qualificação suspende tarefas comerciais de etapas avançadas.
+- Validar quadro, responsividade, filtros, valores, data, histórico, conflito, revisão de qualificação e isolamento entre empresas. Provedores geográficos, IA real, agenda/CRM/orçamentos integrados, consentimentos globais e automações externas permanecem pendentes.
