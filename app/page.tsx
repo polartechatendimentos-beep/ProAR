@@ -4227,7 +4227,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const [quickCustomerBusy,setQuickCustomerBusy]=useState(false);
   const [quickCustomerError,setQuickCustomerError]=useState("");
   const quickCustomerLock=useRef(false);
-  const [quickCustomerDraft,setQuickCustomerDraft]=useState<CustomerDraft & {address:string;organizationType:Customer["organizationType"]}>({name:initialOrderSeed?.newCustomer?.name||"",legalName:initialOrderSeed?.newCustomer?.legalName||initialOrderSeed?.newCustomer?.name||"",tradeName:initialOrderSeed?.newCustomer?.tradeName||initialOrderSeed?.newCustomer?.name||"",doc:"",phone:initialOrderSeed?.newCustomer?.phone||"",email:"",city:initialOrderSeed?.newCustomer?.city||"",state:initialOrderSeed?.newCustomer?.state||"SP",address:initialOrderSeed?.newCustomer?.address||"",organizationType:(initialOrderSeed?.newCustomer?.organizationType as Customer["organizationType"])||"Empresa"});
+  const [quickCustomerDraft,setQuickCustomerDraft]=useState<CustomerDraft & {address:string;organizationType:Customer["organizationType"]}>({name:initialOrderSeed?.newCustomer?.name||"",legalName:initialOrderSeed?.newCustomer?.legalName||initialOrderSeed?.newCustomer?.name||"",tradeName:initialOrderSeed?.newCustomer?.tradeName||initialOrderSeed?.newCustomer?.name||"",doc:"",phone:initialOrderSeed?.newCustomer?.phone||"",email:"",city:initialOrderSeed?.newCustomer?.city||"",state:initialOrderSeed?.newCustomer?.state||"SP",address:initialOrderSeed?.newCustomer?.address||"",organizationType:(initialOrderSeed?.newCustomer?.organizationType as Customer["organizationType"])||(initialOrderSeed?.quickSchedule?"Pessoa Física":"Empresa")});
 
   const [unit, setUnit] = useState("");
   const [sector, setSector] = useState("");
@@ -4563,7 +4563,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     setScheduleEditing(open);
     window.requestAnimationFrame(()=>orderFormRef.current?.querySelector<HTMLElement>(open?"#os-create-date":".os-create-schedule-summary button")?.focus({preventScroll:true}));
   };
-  const scheduleCollapsed=Boolean(scheduleSummary&&orderScrolled&&!scheduleEditing&&orderProblem?.field!=="date"&&orderProblem?.field!=="time");
+  const scheduleCollapsed=Boolean(scheduleSummary&&(orderScrolled||quickCustomerOpen)&&!scheduleEditing&&orderProblem?.field!=="date"&&orderProblem?.field!=="time");
   const clearOrderProblem=(field:OrderCreateField)=>setOrderProblem(current=>current?.field===field?null:current);
   const inputProblem=(field:OrderCreateField)=>orderProblem?.field===field?{"aria-invalid":true,"aria-describedby":`os-create-error-${field}`}:undefined;
   const fieldProblem=(field:OrderCreateField)=>orderProblem?.field===field?<p role="alert" className="os-create-inline-error" id={`os-create-error-${field}`}>{orderProblem.message}</p>:null;
@@ -4755,9 +4755,9 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     if(quickCustomerLock.current||orderSaveLock.current||quickStructureLock.current)return;
     quickCustomerLock.current=true;setQuickCustomerBusy(true);setQuickCustomerError("");
     try{
-      const created=await onCreateCustomer(quickCustomerDraft);
+      const created=await onCreateCustomer({...quickCustomerDraft,legalName:quickCustomerDraft.name,tradeName:quickCustomerDraft.name});
       if(!created)throw new Error("O servidor não confirmou o cadastro.");
-      setSelectedClientId(created.id);setSelectedClient(created.name);chooseModalLocation(hierarchySelection(created,[]));
+      setSelectedClientId(created.id);setSelectedClient(created.name);chooseModalLocation(hierarchySelection(created,[]));clearOrderProblem("customer");
       setQuickSectorOpen(false);setQuickSectorName("");setQuickSectorFeedback("");
       setQuickCustomerOpen(false);
       setQuickCustomerDraft({name:"",legalName:"",tradeName:"",doc:"",phone:"",email:"",city:"",state:"SP",address:"",organizationType:"Empresa"});
@@ -4854,11 +4854,11 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                 <div className="os-create-card-head"><span><UserRound size={15}/> Cliente</span><em>* Obrigatório</em></div>
                 <label data-os-field="customer">Cliente ou local de atendimento<CustomerLocationSearch invalid={orderProblem?.field==="customer"} errorId={orderProblem?.field==="customer"?"os-create-error-customer":undefined} disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} customers={customers} structures={structures} value={hierarchyLocation?.room||hierarchyLocation?.unit||hierarchyLocation?.sector||selectedClient} onSelect={(customer,selection)=>{clearOrderProblem("customer");setSelectedClientId(customer.id);setSelectedClient(customer.name);chooseModalLocation(selection);setQuickSectorOpen(false);setQuickSectorFeedback("");}} /></label>
                 {fieldProblem("customer")}
-                <button type="button" className="inline-create-link" disabled={!canCreateCustomer||orderSaveBusy||quickSectorBusy||quickCustomerBusy} title={canCreateCustomer?"Cadastrar sem sair da OS":"Seu perfil não permite cadastrar clientes"} onClick={()=>{setQuickCustomerError("");setQuickCustomerOpen(value=>!value);}}><Plus size={13}/> Cadastrar cliente</button>
+                <button type="button" aria-expanded={quickCustomerOpen} className="inline-create-link" disabled={!canCreateCustomer||orderSaveBusy||quickSectorBusy||quickCustomerBusy} title={canCreateCustomer?"Cadastrar sem sair da OS":"Seu perfil não permite cadastrar clientes"} onClick={()=>{setQuickCustomerError("");setQuickCustomerOpen(value=>!value);}}><Plus size={13}/> Cadastrar cliente</button>
                 {quickCustomerOpen&&<section className="os-inline-customer" aria-label="Cadastrar cliente diretamente na OS" aria-busy={quickCustomerBusy}>
                   <div><b>Novo cliente principal</b><p>Os dados da OS serão mantidos. Salve o cliente para selecioná-lo.</p></div>
                   <fieldset disabled={quickCustomerBusy}><div className="os-create-location-grid">
-                    <label>Nome / Razão social • obrigatório<input autoFocus value={quickCustomerDraft.name} onChange={event=>setQuickCustomerDraft(current=>({...current,name:event.target.value}))}/></label>
+                    <label>Nome / Razão social • obrigatório<input autoComplete="name" value={quickCustomerDraft.name} placeholder="Nome completo ou razão social" onChange={event=>{const name=event.target.value;setQuickCustomerError("");setQuickCustomerDraft(current=>({...current,name,legalName:name,tradeName:name}));}}/></label>
                     <label>Tipo de cliente<select value={quickCustomerDraft.organizationType} onChange={event=>setQuickCustomerDraft(current=>({...current,organizationType:event.target.value as Customer["organizationType"]}))}><option>Empresa</option><option>Pessoa Física</option><option>Prefeitura</option><option>Órgão Público</option><option>Outro</option></select></label>
                     <label>CPF / CNPJ • opcional<input inputMode="numeric" value={quickCustomerDraft.doc} onChange={event=>setQuickCustomerDraft(current=>({...current,doc:event.target.value}))} placeholder="Somente números"/></label>
                     <label>Telefone<input type="tel" value={quickCustomerDraft.phone} onChange={event=>setQuickCustomerDraft(current=>({...current,phone:event.target.value}))}/></label>
