@@ -1,0 +1,31 @@
+import {NextRequest,NextResponse} from "next/server";
+import {chatAccess,readChat} from "@/lib/chatdesk-store";
+import {readProspectState} from "@/lib/chatdesk-prospect-store";
+import {previewProspectCampaign,prospectBlockKeys} from "@/lib/chatdesk-prospect-campaign";
+import type {BroadcastAudienceRecord} from "@/lib/chatdesk-broadcast-draft";
+export const runtime="nodejs";
+export const maxDuration=30;
+const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+export async function GET(request:NextRequest){
+ const access=chatAccess(request);
+ if(!access?.actor.admin)return reply({error:"Acesso administrativo necessário."},403);
+ const id=request.nextUrl.searchParams.get("id")||"";
+ if(!/^[0-9a-f-]{36}$/i.test(id))return reply({error:"Pesquisa inválida."},400);
+ try{
+  const {state}=await readProspectState(access.companyId);
+  const plan=state.plans.find(p=>p.id===id);
+  if(!plan)return reply({error:"Pesquisa não encontrada."},404);
+  const blocks=state.blocks||[];
+  const keys=new Set(blocks.map(b=>b.key));
+  const phones=[...new Set(plan.leads.filter(l=>plan.whatsapp&&l.distance<=plan.radius&&l.status==="qualificado"&&l.sdrDraft?.channel==="whatsapp"&&l.contact?.review==="revisado"&&l.contact.phone&&!prospectBlockKeys(l).some(k=>keys.has(k))).map(l=>l.contact!.phone))];
+  const records=new Map<string,BroadcastAudienceRecord|null>();
+  const checkedAt=new Date();
+  const selected=phones.slice(0,50);
+  for(let i=0;i<selected.length;i+=5){
+   const batch=await Promise.all(selected.slice(i,i+5).map(async phone=>({phone,chat:await readChat(access.companyId,phone)})));
+   for(const {phone,chat} of batch)records.set(phone,chat?{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent}:null);
+  }
+  const rows=previewProspectCampaign(plan,blocks,access.companyId,records,checkedAt.getTime());
+  return reply({rows,checkedAt:checkedAt.toISOString(),revision:state.revision,planName:plan.name,complete:phones.length<=50,checkedPhones:selected.length,totalPhones:phones.length,blockCount:blocks.length,mode:"review-only"});
+ }catch{return reply({error:"Não foi possível verificar o público e os bloqueios. Nenhum resultado de autorização foi confirmado."},503);}
+}
