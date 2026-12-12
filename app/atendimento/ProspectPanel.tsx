@@ -6,6 +6,8 @@ import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 
 import { ProspectLibrary } from "./ProspectLibrary";
+import { ProspectContactEditor } from "./ProspectContactEditor";
+import { contactReadiness, type ProspectContact } from "@/lib/chatdesk-prospect-contact";
 import { prospectPriority, type ProspectLead as Lead, type ProspectPlan } from "@/lib/chatdesk-prospect-plans";
 const emptyLead = { name: "", city: "", distance: "", source: "" };
 const services = ["PMOC e manutenção preventiva", "Higienização de ar-condicionado", "Venda e instalação", "Manutenção corretiva", "Contratos de manutenção", "Soluções em climatização"];
@@ -24,6 +26,8 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
   const [feedback, setFeedback] = useState("");
   const [filter, setFilter] = useState("todos");
   const [sort,setSort]=useState("distancia");
+  const [editingId,setEditingId]=useState("");
+  const [contactFilter,setContactFilter]=useState("todos");
   const [searchBusy,setSearchBusy]=useState(false);
   const [searchNote,setSearchNote]=useState("");
   const activeSearch=useRef<AbortController|null>(null);
@@ -32,7 +36,10 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
   const valid = Boolean(segment.trim() && city.trim() && (email || whatsapp) && Number.isInteger(radius) && radius >= 10 && radius <= 250);
   const eligible = leads.filter(l => l.distance <= radius);
   const qualified = eligible.filter(l => l.status === "qualificado");
-  const visible = eligible.filter(l => filter === "todos" || l.status === filter).sort((a,b)=>sort==="prioridade"?prospectPriority(b).score-prospectPriority(a).score||a.distance-b.distance:a.distance-b.distance);
+  const reviewed=eligible.filter(l=>l.contact?.review==="revisado").length;
+  const blocked=eligible.filter(l=>l.contact?.review==="nao_contatar").length;
+  const editingLead=leads.find(l=>l.id===editingId);
+  const visible = eligible.filter(l => (filter === "todos" || l.status === filter)&&(contactFilter==="todos"||(l.contact?.review||"pendente")===contactFilter)).sort((a,b)=>sort==="prioridade"?prospectPriority(b).score-prospectPriority(a).score||a.distance-b.distance:a.distance-b.distance);
   const researchUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(segment.trim() + " em " + city.trim());
 
   async function searchCompanies(){
@@ -61,10 +68,15 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
     finally{if(!controller.signal.aborted)setSearchBusy(false);}
   }
   function loadPlan(plan:ProspectPlan){
+    setEditingId("");setContactFilter("todos");
     setSegment(plan.segment);setCity(plan.city);setRadius(plan.radius);setService(plan.service);setLimit(plan.limit);setEmail(plan.email);setWhatsapp(plan.whatsapp);setDraft(plan.draft);setLeads(plan.leads);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function newPlan(){
+    setEditingId("");setContactFilter("todos");
     setSegment("Clínicas odontológicas");setCity("Mirassol - SP");setRadius(60);setService(services[0]);setLimit(100);setEmail(true);setWhatsapp(true);setDraft("");setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
+  }
+  function applyContact(contact:ProspectContact){
+    setLeads(old=>old.map(l=>l.id===editingId?{...l,contact}:l));setEditingId("");setFeedback("Ficha aplicada. Salve a pesquisa para persistir a alteração. Nenhum envio autorizado.");
   }
   function createDraft() {
     setDraft("Olá, tudo bem? Somos da " + (companyName.trim() || "nossa empresa") + ". Oferecemos " + service.toLowerCase() + " para empresas da região. Gostaríamos de apresentar nossas soluções para " + segment.trim().toLowerCase() + ". Podemos encaminhar uma apresentação comercial? Se não desejar receber novas comunicações, basta nos informar.");
@@ -105,7 +117,7 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
         return <article key={String(label)}><MetricIcon size={20}/><span><small>{String(label)}</small><strong>{String(value)}</strong></span></article>;
       })}
     </div>
-    <ProspectLibrary companyId={companyId} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy} onLoad={loadPlan} onNew={newPlan}/>
+    <ProspectLibrary companyId={companyId} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||Boolean(editingLead)} onLoad={loadPlan} onNew={newPlan}/>
     <div className={prospect.columns}>
       <section className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
@@ -129,6 +141,7 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
         <div className={prospect.notice}><ShieldCheck size={19}/> WhatsApp exige autorização registrada. No e-mail, avalie a base legal, a pertinência e o direito de recusa. Nenhuma mensagem é enviada por esta aba.</div>
       </section>
     </div>
+    {editingLead&&<ProspectContactEditor key={editingLead.id} lead={editingLead} onSave={applyContact} onClose={()=>setEditingId("")}/>}
     <section className={styles.panel}>
       <h2><Building2 size={20}/> Empresas e qualificação</h2><p>Adicione empresas conferidas em fontes permitidas. Salve a pesquisa na biblioteca para manter os resultados. A qualificação é manual e a prioridade segue regras de proximidade e revisão, não uma previsão de compra.</p>
       <form className={prospect.leadForm} onSubmit={addLead}>
@@ -138,9 +151,10 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
         <label>Fonte da informação<input required maxLength={300} value={lead.source} onChange={e=>setLead({...lead,source:e.target.value})} placeholder="Site institucional, diretório…"/></label>
         <button type="submit" disabled={!valid||searchBusy}><Plus size={16}/> Adicionar</button>
       </form>
-      <div className={prospect.listTools}><label>Filtrar<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="todos">Todas</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Ordenar<select value={sort} onChange={e=>setSort(e.target.value)}><option value="distancia">Proximidade</option><option value="prioridade">Prioridade comercial</option></select></label><button type="button" disabled={!valid||searchBusy} onClick={downloadPlan}><Download size={16}/> Exportar rascunho</button></div>
+      <p>Contatos revisados: <strong>{reviewed}</strong> · Não contatar nesta pesquisa: <strong>{blocked}</strong>. Dados revisados não são autorização de marketing.</p>
+      <div className={prospect.listTools}><label>Filtrar<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="todos">Todas</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Revisão de contatos<select value={contactFilter} onChange={e=>setContactFilter(e.target.value)}><option value="todos">Todas</option><option value="pendente">Pendentes</option><option value="revisado">Revisados</option><option value="nao_contatar">Não contatar</option></select></label><label>Ordenar<select value={sort} onChange={e=>setSort(e.target.value)}><option value="distancia">Proximidade</option><option value="prioridade">Prioridade comercial</option></select></label><button type="button" disabled={!valid||searchBusy||Boolean(editingLead)} onClick={downloadPlan}><Download size={16}/> Exportar rascunho</button></div>
       {leads.length > eligible.length && <p>{leads.length-eligible.length} empresa(s) fora do raio atual, excluídas desta visão e da exportação.</p>}
-      {visible.length ? <div className={prospect.tableWrap}><table><thead><tr><th>Empresa</th><th>Município</th><th>Distância</th><th>Origem</th><th>Qualificação</th><th>Prioridade</th><th>Ação</th></tr></thead><tbody>{visible.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.city}</td><td>{l.distance} km</td><td>{l.source.startsWith("https://www.openstreetmap.org/")?<a href={l.source} target="_blank" rel="noopener noreferrer">OpenStreetMap</a>:l.source}</td><td><select aria-label={"Qualificação de "+l.name} value={l.status} onChange={e=>setLeads(old=>old.map(item=>item.id===l.id?{...item,status:e.target.value as Lead["status"]}:item))}>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></td><td><strong>{prospectPriority(l).score}/100</strong><br/><small>{prospectPriority(l).label}</small></td><td><button type="button" aria-label={"Remover "+l.name} onClick={()=>setLeads(old=>old.filter(item=>item.id!==l.id))}><Trash2 size={16}/></button></td></tr>)}</tbody></table></div> : <div className={prospect.empty}><Radar size={28}/><strong>Nenhuma empresa nesta visão</strong><small>Configure o radar e adicione os resultados conferidos.</small></div>}
+      {visible.length ? <div className={prospect.tableWrap}><table><thead><tr><th>Empresa</th><th>Município</th><th>Distância</th><th>Origem</th><th>Qualificação</th><th>Prioridade</th><th>Ficha comercial</th><th>Ação</th></tr></thead><tbody>{visible.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.city}</td><td>{l.distance} km</td><td>{l.source.startsWith("https://www.openstreetmap.org/")?<a href={l.source} target="_blank" rel="noopener noreferrer">OpenStreetMap</a>:l.source}</td><td><select aria-label={"Qualificação de "+l.name} value={l.status} onChange={e=>setLeads(old=>old.map(item=>item.id===l.id?{...item,status:e.target.value as Lead["status"]}:item))}>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></td><td><strong>{prospectPriority(l).score}/100</strong><br/><small>{prospectPriority(l).label}</small></td><td><small>{contactReadiness(l.contact)}</small><br/><button type="button" disabled={Boolean(editingLead)} onClick={()=>setEditingId(l.id)}>Editar ficha</button></td><td><button type="button" disabled={Boolean(editingLead)} aria-label={"Remover "+l.name} onClick={()=>setLeads(old=>old.filter(item=>item.id!==l.id))}><Trash2 size={16}/></button></td></tr>)}</tbody></table></div> : <div className={prospect.empty}><Radar size={28}/><strong>Nenhuma empresa nesta visão</strong><small>Configure o radar e adicione os resultados conferidos.</small></div>}
     </section>
     <p role="status" aria-live="polite">{feedback}</p>
   </section>;
