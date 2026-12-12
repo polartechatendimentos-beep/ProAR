@@ -1522,3 +1522,7 @@
  .workspace .deskOverview .metricLink {min-height:36px}
  .workspace .conversationQuickActions button {min-height:40px}
 }
+
+.eligibleQueueAction {display:grid;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.workspace .eligibleQueueAction button {display:flex;align-items:center;gap:6px;min-height:34px;justify-content:flex-start;background:var(--surface-soft);border:1px solid var(--line);color:var(--ink)}
+.eligibleQueueAction button span {margin-left:auto;font-variant-numeric:tabular-nums}.eligibleQueueAction small {font-size:10px;color:var(--muted)}
