@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
@@ -9,7 +10,7 @@ test("envio de PDF revisado usa transporte simulado e a repetição conserva o I
  const source=await readFile(new URL("../app/api/atendimento/midia/route.ts",import.meta.url),"utf8");
  const calls=[];
  let chat={messages:[]};
- const sandbox={File,Buffer,Object,Date,NextResponse:{json:(data,init)=>({...data,status:init.status})},
+ const sandbox={File,Buffer,createHash,Object,Date,NextResponse:{json:(data,init)=>({...data,status:init.status})},
    chatAccess:()=>({companyId:"fixture",actor:{}}),assertActiveWhatsAppCompany:async()=>{},
    evolutionConnection:async()=>({config:{instance:"fixture"}}),completeChatSend,
    changeChat:async(company,phone,update)=>{assert.equal(company,"fixture");const updated=update(chat);if(updated)chat=updated;return {changed:Boolean(updated),chat};},
@@ -17,10 +18,10 @@ test("envio de PDF revisado usa transporte simulado e a repetição conserva o I
    evolutionRequestWithConfig:async(config,path,payload)=>{calls.push({config,path,payload});return {key:{id:"fixture-pdf"}}}
  };
  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*$/gm,"").replace("export async function POST","async function POST")),sandbox);
- const submit=async content=>{
+ const submit=async (content,requestId="00000000-0000-4000-8000-000000000001")=>{
    const form=new FormData();
    form.set("file",new File([content],"proposta.pdf",{type:"application/pdf"}));
-   form.set("phone","5517999990000");form.set("requestId","00000000-0000-4000-8000-000000000001");
+   form.set("phone","5517999990000");form.set("requestId",requestId);
    return sandbox.POST({headers:new Headers({"content-length":"500","sec-fetch-site":"same-origin",origin:"https://fixture.invalid"}),nextUrl:new URL("https://fixture.invalid"),formData:async()=>form});
  };
  assert.equal((await submit("texto fictício")).status,400);
@@ -34,4 +35,15 @@ test("envio de PDF revisado usa transporte simulado e a repetição conserva o I
  assert.equal(Buffer.from(calls[0].payload.media,"base64").toString(),content);
  assert.equal(chat.messages[0].mediaKind,"documento");
  assert.equal(chat.messages[0].providerMessageId,"fixture-pdf");
+ const revised=content+" revisão 2";
+ const conflict=await submit(revised);
+ assert.equal(conflict.status,409);
+ assert.equal(conflict.accepted,false);
+ assert.equal(calls.length,1);
+ assert.equal((await submit(revised,"00000000-0000-4000-8000-000000000002")).accepted,true);
+ assert.equal(calls.length,2);
+ assert.equal(Buffer.from(calls[1].payload.media,"base64").toString(),revised);
+ delete chat.messages[0].mediaFingerprint;
+ assert.equal((await submit(content)).status,409);
+ assert.equal(calls.length,2);
 });

@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,changeChat} from "../../../../lib/chatdesk-store";
 import {applyChatCommand} from "../../../../lib/chatdesk-local";
@@ -19,16 +20,21 @@ export async function POST(req:NextRequest){
     const conn=await evolutionConnection(access.companyId);
     if(!conn)return reply("Conecte o WhatsApp.",409);
     const kind=types[file.type],name=file.name.replace(/[\\/\p{C}]/gu,"").slice(-120)||kind;
+    const bytes=Buffer.from(await file.arrayBuffer());
+    const fingerprint=createHash("sha256").update(file.type).update("\0").update(bytes).digest("hex");
     const saved=await changeChat(access.companyId,phone,chat=>{
       if(!chat)throw Error();
       const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name},new Date().toISOString());
       if(result.replay)return null;
       const message=result.chat.messages.find(m=>m.id===requestId)!;
-      message.mediaKind=kind;message.mediaFileName=name;
+      message.mediaFingerprint=fingerprint;message.mediaKind=kind;message.mediaFileName=name;
       return result.chat;
     });
     if(!saved.changed){
       const previous=saved.chat?.messages.find(message=>message.id===requestId&&message.direction==="out"&&message.mediaKind===kind&&message.mediaFileName===name);
+      if(previous && previous.mediaFingerprint!==fingerprint){
+        return reply(previous.mediaFingerprint?"Esta solicitação pertence a outro arquivo. Confira a versão na conversa.":"O histórico antigo não permite confirmar esta versão do arquivo.",409);
+      }
       const accepted=Boolean(previous?.providerMessageId&&previous.status==="accepted"&&previous.deliveryStatus!=="failed");
       return accepted
         ? reply("Arquivo já aceito pelo WhatsApp.",200,true)
@@ -36,7 +42,7 @@ export async function POST(req:NextRequest){
     }
     let id:string|undefined;
     try{
-      const media=Buffer.from(await file.arrayBuffer()).toString("base64");
+      const media=bytes.toString("base64");
       const response=await evolutionRequestWithConfig(conn.config,kind==="áudio"?"message/sendWhatsAppAudio":"message/sendMedia",kind==="áudio"?{number:phone,audio:media}:{number:phone,media,mediatype:kind==="documento"?"document":kind==="foto"?"image":"video",mimetype:file.type,fileName:name});
       if(typeof response?.key?.id==="string"&&response.key.id.trim())id=response.key.id;
     }catch{}
