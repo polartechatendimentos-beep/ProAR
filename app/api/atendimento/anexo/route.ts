@@ -6,6 +6,7 @@ import { boundedJson } from "../../../../lib/whatsapp-media-analysis";
 import { receivedMedia, receivedMediaLimit } from "../../../../lib/chatdesk-received-media";
 
 import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
+import { attachmentProviderId } from "../../../../lib/chatdesk-message-evidence";
 import { groupAttachmentKey } from "../../../../lib/chatdesk-events";
 
 export const runtime = "nodejs";
@@ -39,9 +40,11 @@ export async function GET(request: NextRequest) {
     } else {
       const chat = await readChat(access.companyId, phone);
       if (!chat || !canReadChat(access.actor, chat)) return error("Anexo indisponível.", 404);
-      const message = chat.messages.find(item => item.id === id && item.direction === "in" && item.mediaKind);
+      const message = chat.messages.find(item => item.id === id);
       if (!message?.mediaKind) return error("Anexo indisponível.", 404);
-      key = {id,remoteJid:jid,fromMe:false};
+      const providerId = attachmentProviderId(message);
+      if (!providerId) return error("Anexo indisponível.",404);
+      key = {id:providerId,remoteJid:jid,fromMe:message.direction === "out"};
       kind = message.mediaKind;
     }
     const provider = await fetch(url, {
@@ -49,7 +52,7 @@ export async function GET(request: NextRequest) {
       body: JSON.stringify({message: {key}, convertToMp4: false}),
       redirect: "error", cache: "no-store", signal: AbortSignal.timeout(8000),
     });
-    const media = receivedMedia(await boundedJson(provider, 4 * Math.ceil(receivedMediaLimit / 3) + 16384), {id, jid, kind, fromMe:key.fromMe});
+    const media = receivedMedia(await boundedJson(provider, 4 * Math.ceil(receivedMediaLimit / 3) + 16384), {id:key.id, jid, kind, fromMe:key.fromMe});
     if (!media) return error("Formato indisponível no ProAR. Consulte o anexo no WhatsApp.", 422);
     return new Response(media.bytes, {headers: {...headers, "Content-Type": media.mime, "Content-Disposition": 'attachment; filename="anexo.' + media.extension + '"'}});
   } catch {

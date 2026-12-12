@@ -36,9 +36,9 @@ export function ReceivedAttachment({companyId, phone, group, id, kind}: {company
     {!preview && <button type="button" disabled={busy} onClick={() => void open()}>{busy ? "Carregando anexo…" : "Abrir " + kind}</button>}
     {error && <p role="status">{error}</p>}
     {preview && <>
-      {kind === "áudio" && <><audio ref={audio} controls src={preview.url} aria-label="Áudio recebido" onError={() => setError("Este navegador não conseguiu reproduzir o áudio.")}/><label>Velocidade <select defaultValue="1" onChange={event => {if (audio.current) audio.current.playbackRate = Number(event.currentTarget.value);}}><option value="1">1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></>}
-      {kind === "vídeo" && <video controls src={preview.url} style={{maxWidth:"100%"}} aria-label="Vídeo recebido" onError={() => setError("Este navegador não conseguiu reproduzir o vídeo.")}/>}
-      {kind === "foto" && <img src={preview.url} alt="Foto recebida pelo WhatsApp" style={{maxWidth:"100%"}}/>}
+      {kind === "áudio" && <><audio ref={audio} controls src={preview.url} aria-label="Áudio da conversa" onError={() => setError("Este navegador não conseguiu reproduzir o áudio.")}/><label>Velocidade <select defaultValue="1" onChange={event => {if (audio.current) audio.current.playbackRate = Number(event.currentTarget.value);}}><option value="1">1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label></>}
+      {kind === "vídeo" && <video controls src={preview.url} style={{maxWidth:"100%"}} aria-label="Vídeo da conversa" onError={() => setError("Este navegador não conseguiu reproduzir o vídeo.")}/>}
+      {kind === "foto" && <img src={preview.url} alt="Foto da conversa no WhatsApp" style={{maxWidth:"100%"}}/>}
       <a href={preview.url} download={preview.filename}>Baixar arquivo</a>
       <button type="button" onClick={() => {setPreview(null);setError("");}}>Fechar anexo</button>
     </>}

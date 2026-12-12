@@ -29,3 +29,17 @@ test("anexo do grupo exige mensagem com identidade e tipo correspondentes",async
  assert.ok(receivedMedia(payload,{id,jid:group,fromMe:true,kind:"documento"}));
  assert.equal(receivedMedia(payload,{id,jid:group,fromMe:false,kind:"documento"}),null);
 });
+
+test("mídia individual usa o ID observado no WhatsApp Web ou o ID da aceitação do envio",async()=>{
+ const {attachmentProviderId}=await import("../lib/chatdesk-message-evidence.ts");
+ const {parseEvolutionOutbound}=await import("../lib/chatdesk-events.ts");
+ const event={instance:"fixture",event:"messages.upsert",data:{key:{id,fromMe:true,remoteJid:jid},messageTimestamp:1700000000,message:{audioMessage:{}}}};
+ const [observed]=parseEvolutionOutbound(event,"fixture");
+ assert.deepEqual(parseEvolutionOutbound(event,"outra"),[]);
+ const message={...observed,direction:"out",providerMessageId:observed.id};
+ assert.equal(attachmentProviderId(message),id);
+ assert.equal(attachmentProviderId({...message,id:"rascunho-local"}),id);
+ assert.equal(attachmentProviderId({...message,direction:"in",providerMessageId:undefined}),id);
+ for(const patch of [{direction:"note"},{direction:"event"},{providerMessageId:undefined},{mediaKind:undefined}])
+   assert.equal(attachmentProviderId({...message,...patch}),undefined);
+});

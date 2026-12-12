@@ -2,6 +2,12 @@ import type { ChatMessage } from "./chatdesk-local.ts";
 
 type Evidence = { label: string; detail: string; tone: "neutral" | "pending" | "confirmed" | "failed" };
 
+export function attachmentProviderId(message: Pick<ChatMessage,"id"|"direction"|"providerMessageId"|"mediaKind">) {
+  if (!message.mediaKind) return;
+  const id = message.direction === "in" ? message.id : message.direction === "out" ? message.providerMessageId : undefined;
+  if (id && /^[a-zA-Z0-9_-]{1,512}$/.test(id)) return id;
+}
+
 export function outgoingEvidence(message: Pick<ChatMessage,"status"|"deliveryStatus">): Evidence {
   if(message.deliveryStatus==="read")return {label:"Leitura informada",detail:"O WhatsApp informou a leitura.",tone:"confirmed"};
   if(message.deliveryStatus==="delivered")return {label:"Entrega confirmada",detail:"O WhatsApp informou a entrega.",tone:"confirmed"};
