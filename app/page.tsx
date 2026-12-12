@@ -2035,27 +2035,45 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
   useEffect(()=>{setRegionalProgress(null);regionalAbort.current?.abort();},[company.id,radius,query,source,onlyOpen,searchHorizon,municipalityMode]);
   useEffect(()=>()=>regionalAbort.current?.abort(),[]);
   const scanRegional=async()=>{
-    if(loading||regionalBusy||query.trim()||municipalityMode!=="all"||source!=="Todos")return;
-    const previous=regionalProgress;
-    const offset=previous?.next??0;
-    const controller=new AbortController();regionalAbort.current=controller;setRegionalBusy(true);const timeout=window.setTimeout(()=>controller.abort(),125000);
+    if(loading||regionalAbort.current||query.trim()||municipalityMode!=="all"||source!=="Todos")return;
+    const previous=regionalProgress?.next===null?null:regionalProgress;
+    let progress=previous;
+    let offset=previous?.next??0;
+    const controller=new AbortController();regionalAbort.current=controller;setRegionalBusy(true);
     try{
-      const params=new URLSearchParams({raio_km:String(radius),regionalOffset:String(offset),apenasAbertas:String(onlyOpen),dataFinal:new Date(Date.now()+searchHorizon*86400000).toISOString().slice(0,10),municipiosModo:"all"});
-      const response=await fetch("/api/licitacoes?"+params,{cache:"no-store",signal:controller.signal});
-      const result=await response.json();
-      if(!response.ok||!result.regionalBatch||!Array.isArray(result.data))throw new Error(result.error||"Lote municipal não confirmado.");
-      if(controller.signal.aborted)return;
-      const batch=result.regionalBatch;
-      const sameFilters=loadedRegionalKey.current===regionalKey;
-      loadedRegionalKey.current=regionalKey;
-      setTenders(current=>Array.from(new Map([...(sameFilters?current:[]),...result.data as Tender[]].map(t=>[tenderIdentity(t),t])).values()).sort((a,b)=>(a.distanciaMirassol??Infinity)-(b.distanciaMirassol??Infinity)));
-      setDiagnostics(current=>[...(sameFilters?current:[]),...(Array.isArray(result.sourceDiagnostics)?result.sourceDiagnostics:[])]);
-      setRegionalProgress({next:batch.nextOffset,attempted:(offset===0?0:previous?.attempted??0)+batch.attempted,complete:(offset===0?0:previous?.complete??0)+batch.complete,total:batch.total});
-      setPartial(true);
-      setWarning(batch.complete<batch.attempted?"Parte dos municípios deste lote não foi consultada integralmente. Os resultados válidos foram preservados.":"Lote PNCP concluído. A cobertura dos demais portais continua independente.");
-      setLastScan(new Date().toISOString());
-    }catch(error){if(!controller.signal.aborted)setWarning(error instanceof Error?error.message:"Falha na varredura municipal.");}
-    finally{window.clearTimeout(timeout);if(regionalAbort.current===controller){regionalAbort.current=null;setRegionalBusy(false);}}
+      while(!controller.signal.aborted){
+        const params=new URLSearchParams({raio_km:String(radius),regionalOffset:String(offset),apenasAbertas:String(onlyOpen),dataFinal:new Date(Date.now()+searchHorizon*86400000).toISOString().slice(0,10),municipiosModo:"all"});
+        const requestBatch=async()=>{
+          const requestController=new AbortController();
+          const abort=()=>requestController.abort();
+          controller.signal.addEventListener("abort",abort,{once:true});
+          const timeout=window.setTimeout(abort,125000);
+          try{
+            if(controller.signal.aborted)throw new Error("Varredura interrompida.");
+            const response=await fetch("/api/licitacoes?"+params,{cache:"no-store",signal:requestController.signal});
+            const result=await response.json();
+            if(!response.ok||!result.regionalBatch||!Array.isArray(result.data))throw new Error(result.error||"Lote municipal não confirmado.");
+            return result;
+          }finally{window.clearTimeout(timeout);controller.signal.removeEventListener("abort",abort);}
+        };
+        let result;
+        try{result=await requestBatch();}catch(error){if(controller.signal.aborted)throw error;setWarning("Falha no lote municipal. Repetindo uma vez…");result=await requestBatch();}
+        if(controller.signal.aborted)break;
+        const batch=result.regionalBatch;
+        if(!Number.isInteger(batch.attempted)||batch.attempted<0||!Number.isInteger(batch.total)||!Number.isInteger(batch.complete)||batch.complete<0||batch.complete>batch.attempted||(batch.nextOffset!==null&&(!Number.isInteger(batch.nextOffset)||batch.nextOffset<=offset||batch.nextOffset>batch.total)))throw new Error("Progresso inválido recebido da consulta.");
+        const sameFilters=loadedRegionalKey.current===regionalKey;
+        loadedRegionalKey.current=regionalKey;
+        setTenders(current=>Array.from(new Map([...(sameFilters?current:[]),...result.data as Tender[]].map(t=>[tenderIdentity(t),t])).values()).sort((a,b)=>(a.distanciaMirassol??Infinity)-(b.distanciaMirassol??Infinity)));
+        setDiagnostics(current=>[...(sameFilters?current:[]),...(Array.isArray(result.sourceDiagnostics)?result.sourceDiagnostics:[])]);
+        progress={next:batch.nextOffset,attempted:(progress?.attempted??0)+batch.attempted,complete:(progress?.complete??0)+batch.complete,total:batch.total};
+        setRegionalProgress(progress);setPartial(true);setLastScan(new Date().toISOString());
+        if(batch.nextOffset===null){setWarning(progress.complete<progress.total?"Varredura municipal finalizada com cobertura parcial. Confira as fontes com falha.":"Varredura municipal PNCP concluída; a cobertura dos demais portais é independente.");break;}
+        offset=batch.nextOffset;
+        setWarning("Varredura municipal em andamento; resultados acumulados.");
+        await new Promise<void>(resolve=>window.setTimeout(resolve,1200));
+      }
+    }catch(error){if(!controller.signal.aborted)setWarning((error instanceof Error?error.message:"Falha na varredura municipal.")+" Retome a varredura para tentar novamente o lote pendente.");}
+    finally{if(regionalAbort.current===controller){regionalAbort.current=null;setRegionalBusy(false);}}
   };
   const openDetail=async(item:Tender)=>{setSelected(item);setDocuments([]);setDetailWarning(""); if(!item.orgaoEntidade?.cnpj||!item.anoCompra||!item.sequencialCompra){setDetailWarning("Esta fonte não informou todos os identificadores necessários para consultar os detalhes e anexos automaticamente. Use o portal de origem.");return;}setDocumentLoading(true);try{const identifiers={cnpj:item.orgaoEntidade.cnpj,ano:String(item.anoCompra),sequencial:String(item.sequencialCompra)};const detailResponse=await fetch(`/api/licitacoes?${new URLSearchParams({detail:"1",...identifiers})}`,{cache:"no-store"});const detailResult=await detailResponse.json();if(detailResult.warning)setDetailWarning(detailResult.warning);if(detailResponse.ok&&detailResult.data)setSelected(current=>current?{...current,...detailResult.data}:current);const response=await fetch(`/api/licitacoes?${new URLSearchParams({documents:"1",...identifiers})}`,{cache:"no-store"});const result=await response.json();if(!response.ok)throw new Error(result.error||"Falha ao consultar documentos");setDocuments(Array.isArray(result.data)?result.data:[]);if(result.warning)setDetailWarning(result.warning);}catch(error){setDetailWarning(error instanceof Error?error.message:"Não foi possível consultar edital e anexos.");}finally{setDocumentLoading(false);}};
   // A API é a fonte de verdade da pesquisa: ela normaliza termos, aplica raio, fonte e ordenação.
@@ -2104,9 +2122,9 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
         <button type="button" className="primary-btn procurement-search-button" disabled={loading} onClick={()=>void load(false)}><Search size={15}/>{loading?"Buscando fontes...":"Buscar oportunidades"}</button>      </div>
       <div className="panel" style={{padding:12,display:"grid",gap:8}}>
         <label>Tipo de oportunidade<select aria-label="Tipo de oportunidade HVAC" value={hvacScope} onChange={event=>setHvacScope(event.target.value as "all"|HvacCategory)}><option value="all">Todas de climatização (inclui revisão)</option><option value="servicos">Instalação, manutenção, PMOC e serviços</option><option value="equipamentos">Equipamentos, materiais e acessórios</option><option value="revisao">Objetos mistos / relevância a conferir</option></select></label>
-        <div className="bidding-summary">{categorySummaries.map(category=><article key={category.id}><button type="button" className="outline-btn" aria-pressed={hvacScope===category.id} onClick={()=>setHvacScope(current=>current===category.id?"all":category.id)}>{category.label}</button><small>{category.count} oportunidade(s)</small><strong>{category.total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</strong><small>Soma dos valores estimados informados</small></article>)}</div><b>Varredura individual por município • PNCP</b><small>Consulta em lotes de três municípios, do mais próximo ao mais distante. Para ampliar a cobertura, avance pelos lotes; resultados são acumulados.</small>
+        <div className="bidding-summary">{categorySummaries.map(category=><article key={category.id}><button type="button" className="outline-btn" aria-pressed={hvacScope===category.id} onClick={()=>setHvacScope(current=>current===category.id?"all":category.id)}>{category.label}</button><small>{category.count} oportunidade(s)</small><strong>{category.total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</strong><small>Soma dos valores estimados informados</small></article>)}</div><b>Varredura individual por município • PNCP</b><small>Consulta automática em lotes de três municípios, do mais próximo ao mais distante. Mantenha esta tela aberta; resultados são acumulados e é possível interromper e retomar.</small>
         {regionalProgress&&<div role="status">{regionalProgress.attempted} de {regionalProgress.total} municípios tentados • {regionalProgress.complete} com todas as modalidades consultadas sem erro ou corte<progress style={{width:"100%"}} value={regionalProgress.attempted} max={regionalProgress.total||1}/></div>}
-        <button type="button" className="outline-btn" disabled={loading||regionalBusy||!!query.trim()||municipalityMode!=="all"||source!=="Todos"} onClick={()=>void scanRegional()}>{regionalBusy?"Consultando lote…":regionalProgress?.next===null?"Reiniciar varredura municipal":regionalProgress?"Continuar varredura municipal":"Iniciar varredura municipal"}</button>
+        <button type="button" className="outline-btn" disabled={loading||regionalBusy||!!query.trim()||municipalityMode!=="all"||source!=="Todos"} onClick={()=>void scanRegional()}>{regionalBusy?"Varredura automática em andamento…":regionalProgress?.next===null?"Reiniciar varredura municipal":regionalProgress?"Retomar varredura automática":"Iniciar varredura automática"}</button>
         {regionalBusy&&<button type="button" className="outline-btn" onClick={()=>regionalAbort.current?.abort()}>Interromper consulta</button>}
         <small>Disponível com todos os municípios, todos os portais e campo de pesquisa vazio. Não representa cobertura direta de todos os portais.</small>
       </div><p className="procurement-help">Base geográfica: Mirassol/SP • {cityDirectory.length} município(s) no raio de {radius} km • distâncias aproximadas. A busca consulta fontes públicas conectadas e filtra os resultados pela área escolhida.</p>
