@@ -2,13 +2,15 @@ import { databaseFetch, masterDatabaseConfig } from "../../../../lib/supabase-re
 import { NextRequest, NextResponse } from "next/server";
 import { searchAutomaticTenders, type PncpTender } from "../../../../lib/licitacoes-search";
 import { loadWhatsAppConfig, sendWhatsAppTemplate } from "../../../../lib/proar-whatsapp";
+import {scanRegionalPncp,scheduledScanMode} from "../../../../lib/procurement/scheduled-regional-scan";
 import { tenantEvolutionAutomationEnabled } from "../../../../lib/evolution-tenant";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
 type IndexedTender = PncpTender & { discoveredAt:string; updatedAt?:string; whatsappStatus?:string; canonicalKey?:string; score?:number; scoreReasons?:string[]; changeHistory?:Array<{at:string;summary:string}> };
-type TenderStore = { items: IndexedTender[]; lastScan?: string; lastError?: string; sync?:{runs:number;lastSuccessfulScan?:string;sourceHealth?:Record<string,string>;indexed:number; checkpoints?:Record<string,{status:string;lastAttempt:string;lastSuccess?:string;pagesRead?:number;count:number;error?:string}>; coverage?:{received:number;indexed:number;incompleteSources:number;complete:boolean}} };
+type RegionalProgress={nextOffset:number;cycle:number;total:number;cities:Record<string,{attemptedAt:string;complete:boolean}>;lastBatchAt:string};
+type TenderStore = { regional?:RegionalProgress; items: IndexedTender[]; lastScan?: string; lastError?: string; sync?:{runs:number;lastSuccessfulScan?:string;sourceHealth?:Record<string,string>;indexed:number; checkpoints?:Record<string,{status:string;lastAttempt:string;lastSuccess?:string;pagesRead?:number;count:number;error?:string}>; coverage?:{received:number;indexed:number;incompleteSources:number;complete:boolean}} };
 
 const canonicalTenderKey = (item: PncpTender) => {
   const cnpj = String(item.orgaoEntidade?.cnpj || "").replace(/\D/g, "");
@@ -86,11 +88,12 @@ async function processCustomerReminders() {
   return { sent, pending: due.length - sent };
 }
 
-async function runTenderMonitor() {
+async function runTenderMonitor(mode:"general"|"regional") {
   const store = await loadStore();
   // O cron faz a coleta pesada; a interface consome somente esta base consolidada.
   const tenderRadiusKm = 200;
-  const result = await searchAutomaticTenders({ radius: tenderRadiusKm });
+  const regional=mode==="regional"?await scanRegionalPncp(store.regional?.nextOffset??0):null;
+  const result = regional??await searchAutomaticTenders({ radius: tenderRadiusKm });
   const previousByKey=new Map(store.items.map(item=>[canonicalTenderKey(item),item]));
   const discoveredAt = new Date().toISOString();
   const indexed:IndexedTender[]=result.data.map(item=>{
@@ -107,18 +110,21 @@ async function runTenderMonitor() {
   if(priority.length){try{whatsappStatus=await notifyWhatsApp(priority);}catch(error){whatsappStatus=error instanceof Error?error.message:"Falha no WhatsApp";}}
   const failedCount=result.failedSources.length;
   const sourceHealth=Object.fromEntries(result.diagnostics.map(item=>[item.source,item.status]));
-  const checkpoints=Object.fromEntries(result.diagnostics.map(item=>{
+  const checkpoints={...store.sync?.checkpoints,...Object.fromEntries(result.diagnostics.map(item=>{
     const previous=store.sync?.checkpoints?.[item.source];
     return [item.source,{status:item.status,lastAttempt:discoveredAt,lastSuccess:item.status==="ok"?discoveredAt:previous?.lastSuccess,pagesRead:(item as typeof item & {pagesRead?:number}).pagesRead,count:item.count,error:(item as typeof item & {error?:string}).error}];
-  }));
+  }))};
   const coverage={received:result.data.length,indexed:items.length,incompleteSources:failedCount,complete:failedCount===0};
-  const updated:TenderStore={items,lastScan:discoveredAt,lastError:failedCount?`${failedCount} fonte(s) com atenção`:"",sync:{runs:(store.sync?.runs||0)+1,lastSuccessfulScan:failedCount===0?discoveredAt:store.sync?.lastSuccessfulScan,sourceHealth,indexed:items.length,checkpoints,coverage}};
+  const previousRegional=store.regional;
+  const regionalProgress:RegionalProgress|undefined=regional?{nextOffset:regional.batch.nextOffset??0,cycle:(previousRegional?.cycle??0)+(regional.batch.nextOffset===null?1:0),total:regional.batch.total,cities:{...previousRegional?.cities,...Object.fromEntries(regional.batch.cities.map(city=>[city.ibge,{attemptedAt:discoveredAt,complete:regional.completeCities.includes(city.ibge)}]))},lastBatchAt:discoveredAt}:previousRegional;
+  const regionalComplete=regionalProgress?Object.values(regionalProgress.cities).filter(city=>city.complete).length:0;
+  const updated:TenderStore={items,regional:regionalProgress,lastScan:discoveredAt,lastError:[failedCount?`${failedCount} fonte(s) com atenção`:"",regionalProgress?`PNCP municipal: ${regionalComplete}/${regionalProgress.total} municípios com última consulta completa; demais portais independentes.`:""].filter(Boolean).join(" • "),sync:{runs:(store.sync?.runs||0)+1,lastSuccessfulScan:failedCount===0?discoveredAt:store.sync?.lastSuccessfulScan,sourceHealth:{...store.sync?.sourceHealth,...sourceHealth},indexed:items.length,checkpoints,coverage:{...coverage,complete:false}}};
   await saveStore(updated);
-  return {newItems:newItems.length,priority:priority.length,total:items.length,lastScan:discoveredAt,whatsappStatus,failedSources:result.failedSources};
+  return {mode,regional:regionalProgress?{nextOffset:regionalProgress.nextOffset,cycle:regionalProgress.cycle,total:regionalProgress.total,complete:regionalComplete}:null,newItems:newItems.length,priority:priority.length,total:items.length,lastScan:discoveredAt,whatsappStatus,failedSources:result.failedSources};
 }
 
 export async function GET(request: NextRequest) {
   if (!process.env.CRON_SECRET || request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
-  try { const tenders = await runTenderMonitor(); const reminders = await processCustomerReminders(); return NextResponse.json({ success: true, ...tenders, reminders }); }
+  try { const mode=scheduledScanMode(new Date());const tenders = await runTenderMonitor(mode); const reminders = mode==="general"?await processCustomerReminders():{sent:0,pending:0,skipped:true}; return NextResponse.json({ success: true, ...tenders, reminders }); }
   catch (error) { console.error("Tender monitor failed", error); return NextResponse.json({ error: "Falha no monitor diário" }, { status: 500 }); }
 }
