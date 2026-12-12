@@ -18,7 +18,7 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
   const [status, setStatus] = useState("");
   const [micState, setMicState] = useState<"idle" | "starting" | "recording" | "stopping">("idle");
   const [elapsed, setElapsed] = useState<number | null>(null);
-  const [audioUrl, setAudioUrl] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
   const [metadataDuration, setMetadataDuration] = useState<number | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stopRecording = useRef<(() => void) | null>(null);
@@ -37,10 +37,10 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
 
   useEffect(() => {
     setMetadataDuration(null);
-    setAudioUrl("");
-    if (!file?.type.startsWith("audio/") || file.size > mediaUploadLimit) return;
+    setPreviewUrl("");
+    if (!file || (!file.type.startsWith("audio/") && file.type !== "application/pdf") || !file.size || file.size > mediaUploadLimit) return;
     const url = URL.createObjectURL(file);
-    setAudioUrl(url);
+    setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
@@ -54,7 +54,7 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
   function choose(files: File[], seconds: number | null = null) {
     if (!files.length) return;
     if (files.length > 1 && !files.every(isPhoto)) {
-      setStatus("Selecione várias fotos JPG ou PNG, ou um único áudio ou vídeo.");
+      setStatus("Selecione várias fotos JPG ou PNG, ou um único áudio, vídeo ou PDF.");
       return;
     }
     if (files.length > maxPhotos) {
@@ -187,9 +187,9 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
   }
 
   return <details>
-    <summary>Fotos, vídeo ou áudio</summary>
-    <input aria-label="Selecionar fotos, vídeo ou áudio de até 4 MB por arquivo" disabled={locked} type="file" multiple
-      accept="image/jpeg,image/png,audio/mpeg,audio/ogg,audio/webm,audio/mp4,video/mp4"
+    <summary>Fotos, vídeo, áudio ou PDF</summary>
+    <input aria-label="Selecionar fotos, vídeo, áudio ou PDF de até 4 MB por arquivo" disabled={locked} type="file" multiple
+      accept="image/jpeg,image/png,audio/mpeg,audio/ogg,audio/webm,audio/mp4,video/mp4,application/pdf"
       onChange={event => {
         choose(Array.from(event.currentTarget.files ?? []));
         event.currentTarget.value = "";
@@ -220,15 +220,16 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
         }} aria-label={`Descartar ${item.name}`}>Descartar</button>
       </li>)}
     </ol>}
-    {audioUrl && <div>
-      <audio key={audioUrl} controls preload="metadata" src={audioUrl} aria-label="Ouvir áudio antes do envio"
+    {previewUrl && file?.type === "application/pdf" && <a href={previewUrl} target="_blank" rel="noopener noreferrer">Conferir PDF antes de enviar</a>}
+    {previewUrl && file?.type.startsWith("audio/") && <div>
+      <audio key={previewUrl} controls preload="metadata" src={previewUrl} aria-label="Ouvir áudio antes do envio"
         onDurationChange={event => setMetadataDuration(event.currentTarget.duration)}/>
       <small>{audioDurationLabel(metadataDuration, elapsed) ?? "Duração indisponível"}</small>
     </div>}
     <button type="button" disabled={!entries.length || invalid || locked} onClick={() => void send()}>
       {entries.length > 1 ? `Enviar ${entries.length} fotos` : "Enviar arquivo"}
     </button>
-    <small>Até {maxPhotos} fotos JPG ou PNG, ou um áudio ou vídeo por vez. Limite de 4 MB por arquivo e 2 minutos por gravação.</small>
+    <small>Até {maxPhotos} fotos JPG ou PNG, ou um áudio, vídeo ou PDF por vez. Limite de 4 MB por arquivo e 2 minutos por gravação.</small>
     <p role="status">{status}</p>
   </details>;
 }

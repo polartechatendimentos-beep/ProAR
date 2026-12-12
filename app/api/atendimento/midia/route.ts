@@ -4,7 +4,7 @@ import {applyChatCommand} from "../../../../lib/chatdesk-local";
 import {completeChatSend} from "../../../../lib/chatdesk-delivery";
 import {assertActiveWhatsAppCompany,evolutionConnection} from "../../../../lib/evolution-tenant";
 import {evolutionRequestWithConfig} from "../../../../lib/proar-evolution";
-const types:Record<string,"foto"|"áudio"|"vídeo">={"image/jpeg":"foto","image/png":"foto","audio/mpeg":"áudio","audio/ogg":"áudio","audio/webm":"áudio","audio/mp4":"áudio","video/mp4":"vídeo"};
+const types:Record<string,"foto"|"áudio"|"vídeo"|"documento">={"application/pdf":"documento","image/jpeg":"foto","image/png":"foto","audio/mpeg":"áudio","audio/ogg":"áudio","audio/webm":"áudio","audio/mp4":"áudio","video/mp4":"vídeo"};
 const reply=(message:string,status:number,accepted=false)=>NextResponse.json({message,accepted},{status,headers:{"Cache-Control":"private,no-store"}});
 export async function POST(req:NextRequest){
   const access=chatAccess(req);
@@ -14,6 +14,7 @@ export async function POST(req:NextRequest){
   try{
     const data=await req.formData(),file=data.get("file"),phone=String(data.get("phone")),requestId=String(data.get("requestId"));
     if(!(file instanceof File)||!file.size||file.size>4000000||!Object.hasOwn(types,file.type)||!/^\d{10,15}$/.test(phone))return reply("Arquivo ou conversa inválida.",400);
+    if(file.type === "application/pdf" && await file.slice(0,5).text() !== "%PDF-") return reply("O conteúdo do arquivo não corresponde a um PDF.",400);
     await assertActiveWhatsAppCompany(access.companyId);
     const conn=await evolutionConnection(access.companyId);
     if(!conn)return reply("Conecte o WhatsApp.",409);
@@ -36,7 +37,7 @@ export async function POST(req:NextRequest){
     let id:string|undefined;
     try{
       const media=Buffer.from(await file.arrayBuffer()).toString("base64");
-      const response=await evolutionRequestWithConfig(conn.config,kind==="áudio"?"message/sendWhatsAppAudio":"message/sendMedia",kind==="áudio"?{number:phone,audio:media}:{number:phone,media,mediatype:kind==="foto"?"image":"video",mimetype:file.type,fileName:name});
+      const response=await evolutionRequestWithConfig(conn.config,kind==="áudio"?"message/sendWhatsAppAudio":"message/sendMedia",kind==="áudio"?{number:phone,audio:media}:{number:phone,media,mediatype:kind==="documento"?"document":kind==="foto"?"image":"video",mimetype:file.type,fileName:name});
       if(typeof response?.key?.id==="string"&&response.key.id.trim())id=response.key.id;
     }catch{}
     const completed=await changeChat(access.companyId,phone,chat=>completeChatSend(chat,requestId,id?"accepted":"unknown",id));

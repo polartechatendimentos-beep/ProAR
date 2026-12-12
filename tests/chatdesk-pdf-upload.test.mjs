@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {stripTypeScriptTypes} from "node:module";
+import vm from "node:vm";
+import {test} from "node:test";
+import {completeChatSend} from "../lib/chatdesk-delivery.ts";
+
+test("envio de PDF revisado usa transporte simulado e a repetição conserva o ID",async()=>{
+ const source=await readFile(new URL("../app/api/atendimento/midia/route.ts",import.meta.url),"utf8");
+ const calls=[];
+ let chat={messages:[]};
+ const sandbox={File,Buffer,Object,Date,NextResponse:{json:(data,init)=>({...data,status:init.status})},
+   chatAccess:()=>({companyId:"fixture",actor:{}}),assertActiveWhatsAppCompany:async()=>{},
+   evolutionConnection:async()=>({config:{instance:"fixture"}}),completeChatSend,
+   changeChat:async(company,phone,update)=>{assert.equal(company,"fixture");const updated=update(chat);if(updated)chat=updated;return {changed:Boolean(updated),chat};},
+   applyChatCommand:(old,actor,action)=>old.messages.some(m=>m.id===action.requestId)?{replay:true}:{chat:{messages:[...old.messages,{id:action.requestId,direction:"out",text:action.text}]}},
+   evolutionRequestWithConfig:async(config,path,payload)=>{calls.push({config,path,payload});return {key:{id:"fixture-pdf"}}}
+ };
+ vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*$/gm,"").replace("export async function POST","async function POST")),sandbox);
+ const submit=async content=>{
+   const form=new FormData();
+   form.set("file",new File([content],"proposta.pdf",{type:"application/pdf"}));
+   form.set("phone","5517999990000");form.set("requestId","00000000-0000-4000-8000-000000000001");
+   return sandbox.POST({headers:new Headers({"content-length":"500","sec-fetch-site":"same-origin",origin:"https://fixture.invalid"}),nextUrl:new URL("https://fixture.invalid"),formData:async()=>form});
+ };
+ assert.equal((await submit("texto fictício")).status,400);
+ assert.equal(chat.messages.length,0);
+ const content="%PDF-1.7 documento fictício";
+ assert.equal((await submit(content)).accepted,true);
+ assert.equal((await submit(content)).accepted,true);
+ assert.equal(calls.length,1);assert.equal(chat.messages.length,1);
+ assert.equal(calls[0].path,"message/sendMedia");
+ assert.equal(calls[0].payload.mediatype,"document");assert.equal(calls[0].payload.fileName,"proposta.pdf");
+ assert.equal(Buffer.from(calls[0].payload.media,"base64").toString(),content);
+ assert.equal(chat.messages[0].mediaKind,"documento");
+ assert.equal(chat.messages[0].providerMessageId,"fixture-pdf");
+});
