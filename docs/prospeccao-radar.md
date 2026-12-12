@@ -1,0 +1,34 @@
+# Radar de prospecção — configuração e validação
+
+A aba administrativa em Atendimento > Prospecção IA faz consultas manuais iniciadas pelo operador, sem disparo ou cadastro automático no CRM. Pesquisas podem ser salvas explicitamente na biblioteca da empresa.
+
+## Provedores
+
+Configurar no ambiente de preview, antes de produção:
+- `PROSPECT_GEOCODER_URL`: URL HTTPS completa do endpoint de busca compatível com Nominatim, contratado ou hospedado pela empresa.
+- `PROSPECT_OVERPASS_URL`: URL HTTPS completa do interpretador Overpass contratado ou hospedado pela empresa.
+
+Não utilizar instâncias públicas comunitárias para prospecção. Confirmar que o contrato autoriza busca, exportação e uso comercial dos dados. Configurar quotas do provedor para evitar consumo indevido e manter atribuição e requisitos da ODbL. Não colocar chaves em código ou variáveis NEXT_PUBLIC. A API falha explicitamente se os endpoints não forem configurados; não inventa resultados. Não há agendamento recorrente.
+
+## Teste funcional
+1. Entrar como administrador em uma empresa de teste. Abrir Prospecção IA.
+2. Selecionar Clínicas odontológicas, Mirassol - SP, 60 km, 100 empresas.
+3. Consultar e verificar se os resultados têm fonte OSM e distância em linha reta de até 60 km. Conferir nomes, municípios ausentes e possíveis duplicidades de objetos.
+4. Repetir consulta e confirmar deduplicação por objeto; testar raio de 10 km, limite de 25, cidade inválida, falha do provedor e ausência de configuração.
+5. Verificar restrição a administradores e troca de empresa. Conferir layout desktop/mobile e modo escuro.
+6. Confirmar que nenhum e-mail/WhatsApp foi enviado. A lista não salva é temporária; a exportação JSON mantém a atribuição.
+
+## Limites desta etapa
+Cobertura não exaustiva, geocodificação depende da fonte, dez categorias automáticas, sem enriquecimento de contatos, sem IA generativa, sem integração de leads ao funil CRM e sem disparos. Revisar política de dados, quotas, segurança e desempenho antes de habilitar em produção.
+
+## Biblioteca de pesquisas
+- Salvar, reabrir, atualizar e excluir até 20 pesquisas por empresa, com até 500 empresas por pesquisa e limite agregado de 3 MB.
+- Reutiliza proar_state e o controle otimista por revisão; nenhuma migração nova nesta fase.
+- A pontuação de prioridade é determinística: qualificação manual, distância e preenchimento do município. Não é probabilidade de conversão nem classificação por IA.
+- Validar em ambiente de teste: salvar, recarregar a página, abrir a pesquisa, editar, excluir, tentar gravação concorrente em duas sessões e conferir isolamento entre empresas. Validar falhas de rede sem perder rascunho local. Não inserir informações sensíveis nos campos livres.
+
+## Ficha comercial
+- Quando informado na fonte cartográfica, o site é apresentado como dado não revisado; e-mails e telefones não são coletados automaticamente. O operador pode registrar canais institucionais, fonte e observações e revisar manualmente os dados.
+- Validação sintática de URL, e-mail e telefone brasileiro; não comprova existência, entrega ou vínculo ao WhatsApp. Alterar campos de uma ficha revisada exige nova revisão.
+- A opção não contatar reduz a prioridade a zero e se limita à pesquisa atual. Não é a lista global de bloqueio; a integração com consentimentos e bloqueios globais precisa anteceder qualquer implementação de envio.
+- A ficha deve ser aplicada ao rascunho e a pesquisa salva na biblioteca. Dados revisados não autorizam marketing. A exportação continua sendo rascunho, não lista de envio. Validar edição, persistência, filtros, isolamento e fontes antes de publicar.
