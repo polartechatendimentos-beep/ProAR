@@ -1,3 +1,4 @@
+import {businessWebsite,emptyProspectContact,type ProspectContact} from "./chatdesk-prospect-contact.ts";
 export const prospectSegments = [
   {label:"Clínicas odontológicas", tags:['["amenity"="dentist"]','["healthcare"="dentist"]']},
   {label:"Clínicas médicas", tags:['["amenity"="clinic"]','["healthcare"="clinic"]','["healthcare"="doctor"]']},
@@ -10,7 +11,7 @@ export const prospectSegments = [
   {label:"Escolas", tags:['["amenity"="school"]']},
   {label:"Concessionárias", tags:['["shop"="car"]']},
 ] as const;
-export type ProspectResult = { id:string; name:string; city:string; distance:number; source:string; status:"revisar" };
+export type ProspectResult = { id:string; name:string; city:string; distance:number; source:string; status:"revisar"; contact?:ProspectContact };
 export function distanceKm(aLat:number,aLon:number,bLat:number,bLon:number) {
   const rad=Math.PI/180;
   const h=Math.sin((bLat-aLat)*rad/2)**2+Math.cos(aLat*rad)*Math.cos(bLat*rad)*Math.sin((bLon-aLon)*rad/2)**2;
@@ -30,7 +31,9 @@ export function parseProspectResults(elements:OsmElement[],lat:number,lon:number
     if(!name||!["node","way","relation"].includes(item.type||"")||!Number.isSafeInteger(item.id)||typeof y!=="number"||typeof x!=="number"||!validCoordinates(y,x))continue;
     const distance=distanceKm(lat,lon,y,x);
     if(distance>radius)continue;
-    candidates.push({id:"osm:"+item.type+":"+item.id,name:name.slice(0,160),city:(item.tags?.["addr:city"]||item.tags?.["addr:municipality"]||"Município a conferir").slice(0,120),distance:Math.floor(distance*100)/100,source:"https://www.openstreetmap.org/"+item.type+"/"+item.id,status:"revisar"});
+    const website=businessWebsite(item.tags?.["contact:website"]||item.tags?.website);
+    const source="https://www.openstreetmap.org/"+item.type+"/"+item.id;
+    candidates.push({id:"osm:"+item.type+":"+item.id,name:name.slice(0,160),city:(item.tags?.["addr:city"]||item.tags?.["addr:municipality"]||"Município a conferir").slice(0,120),distance:Math.floor(distance*100)/100,source,status:"revisar",...(website?{contact:{...emptyProspectContact,website,source}}:{})});
   }
   const ids=new Set<string>();
   return candidates.sort((a,b)=>a.distance-b.distance||a.id.localeCompare(b.id)).filter(l=>{if(ids.has(l.id))return false;ids.add(l.id);return true;}).slice(0,limit);
