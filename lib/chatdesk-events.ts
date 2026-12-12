@@ -48,6 +48,19 @@ function evolutionContent(value: unknown) {
   return {replyToId, mediaKind, mediaFileName, text:text?.slice(0,8000)};
 }
 
+export function groupAttachmentKey(rows:unknown, group:string, id:string) {
+  if (!Array.isArray(rows)) return null;
+  for (const item of rows) {
+    const row = object(item), key = object(row.key);
+    if (key.remoteJid !== group || key.id !== id || typeof key.fromMe !== "boolean") continue;
+    const {mediaKind} = evolutionContent(row.message);
+    if (!mediaKind) continue;
+    return {kind:mediaKind, key:{id,remoteJid:group,fromMe:key.fromMe,
+      ...(typeof key.participant === "string" ? {participant:key.participant} : {})}};
+  }
+  return null;
+}
+
 export function evolutionGroupHistory(rows:unknown[], groupId:string) {
   const seen = new Set<string>();
   return rows.flatMap(item => {

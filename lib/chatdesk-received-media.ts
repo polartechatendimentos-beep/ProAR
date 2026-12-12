@@ -11,11 +11,11 @@ const formats = {
 } as const;
 export const receivedMediaLimit = 4_000_000;
 
-export function receivedMedia(payload: Record<string, unknown>, identity: {id: string; jid: string; kind: string}) {
+export function receivedMedia(payload: Record<string, unknown>, identity: {id: string; jid: string; kind: string; fromMe?:boolean}) {
   const key = payload.key as {id?: unknown; remoteJid?: unknown; fromMe?: unknown} | undefined;
   if ((key?.id !== undefined && key.id !== identity.id) ||
       (key?.remoteJid !== undefined && key.remoteJid !== identity.jid) ||
-      (key?.fromMe !== undefined && key.fromMe !== false) ||
+      (key?.fromMe !== undefined && key.fromMe !== (identity.fromMe ?? false)) ||
       (payload.messageId !== undefined && payload.messageId !== identity.id)) return null;
   const mime = typeof payload.mimetype === "string" ? payload.mimetype.split(";")[0].trim().toLowerCase() : "";
   if (!Object.hasOwn(formats, mime)) return null;

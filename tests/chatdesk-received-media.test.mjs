@@ -16,3 +16,16 @@ test("recusa formato incompatível, outra conversa, outro ID, saída e arquivo e
   const payload={mimetype:"application/pdf",base64:Buffer.from("%PDF-1.7 fake").toString("base64"),key:{id,remoteJid:jid}};
   for (const invalid of [{...payload,key:{id:"OTHER"}},{...payload,key:{remoteJid:"other"}},{...payload,key:{fromMe:true}},{...payload,mimetype:"text/html"},{...payload,base64:"A".repeat(5_400_000)},{...payload,base64:Buffer.from("conteudo falso").toString("base64")}]) assert.equal(receivedMedia(invalid,identity),null);
 });
+
+test("anexo do grupo exige mensagem com identidade e tipo correspondentes",async()=>{
+ const {groupAttachmentKey}=await import("../lib/chatdesk-events.ts");
+ const group="123456@g.us";
+ const key={id,remoteJid:group,fromMe:true,participant:"5517999990000@s.whatsapp.net"};
+ const message={documentWithCaptionMessage:{message:{documentMessage:{fileName:"visita.pdf"}}}};
+ assert.deepEqual(groupAttachmentKey([{key,message}],group,id),{key,kind:"documento"});
+ for(const row of [{key:{...key,id:"outra"},message},{key:{...key,remoteJid:"999999@g.us"},message},{key,message:{viewOnceMessage:{message}}}])
+   assert.equal(groupAttachmentKey([row],group,id),null);
+ const payload={key,mimetype:"application/pdf",base64:Buffer.from("%PDF-1.7 exemplo").toString("base64")};
+ assert.ok(receivedMedia(payload,{id,jid:group,fromMe:true,kind:"documento"}));
+ assert.equal(receivedMedia(payload,{id,jid:group,fromMe:false,kind:"documento"}),null);
+});

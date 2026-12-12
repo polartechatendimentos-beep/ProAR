@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {ReceivedAttachment} from "./ReceivedAttachment";
 type Group={id:string;name:string};
 type Message={id:string;at:number;author:string;text:string;mediaKind?:string;mediaFileName?:string};
 export function GroupInbox({companyId}:{companyId:string}) {
@@ -19,5 +20,5 @@ export function GroupInbox({companyId}:{companyId:string}) {
   return <section><h2>Grupos de atendimento</h2><button disabled={busy} onClick={()=>void load("")}>Consultar grupos</button>
     {!!groups.length&&<label>Grupo do WhatsApp<select disabled={busy} value={selected} onChange={e=>void load(e.target.value)}><option value="">Selecione o grupo</option>{groups.map(g=><option value={g.id} key={g.id}>{g.name}</option>)}</select></label>}
     {selected&&<button disabled={busy} onClick={()=>void load(selected)}>Atualizar mensagens</button>}
-    <p role="status">{busy?"Carregando…":status}</p>{messages.map(m=><article key={m.id}><strong>{m.author}</strong> · <small>{new Date(m.at*1000).toLocaleString("pt-BR")}</small>{m.mediaKind && <p><b>Anexo · {m.mediaKind}</b>{m.mediaFileName && <> · {m.mediaFileName}</>}</p>}{m.text && <p>{m.text}</p>}</article>)}</section>;
+    <p role="status">{busy?"Carregando…":status}</p>{messages.map(m=><article key={m.id}><strong>{m.author}</strong> · <small>{new Date(m.at*1000).toLocaleString("pt-BR")}</small>{m.mediaKind && <p><b>Anexo · {m.mediaKind}</b>{m.mediaFileName && <> · {m.mediaFileName}</>}</p>}{m.text && <p>{m.text}</p>}{m.mediaKind && <ReceivedAttachment companyId={companyId} group={selected} id={m.id} kind={m.mediaKind}/>}</article>)}</section>;
 }

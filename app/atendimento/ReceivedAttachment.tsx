@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-export function ReceivedAttachment({companyId, phone, id, kind}: {companyId: string; phone: string; id: string; kind: string}) {
+export function ReceivedAttachment({companyId, phone, group, id, kind}: {companyId: string; phone?: string; group?:string; id: string; kind: string}) {
   const audio = useRef<HTMLAudioElement>(null);
   const request = useRef<AbortController | null>(null);
   const [preview, setPreview] = useState<{url: string; filename: string} | null>(null);
@@ -17,7 +17,7 @@ export function ReceivedAttachment({companyId, phone, id, kind}: {companyId: str
     setBusy(true);
     setError("");
     try {
-      const query = new URLSearchParams({phone, id});
+      const query = new URLSearchParams(group ? {group,id} : {phone:phone || "",id});
       const response = await fetch("/api/atendimento/anexo?" + query, {
         headers: {"X-Proar-Company-ID": companyId}, cache: "no-store", signal: controller.signal,
       });
