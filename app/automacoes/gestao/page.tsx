@@ -3,6 +3,7 @@ import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import {ReceiptText} from "lucide-react";
 import BtgPixSandbox from "./BtgPixSandbox";
 import RecurringBillingPreview from "./RecurringBillingPreview";
+import FinancialOverview from "./FinancialOverview";
 import MerchantReceipts from "./MerchantReceipts";
 import BankBatchPreview from "./BankBatchPreview";
 import {useCallback,useEffect,useState} from "react";
@@ -22,5 +23,6 @@ export default function Backoffice(){
  {data?.finance&&<MerchantReceipts/>}
  {data?.finance&&<BtgPixSandbox/>}
  {data?.finance&&<RecurringBillingPreview/>}
+ {data?.finance&&<FinancialOverview/>}
  <section className={styles.panel}><h2>Integrações de saída</h2><p>Relatório de contagens operacionais agregadas, sem valores financeiros, nomes ou textos de clientes. O destino HTTPS e o segredo são definidos no servidor; nenhum endereço é aceito na tela.</p><p>{data?.outboundEnabled?"Destino configurado.":"Destino não configurado."}</p><button disabled={busy||!data} onClick={()=>void mutate({operation:"prepare",requestId:crypto.randomUUID()})}>Preparar evento</button>{data?.outbox.map(o=><article className={styles.run} key={o.id}><div><b>{o.status} • {o.id}</b><p>{new Date(o.createdAt).toLocaleString("pt-BR")} • {o.actor} {o.httpStatus?" • HTTP "+o.httpStatus:""}</p><details><summary>Conferir conteúdo do evento</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(o.payload,null,2)}</pre></details></div>{o.status==="pending"&&<button disabled={busy||!data.outboundEnabled} onClick={()=>{if(window.confirm("Autorizar envio deste resumo ao destino configurado?"))void mutate({operation:"send",id:o.id,confirm:true});}}>Autorizar envio</button>}</article>)}<small>Não há retentativa automática de envio incerto. Confirme o recebimento com o destino antes de preparar outro evento.</small></section></main>;
 }
