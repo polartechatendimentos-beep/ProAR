@@ -5,6 +5,7 @@ import {databaseFetch} from "@/lib/supabase-rest";
 import {tenantHeaders} from "@/lib/tenant-rest";
 import {PLAN_LIMIT,parseProspectFields,type ProspectState} from "@/lib/chatdesk-prospect-plans";
 import {validateProspectBlocks} from "@/lib/chatdesk-prospect-campaign";
+import {validatePipelineRecords} from "@/lib/chatdesk-prospect-pipeline";
 export async function readProspectState(companyId:string){
  await assertActiveWhatsAppCompany(companyId);
  const db=await chatDb(companyId),id="chatdesk-prospect-plans:"+createHash("sha256").update(companyId).digest("hex"),headers=tenantHeaders(db.key);
@@ -21,6 +22,7 @@ export async function readProspectState(companyId:string){
    parseProspectFields(fields);
   }
  }
+ if(previous?.pipeline!==undefined&&!validatePipelineRecords(previous.pipeline,previous))throw Error("Funil comercial inconsistente.");
  const state:ProspectState=previous??{companyId,revision:0,plans:[]};
  return {db,id,headers,previous,state};
 }
