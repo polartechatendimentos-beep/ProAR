@@ -19,7 +19,7 @@ export default function ExecutiveDashboard(){
   const blob=new Blob([JSON.stringify(template,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download="proar-classificacao-dre-v1.json";link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-  setTemplateMessage("Modelo exportado: "+template.entries.length+" categorias nomeadas, sem valores ou identificadores de clientes. A categoria sem nome não é exportada.");
+  setTemplateMessage("Modelo exportado: "+template.entries.length+" categorias nomeadas, sem campos de valores ou dados de clientes. A categoria sem nome não é exportada.");
  }catch(e){setError(e instanceof Error?e.message:"Não foi possível exportar.");}}
  async function importTemplate(file:File){setError("");setTemplateMessage("");setBusy(true);try{
   if(!data?.canClassify)throw Error("Consulte uma base classificável.");
