@@ -21,7 +21,7 @@ function displayStage(item:Item){
 }
 
 
-export function ChatCrmPipeline({companyId,onOpenConversation,children}:{companyId:string;onOpenConversation:(phone:string)=>void;children?:ReactNode}){
+export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string)=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
@@ -29,6 +29,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  const [sourceBusy,setSourceBusy]=useState("");
  const [search,setSearch]=useState("");
  const [sourceFilter,setSourceFilter]=useState("Todas");
+ const [recoveryOnly,setRecoveryOnly]=useState(false);
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -96,7 +97,10 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
 
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
- const visibleItems=allItems.filter(item=>(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
+ const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
+ const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
+ const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
+ const visibleItems=allItems.filter(item=>(!recoveryOnly||recoveryKeys.has(item.key))&&(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
  const actual=[...new Set(visibleItems.map(displayStage))];
  const stages=[...knownStages.filter(stage=>actual.includes(stage)),...actual.filter(stage=>!knownStages.includes(stage))];
  const activeCount=visibleItems.filter(item=>!["completed","invoiced","paid","closed"].includes(displayStage(item))).length;
@@ -119,6 +123,12 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
+  {board&&<section className={styles.crmRecoveryPanel} aria-label="Recuperação de orçamentos">
+   <div><h3>Recuperação comercial</h3><small>Orçamentos enviados ou em negociação, sem atualização há 48 h ou mais, nesta página.</small></div>
+   <div className={styles.crmRecoveryMetrics}><span><strong>{recoveryItems.length}</strong> para revisar</span><span><strong>{money(recoveryValue)}</strong> em valores registrados</span></div>
+   <button type="button" aria-pressed={recoveryOnly} onClick={()=>{setRecoveryOnly(value=>!value);setSearch("");setSourceFilter("Todas");}}>{recoveryOnly?"Mostrar todas as oportunidades":"Ver orçamentos para retorno"}</button>
+   <small>Confira a resposta, a validade da proposta e a autorização do cliente antes de qualquer contato. Nenhum disparo é realizado automaticamente.</small>
+  </section>}
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
@@ -157,6 +167,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
      <div className={styles.crmCardActions}>
       <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
+      {recoveryKeys.has(item.key)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
       {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
       {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
      </div>
