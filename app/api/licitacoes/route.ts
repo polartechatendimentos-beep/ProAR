@@ -32,6 +32,7 @@ const MAX_RETRIES = 1;
 const PNCP_CONCURRENCY = 8;
 const COMPRAS_CONCURRENCY = 2;
 const CITY_CODES: Record<string, { ibge: string; distance: number }> = {
+  "monte aprazivel": { ibge: "3531407", distance: 21 },
   "jose bonifacio": { ibge: "3525706", distance: 62 },
   "sao jose do rio preto": {ibge:"3549805",distance:15},
   "olimpia": {ibge:"3533908",distance:62},
@@ -296,7 +297,7 @@ async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radi
   // do PNCP e retryar somente falhas transitórias mantém resultados parciais.
   const startedAt = new Map<string, number>();
   const scanDeadline=Date.now()+70000;
-  const regionalCities=municipality?[municipality]:[CITY_CODES["sao jose do rio preto"],CITY_CODES.olimpia,CITY_CODES.mirassol];
+  const regionalCities=municipality?[municipality]:[CITY_CODES["monte aprazivel"],CITY_CODES.mirassol,CITY_CODES["sao jose do rio preto"],CITY_CODES.olimpia,CITY_CODES["jose bonifacio"]].filter(city=>(municipalityDistances[city.ibge]??city.distance)<=(options?.radius??300));
   const pncpTasks=[...regionalCities.flatMap(city=>[6,8,12].map(modality=>({uf:"SP",modality,ibge:city.ibge}))),...(municipality?[]:Array.from(UFS).flatMap(uf=>MODALITIES.map(modality=>({uf,modality,ibge:undefined as string|undefined}))))];
   const [pncpSettled, comprasSettled, municipalSettled,bllResult,fiorilliResult,olimpiaResult] = await Promise.all([
     runLimited(pncpTasks,PNCP_CONCURRENCY,async task=>{
