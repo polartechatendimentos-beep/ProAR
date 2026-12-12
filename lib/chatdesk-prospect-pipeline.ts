@@ -29,17 +29,23 @@ export function parsePipelineCommand(v:unknown):PipelineCommand{
  if(Object.keys(x).some(k=>!["revision","planId","leadId","fields"].includes(k))||typeof x.revision!=="number"||!Number.isSafeInteger(x.revision)||x.revision<0||!validId(x.planId)||x.planId.startsWith("osm:")||!validId(x.leadId))throw new PipelineError("Identificação ou revisão inválida.");
  return {revision:x.revision,planId:x.planId,leadId:x.leadId,fields:parsePipelineFields(x.fields)};
 }
+function blockedKeys(state:ProspectState){
+ const keys=new Set((state.blocks||[]).map(b=>b.key));
+ for(const p of state.plans)for(const l of p.leads)if(l.contact?.review==="nao_contatar")for(const k of prospectBlockKeys(l))keys.add(k);
+ return keys;
+}
 export function pipelineBlocked(state:ProspectState,lead:ProspectLead){
- const keys=new Set(prospectBlockKeys(lead));
- return lead.contact?.review==="nao_contatar"||state.blocks?.some(b=>keys.has(b.key))===true||state.plans.some(p=>p.leads.some(l=>l.contact?.review==="nao_contatar"&&prospectBlockKeys(l).some(k=>keys.has(k))));
+ const keys=blockedKeys(state);
+ return lead.contact?.review==="nao_contatar"||prospectBlockKeys(lead).some(k=>keys.has(k));
 }
 export function defaultPipeline(lead:ProspectLead):PipelineFields{return {stage:lead.status==="qualificado"?"qualificado":lead.status==="descartado"?"perdido":"novo",nextAction:"nenhuma",dueDate:"",estimateCents:0,note:""};}
 export function validatePipelineRecords(raw:unknown,state:ProspectState):raw is PipelineRecord[]{
  if(!Array.isArray(raw)||raw.length>10000)return false;
  const seen=new Set<string>();
+ const validLeads=new Map(state.plans.map(p=>[p.id,new Set(p.leads.map(l=>l.id))]));
  try{for(const r of raw){
   const key=r.planId+":"+r.leadId;
-  if(!validId(r.planId)||!validId(r.leadId)||seen.has(key)||!state.plans.some(p=>p.id===r.planId&&p.leads.some(l=>l.id===r.leadId))||typeof r.updatedAt!=="string"||!Number.isFinite(Date.parse(r.updatedAt))||typeof r.updatedBy!=="string"||!r.updatedBy.trim()||r.updatedBy.length>120||!Array.isArray(r.history)||r.history.length>30||!r.history.length)return false;
+  if(!validId(r.planId)||!validId(r.leadId)||seen.has(key)||!validLeads.get(r.planId)?.has(r.leadId)||typeof r.updatedAt!=="string"||!Number.isFinite(Date.parse(r.updatedAt))||typeof r.updatedBy!=="string"||!r.updatedBy.trim()||r.updatedBy.length>120||!Array.isArray(r.history)||r.history.length>30||!r.history.length)return false;
   seen.add(key);
   parsePipelineFields({stage:r.stage,nextAction:r.nextAction,dueDate:r.dueDate,estimateCents:r.estimateCents,note:r.note});
   for(const e of r.history){if(typeof e.actor!=="string"||!e.actor.trim()||e.actor.length>120||typeof e.at!=="string"||!Number.isFinite(Date.parse(e.at)))return false;parsePipelineFields({stage:e.stage,nextAction:e.nextAction,dueDate:e.dueDate,estimateCents:e.estimateCents,note:e.note});}
@@ -63,9 +69,10 @@ export function pipelineView(state:ProspectState,planId:string,today:string){
  const plan=state.plans.find(p=>p.id===planId);
  if(!plan)throw new PipelineError("Pesquisa não encontrada.",404);
  const records=new Map((state.pipeline||[]).filter(r=>r.planId===planId).map(r=>[r.leadId,r]));
+ const keys=blockedKeys(state);
  const rows=plan.leads.map(lead=>{
-  const record=records.get(lead.id),fields:PipelineFields=record||defaultPipeline(lead);
-  const blocked=pipelineBlocked(state,lead)||lead.status==="descartado"||lead.distance>plan.radius;
+  const record=records.get(lead.id),fields:PipelineFields=record&&lead.status!=="qualificado"&&!["novo","perdido","ganho"].includes(record.stage)?{...record,stage:"novo",nextAction:"nenhuma",dueDate:""}:record||defaultPipeline(lead);
+  const blocked=lead.contact?.review==="nao_contatar"||prospectBlockKeys(lead).some(k=>keys.has(k))||lead.status==="descartado"||lead.distance>plan.radius;
   return {id:lead.id,name:lead.name,city:lead.city,blocked,qualified:lead.status==="qualificado",fields:{stage:fields.stage,nextAction:fields.nextAction,dueDate:fields.dueDate,estimateCents:fields.estimateCents,note:fields.note},history:record?.history||[],overdue:!blocked&&fields.nextAction!=="nenhuma"&&fields.dueDate<today,dueToday:!blocked&&fields.nextAction!=="nenhuma"&&fields.dueDate===today};
  });
  const counts=Object.fromEntries(pipelineStages.map(s=>[s,rows.filter(r=>!r.blocked&&r.fields.stage===s).length]));
