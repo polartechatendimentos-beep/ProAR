@@ -26,3 +26,9 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 - Reutiliza proar_state e o controle otimista por revisão; nenhuma migração nova nesta fase.
 - A pontuação de prioridade é determinística: qualificação manual, distância e preenchimento do município. Não é probabilidade de conversão nem classificação por IA.
 - Validar em ambiente de teste: salvar, recarregar a página, abrir a pesquisa, editar, excluir, tentar gravação concorrente em duas sessões e conferir isolamento entre empresas. Validar falhas de rede sem perder rascunho local. Não inserir informações sensíveis nos campos livres.
+
+## Ficha comercial
+- Quando informado na fonte cartográfica, o site é apresentado como dado não revisado; e-mails e telefones não são coletados automaticamente. O operador pode registrar canais institucionais, fonte e observações e revisar manualmente os dados.
+- Validação sintática de URL, e-mail e telefone brasileiro; não comprova existência, entrega ou vínculo ao WhatsApp. Alterar campos de uma ficha revisada exige nova revisão.
+- A opção não contatar reduz a prioridade a zero e se limita à pesquisa atual. Não é a lista global de bloqueio; a integração com consentimentos e bloqueios globais precisa anteceder qualquer implementação de envio.
+- A ficha deve ser aplicada ao rascunho e a pesquisa salva na biblioteca. Dados revisados não autorizam marketing. A exportação continua sendo rascunho, não lista de envio. Validar edição, persistência, filtros, isolamento e fontes antes de publicar.
