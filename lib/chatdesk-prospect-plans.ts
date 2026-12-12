@@ -44,14 +44,15 @@ export function parseProspectCommand(raw:unknown):{revision:number;command:Prosp
 }
 export function applyProspectCommand(state:ProspectState,command:ProspectCommand,actor:string,at:string):ProspectState{
  const existing=state.plans.find(p=>p.id===command.id);
+ let blocks:ProspectBlock[];
+ try{blocks=accumulateProspectBlocks(state.blocks||[],state.plans.flatMap(p=>p.leads),actor,at);}catch(e){throw new ProspectError(e instanceof Error?e.message:"Não foi possível registrar bloqueios.",409);}
  if(command.operation==="delete"){
   if(!existing)throw new ProspectError("Pesquisa não encontrada.",404);
-  return {...state,revision:state.revision+1,plans:state.plans.filter(p=>p.id!==command.id)};
+  return {...state,revision:state.revision+1,plans:state.plans.filter(p=>p.id!==command.id),blocks};
  }
  if(!existing&&state.plans.length>=PLAN_LIMIT)throw new ProspectError("Limite de 20 pesquisas salvas. Exporte e exclua uma pesquisa antes de continuar.",409);
  const plan={...parseProspectFields(command.fields),id:command.id,updatedAt:at,createdAt:existing?.createdAt||at,updatedBy:str(actor,120)};
- let blocks:ProspectBlock[];
- try{blocks=accumulateProspectBlocks(state.blocks||[],plan.leads,actor,at);}catch(e){throw new ProspectError(e instanceof Error?e.message:"Não foi possível registrar bloqueios.",409);}
+ try{blocks=accumulateProspectBlocks(blocks,plan.leads,actor,at);}catch(e){throw new ProspectError(e instanceof Error?e.message:"Não foi possível registrar bloqueios.",409);}
  return {...state,revision:state.revision+1,plans:[plan,...state.plans.filter(p=>p.id!==command.id)],blocks};
 }
 export function prospectPriority(lead:ProspectLead):{score:number;label:string}{
