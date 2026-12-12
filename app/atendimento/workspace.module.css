@@ -1509,3 +1509,16 @@
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .compactStages section {background:color-mix(in srgb,var(--stage-tone) 15%,var(--surface-soft));border-color:color-mix(in srgb,var(--stage-tone) 40%,var(--line));border-top-color:var(--stage-tone)}
  :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .deskOverview article[data-overview="sla"] {--overview-tone:#ff8190}
 }
+
+/* Ações navegáveis: atalhos explícitos, sem disparos nem gravações automáticas. */
+.workspace .deskOverview .metricLink {display:inline-flex;align-items:center;justify-content:flex-start;gap:3px;justify-self:start;min-height:28px;padding:2px 0;border:0;background:transparent;color:var(--ink);font-size:11px;font-weight:650;text-decoration:underline;text-underline-offset:3px;box-shadow:none}
+.workspace .deskOverview .metricLink:hover {color:var(--blue)}
+.workspace .deskOverview .metricLink:focus-visible {outline:2px solid var(--blue);outline-offset:3px}
+.conversationQuickActions {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.workspace .conversationQuickActions button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:5px 8px;flex:1 1 auto;font-size:11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);color:var(--ink)}
+.workspace .conversationQuickActions button:hover {border-color:var(--blue);background:var(--blue-soft)}
+.workspace .conversationQuickActions button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:700px) {
+ .workspace .deskOverview .metricLink {min-height:36px}
+ .workspace .conversationQuickActions button {min-height:40px}
+}
