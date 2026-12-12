@@ -35,6 +35,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    return ()=>controller.abort();
  },[companyId,expanded,flowRetry]);
  const [accounts,setAccounts]=useState<Account[]>([]);
+ const [accountsLoaded,setAccountsLoaded]=useState(false);
  const palette=useMemo(()=>webmailPalette(accounts),[accounts]);
  useEffect(()=>onPalette(palette),[onPalette,palette]);
  const [list,setList]=useState<List>(empty);
@@ -105,14 +106,15 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    const ctrl=new AbortController();
    api<{accounts:Account[]}>("?accounts=1",undefined,ctrl.signal).then(async snapshot=>{
      if(ctrl.signal.aborted)return;
-     setAccounts(snapshot.accounts);
+     if(!Array.isArray(snapshot.accounts))throw new Error("Lista de contas inválida.");
+     setAccounts(snapshot.accounts);setAccountsLoaded(true);
      if(!snapshot.accounts.length){onInbox({items:[],connected:0,unavailable:0});return;}
      setActive(snapshot.accounts[0].id);
      const data=await api<List>("?account="+encodeURIComponent(snapshot.accounts[0].id),undefined,ctrl.signal);
      if(ctrl.signal.aborted)return;
      setAccounts(data.accounts||[]);setList(data);setActive(data.accountId||"");
      if(data.accountId&&data.marker)markers.current[data.accountId]=data.marker;
-   }).catch(()=>{if(!ctrl.signal.aborted)setStatus("Não foi possível carregar a caixa. Use Atualizar para tentar novamente.");})
+   }).catch(e=>{if(!ctrl.signal.aborted)setStatus(e instanceof Error?e.message:"Não foi possível carregar a caixa. Use Atualizar para tentar novamente.");})
      .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
    return ()=>ctrl.abort();
  },[api,onInbox]);
@@ -134,7 +136,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        onInbox({...current.inbox,markers:current.markers});
        if(current.accounts.map(a=>a.id).join()!==accounts.map(a=>a.id).join())setAccounts(current.accounts);
        if(active&&!current.accounts.some(a=>a.id===active)){
-         setSync("A sessão desta conta expirou. Reconecte para continuar.");
+         setSync("Esta conta não está mais na lista salva. Atualize para conferir.");
          if(!draft.trim()){setList(empty);setLetter(null);setUid(0);setLabels({});setActive("");}
          return;
        }
@@ -170,8 +172,12 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  }
  async function refresh(trail:number[]=[]){
    if(!active){
-     const data=await api<List>("");
-     setAccounts(data.accounts||[]);setActive(data.accountId||"");registerList(data,data.accountId||"");return;
+     const snapshot=await api<{accounts:Account[]}>("?accounts=1");
+     if(!Array.isArray(snapshot.accounts))throw new Error("Lista de contas inválida.");
+     setAccounts(snapshot.accounts);setAccountsLoaded(true);
+     if(snapshot.accounts.length)await openAccount(snapshot.accounts[0].id);
+     else{setList(empty);setActive("");}
+     return;
    }
    const next=await fetchBox(active,trail,list.validity);
    setAccounts(next.accounts||[]);setPages(trail);registerList(next,active);
@@ -206,14 +212,14 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const rows=list.messages||[];
  const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
  const account=accounts.find(a=>a.id===active);
- const showForm=adding||(!accounts.length&&!busy);
+ const showForm=accountsLoaded&&(adding||(!accounts.length&&!busy));
  const flowSuggestion=letter&&config?evaluateMailFlow(config.rules,letter,companyName):null;
 
  return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-mail-tone={expanded?palette[active]:undefined} data-expanded={expanded}>
    <header className={styles.liveHeader}>
      <span className={styles.mailIcon}><Mail size={20} aria-hidden="true"/></span>
-     <div><h2>E-mail</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Webmail da hospedagem"}</p></div>
-     {expanded?<button type="button" className={styles.primary} disabled={busy||accounts.length>=4} onClick={()=>setAdding(v=>!v)}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>
+     <div><h2>E-mail</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:accountsLoaded?"Nenhuma conta cadastrada":"Consultando contas salvas"}</p></div>
+     {expanded?<button type="button" className={styles.primary} disabled={busy||!accountsLoaded||accounts.length>=4} onClick={()=>setAdding(v=>!v)}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
@@ -221,13 +227,15 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>void run(()=>refresh())}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
+     {status&&<p className={styles.flowError} role="status">{status}</p>}
+     {!accountsLoaded&&!busy&&<p role="status">Não foi possível confirmar as contas salvas. Use Atualizar; não é necessário recadastrar antes da conferência.</p>}
      {admin&&config&&<WebmailFlowEditor config={config} companyId={companyId} companyName={companyName} onSave={setConfig}/>}
      {flowError&&<p className={styles.flowError} role="status">{flowError} <button type="button" onClick={()=>setFlowRetry(n=>n+1)}>Recarregar fluxos</button></p>}
      {showForm&&<form className={styles.connect} onSubmit={event=>{
        event.preventDefault();if(!mayDiscard())return;
        const form=event.currentTarget,data=new FormData(form);
-       void run(async()=>{const result=await api<{accountId:string}>("",{action:"connect",user:data.get("user"),pass:data.get("pass")});form.reset();setAdding(false);await openAccount(result.accountId);});
-     }}><h3>Conectar conta da hospedagem</h3><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
+       void run(async()=>{const result=await api<{accountId:string;accounts:Account[]}>("",{action:"connect",user:data.get("user"),pass:data.get("pass")});setAccounts(result.accounts);setAccountsLoaded(true);form.reset();setAdding(false);setActive(result.accountId);setList(empty);await openAccount(result.accountId);});
+     }}><h3>Conectar conta da hospedagem</h3><small>As credenciais são guardadas criptografadas no servidor, vinculadas à sua empresa e usuário do ProAR.</small><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
      {(!account&&letter&&draft.trim())&&<div className={styles.connect}><p>Sessão expirada. Copie sua resposta antes de reconectar ou trocar de conta.</p><label>Rascunho<textarea readOnly value={draft}/></label></div>}
      {list.connected&&account&&<div className={styles.mailViewBar}><span><b>{account.address}</b><small>{fullMailbox?"Caixa completa":"Leitura"}</small></span><button type="button" aria-pressed={fullMailbox} onClick={()=>onMailboxView(!fullMailbox)}>{fullMailbox?"Voltar à leitura":"Caixa completa"}</button></div>}
      {list.connected&&account&&<div className={styles.columns} data-reading={!!letter} data-full={fullMailbox}>
@@ -283,7 +291,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      </div>}
      <footer className={styles.liveFooter}>
        <span role="status">{busy?"Carregando…":status||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>
-       {account&&<button disabled={busy} onClick={()=>{if(mayDiscard())void run(async()=>{
+       {account&&<button disabled={busy} onClick={()=>{if(mayDiscard()&&window.confirm("Remover esta conta do cofre do ProAR? Será necessário informar a senha novamente para reconectar."))void run(async()=>{
          const result=await api<{accounts:Account[]}>("",{action:"disconnect",account:active});
          setAccounts(result.accounts);setList(empty);clearLetter();setActive("");delete markers.current[active];
          if(result.accounts.length)await openAccount(result.accounts[0].id);

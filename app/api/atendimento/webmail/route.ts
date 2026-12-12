@@ -7,10 +7,11 @@ import { hasPermission } from "@/lib/permissions";
 import type { MailPreview } from "@/lib/chatdesk-inbox";
 import { webmailSalesContext } from "@/lib/webmail-sales";
 import { chatAccess } from "@/lib/chatdesk-store";
-import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
+import { decryptTenantSecret } from "@/lib/tenant-crypto";
 
-import { readWebmailAccounts, webmailAccountId, webmailCookie as cookie, webmailLimit, webmailSessionSeconds, type WebmailLogin as Login } from "@/lib/webmail-accounts";
+import { readWebmailAccounts, webmailAccountId, webmailCookie as cookie, webmailLimit, type WebmailLogin as Login } from "@/lib/webmail-accounts";
 
+import {persistentMailAccounts,MailVaultError} from "@/lib/webmail-vault-store";
 export const runtime = "nodejs";
 const host = "email-ssl.com.br";
 const cookiePath = "/api/atendimento/webmail";
@@ -18,10 +19,11 @@ const json = (value: unknown, status = 200) => NextResponse.json(value, {status,
 type Scope = NonNullable<ReturnType<typeof chatAccess>>;
 class MailError extends Error {}
 function mailScope(scope:Scope) { return {company:scope.companyId,actor:scope.actor.username}; }
-function credentials(req:NextRequest,scope:Scope) {
+function legacyCredentials(req:NextRequest,scope:Scope) {
   return readWebmailAccounts(req.cookies.getAll(),mailScope(scope),decryptTenantSecret);
 }
-function accountList(accounts:ReturnType<typeof credentials>) {
+async function credentials(req:NextRequest,scope:Scope){return persistentMailAccounts(mailScope(scope),legacyCredentials(req,scope));}
+function accountList(accounts:Awaited<ReturnType<typeof credentials>>) {
   return Array.from(accounts.values(),({id,login})=>({id,address:login.user}));
 }
 async function withInbox<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
@@ -50,7 +52,8 @@ async function detail(client: ImapFlow, uid: number, validity: string) {
 export async function GET(req: NextRequest) {
   const scope = chatAccess(req);
   if (!scope) return json({error:"Entre no Atendimento."},403);
-  const accounts = credentials(req,scope);
+  let accounts:Awaited<ReturnType<typeof credentials>>;
+  try{accounts=await credentials(req,scope);}catch(e){return json({error:e instanceof MailVaultError?e.message:"Cofre de e-mail indisponível."},503);}
   const query = req.nextUrl.searchParams;
   const available = accountList(accounts);
   if(query.has("context")&&!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Seu perfil não pode consultar clientes."},403);
@@ -113,7 +116,7 @@ export async function GET(req: NextRequest) {
       const rows = selected.length ? await client.fetchAll(selected,{envelope:true, flags:true,uid:true},{uid:true}) : [];
       return json({connected:true, account:auth.user, accountId:account.id, accounts:available, marker:validity+":"+client.mailbox.uidNext, validity, more:ordered.length>25, messages:rows.sort((a,b)=>b.uid-a.uid).map(row=>({uid:row.uid,subject:row.envelope?.subject || "(Sem assunto)",from:row.envelope?.from?.map(a=>a.name ? a.name+" <"+a.address+">" : a.address).join(", ") || "",date:row.envelope?.date, unread:!row.flags?.has("\\Seen")}))});
     });
-  } catch (e) {return json({error:e instanceof MailError ? e.message : "Falha ao consultar a Locaweb. Atualize ou reconecte a conta."},502);}
+  } catch (e) {return json({error:e instanceof MailError ? e.message : "Caixa temporariamente indisponível. Sua conta continua salva; atualize antes de reconectar."},502);}
 }
 
 export async function POST(req: NextRequest) {
@@ -122,15 +125,15 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const options = {httpOnly:true,secure:true,sameSite:"strict" as const,path:cookiePath};
-    const accounts = credentials(req,scope);
+    const legacy=legacyCredentials(req,scope);
+    const accounts = await persistentMailAccounts(mailScope(scope),legacy);
     if (body.action === "disconnect") {
       const selected = typeof body.account === "string" ? accounts.get(body.account) : accounts.values().next().value;
       if (!selected) return json({error:"Conta não está conectada."},404);
-      accounts.delete(selected.id);
-      const response = json({connected:accounts.size>0,accounts:accountList(accounts)});
-      response.cookies.set(selected.name,"",{...options,maxAge:0});
-      const legacy = readWebmailAccounts(req.cookies.getAll().filter((entry)=>entry.name===cookie),mailScope(scope),decryptTenantSecret);
-      if (selected.name!==cookie && legacy.has(selected.id)) response.cookies.set(cookie,"",{...options,maxAge:0});
+      const remaining=await persistentMailAccounts(mailScope(scope),legacy,current=>{current.delete(selected.id);});
+      const response=json({connected:remaining.size>0,accounts:accountList(remaining)});
+      response.cookies.set(cookie+"_"+selected.id,"",{...options,maxAge:0});
+      response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }
     if (body.action === "connect") {
@@ -139,13 +142,10 @@ export async function POST(req: NextRequest) {
       const id = webmailAccountId(mailScope(scope),user);
       if (!accounts.has(id) && accounts.size>=webmailLimit) return json({error:"Limite de quatro contas. Desconecte uma para adicionar outra."},409);
       await withInbox({user,pass}, async () => true);
-      const name = cookie+"_"+id;
-      const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,...mailScope(scope),user,pass,until:Date.now()+webmailSessionSeconds*1000}));
-      const previous = accounts.get(id);
-      accounts.set(id,{id,name,login:{user,pass}});
-      const response = json({connected:true,accountId:id,accounts:accountList(accounts)});
-      response.cookies.set(name,sealed,{...options,maxAge:webmailSessionSeconds});
-      if (previous?.name === cookie) response.cookies.set(cookie,"",{...options,maxAge:0});
+      const saved=await persistentMailAccounts(mailScope(scope),legacy,current=>{current.set(id,{id,name:"",login:{user,pass}});});
+      const response=json({connected:true,accountId:id,accounts:accountList(saved)});
+      response.cookies.set(cookie+"_"+id,"",{...options,maxAge:0});
+      response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }
     const auth = typeof body.account === "string" ? accounts.get(body.account)?.login : undefined;
@@ -160,5 +160,5 @@ export async function POST(req: NextRequest) {
       if (!result.accepted.length) throw new Error();
     } finally { smtp.close(); }
     return json({sent:true});
-  } catch(e) { return json({error:e instanceof MailError ? e.message : "A Locaweb não confirmou a operação. Confira a conta antes de repetir."},502); }
+  } catch(e) { if(e instanceof MailVaultError)return json({error:e.message},503);return json({error:e instanceof MailError ? e.message : "A Locaweb não confirmou a operação. Confira a conta antes de repetir."},502); }
 }
