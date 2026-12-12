@@ -1,4 +1,4 @@
-export type FinanceTitle={id?:unknown;transactionType?:unknown;status?:unknown;value?:unknown;settledValue?:unknown;dueDate?:unknown;date?:unknown};
+export type FinanceTitle={id?:unknown;customerId?:unknown;transactionType?:unknown;status?:unknown;value?:unknown;settledValue?:unknown;dueDate?:unknown;date?:unknown};
 export function financeDay(value:unknown):value is string{return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;}
 export function financeCents(value:unknown):number|null{
  if(typeof value!=="number"||!Number.isFinite(value))return null;
