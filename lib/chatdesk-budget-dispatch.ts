@@ -24,7 +24,13 @@ export async function runBudgetDispatch({change, actor, requestId, filename, ver
     message.budgetDocument = version;
     return result.chat;
   });
-  if (!reservation.changed) return "duplicate";
+  if (!reservation.changed) {
+    const previous = reservation.chat?.messages.find(item => item.id === requestId && item.direction === "out");
+    if (!previous?.budgetDocument || previous.budgetDocument.id !== version.id || previous.budgetDocument.version !== version.version) return "conflict";
+    if (previous.deliveryStatus === "failed") return "failed";
+    if (previous.status === "accepted" && previous.providerMessageId) return "accepted";
+    return "duplicate";
+  }
   const update = (status: string, providerId?: string) =>
     change(current => completeChatSend(current, requestId, status, providerId));
   try {
@@ -57,6 +63,8 @@ export async function runBudgetDispatch({change, actor, requestId, filename, ver
   const caption = claimed.chat!.messages.find(item => item.id === requestId)!.text;
   let providerId: string | undefined;
   try { providerId = await send(caption); } catch { /* O provedor pode ter recebido o arquivo. */ }
-  await update(providerId ? "accepted" : "unknown", providerId);
-  return providerId ? "accepted" : "unknown";
+  const completed = await update(providerId ? "accepted" : "unknown", providerId);
+  const saved = completed.chat?.messages.find(item => item.id === requestId && item.direction === "out");
+  if (saved?.deliveryStatus === "failed") return "failed";
+  return providerId && saved?.providerMessageId === providerId && saved.status === "accepted" ? "accepted" : "unknown";
 }

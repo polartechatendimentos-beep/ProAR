@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {applyChatDeliveryReceipt} from "../lib/chatdesk-delivery.ts";
 import {runBudgetDispatch} from "../lib/chatdesk-budget-dispatch.ts";
 
 const actor = {admin:false, role:"Atendente", canWrite:true, username:"ana", displayName:"Ana", sectors:["Geral"], writeSectors:["Geral"]};
@@ -67,4 +68,27 @@ test("perfil sem escrita não reserva nem transmite o documento", async () => {
   await assert.rejects(runBudgetDispatch({...f.options,actor:readOnly}),/Acesso negado/);
   assert.equal(f.chat().messages.length,0);
   assert.deepEqual(f.counts(),{archives:0,sends:0,conflicts:0});
+});
+
+test("repetição confirma a revisão aceita e rejeita outra proposta na mesma chave", async () => {
+  const f=fixture();
+  assert.equal(await runBudgetDispatch(f.options),"accepted");
+  assert.equal(await runBudgetDispatch(f.options),"accepted");
+  for(const version of [{...f.options.version,version:"3"},{...f.options.version,id:"OUTRA"}]) {
+    assert.equal(await runBudgetDispatch({...f.options,version}),"conflict");
+  }
+  assert.equal(f.counts().sends,1);
+  assert.equal(f.counts().archives,1);
+});
+test("recibo de falha anterior à resposta do provedor aparece já na confirmação inicial", async () => {
+  const f=fixture();
+  const dispatch=f.options.send;
+  f.options.send=async caption=>{
+    const id=await dispatch(caption);
+    await f.options.change(chat=>applyChatDeliveryReceipt(chat,{providerMessageId:id,deliveryStatus:"failed"}));
+    return id;
+  };
+  assert.equal(await runBudgetDispatch(f.options),"failed");
+  assert.equal(await runBudgetDispatch(f.options),"failed");
+  assert.equal(f.counts().sends,1);
 });

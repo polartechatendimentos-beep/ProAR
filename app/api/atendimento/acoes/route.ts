@@ -230,12 +230,17 @@ async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnTy
     text: ["Orçamento " + budget.id, budget.reference].filter(Boolean).join(" · "),
     archive: async () => archiveBudgetPdf(await archiveDb(access.companyId), budgetArchiveId(access.companyId, phone, requestId), pdfHash, pdf),
     recheck: async () => {
-      const latest = chatBudgetPreviews(await operationalState(request), phone).find(item => item.id === budgetId);
+      const latestState = await operationalState(request);
+      const latestCustomer = chatCustomerContext(latestState, phone).customer;
+      if (!latestCustomer || latestCustomer.id !== customer.id || latestCustomer.name !== customer.name) return false;
+      const latest = chatBudgetPreviews(latestState, phone).find(item => item.id === budgetId);
       return Boolean(latest && budgetVersion(latest) === version);
     },
     send: caption => sendBudgetDocument((path, payload) => evolutionRequestWithConfig(connection.config, path, payload), phone, filename, pdf, caption),
   });
   switch (outcome) {
+    case "conflict": return reply({ error: "Esta solicitação pertence a outra operação ou revisão. Confira a ficha." }, 409);
+    case "failed": return reply({ error: "O WhatsApp informou falha na entrega deste orçamento. Confira o histórico." }, 409);
     case "duplicate": return reply({ message: "Solicitação já registrada. Confira o histórico." });
     case "archive-failed": return reply({ error: "O PDF não pôde ser guardado. O envio foi interrompido." }, 503);
     case "blocked": return reply({ error: "O acesso, a autorização de envio ou a proposta mudou. Atualize a ficha." }, 409);
