@@ -52,3 +52,8 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 - Histórico limitado a 30 registros por oportunidade; alteração concorrente exige recarregar. Ao excluir a pesquisa ou remover a oportunidade, seu histórico é excluído; recusas persistentes permanecem. Limite de armazenamento agregado existente permanece aplicável.
 - Empresas bloqueadas, descartadas ou fora do raio não podem avançar ou programar novas tarefas; permite registro de encerramento. A perda de qualificação suspende tarefas comerciais de etapas avançadas.
 - Validar quadro, responsividade, filtros, valores, data, histórico, conflito, revisão de qualificação e isolamento entre empresas. Provedores geográficos, IA real, agenda/CRM/orçamentos integrados, consentimentos globais e automações externas permanecem pendentes.
+
+## Visão integrada no CRM
+- Administradores podem consultar oportunidades de todas as pesquisas na aba CRM, com paginação de 50 registros, filtros e indicadores. Identidades repetidas por OSM, e-mail ou telefone são sinalizadas; não ocorre fusão automática. Os totais contam registros, não empresas únicas, e valores são estimativas, não faturamento.
+- Conferir conversa existente exige oportunidade qualificada, dentro do raio, sem bloqueio conhecido e telefone revisado. O servidor consulta o atendimento da mesma empresa e recusa contato com opt-out ou revogação. Operador confirma identidade antes de abrir conversa. Nenhuma mensagem, cliente ou conversa é criada; a autorização de marketing continua independente.
+- Validar filtros, permissões, navegação, inexistência de atendimento, recusas e isolamento multiempresa. Conversão cadastral e criação de orçamento continuam pendentes.
