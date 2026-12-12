@@ -881,13 +881,6 @@ export default function Atendimento() {
           </button>}
           {archivePage && <p role="status">{filtered.length} conversa(s) de WhatsApp com os filtros atuais{archivePage.hasMore ? ". Há mais páginas do histórico." : "."}</p>}
         </div>}
-        <details><summary>Buscas salvas</summary>
-          <button type="button" disabled={!search.trim()} onClick={() => updateSavedSearch(search)}>Salvar busca atual</button>
-          {savedTerms.length > 0 && <ul>{savedTerms.map(term => <li key={term}>
-            <button type="button" onClick={() => setSearch(term)}>{term}</button>
-            <button type="button" aria-label={`Remover busca ${term}`} onClick={() => updateSavedSearch(term, true)}>Remover</button>
-          </li>)}</ul>}
-        </details>
         {(queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <div role="status">
           <span>Filtros ativos · {[
             queueFilters.from && `De ${queueFilters.from}`, queueFilters.to && `Até ${queueFilters.to}`,
@@ -901,13 +894,6 @@ export default function Atendimento() {
             setMine(false); setWaitingOnly(false); setSupervisorOnly(false); setWorkFilter("all");
           }}>Limpar filtros</button>
         </div>}
-        <details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
-          <label>De <input type="date" value={queueFilters.from} onChange={event=>setQueueFilters({...queueFilters,from:event.target.value})}/></label>
-          <label>Até <input type="date" value={queueFilters.to} onChange={event=>setQueueFilters({...queueFilters,to:event.target.value})}/></label>
-          <label>Anexo <select value={queueFilters.media} onChange={event=>setQueueFilters({...queueFilters,media:event.target.value})}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
-          <label>Remetente da equipe <input value={queueFilters.sender} maxLength={100} onChange={event => setQueueFilters({...queueFilters,sender:event.target.value})} placeholder="Usuário que enviou"/></label>
-          <button type="button" onClick={()=>setQueueFilters(emptyMessageFilters)}>Limpar filtros de mensagens</button>
-        </details>
         {invalidQueueDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}{showNew&&(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
           <label htmlFor="chatdesk-new-phone">Nova conversa por número</label>
           <div className={styles.newContactRow}>
@@ -916,7 +902,11 @@ export default function Atendimento() {
           </div>
           <small>Consulta o WhatsApp conectado desta empresa. Não envia mensagem automaticamente.</small>
           {startNotice && <p role="status" className={styles.newContactNotice}>{startNotice}</p>}
-        </form>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{queue.actor.sectors.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div><details><summary>Minha visualização{viewActive ? " · filtros ativos" : ""}</summary>
+        </form>}
+        <details className={styles.queueOptions}>
+          <summary>Opções da fila</summary>
+          {inboxChannel !== "email" && <>
+          <div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{queue.actor.sectors.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div><details><summary>Minha visualização{viewActive ? " · filtros ativos" : ""}</summary>
           <label>Cidade<input value={viewCity} maxLength={100} onChange={event=>setViewCity(event.target.value)}/></label>
           <label>Unidade<input value={viewSite} maxLength={100} onChange={event=>setViewSite(event.target.value)}/></label>
           <label>Serviço<input value={viewService} maxLength={100} onChange={event=>setViewService(event.target.value)}/></label>
@@ -937,13 +927,32 @@ export default function Atendimento() {
           }}>Carregar visualização salva</button>
           <button type="button" onClick={()=>{setViewCity("");setViewSite("");setViewService("");setSector("Todos");}}>Limpar filtros da visualização</button>
           <small>Filtros sobre as conversas carregadas, com unidade da OS quando disponível.</small>
-        </details>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
+        </details>
+        <details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
+          <label>De <input type="date" value={queueFilters.from} onChange={event=>setQueueFilters({...queueFilters,from:event.target.value})}/></label>
+          <label>Até <input type="date" value={queueFilters.to} onChange={event=>setQueueFilters({...queueFilters,to:event.target.value})}/></label>
+          <label>Anexo <select value={queueFilters.media} onChange={event=>setQueueFilters({...queueFilters,media:event.target.value})}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
+          <label>Remetente da equipe <input value={queueFilters.sender} maxLength={100} onChange={event => setQueueFilters({...queueFilters,sender:event.target.value})} placeholder="Usuário que enviou"/></label>
+          <button type="button" onClick={()=>setQueueFilters(emptyMessageFilters)}>Limpar filtros de mensagens</button>
+        </details>
+          </>}
+        <details open={inboxChannel === "email" || undefined}><summary>Buscas salvas</summary>
+          <button type="button" disabled={!search.trim()} onClick={() => updateSavedSearch(search)}>Salvar busca atual</button>
+          {savedTerms.length > 0 && <ul>{savedTerms.map(term => <li key={term}>
+            <button type="button" onClick={() => setSearch(term)}>{term}</button>
+            <button type="button" aria-label={`Remover busca ${term}`} onClick={() => updateSavedSearch(term, true)}>Remover</button>
+          </li>)}</ul>}
+        </details>
+        </details>
+        {inboxChannel !== "email" && queue.actor.admin && !loadError && <details className={styles.queueOptions}>
+          <summary>Supervisão · {supervisorOverdue.length} acima do prazo</summary>
+          <section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
           <div><b>Sem resposta ao cliente</b><small>{supervisorWaiting.length} na fila • {supervisorOverdue.length} no limite selecionado</small></div>
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           {sortedWorkloads.length > 0 && <details><summary>Conversas abertas por atendente</summary><ul>{sortedWorkloads.map(([name,count]) => <li key={name}>{name} · {count}</li>)}</ul><small>Dados da fila carregada.</small></details>}
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
-        </section>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
+        </section></details>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
         {inboxChannel!=="email" && Boolean(queue.transfers?.length) && <details>
           <summary>Transferências para aceitar ({queue.transfers?.length})</summary>
           <ul className={styles.automationHistory}>{queue.transfers?.map(invitation=><li key={invitation.id}>

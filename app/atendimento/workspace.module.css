@@ -1537,3 +1537,16 @@
   color: #202a35;
   border-radius: 2px;
 }
+
+.queueOptions {
+  margin-block: 4px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.queueOptions > summary {
+  padding-block: 10px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.queueOptions[open] { padding-bottom: 10px; }
