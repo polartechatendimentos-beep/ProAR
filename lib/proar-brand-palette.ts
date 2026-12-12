@@ -9,7 +9,7 @@ const moduleBrands = new Map<string,BrandTone>(Object.entries<BrandTone>({
  "Produtos":"azul-viridiano","Compras":"azul-petroleo","Fornecedores":"azul-petroleo","Financeiro":"esmeralda",
  "Fiscal":"azul-viridiano","Aprovações":"azul-marinho","Funcionários":"rosa","Relatórios":"azul-indigo",
  "Diagnósticos":"azul-marinho","Integridade do Sistema":"azul-viridiano","Configurações":"azul-marinho-escuro",
- "Atendimento":"azul-turquesa","Atendimentos":"azul-turquesa","CRM":"hortela","Ações no sistema":"azul-petroleo",
+ "Atendimento":"azul-turquesa","Atendimentos":"azul-turquesa","CRM":"hortela","Prospecção IA":"azul-viridiano","Ações no sistema":"azul-petroleo",
  "Automações":"azul-indigo","E-mail":"azul-oceano",
  "Lembretes":"ambar","Assistente local":"violeta","Conexão":"verde-agua","Marketing":"rosa",
 }));
