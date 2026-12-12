@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat} from "@/lib/chatdesk-store";
 import {readProspectState} from "@/lib/chatdesk-prospect-store";
-import {previewProspectCampaign,prospectBlockKeys} from "@/lib/chatdesk-prospect-campaign";
+import {previewProspectCampaign,prospectBlockKeys,accumulateProspectBlocks} from "@/lib/chatdesk-prospect-campaign";
 import type {BroadcastAudienceRecord} from "@/lib/chatdesk-broadcast-draft";
 export const runtime="nodejs";
 export const maxDuration=30;
@@ -15,7 +15,7 @@ export async function GET(request:NextRequest){
   const {state}=await readProspectState(access.companyId);
   const plan=state.plans.find(p=>p.id===id);
   if(!plan)return reply({error:"Pesquisa não encontrada."},404);
-  const blocks=state.blocks||[];
+  const blocks=accumulateProspectBlocks(state.blocks||[],state.plans.flatMap(p=>p.leads),access.actor.username,new Date().toISOString());
   const keys=new Set(blocks.map(b=>b.key));
   const phones=[...new Set(plan.leads.filter(l=>plan.whatsapp&&l.distance<=plan.radius&&l.status==="qualificado"&&l.sdrDraft?.channel==="whatsapp"&&l.contact?.review==="revisado"&&l.contact.phone&&!prospectBlockKeys(l).some(k=>keys.has(k))).map(l=>l.contact!.phone))];
   const records=new Map<string,BroadcastAudienceRecord|null>();
