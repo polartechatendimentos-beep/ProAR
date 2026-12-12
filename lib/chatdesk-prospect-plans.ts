@@ -1,5 +1,6 @@
 import {parseProspectContact,type ProspectContact} from "./chatdesk-prospect-contact.ts";
-export type ProspectLead={id:string;name:string;city:string;distance:number;source:string;status:"revisar"|"qualificado"|"descartado";contact?:ProspectContact};
+import {canPrepareSdr,parseSdrDraft,type SdrDraft} from "./chatdesk-prospect-sdr.ts";
+export type ProspectLead={id:string;name:string;city:string;distance:number;source:string;status:"revisar"|"qualificado"|"descartado";contact?:ProspectContact;sdrDraft?:SdrDraft};
 export type ProspectFields={name:string;segment:string;city:string;radius:number;service:string;limit:number;email:boolean;whatsapp:boolean;draft:string;leads:ProspectLead[]};
 export type ProspectPlan=ProspectFields&{id:string;updatedAt:string;updatedBy:string;createdAt:string};
 export type ProspectState={companyId:string;revision:number;plans:ProspectPlan[]};
@@ -17,7 +18,7 @@ export function parseProspectFields(raw:unknown):ProspectFields{
  if(![25,50,100,250,500].includes(limit)||typeof x.email!=="boolean"||typeof x.whatsapp!=="boolean"||(!x.email&&!x.whatsapp)||!Array.isArray(x.leads)||x.leads.length>limit)throw new ProspectError("Confira canais, limite e empresas.");
  const ids=new Set<string>();
  const leads=x.leads.map(rawLead=>{
-  const l=obj(rawLead);exact(l,["id","name","city","distance","source","status","contact"]);
+  const l=obj(rawLead);exact(l,["id","name","city","distance","source","status","contact","sdrDraft"]);
   const id=str(l.id,80);
   if((!uuid.test(id)&&!/^osm:(node|way|relation):[1-9][0-9]{0,15}$/.test(id))||ids.has(id))throw new ProspectError("Empresa duplicada ou identificação inválida.");
   ids.add(id);
@@ -26,7 +27,9 @@ export function parseProspectFields(raw:unknown):ProspectFields{
   const status=l.status as ProspectLead["status"];
   let contact:ProspectContact|undefined;
   if(l.contact!==undefined){try{contact=parseProspectContact(l.contact);}catch(e){throw new ProspectError(e instanceof Error?e.message:"Ficha comercial inválida.");}}
-  return {id,name:str(l.name,160),city:str(l.city,120),distance:l.distance,source:str(l.source,300),status,...(contact?{contact}:{})};
+  const lead:ProspectLead={id,name:str(l.name,160),city:str(l.city,120),distance:l.distance,source:str(l.source,300),status,...(contact?{contact}:{})};
+  if(l.sdrDraft!==undefined){try{const draft=parseSdrDraft(l.sdrDraft);if(!canPrepareSdr(lead,draft.channel))throw Error("Revise a empresa e o canal antes de salvar a abordagem.");lead.sdrDraft=draft;}catch(e){throw new ProspectError(e instanceof Error?e.message:"Rascunho inválido.");}}
+  return lead;
  });
  return {name:str(x.name,100),segment:str(x.segment,120),city:str(x.city,120),radius,service:str(x.service,120),limit,email:x.email,whatsapp:x.whatsapp,draft:str(x.draft,3000,0),leads};
 }
