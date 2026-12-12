@@ -18,9 +18,9 @@ test("envio de PDF revisado usa transporte simulado e a repetição conserva o I
    evolutionRequestWithConfig:async(config,path,payload)=>{calls.push({config,path,payload});return {key:{id:"fixture-pdf"}}}
  };
  vm.runInNewContext(stripTypeScriptTypes(source.replace(/^import .*$/gm,"").replace("export async function POST","async function POST")),sandbox);
- const submit=async (content,requestId="00000000-0000-4000-8000-000000000001")=>{
+ const submit=async (content,requestId="00000000-0000-4000-8000-000000000001",name="proposta.pdf",type="application/pdf")=>{
    const form=new FormData();
-   form.set("file",new File([content],"proposta.pdf",{type:"application/pdf"}));
+   form.set("file",new File([content],name,{type}));
    form.set("phone","5517999990000");form.set("requestId",requestId);
    return sandbox.POST({headers:new Headers({"content-length":"500","sec-fetch-site":"same-origin",origin:"https://fixture.invalid"}),nextUrl:new URL("https://fixture.invalid"),formData:async()=>form});
  };
@@ -46,4 +46,14 @@ test("envio de PDF revisado usa transporte simulado e a repetição conserva o I
  delete chat.messages[0].mediaFingerprint;
  assert.equal((await submit(content)).status,409);
  assert.equal(calls.length,2);
+ const video=Buffer.from("000000186674797069736f6d0000020069736f6d69736f32","hex");
+ const videoId="00000000-0000-4000-8000-000000000003";
+ assert.equal((await submit(video,videoId,"visita.mp4","video/mp4")).accepted,true);
+ assert.equal((await submit(video,videoId,"visita.mp4","video/mp4")).accepted,true);
+ assert.equal(calls.length,3);
+ assert.equal(calls[2].payload.mediatype,"video");
+ assert.equal(calls[2].payload.mimetype,"video/mp4");
+ assert.equal(calls[2].payload.fileName,"visita.mp4");
+ assert.deepEqual(Buffer.from(calls[2].payload.media,"base64"),video);
+ assert.equal(chat.messages[2].mediaKind,"vídeo");
 });

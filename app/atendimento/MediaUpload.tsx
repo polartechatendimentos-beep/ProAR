@@ -38,7 +38,7 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
   useEffect(() => {
     setMetadataDuration(null);
     setPreviewUrl("");
-    if (!file || (!file.type.startsWith("audio/") && file.type !== "application/pdf") || !file.size || file.size > mediaUploadLimit) return;
+    if (!file || (!file.type.startsWith("audio/") && file.type !== "application/pdf" && file.type !== "video/mp4") || !file.size || file.size > mediaUploadLimit) return;
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
@@ -220,6 +220,13 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
         }} aria-label={`Descartar ${item.name}`}>Descartar</button>
       </li>)}
     </ol>}
+    {previewUrl && file?.type === "video/mp4" && <div>
+      <video key={previewUrl} controls playsInline preload="metadata" src={previewUrl}
+        aria-label="Conferir vídeo antes do envio" style={{ width: "100%", maxHeight: "45vh" }}
+        onDurationChange={event => setMetadataDuration(event.currentTarget.duration)}
+        onError={() => setStatus("Seu navegador não conseguiu reproduzir este vídeo. Confira o arquivo antes de enviar.")}/>
+      {audioDurationLabel(metadataDuration, null) && <small>Duração do vídeo · {audioDurationLabel(metadataDuration, null)}</small>}
+    </div>}
     {previewUrl && file?.type === "application/pdf" && <a href={previewUrl} target="_blank" rel="noopener noreferrer">Conferir PDF antes de enviar</a>}
     {previewUrl && file?.type.startsWith("audio/") && <div>
       <audio key={previewUrl} controls preload="metadata" src={previewUrl} aria-label="Ouvir áudio antes do envio"
