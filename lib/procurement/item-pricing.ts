@@ -21,9 +21,9 @@ export function csvCell(value:unknown){
 export function proportionalUnitPrice(rawPrice:string,rawDiscount:string){
  const price=reviewNumber(rawPrice),discount=reviewNumber(rawDiscount);
  if(price===null||price<=0||discount===null||discount>=100)return null;
- const cents=Math.round(price*100),basisPoints=Math.round(discount*100);
- if(Math.abs(cents-price*100)>1e-5||Math.abs(basisPoints-discount*100)>1e-5)return null;
- const adjusted=Math.floor(cents*(10000-basisPoints)/10000+1e-8);
+ const cents=Math.round(price*100),basisPoints=Math.round(discount*10000);
+ if(Math.abs(cents-price*100)>1e-5||Math.abs(basisPoints-discount*10000)>1e-5)return null;
+ const adjusted=Number(BigInt(cents)*BigInt(1000000-basisPoints)/BigInt(1000000));
  return adjusted>0?adjusted/100:null;
 }
 export type ProposalItem={lot:string;code:string;description:string;unit:string;quantity:number;unitPrice:number;total:number};
