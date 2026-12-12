@@ -103,3 +103,8 @@ export function savedAttendanceSearches(raw: unknown): string[] {
   }
   return [...saved.values()];
 }
+
+export function matchesGroupMessage(message: MessagePreviewFields & { author: string }, query: string, media: string) {
+  if (media && message.mediaKind !== media) return false;
+  return matchesMessageSearch(message, query) || foldSearch(message.author).includes(foldSearch(query));
+}

@@ -79,3 +79,11 @@ test("anexo sem legenda tem texto pesquisável, preserva legenda e diferencia co
   assert.match(conversationMessageText({text}),/indisponível/);
   assert.equal(conversationMessageText(), "");
 });
+
+test("grupo combina participante, legenda ou nome de arquivo com o tipo escolhido", async()=>{
+  const {matchesGroupMessage}=await import("../lib/chatdesk-text-search.ts");
+  const message={author:"Técnica Júlia",text:"Casa de máquinas",mediaKind:"documento",mediaFileName:"Revisão.pdf"};
+  for(const term of ["tecnica julia","maquinas","revisao",""]) assert.equal(matchesGroupMessage(message,term,"documento"),true);
+  assert.equal(matchesGroupMessage(message,"julia","foto"),false);
+  assert.equal(matchesGroupMessage(message,"outro",""),false);
+});
