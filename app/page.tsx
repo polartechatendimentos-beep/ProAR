@@ -2070,10 +2070,12 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
     summary[label]={...item,source:label,count:(prior?.count??0)+(item.count??0),status:prior?prior.status==="ok"&&item.status==="ok"?"ok":"error":item.status,error:errors.length?[...new Set(errors)].join("; "):undefined,detail:details.length?[...new Set(details)].join(" "):undefined};
     return summary;
   },{}));
-  const visible=tenders.filter(item=>{
+  const scopedTenders=tenders.filter(item=>{
     const closing=item.dataEncerramentoProposta?new Date(item.dataEncerramentoProposta).getTime():Number.NaN;
-    return (typeof item.distanciaMirassol==="number"&&Number.isFinite(item.distanciaMirassol)&&item.distanciaMirassol<=radius)&&(hvacScope==="all"||hvacCategory(item.objetoCompra??"")===hvacScope)&&(!onlyOpen||(item.validationStatus!=="history"&&(!Number.isFinite(closing)||closing>=Date.now())));
+    return (typeof item.distanciaMirassol==="number"&&Number.isFinite(item.distanciaMirassol)&&item.distanciaMirassol<=radius)&&(!onlyOpen||(item.validationStatus!=="history"&&Number.isFinite(closing)&&closing>Date.now()));
   });
+  const visible=scopedTenders.filter(item=>hvacScope==="all"||hvacCategory(item.objetoCompra??"")===hvacScope);
+  const categorySummaries=([{id:"servicos",label:"Serviços de climatização"},{id:"equipamentos",label:"Equipamentos e materiais"},{id:"revisao",label:"Relevância a conferir"}] as const).map(category=>{const items=scopedTenders.filter(t=>hvacCategory(t.objetoCompra??"")===category.id);return {...category,count:items.length,total:items.reduce((sum,t)=>sum+(Number.isFinite(t.valorTotalEstimado)?t.valorTotalEstimado!:0),0)};});
   const sources=["Todos","PNCP","Portal Municipal","Compras.gov.br","BEC-SP","Portal de Compras Públicas","BLL Compras","Licitações-e"];
   const filteredCityDirectory=cityDirectory.filter(city=>`${city.name} ${city.uf}`.toLocaleLowerCase("pt-BR").includes(cityFilterText.trim().toLocaleLowerCase("pt-BR")));
   const saveSearch=()=>{
@@ -2102,7 +2104,7 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
         <button type="button" className="primary-btn procurement-search-button" disabled={loading} onClick={()=>void load(false)}><Search size={15}/>{loading?"Buscando fontes...":"Buscar oportunidades"}</button>      </div>
       <div className="panel" style={{padding:12,display:"grid",gap:8}}>
         <label>Tipo de oportunidade<select aria-label="Tipo de oportunidade HVAC" value={hvacScope} onChange={event=>setHvacScope(event.target.value as "all"|HvacCategory)}><option value="all">Todas de climatização (inclui revisão)</option><option value="servicos">Instalação, manutenção, PMOC e serviços</option><option value="equipamentos">Equipamentos, materiais e acessórios</option><option value="revisao">Objetos mistos / relevância a conferir</option></select></label>
-        <b>Varredura individual por município • PNCP</b><small>Consulta em lotes de três municípios, do mais próximo ao mais distante. Para ampliar a cobertura, avance pelos lotes; resultados são acumulados.</small>
+        <div className="bidding-summary">{categorySummaries.map(category=><article key={category.id}><button type="button" className="outline-btn" aria-pressed={hvacScope===category.id} onClick={()=>setHvacScope(current=>current===category.id?"all":category.id)}>{category.label}</button><small>{category.count} oportunidade(s)</small><strong>{category.total.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</strong><small>Soma dos valores estimados informados</small></article>)}</div><b>Varredura individual por município • PNCP</b><small>Consulta em lotes de três municípios, do mais próximo ao mais distante. Para ampliar a cobertura, avance pelos lotes; resultados são acumulados.</small>
         {regionalProgress&&<div role="status">{regionalProgress.attempted} de {regionalProgress.total} municípios tentados • {regionalProgress.complete} com todas as modalidades consultadas sem erro ou corte<progress style={{width:"100%"}} value={regionalProgress.attempted} max={regionalProgress.total||1}/></div>}
         <button type="button" className="outline-btn" disabled={loading||regionalBusy||!!query.trim()||municipalityMode!=="all"||source!=="Todos"} onClick={()=>void scanRegional()}>{regionalBusy?"Consultando lote…":regionalProgress?.next===null?"Reiniciar varredura municipal":regionalProgress?"Continuar varredura municipal":"Iniciar varredura municipal"}</button>
         {regionalBusy&&<button type="button" className="outline-btn" onClick={()=>regionalAbort.current?.abort()}>Interromper consulta</button>}
