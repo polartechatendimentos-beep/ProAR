@@ -21,6 +21,7 @@ export function financeOverview(titles:readonly FinanceTitle[],today:string){
  const ids=new Map<string,number>();
  for(const t of titles)if(typeof t?.id==="string"&&t.id.trim())ids.set(t.id,(ids.get(t.id)??0)+1);
  const receive=bucket(),pay=bucket();let excluded=0,closed=0,cancelled=0;
+ const collection:{id:string;dueDate:string;amountCents:number;daysLate:number;stage:"before_due"|"due_today"|"late_1_7"|"late_8_30"|"late_31_plus"}[]=[];
  const calendar=Array.from({length:90},(_,i)=>({date:new Date(Date.parse(today)+i*86400000).toISOString().slice(0,10),receiveCents:0,payCents:0,receiveCount:0,payCount:0}));
  for(const t of titles){
   if(!t||typeof t.id!=="string"||!t.id.trim()||ids.get(t.id)!==1){excluded++;continue;}
@@ -33,12 +34,13 @@ export function financeOverview(titles:readonly FinanceTitle[],today:string){
   const b=isPay?pay:receive,open=v-s; b.count++;b.cents+=open;
   const d=t.dueDate??t.date;
   const range=b.aging[financeAgingRange(d,today)];range.count++;range.cents+=open;
-  if(financeDay(d)){const offset=Math.round((Date.parse(d)-Date.parse(today))/86400000);const day=calendar[offset];if(day){if(isPay){day.payCents+=open;day.payCount++;}else{day.receiveCents+=open;day.receiveCount++;}}}
+  if(financeDay(d)){const offset=Math.round((Date.parse(d)-Date.parse(today))/86400000);const day=calendar[offset];if(day){if(isPay){day.payCents+=open;day.payCount++;}else{day.receiveCents+=open;day.receiveCount++;}}if(!isPay&&offset<=3){const daysLate=-offset;collection.push({id:t.id,dueDate:d,amountCents:open,daysLate,stage:offset>0?"before_due":offset===0?"due_today":daysLate<=7?"late_1_7":daysLate<=30?"late_8_30":"late_31_plus"});}}
   if(!financeDay(d)){b.undatedCount++;b.undatedCents+=open;}
   else if(d<today){b.overdueCount++;b.overdueCents+=open;}
   else if(d===today){b.dueTodayCount++;b.dueTodayCents+=open;}
  }
- return {today,receive,pay,calendar,excluded,closed,cancelled,total:titles.length,complete:excluded===0,netOpenCents:receive.cents-pay.cents};
+ collection.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||a.id.localeCompare(b.id));
+ return {today,receive,pay,calendar,collection:{total:collection.length,items:collection.slice(0,50)},excluded,closed,cancelled,total:titles.length,complete:excluded===0,netOpenCents:receive.cents-pay.cents};
 }
 export function hybridBillingReadiness(titles:readonly FinanceTitle[],titleId:string,today:string){
  if(!financeDay(today)||titles.length>10000||typeof titleId!=="string"||!titleId.trim())throw Error("Seleção inválida.");
