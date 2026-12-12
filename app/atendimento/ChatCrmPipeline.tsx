@@ -3,8 +3,9 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
 import {CrmConversionReport} from "./CrmConversionReport";
+import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
 
-type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean};
+type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
@@ -97,6 +98,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
 
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
+ const postSaleItems=postSaleCandidates(allItems);
  const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
@@ -129,6 +131,17 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    <button type="button" aria-pressed={recoveryOnly} onClick={()=>{setRecoveryOnly(value=>!value);setSearch("");setSourceFilter("Todas");}}>{recoveryOnly?"Mostrar todas as oportunidades":"Ver orçamentos para retorno"}</button>
    <small>Confira a resposta, a validade da proposta e a autorização do cliente antes de qualquer contato. Nenhum disparo é realizado automaticamente.</small>
   </section>}
+  {board&&<details className={styles.crmRecoveryPanel}>
+   <summary>Pós-venda e satisfação · {postSaleItems.length} serviços para revisar</summary>
+   <small>OS concluídas ou finalizadas no histórico recente desta página, para contatos elegíveis sem tarefa pendente. Confira se já houve retorno antes de preparar outro.</small>
+   {postSaleItems.length===0&&<p>Nenhum serviço elegível nesta página.</p>}
+   {postSaleItems.map(({phone,customerName,order})=><article key={order.id} className={styles.crmCardActions}>
+    <span><strong>{customerName}</strong> · {order.service||"Serviço"} · OS {order.id}</span>
+    <Link href={"/?tab=os&registro="+encodeURIComponent(order.id)}>Ver OS</Link>
+    {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar pós-venda</button>}
+   </article>)}
+   <small>A pesquisa e a mensagem devem ser revisadas pela equipe. Nada é enviado automaticamente.</small>
+  </details>}
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
