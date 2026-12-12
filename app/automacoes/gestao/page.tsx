@@ -14,6 +14,7 @@ import OrderMarginScenario from "./OrderMarginScenario";
 import PortfolioMargin from "./PortfolioMargin";
 import ExecutiveDashboard from "./ExecutiveDashboard";
 import FinancePeriodComparison from "./FinancePeriodComparison";
+import BudgetPlanEditor from "./BudgetPlanEditor";
 import MerchantReceipts from "./MerchantReceipts";
 import BankBatchPreview from "./BankBatchPreview";
 import {useCallback,useEffect,useState} from "react";
@@ -35,6 +36,7 @@ export default function Backoffice(){
  {data?.finance&&<RecurringBillingPreview/>}
  {data?.finance&&<ExecutiveDashboard/>}
  {data?.finance&&<FinancePeriodComparison/>}
+ {data?.finance&&<BudgetPlanEditor/>}
  {data?.finance&&<FinancialOverview/>}
  {data?.finance&&<CreditReview/>}
  {data?.finance&&<CompetenceResult/>}
