@@ -12,6 +12,20 @@ const spTime=(date:Date)=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao
 export const QUICK_SCHEDULE_DURATION=120; // Same initial duration as the OS review.
 export type QuickSlot={date:string;time:string;tech:string};
 export class QuickScheduleInputError extends Error {}
+/** Reject task fragments, not real client names. A missing name is safer than a guessed one. */
+export function isQuickClientName(value:unknown):value is string{
+ if(typeof value!=="string")return false;
+ const name=value.trim(),normalized=fold(name);
+ return name.length>=2&&name.length<=180&&/^[\p{L}][\p{L}\p{N} .&'’()-]*$/u.test(name)&&!/\b(?:visita|visitar|orcamento|cotacao|vistoria|agendar|agendamento|marcar|instalacao|instalar|manutencao|higienizacao|limpeza|retirada|remocao|desinstalacao|servico|atendimento|horario|amanha|hoje|cliente|rua|avenida|ar condicionado)\b/.test(normalized)&&!/\b(?:para|com|de|do|da|em)$/.test(normalized);
+}
+function serviceFirstClient(text:string,start:number,end:number){
+ const segment=text.slice(start,end);
+ const explicit=/(?:^|[,;]\s*|\s)\b(?:cliente|nome(?: do cliente)?)\s*[:=-]\s*([^,;]+?)(?=\s+(?:as|dia|em)\b|[,;]|$)/iu.exec(segment);
+ if(explicit&&isQuickClientName(explicit[1].trim()))return explicit[1].trim();
+ // A comma-delimited, name-like segment after service details is a suggestion only.
+ const parts=segment.split(/[,;]/).slice(1).map(part=>part.trim().replace(/\s+(?:dia|às|as|para)\s+.*$/iu,"").trim());
+ return parts.find(part=>/^[\p{L}]+(?:\s+[\p{L}.'’-]+){1,5}$/u.test(part)&&isQuickClientName(part)&&!/^(?:bairro|cidade|bloco|apto|apartamento|numero|número|segunda|terça|quarta|quinta|sexta|sábado|domingo)\b/iu.test(part))||null;
+}
 export function parseQuickSchedule(text:string,now=new Date()){
  const value=text.replace(/\s+/g," ").trim(), lower=fold(value), today=agendaToday(now);
  if(/\b(?:reagend\w+|remarc\w+|alterar (?:a )?data|cancel\w+|os-\d+)\b/.test(lower))throw new QuickScheduleInputError("Para alterar uma visita, abra a OS existente na Agenda.");
@@ -57,13 +71,14 @@ export function parseQuickSchedule(text:string,now=new Date()){
  const nameSegment=value.slice(prefix,boundaries.length?Math.min(...boundaries):undefined).split(/\s+[-–—]\s+|[;,]/)[0].replace(/\s+(?:para|p\/|com)$/i,"");
  // Keep the contact's role and organization separate from the person's name.
  const roleMatch=/\s+(porteir[oa]|recepcionista|gerente|síndic[oa]|sindic[oa]|responsável|responsavel|encarregad[oa]|zelador[a]?)(?:\s+(?:(?:da|do|de)\s+)?(.+))?$/iu.exec(nameSegment);
- const name=cleanup(roleMatch?nameSegment.slice(0,roleMatch.index):nameSegment);
+ const candidate=cleanup(roleMatch?nameSegment.slice(0,roleMatch.index):nameSegment);
+ const name=isQuickClientName(candidate)?candidate:serviceToken?serviceFirstClient(value,serviceToken.index+serviceToken[0].length,Math.min(...[streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>serviceToken.index))):null;
  const contactRole=cleanup(roleMatch?.[1]||"");
  const organization=cleanup(roleMatch?.[2]||"");
  const serviceNotes=serviceToken?cleanup(value.slice(serviceToken.index+serviceToken[0].length,Math.min(...[streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>serviceToken.index))),400):null;
  const notes=cleanup([serviceNotes,contactRole?[name,contactRole,organization].filter(Boolean).join(" • "):null].filter(Boolean).join(" • "),400);
  return {
-  fields:{client:{contactRole,organization,name:name&&/^[\p{L}][\p{L} .'’-]+$/u.test(name)?name:null,phone:phoneMatch?.[1]||null},
+  fields:{client:{contactRole,organization,name:isQuickClientName(name)?name:null,phone:phoneMatch?.[1]||null},
    address:{street:cleanup(streetMatch?.[1]||addressChunk),number:streetMatch?.[2]||null,neighborhood:null,city:null,complement:addressTail},
    appointment:{service,equipment:serviceNotes?.match(/\b(?:dois|duas|tr[eê]s|\d+)\s+(?:ar(?:es)?(?:[ -]condicionado[s]?)?|aparelhos?|splits?)\b/i)?.[0]||null,date,time,technician:null,urgency:/\burgente\b/.test(lower)?"Urgente":null,notes}},
   uncertainDate,
