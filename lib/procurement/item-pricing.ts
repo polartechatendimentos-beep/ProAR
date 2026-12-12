@@ -16,3 +16,26 @@ export function csvCell(value:unknown){
  if(/^\s*[=+\-@\t\r]/.test(text))text="'"+text;
  return '"'+text.replaceAll('"','""')+'"';
 }
+
+/** A percentage discount is rounded down at unit-price precision, never up. */
+export function proportionalUnitPrice(rawPrice:string,rawDiscount:string){
+ const price=reviewNumber(rawPrice),discount=reviewNumber(rawDiscount);
+ if(price===null||price<=0||discount===null||discount>=100)return null;
+ const cents=Math.round(price*100),basisPoints=Math.round(discount*100);
+ if(Math.abs(cents-price*100)>1e-5||Math.abs(basisPoints-discount*100)>1e-5)return null;
+ const adjusted=Math.floor(cents*(10000-basisPoints)/10000+1e-8);
+ return adjusted>0?adjusted/100:null;
+}
+export type ProposalItem={lot:string;code:string;description:string;unit:string;quantity:number;unitPrice:number;total:number};
+export function buildProposalItems(items:Array<{lot:string;code:string;description:string;unit:string}>,rows:ReviewPriceRow[],lot:string,discount:string){
+ if(items.length!==rows.length)throw new Error("Itens e preços não correspondem.");
+ const selected=items.map((item,i)=>({item,row:rows[i]})).filter(({item})=>lot==="__all__"||item.lot===lot);
+ if(!selected.length)throw new Error("Selecione um lote com itens.");
+ return selected.map(({item,row})=>{
+  const reviewed=reviewPrice(row),unitPrice=proportionalUnitPrice(row.price,discount),quantity=reviewNumber(row.quantity);
+  if(!reviewed||unitPrice===null||quantity===null||!item.description.trim()||!item.unit.trim()||!item.code.trim())throw new Error("Confira todos os itens selecionados, identificadores, unidades, quantidades e preços.");
+  const adjusted=reviewPrice({...row,price:unitPrice.toFixed(2)});
+  if(!adjusted||adjusted.negativeMargin||adjusted.aboveCeiling===true)throw new Error("Há item abaixo do custo ou acima do teto informado. Revise o desconto.");
+  return {...item,quantity,unitPrice,total:adjusted.totalPrice,cost:adjusted.totalCost,ceilingKnown:adjusted.aboveCeiling!==null};
+ });
+}
