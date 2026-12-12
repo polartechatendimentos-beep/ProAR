@@ -1,3 +1,4 @@
+import {financeCents} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
 import {bankEvidenceMatches,bankReference} from "./automation-bank-preview.ts";
 import {PDV_SETTLEMENT_METHODS,isPdvTermTitle,openReceivableCents,validPdvDate,type Receivable} from "./pdv-receivables.ts";
@@ -549,7 +550,10 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     for (const row of corrections) {
       if (!products.some(product=>product.id===row.productId)) throw new OperationError("Material sem cadastro válido no catálogo.");
       if (row.delta<0 && stockBalanceAtLocation(stock,row.productId,row.type,row.location)+1e-9 < -row.delta) throw new OperationError("Saldo insuficiente no local de origem para ajustar o consumo.");
-      addMovement({id:`CONSUMPTION-${crypto.randomUUID()}`,productId:row.productId,[field]:record.id,quantity:row.delta,kind:row.delta>0?"Estorno":"Saída",sourceType:row.type,sourceId:row.location,createdAt:now,user:actor.username,reason:record.changeReason || record.cancellationReason || "Conferência do consumo registrado"},stock);
+      const costMatches=products.filter(product=>product.id===row.productId);
+      const costReference=field==="serviceOrderId"&&row.delta<0&&costMatches.length===1?financeCents(costMatches[0].cost):null;
+      const valuation=costReference!==null&&costReference>0?{unitCostReferenceCents:costReference,costReferenceSource:"catalog_at_withdrawal"}:{};
+      addMovement({id:`CONSUMPTION-${crypto.randomUUID()}`,productId:row.productId,[field]:record.id,quantity:row.delta,kind:row.delta>0?"Estorno":"Saída",sourceType:row.type,sourceId:row.location,createdAt:now,user:actor.username,reason:record.changeReason || record.cancellationReason || "Conferência do consumo registrado",...valuation},stock);
     }
   }
   for (const order of list(next.serviceOrders)) {
