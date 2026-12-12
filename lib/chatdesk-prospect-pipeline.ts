@@ -1,0 +1,75 @@
+import type {ProspectState,ProspectLead} from "./chatdesk-prospect-plans.ts";
+import {prospectBlockKeys} from "./chatdesk-prospect-campaign.ts";
+export const pipelineStages=["novo","qualificado","contato_registrado","negociacao","visita_planejada","proposta","ganho","perdido"] as const;
+export type PipelineStage=typeof pipelineStages[number];
+export const stageLabels:Record<PipelineStage,string>={novo:"Novo",qualificado:"Qualificado",contato_registrado:"Contato registrado",negociacao:"Negociação",visita_planejada:"Visita planejada",proposta:"Proposta",ganho:"Ganho",perdido:"Perdido"};
+export const actionKinds=["nenhuma","revisao","retorno","visita","proposta"] as const;
+export type ActionKind=typeof actionKinds[number];
+export type PipelineFields={stage:PipelineStage;nextAction:ActionKind;dueDate:string;estimateCents:number;note:string};
+export type PipelineEvent={stage:PipelineStage;nextAction:ActionKind;dueDate:string;estimateCents:number;note:string;actor:string;at:string};
+export type PipelineRecord=PipelineFields&{planId:string;leadId:string;updatedAt:string;updatedBy:string;history:PipelineEvent[]};
+export type PipelineCommand={revision:number;planId:string;leadId:string;fields:PipelineFields};
+const validId=(v:unknown):v is string=>typeof v==="string"&&/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|osm:(?:node|way|relation):[1-9][0-9]{0,15})$/i.test(v);
+export class PipelineError extends Error{status:number;constructor(message:string,status=400){super(message);this.status=status;}}
+function object(v:unknown){if(!v||typeof v!=="object"||Array.isArray(v))throw new PipelineError("Dados inválidos.");return v as Record<string,unknown>;}
+function date(v:unknown){if(typeof v!=="string"||v.length>10||v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v))throw new PipelineError("Data inválida.");return v;}
+export function parsePipelineFields(v:unknown):PipelineFields{
+ const x=object(v);
+ if(Object.keys(x).some(k=>!["stage","nextAction","dueDate","estimateCents","note"].includes(k)))throw new PipelineError("Campo não permitido.");
+ if(!pipelineStages.includes(x.stage as PipelineStage)||!actionKinds.includes(x.nextAction as ActionKind))throw new PipelineError("Etapa ou tarefa inválida.");
+ const stage=x.stage as PipelineStage,nextAction=x.nextAction as ActionKind,dueDate=date(x.dueDate);
+ if((nextAction==="nenhuma")!==(!dueDate))throw new PipelineError("Informe a data da próxima tarefa ou selecione nenhuma.");
+ if((stage==="ganho"||stage==="perdido")&&nextAction!=="nenhuma")throw new PipelineError("Encerre a próxima tarefa antes de concluir a oportunidade.");
+ if(typeof x.estimateCents!=="number"||!Number.isSafeInteger(x.estimateCents)||x.estimateCents<0||x.estimateCents>1000000000)throw new PipelineError("Valor estimado inválido.");
+ if(typeof x.note!=="string"||x.note.length>500)throw new PipelineError("Observação inválida.");
+ return {stage,nextAction,dueDate,estimateCents:x.estimateCents,note:x.note.trim()};
+}
+export function parsePipelineCommand(v:unknown):PipelineCommand{
+ const x=object(v);
+ if(Object.keys(x).some(k=>!["revision","planId","leadId","fields"].includes(k))||typeof x.revision!=="number"||!Number.isSafeInteger(x.revision)||x.revision<0||!validId(x.planId)||x.planId.startsWith("osm:")||!validId(x.leadId))throw new PipelineError("Identificação ou revisão inválida.");
+ return {revision:x.revision,planId:x.planId,leadId:x.leadId,fields:parsePipelineFields(x.fields)};
+}
+export function pipelineBlocked(state:ProspectState,lead:ProspectLead){
+ const keys=new Set(prospectBlockKeys(lead));
+ return lead.contact?.review==="nao_contatar"||state.blocks?.some(b=>keys.has(b.key))===true||state.plans.some(p=>p.leads.some(l=>l.contact?.review==="nao_contatar"&&prospectBlockKeys(l).some(k=>keys.has(k))));
+}
+export function defaultPipeline(lead:ProspectLead):PipelineFields{return {stage:lead.status==="qualificado"?"qualificado":lead.status==="descartado"?"perdido":"novo",nextAction:"nenhuma",dueDate:"",estimateCents:0,note:""};}
+export function validatePipelineRecords(raw:unknown,state:ProspectState):raw is PipelineRecord[]{
+ if(!Array.isArray(raw)||raw.length>10000)return false;
+ const seen=new Set<string>();
+ try{for(const r of raw){
+  const key=r.planId+":"+r.leadId;
+  if(!validId(r.planId)||!validId(r.leadId)||seen.has(key)||!state.plans.some(p=>p.id===r.planId&&p.leads.some(l=>l.id===r.leadId))||typeof r.updatedAt!=="string"||!Number.isFinite(Date.parse(r.updatedAt))||typeof r.updatedBy!=="string"||!r.updatedBy.trim()||r.updatedBy.length>120||!Array.isArray(r.history)||r.history.length>30||!r.history.length)return false;
+  seen.add(key);
+  parsePipelineFields({stage:r.stage,nextAction:r.nextAction,dueDate:r.dueDate,estimateCents:r.estimateCents,note:r.note});
+  for(const e of r.history){if(typeof e.actor!=="string"||!e.actor.trim()||e.actor.length>120||typeof e.at!=="string"||!Number.isFinite(Date.parse(e.at)))return false;parsePipelineFields({stage:e.stage,nextAction:e.nextAction,dueDate:e.dueDate,estimateCents:e.estimateCents,note:e.note});}
+ }}catch{return false;}
+ return true;
+}
+export function applyPipelineCommand(state:ProspectState,cmd:PipelineCommand,actor:string,at:string):ProspectState{
+ if(cmd.revision!==state.revision)throw new PipelineError("Pesquisa alterada. Atualize o funil.",409);
+ const plan=state.plans.find(p=>p.id===cmd.planId),lead=plan?.leads.find(l=>l.id===cmd.leadId);
+ if(!lead||!plan)throw new PipelineError("Oportunidade não encontrada.",404);
+ const fields=parsePipelineFields(cmd.fields);
+ const blocked=pipelineBlocked(state,lead);
+ if((blocked||lead.status==="descartado"||lead.distance>plan.radius)&&(fields.stage!=="perdido"||fields.nextAction!=="nenhuma"))throw new PipelineError("Oportunidade bloqueada, descartada ou fora do raio. Apenas encerramento sem tarefa é permitido.",409);
+ if(lead.status!=="qualificado"&&!["novo","perdido"].includes(fields.stage))throw new PipelineError("Qualifique a empresa na pesquisa antes de avançar.",409);
+ const old=state.pipeline?.find(r=>r.planId===cmd.planId&&r.leadId===cmd.leadId);
+ if(old?.history.length===30)throw new PipelineError("Limite de histórico desta oportunidade atingido.",409);
+ const record:PipelineRecord={...fields,planId:cmd.planId,leadId:cmd.leadId,updatedAt:at,updatedBy:actor,history:[...(old?.history||[]),{...fields,actor,at}]};
+ return {...state,revision:state.revision+1,pipeline:[...(state.pipeline||[]).filter(r=>r.planId!==cmd.planId||r.leadId!==cmd.leadId),record]};
+}
+export function pipelineView(state:ProspectState,planId:string,today:string){
+ const plan=state.plans.find(p=>p.id===planId);
+ if(!plan)throw new PipelineError("Pesquisa não encontrada.",404);
+ const records=new Map((state.pipeline||[]).filter(r=>r.planId===planId).map(r=>[r.leadId,r]));
+ const rows=plan.leads.map(lead=>{
+  const record=records.get(lead.id),fields:PipelineFields=record||defaultPipeline(lead);
+  const blocked=pipelineBlocked(state,lead)||lead.status==="descartado"||lead.distance>plan.radius;
+  return {id:lead.id,name:lead.name,city:lead.city,blocked,qualified:lead.status==="qualificado",fields:{stage:fields.stage,nextAction:fields.nextAction,dueDate:fields.dueDate,estimateCents:fields.estimateCents,note:fields.note},history:record?.history||[],overdue:!blocked&&fields.nextAction!=="nenhuma"&&fields.dueDate<today,dueToday:!blocked&&fields.nextAction!=="nenhuma"&&fields.dueDate===today};
+ });
+ const counts=Object.fromEntries(pipelineStages.map(s=>[s,rows.filter(r=>!r.blocked&&r.fields.stage===s).length]));
+ const open=rows.filter(r=>!r.blocked&&!["ganho","perdido"].includes(r.fields.stage));
+ const won=rows.filter(r=>!r.blocked&&r.fields.stage==="ganho").length,lost=rows.filter(r=>!r.blocked&&r.fields.stage==="perdido").length;
+ return {planName:plan.name,revision:state.revision,rows,counts,metrics:{total:rows.length,blocked:rows.filter(r=>r.blocked).length,open:open.length,overdue:rows.filter(r=>r.overdue).length,dueToday:rows.filter(r=>r.dueToday).length,estimateCents:open.reduce((n,r)=>n+r.fields.estimateCents,0),won,lost}};
+}
