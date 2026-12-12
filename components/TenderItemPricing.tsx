@@ -13,9 +13,10 @@ export function TenderItemPricing({items,context,companyDefaults,catalog=[]}:{ca
  const selected=candidates.find(candidate=>candidate.key===catalogKey);
  const unitMatches=!!selected&&catalogUnitMatches(selected.unit,items[catalogIndex]?.unit||"");
  const applyReference=(field:"cost"|"price")=>{
-  if(!selected||!unitMatches||!unitConfirmed||selected[field]===null)return;
-  update(catalogIndex,{[field]:selected[field].toFixed(2)});
-  setReferences(old=>({...old,[catalogIndex]:(old[catalogIndex]?old[catalogIndex]+" | ":"")+selected.name+" • "+(field==="cost"?"custo de referência":"preço de referência")+" "+money(selected[field])+" / "+selected.unit}));
+  if(!selected||!unitMatches||!unitConfirmed)return;
+  const amount=selected[field];if(amount===null)return;
+  update(catalogIndex,{[field]:amount.toFixed(2)});
+  setReferences(old=>({...old,[catalogIndex]:(old[catalogIndex]?old[catalogIndex]+" | ":"")+selected.name+" • "+(field==="cost"?"custo de referência":"preço de referência")+" "+money(amount)+" / "+selected.unit}));
  };
  const calculated=rows.map(reviewPrice),valid=calculated.filter(result=>result!==null);
  const total=valid.reduce((sum,result)=>sum+result.totalPrice,0),cost=valid.reduce((sum,result)=>sum+result.totalCost,0);
