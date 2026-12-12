@@ -30,7 +30,7 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 ## Ficha comercial
 - Quando informado na fonte cartográfica, o site é apresentado como dado não revisado; e-mails e telefones não são coletados automaticamente. O operador pode registrar canais institucionais, fonte e observações e revisar manualmente os dados.
 - Validação sintática de URL, e-mail e telefone brasileiro; não comprova existência, entrega ou vínculo ao WhatsApp. Alterar campos de uma ficha revisada exige nova revisão.
-- A opção não contatar reduz a prioridade a zero e se limita à pesquisa atual. Não é a lista global de bloqueio; a integração com consentimentos e bloqueios globais precisa anteceder qualquer implementação de envio.
+- A opção não contatar reduz a prioridade a zero. Ao salvar, registra os identificadores comerciais disponíveis na lista persistente de bloqueios da prospecção da empresa; não equivale a bloqueio de todos os módulos.
 - A ficha deve ser aplicada ao rascunho e a pesquisa salva na biblioteca. Dados revisados não autorizam marketing. A exportação continua sendo rascunho, não lista de envio. Validar edição, persistência, filtros, isolamento e fontes antes de publicar.
 
 ## Assistente SDR individual
@@ -38,3 +38,10 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 - A IA reutiliza a credencial OpenAI da própria empresa. Sem credencial própria ou em caso de falha, retorna modelo local identificado; não usa chave compartilhada do ambiente. Apenas quatro campos de catálogo (segmento, serviço, canal e tom) são enviados à IA. O nome do destinatário e a assinatura são acrescentados localmente.
 - A mensagem é editável, inclui instrução de recusa e pode ser aplicada à ficha. Salvar a pesquisa persiste uma abordagem individual por empresa. Alterar ficha ou desqualificar a empresa invalida o rascunho anterior. A revisão não comprova consentimento. Nenhum disparo, follow-up ou agendamento é executado.
 - Validar em preview: modelo local, ausência de credencial, solicitação autorizada à IA em conta de teste, recusa, campos inválidos, mudança de canal, edição, persistência e troca de empresa. Aplicar limites de uso do provedor antes de uso operacional. A IA gera texto, não investiga o destinatário nem qualifica automaticamente.
+
+## Revisão de campanha e bloqueios
+- Na biblioteca, selecione Revisar campanha e Conferir público salvo. O servidor verifica raio, qualificação, rascunho, canal planejado, revisão de contato, duplicidade e bloqueios. Não usa alterações locais não salvas.
+- A recusa registra identificadores disponíveis (objeto OSM, telefone, e-mail) na mesma persistência da empresa, inclusive após exclusão da pesquisa. Sem identificador reconhecível, a recusa permanece local. Não existe desbloqueio pela interface nesta etapa. O cadastro não cobre outros módulos de envio.
+- Para WhatsApp, consulta registro de atendimento da própria empresa e exige consentimento explícito de marketing com evidência e sem recusa, reutilizando a regra de transmissões. Limite inicial de 50 telefones por conferência, em lotes de cinco; os demais ficam sem confirmação. Falha de consulta invalida a conferência. E-mail sempre permanece pendente de avaliação de base legal e bloqueios.
+- A revisão é pontual e não autoriza envio. Não há aprovação final, fila de disparo, integração global de bloqueios, agendamento ou follow-up. Antes de qualquer envio futuro, revalidar consentimentos, bloqueios de todos os módulos, regras do provedor e finalidade.
+- Testar pesquisas distintas com mesmo identificador, recusa e exclusão, consentimento concedido/revogado, duplicidade, falhas da base, isolamento de empresa e limite de 50.
