@@ -12,8 +12,8 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
  const active=useRef<AbortController|null>(null);
- const baseline=useRef("");
- const dirty=Boolean(baseline.current&&baseline.current!==JSON.stringify({name,fields}));
+ const [baseline,setBaseline]=useState("");
+ const dirty=Boolean(baseline&&baseline!==JSON.stringify({name,fields}));
  const endpoint="/api/atendimento/prospeccao/pesquisas";
  useEffect(()=>{
   const controller=new AbortController();active.current=controller;
@@ -34,7 +34,7 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}
    const result=await response.json();
    if(controller.signal.aborted)return;
    if(!response.ok)throw Error(result.error||"Biblioteca indisponível.");
-   setLibrary(result);setId("");baseline.current="";
+   setLibrary(result);setId("");setBaseline("");
    setNotice("Biblioteca atualizada. Abra uma pesquisa salva para editá-la; o conteúdo atual só pode ser salvo como nova pesquisa.");
   }catch(error){if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha na consulta.");}
   finally{if(!controller.signal.aborted)setBusy(false);}
@@ -43,12 +43,12 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}
   if(searchBusy||busy||!confirmReplace())return;
   const {id:planId,name:planName,createdAt:_created,updatedAt:_updated,updatedBy:_actor,...rest}=plan;
   void _created;void _updated;void _actor;
-  baseline.current=JSON.stringify({name:planName,fields:rest});
+  setBaseline(JSON.stringify({name:planName,fields:rest}));
   setId(planId);setName(planName);onLoad(plan);setNotice("Pesquisa carregada.");
  }
  function newPlan(){
   if(busy||searchBusy||!confirmReplace())return;
-  baseline.current="";setName("");setId("");onNew();setNotice("Nova pesquisa iniciada.");
+  setBaseline("");setName("");setId("");onNew();setNotice("Nova pesquisa iniciada.");
  }
  async function command(operation:"save"|"delete",targetId:string){
   if(!library||busy||searchBusy)return;
@@ -59,11 +59,11 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}
    const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({revision:library.revision,operation,id:targetId,...(operation==="save"?{fields:snapshot}:{})}),signal:controller.signal});
    const result=await response.json();
    if(controller.signal.aborted)return;
-   if(response.status===409){setLibrary(null);setId("");baseline.current="";throw Error(result.error||"Conflito de edição. Atualize a biblioteca.");}
+   if(response.status===409){setLibrary(null);setId("");setBaseline("");throw Error(result.error||"Conflito de edição. Atualize a biblioteca.");}
    if(!response.ok)throw Error(result.error||"Não foi possível salvar.");
    setLibrary(result);
-   if(operation==="save"){setId(targetId);setName(snapshot.name);baseline.current=JSON.stringify({name:snapshot.name,fields});setNotice("Pesquisa salva no cadastro da empresa. Nenhuma mensagem enviada.");}
-   else{if(id===targetId){setId("");baseline.current="";}setNotice("Pesquisa removida da biblioteca. O conteúdo aberto permanece até ser substituído.");}
+   if(operation==="save"){setId(targetId);setName(snapshot.name);setBaseline(JSON.stringify({name:snapshot.name,fields}));setNotice("Pesquisa salva no cadastro da empresa. Nenhuma mensagem enviada.");}
+   else{if(id===targetId){setId("");setBaseline("");}setNotice("Pesquisa removida da biblioteca. O conteúdo aberto permanece até ser substituído.");}
   }catch(error){if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha ao salvar.");}
   finally{if(!controller.signal.aborted)setBusy(false);}
  }
