@@ -9,7 +9,7 @@ import { moduleBrandTone } from "@/lib/proar-brand-palette";
 import { ProarModuleTitle } from "@/components/ProarModuleTitle";
 import { MessageHighlight } from "./MessageHighlight";
 import { ReceivedAttachment } from './ReceivedAttachment';
-import { inboxItems, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
+import { inboxView, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
 import { ChatCrmPipeline } from "./ChatCrmPipeline";
 import { CompanyAttendanceProfile } from "./CompanyAttendanceProfile";
 import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
@@ -570,14 +570,14 @@ export default function Atendimento() {
   const filtered = supervisorOnly&&queue?.actor.admin ? supervisorOverdue.map(entry=>entry.chat) : (waitingOnly || workFilter === "teamReply") ? unansweredChats(matching,queueClock).map(entry=>entry.chat) : sortChatQueue(matching,queueClock).sort((a,b)=> Number(chatQueuePriority(b,queueClock).urgent) - Number(chatQueuePriority(a,queueClock).urgent) || Number(visitNeedsAttention(b)) - Number(visitNeedsAttention(a)));
   const onlyWhatsAppFilters = mine || waitingOnly || supervisorOnly || sector !== "Todos" ||
     workFilter !== "all" || queueFilterActive || viewActive;
-  const unifiedRows = inboxItems(filtered, mailInbox.items, {
+  const {rows: unifiedRows, counts: channelCounts} = inboxView(filtered, mailInbox.items, {
     channel: inboxChannel, search, whatsappFilters: onlyWhatsAppFilters,
     prioritized: item => {
       const priority = chatQueuePriority(item, queueClock);
       return priority.urgent || priority.waiting || priority.handoff;
     },
   });
-  const channelCounts = {all:filtered.length+mailInbox.items.length, whatsapp:filtered.length, email:mailInbox.items.length};
+  const mailOnly = inboxChannel === "email";
 
   const queueSummary=chatdeskSummary(queue?.items||[],queueClock);
   const loadedUnanswered=queue?.actor.admin?unansweredChats(queue.items,queueClock):[];
@@ -860,7 +860,7 @@ export default function Atendimento() {
         {queue.hasMore && <small>Entre as conversas carregadas com os filtros atuais.</small>}</div>
       <div className={styles.nextChatActions}><button type="button" onClick={()=>selectConversation(nextChat.chat.phone)}>Abrir conversa <ChevronRight size={15} aria-hidden="true"/></button>{answerButton(nextChat.chat)}{nextClaim && <button type="button" disabled={busy || dismissBusy} title={nextClaim.chat.name || "Conversa sem responsável"} onClick={() => void claimNext(nextClaim.chat)}>Assumir próxima sem responsável</button>}</div>
     </section>}<nav className={styles.mobileNav} aria-label="Visão do atendimento"><button aria-pressed={mobilePane==="fila"} onClick={()=>setMobilePane("fila")}>Fila {unifiedRows.length}</button><button disabled={!selected} aria-pressed={mobilePane==="conversa"} onClick={()=>setMobilePane("conversa")}>Conversa</button><button disabled={!chat} aria-pressed={mobilePane==="ficha"} onClick={()=>{setAssistantOpen(true);setMobilePane("ficha");}}>Ficha</button></nav><div data-pane={mobilePane} className={`${styles.desk} ${!chat ? styles.deskIdle : ""} ${!assistantOpen ? styles.deskCollapsed : ""}`}>
-      <aside className={styles.queue} aria-label="Caixa de entrada"><div className={styles.queueControls}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{unifiedRows.length}</span></h2></div>{(queue.actor.admin||queue.actor.writeSectors.includes("Geral"))&&<button type="button" aria-expanded={showNew} onClick={()=>{setInboxChannel("whatsapp");setShowNew(value=>!value);}}><Plus size={15} aria-hidden="true"/> Nova conversa</button>}</div><div className={styles.channelFilters} role="group" aria-label="Canal da caixa de entrada">{([{key:"all",label:"Todos"},{key:"whatsapp",label:"WhatsApp"},{key:"email",label:"E-mail"}] as const).map(channel=><button key={channel.key} type="button" data-channel={channel.key} aria-pressed={inboxChannel===channel.key} onClick={()=>{setInboxChannel(channel.key);if(channel.key!=="email")setWebmailOpen(false);}}>{channel.key==="whatsapp"?<MessageSquare size={13} aria-hidden="true"/>:channel.key==="email"?<Mail size={13} aria-hidden="true"/>:<Inbox size={13} aria-hidden="true"/>}{channel.label}<span className={styles.channelCount} title="Registros carregados">{channelCounts[channel.key]}</span></button>)}</div><div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Cliente aguardando</button></div><label className={styles.searchField}><Search size={16}/><input ref={queueSearch} aria-label="Buscar atendimento" onKeyDown={event=>{
+      <aside className={styles.queue} aria-label="Caixa de entrada"><div className={styles.queueControls}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{unifiedRows.length}</span></h2></div>{(queue.actor.admin||queue.actor.writeSectors.includes("Geral"))&&<button type="button" aria-expanded={showNew} onClick={()=>{setInboxChannel("whatsapp");setShowNew(value=>!value);}}><Plus size={15} aria-hidden="true"/> Nova conversa</button>}</div><div className={styles.channelFilters} role="group" aria-label="Canal da caixa de entrada">{([{key:"all",label:"Todos"},{key:"whatsapp",label:"WhatsApp"},{key:"email",label:"E-mail"}] as const).map(channel=><button key={channel.key} type="button" data-channel={channel.key} aria-pressed={inboxChannel===channel.key} onClick={()=>{setInboxChannel(channel.key);if(channel.key!=="email")setWebmailOpen(false);}}>{channel.key==="whatsapp"?<MessageSquare size={13} aria-hidden="true"/>:channel.key==="email"?<Mail size={13} aria-hidden="true"/>:<Inbox size={13} aria-hidden="true"/>}{channel.label}<span className={styles.channelCount} title="Registros carregados">{channelCounts[channel.key]}</span></button>)}</div>{!mailOnly && <div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Cliente aguardando</button></div>}<label className={styles.searchField}><Search size={16}/><input ref={queueSearch} aria-label="Buscar atendimento" onKeyDown={event=>{
         if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         const first = unifiedRows[0];
@@ -870,7 +870,7 @@ export default function Atendimento() {
         }
         if(first.channel==="email")openMail(first.mail);
         else openQueueResult(first.chat);
-      }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone, OS ou mensagem" maxLength={200}/></label></div>
+      }} value={search} onChange={event => setSearch(event.target.value)} placeholder={mailOnly ? "Buscar remetente, assunto ou conta" : "Buscar cliente, telefone, OS ou mensagem"} maxLength={200}/></label></div>
       <div ref={queuePanel} className={styles.queueList} onScroll={event=>{
         const panel=event.currentTarget;
         if(inboxChannel!=="email"&&panel.scrollHeight-panel.scrollTop-panel.clientHeight<=48)void loadOlderQueue();
@@ -881,7 +881,7 @@ export default function Atendimento() {
           </button>}
           {archivePage && <p role="status">{filtered.length} conversa(s) de WhatsApp com os filtros atuais{archivePage.hasMore ? ". Há mais páginas do histórico." : "."}</p>}
         </div>}
-        {(queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <div role="status">
+        {!mailOnly && onlyWhatsAppFilters && <div role="status">
           <span>Filtros ativos · {[
             queueFilters.from && `De ${queueFilters.from}`, queueFilters.to && `Até ${queueFilters.to}`,
             queueFilters.media && `Anexo: ${queueFilters.media}`, queueFilters.sender.trim() && `Remetente: ${queueFilters.sender.trim()}`,
@@ -894,7 +894,7 @@ export default function Atendimento() {
             setMine(false); setWaitingOnly(false); setSupervisorOnly(false); setWorkFilter("all");
           }}>Limpar filtros</button>
         </div>}
-        {invalidQueueDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}{showNew&&(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
+        {!mailOnly && invalidQueueDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}{!mailOnly && showNew&&(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
           <label htmlFor="chatdesk-new-phone">Nova conversa por número</label>
           <div className={styles.newContactRow}>
             <input id="chatdesk-new-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="(17) 99999-9999" value={newPhone} maxLength={22} onChange={event=>{setNewPhone(event.target.value);setStartNotice("");}} required/>
@@ -952,7 +952,7 @@ export default function Atendimento() {
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           {sortedWorkloads.length > 0 && <details><summary>Conversas abertas por atendente</summary><ul>{sortedWorkloads.map(([name,count]) => <li key={name}>{name} · {count}</li>)}</ul><small>Dados da fila carregada.</small></details>}
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
-        </section></details>}<small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>
+        </section></details>}{!mailOnly && <small className={styles.queueScope}>{supervisorOnly&&queue.actor.admin?"Da espera mais antiga para a mais recente":"Prioridade dos atendimentos carregados"}</small>}
         {inboxChannel!=="email" && Boolean(queue.transfers?.length) && <details>
           <summary>Transferências para aceitar ({queue.transfers?.length})</summary>
           <ul className={styles.automationHistory}>{queue.transfers?.map(invitation=><li key={invitation.id}>
@@ -981,7 +981,12 @@ export default function Atendimento() {
         {inboxChannel!=="whatsapp" && mailInbox.unavailable>0 && <small className={styles.queueScope}>E-mail parcialmente indisponível.</small>}
         {inboxChannel==="all" && onlyWhatsAppFilters && <small className={styles.queueScope}>Os filtros de atendimento ativos mostram só WhatsApp.</small>}
         {inboxChannel==="email" && <button type="button" onClick={()=>openBox(true)}>{mailInbox.connected?"Abrir caixa de e-mail completa":"Conectar caixa de e-mail"}</button>}
-        {!unifiedRows.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || viewActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters(emptyMessageFilters);}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
+        {mailOnly && !unifiedRows.length && <div className={styles.queueEmpty}>
+          <span><Mail size={26}/></span>
+          <b>{search.trim() ? "Nenhum e-mail encontrado" : "Nenhum e-mail carregado"}</b>
+          {search.trim() && <button type="button" onClick={() => setSearch("")}>Limpar busca</button>}
+        </div>}
+        {!mailOnly && !unifiedRows.length && <div className={styles.queueEmpty}><span><Inbox size={26}/></span><b>{search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all" ? "Nenhum resultado" : "Sua fila está organizada"}</b><p>{supervisorOnly ? "Nenhuma conversa carregada atingiu esse tempo de espera." : search || queueFilterActive || viewActive || mine || waitingOnly || sector !== "Todos" || workFilter !== "all" ? "Experimente outro termo ou ajuste os filtros para encontrar o atendimento." : "As novas conversas aparecerão aqui quando o WhatsApp da empresa estiver conectado."}</p>{queue.actor.admin && workFilter === "all" && !search && <button type="button" onClick={() => setTab("Conexão")}><Plug size={14}/> Configurar WhatsApp</button>}{(search || queueFilterActive || viewActive || mine || waitingOnly || supervisorOnly || sector !== "Todos" || workFilter !== "all") && <button type="button" onClick={()=>{setSearch("");setMine(false);setWaitingOnly(false);setSupervisorOnly(false);setViewCity("");setViewSite("");setViewService("");setSector("Todos");setWorkFilter("all");setQueueFilters(emptyMessageFilters);}}><RefreshCw size={14}/> Limpar busca e filtros</button>}</div>}
         {unifiedRows.map(entry => {
           if (entry.channel === "email") {
             const item = entry.mail;
