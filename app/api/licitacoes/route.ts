@@ -425,10 +425,6 @@ export async function GET(request: NextRequest) {
       const docs = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
       return privateJson({ data: docs });
     }
-    if (request.nextUrl.searchParams.get("monitor") === "1") {
-      const store = await readMonitorStore();
-      return privateJson({ data: applyFilters((store.items ?? []).map((item:PncpTender)=>validateTender(item))), lastScan: store.lastScan, warning: store.lastError ?? "", source: "Monitor oficial PNCP" });
-    }
     const startParam = request.nextUrl.searchParams.get("dataInicial");
     const endParam = request.nextUrl.searchParams.get("dataFinal");
     const start = startParam ? new Date(`${startParam}T12:00:00-03:00`) : new Date();
@@ -445,6 +441,18 @@ export async function GET(request: NextRequest) {
     if(municipalityMode==="include"&&!selectedMunicipalities.length)return privateJson({data:[],error:"Selecione ao menos um município ou altere o filtro para todos no raio."},{status:400});
     const requestedPortals = (request.nextUrl.searchParams.get("portais") ?? "").split(",").map(value => value.trim()).filter(Boolean);
     const orderBy = request.nextUrl.searchParams.get("ordenar_por") === "valor" ? "valor" : "distancia";
+    if(request.nextUrl.searchParams.get("monitor")==="1"){
+      const store=await readMonitorStore();
+      const selectedSet=new Set(selectedMunicipalities);
+      const data=applyFilters(filterStoredItems((store.items??[]).map((item:PncpTender)=>validateTender(item)),term,radius)).filter(item=>{
+        const key=`${normalize(item.unidadeOrgao?.municipioNome||"")}|${String(item.unidadeOrgao?.ufSigla||"").toUpperCase()}`;
+        if(municipalityMode==="include"&&!selectedSet.has(key)||municipalityMode==="exclude"&&selectedSet.has(key))return false;
+        if(requestedPortals.length&&!requestedPortals.includes(item.sourcePortal??"PNCP"))return false;
+        const closing=Date.parse(item.dataEncerramentoProposta||"");
+        return !Number.isFinite(closing)||closing<=end.getTime();
+      }).sort((a,b)=>orderBy==="valor"?(b.valorTotalEstimado??0)-(a.valorTotalEstimado??0):(a.distanciaMirassol??Infinity)-(b.distanciaMirassol??Infinity));
+      return privateJson({data,lastScan:store.lastScan,warning:[store.lastError,"Base do monitor regional de 200 km; use consulta direta para ampliar ou atualizar a pesquisa."].filter(Boolean).join(" • "),source:"Monitor regional PNCP e portais",partial:true});
+    }
     const batchOffset=request.nextUrl.searchParams.get("regionalOffset");
     if(batchOffset!==null&&(!/^\d{1,5}$/.test(batchOffset)||municipalityMode!=="all"||term||filters.city))return privateJson({error:"Varredura regional requer todos os municípios e busca sem termo.",data:[]},{status:400});
     const regionalBatch=batchOffset===null?undefined:regionalScanBatch(radius,Number(batchOffset));
