@@ -1,0 +1,47 @@
+# Radar de prospecção — configuração e validação
+
+A aba administrativa em Atendimento > Prospecção IA faz consultas manuais iniciadas pelo operador, sem disparo ou cadastro automático no CRM. Pesquisas podem ser salvas explicitamente na biblioteca da empresa.
+
+## Provedores
+
+Configurar no ambiente de preview, antes de produção:
+- `PROSPECT_GEOCODER_URL`: URL HTTPS completa do endpoint de busca compatível com Nominatim, contratado ou hospedado pela empresa.
+- `PROSPECT_OVERPASS_URL`: URL HTTPS completa do interpretador Overpass contratado ou hospedado pela empresa.
+
+Não utilizar instâncias públicas comunitárias para prospecção. Confirmar que o contrato autoriza busca, exportação e uso comercial dos dados. Configurar quotas do provedor para evitar consumo indevido e manter atribuição e requisitos da ODbL. Não colocar chaves em código ou variáveis NEXT_PUBLIC. A API falha explicitamente se os endpoints não forem configurados; não inventa resultados. Não há agendamento recorrente.
+
+## Teste funcional
+1. Entrar como administrador em uma empresa de teste. Abrir Prospecção IA.
+2. Selecionar Clínicas odontológicas, Mirassol - SP, 60 km, 100 empresas.
+3. Consultar e verificar se os resultados têm fonte OSM e distância em linha reta de até 60 km. Conferir nomes, municípios ausentes e possíveis duplicidades de objetos.
+4. Repetir consulta e confirmar deduplicação por objeto; testar raio de 10 km, limite de 25, cidade inválida, falha do provedor e ausência de configuração.
+5. Verificar restrição a administradores e troca de empresa. Conferir layout desktop/mobile e modo escuro.
+6. Confirmar que nenhum e-mail/WhatsApp foi enviado. A lista não salva é temporária; a exportação JSON mantém a atribuição.
+
+## Limites desta etapa
+Cobertura não exaustiva, geocodificação depende da fonte, dez categorias automáticas, sem enriquecimento de contatos, sem geração automática em lote, sem integração de leads ao funil CRM e sem disparos. Revisar política de dados, quotas, segurança e desempenho antes de habilitar em produção.
+
+## Biblioteca de pesquisas
+- Salvar, reabrir, atualizar e excluir até 20 pesquisas por empresa, com até 500 empresas por pesquisa e limite agregado de 3 MB.
+- Reutiliza proar_state e o controle otimista por revisão; nenhuma migração nova nesta fase.
+- A pontuação de prioridade é determinística: qualificação manual, distância e preenchimento do município. Não é probabilidade de conversão nem classificação por IA.
+- Validar em ambiente de teste: salvar, recarregar a página, abrir a pesquisa, editar, excluir, tentar gravação concorrente em duas sessões e conferir isolamento entre empresas. Validar falhas de rede sem perder rascunho local. Não inserir informações sensíveis nos campos livres.
+
+## Ficha comercial
+- Quando informado na fonte cartográfica, o site é apresentado como dado não revisado; e-mails e telefones não são coletados automaticamente. O operador pode registrar canais institucionais, fonte e observações e revisar manualmente os dados.
+- Validação sintática de URL, e-mail e telefone brasileiro; não comprova existência, entrega ou vínculo ao WhatsApp. Alterar campos de uma ficha revisada exige nova revisão.
+- A opção não contatar reduz a prioridade a zero. Ao salvar, registra os identificadores comerciais disponíveis na lista persistente de bloqueios da prospecção da empresa; não equivale a bloqueio de todos os módulos.
+- A ficha deve ser aplicada ao rascunho e a pesquisa salva na biblioteca. Dados revisados não autorizam marketing. A exportação continua sendo rascunho, não lista de envio. Validar edição, persistência, filtros, isolamento e fontes antes de publicar.
+
+## Assistente SDR individual
+- Abra uma oportunidade qualificada com ficha revisada e canal institucional cadastrado. Selecione e-mail ou WhatsApp, tom profissional, cordial ou direto. Gere um modelo local sem API ou solicite IA manualmente, mediante confirmação de possível custo.
+- A IA reutiliza a credencial OpenAI da própria empresa. Sem credencial própria ou em caso de falha, retorna modelo local identificado; não usa chave compartilhada do ambiente. Apenas quatro campos de catálogo (segmento, serviço, canal e tom) são enviados à IA. O nome do destinatário e a assinatura são acrescentados localmente.
+- A mensagem é editável, inclui instrução de recusa e pode ser aplicada à ficha. Salvar a pesquisa persiste uma abordagem individual por empresa. Alterar ficha ou desqualificar a empresa invalida o rascunho anterior. A revisão não comprova consentimento. Nenhum disparo, follow-up ou agendamento é executado.
+- Validar em preview: modelo local, ausência de credencial, solicitação autorizada à IA em conta de teste, recusa, campos inválidos, mudança de canal, edição, persistência e troca de empresa. Aplicar limites de uso do provedor antes de uso operacional. A IA gera texto, não investiga o destinatário nem qualifica automaticamente.
+
+## Revisão de campanha e bloqueios
+- Na biblioteca, selecione Revisar campanha e Conferir público salvo. O servidor verifica raio, qualificação, rascunho, canal planejado, revisão de contato, duplicidade e bloqueios. Não usa alterações locais não salvas.
+- A recusa registra identificadores disponíveis (objeto OSM, telefone, e-mail) na mesma persistência da empresa, inclusive após exclusão da pesquisa. Sem identificador reconhecível, a recusa permanece local. Não existe desbloqueio pela interface nesta etapa. O cadastro não cobre outros módulos de envio.
+- Para WhatsApp, consulta registro de atendimento da própria empresa e exige consentimento explícito de marketing com evidência e sem recusa, reutilizando a regra de transmissões. Limite inicial de 50 telefones por conferência, em lotes de cinco; os demais ficam sem confirmação. Falha de consulta invalida a conferência. E-mail sempre permanece pendente de avaliação de base legal e bloqueios.
+- A revisão é pontual e não autoriza envio. Não há aprovação final, fila de disparo, integração global de bloqueios, agendamento ou follow-up. Antes de qualquer envio futuro, revalidar consentimentos, bloqueios de todos os módulos, regras do provedor e finalidade.
+- Testar pesquisas distintas com mesmo identificador, recusa e exclusão, consentimento concedido/revogado, duplicidade, falhas da base, isolamento de empresa e limite de 50.
