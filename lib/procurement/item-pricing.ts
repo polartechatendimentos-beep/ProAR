@@ -31,11 +31,13 @@ export function buildProposalItems(items:Array<{lot:string;code:string;descripti
  if(items.length!==rows.length)throw new Error("Itens e preços não correspondem.");
  const selected=items.map((item,i)=>({item,row:rows[i]})).filter(({item})=>lot==="__all__"||item.lot===lot);
  if(!selected.length)throw new Error("Selecione um lote com itens.");
+ const keys=selected.map(({item})=>JSON.stringify([item.lot.trim(),item.code.trim()]));
+ if(new Set(keys).size!==keys.length)throw new Error("Há identificadores de itens duplicados no lote. Confira o documento original.");
  return selected.map(({item,row})=>{
   const reviewed=reviewPrice(row),unitPrice=proportionalUnitPrice(row.price,discount),quantity=reviewNumber(row.quantity);
   if(!reviewed||unitPrice===null||quantity===null||!item.description.trim()||!item.unit.trim()||!item.code.trim())throw new Error("Confira todos os itens selecionados, identificadores, unidades, quantidades e preços.");
   const adjusted=reviewPrice({...row,price:unitPrice.toFixed(2)});
-  if(!adjusted||adjusted.negativeMargin||adjusted.aboveCeiling===true)throw new Error("Há item abaixo do custo ou acima do teto informado. Revise o desconto.");
+  if(!adjusted||!Number.isSafeInteger(Math.round(adjusted.totalPrice*100))||!Number.isSafeInteger(Math.round(adjusted.totalCost*100))||adjusted.negativeMargin||adjusted.aboveCeiling===true)throw new Error("Há item abaixo do custo ou acima do teto informado. Revise o desconto.");
   return {...item,quantity,unitPrice,total:adjusted.totalPrice,cost:adjusted.totalCost,ceilingKnown:adjusted.aboveCeiling!==null};
  });
 }
