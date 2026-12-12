@@ -3,12 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { searchAutomaticTenders, type PncpTender } from "../../../../lib/licitacoes-search";
 import { loadWhatsAppConfig, sendWhatsAppTemplate } from "../../../../lib/proar-whatsapp";
 import {scanRegionalPncp,scheduledScanMode} from "../../../../lib/procurement/scheduled-regional-scan";
+import {checkOfficialTender,selectOfficialChecks,compareOfficial,officialStatus,type MonitoredTender} from "../../../../lib/procurement/official-tender-monitor";
 import { tenantEvolutionAutomationEnabled } from "../../../../lib/evolution-tenant";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-type IndexedTender = PncpTender & { discoveredAt:string; updatedAt?:string; whatsappStatus?:string; canonicalKey?:string; score?:number; scoreReasons?:string[]; changeHistory?:Array<{at:string;summary:string}> };
+type IndexedTender = PncpTender & MonitoredTender & { discoveredAt:string; updatedAt?:string; whatsappStatus?:string; canonicalKey?:string; score?:number; scoreReasons?:string[]; changeHistory?:Array<{at:string;summary:string}> };
 type RegionalProgress={nextOffset:number;cycle:number;total:number;cities:Record<string,{attemptedAt:string;complete:boolean}>;lastBatchAt:string};
 type TenderStore = { regional?:RegionalProgress; items: IndexedTender[]; lastScan?: string; lastError?: string; sync?:{runs:number;lastSuccessfulScan?:string;sourceHealth?:Record<string,string>;indexed:number; checkpoints?:Record<string,{status:string;lastAttempt:string;lastSuccess?:string;pagesRead?:number;count:number;error?:string}>; coverage?:{received:number;indexed:number;incompleteSources:number;complete:boolean}} };
 
@@ -27,7 +28,7 @@ const scoreTender=(item:PncpTender)=>{
   if(item.dataEncerramentoProposta&&new Date(item.dataEncerramentoProposta).getTime()>Date.now()+3*86400000){score+=5;reasons.push("Prazo operacional");}
   return {score:Math.min(100,score),reasons};
 };
-const changeSummary=(previous:IndexedTender|undefined,next:PncpTender)=>{if(!previous)return "";const changes:string[]=[];if(previous.dataEncerramentoProposta!==next.dataEncerramentoProposta)changes.push("prazo alterado");if(previous.valorTotalEstimado!==next.valorTotalEstimado)changes.push("valor atualizado");if(previous.objetoCompra!==next.objetoCompra)changes.push("objeto/descrição atualizado");return changes.join(", ");};
+
 
 const isAlertableTender = (item: PncpTender, now = Date.now()) => {
   if (!item.numeroControlePNCP || !item.dataEncerramentoProposta) return false;
@@ -92,19 +93,22 @@ async function runTenderMonitor(mode:"general"|"regional") {
   const store = await loadStore();
   // O cron faz a coleta pesada; a interface consome somente esta base consolidada.
   const tenderRadiusKm = 200;
+  const checks=mode==="regional"?Promise.all(selectOfficialChecks(store.items).map(item=>checkOfficialTender(item))):Promise.resolve([]);
   const regional=mode==="regional"?await scanRegionalPncp(store.regional?.nextOffset??0):null;
   const result = regional??await searchAutomaticTenders({ radius: tenderRadiusKm });
   const previousByKey=new Map(store.items.map(item=>[canonicalTenderKey(item),item]));
   const discoveredAt = new Date().toISOString();
   const indexed:IndexedTender[]=result.data.map(item=>{
-    const key=canonicalTenderKey(item); const previous=previousByKey.get(key); const scored=scoreTender(item); const changed=changeSummary(previous,item);
+    const key=canonicalTenderKey(item); const previous=previousByKey.get(key); const scored=scoreTender(item); const changed=previous?compareOfficial(previous,item):"";
     return {...previous,...item,canonicalKey:key,discoveredAt:previous?.discoveredAt||discoveredAt,updatedAt:discoveredAt,score:scored.score,scoreReasons:scored.reasons,changeHistory:changed?[{at:discoveredAt,summary:changed},...(previous?.changeHistory||[])].slice(0,20):(previous?.changeHistory||[])};
   });
   const currentKeys=new Set(indexed.map(canonicalTenderKey));
   const retained=store.items.filter(item=>item.distanciaMirassol!==undefined&&item.distanciaMirassol<=tenderRadiusKm&&!currentKeys.has(canonicalTenderKey(item))&&(!item.dataEncerramentoProposta||new Date(item.dataEncerramentoProposta).getTime()>Date.now()-90*86400000));
-  const items=[...indexed,...retained].sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,5000);
+  const checked=await checks;
+  const checksByKey=new Map(checked.map(entry=>[canonicalTenderKey(entry.item),entry]));
+  const items=[...indexed,...retained].map(item=>{const check=checksByKey.get(canonicalTenderKey(item));if(!check)return item;const checkedItem=check.item;const metadata={officialCheckedAt:checkedItem.officialCheckedAt,officialCheckAttemptAt:checkedItem.officialCheckAttemptAt,officialCheckError:checkedItem.officialCheckError,officialUpdatedAt:checkedItem.officialUpdatedAt};if(!check.ok)return {...item,...metadata};const changed=compareOfficial(item,checkedItem)||check.summary;return {...item,...metadata,situacaoCompraNome:checkedItem.situacaoCompraNome,dataEncerramentoProposta:checkedItem.dataEncerramentoProposta,objetoCompra:checkedItem.objetoCompra,valorTotalEstimado:checkedItem.valorTotalEstimado,changeHistory:changed?[{at:discoveredAt,summary:changed},...(item.changeHistory||[]).filter(event=>event.at!==discoveredAt)].slice(0,20):item.changeHistory};}).sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,5000);
   const known=new Set(store.items.map(canonicalTenderKey).filter(Boolean));
-  const newItems=indexed.filter(item=>isAlertableTender(item)&&!known.has(canonicalTenderKey(item)));
+  const newItems=items.filter(item=>isAlertableTender(item)&&!known.has(canonicalTenderKey(item))&&!["suspensa","cancelada","encerrada"].includes(officialStatus(item.situacaoCompraNome)));
   let whatsappStatus="Nenhuma nova oportunidade";
   const priority=newItems.filter(item=>(item.score||0)>=50);
   if(priority.length){try{whatsappStatus=await notifyWhatsApp(priority);}catch(error){whatsappStatus=error instanceof Error?error.message:"Falha no WhatsApp";}}
@@ -120,7 +124,7 @@ async function runTenderMonitor(mode:"general"|"regional") {
   const regionalComplete=regionalProgress?Object.values(regionalProgress.cities).filter(city=>city.complete).length:0;
   const updated:TenderStore={items,regional:regionalProgress,lastScan:discoveredAt,lastError:[failedCount?`${failedCount} fonte(s) com atenção`:"",regionalProgress?`PNCP municipal: ${regionalComplete}/${regionalProgress.total} municípios com última consulta completa; demais portais independentes.`:""].filter(Boolean).join(" • "),sync:{runs:(store.sync?.runs||0)+1,lastSuccessfulScan:failedCount===0?discoveredAt:store.sync?.lastSuccessfulScan,sourceHealth:{...store.sync?.sourceHealth,...sourceHealth},indexed:items.length,checkpoints,coverage:{...coverage,complete:false}}};
   await saveStore(updated);
-  return {mode,regional:regionalProgress?{nextOffset:regionalProgress.nextOffset,cycle:regionalProgress.cycle,total:regionalProgress.total,complete:regionalComplete}:null,newItems:newItems.length,priority:priority.length,total:items.length,lastScan:discoveredAt,whatsappStatus,failedSources:result.failedSources};
+  return {mode,officialChecks:{attempted:checked.length,confirmed:checked.filter(entry=>entry.ok).length,changed:checked.filter(entry=>entry.summary).length},regional:regionalProgress?{nextOffset:regionalProgress.nextOffset,cycle:regionalProgress.cycle,total:regionalProgress.total,complete:regionalComplete}:null,newItems:newItems.length,priority:priority.length,total:items.length,lastScan:discoveredAt,whatsappStatus,failedSources:result.failedSources};
 }
 
 export async function GET(request: NextRequest) {
