@@ -22,3 +22,16 @@ export function procurementDateIso(value:string|undefined){
  const input=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value)?value+"-03:00":value;
  const millis=Date.parse(input);return Number.isFinite(millis)?new Date(millis).toISOString():undefined;
 }
+
+export type HvacCategory="servicos"|"equipamentos"|"revisao";
+export function hvacCategory(value:string):HvacCategory{
+ const text=searchText(value);
+ if(!hvacRelevant(value))return "revisao";
+ // Contratos de frotas e objetos amplos são mantidos para revisão, não classificados como serviços HVAC.
+ if(/\b(?:gestao|gerenciamento|administracao)\b.{0,100}\bfrota\b|\b(?:automoveis|motocicletas|caminhoes)\b/.test(text))return "revisao";
+ const service=/\b(?:instalacao|desinstalacao|manutencao|higienizacao|limpeza|recarga|pmoc|assistencia tecnica|reparo|conserto)\b/.test(text);
+ const purchase=/\b(?:aquisicao|fornecimento|compra|equipamentos|pecas|materiais|acessorios)\b/.test(text);
+ if(service&&(!/^(?:aquisicao|compra) de\b/.test(text)||/\b(?:prestacao|contratacao) de servicos\b/.test(text)))return "servicos";
+ if(purchase)return "equipamentos";
+ return "revisao";
+}
