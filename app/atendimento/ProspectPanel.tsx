@@ -1,0 +1,105 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import { Radar, Target, MapPin, Mail, MessageSquare, Search, Clipboard, Building2, ShieldCheck, Plus, Trash2, ArrowRight, Download } from "lucide-react";
+import styles from "./workspace.module.css";
+import prospect from "./prospect.module.css";
+
+type Lead = { id: string; name: string; city: string; distance: number; source: string; status: "revisar" | "qualificado" | "descartado" };
+const emptyLead = { name: "", city: "", distance: "", source: "" };
+const services = ["PMOC e manutenção preventiva", "Higienização de ar-condicionado", "Venda e instalação", "Manutenção corretiva", "Contratos de manutenção", "Soluções em climatização"];
+const statusLabels = { revisar: "A revisar", qualificado: "Qualificado", descartado: "Descartado" };
+export function ProspectPanel({ companyName, onCampaigns }: { companyName: string; onCampaigns: () => void }) {
+  const [segment, setSegment] = useState("Clínicas odontológicas");
+  const [city, setCity] = useState("Mirassol - SP");
+  const [radius, setRadius] = useState(60);
+  const [service, setService] = useState(services[0]);
+  const [limit, setLimit] = useState(100);
+  const [email, setEmail] = useState(true);
+  const [whatsapp, setWhatsapp] = useState(true);
+  const [draft, setDraft] = useState("");
+  const [lead, setLead] = useState(emptyLead);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [feedback, setFeedback] = useState("");
+  const [filter, setFilter] = useState("todos");
+  const valid = Boolean(segment.trim() && city.trim() && (email || whatsapp) && Number.isInteger(radius) && radius >= 10 && radius <= 250);
+  const eligible = leads.filter(l => l.distance <= radius);
+  const qualified = eligible.filter(l => l.status === "qualificado");
+  const visible = eligible.filter(l => filter === "todos" || l.status === filter);
+  const researchUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(segment.trim() + " em " + city.trim());
+
+  function createDraft() {
+    setDraft("Olá, tudo bem? Somos da " + (companyName.trim() || "nossa empresa") + ". Oferecemos " + service.toLowerCase() + " para empresas da região. Gostaríamos de apresentar nossas soluções para " + segment.trim().toLowerCase() + ". Podemos encaminhar uma apresentação comercial? Se não desejar receber novas comunicações, basta nos informar.");
+    setFeedback("Modelo criado com os parâmetros atuais. Revise antes de utilizar.");
+  }
+  function addLead(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const distance = Number(lead.distance.replace(",", "."));
+    if (!valid || !lead.name.trim() || !lead.city.trim() || !lead.distance.trim() || !Number.isFinite(distance) || distance < 0 || distance > radius || !lead.source.trim()) {
+      setFeedback("Informe empresa, município, distância conferida dentro do raio e origem da informação."); return;
+    }
+    if (leads.some(l => l.name.toLocaleLowerCase("pt-BR") === lead.name.trim().toLocaleLowerCase("pt-BR") && l.city.toLocaleLowerCase("pt-BR") === lead.city.trim().toLocaleLowerCase("pt-BR"))) {
+      setFeedback("Empresa já adicionada nesta sessão."); return;
+    }
+    if (leads.length >= limit) { setFeedback("Limite de empresas atingido."); return; }
+    setLeads(old => [...old, { id: crypto.randomUUID(), name: lead.name.trim(), city: lead.city.trim(), distance, source: lead.source.trim(), status: "revisar" }]);
+    setLead(emptyLead); setFeedback("Empresa adicionada à lista de revisão. Nenhum contato foi realizado.");
+  }
+  async function copyDraft() {
+    try { await navigator.clipboard.writeText(draft); setFeedback("Modelo copiado."); }
+    catch { setFeedback("Não foi possível copiar automaticamente; selecione o texto do modelo."); }
+  }
+  function downloadPlan() {
+    const payload = { version: 1, segment, city, radiusKm: radius, service, limit, channels: { email, whatsapp }, draft, companies: eligible, mode: "draft-only" };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = "proar-prospeccao-rascunho.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setFeedback("Rascunho exportado. Nenhuma mensagem foi enviada.");
+  }
+  return <section className={prospect.root} aria-labelledby="prospect-title">
+    <header className={prospect.hero}>
+      <div className={prospect.heroIcon}><Radar size={30}/></div>
+      <div><small>INTELIGÊNCIA COMERCIAL · PROAR</small><h2 id="prospect-title">Prospecção IA</h2><p>Encontre oportunidades, qualifique empresas e prepare sua próxima campanha.</p></div>
+      <span className={prospect.flag}>Modo planejamento</span>
+    </header>
+    <div className={prospect.metrics}>
+      {[[Building2,"Empresas na lista",eligible.length],[Target,"Qualificadas",qualified.length],[MapPin,"Raio configurado",radius+" km"],[Mail,"Canais planejados",Number(email)+Number(whatsapp)]].map(([Icon,label,value]) => {
+        const MetricIcon = Icon as typeof Building2;
+        return <article key={String(label)}><MetricIcon size={20}/><span><small>{String(label)}</small><strong>{String(value)}</strong></span></article>;
+      })}
+    </div>
+    <div className={prospect.columns}>
+      <section className={styles.panel}>
+        <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
+        <div className={prospect.fields}>
+          <label>Segmento<input value={segment} maxLength={120} onChange={e=>setSegment(e.target.value)} placeholder="Ex.: clínicas odontológicas"/></label>
+          <label>Cidade de referência<input value={city} maxLength={120} onChange={e=>{setCity(e.target.value);setLeads([]);}}/></label>
+          <label>Raio (km)<input type="number" min={10} max={250} value={radius} onChange={e=>setRadius(Number(e.target.value))}/></label>
+          <label>Limite de empresas<select value={limit} onChange={e=>setLimit(Number(e.target.value))}>{[25,50,100,250,500].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+        </div>
+        <label>Serviço oferecido<select value={service} onChange={e=>setService(e.target.value)}>{services.map(v=><option key={v}>{v}</option>)}</select></label>
+        <div className={prospect.channels}><label><input type="checkbox" checked={email} onChange={e=>setEmail(e.target.checked)}/> <Mail size={16}/> E-mail</label><label><input type="checkbox" checked={whatsapp} onChange={e=>setWhatsapp(e.target.checked)}/> <MessageSquare size={16}/> WhatsApp autorizado</label></div>
+        <div className={prospect.actions}><a className={prospect.external} href={valid?researchUrl:undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!valid}><Search size={16}/> Consultar mapa externo</a><button disabled={!valid} type="button" onClick={createDraft}><Plus size={16}/> Criar modelo</button></div>
+        <p className={prospect.notice}>A pesquisa externa é manual e não garante o raio. Confira as distâncias antes de adicionar empresas. A busca automática e a geração por IA ainda não estão conectadas.</p>
+      </section>
+      <section className={styles.panel}>
+        <h2><Mail size={20}/> Abordagem comercial</h2><p>Modelo editável, sem disparo automático.</p>
+        <label>Mensagem<textarea rows={7} value={draft} maxLength={3000} onChange={e=>setDraft(e.target.value)} placeholder="Crie ou escreva uma apresentação comercial…"/></label>
+        <div className={prospect.actions}><button type="button" disabled={!draft.trim()} onClick={()=>void copyDraft()}><Clipboard size={16}/> Copiar texto</button><button type="button" onClick={onCampaigns}><ArrowRight size={16}/> Abrir campanhas existentes</button></div>
+        <div className={prospect.notice}><ShieldCheck size={19}/> WhatsApp exige autorização registrada. No e-mail, avalie a base legal, a pertinência e o direito de recusa. Nenhuma mensagem é enviada por esta aba.</div>
+      </section>
+    </div>
+    <section className={styles.panel}>
+      <h2><Building2 size={20}/> Empresas e qualificação</h2><p>Adicione empresas conferidas em fontes permitidas. A lista é temporária e não altera o CRM.</p>
+      <form className={prospect.leadForm} onSubmit={addLead}>
+        <label>Empresa<input required maxLength={160} value={lead.name} onChange={e=>setLead({...lead,name:e.target.value})}/></label>
+        <label>Município<input required maxLength={120} value={lead.city} onChange={e=>setLead({...lead,city:e.target.value})}/></label>
+        <label>Distância conferida (km)<input required inputMode="decimal" value={lead.distance} onChange={e=>setLead({...lead,distance:e.target.value})}/></label>
+        <label>Fonte da informação<input required maxLength={300} value={lead.source} onChange={e=>setLead({...lead,source:e.target.value})} placeholder="Site institucional, diretório…"/></label>
+        <button type="submit" disabled={!valid}><Plus size={16}/> Adicionar</button>
+      </form>
+      <div className={prospect.listTools}><label>Filtrar<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="todos">Todas</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><button type="button" disabled={!valid} onClick={downloadPlan}><Download size={16}/> Exportar rascunho</button></div>
+      {leads.length > eligible.length && <p>{leads.length-eligible.length} empresa(s) fora do raio atual, excluídas desta visão e da exportação.</p>}
+      {visible.length ? <div className={prospect.tableWrap}><table><thead><tr><th>Empresa</th><th>Município</th><th>Distância</th><th>Origem</th><th>Qualificação</th><th>Ação</th></tr></thead><tbody>{visible.map(l=><tr key={l.id}><td>{l.name}</td><td>{l.city}</td><td>{l.distance} km</td><td>{l.source}</td><td><select aria-label={"Qualificação de "+l.name} value={l.status} onChange={e=>setLeads(old=>old.map(item=>item.id===l.id?{...item,status:e.target.value as Lead["status"]}:item))}>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></td><td><button type="button" aria-label={"Remover "+l.name} onClick={()=>setLeads(old=>old.filter(item=>item.id!==l.id))}><Trash2 size={16}/></button></td></tr>)}</tbody></table></div> : <div className={prospect.empty}><Radar size={28}/><strong>Nenhuma empresa nesta visão</strong><small>Configure o radar e adicione os resultados conferidos.</small></div>}
+    </section>
+    <p role="status" aria-live="polite">{feedback}</p>
+  </section>;
+}
