@@ -1465,3 +1465,47 @@
 .campaignLibrary{display:grid;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.campaignLibrary label{display:grid;gap:5px;min-width:0}.campaignActions{display:flex;flex-wrap:wrap;gap:8px}.campaignActions button{min-height:36px}.campaignRecord{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);overflow-wrap:anywhere}.campaignRecord p{white-space:pre-wrap;margin:0}.campaignRecord small{color:var(--muted)}.campaignRecord details p{font-size:12px;margin-top:6px}
 
 .campaignMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.campaignMetrics>div{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;background:var(--surface-soft);min-width:0}.campaignMetrics strong{font-size:22px;font-variant-numeric:tabular-nums}.campaignMetrics small{overflow-wrap:anywhere;color:var(--muted)}
+
+/* Atendimento compacto: painel de triagem, fila e conversa; ficha sob demanda. */
+.compactFunnel {display:none}
+.workspace .deskOverview article[data-overview="sla"] {--overview-tone:var(--overview-red,#d54c61)}
+.workspace .deskOverview article strong {color:var(--overview-tone,var(--ink));font-size:clamp(23px,2.3vw,32px)}
+.workspace .deskOverview article {border-radius:14px;min-height:72px}
+.workspace .header {min-height:60px}
+.workspace .queueTitle h2 {font-size:19px}
+.workspace .queueControls {gap:7px}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk.deskCollapsed:has(>.compactFunnel) {grid-template-columns:minmax(215px,26%) minmax(240px,30%) minmax(0,1fr);gap:12px}
+ .workspace .desk.deskCollapsed:has(>.compactFunnel)>.assistantCollapsed {display:none}
+ .compactFunnel {display:flex;flex-direction:column;gap:12px;padding:13px;min-width:0;min-height:0;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink)}
+ .compactFunnel header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+ .compactFunnel h2 {display:flex;align-items:center;gap:7px;font-size:16px;font-weight:700;margin:0}
+ .compactFunnel h2 svg {color:var(--blue)}
+ .compactFunnel header button {min-height:32px;font-size:11px}
+ .compactStages {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .compactStages section {--stage-tone:#238bad;display:flex;flex-direction:column;gap:7px;min-width:0;padding:8px;border-radius:10px;background:var(--surface-soft);border:1px solid var(--line);border-top:3px solid var(--stage-tone)}
+ .compactStages section[data-stage=active] {--stage-tone:#c99a38}
+ .compactStages section[data-stage=proposal] {--stage-tone:#9b83d2}
+ .compactStages section[data-stage=done] {--stage-tone:#28a886}
+ .compactStages h3 {display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0;font-size:11px;font-weight:700}
+ .compactStages h3 strong {font-variant-numeric:tabular-nums;font-size:15px}
+ .workspace .compactStages button {display:flex;text-align:left;align-items:center;justify-content:flex-start;gap:5px;padding:6px;min-width:0;min-height:44px;border-radius:8px;background:var(--surface);color:var(--ink)}
+ .compactStages button>span:last-child {display:grid;gap:3px;min-width:0;overflow:hidden}
+ .compactStages button b,.compactStages button small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}
+ .compactStages .contactAvatar {width:25px;height:25px;flex:0 0 25px;font-size:9px}
+ .compactFunnel small {color:var(--muted);font-size:10px;line-height:1.45}
+ .compactFunnelActions {display:grid;gap:7px;margin-top:auto}
+ .workspace .compactFunnelActions button {justify-content:flex-start;min-height:40px;text-align:left}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(470px,calc(100dvh - 225px))}
+}
+@media(min-width:1500px) {
+ .compactStages {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .compactStages section {padding:6px}
+ .workspace .compactStages button {flex-direction:column;align-items:flex-start;width:100%}
+ .compactStages button>span:last-child {width:100%}
+}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .compactFunnel {background:linear-gradient(145deg,#0d3040,#071e2b);border-color:#28586c}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .compactStages section {background:color-mix(in srgb,var(--stage-tone) 15%,var(--surface-soft));border-color:color-mix(in srgb,var(--stage-tone) 40%,var(--line));border-top-color:var(--stage-tone)}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .deskOverview article[data-overview="sla"] {--overview-tone:#ff8190}
+}
