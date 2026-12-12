@@ -6,6 +6,7 @@ import {routeContext,routeRest} from "@/lib/work-route-store";
 import {commitNeonOperationalState,PRIMARY_DATABASE_URL} from "@/lib/supabase-rest";
 import {loadBiddingDocument,biddingTenderOptions} from "@/lib/bidding-document-store";
 import {DOCUMENT_CATEGORIES} from "@/lib/bidding-documents";
+import {dossierIds,dossierManifest} from "@/lib/procurement/dossier-manifest";
 import {getOpenAiCredential,safeCompanyId} from "@/lib/openai-credential";
 import {calculateBiddingFinancialRatios,type FinancialInputs,type FinancialRatio} from "@/lib/bidding-financial-audit";
 export const runtime="nodejs";
@@ -40,6 +41,17 @@ export async function GET(request:NextRequest){
   if(!result.ok)throw new Error("Consulta indisponível");
   const stored=(await result.json())[0]?.payload as Stored|undefined;
   if(stored&&(stored.companyId!==c.company||stored.tenderId!==tenderId))return json({error:"Vínculo de empresa inválido."},403);
+  if(request.nextUrl.searchParams.get("exportManifest")==="1"){
+   if(!hasPermission(access.session,"licitacoes.editar"))return json({error:"Sem permissão para exportar o dossiê."},403);
+   if(!stored||stored.approval?.status!=="approved")return json({error:"O dossiê precisa de aprovação gerencial antes da exportação dos arquivos."},409);
+   try{
+    const ids=dossierIds(stored.requirements,stored.financialAudit?.documentIds||[]);
+    const docs=[];
+    for(const id of ids){const doc=await loadBiddingDocument(c.db,c.company,id);if(!doc)throw new Error("Documento vinculado não localizado.");docs.push(doc);}
+    const manifest=dossierManifest(ids,docs,c.company,tenderId);
+    return json({revision:stored._revision,...manifest});
+   }catch(error){return json({error:error instanceof Error?error.message:"Dossiê não está apto para exportação."},422);}
+  }
   return json({requirements:stored?.requirements||[],revision:stored?._revision||0,approval:stored?.approval||null,financialAudit:stored?.financialAudit||null,canEdit:hasPermission(access.session,"licitacoes.editar"),canApprove:hasPermission(access.session,"aprovacoes.aprovar")});
  }catch{return json({error:"Não foi possível carregar as exigências do edital."},503);}
 }
