@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {financeOverview,hybridBillingReadiness} from "../lib/automation-finance-overview.ts";
+import {financeOverview,hybridBillingReadiness,financeAgingRange,agingRanges} from "../lib/automation-finance-overview.ts";
 const today="2026-12-11";
 const title={id:"F1",transactionType:"Receber",status:"Em aberto",value:100,settledValue:0,dueDate:today};
 test("indicadores usam saldo residual, separam vencidos, hoje e sem data",()=>{
@@ -19,4 +19,26 @@ test("boleto consulta título único e saldo sem emissão",()=>{
  assert.equal(r.amountCents,7500);assert.equal(r.issued,false);assert.equal(r.persisted,false);assert.equal(r.providerRequired,true);
  for(const patch of [{dueDate:"2026-12-10"},{dueDate:"2026-02-30"},{status:"Cancelada"},{transactionType:"Pagar"},{settledValue:100}])assert.throws(()=>hybridBillingReadiness([{...title,...patch}],"F1",today));
  assert.throws(()=>hybridBillingReadiness([title,title],"F1",today));
+});
+
+test("faixas de vencimento são exclusivas, com limites inclusivos e virada de ano",()=>{
+ const base="2026-12-11";
+ const offsets=[-91,-90,-31,-30,-1,0,1,7,8,30,31,90,91];
+ const expected=["overdue_90_plus","overdue_31_90","overdue_31_90","overdue_1_30","overdue_1_30","today","next_7","next_7","next_8_30","next_8_30","next_31_90","next_31_90","next_90_plus"];
+ offsets.forEach((days,i)=>assert.equal(financeAgingRange(new Date(Date.parse(base)+days*86400000).toISOString().slice(0,10),base),expected[i]));
+ assert.equal(financeAgingRange("2026-02-30",base),"undated");
+ assert.throws(()=>financeAgingRange(base,"2026-02-30"));
+});
+test("soma das faixas coincide com carteira residual e não inclui duplicados",()=>{
+ const rows=[{...title,dueDate:"2026-09-01",settledValue:25,status:"Recebida parcialmente"},{...title,id:"F2",dueDate:"2027-01-05",value:200},{...title,id:"F3",transactionType:"Pagar",dueDate:"2026-12-12",value:80},{...title,id:"F4",dueDate:""},{...title,id:"dup"},{...title,id:"dup"}];
+ const before=structuredClone(rows),r=financeOverview(rows,today);
+ for(const b of [r.receive,r.pay]){
+  assert.equal(agingRanges.reduce((n,k)=>n+b.aging[k].cents,0),b.cents);
+  assert.equal(agingRanges.reduce((n,k)=>n+b.aging[k].count,0),b.count);
+ }
+ assert.equal(r.receive.aging.overdue_90_plus.cents,7500);
+ assert.equal(r.receive.aging.next_8_30.cents,20000);
+ assert.equal(r.pay.aging.next_7.cents,8000);
+ assert.equal(r.receive.aging.undated.count,1);
+ assert.equal(r.excluded,2);assert.deepEqual(rows,before);
 });
