@@ -3,7 +3,7 @@ export type AllocationItem={reference:string;weight:number};
 export function overheadAllocation(amount:number,items:readonly AllocationItem[]){
  const cents=financeCents(amount);
  if(cents===null||cents===0||items.length<1||items.length>100)throw Error("Informe valor positivo e de 1 a 100 destinos.");
- const ids=new Set<string>();let total=0n;
+ const ids=new Set<string>();let total=BigInt(0);
  const normalized=items.map(item=>{
   const reference=item.reference.trim(),weight=Math.round(item.weight*1000);
   if(!reference||reference.length>100||ids.has(reference.toLocaleLowerCase("pt-BR"))||!Number.isFinite(item.weight)||!Number.isSafeInteger(weight)||weight<=0||weight>1000000000||Math.abs(item.weight*1000-weight)>0.0001)throw Error("Destino duplicado ou peso inválido.");
