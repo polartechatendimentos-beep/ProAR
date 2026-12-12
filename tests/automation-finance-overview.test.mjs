@@ -42,3 +42,25 @@ test("soma das faixas coincide com carteira residual e não inclui duplicados",(
  assert.equal(r.receive.aging.undated.count,1);
  assert.equal(r.excluded,2);assert.deepEqual(rows,before);
 });
+
+test("agenda de 90 dias inclui hoje, exclui atrasados, sem data e dia 90",()=>{
+ const date=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10);
+ const rows=[-1,0,6,7,29,30,89,90].map((n,i)=>({...title,id:"F-"+i,dueDate:date(n),value:10}));
+ rows.push({...title,id:"P",transactionType:"Pagar",dueDate:date(6),value:20},{...title,id:"N",dueDate:""});
+ const r=financeOverview(rows,today);
+ assert.equal(r.calendar.length,90);assert.equal(r.calendar[0].date,today);assert.equal(r.calendar[89].date,date(89));
+ assert.equal(r.calendar.reduce((s,d)=>s+d.receiveCents,0),6000);
+ assert.equal(r.calendar.slice(0,7).reduce((s,d)=>s+d.receiveCents,0),2000);
+ assert.equal(r.calendar[6].payCents,2000);
+});
+test("régua consultiva prioriza vencidos e limita retorno sem incluir títulos inelegíveis",()=>{
+ const date=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10);
+ const rows=[4,3,0,-1,-7,-8,-30,-31].map((n,i)=>({...title,id:"F-"+i,dueDate:date(n)}));
+ rows.push({...title,id:"P",transactionType:"Pagar"},{...title,id:"D"},{...title,id:"D"},{...title,id:"C",status:"Cancelada"});
+ const before=structuredClone(rows),r=financeOverview(rows,today);
+ assert.equal(r.collection.total,7);
+ assert.deepEqual(r.collection.items.map(t=>t.stage),["late_31_plus","late_8_30","late_8_30","late_1_7","late_1_7","due_today","before_due"]);
+ assert.deepEqual(rows,before);
+ const many=financeOverview(Array.from({length:60},(_,i)=>({...title,id:"T-"+i})),today);
+ assert.equal(many.collection.total,60);assert.equal(many.collection.items.length,50);
+});
