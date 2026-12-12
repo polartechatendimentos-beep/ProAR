@@ -9,7 +9,7 @@ export function ProspectContactEditor({lead,onSave,onClose}:{lead:ProspectLead;o
  const [contact,setContact]=useState<ProspectContact>(lead.contact||emptyProspectContact);
  const [error,setError]=useState("");
  function field(key:keyof ProspectContact,value:string){setContact(previous=>({...previous,[key]:value,...(key!=="review"&&previous.review==="revisado"?{review:"pendente" as const}:{})}));setError("");}
- function save(event:FormEvent<HTMLFormElement>){event.preventDefault();try{onSave(parseProspectContact(contact));}catch(reason){setError(reason instanceof Error?reason.message:"Ficha inválida.");}}
+ function save(event:FormEvent<HTMLFormElement>){event.preventDefault();try{const checked=parseProspectContact(contact);if(lead.sdrDraft&&!window.confirm("Alterar a ficha remove o rascunho SDR anterior para nova revisão. Continuar?"))return;onSave(checked);}catch(reason){setError(reason instanceof Error?reason.message:"Ficha inválida.");}}
  return <section className={styles.panel} aria-label={"Ficha comercial de "+lead.name}>
   <h2><Building2 size={20}/> Ficha comercial — {lead.name}</h2>
   <p>{lead.city} · {lead.distance} km. Utilize apenas canais institucionais disponibilizados pela empresa. Não registre informações pessoais de funcionários, pacientes ou terceiros.</p>
