@@ -17,14 +17,20 @@ export function GroupInbox({companyId}:{companyId:string}) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    if (id !== selected) {setQuery("");setMedia("");}
+    if (id !== selected) {
+      setQuery("");setMedia("");setMessages([]);setNextPage(null);
+    }
     select(id);
-    if (page === 1) {setMessages([]);setNextPage(null);}
     setBusy(true);setStatus("");
     try {
       const response=await fetch("/api/atendimento/grupos"+(id?"?id="+encodeURIComponent(id)+"&page="+page:""),{signal:controller.signal,cache:"no-store",headers:{"X-Proar-Company-ID":companyId}});
       const data=await response.json();
       if (controller.signal.aborted) return;
+      if ([401,403,409].includes(response.status)) {
+        setGroups([]);select("");setMessages([]);setNextPage(null);setQuery("");setMedia("");
+        setStatus(data.error || "A consulta de grupos está indisponível.");
+        return;
+      }
       if (!response.ok) throw Error(data.error);
       if (id) {
         setMessages(current => mergeGroupMessages(page === 1 ? [] : current, data.messages as Message[]));
