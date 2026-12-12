@@ -22,7 +22,7 @@ test("anexo do grupo exige mensagem com identidade e tipo correspondentes",async
  const group="123456@g.us";
  const key={id,remoteJid:group,fromMe:true,participant:"5517999990000@s.whatsapp.net"};
  const message={documentWithCaptionMessage:{message:{documentMessage:{fileName:"visita.pdf"}}}};
- assert.deepEqual(groupAttachmentKey([{key,message}],group,id),{key,kind:"documento"});
+ assert.deepEqual(groupAttachmentKey([{key,message}],group,id),{key,kind:"documento",mediaFileName:"visita.pdf"});
  for(const row of [{key:{...key,id:"outra"},message},{key:{...key,remoteJid:"999999@g.us"},message},{key,message:{viewOnceMessage:{message}}}])
    assert.equal(groupAttachmentKey([row],group,id),null);
  const payload={key,mimetype:"application/pdf",base64:Buffer.from("%PDF-1.7 exemplo").toString("base64")};

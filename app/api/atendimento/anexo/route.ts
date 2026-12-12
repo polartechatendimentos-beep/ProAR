@@ -9,6 +9,8 @@ import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
 import { attachmentProviderId } from "../../../../lib/chatdesk-message-evidence";
 import { groupAttachmentKey } from "../../../../lib/chatdesk-events";
 
+import { attachmentDisposition } from "../../../../lib/chatdesk-attachment-name";
+
 export const runtime = "nodejs";
 const headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"};
 const error = (message: string, status: number) => NextResponse.json({error: message}, {status, headers});
@@ -30,6 +32,7 @@ export async function GET(request: NextRequest) {
     const url = new URL("chat/getBase64FromMediaMessage/" + encodeURIComponent(config.instance), config.base.href.replace(/\/?$/, "/"));
     const jid = group ?? phone + "@s.whatsapp.net";
     let kind: string;
+    let filename: string | undefined;
     let key: { id:string; remoteJid:string; fromMe:boolean; participant?:string };
     if (group !== null) {
       const result = await evolutionRequestWithConfig(config,"chat/findMessages",{where:{key:{remoteJid:group,id}},page:1,offset:1});
@@ -37,6 +40,7 @@ export async function GET(request: NextRequest) {
       if (!attachment) return error("Anexo indisponível.",404);
       key = attachment.key;
       kind = attachment.kind;
+      filename = attachment.mediaFileName;
     } else {
       const chat = await readChat(access.companyId, phone);
       if (!chat || !canReadChat(access.actor, chat)) return error("Anexo indisponível.", 404);
@@ -46,6 +50,7 @@ export async function GET(request: NextRequest) {
       if (!providerId) return error("Anexo indisponível.",404);
       key = {id:providerId,remoteJid:jid,fromMe:message.direction === "out"};
       kind = message.mediaKind;
+      filename = message.mediaFileName;
     }
     const provider = await fetch(url, {
       method: "POST", headers: {apikey: config.key, "Content-Type": "application/json"},
@@ -54,7 +59,7 @@ export async function GET(request: NextRequest) {
     });
     const media = receivedMedia(await boundedJson(provider, 4 * Math.ceil(receivedMediaLimit / 3) + 16384), {id:key.id, jid, kind, fromMe:key.fromMe});
     if (!media) return error("Formato indisponível no ProAR. Consulte o anexo no WhatsApp.", 422);
-    return new Response(media.bytes, {headers: {...headers, "Content-Type": media.mime, "Content-Disposition": 'attachment; filename="anexo.' + media.extension + '"'}});
+    return new Response(media.bytes, {headers: {...headers, "Content-Type": media.mime, "Content-Disposition": attachmentDisposition(filename, media.extension)}});
   } catch {
     return error("Não foi possível obter o anexo. Confira no WhatsApp.", 502);
   }

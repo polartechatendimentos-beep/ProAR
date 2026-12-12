@@ -54,9 +54,9 @@ export function groupAttachmentKey(rows:unknown, group:string, id:string) {
   for (const item of rows) {
     const row = object(item), key = object(row.key);
     if (key.remoteJid !== group || key.id !== id || typeof key.fromMe !== "boolean") continue;
-    const {mediaKind} = evolutionContent(row.message);
+    const {mediaKind, mediaFileName} = evolutionContent(row.message);
     if (!mediaKind) continue;
-    return {kind:mediaKind, key:{id,remoteJid:group,fromMe:key.fromMe,
+    return {kind:mediaKind, ...(mediaFileName ? {mediaFileName} : {}), key:{id,remoteJid:group,fromMe:key.fromMe,
       ...(typeof key.participant === "string" ? {participant:key.participant} : {})}};
   }
   return null;

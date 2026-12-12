@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
+import { attachmentDownloadName } from "../../lib/chatdesk-attachment-name";
+
 export function ReceivedAttachment({companyId, phone, group, id, kind}: {companyId: string; phone?: string; group?:string; id: string; kind: string}) {
   const audio = useRef<HTMLAudioElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -22,7 +24,7 @@ export function ReceivedAttachment({companyId, phone, group, id, kind}: {company
         headers: {"X-Proar-Company-ID": companyId}, cache: "no-store", signal: controller.signal,
       });
       if (!response.ok) throw new Error((await response.json()).error);
-      const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] || "anexo";
+      const filename = attachmentDownloadName(response.headers.get("Content-Disposition"));
       const file = await response.blob();
       if (!controller.signal.aborted) setPreview({url: URL.createObjectURL(file), filename});
     } catch (cause) {
