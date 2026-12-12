@@ -1,5 +1,5 @@
 export const searchText=(value:unknown)=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
-export function hvacRelevant(value:string){return /\bar condicionado\b|\bcondicionadores? de ar\b|climatiz|refriger|pmoc|hvac|\bsplit\b|cassete|piso teto|evaporador|condensador|chiller|\bvrf\b|fan coil|fluido refrigerante|compressor frigorifico|ventilacao mecanica|exaustao/.test(searchText(value));}
+export function hvacRelevant(value:string){return /\b(?:ar condicionado[s]?|ares condicionados?)\b|\bcondicionadores? de ar\b|climatiz|refriger|pmoc|hvac|\bsplit\b|cassete|piso teto|evaporador|condensador|chiller|\bvrf\b|fan coil|fluido refrigerante|compressor frigorifico|ventilacao mecanica|exaustao/.test(searchText(value));}
 export function tenderSearchMatches(object:string,searchable:string,query=""){
  if(!hvacRelevant(object))return false;
  const q=searchText(query);if(!q)return true;
