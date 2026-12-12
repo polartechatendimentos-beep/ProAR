@@ -1522,3 +1522,6 @@
  .workspace .deskOverview .metricLink {min-height:36px}
  .workspace .conversationQuickActions button {min-height:40px}
 }
+
+.routingReview {display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:9px;background:var(--surface-soft);color:var(--ink)}
+.routingReview p {margin:0;overflow-wrap:anywhere}.routingReview small {color:var(--muted)}
