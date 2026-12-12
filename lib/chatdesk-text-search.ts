@@ -77,9 +77,19 @@ export function matchesConversationSearch(chat: {
     || (phone.length >= 3 && chat.phone.replace(/\D/g, "").includes(phone));
 }
 
-export function matchesMessageSearch(message: { text: string; mediaFileName?: string }, query: string) {
+type MessagePreviewFields = { text: string; mediaKind?: string; mediaFileName?: string };
+
+export function conversationMessageText(message?: MessagePreviewFields) {
+  if (!message) return "";
+  const missing = message.text === "Mensagem sem texto. Consulte o anexo no WhatsApp.";
+  if (message.text?.trim() && !missing) return message.text;
+  if (message.mediaKind) return ["Anexo de " + message.mediaKind, message.mediaFileName].filter(Boolean).join(" · ");
+  return missing ? "Conteúdo indisponível no ProAR. Consulte a mensagem original no WhatsApp." : "";
+}
+
+export function matchesMessageSearch(message: MessagePreviewFields, query: string) {
   const term = foldSearch(query);
-  return !term || foldSearch(message.text || "").includes(term) || Boolean(message.mediaFileName && foldSearch(message.mediaFileName).includes(term));
+  return !term || foldSearch(conversationMessageText(message)).includes(term) || Boolean(message.mediaFileName && foldSearch(message.mediaFileName).includes(term));
 }
 
 export function savedAttendanceSearches(raw: unknown): string[] {

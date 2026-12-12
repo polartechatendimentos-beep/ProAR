@@ -66,3 +66,16 @@ test("histórico de grupo exibe anexos e legendas uma vez, com autoria e horári
  assert.deepEqual([history.at(-1).mediaKind,history.at(-1).at,history.at(-1).author],["áudio",at+1,"Pessoa fictícia"]);
  assert.equal(history.find(item=>item.id==="oculto").text,"Anexo ou evento");
 });
+
+test("anexo sem legenda tem texto pesquisável, preserva legenda e diferencia conteúdo desconhecido", async () => {
+  const {conversationMessageText, matchesMessageSearch} = await import("../lib/chatdesk-text-search.ts");
+  const text = "Mensagem sem texto. Consulte o anexo no WhatsApp.";
+  const pdf = {text, mediaKind:"documento", mediaFileName:"Proposta revisão.pdf"};
+  assert.equal(conversationMessageText(pdf), "Anexo de documento · Proposta revisão.pdf");
+  assert.equal(matchesMessageSearch(pdf,"revisao"),true);
+  assert.equal(matchesMessageSearch(pdf,"sem texto"),false);
+  assert.equal(matchesMessageSearch({text,mediaKind:"áudio"},"audio"),true);
+  assert.equal(conversationMessageText({...pdf,text:"Segue o orçamento"}),"Segue o orçamento");
+  assert.match(conversationMessageText({text}),/indisponível/);
+  assert.equal(conversationMessageText(), "");
+});
