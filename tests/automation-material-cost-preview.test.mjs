@@ -21,3 +21,14 @@ test("estorno integral não gera custo; ausência de consumo não comprova custo
  assert.equal(materialCostPreview(orders,products,[],"OS1").complete,false);
  assert.equal(materialCostPreview(orders,[{id:"P1",cost:0}],[movement],"OS1").rows[0].status,"missing_cost");
 });
+
+test("referência histórica usa registros da retirada e não preço atual; estornos e legados exigem revisão",()=>{
+ const snap={...movement,unitCostReferenceCents:10000,costReferenceSource:"catalog_at_withdrawal"};
+ const rows=[snap,{...snap,id:"CONSUMPTION-2",quantity:-0.5,unitCostReferenceCents:12000}];
+ const a=materialCostPreview(orders,products,rows,"OS1");
+ assert.equal(a.referenceCents,21000);assert.equal(a.estimatedCents,25800);assert.equal(a.referenceComplete,true);
+ const b=materialCostPreview(orders,products,[...rows,{...movement,id:"CONSUMPTION-3",quantity:0.25,kind:"Estorno"}],"OS1");
+ assert.equal(b.rows[0].referenceStatus,"returns_review");assert.equal(b.referenceCents,0);assert.equal(b.referenceComplete,false);
+ const c=materialCostPreview(orders,products,[...rows,{...movement,id:"CONSUMPTION-4"}],"OS1");
+ assert.equal(c.rows[0].referenceStatus,"missing_reference");assert.equal(c.referenceCents,0);
+});
