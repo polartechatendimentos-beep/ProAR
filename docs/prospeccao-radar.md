@@ -1,6 +1,6 @@
 # Radar de prospecção — configuração e validação
 
-A aba administrativa em Atendimento > Prospecção IA faz consultas manuais iniciadas pelo operador, sem disparo ou cadastro automático no CRM.
+A aba administrativa em Atendimento > Prospecção IA faz consultas manuais iniciadas pelo operador, sem disparo ou cadastro automático no CRM. Pesquisas podem ser salvas explicitamente na biblioteca da empresa.
 
 ## Provedores
 
@@ -16,7 +16,13 @@ Não utilizar instâncias públicas comunitárias para prospecção. Confirmar q
 3. Consultar e verificar se os resultados têm fonte OSM e distância em linha reta de até 60 km. Conferir nomes, municípios ausentes e possíveis duplicidades de objetos.
 4. Repetir consulta e confirmar deduplicação por objeto; testar raio de 10 km, limite de 25, cidade inválida, falha do provedor e ausência de configuração.
 5. Verificar restrição a administradores e troca de empresa. Conferir layout desktop/mobile e modo escuro.
-6. Confirmar que nenhum e-mail/WhatsApp foi enviado. A lista é temporária e a exportação JSON mantém a atribuição.
+6. Confirmar que nenhum e-mail/WhatsApp foi enviado. A lista não salva é temporária; a exportação JSON mantém a atribuição.
 
 ## Limites desta etapa
-Cobertura não exaustiva, geocodificação depende da fonte, dez categorias automáticas, sem enriquecimento de contatos, sem IA generativa, sem banco de leads e sem disparos. Revisar política de dados, quotas, segurança e desempenho antes de habilitar em produção.
+Cobertura não exaustiva, geocodificação depende da fonte, dez categorias automáticas, sem enriquecimento de contatos, sem IA generativa, sem integração de leads ao funil CRM e sem disparos. Revisar política de dados, quotas, segurança e desempenho antes de habilitar em produção.
+
+## Biblioteca de pesquisas
+- Salvar, reabrir, atualizar e excluir até 20 pesquisas por empresa, com até 500 empresas por pesquisa e limite agregado de 3 MB.
+- Reutiliza proar_state e o controle otimista por revisão; nenhuma migração nova nesta fase.
+- A pontuação de prioridade é determinística: qualificação manual, distância e preenchimento do município. Não é probabilidade de conversão nem classificação por IA.
+- Validar em ambiente de teste: salvar, recarregar a página, abrir a pesquisa, editar, excluir, tentar gravação concorrente em duas sessões e conferir isolamento entre empresas. Validar falhas de rede sem perder rascunho local. Não inserir informações sensíveis nos campos livres.
