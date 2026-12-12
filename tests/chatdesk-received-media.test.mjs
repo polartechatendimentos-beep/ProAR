@@ -43,3 +43,21 @@ test("mídia individual usa o ID observado no WhatsApp Web ou o ID da aceitaçã
  for(const patch of [{direction:"note"},{direction:"event"},{providerMessageId:undefined},{mediaKind:undefined}])
    assert.equal(attachmentProviderId({...message,...patch}),undefined);
 });
+
+test("abre o anexo do dispositivo vinculado e confere conversa, ID e direção", () => {
+  const device = jid.replace("@", ":2@");
+  const other = "5517999990001@s.whatsapp.net";
+  const payload = {mimetype: "application/pdf", base64: Buffer.from("%PDF-1.7 exemplo").toString("base64")};
+  for (const fromMe of [true, false]) {
+    const identity = {id, jid, fromMe, kind: "documento"};
+    const open = key => receivedMedia({...payload, key: {id, fromMe, ...key}}, identity);
+    assert.ok(open({remoteJid: device}));
+    assert.ok(open({remoteJid: "12345:1@lid", remoteJidAlt: device}));
+    for (const key of [
+      {remoteJid: device, remoteJidAlt: other},
+      {remoteJid: other}, {remoteJidAlt: other},
+      {remoteJid: "12345@lid"}, {remoteJid: "12345@g.us", remoteJidAlt: jid},
+      {remoteJid: device, id: "outro"}, {remoteJid: device, fromMe: !fromMe},
+    ]) assert.equal(open(key), null);
+  }
+});

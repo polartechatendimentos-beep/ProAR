@@ -319,3 +319,15 @@ test("conciliação de extrato revalida conta, data, valor e preserva razão",()
  assert.throws(()=>applyOperationalCommand(next,cmd,denied),/não autorizada/);
  assert.throws(()=>run(next,command("reconcile",{...data,reference:"EXT-QA-02"})),/já conciliado/);
 });
+
+test("nova retirada de OS registra custo cadastral da época sem reprecificar histórico",()=>{
+ const state=base();state.moduleRecords.Produtos[0].cost=12.34;
+ state.serviceOrders=[{id:"OS-COST",client:"PolarTech",status:"Agendada",total:150,catalogItems:[{id:"P1",kind:"Produto",quantity:2}]}];
+ const draft=structuredClone(state);draft.serviceOrders[0].status="Concluída";
+ const closed=prepareOperationalState(state,draft,admin);
+ const movement=closed.moduleRecords["Livro de estoque"].find(m=>m.serviceOrderId==="OS-COST"&&m.kind==="Saída");
+ assert.equal(movement.unitCostReferenceCents,1234);assert.equal(movement.costReferenceSource,"catalog_at_withdrawal");
+ const edit=structuredClone(closed);edit.moduleRecords.Produtos[0].cost=20;
+ const changed=prepareOperationalState(closed,edit,admin);
+ assert.equal(changed.moduleRecords["Livro de estoque"].find(m=>m.id===movement.id).unitCostReferenceCents,1234);
+});
