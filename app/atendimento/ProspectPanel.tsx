@@ -61,8 +61,7 @@ export function ProspectPanel({ companyName, onCampaigns }: { companyName: strin
       <span className={prospect.flag}>Modo planejamento</span>
     </header>
     <div className={prospect.metrics}>
-      {[[Building2,"Empresas na lista",eligible.length],[Target,"Qualificadas",qualified.length],[MapPin,"Raio configurado",radius+" km"],[Mail,"Canais planejados",Number(email)+Number(whatsapp)]].map(([Icon,label,value]) => {
-        const MetricIcon = Icon as typeof Building2;
+      {([[Building2,"Empresas na lista",eligible.length],[Target,"Qualificadas",qualified.length],[MapPin,"Raio configurado",radius+" km"],[Mail,"Canais planejados",Number(email)+Number(whatsapp)]] as const).map(([MetricIcon,label,value]) => {
         return <article key={String(label)}><MetricIcon size={20}/><span><small>{String(label)}</small><strong>{String(value)}</strong></span></article>;
       })}
     </div>
@@ -70,15 +69,15 @@ export function ProspectPanel({ companyName, onCampaigns }: { companyName: strin
       <section className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
         <div className={prospect.fields}>
-          <label>Segmento<input value={segment} maxLength={120} onChange={e=>setSegment(e.target.value)} placeholder="Ex.: clínicas odontológicas"/></label>
-          <label>Cidade de referência<input value={city} maxLength={120} onChange={e=>{setCity(e.target.value);setLeads([]);}}/></label>
+          <label>Segmento<input value={segment} disabled={leads.length>0} maxLength={120} onChange={e=>setSegment(e.target.value)} placeholder="Ex.: clínicas odontológicas"/></label>
+          <label>Cidade de referência<input value={city} disabled={leads.length>0} maxLength={120} onChange={e=>setCity(e.target.value)}/></label>
           <label>Raio (km)<input type="number" min={10} max={250} value={radius} onChange={e=>setRadius(Number(e.target.value))}/></label>
-          <label>Limite de empresas<select value={limit} onChange={e=>setLimit(Number(e.target.value))}>{[25,50,100,250,500].map(v=><option key={v} value={v}>{v}</option>)}</select></label>
+          <label>Limite de empresas<select value={limit} onChange={e=>setLimit(Number(e.target.value))}>{[25,50,100,250,500].map(v=><option key={v} value={v} disabled={v<leads.length}>{v}</option>)}</select></label>
         </div>
         <label>Serviço oferecido<select value={service} onChange={e=>setService(e.target.value)}>{services.map(v=><option key={v}>{v}</option>)}</select></label>
         <div className={prospect.channels}><label><input type="checkbox" checked={email} onChange={e=>setEmail(e.target.checked)}/> <Mail size={16}/> E-mail</label><label><input type="checkbox" checked={whatsapp} onChange={e=>setWhatsapp(e.target.checked)}/> <MessageSquare size={16}/> WhatsApp autorizado</label></div>
         <div className={prospect.actions}><a className={prospect.external} href={valid?researchUrl:undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!valid}><Search size={16}/> Consultar mapa externo</a><button disabled={!valid} type="button" onClick={createDraft}><Plus size={16}/> Criar modelo</button></div>
-        <p className={prospect.notice}>A pesquisa externa é manual e não garante o raio. Confira as distâncias antes de adicionar empresas. A busca automática e a geração por IA ainda não estão conectadas.</p>
+        <p className={prospect.notice}>Segmento e cidade ficam bloqueados enquanto houver empresas na lista. A pesquisa externa é manual e não garante o raio. Confira as distâncias antes de adicionar empresas. A busca automática e a geração por IA ainda não estão conectadas.</p>
       </section>
       <section className={styles.panel}>
         <h2><Mail size={20}/> Abordagem comercial</h2><p>Modelo editável, sem disparo automático.</p>
