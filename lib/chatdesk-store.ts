@@ -85,17 +85,25 @@ export async function listChats(companyId: string, actor: ChatActor, offset: num
   return { ...page, transfers, items: page.items.filter(chat => canReadChat(actor, chat)).map(chatQueueSummary) };
 }
 export async function searchVisibleChats(companyId: string, actor: ChatActor, offset: number, query: string, filters: typeof emptyMessageFilters) {
-  const page = await listFullVisibleChats(companyId, actor, offset, 25);
   const filtered = hasMessageFilters(filters);
-  const items = page.items.flatMap(chat => {
-    const identity = matchesConversationSearch(chat, query);
-    const messages = chat.messages.filter(message => (message.direction === "in" || message.direction === "out") && matchesMessageFilters(message, filters));
-    const match = messages.findLast(message => matchesMessageSearch(message, query)) || (filtered && identity ? messages.at(-1) : undefined);
-    if (!match && !(identity && !filtered)) return [];
-    const summary = chatQueueSummary(chat);
-    return [{ ...summary, messages: match ? [match] : [], searchIdentityMatch: identity }];
-  });
-  return { ...page, items };
+  let nextOffset = offset;
+  let hasMore = true;
+  // Skip empty pages without letting one broad search monopolize the database.
+  for (let scanned = 0; scanned < 4 && hasMore; scanned++) {
+    const page = await listFullVisibleChats(companyId, actor, nextOffset, 25);
+    nextOffset = page.nextOffset;
+    hasMore = page.hasMore;
+    const items = page.items.flatMap(chat => {
+      const identity = matchesConversationSearch(chat, query);
+      const messages = chat.messages.filter(message => (message.direction === "in" || message.direction === "out") && matchesMessageFilters(message, filters));
+      const match = messages.findLast(message => matchesMessageSearch(message, query)) || (filtered && identity ? messages.at(-1) : undefined);
+      if (!match && !(identity && !filtered)) return [];
+      const summary = chatQueueSummary(chat);
+      return [{ ...summary, messages: match ? [match] : [], searchIdentityMatch: identity }];
+    });
+    if (items.length) return { items, nextOffset, hasMore };
+  }
+  return { items: [], nextOffset, hasMore };
 }
 const settingsId = (companyId: string) => `chatdesk-settings:${createHash("sha256").update(companyId).digest("hex")}`;
 export async function chatSettings(companyId: string): Promise<LocalChatSettings> {

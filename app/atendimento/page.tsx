@@ -860,9 +860,13 @@ export default function Atendimento() {
       <div className={styles.nextChatActions}><button type="button" onClick={()=>selectConversation(nextChat.chat.phone)}>Abrir conversa <ChevronRight size={15} aria-hidden="true"/></button>{answerButton(nextChat.chat)}{nextClaim && <button type="button" disabled={busy || dismissBusy} title={nextClaim.chat.name || "Conversa sem responsável"} onClick={() => void claimNext(nextClaim.chat)}>Assumir próxima sem responsável</button>}</div>
     </section>}<nav className={styles.mobileNav} aria-label="Visão do atendimento"><button aria-pressed={mobilePane==="fila"} onClick={()=>setMobilePane("fila")}>Fila {unifiedRows.length}</button><button disabled={!selected} aria-pressed={mobilePane==="conversa"} onClick={()=>setMobilePane("conversa")}>Conversa</button><button disabled={!chat} aria-pressed={mobilePane==="ficha"} onClick={()=>{setAssistantOpen(true);setMobilePane("ficha");}}>Ficha</button></nav><div data-pane={mobilePane} className={`${styles.desk} ${!chat ? styles.deskIdle : ""} ${!assistantOpen ? styles.deskCollapsed : ""}`}>
       <aside className={styles.queue} aria-label="Caixa de entrada"><div className={styles.queueControls}><div className={styles.queueTitle}><div><span className={styles.eyebrow}>CAIXA DE ENTRADA</span><h2>Conversas <span>{unifiedRows.length}</span></h2></div>{(queue.actor.admin||queue.actor.writeSectors.includes("Geral"))&&<button type="button" aria-expanded={showNew} onClick={()=>{setInboxChannel("whatsapp");setShowNew(value=>!value);}}><Plus size={15} aria-hidden="true"/> Nova conversa</button>}</div><div className={styles.channelFilters} role="group" aria-label="Canal da caixa de entrada">{([{key:"all",label:"Todos"},{key:"whatsapp",label:"WhatsApp"},{key:"email",label:"E-mail"}] as const).map(channel=><button key={channel.key} type="button" data-channel={channel.key} aria-pressed={inboxChannel===channel.key} onClick={()=>{setInboxChannel(channel.key);if(channel.key!=="email")setWebmailOpen(false);}}>{channel.key==="whatsapp"?<MessageSquare size={13} aria-hidden="true"/>:channel.key==="email"?<Mail size={13} aria-hidden="true"/>:<Inbox size={13} aria-hidden="true"/>}{channel.label}<span className={styles.channelCount} title="Registros carregados">{channelCounts[channel.key]}</span></button>)}</div><div className={styles.queueTabs} role="group" aria-label="Filtro da fila"><button aria-pressed={!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(false);}}>Geral</button><button aria-pressed={mine} onClick={()=>{setMine(true);setWaitingOnly(false);setSupervisorOnly(false);}}>Meus</button><button aria-pressed={waitingOnly} onClick={()=>{setMine(false);setWaitingOnly(true);setSupervisorOnly(false);}}>Cliente aguardando</button></div><label className={styles.searchField}><Search size={16}/><input ref={queueSearch} aria-label="Buscar atendimento" onKeyDown={event=>{
-        if (event.key !== "Enter" || event.nativeEvent.isComposing || !unifiedRows[0]) return;
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         const first = unifiedRows[0];
+        if (!first) {
+          if (inboxChannel !== "email" && (!archivePage || archivePage.hasMore)) void searchArchive();
+          return;
+        }
         if(first.channel==="email")openMail(first.mail);
         else openQueueResult(first.chat);
       }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, telefone, OS ou mensagem" maxLength={200}/></label></div>
@@ -870,11 +874,11 @@ export default function Atendimento() {
         const panel=event.currentTarget;
         if(inboxChannel!=="email"&&panel.scrollHeight-panel.scrollTop-panel.clientHeight<=48)void loadOlderQueue();
       }}>
-        {(search.trim() || queueFilterActive) && !invalidQueueDates && <div>
+        {inboxChannel !== "email" && (search.trim() || queueFilterActive) && !invalidQueueDates && <div>
           {(!archivePage || archivePage.hasMore) && <button type="button" disabled={archiveBusy} onClick={() => void searchArchive()}>
             {archiveBusy ? "Buscando…" : archivePage ? "Buscar na próxima página do histórico" : "Buscar também no histórico"}
           </button>}
-          {archivePage && <p role="status">{filtered.length} resultados com os filtros atuais{archivePage.hasMore ? ". Há mais páginas do histórico." : "."}</p>}
+          {archivePage && <p role="status">{filtered.length} conversa(s) de WhatsApp com os filtros atuais{archivePage.hasMore ? ". Há mais páginas do histórico." : "."}</p>}
         </div>}
         <details><summary>Buscas salvas</summary>
           <button type="button" disabled={!search.trim()} onClick={() => updateSavedSearch(search)}>Salvar busca atual</button>
