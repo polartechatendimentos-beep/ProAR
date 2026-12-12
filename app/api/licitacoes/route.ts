@@ -299,7 +299,21 @@ async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radi
   const scanDeadline=Date.now()+70000;
   const regionalCities=municipality?[municipality]:[CITY_CODES["monte aprazivel"],CITY_CODES.mirassol,CITY_CODES["sao jose do rio preto"],CITY_CODES.olimpia,CITY_CODES["jose bonifacio"]].filter(city=>(municipalityDistances[city.ibge]??city.distance)<=(options?.radius??300));
   const pncpTasks=[...regionalCities.flatMap(city=>[6,8,12].map(modality=>({uf:"SP",modality,ibge:city.ibge}))),...(municipality?[]:Array.from(UFS).flatMap(uf=>MODALITIES.map(modality=>({uf,modality,ibge:undefined as string|undefined}))))];
-  const [pncpSettled, comprasSettled, municipalSettled,bllResult,fiorilliResult,olimpiaResult] = await Promise.all([
+  // An exact PNCP control number must not depend on statewide page limits.
+  const exact=normalizedTerm.match(/^(\d{14})-1-(\d{1,6})\/(\d{4})$/);
+  const lookupExact=async()=>{
+    if(!exact)return null;
+    const [,cnpj,sequence,year]=exact,started=Date.now();
+    const diagnostic:SourceDiagnostic={source:"PNCP · consulta por identificador",status:"error",attempts:1,durationMs:0,count:0,mode:"direct"};
+    try{
+      const response=await fetch(`${PNCP_CONSULTA_BASE}/orgaos/${cnpj}/compras/${Number(year)}/${Number(sequence)}`,{headers:{Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+      if(!response.ok)throw new Error(`PNCP HTTP ${response.status}`);
+      const item=await response.json() as PncpTender;
+      if(!item.objetoCompra||item.numeroControlePNCP!==normalizedTerm)throw new Error("O PNCP não confirmou o identificador solicitado.");
+      return {items:[{...item,sourcePortal:item.sourcePortal??identifySource(item),publicationSystem:publicationSystem(item.usuarioNome),disputePlatform:disputePlatformFromUrl(item.linkSistemaOrigem),ingestedFrom:["PNCP"]}] as PncpTender[],diagnostic:{...diagnostic,status:"ok" as const,count:1,durationMs:Date.now()-started}};
+    }catch(error){return {items:[] as PncpTender[],diagnostic:{...diagnostic,durationMs:Date.now()-started,error:error instanceof Error?error.message:"Consulta por identificador indisponível."}};}
+  };
+  const [pncpSettled, comprasSettled, municipalSettled,bllResult,fiorilliResult,olimpiaResult,exactResult] = await Promise.all([
     runLimited(pncpTasks,PNCP_CONCURRENCY,async task=>{
       const {uf,modality}=task,key=`PNCP-${uf}-${task.ibge||"estadual"}-modalidade-${modality}`;startedAt.set(key,Date.now());
       const value=await fetchPages(dataFinal,uf,modality,task.ibge?5:uf==="SP"?TARGETED_PNCP_PAGES:3,task.ibge,scanDeadline);
@@ -314,6 +328,7 @@ async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radi
     fetchBllTenders(),
     fetchFiorilliTenders({year:today.getFullYear(),radius:options?.radius??300}),
     (options?.radius??300)>=62?fetchOlimpiaTenders():Promise.resolve(null),
+    lookupExact(),
   ]);
   const raw = [
     ...pncpSettled.flatMap(result => result.status === "fulfilled" ? result.value.value.items.map(item=>({...item,sourcePortal:item.sourcePortal??identifySource(item),publicationSystem:publicationSystem(item.usuarioNome),disputePlatform:disputePlatformFromUrl(item.linkSistemaOrigem),sourceOrigins:[...new Set(["PNCP",item.sourcePortal??identifySource(item),...(publicationSystem(item.usuarioNome)?[publicationSystem(item.usuarioNome)!]:[])])],ingestedFrom:["PNCP"]})) : []),
@@ -322,8 +337,10 @@ async function searchAutomaticTenders(options?: { start?: Date; end?: Date; radi
     ...bllResult.items,
     ...fiorilliResult.items,
     ...(olimpiaResult?.items??[]),
+    ...(exactResult?.items??[]),
   ];
   const diagnostics: SourceDiagnostic[] = [
+    ...(exactResult?[exactResult.diagnostic]:[]),
     ...pncpSettled.map((result, index) => result.status === "fulfilled" ? result.value.diagnostic : { source: `PNCP-${pncpTasks[index].uf}-modalidade-${pncpTasks[index].modality}`, status: "error" as const, attempts: MAX_RETRIES + 1, durationMs: Date.now() - (startedAt.get(`PNCP-${pncpTasks[index].uf}-modalidade-${pncpTasks[index].modality}`) ?? Date.now()), count: 0, error: result.reason instanceof Error ? result.reason.message : String(result.reason) }),
     ...comprasSettled.map((result, index) => result.status === "fulfilled" ? result.value.diagnostic : { source: `Compras.gov.br-${MODALITIES[index]}`, status: "error" as const, attempts: MAX_RETRIES + 1, durationMs: Date.now() - (startedAt.get(`Compras.gov.br-${MODALITIES[index]}`) ?? Date.now()), count: 0, error: result.reason instanceof Error ? result.reason.message : String(result.reason) }),
     ...municipalSettled.map(result=>result.diagnostic),
