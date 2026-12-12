@@ -97,3 +97,15 @@ test("histórico de grupo acrescenta página antiga sem duplicar a borda nem sub
   assert.deepEqual(mergeGroupMessages(merged,older),merged);
   assert.deepEqual(mergeGroupMessages(merged,[]),merged);
 });
+
+test("fila distingue DDD, aceita número local e reconhece prefixos internacionais explícitos", () => {
+  const chats = ["5517991112222", "5511991112222", "17991112222", "351219876543"].map(phone => ({phone,name:"Cliente"}));
+  const found = query => chats.filter(chat => matchesConversationSearch(chat,query)).map(chat=>chat.phone);
+  for (const query of ["(17) 99111-2222","+55 (17) 99111-2222","0055 17 99111 2222","5517991112222"]) {
+    assert.deepEqual(found(query),[chats[0].phone,chats[2].phone]);
+  }
+  assert.deepEqual(found("99111-2222"),chats.slice(0,3).map(chat=>chat.phone));
+  assert.deepEqual(found("+351 21 987 6543"),[chats[3].phone]);
+  assert.deepEqual(found("+17 99111-2222"),[chats[2].phone]);
+  assert.deepEqual(found("5517991112"),[]);
+});

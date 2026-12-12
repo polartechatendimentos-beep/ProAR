@@ -62,6 +62,25 @@ export function hasMessageFilters(filters: typeof emptyMessageFilters) {
 
 const foldSearch = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
 
+export function matchesQueuePhone(stored: string, query: string) {
+  const input = query.trim();
+  if (!/^\+?[\d\s().-]+$/.test(input)) return false;
+  const digits = input.replace(/\D/g, "");
+  const number = stored.replace(/\D/g, "");
+  if (!digits) return false;
+  const national = !stored.trim().startsWith("+") && /^[1-9][1-9](?:9\d{8}|[2-5]\d{7})$/.test(number);
+  const explicitCountry = input.startsWith("+") || digits.startsWith("00");
+  if (explicitCountry) {
+    const international = input.startsWith("+") ? digits : digits.slice(2);
+    return number === international || (national && "55" + number === international);
+  }
+  if (digits.length >= 10) {
+    return digits === number || (number.length >= 12 && "55" + digits === number) || (national && digits === "55" + number);
+  }
+  if (digits.length >= 8) return number.endsWith(digits);
+  return number.includes(digits);
+}
+
 export function matchesConversationSearch(chat: {
   name: string; phone: string; orderId?: string;
   intake?: { address?: string; district?: string; site?: string; room?: string; appliance?: string; capacity?: string };
@@ -69,12 +88,11 @@ export function matchesConversationSearch(chat: {
 }, query: string) {
   const term = foldSearch(query);
   if (!term) return false;
-  const phone = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, "") : "";
-  return [chat.name, chat.phone, chat.orderId, chat.intake?.address, chat.intake?.district,
+  if (matchesQueuePhone(chat.phone, query)) return true;
+  return [chat.name, chat.orderId, chat.intake?.address, chat.intake?.district,
     chat.intake?.site, chat.intake?.room, chat.intake?.appliance, chat.intake?.capacity,
     chat.queueActivity?.linkedUnit, chat.queueActivity?.site]
-    .some(field => field && foldSearch(field).includes(term))
-    || (phone.length >= 3 && chat.phone.replace(/\D/g, "").includes(phone));
+    .some(field => field && foldSearch(field).includes(term));
 }
 
 type MessagePreviewFields = { text: string; mediaKind?: string; mediaFileName?: string };
