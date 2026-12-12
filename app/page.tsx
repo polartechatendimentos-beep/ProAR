@@ -2014,7 +2014,7 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
     try{const searches=JSON.parse(localStorage.getItem(`proar:licitacoes:buscas:v1:${company.id}`)||"[]");if(Array.isArray(searches))setSavedSearches(searches);}catch{}
     const controller=new AbortController();
     void fetch("/api/licitacoes/cidades?raio_km=200",{cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.json():null).then(result=>{if(Array.isArray(result?.cities))setCityDirectory(result.cities);}).catch(()=>{});
-    void load(false);
+    void load(true);
     return()=>controller.abort();
   },[company.id]);
   useEffect(()=>{
