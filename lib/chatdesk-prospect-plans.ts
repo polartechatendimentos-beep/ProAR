@@ -1,9 +1,10 @@
-export type ProspectLead={id:string;name:string;city:string;distance:number;source:string;status:"revisar"|"qualificado"|"descartado"};
+import {parseProspectContact,type ProspectContact} from "./chatdesk-prospect-contact.ts";
+export type ProspectLead={id:string;name:string;city:string;distance:number;source:string;status:"revisar"|"qualificado"|"descartado";contact?:ProspectContact};
 export type ProspectFields={name:string;segment:string;city:string;radius:number;service:string;limit:number;email:boolean;whatsapp:boolean;draft:string;leads:ProspectLead[]};
 export type ProspectPlan=ProspectFields&{id:string;updatedAt:string;updatedBy:string;createdAt:string};
 export type ProspectState={companyId:string;revision:number;plans:ProspectPlan[]};
 export const PLAN_LIMIT=20;
-export class ProspectError extends Error{constructor(message:string,readonly status=400){super(message);}}
+export class ProspectError extends Error{readonly status:number;constructor(message:string,status=400){super(message);this.status=status;}}
 function obj(v:unknown){if(!v||typeof v!=="object"||Array.isArray(v))throw new ProspectError("Dados inválidos.");return v as Record<string,unknown>;}
 function str(v:unknown,max:number,min=1){if(typeof v!=="string"||v.length>max||v.trim().length<min)throw new ProspectError("Confira os campos de texto.");return v.trim();}
 function int(v:unknown,min:number,max:number){if(typeof v!=="number"||!Number.isSafeInteger(v)||v<min||v>max)throw new ProspectError("Número inválido.");return v;}
@@ -16,14 +17,16 @@ export function parseProspectFields(raw:unknown):ProspectFields{
  if(![25,50,100,250,500].includes(limit)||typeof x.email!=="boolean"||typeof x.whatsapp!=="boolean"||(!x.email&&!x.whatsapp)||!Array.isArray(x.leads)||x.leads.length>limit)throw new ProspectError("Confira canais, limite e empresas.");
  const ids=new Set<string>();
  const leads=x.leads.map(rawLead=>{
-  const l=obj(rawLead);exact(l,["id","name","city","distance","source","status"]);
+  const l=obj(rawLead);exact(l,["id","name","city","distance","source","status","contact"]);
   const id=str(l.id,80);
   if((!uuid.test(id)&&!/^osm:(node|way|relation):[1-9][0-9]{0,15}$/.test(id))||ids.has(id))throw new ProspectError("Empresa duplicada ou identificação inválida.");
   ids.add(id);
   if(typeof l.distance!=="number"||!Number.isFinite(l.distance)||l.distance<0||l.distance>250)throw new ProspectError("Distância inválida.");
   if(l.status!=="revisar"&&l.status!=="qualificado"&&l.status!=="descartado")throw new ProspectError("Qualificação inválida.");
   const status=l.status as ProspectLead["status"];
-  return {id,name:str(l.name,160),city:str(l.city,120),distance:l.distance,source:str(l.source,300),status};
+  let contact:ProspectContact|undefined;
+  if(l.contact!==undefined){try{contact=parseProspectContact(l.contact);}catch(e){throw new ProspectError(e instanceof Error?e.message:"Ficha comercial inválida.");}}
+  return {id,name:str(l.name,160),city:str(l.city,120),distance:l.distance,source:str(l.source,300),status,...(contact?{contact}:{})};
  });
  return {name:str(x.name,100),segment:str(x.segment,120),city:str(x.city,120),radius,service:str(x.service,120),limit,email:x.email,whatsapp:x.whatsapp,draft:str(x.draft,3000,0),leads};
 }
@@ -47,6 +50,7 @@ export function applyProspectCommand(state:ProspectState,command:ProspectCommand
 }
 export function prospectPriority(lead:ProspectLead):{score:number;label:string}{
  if(lead.status==="descartado")return {score:0,label:"Descartado"};
+ if(lead.contact?.review==="nao_contatar")return {score:0,label:"Não contatar"};
  const score=(lead.status==="qualificado"?60:20)+(lead.distance<=25?30:lead.distance<=60?20:lead.distance<=120?10:0)+(lead.city!=="Município a conferir"?10:0);
  return {score,label:score>=80?"Alta":score>=50?"Média":"Revisão"};
 }
