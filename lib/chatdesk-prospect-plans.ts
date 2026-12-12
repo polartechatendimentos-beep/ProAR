@@ -1,9 +1,10 @@
 import {parseProspectContact,type ProspectContact} from "./chatdesk-prospect-contact.ts";
 import {canPrepareSdr,parseSdrDraft,type SdrDraft} from "./chatdesk-prospect-sdr.ts";
+import {accumulateProspectBlocks,type ProspectBlock} from "./chatdesk-prospect-campaign.ts";
 export type ProspectLead={id:string;name:string;city:string;distance:number;source:string;status:"revisar"|"qualificado"|"descartado";contact?:ProspectContact;sdrDraft?:SdrDraft};
 export type ProspectFields={name:string;segment:string;city:string;radius:number;service:string;limit:number;email:boolean;whatsapp:boolean;draft:string;leads:ProspectLead[]};
 export type ProspectPlan=ProspectFields&{id:string;updatedAt:string;updatedBy:string;createdAt:string};
-export type ProspectState={companyId:string;revision:number;plans:ProspectPlan[]};
+export type ProspectState={companyId:string;revision:number;plans:ProspectPlan[];blocks?:ProspectBlock[]};
 export const PLAN_LIMIT=20;
 export class ProspectError extends Error{readonly status:number;constructor(message:string,status=400){super(message);this.status=status;}}
 function obj(v:unknown){if(!v||typeof v!=="object"||Array.isArray(v))throw new ProspectError("Dados inválidos.");return v as Record<string,unknown>;}
@@ -49,7 +50,9 @@ export function applyProspectCommand(state:ProspectState,command:ProspectCommand
  }
  if(!existing&&state.plans.length>=PLAN_LIMIT)throw new ProspectError("Limite de 20 pesquisas salvas. Exporte e exclua uma pesquisa antes de continuar.",409);
  const plan={...parseProspectFields(command.fields),id:command.id,updatedAt:at,createdAt:existing?.createdAt||at,updatedBy:str(actor,120)};
- return {...state,revision:state.revision+1,plans:[plan,...state.plans.filter(p=>p.id!==command.id)]};
+ let blocks:ProspectBlock[];
+ try{blocks=accumulateProspectBlocks(state.blocks||[],plan.leads,actor,at);}catch(e){throw new ProspectError(e instanceof Error?e.message:"Não foi possível registrar bloqueios.",409);}
+ return {...state,revision:state.revision+1,plans:[plan,...state.plans.filter(p=>p.id!==command.id)],blocks};
 }
 export function prospectPriority(lead:ProspectLead):{score:number;label:string}{
  if(lead.status==="descartado")return {score:0,label:"Descartado"};
