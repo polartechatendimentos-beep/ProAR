@@ -125,6 +125,42 @@ export function BiddingDocumentsWorkspace({companyName}:{companyName:string}){
  const minimumBid=taxRate<1?priceCost/(1-taxRate):NaN,targetBid=taxRate+marginRate<1?priceCost/(1-taxRate-marginRate):NaN;
  const submitDossier=async()=>{if(!tenderId||requirementBusy)return;setRequirementBusy(true);try{const response=await fetch("/api/bidding-requirements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"submit",tenderId,expectedRevision:requirementRevision})});const body=await response.json();if(!response.ok)throw new Error(body.error||"Não foi possível enviar o dossiê.");setRequirementRevision(body.revision);setApproval(body.approval||null);setNotice("Dossiê enviado para aprovação gerencial.");}catch(error){setNotice(error instanceof Error?error.message:"Falha ao enviar dossiê.");}finally{setRequirementBusy(false);}};
  const decideDossier=async(decision:"approved"|"rejected")=>{if(!tenderId||requirementBusy)return;setRequirementBusy(true);try{const response=await fetch("/api/bidding-requirements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"decision",decision,tenderId,expectedRevision:requirementRevision,note:managerNote})});const body=await response.json();if(!response.ok)throw new Error(body.error||"Não foi possível registrar a decisão.");setRequirementRevision(body.revision);setApproval(body.approval||null);setManagerNote("");setNotice(decision==="approved"?"Dossiê aprovado pela gestão.":"Dossiê devolvido para ajustes.");}catch(error){setNotice(error instanceof Error?error.message:"Falha ao registrar decisão.");}finally{setRequirementBusy(false);}};
+ const [exportingZip,setExportingZip]=useState(false);
+ const exportDossierZip=async()=>{
+  if(!tenderId||lock.current||approval?.status!=="approved"||!canEdit)return;
+  lock.current=true;setExportingZip(true);setNotice("Conferindo documentos aprovados…");
+  try{
+   const url="/api/bidding-requirements?"+new URLSearchParams({tenderId,exportManifest:"1"});
+   const readManifest=async()=>{
+    const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(60000)}),body=await response.json();
+    if(!response.ok||!Array.isArray(body.files)||!body.files.length)throw new Error(body.error||"Manifesto indisponível.");
+    if(body.files.length>100||body.total>50*1024*1024||body.revision!==requirementRevision)throw new Error("Dossiê alterado ou acima do limite. Recarregue antes de exportar.");
+    return body as {revision:number;total:number;files:Array<{id:string;filename:string;size:number;sha256:string;revision:number}>};
+   };
+   const manifest=await readManifest(),files:Array<[string,Uint8Array]>=[];let total=0;
+   for(const [index,file] of manifest.files.entries()){
+    setNotice("Conferindo arquivo "+(index+1)+" de "+manifest.files.length+"…");
+    const response=await fetch(endpoint+"?"+new URLSearchParams({id:file.id,download:"1"}),{cache:"no-store",signal:AbortSignal.timeout(30000)});
+    if(!response.ok)throw new Error("Arquivo privado indisponível. Nenhum ZIP foi gerado.");
+    if(!Number.isSafeInteger(file.size)||file.size<=0||file.size>10*1024*1024)throw new Error("Tamanho inválido.");
+    const reader=response.body?.getReader();if(!reader)throw new Error("Arquivo sem conteúdo.");
+    const bytes=new Uint8Array(file.size);let position=0;
+    try{while(true){const part=await reader.read();if(part.done)break;if(position+part.value.length>bytes.length)throw new Error("Tamanho divergente.");bytes.set(part.value,position);position+=part.value.length;}}finally{await reader.cancel().catch(()=>{});}
+    if(position!==file.size)throw new Error("Arquivo incompleto.");
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).map(b=>b.toString(16).padStart(2,"0")).join("");
+    if(hash!==file.sha256)throw new Error("Integridade do arquivo divergente. Solicite nova conferência.");
+    total+=bytes.length;if(total>50*1024*1024)throw new Error("Dossiê acima de 50 MB.");
+    files.push([file.filename,bytes]);
+   }
+   const finalManifest=await readManifest();
+   if(JSON.stringify(finalManifest)!==JSON.stringify(manifest))throw new Error("A aprovação ou os arquivos mudaram durante a exportação. Tente novamente.");
+   const {dossierZip}=await import("@/lib/procurement/dossier-zip");
+   const objectUrl=URL.createObjectURL(new Blob([new Uint8Array(dossierZip(files))],{type:"application/zip"}));
+   const link=document.createElement("a");link.href=objectUrl;link.download="dossie-habilitacao-"+tenderId.replace(/[^a-z0-9_-]/gi,"-")+".zip";link.click();window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+   setNotice("ZIP preparado com "+files.length+" documento(s) conferido(s). Revise o conteúdo antes de enviar ao portal.");
+  }catch(error){setNotice(error instanceof Error?error.message:"Falha ao exportar o dossiê.");}
+  finally{lock.current=false;setExportingZip(false);}
+ };
  const exportDossier=()=>{const tenderName=tenders.find(item=>item.id===tenderId)?.name||tenderId;const lines=["DOSSIÊ PRELIMINAR DE HABILITAÇÃO — "+tenderName,"Empresa: "+companyName,"Gerado em: "+new Date().toLocaleString("pt-BR"),"Situação gerencial: "+(approval?.status||"Em elaboração"),"",...requirements.map((item,index)=>{const doc=documents.find(value=>value.id===item.documentId),tech=item.technicalEvidence;return (index+1)+". ["+item.category+"] "+item.description+(item.threshold?" • mínimo "+item.threshold+(item.unit?" "+item.unit:""):"")+" — "+(doc?doc.name+" • "+doc.status:"Sem evidência vinculada")+(item.sourcePage?" • Fonte p. "+item.sourcePage:"")+(item.sourceQuote?" • Trecho: "+item.sourceQuote:"")+(tech?" • Emitente: "+tech.issuer+" • Serviço: "+tech.service+" • Quantidade: "+tech.quantity+" "+tech.unit+" • Período: "+tech.startDate+" a "+tech.endDate+" • Registro: "+tech.professionalRecord:"");}),"",...(financialAudit?["AUDITORIA ECONÔMICO-FINANCEIRA",...financialAudit.ratios.map(ratio=>ratio.name+": "+(ratio.value===null?"indefinido":ratio.value.toFixed(3))+" • mínimo "+(ratio.minimum===null?"não informado":ratio.minimum.toFixed(3))+" • "+ratio.status),"Origem dos valores: "+financialAudit.documentIds.join(", ")]:["Auditoria econômico-financeira: pendente"]),...requirements.filter(item=>item.dueDate).map(item=>"PRAZO • "+(item.phase||"Etapa")+" • "+item.dueDate+" • "+item.description),"",approval?.note?"Justificativa gerencial: "+approval.note:""];const blob=new Blob([lines.join("\n")],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="dossie-habilitacao-"+tenderId.replace(/[^a-z0-9_-]/gi,"-")+".txt";link.click();URL.revokeObjectURL(url);};
  const requirementCovered=(item:TenderRequirement)=>{const doc=documents.find(value=>value.id===item.documentId);if(!doc||doc.status!=="Aprovado")return false;if(item.category!=="Atestado técnico")return true;const tech=item.technicalEvidence;if(!tech?.issuer||!tech.service||!tech.unit||!tech.startDate||!tech.endDate)return false;const actual=Number(tech.quantity.replace(",", ".")),minimum=Number(item.threshold.replace(",", "."));if(Number.isFinite(minimum)&&minimum>0&&actual<minimum)return false;if(item.unit&&tech.unit.toLocaleLowerCase("pt-BR")!==item.unit.toLocaleLowerCase("pt-BR"))return false;return true;};
  const scoped=documents.filter(doc=>tenderId?doc.tenderId===tenderId:!doc.tenderId);
@@ -231,7 +267,7 @@ export function BiddingDocumentsWorkspace({companyName}:{companyName:string}){
       <p>{requirements.filter(item=>{const doc=documents.find(value=>value.id===item.documentId);return !requirementCovered(item);}).length} exigência(s) sem evidência aprovada vinculada.</p>
       <p>Situação gerencial: {approval?.status==="pending"?"Aguardando aprovação de outra pessoa":approval?.status==="approved"?"Aprovado pela gestão":approval?.status==="rejected"?"Devolvido para ajustes":"Em elaboração"}{approval?.submittedAt?" • enviado em "+new Date(approval.submittedAt).toLocaleString("pt-BR"):""}{approval?.reviewedAt?" • decisão em "+new Date(approval.reviewedAt).toLocaleString("pt-BR"):""}</p>
       {approval?.note&&<p>Justificativa gerencial: {approval.note}</p>}
-      <button type="button" className="outline-btn" disabled={!requirements.length} onClick={exportDossier}>Exportar dossiê preliminar</button>{" "}
+      <button type="button" className="outline-btn" disabled={!requirements.length} onClick={exportDossier}>Exportar dossiê preliminar</button> <button type="button" className="outline-btn" disabled={!canEdit||approval?.status!=="approved"||requirementBusy||busy||exportingZip} onClick={()=>void exportDossierZip()}>{exportingZip?"Conferindo arquivos…":"Baixar documentos aprovados (ZIP)"}</button><small>Somente evidências vinculadas à matriz aprovada e auditoria financeira, até 50 MB. A exportação não envia documentos ao portal.</small>{" "}
       <button type="button" className="primary-btn" disabled={!canEdit||requirementBusy||!requirements.length||approval?.status==="pending"||approval?.status==="approved"} onClick={()=>void submitDossier()}>{requirementBusy?"Processando…":"Enviar para aprovação gerencial"}</button>
       {approval?.status==="pending"&&canApprove&&<div style={{marginTop:10}}>
        <label>Justificativa da decisão<textarea value={managerNote} maxLength={1000} onChange={event=>setManagerNote(event.target.value)} placeholder="Registre a revisão gerencial, com ao menos 5 caracteres."/></label>
