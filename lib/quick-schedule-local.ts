@@ -35,23 +35,37 @@ export function parseQuickSchedule(text:string,now=new Date()){
  const timeToken=timePattern.exec(lower);
  let time=timeToken?`${(timeToken[1]||timeToken[3]).padStart(2,"0")}:${(timeToken[2]||timeToken[4]||timeToken[5]||"00").padStart(2,"0")}`:null;
  if(time&&!hours.test(time))time=null;
- const serviceToken=/\b(instalacao|instalar|higienizacao|higienizar|limpeza|manutencao|remocao|remover|retirada|desinstalacao|desinstalar|pmoc|visita tecnica|nao (?:esta )?gelando|pingando)\b/.exec(lower);
- const service=serviceToken?(/instal/.test(serviceToken[0])&&!/desinstal/.test(serviceToken[0])?"Instalação":/higien|limpeza/.test(serviceToken[0])?"Higienização":/remo|retir|desinstal/.test(serviceToken[0])?"Remoção":serviceToken[0]==="pmoc"?"PMOC":"Manutenção corretiva"):null;
+ const serviceToken=/\b(orcamento|cotacao|vistoria|instalacao|instalar|higienizacao|higienizar|limpeza|manutencao|remocao|remover|retirada|desinstalacao|desinstalar|pmoc|visita tecnica|nao (?:esta )?gelando|pingando)\b/.exec(lower);
+ const service=serviceToken?(/orcamento|cotacao|vistoria|visita tecnica/.test(serviceToken[0])?"Vistoria / orçamento":/instal/.test(serviceToken[0])&&!/desinstal/.test(serviceToken[0])?"Instalação":/higien|limpeza/.test(serviceToken[0])?"Higienização":/remo|retir|desinstal/.test(serviceToken[0])?"Remoção":serviceToken[0]==="pmoc"?"PMOC":"Manutenção corretiva"):null;
  const streetToken=/\b(?:rua|avenida|av\.|alameda|travessa|estrada|rodovia|pra[cç]a)\s+[^;–—!?]{2,110}/i.exec(value);
  const addressEnd=streetToken?Math.min(...[serviceToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>streetToken.index)):0;
  const addressChunk=streetToken?value.slice(streetToken.index,Math.min(addressEnd,streetToken.index+streetToken[0].length)).split(/\s+-\s+|,\s*(?=(?:bairro|cidade)\b)/i)[0]:"";
  const streetMatch=/^(.*?)(?:,\s*|\s+)(?:n[º°o]?\.?\s*)?(\d{1,6}[a-z]?)(?=\s*(?:,|$))/i.exec(addressChunk);
  const addressTail=streetMatch?cleanup(addressChunk.slice(streetMatch[0].length),100):null;
  const phoneMatch=/\b(?:telefone|celular|whatsapp)\s*[: ]*\s*((?:\+?55\s*)?\(?\d{2}\)?[\s-]*\d{4,5}[\s-]*\d{4})\b/i.exec(value);
- const prefix=lower.match(/^(?:agendar|agende|marcar|marque|cliente)\s+(?:para\s+)?/)?.[0].length||0;
+ let prefix=lower.match(/^(?:agendar|agende|marcar|marque|cliente)\s+(?:para\s+)?/)?.[0].length||0;
+ // The customer may come after the requested date/time instead of before it.
+ const schedulingTokens=[explicitDates[0],relative[0],timeToken].filter(token=>token!=null);
+ for(let i=0;i<3;i++){
+  const gap=lower.slice(prefix).match(/^[\s,;:–—-]*(?:(?:para|com|cliente)\s+)?/)?.[0].length||0;
+  const start=prefix+gap;
+  const token=schedulingTokens.find(item=>item.index===start);
+  if(!token){prefix=start;break;}
+  prefix=start+token[0].length;
+ }
  const boundaries=[serviceToken?.index,streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index].filter((idx):idx is number=>typeof idx==="number"&&idx>=prefix);
  const nameSegment=value.slice(prefix,boundaries.length?Math.min(...boundaries):undefined).split(/\s+[-–—]\s+|[;,]/)[0].replace(/\s+(?:para|p\/|com)$/i,"");
- const name=cleanup(nameSegment);
- const notes=serviceToken?cleanup(value.slice(serviceToken.index+serviceToken[0].length,Math.min(...[streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>serviceToken.index))),400):null;
+ // Keep the contact's role and organization separate from the person's name.
+ const roleMatch=/\s+(porteir[oa]|recepcionista|gerente|síndic[oa]|sindic[oa]|responsável|responsavel|encarregad[oa]|zelador[a]?)(?:\s+(?:(?:da|do|de)\s+)?(.+))?$/iu.exec(nameSegment);
+ const name=cleanup(roleMatch?nameSegment.slice(0,roleMatch.index):nameSegment);
+ const contactRole=cleanup(roleMatch?.[1]||"");
+ const organization=cleanup(roleMatch?.[2]||"");
+ const serviceNotes=serviceToken?cleanup(value.slice(serviceToken.index+serviceToken[0].length,Math.min(...[streetToken?.index,explicitDates[0]?.index,relative[0]?.index,timeToken?.index,phoneMatch?.index,value.length].filter((idx):idx is number=>typeof idx==="number"&&idx>serviceToken.index))),400):null;
+ const notes=cleanup([serviceNotes,contactRole?[name,contactRole,organization].filter(Boolean).join(" • "):null].filter(Boolean).join(" • "),400);
  return {
-  fields:{client:{name:name&&/^[\p{L}][\p{L} .'’-]+$/u.test(name)?name:null,phone:phoneMatch?.[1]||null},
+  fields:{client:{contactRole,organization,name:name&&/^[\p{L}][\p{L} .'’-]+$/u.test(name)?name:null,phone:phoneMatch?.[1]||null},
    address:{street:cleanup(streetMatch?.[1]||addressChunk),number:streetMatch?.[2]||null,neighborhood:null,city:null,complement:addressTail},
-   appointment:{service,equipment:notes?.match(/\b(?:dois|duas|tr[eê]s|\d+)\s+(?:ar(?:es)?(?:[ -]condicionado[s]?)?|aparelhos?|splits?)\b/i)?.[0]||null,date,time,technician:null,urgency:/\burgente\b/.test(lower)?"Urgente":null,notes}},
+   appointment:{service,equipment:serviceNotes?.match(/\b(?:dois|duas|tr[eê]s|\d+)\s+(?:ar(?:es)?(?:[ -]condicionado[s]?)?|aparelhos?|splits?)\b/i)?.[0]||null,date,time,technician:null,urgency:/\burgente\b/.test(lower)?"Urgente":null,notes}},
   uncertainDate,
  };
 }

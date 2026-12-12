@@ -54,3 +54,23 @@ test("Agenda's actual parse endpoint works without integration credentials and u
  scoped="Técnico";const restricted=await (await handler(requested)).json();
  assert.equal(restricted.checked,false);assert.deepEqual(restricted.slots,[]);assert.equal(reads,2);
 });
+
+test("date and time before contact preserve person, role, organization and quotation intent",()=>{
+ const result=parseQuickSchedule("Agendar terça feira 09:00- João Silva porteiro Empresa Exemplo - orçamento de instalação de ar condicionado",new Date("2026-12-12T01:16:00Z"));
+ const {client,address,appointment}=result.fields;
+ assert.equal(client.name,"João Silva");
+ assert.equal(client.contactRole,"porteiro");
+ assert.equal(client.organization,"Empresa Exemplo");
+ assert.equal(appointment.service,"Vistoria / orçamento");
+ assert.equal(appointment.date,"2026-12-15");
+ assert.equal(appointment.time,"09:00");
+ assert.match(appointment.notes,/instalação de ar condicionado/);
+ assert.match(appointment.notes,/Empresa Exemplo/);
+ assert.equal(address.street,null);
+ assert.equal(address.number,null);
+});
+test("date-first request without contact does not invent a customer",()=>{
+ const {fields}=parseQuickSchedule("Agendar terça feira 09:00 - orçamento de instalação",new Date("2026-12-12T01:16:00Z"));
+ assert.equal(fields.client.name,null);
+ assert.equal(fields.appointment.service,"Vistoria / orçamento");
+});
