@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {AudioLines,CheckCircle2,LoaderCircle,MapPin,Mic,MicOff,Phone,UserRound,WandSparkles} from "lucide-react";
-import {rankScheduleCustomers,type CustomerCandidate,type QuickScheduleCustomer} from "@/lib/quick-schedule-matching";
+import {normalizeScheduleText,rankScheduleCustomers,type CustomerCandidate,type QuickScheduleCustomer} from "@/lib/quick-schedule-matching";
 import type {QuickFields,QuickSlot} from "@/lib/quick-schedule-local";
 import type {OrderScheduleSeed} from "@/lib/order-workspace-state";
 type Extracted=QuickFields;
@@ -18,9 +18,10 @@ const rankExtracted=(fields:Extracted,customers:QuickScheduleCustomer[])=>{
  if(!organization)return ranked;
  const companies=rankScheduleCustomers({name:organization},customers.map(customer=>{
   const aliases=[customer.name,customer.tradeName,customer.legalName].filter((name):name is string=>Boolean(name));
-  const preferred=aliases.find(name=>name.toLocaleLowerCase("pt-BR").includes(organization.toLocaleLowerCase("pt-BR")))||customer.name;
-  return {...customer,name:preferred};
- }),10).map(item=>({...item,customer:customers.find(customer=>customer.id===item.customer.id)!,kind:"probable" as const}));
+  const normalized=normalizeScheduleText(organization);
+  const preferred=aliases.find(name=>normalized&&(" "+normalizeScheduleText(name)+" ").includes(" "+normalized+" "));
+  return {...customer,name:preferred?organization:customer.name};
+ }),10).map(item=>({...item,customer:customers.find(customer=>customer.id===item.customer.id)!,score:Math.min(item.score,74),kind:"probable" as const}));
  return [...ranked,...companies.filter(item=>!ranked.some(match=>match.customer.id===item.customer.id))].slice(0,10);
 };
 const buildAddress=(fields:Extracted["address"])=>[fields.street,fields.number,fields.complement,fields.neighborhood,fields.city].filter(Boolean).join(", ");
