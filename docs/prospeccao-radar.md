@@ -19,7 +19,7 @@ Não utilizar instâncias públicas comunitárias para prospecção. Confirmar q
 6. Confirmar que nenhum e-mail/WhatsApp foi enviado. A lista não salva é temporária; a exportação JSON mantém a atribuição.
 
 ## Limites desta etapa
-Cobertura não exaustiva, geocodificação depende da fonte, dez categorias automáticas, sem enriquecimento de contatos, sem IA generativa, sem integração de leads ao funil CRM e sem disparos. Revisar política de dados, quotas, segurança e desempenho antes de habilitar em produção.
+Cobertura não exaustiva, geocodificação depende da fonte, dez categorias automáticas, sem enriquecimento de contatos, sem geração automática em lote, sem integração de leads ao funil CRM e sem disparos. Revisar política de dados, quotas, segurança e desempenho antes de habilitar em produção.
 
 ## Biblioteca de pesquisas
 - Salvar, reabrir, atualizar e excluir até 20 pesquisas por empresa, com até 500 empresas por pesquisa e limite agregado de 3 MB.
@@ -32,3 +32,9 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 - Validação sintática de URL, e-mail e telefone brasileiro; não comprova existência, entrega ou vínculo ao WhatsApp. Alterar campos de uma ficha revisada exige nova revisão.
 - A opção não contatar reduz a prioridade a zero e se limita à pesquisa atual. Não é a lista global de bloqueio; a integração com consentimentos e bloqueios globais precisa anteceder qualquer implementação de envio.
 - A ficha deve ser aplicada ao rascunho e a pesquisa salva na biblioteca. Dados revisados não autorizam marketing. A exportação continua sendo rascunho, não lista de envio. Validar edição, persistência, filtros, isolamento e fontes antes de publicar.
+
+## Assistente SDR individual
+- Abra uma oportunidade qualificada com ficha revisada e canal institucional cadastrado. Selecione e-mail ou WhatsApp, tom profissional, cordial ou direto. Gere um modelo local sem API ou solicite IA manualmente, mediante confirmação de possível custo.
+- A IA reutiliza a credencial OpenAI da própria empresa. Sem credencial própria ou em caso de falha, retorna modelo local identificado; não usa chave compartilhada do ambiente. Apenas quatro campos de catálogo (segmento, serviço, canal e tom) são enviados à IA. O nome do destinatário e a assinatura são acrescentados localmente.
+- A mensagem é editável, inclui instrução de recusa e pode ser aplicada à ficha. Salvar a pesquisa persiste uma abordagem individual por empresa. Alterar ficha ou desqualificar a empresa invalida o rascunho anterior. A revisão não comprova consentimento. Nenhum disparo, follow-up ou agendamento é executado.
+- Validar em preview: modelo local, ausência de credencial, solicitação autorizada à IA em conta de teste, recusa, campos inválidos, mudança de canal, edição, persistência e troca de empresa. Aplicar limites de uso do provedor antes de uso operacional. A IA gera texto, não investiga o destinatário nem qualifica automaticamente.
