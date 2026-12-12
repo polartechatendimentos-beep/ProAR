@@ -41,5 +41,6 @@ export function parseSdrDraft(value:unknown):SdrDraft{
  if(x.source!=="local"&&x.source!=="ia"&&x.source!=="editado")throw Error("Origem inválida.");
  if(typeof x.subject!=="string"||x.subject.length>150||/[\r\n]/.test(x.subject)||(x.channel==="email"?!x.subject.trim():Boolean(x.subject)))throw Error("Assunto inválido.");
  if(typeof x.message!=="string"||x.message.length>2000||!x.message.trim())throw Error("Mensagem inválida.");
+ if(!x.message.includes(optOutText))throw Error("Mantenha a instrução de recusa: "+optOutText);
  return {channel:x.channel,subject:x.subject.trim(),message:x.message.trim(),source:x.source};
 }
