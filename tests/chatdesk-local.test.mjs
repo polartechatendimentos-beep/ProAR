@@ -209,3 +209,24 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
  await send('select','4');assert.equal(sends.length,3);
  current=null;await send('specific','Meu ar está pingando água');assert.equal(sends.length,4);assert.doesNotMatch(sends.at(-1).text,/Insumos para instalação/);
 });
+
+test("WhatsApp Web associa dispositivos à conversa direta e mantém grupos e aliases ambíguos fora dela", async () => {
+  const {parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery} = await import("../lib/chatdesk-events.ts");
+  const phone="5517999990000", alternate=phone+"@s.whatsapp.net";
+  for(const [primary,alt,expected] of [
+    [phone+":12@s.whatsapp.net",undefined,phone],
+    ["123:4@lid",alternate,phone],
+    ["120000000@g.us",alternate,undefined],
+    ["status@broadcast",alternate,undefined],
+    ["5517999991111@s.whatsapp.net",alternate,undefined],
+  ]) {
+    for(const fromMe of [true,false]) {
+      const data={key:{remoteJid:primary,remoteJidAlt:alt,fromMe,id:"FIXTURE"},messageTimestamp:1700000000,message:{conversation:"Mensagem fictícia"}};
+      const event={instance:"fixture-a",event:"messages.upsert",data};
+      const parse=fromMe?parseEvolutionOutbound:parseEvolutionInbound;
+      assert.deepEqual(parse(event,"fixture-a").map(row=>row.phone),expected?[expected]:[]);
+      assert.equal(parse(event,"fixture-b").length,0);
+      if(fromMe) assert.deepEqual(parseEvolutionDelivery({...event,event:"messages.update",data:{...data,status:"READ"}},"fixture-a").map(row=>row.phone),expected?[expected]:[]);
+    }
+  }
+});

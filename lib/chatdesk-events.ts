@@ -76,6 +76,17 @@ export function evolutionGroupHistory(rows:unknown[], groupId:string) {
   }).sort((a,b)=>b.at-a.at).slice(0,50).reverse();
 }
 
+// Only a direct conversation or its LID alias can identify a customer's thread.
+function directPhone(primary: unknown, alternate: unknown) {
+  const phoneOf = (jid: unknown) => typeof jid === "string"
+    ? /^([1-9]\d{9,14})(?::\d{1,5})?@s\.whatsapp\.net$/.exec(jid)?.[1]
+    : undefined;
+  const phone = phoneOf(primary);
+  const alias = phoneOf(alternate);
+  if (phone) return alias && alias !== phone ? undefined : phone;
+  if (primary == null || (typeof primary === "string" && /^\d+(?::\d{1,5})?@lid$/.test(primary))) return alias;
+}
+
 function parseEvolutionMessages(value: unknown, expectedInstance: string, fromMe: boolean) {
   const body = object(value);
   if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
@@ -83,13 +94,13 @@ function parseEvolutionMessages(value: unknown, expectedInstance: string, fromMe
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key);
     if (key.fromMe !== fromMe || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
-    const jid = [key.remoteJidAlt, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
-    if (typeof jid !== "string") return [];
+    const phone = directPhone(key.remoteJid, key.remoteJidAlt);
+    if (!phone) return [];
     const {replyToId, mediaKind, mediaFileName, text} = evolutionContent(row.message);
     const timestamp = Number(row.messageTimestamp);
     const millis = timestamp > 1000000000000 ? timestamp : timestamp * 1000;
     if (!Number.isFinite(millis) || millis <= 0 || millis > Date.now() + 300000 || !Number.isFinite(new Date(millis).getTime())) return [];
-    return [{ id: key.id, ...(replyToId ? { replyToId } : {}), ...(mediaKind ? { mediaKind } : {}), ...(mediaFileName ? { mediaFileName } : {}), phone: jid.split("@")[0], name: typeof row.pushName === "string" ? row.pushName.slice(0, 100) : jid.split("@")[0], text: text?.slice(0, 8000) ?? evolutionMessageWithoutText, at: new Date(millis).toISOString() }];
+    return [{ id: key.id, ...(replyToId ? { replyToId } : {}), ...(mediaKind ? { mediaKind } : {}), ...(mediaFileName ? { mediaFileName } : {}), phone, name: typeof row.pushName === "string" ? row.pushName.slice(0, 100) : phone, text: text?.slice(0, 8000) ?? evolutionMessageWithoutText, at: new Date(millis).toISOString() }];
   });
 }
 
@@ -121,13 +132,13 @@ export function parseEvolutionDelivery(value: unknown, expectedInstance: string)
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key), providerMessageId = row.keyId || key.id;
     if ((row.fromMe ?? key.fromMe) !== true || typeof providerMessageId !== "string" || !providerMessageId || providerMessageId.length > 512) return [];
-    const jid = [row.remoteJidAlt, key.remoteJidAlt, row.remoteJid, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
-    if (typeof jid !== "string") return [];
+    const phone = directPhone(row.remoteJid ?? key.remoteJid, row.remoteJidAlt ?? key.remoteJidAlt);
+    if (!phone) return [];
     const status = row.status ?? object(row.update).status;
     const deliveryStatus: DeliveryStatus | null = status === "DELIVERY_ACK" || status === 3 ? "delivered"
       : status === "READ" || status === "PLAYED" || status === 4 || status === 5 ? "read"
         : status === "ERROR" || status === 0 ? "failed" : null;
-    return deliveryStatus ? [{ providerMessageId, phone: jid.split("@")[0], deliveryStatus }] : [];
+    return deliveryStatus ? [{ providerMessageId, phone, deliveryStatus }] : [];
   });
 }
 
