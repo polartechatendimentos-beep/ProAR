@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../../lib/permissions";
+import {readPncpPdf} from "../../../../lib/procurement/pncp-pdf";
 import { getOpenAiCredential } from "../../../../lib/openai-credential";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 90;
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 const noStore = { "Cache-Control": "no-store, private" };
@@ -76,16 +77,24 @@ export async function POST(request: NextRequest) {
   if (!tenant.ok) return reply({ error: "Sessão de empresa inválida." }, tenant.status);
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  if (!body || typeof body.fileData !== "string") return reply({ error: "Envie um arquivo PDF para análise." }, 400);
-  const filename = cleanText(body.filename, 180).replace(/[\\/\r\n]/g, "_");
-  if (!filename.toLocaleLowerCase("pt-BR").endsWith(".pdf")) return reply({ error: "O edital precisa estar em formato PDF." }, 415);
-  const fileData = body.fileData;
-  if (fileData.length > Math.ceil(MAX_PDF_BYTES * 4 / 3) + 8 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(fileData)) {
-    return reply({ error: "Arquivo inválido ou maior que 8 MB." }, 413);
+  if (!body) return reply({ error: "Envie um PDF ou selecione um anexo oficial." }, 400);
+  let filename=cleanText(body.filename,180).replace(/[\\/\r\n]/g,"_");
+  let pdf:Buffer;
+  let fileData:string;
+  if(body.pncpFile){
+    try{pdf=await readPncpPdf(body.pncpFile,MAX_PDF_BYTES);}
+    catch(error){return reply({error:error instanceof Error?error.message:"Falha no download do anexo."},422);}
+    filename=filename.toLowerCase().endsWith(".pdf")?filename:"anexo-pncp.pdf";
+    fileData=pdf.toString("base64");
+  }else{
+    if(typeof body.fileData!=="string")return reply({error:"Envie um arquivo PDF para análise."},400);
+    if(!filename.toLowerCase().endsWith(".pdf"))return reply({error:"O edital precisa estar em formato PDF."},415);
+    fileData=body.fileData;
+    if(fileData.length>Math.ceil(MAX_PDF_BYTES*4/3)+8||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(fileData))return reply({error:"Arquivo inválido ou maior que 8 MB."},413);
+    pdf=Buffer.from(fileData,"base64");
   }
-  const pdf = Buffer.from(fileData, "base64");
-  if (!pdf.length || pdf.length > MAX_PDF_BYTES) return reply({ error: "O PDF deve ter no máximo 8 MB." }, 413);
-  if (pdf.subarray(0, 5).toString("ascii") !== "%PDF-") return reply({ error: "O arquivo enviado não é um PDF válido." }, 415);
+  if(!pdf.length||pdf.length>MAX_PDF_BYTES)return reply({error:"O PDF deve ter no máximo 8 MB."},413);
+  if(pdf.subarray(0,5).toString("ascii")!=="%PDF-")return reply({error:"O arquivo enviado não é um PDF válido."},415);
 
   const credential = await getOpenAiCredential(tenant.companyId);
   if (!credential) return reply({ error: "Configure a credencial OpenAI em Configurações → Inteligência Artificial para analisar editais." }, 503);
@@ -134,7 +143,7 @@ export async function POST(request: NextRequest) {
     if (question ? !analysis.answer : (!analysis.summary && !analysis.technicalRequirements.length && !analysis.deadlines.length && !analysis.risks.length && !analysis.items.length)) {
       return reply({ error: "Não foi possível extrair conteúdo verificável deste PDF. Confirme que o arquivo contém texto legível." }, 422);
     }
-    return reply({ analysis, document: { filename, bytes: pdf.length }, humanReviewRequired: true, persisted: false });
+    return reply({ analysis, document: { filename, bytes: pdf.length, source:body.pncpFile?"PNCP":"upload" }, humanReviewRequired: true, persisted: false });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     console.error("Tender PDF analysis failed", error);
