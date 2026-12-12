@@ -9,6 +9,7 @@ import CompetenceResult from "./CompetenceResult";
 import LinkedOperationalResult from "./LinkedOperationalResult";
 import MaterialCostPreview from "./MaterialCostPreview";
 import FieldCostScenario from "./FieldCostScenario";
+import TechnicianProductivity from "./TechnicianProductivity";
 import OverheadAllocation from "./OverheadAllocation";
 import OrderMarginScenario from "./OrderMarginScenario";
 import PortfolioMargin from "./PortfolioMargin";
@@ -43,6 +44,7 @@ export default function Backoffice(){
  {data?.finance&&<LinkedOperationalResult/>}
  {data?.finance&&<MaterialCostPreview/>}
  {data?.finance&&<FieldCostScenario/>}
+ {data?.finance&&<TechnicianProductivity/>}
  {data?.finance&&<OverheadAllocation/>}
  {data?.finance&&<OrderMarginScenario/>}
  {data?.finance&&<PortfolioMargin/>}
