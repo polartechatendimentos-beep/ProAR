@@ -24,6 +24,7 @@ import {chatdeskSummary} from "../../lib/chatdesk-summary";
 import {chatWaitingLabel, nextUnansweredChat, unansweredChats, latestChatInbound, isClosingThanks} from "../../lib/chatdesk-next-action";
 import { attendanceAvatar, attendanceTone } from "./attendance-visual";
 import styles from "./workspace.module.css";
+import {eligibleChatQueue} from "../../lib/chatdesk-eligible-queue";
 import { BroadcastDraftPanel } from "./BroadcastDraftPanel";
 import { ProspectPanel } from "./ProspectPanel";
 import { Radar } from "lucide-react";
@@ -345,6 +346,8 @@ export default function Atendimento() {
   const loadedSlaBreaches=loadedUnanswered.filter(entry=>entry.elapsedMinutes>=responseTime).length;
   const feedbackTone= /falha|erro|não foi possível|sem confirmação|bloquead/i.test(feedback) ? "error" : /sucesso|salv|confirmad|baixada|enviad|ativado|alteração efetuada|registrad/i.test(feedback) ? "success" : "info";
   const nextChat=nextUnansweredChat(filtered,queueClock);
+  const eligibleQueue=queue?eligibleChatQueue(queue.items,queue.actor,queue.companyId,queueClock,selected):[];
+  const nextEligible=eligibleQueue[0];
   const filteredHistory = (queue?.history || []).filter(item => (!historyFilter.trim() || item.recipient.toLowerCase().includes(historyFilter.trim().toLowerCase())) && (!historyDate || new Date(item.createdAt).toISOString().slice(0, 10) === historyDate));
   const assistant = localTriage(chat?.messages.filter(item => item.direction === "in").at(-1)?.text || "");
   const quickReplies = (queue?.settings.quickReplies ?? defaultChatQuickReplies).filter(reply=>reply.sector==="Todos" || reply.sector===chat?.sector);
@@ -516,6 +519,7 @@ export default function Atendimento() {
         const first=unifiedRows[0];
         if(first.channel==="email")openMail(first.mail);else{setWebmailOpen(false);openQueueResult(first.chat);}
       }} value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar cliente, assunto ou caixa"/></label></div>
+      {inboxChannel!=="email"&&queue.actor.canWrite&&<div className={styles.eligibleQueueAction}><button type="button" disabled={!nextEligible||busy||loading} onClick={()=>{if(nextEligible){setWebmailOpen(false);setInboxChannel("whatsapp");selectConversation(nextEligible.chat.phone);}}}><Zap size={15} aria-hidden="true"/> Próximo para mim <span>{eligibleQueue.length}</span></button><small>{queue.hasMore?"Fila carregada (parcial)":"Fila carregada"} · por setor e prioridade</small></div>}
       <div ref={queuePanel} className={styles.queueList}>
         {inboxChannel!=="email"&&<>{showNew&&(queue.actor.admin || queue.actor.writeSectors.includes("Geral")) && <form className={styles.newContact} onSubmit={event=>void startConversation(event)}>
           <label htmlFor="chatdesk-new-phone">Nova conversa por número</label>
