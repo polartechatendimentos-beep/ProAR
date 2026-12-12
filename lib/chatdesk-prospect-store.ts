@@ -4,6 +4,7 @@ import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {tenantHeaders} from "@/lib/tenant-rest";
 import {PLAN_LIMIT,parseProspectFields,type ProspectState} from "@/lib/chatdesk-prospect-plans";
+import {validateProspectBlocks} from "@/lib/chatdesk-prospect-campaign";
 export async function readProspectState(companyId:string){
  await assertActiveWhatsAppCompany(companyId);
  const db=await chatDb(companyId),id="chatdesk-prospect-plans:"+createHash("sha256").update(companyId).digest("hex"),headers=tenantHeaders(db.key);
@@ -14,6 +15,7 @@ export async function readProspectState(companyId:string){
  const previous=rows[0]?.payload??null;
  if(previous){
   if(previous.companyId!==companyId||!Number.isSafeInteger(previous.revision)||previous.revision<1||!Array.isArray(previous.plans)||previous.plans.length>PLAN_LIMIT)throw Error("Registro inconsistente.");
+  if(previous.blocks!==undefined&&!validateProspectBlocks(previous.blocks))throw Error("Bloqueios inconsistentes.");
   for(const {id:planId,createdAt,updatedAt,updatedBy,...fields} of previous.plans){
    if(typeof planId!=="string"||typeof createdAt!=="string"||typeof updatedAt!=="string"||typeof updatedBy!=="string")throw Error("Registro inconsistente.");
    parseProspectFields(fields);
