@@ -460,3 +460,17 @@
     background:var(--proar-premium-cta,var(--field-action));color:#04212c!important;border-color:#5cebf6;
   }
 }
+
+
+.fieldJourneyActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 14px}
+.fieldJourneyAction{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:10px;padding:12px;border:1px solid var(--field-line,#31566d);border-radius:14px;background:var(--field-card,#0c2230);color:var(--field-text,#e8f6ff)}
+.fieldJourneyIcon{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#0b4c65;color:#61d8ef}
+.fieldJourneyAction>div{min-width:0}
+.fieldJourneyAction strong{font-size:13px;line-height:1.3}
+.fieldJourneyAction p{margin:3px 0 0;color:var(--field-muted,#a9bfce);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.fieldJourneyAction button{grid-column:1/-1;width:100%;min-height:42px}
+.fieldJourneyAction[data-complete="true"]{border-color:#319b81}
+.fieldJourneyAction[data-complete="true"] .fieldJourneyIcon{background:#104f43;color:#83ebc2}
+@media(max-width:560px){.fieldJourneyActions{grid-template-columns:1fr;gap:8px}.fieldJourneyAction{padding:10px 11px;grid-template-columns:34px minmax(0,1fr)}.fieldJourneyAction button{min-height:44px}}
+:global(.app[data-mobile-theme="light"]:not(.sunlightMode)) .fieldJourneyAction{background:#fff;color:#15304a;border-color:#bfd0de}
+:global(.app[data-mobile-theme="light"]:not(.sunlightMode)) .fieldJourneyAction p{color:#526c81}
