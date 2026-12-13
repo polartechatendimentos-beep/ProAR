@@ -120,8 +120,9 @@ function mergeStates(states: StatePayload[]) {
 async function readState(db: { url: string; key: string }, id: string, expectedCompany?:string) {
   if (!id) return null;
   const response = await stateRest(db, `proar_state?id=eq.${encodeURIComponent(id)}&select=payload`);
-  if (!response.ok) return null;
+  if (!response.ok) throw new Error("Falha ao consultar o estado operacional.");
   const rows = await response.json() as { payload?: StatePayload }[];
+  if (!Array.isArray(rows) || rows.length > 1) throw new Error("Resposta inválida do estado operacional.");
   const payload=rows[0]?.payload;
   if(payload?._companyId&&expectedCompany&&String(payload._companyId)!==expectedCompany)return null;
   return payload ?? null;
