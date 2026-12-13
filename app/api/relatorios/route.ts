@@ -1,29 +1,37 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { ordensServico } from "@/db/schema";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
+import { readSession } from "@/lib/proar-auth";
+import { executionEvidence, reportCompany } from "@/lib/report-evidence";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const list = await db.select().from(ordensServico).orderBy(desc(ordensServico.criadoEm)).limit(50);
+    const session = await readSession(request).catch(() => null);
+    if (!session) return NextResponse.json({ success: false, error: "Não autorizado." }, { status: 401 });
+    const companyId = reportCompany(session.companyId, new URL(request.url).searchParams.get("company_id"));
+    if (companyId === null) return NextResponse.json({ success: false, error: "Empresa não autorizada." }, { status: 403 });
+    const list = await db.select().from(ordensServico).where(eq(ordensServico.companyId, companyId)).orderBy(desc(ordensServico.criadoEm)).limit(50);
 
     return NextResponse.json({ success: true, count: list.length, data: list });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: "Não foi possível processar o relatório." }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const start = typeof body.checkIn === "string" ? Date.parse(body.checkIn) : NaN;
-    const end = typeof body.checkOut === "string" ? Date.parse(body.checkOut) : NaN;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end > Date.now()) {
-      return NextResponse.json({ success: false, error: "Informe horários reais e válidos de execução." }, { status: 400 });
-    }
-    const seconds = Math.floor((end - start) / 1000);
-    const duration = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+    const session = await readSession(request).catch(() => null);
+    if (!session) return NextResponse.json({ success: false, error: "Não autorizado." }, { status: 401 });
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ success: false, error: "Dados inválidos." }, { status: 400 });
+    const companyId = reportCompany(session.companyId, body.companyId);
+    if (companyId === null) return NextResponse.json({ success: false, error: "Empresa não autorizada." }, { status: 403 });
+    if (![body.clienteNome, body.clienteCnpjCpf, body.endereco].every(v => typeof v === "string" && v.trim())) return NextResponse.json({ success: false, error: "Preencha cliente, documento e endereço." }, { status: 400 });
+    const evidence = executionEvidence(body.checkIn, body.checkOut);
+    if (!evidence) return NextResponse.json({ success: false, error: "Informe horários reais e válidos de execução." }, { status: 400 });
     const newOs = await db.insert(ordensServico).values({
+      companyId,
       numeroTarefa: body.numeroTarefa || `77${Math.floor(100000 + Math.random() * 900000)}`,
       clienteNome: body.clienteNome,
       clienteCnpjCpf: body.clienteCnpjCpf,
@@ -33,9 +41,9 @@ export async function POST(request: Request) {
       equipe: body.equipe || "TEAM 11",
       tipoTarefa: body.tipoTarefa || "Higienização",
       dataAgendamento: body.dataAgendamento ? new Date(body.dataAgendamento) : new Date(),
-      checkIn: new Date(start),
-      checkOut: new Date(end),
-      duracao: duration,
+      checkIn: evidence.checkIn,
+      checkOut: evidence.checkOut,
+      duracao: evidence.duration,
       kmInformado: body.kmInformado || "0,00 Km",
       endereco: body.endereco,
       orientacao: body.orientacao,
@@ -51,7 +59,7 @@ export async function POST(request: Request) {
     }).returning();
 
     return NextResponse.json({ success: true, data: newOs[0] });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: "Não foi possível processar o relatório." }, { status: 500 });
   }
 }
