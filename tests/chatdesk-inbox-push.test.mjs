@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import {createECDH,createPublicKey,verify} from "node:crypto";
-import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush} from "../lib/chatdesk-inbox-push.ts";
+import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
+import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys} from "../lib/chatdesk-inbox-push.ts";
 const ecdh=createECDH("prime256v1");ecdh.generateKeys();
 const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
 assert.equal(safePushEndpoint(endpoint),endpoint);
@@ -23,3 +23,26 @@ assert.equal(changedInbox(changed.cursor,{wa:["b"],mail:{one:"1:13"}}).changed,f
 const reset=changedInbox(old,{wa:[],mail:{one:"3:1"}});
 assert.equal(reset.email,false);assert.equal(reset.cursor.mail.one,"3:1");
 console.log("Web Push: endpoints, assinatura VAPID, entrega simulada, deduplicação e marcadores IMAP.");
+
+const client=createECDH("prime256v1");client.generateKeys();
+const clientAuth=randomBytes(16);
+const subscription={p256dh:client.getPublicKey().toString("base64url"),auth:clientAuth.toString("base64url")};
+assert.deepEqual(validatePushSubscriptionKeys(subscription),subscription);
+assert.throws(()=>validatePushSubscriptionKeys({...subscription,auth:"bad"}));
+assert.deepEqual(notificationPayload("email",false,{sender:"Cliente",subject:"Orçamento"}),{channel:"email"});
+const payload=notificationPayload("whatsapp",true,{sender:"Cliente",excerpt:"Solicito uma instalação"});
+assert.deepEqual(payload,{channel:"whatsapp",preview:{sender:"Cliente",excerpt:"Solicito uma instalação"}});
+assert.deepEqual(notificationPayload("email",true,{sender:"Empresa",subject:"Solicitação",excerpt:"Não incluir corpo"}),{channel:"email",preview:{sender:"Empresa",subject:"Solicitação"}});
+const encrypted=encryptPushPayload(subscription,payload);
+assert.equal(encrypted.includes(Buffer.from("Solicito uma instalação")),false);
+const salt=encrypted.subarray(0,16),pub=encrypted.subarray(21,86),ciphertext=encrypted.subarray(86);
+assert.equal(encrypted.readUInt32BE(16),4096);
+assert.equal(encrypted[20],65);
+const hk=(ikm,s,info,len)=>Buffer.from(hkdfSync("sha256",ikm,s,info,len));
+const ikm=hk(client.computeSecret(pub),clientAuth,Buffer.concat([Buffer.from("WebPush: info\0"),client.getPublicKey(),pub]),32);
+const decipher=createDecipheriv("aes-128-gcm",hk(ikm,salt,Buffer.from("Content-Encoding: aes128gcm\0"),16),hk(ikm,salt,Buffer.from("Content-Encoding: nonce\0"),12));
+decipher.setAuthTag(ciphertext.subarray(-16));
+const decoded=Buffer.concat([decipher.update(ciphertext.subarray(0,-16)),decipher.final()]);
+assert.equal(decoded.at(-1),2);
+assert.deepEqual(JSON.parse(decoded.subarray(0,-1).toString()),payload);
+assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async(url,options)=>{assert.equal(options.headers["Content-Encoding"],"aes128gcm");assert.equal(options.headers.Topic,"proar-whatsapp");assert.ok(options.body instanceof Uint8Array);return new Response(null,{status:201});},{keys:subscription,payload}),"accepted");
