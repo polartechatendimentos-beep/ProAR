@@ -1560,7 +1560,7 @@
 .workspace .conversation .composer textarea {min-height:60px}
 @media(min-width:1101px) {
  .workspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(255px,27%,420px) minmax(0,1fr) clamp(235px,24%,360px)}
- .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(510px,calc(100dvh - 178px));gap:12px}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(510px,calc(100dvh - 218px));gap:12px}
  .workspace .assistant:not(.assistantCollapsed) {padding:12px 14px}
  .workspace .assistant:not(.assistantCollapsed) .assistantTitle {position:static;justify-content:space-between;flex-direction:row-reverse;margin:0 0 9px}
  .workspace .assistant:not(.assistantCollapsed) .assistantTitle>div {display:block}
