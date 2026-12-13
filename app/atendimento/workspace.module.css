@@ -1465,10 +1465,76 @@
 .campaignLibrary{display:grid;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.campaignLibrary label{display:grid;gap:5px;min-width:0}.campaignActions{display:flex;flex-wrap:wrap;gap:8px}.campaignActions button{min-height:36px}.campaignRecord{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft);overflow-wrap:anywhere}.campaignRecord p{white-space:pre-wrap;margin:0}.campaignRecord small{color:var(--muted)}.campaignRecord details p{font-size:12px;margin-top:6px}
 
 .campaignMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.campaignMetrics>div{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:4px;background:var(--surface-soft);min-width:0}.campaignMetrics strong{font-size:22px;font-variant-numeric:tabular-nums}.campaignMetrics small{overflow-wrap:anywhere;color:var(--muted)}
+
+/* Atendimento compacto: painel de triagem, fila e conversa; ficha sob demanda. */
+.compactFunnel {display:none}
+.workspace .deskOverview article[data-overview="sla"] {--overview-tone:var(--overview-red,#d54c61)}
+.workspace .deskOverview article strong {color:var(--overview-tone,var(--ink));font-size:clamp(23px,2.3vw,32px)}
+.workspace .deskOverview article {border-radius:14px;min-height:72px}
+.workspace .header {min-height:60px}
+.workspace .queueTitle h2 {font-size:19px}
+.workspace .queueControls {gap:7px}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk.deskCollapsed:has(>.compactFunnel) {grid-template-columns:minmax(215px,26%) minmax(240px,30%) minmax(0,1fr);gap:12px}
+ .workspace .desk.deskCollapsed:has(>.compactFunnel)>.assistantCollapsed {display:none}
+ .compactFunnel {display:flex;flex-direction:column;gap:12px;padding:13px;min-width:0;min-height:0;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink)}
+ .compactFunnel header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+ .compactFunnel h2 {display:flex;align-items:center;gap:7px;font-size:16px;font-weight:700;margin:0}
+ .compactFunnel h2 svg {color:var(--blue)}
+ .compactFunnel header button {min-height:32px;font-size:11px}
+ .compactStages {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .compactStages section {--stage-tone:#238bad;display:flex;flex-direction:column;gap:7px;min-width:0;padding:8px;border-radius:10px;background:var(--surface-soft);border:1px solid var(--line);border-top:3px solid var(--stage-tone)}
+ .compactStages section[data-stage=active] {--stage-tone:#c99a38}
+ .compactStages section[data-stage=proposal] {--stage-tone:#9b83d2}
+ .compactStages section[data-stage=done] {--stage-tone:#28a886}
+ .compactStages h3 {display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0;font-size:11px;font-weight:700}
+ .compactStages h3 strong {font-variant-numeric:tabular-nums;font-size:15px}
+ .workspace .compactStages button {display:flex;text-align:left;align-items:center;justify-content:flex-start;gap:5px;padding:6px;min-width:0;min-height:44px;border-radius:8px;background:var(--surface);color:var(--ink)}
+ .compactStages button>span:last-child {display:grid;gap:3px;min-width:0;overflow:hidden}
+ .compactStages button b,.compactStages button small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}
+ .compactStages .contactAvatar {width:25px;height:25px;flex:0 0 25px;font-size:9px}
+ .compactFunnel small {color:var(--muted);font-size:10px;line-height:1.45}
+ .compactFunnelActions {display:grid;gap:7px;margin-top:auto}
+ .workspace .compactFunnelActions button {justify-content:flex-start;min-height:40px;text-align:left}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(470px,calc(100dvh - 225px))}
+}
+@media(min-width:1500px) {
+ .compactStages {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .compactStages section {padding:6px}
+ .workspace .compactStages button {flex-direction:column;align-items:flex-start;width:100%}
+ .compactStages button>span:last-child {width:100%}
+}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .compactFunnel {background:linear-gradient(145deg,#0d3040,#071e2b);border-color:#28586c}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .compactStages section {background:color-mix(in srgb,var(--stage-tone) 15%,var(--surface-soft));border-color:color-mix(in srgb,var(--stage-tone) 40%,var(--line));border-top-color:var(--stage-tone)}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .deskOverview article[data-overview="sla"] {--overview-tone:#ff8190}
+}
+
+/* Ações navegáveis: atalhos explícitos, sem disparos nem gravações automáticas. */
+.workspace .deskOverview .metricLink {display:inline-flex;align-items:center;justify-content:flex-start;gap:3px;justify-self:start;min-height:28px;padding:2px 0;border:0;background:transparent;color:var(--ink);font-size:11px;font-weight:650;text-decoration:underline;text-underline-offset:3px;box-shadow:none}
+.workspace .deskOverview .metricLink:hover {color:var(--blue)}
+.workspace .deskOverview .metricLink:focus-visible {outline:2px solid var(--blue);outline-offset:3px}
+.conversationQuickActions {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.workspace .conversationQuickActions button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:5px 8px;flex:1 1 auto;font-size:11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);color:var(--ink)}
+.workspace .conversationQuickActions button:hover {border-color:var(--blue);background:var(--blue-soft)}
+.workspace .conversationQuickActions button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:700px) {
+ .workspace .deskOverview .metricLink {min-height:36px}
+ .workspace .conversationQuickActions button {min-height:40px}
+}
+
+.routingReview {display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:9px;background:var(--surface-soft);color:var(--ink)}
+.routingReview p {margin:0;overflow-wrap:anywhere}.routingReview small {color:var(--muted)}
+
+.eligibleQueueAction {display:grid;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.workspace .eligibleQueueAction button {display:flex;align-items:center;gap:6px;min-height:34px;justify-content:flex-start;background:var(--surface-soft);border:1px solid var(--line);color:var(--ink)}
+.eligibleQueueAction button span {margin-left:auto;font-variant-numeric:tabular-nums}.eligibleQueueAction small {font-size:10px;color:var(--muted)}
+
+.crmRecoveryPanel {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:12px;background:var(--surface-soft);color:var(--ink)}
+.crmRecoveryPanel h3 {margin:0 0 3px;font-size:16px}.crmRecoveryPanel small {color:var(--muted)}.crmRecoveryMetrics {display:flex;gap:12px;flex-wrap:wrap}.crmRecoveryMetrics span {display:grid;gap:2px;font-size:11px;color:var(--muted)}.crmRecoveryMetrics strong {font-size:19px;color:var(--ink);font-variant-numeric:tabular-nums}.workspace .crmRecoveryPanel button {justify-self:start;min-height:36px}.workspace .crmRecoveryPanel button[aria-pressed=true] {background:var(--blue-soft);color:var(--ink)}
 .assistantStatusLine{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
 .assistantStatusLine div{display:grid;gap:3px;min-width:0}
 .assistantStatusLine small{color:var(--ink)}
 .assistantState[data-tone="attention"]{color:var(--desk-pending-ink,var(--ink));font-weight:750}
 .assistantState[data-tone="danger"]{color:var(--desk-danger-ink,var(--ink));font-weight:750}
 .workspace .assistantRelease{min-height:44px;padding:7px 10px}
-.queueCard>.assistantRelease{margin:0 10px 8px}
