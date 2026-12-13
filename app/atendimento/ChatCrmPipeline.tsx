@@ -6,6 +6,7 @@ import {CrmConversionReport} from "./CrmConversionReport";
 import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
 import {maintenanceReview} from "../../lib/chatdesk-maintenance-review";
 import {agendaToday} from "../../lib/agenda-calendar";
+import {reactivationCandidates} from "../../lib/chatdesk-reactivation";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -34,6 +35,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [sourceFilter,setSourceFilter]=useState("Todas");
  const [recoveryOnly,setRecoveryOnly]=useState(false);
  const [hygieneDays,setHygieneDays]=useState(180);
+ const [inactiveDays,setInactiveDays]=useState(365);
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -102,6 +104,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
+ const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
  const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
  const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
@@ -159,6 +162,17 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar retorno</button>}
    </article>)}
    <small>Não cria agendamentos, não altera PMOC e não envia mensagens automaticamente.</small>
+  </details>}
+  {board&&<details className={styles.crmRecoveryPanel}>
+   <summary>Reativação de clientes · {reactivationItems.length} para revisar</summary>
+   <small>Clientes com último serviço concluído antigo no histórico visível e sem oportunidade aberta nesta página. Não representa inatividade confirmada em toda a base.</small>
+   <label>Sem serviço concluído há<select value={inactiveDays} onChange={event=>setInactiveDays(Number(event.target.value))}>{[180,365,730].map(days=><option key={days} value={days}>{days} dias</option>)}</select></label>
+   {reactivationItems.length===0&&<p>Nenhum cliente elegível nesta página.</p>}
+   {reactivationItems.map(({customerId,phone,customerName,latest})=><article key={customerId} className={styles.crmCardActions}>
+    <span><strong>{customerName}</strong> · {latest.service||"Serviço"} · {latest.date.slice(0,10).split("-").reverse().join("/")}</span>
+    {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Revisar retorno comercial</button>}
+   </article>)}
+   <small>Confira histórico completo e autorização de contato antes de enviar. Nenhuma campanha é disparada automaticamente.</small>
   </details>}
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
