@@ -98,3 +98,22 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
   .app-shell .houses-app .work-today-panel>footer { display: grid; grid-template-columns: minmax(0,1fr); }
   .app-shell .houses-app .work-today-panel>footer>button { width: 100%; }
 }
+
+/* The phone menu is a drawer, not a second column beneath the header. */
+.proar-mobile-menu-close{display:none}
+@media(max-width:800px){
+ .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open,
+ .app-shell.mobile-dedicated-experience #proar-modules-sidebar.sidebar.open{
+  position:fixed!important;inset:0 auto 0 0!important;width:min(340px,calc(100vw - 28px))!important;max-width:100%!important;height:100dvh!important;max-height:100dvh!important;box-sizing:border-box!important;z-index:120!important;transform:translateX(0)!important;overflow-y:auto!important;overscroll-behavior:contain;padding-top:env(safe-area-inset-top)!important;padding-bottom:calc(24px + env(safe-area-inset-bottom))!important;border-radius:0 16px 16px 0!important
+ }
+ .app-shell.proar-full-system.has-mobile-nav .backdrop,
+ .app-shell.mobile-dedicated-experience .backdrop{display:block!important;position:fixed!important;inset:0!important;z-index:119!important;border:0!important;background:rgba(0,10,18,.72)!important;backdrop-filter:blur(3px)}
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-menu-close{display:grid!important;place-items:center;position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;z-index:2;width:44px;height:44px;border:1px solid var(--ux-border,#315568);border-radius:10px;background:var(--ux-card,#0c2937);color:var(--ux-text,#e4f5ff);cursor:pointer}
+ .app-shell #proar-modules-sidebar.sidebar.open .brand{padding-right:60px!important;min-height:64px!important;flex-shrink:0}
+ .app-shell #proar-modules-sidebar.sidebar.open .nav-group button{min-height:44px;max-width:100%;box-sizing:border-box}
+ .app-shell #proar-modules-sidebar.sidebar.open .nav-group button>span:nth-child(2){min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+ .app-shell:has(#proar-modules-sidebar.sidebar.open) .main{pointer-events:none}
+ .app-shell:has(#proar-modules-sidebar.sidebar.open) .mobile-nav{visibility:hidden!important}
+ .app-shell .bidding-restored,.app-shell .bidding-restored>*{min-width:0;max-width:100%;box-sizing:border-box}
+ .app-shell .bidding-restored .procurement-results-table{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+}

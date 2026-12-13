@@ -145,6 +145,42 @@ export function localTriage(text: string) {
   return { sector, urgent, optOut, mixed: found.length > 1, reason: urgent ? "Relato de possível risco elétrico." : found.length ? `Termos relacionados a ${found.join(" e ")}.` : "Mensagem sem categoria identificada.", reply, mode: "local-rules" as const };
 }
 
+/** Advisory routing only: never changes sector, sends messages or overrides consent. */
+export function reviewChatRouting(chat: ChatConversation): {
+  kind: "none" | "blocked" | "urgent" | "mixed" | "context" | "suggested";
+  sector: ChatSector | null;
+  reason: string;
+} {
+  if (chat.optOut) return {kind:"blocked",sector:null,reason:"Envio bloqueado por solicitação do cliente."};
+  if (chat.stage === "Concluído") return {kind:"none",sector:null,reason:"Atendimento concluído."};
+  const inbound = latestChatInbound(chat);
+  if (!inbound) return {kind:"none",sector:null,reason:"Sem mensagem recebida."};
+  const current = localTriage(inbound.text);
+  if (current.optOut) return {kind:"blocked",sector:null,reason:"Possível solicitação de interrupção; confira o consentimento."};
+  if (current.urgent || chat.intake?.urgent || chat.queueActivity?.urgent) return {kind:"urgent",sector:"Técnico",reason:"Possível risco técnico relatado. Priorize revisão humana."};
+  if (current.mixed) return {kind:"mixed",sector:null,reason:"Mais de um assunto identificado. Confira antes de encaminhar."};
+  if (current.sector !== "Geral") return {kind:"suggested",sector:current.sector,reason:current.reason};
+  // Short answers may refer to the previous question. Reuse context only
+  // within a bounded interval and never recommend an automatic transfer.
+  if (!inbound.mediaKind && /^(?:sim|nao|dentro|fora|interna|externa|ligado|desligado|nao sei)[.!?\s]*$/.test(normalized(inbound.text).trim())) {
+    const index = chat.messages.findLastIndex(message=>message.id===inbound.id && message.direction==="in");
+    if (index>0) {
+      const before=chat.messages.slice(0,index);
+      const question=before.findLastIndex(message=>message.direction==="out");
+      const previous=question>0 ? before.slice(0,question).findLast(message=>message.direction==="in") : undefined;
+      if (previous) {
+        const age=Date.parse(inbound.at)-Date.parse(previous.at);
+        const askedAt=Date.parse(before[question].at);
+        const prior=localTriage(previous.text);
+        if (age>=0 && age<=30*60_000 && askedAt>=Date.parse(previous.at) && askedAt<=Date.parse(inbound.at) && !prior.optOut && !prior.mixed && prior.sector!=="Geral") {
+          return {kind:"context",sector:prior.sector,reason:"Resposta curta relacionada ao contexto recente; confirme o assunto."};
+        }
+      }
+    }
+  }
+  return {kind:"none",sector:null,reason:"Assunto não identificado com segurança."};
+}
+
 const leakInside = /\b(?:evaporadora|unidade interna|unidade de dentro|parte de dentro|aparelho interno|por dentro|parte interna|dentro do (?:quarto|imovel|ambiente|apartamento)|dentro de casa)\b/;
 const leakOutside = /\b(?:condensadora|unidade externa|unidade de fora|parte de fora|aparelho externo|por fora|parte externa|lado de fora|fora de casa)\b/;
 const leakWhen = /\b(?:quando (?:liga|desliga)|so (?:quando|a noite|de manha)|o tempo todo|direto|desde (?:ontem|hoje)|a noite|de manha)\b/;

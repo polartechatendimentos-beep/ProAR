@@ -1,0 +1,49 @@
+"use client";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {Kanban,RefreshCw,Save,X,CalendarClock} from "lucide-react";
+import {pipelineStages,stageLabels,actionKinds,type PipelineFields,type PipelineStage,type ActionKind,type pipelineView} from "@/lib/chatdesk-prospect-pipeline";
+import styles from "./workspace.module.css";
+import prospect from "./prospect.module.css";
+type View=ReturnType<typeof pipelineView>;
+const actionLabels:Record<ActionKind,string>={nenhuma:"Nenhuma",revisao:"Revisão cadastral",retorno:"Retorno comercial",visita:"Visita a planejar",proposta:"Preparar proposta"};
+const money=(cents:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(cents/100);
+export function ProspectPipeline({companyId,planId,planName,onClose,onChanged}:{companyId:string;planId:string;planName:string;onClose:()=>void;onChanged:()=>void}){
+ const [view,setView]=useState<View|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("todos");
+ const [editing,setEditing]=useState<{id:string;fields:PipelineFields;amount:string}|null>(null);
+ const active=useRef<AbortController|null>(null);
+ useEffect(()=>()=>active.current?.abort(),[]);
+ async function load(){
+  if(busy)return;
+  const controller=new AbortController();active.current=controller;setBusy(true);setNotice("");setEditing(null);setView(null);
+  try{const r=await fetch("/api/atendimento/prospeccao/funil?id="+encodeURIComponent(planId),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal});const data=await r.json();if(!r.ok)throw Error(data.error||"Funil indisponível.");if(!controller.signal.aborted)setView(data);}
+  catch(e){if(!controller.signal.aborted)setNotice(e instanceof Error?e.message:"Falha na consulta.");}
+  finally{if(!controller.signal.aborted)setBusy(false);}
+ }
+ async function save(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(!editing||!view||busy)return;
+  const amount=editing.amount.trim().replace(",",".");
+  if(!/^\d+(?:\.\d{1,2})?$/.test(amount)){setNotice("Informe o valor estimado com até duas casas decimais.");return;}
+  const controller=new AbortController();active.current=controller;setBusy(true);setNotice("");
+  try{
+   const r=await fetch("/api/atendimento/prospeccao/funil",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({revision:view.revision,planId,leadId:editing.id,fields:{...editing.fields,estimateCents:Math.round(Number(amount)*100)}}),signal:controller.signal});
+   const data=await r.json();if(!r.ok){if(r.status===409)setView(null);throw Error(data.error||"Não foi possível salvar.");}
+   if(!controller.signal.aborted){setView(data);setEditing(null);setNotice("Acompanhamento registrado. Nenhuma mensagem, visita ou cobrança foi executada.");onChanged();}
+  }catch(e){if(!controller.signal.aborted)setNotice(e instanceof Error?e.message:"Falha ao salvar.");}
+  finally{if(!controller.signal.aborted)setBusy(false);}
+ }
+ const row=view?.rows.find(r=>r.id===editing?.id);
+ const rows=(view?.rows||[]).filter(r=>r.name.toLocaleLowerCase("pt-BR").includes(query.toLocaleLowerCase("pt-BR"))&&(filter==="todos"||filter==="atrasados"&&r.overdue||filter==="hoje"&&r.dueToday||filter==="bloqueados"&&r.blocked));
+ const patch=(fields:Partial<PipelineFields>)=>setEditing(old=>old?{...old,fields:{...old.fields,...fields}}:old);
+ return <section className={styles.panel}>
+  <h2><Kanban size={20}/> Funil comercial — {planName}</h2><p>Acompanhamento manual de oportunidades salvas. Tarefas são lembretes internos, não disparos, ordens de serviço, agendamentos ou propostas emitidas.</p>
+  <div className={prospect.actions}><button type="button" disabled={busy} onClick={()=>void load()}><RefreshCw size={16}/> {busy?"Consultando…":"Carregar / atualizar funil"}</button><button type="button" disabled={busy} onClick={onClose}><X size={16}/> Fechar</button></div>
+  {view&&<>
+   <div className={prospect.metrics}>{Object.entries({"Em aberto":view.metrics.open,"Tarefas atrasadas":view.metrics.overdue,"Tarefas hoje":view.metrics.dueToday,"Valor estimado em aberto":money(view.metrics.estimateCents),"Ganhos registrados":view.metrics.won,"Perdidos registrados":view.metrics.lost,"Bloqueados / fora do raio":view.metrics.blocked}).map(([label,value])=><article key={label}><span><small>{label}</small><strong>{value}</strong></span></article>)}</div>
+   <div className={prospect.fields}><label>Buscar empresa<input value={query} onChange={e=>setQuery(e.target.value)}/></label><label>Filtrar<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="todos">Todas</option><option value="atrasados">Tarefas atrasadas</option><option value="hoje">Tarefas de hoje</option><option value="bloqueados">Bloqueadas / fora do raio</option></select></label></div>
+   <div className={prospect.kanban}>{pipelineStages.map(stage=><section key={stage} className={prospect.kanbanColumn}><h3>{stageLabels[stage]} · {view.counts[stage]||0}</h3>{rows.filter(r=>!r.blocked&&r.fields.stage===stage).map(r=><article key={r.id} className={prospect.kanbanLead}><strong>{r.name}</strong><small>{r.city}</small><small>{money(r.fields.estimateCents)} estimado</small>{r.fields.dueDate&&<small><CalendarClock size={14}/> {r.fields.dueDate} · {actionLabels[r.fields.nextAction]}{r.overdue?" · Atrasada":r.dueToday?" · Hoje":""}</small>}<button type="button" disabled={busy||Boolean(editing)} onClick={()=>setEditing({id:r.id,fields:r.fields,amount:(r.fields.estimateCents/100).toFixed(2)})}>Acompanhar</button></article>)}</section>)}</div>
+   {rows.filter(r=>r.blocked).length>0&&<details><summary>Empresas bloqueadas, descartadas ou fora do raio</summary>{rows.filter(r=>r.blocked).map(r=><p key={r.id}>{r.name} · Acompanhamento suspenso <button type="button" disabled={busy||Boolean(editing)} onClick={()=>setEditing({id:r.id,fields:{...r.fields,stage:"perdido",nextAction:"nenhuma",dueDate:""},amount:(r.fields.estimateCents/100).toFixed(2)})}>Registrar encerramento</button></p>)}</details>}
+   {editing&&row&&<form onSubmit={save}><h3>Acompanhamento — {row.name}</h3><div className={prospect.fields}><label>Etapa<select disabled={busy} value={editing.fields.stage} onChange={e=>{const stage=e.target.value as PipelineStage;patch({stage,...(["ganho","perdido"].includes(stage)?{nextAction:"nenhuma",dueDate:""}:{})});}}>{pipelineStages.filter(s=>row.blocked?s==="perdido":row.qualified||s==="novo"||s==="perdido").map(s=><option key={s} value={s}>{stageLabels[s]}</option>)}</select></label><label>Valor estimado (R$)<input disabled={busy} inputMode="decimal" value={editing.amount} onChange={e=>setEditing({...editing,amount:e.target.value})}/></label><label>Próxima tarefa<select disabled={busy||row.blocked||["ganho","perdido"].includes(editing.fields.stage)} value={editing.fields.nextAction} onChange={e=>patch({nextAction:e.target.value as ActionKind,...(e.target.value==="nenhuma"?{dueDate:""}:{})})}>{actionKinds.map(k=><option key={k} value={k}>{actionLabels[k]}</option>)}</select></label><label>Data da tarefa<input type="date" disabled={busy||editing.fields.nextAction==="nenhuma"} value={editing.fields.dueDate} onChange={e=>patch({dueDate:e.target.value})}/></label></div><label>Observação comercial<textarea disabled={busy} maxLength={500} rows={3} value={editing.fields.note} onChange={e=>patch({note:e.target.value})}/></label><div className={prospect.actions}><button disabled={busy} type="submit"><Save size={16}/> Salvar acompanhamento</button><button disabled={busy} type="button" onClick={()=>setEditing(null)}>Cancelar</button></div><details><summary>Histórico ({row.history.length})</summary>{[...row.history].reverse().map((h,i)=><p key={i}>{new Date(h.at).toLocaleString("pt-BR")} · {h.actor} · {stageLabels[h.stage]} · {h.note}</p>)}</details></form>}
+  </>}
+  <p role="status">{notice}</p>
+ </section>;
+}

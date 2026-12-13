@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {parseBtgWebhook,authorizedBtgWebhook} from "../lib/automation-btg-webhook.ts";
+const config={webhookId:"44800000-0000-4000-8000-000000000028",key:"TEST-PIX"};
+const d={id:"qa-bank",txId:"qa-tx",status:"PAID",pixKey:config.key,amount:{value:10,allowCustomerChangeValue:false},location:{id:"qa-location"},paidAmount:10,payee:{taxId:"30306294000145",currency:"BRL"},paidBy:{name:"synthetic payer"}};
+const raw={webhookId:config.webhookId,event:"instant-collection.paid",data:d};
+assert.deepEqual(parseBtgWebhook(raw,"corr-1",config),{webhookId:config.webhookId,correlation:"corr-1",event:"instant-collection.paid",bank:"30306294000145",bankId:"qa-bank",txId:"qa-tx",locationId:"qa-location",cents:1000});
+assert.throws(()=>parseBtgWebhook(raw,"",config));
+assert.throws(()=>parseBtgWebhook({...raw,data:{...d,paidAmount:11}},"corr-1",config));
+assert.throws(()=>parseBtgWebhook({...raw,data:{...d,payee:{taxId:"11111111111111",currency:"BRL"}}},"corr-1",config));
+assert.throws(()=>parseBtgWebhook({...raw,webhookId:"44800000-0000-4000-8000-000000000029"},"corr-1",config));
+assert.equal(parseBtgWebhook({...raw,event:"instant-collection.unlinked",data:{...d,status:"UNLINKED",taxId:"30306294000145"}},"corr-2",config).event,"instant-collection.unlinked");
+const secret="synthetic-only-test-secret-value-012345";
+assert.equal(authorizedBtgWebhook("Bearer "+secret,secret),true);
+assert.equal(authorizedBtgWebhook("Bearer "+secret+"x",secret),false);
+assert.equal(authorizedBtgWebhook("Bearer "+"x".repeat(secret.length),secret),false);
+console.log("BTG webhook: autenticação, vínculo e minimização de dados OK");
