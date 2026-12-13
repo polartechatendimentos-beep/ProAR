@@ -27,8 +27,9 @@ test("separates sessions by company and actor; keeps existing legacy session wit
  assert.equal(webmailAccountId(tenant," PRIMEIRO@example.com "),id);
 });
 
-test("two mailboxes retain independent cookies, provider check, inbox reads, and reply identity",async()=>{
+test("two mailboxes persist without cookies, provider check, inbox reads, and reply identity",async()=>{
  const cookies=new Map();
+ const vaults=new Map();let vaultUnavailable=false;
  const outbound=[];
  let scope={companyId:tenant.company,session:{companySlug:"alfa"},actor:{username:tenant.actor,canWrite:true}};
  let canViewClients=true, canViewOrders=true, verifiedCompany=tenant.company, stateReads=0;
@@ -47,6 +48,7 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  }
  const handler=runInNewContext(code+"\n({GET,POST})",{
   ImapFlow,readWebmailAccounts,webmailAccountId,cookie:webmailCookie,webmailLimit,webmailSessionSeconds,
+  MailVaultError:class MailVaultError extends Error{},persistentMailAccounts:async(scope,legacy,change)=>{if(vaultUnavailable)throw Error("cofre indisponível");const key=JSON.stringify(scope);const accounts=new Map(vaults.get(key)??legacy);if(change){change(accounts);vaults.set(key,accounts);}return accounts;},
   encryptTenantSecret:x=>x,decryptTenantSecret:x=>x,chatAccess:()=>scope,process:{env:{}},
   hasPermission:(_session,key)=>key==="clientes.visualizar"?canViewClients:canViewOrders,
   getState:async()=>{stateReads++;return {ok:true,json:async()=>({canonicalCompanyId:verifiedCompany,state:{customers:[{id:"C-1",name:"Cliente de teste",email:"destino@example.com"}],serviceOrders:[{id:"OS-1",customerId:"C-1",status:"Aberta"}]}})};},
@@ -63,7 +65,10 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  const first=await post({action:"connect",user:sample,pass:"test"});
  const second=await post({action:"connect",user:sample2,pass:"test"});
  const id1=first.body.accountId,id2=second.body.accountId;
- assert.equal(cookies.size,2);
+ assert.equal(cookies.size,0);
+ assert.equal((await get("?accounts=1")).body.accounts.length,2);
+ vaultUnavailable=true;assert.equal((await get("?accounts=1")).status,503);vaultUnavailable=false;
+ assert.equal((await get("?accounts=1")).body.accounts.length,2);
  assert.equal((await get("?account="+id1)).body.messages[0].subject,sample);
  assert.equal((await get("?account="+id2)).body.messages[0].subject,sample2);
  const watch=(await get("?watch=1")).body;
