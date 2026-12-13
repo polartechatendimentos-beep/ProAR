@@ -4344,7 +4344,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const [quickSectorFeedback, setQuickSectorFeedback] = useState("");
   const [compactOrderForm,setCompactOrderForm]=useState(false);
   useEffect(()=>{try{setCompactOrderForm(localStorage.getItem("proar:os-create-compact") === "1");}catch{}},[]);
-  const [orderTab, setOrderTab] = useState<"Geral" | "Equipamentos" | "Valores" | "Anexos" | "Configurações">("Geral");
+  const [orderTab, setOrderTab] = useState<"Geral" | "Serviços e produtos" | "Equipamentos" | "Valores" | "Anexos" | "Configurações">("Geral");
   const [orderPriority, setOrderPriority] = useState<ServiceOrder["priority"]>(isNewOrder?initialOrderSeed?.priority||"Normal":"Normal");
   const [orderServiceType, setOrderServiceType] = useState(isNewOrder?initialOrderSeed?.serviceType||"Manutenção corretiva":"Manutenção corretiva");
   const [orderChecklist, setOrderChecklist] = useState("Diagnóstico corretivo");
@@ -4365,6 +4365,8 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const [selectedCatalogIds, setSelectedCatalogIds] = useState<string[]>([]);
   const [servicePickerOpen, setServicePickerOpen] = useState(false);
   const [serviceSearch, setServiceSearch] = useState("");
+   const [productSearch,setProductSearch]=useState("");
+   const [productPickerOpen,setProductPickerOpen]=useState(false);
   const [servicePickerIds, setServicePickerIds] = useState<string[]>([]);
   const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([{ id: `ITEM-${Date.now()}`, description: "", quantity: 1, unitValue: 0 }]);
   const [paymentType, setPaymentType] = useState<"À vista" | "A prazo">("À vista");
@@ -4526,6 +4528,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const productRecords = catalogRecords.filter(item => item.kind === "Produto");
   const selectedServices = serviceRecords.filter(item => selectedCatalogIds.includes(item.id));
   const selectedProducts = productRecords.filter(item => selectedCatalogIds.includes(item.id));
+   const visibleProductOptions=productSearch.trim().length>=2?productRecords.filter(item=>`${item.name} ${item.sku||""} ${item.category||""} ${item.description||""}`.toLocaleLowerCase("pt-BR").includes(productSearch.trim().toLocaleLowerCase("pt-BR"))).slice(0,20):[];
   const selectedOrderItems = catalogRecords.filter(item => selectedCatalogIds.includes(item.id));
   const orderServicesTotal = selectedServices.reduce((sum, item) => sum + (Number(item.value) || 0) * (catalogQuantities[item.id] || 1), 0);
   const orderProductsTotal = selectedProducts.reduce((sum, item) => sum + (Number(item.value) || 0) * (catalogQuantities[item.id] || 1), 0);
@@ -4823,25 +4826,16 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
         <div className="os-create-breadcrumb" aria-hidden="true"><CalendarDays size={15}/><span>ProAR</span><ChevronRight size={13}/><span>Ordens de serviço</span><ChevronRight size={13}/><strong>Nova ordem de serviço</strong></div>
         <header className="os-create-header">
           <div className="os-create-title"><span className="os-create-icon"><Wrench size={24}/></span><div><div><h2>Nova ordem de serviço</h2><em>OS • NOVA</em></div><p>Cliente, local, serviço, equipamentos, valores e equipe de campo em um único fluxo.</p></div></div>
-          <div className="os-create-head-actions"><button type="button" className="os-compact-toggle" aria-pressed={compactOrderForm} onClick={()=>setCompactOrderForm(value=>{const next=!value;try{localStorage.setItem("proar:os-create-compact",next?"1":"0");}catch{}return next;})}><LayoutDashboard size={15}/>{compactOrderForm?"Modo padrão":"Modo compacto"}</button><button type="button" className="os-ai-action" aria-label="Sugerir com IA" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={14}/><span className="os-ai-label">Sugerir com IA</span></button><button type="button" className="icon-only" onClick={requestClose} aria-label="Fechar"><X size={17}/></button></div>
+          <div className="os-create-head-actions"><button type="button" className="os-adjustments-link" aria-pressed={orderTab==="Configurações"} onClick={()=>setOrderTab("Configurações")}><Settings size={15}/> Ajustes</button><button type="button" className="os-compact-toggle" aria-pressed={compactOrderForm} onClick={()=>setCompactOrderForm(value=>{const next=!value;try{localStorage.setItem("proar:os-create-compact",next?"1":"0");}catch{}return next;})}><LayoutDashboard size={15}/>{compactOrderForm?"Modo padrão":"Modo compacto"}</button><button type="button" className="os-ai-action" aria-label="Sugerir com IA" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={14}/><span className="os-ai-label">Sugerir com IA</span></button><button type="button" className="icon-only" onClick={requestClose} aria-label="Fechar"><X size={17}/></button></div>
         </header>
 
-        <section className="os-create-card os-create-schedule" aria-label="Data e horário do atendimento" data-compact={scheduleCollapsed}>
-          <div className="os-create-schedule-summary"><span><CalendarDays size={15} aria-hidden="true"/><b>{scheduleSummary}</b></span><button type="button" onClick={()=>editOrderSchedule(true)} aria-controls="os-create-schedule-fields" aria-expanded={false}>Editar data e horário</button></div>
-          <div id="os-create-schedule-fields" className="os-create-schedule-fields">
-            <div className="os-create-card-head"><span><CalendarDays size={15}/> Data e horário do atendimento</span>{scheduleEditing&&scheduleSummary&&orderScrolled&&<button type="button" className="os-create-schedule-close" onClick={()=>editOrderSchedule(false)}>Recolher</button>}</div>
-            <div className="os-create-location-grid">
-              <label data-os-field="date">Data<input id="os-create-date" type="date" value={date} disabled={orderSaveBusy} {...inputProblem("date")} onInput={event=>{setDate(event.currentTarget.value);clearOrderProblem("date");}} onChange={event=>{setDate(event.target.value);clearOrderProblem("date");}}/>{fieldProblem("date")}</label>
-              <label data-os-field="time">Horário<input id="os-create-time" type="time" value={time} disabled={orderSaveBusy} {...inputProblem("time")} onInput={event=>{setTime(event.currentTarget.value);clearOrderProblem("time");}} onChange={event=>{setTime(event.target.value);clearOrderProblem("time");}}/>{fieldProblem("time")}</label>
-            </div>
-          </div>
-        </section>
         <nav inert={orderSaveBusy} className="os-create-tabs" aria-label="Etapas da nova ordem">
-          <button type="button" className={orderTab === "Geral" ? "active" : ""} aria-pressed={orderTab === "Geral"} onClick={() => setOrderTab("Geral")}><FileText size={14}/><span className="os-tab-full">1. Geral & Agendamento</span><span className="os-tab-short">Geral</span></button>
-          <button type="button" className={orderTab === "Equipamentos" ? "active" : ""} aria-pressed={orderTab === "Equipamentos"} onClick={() => setOrderTab("Equipamentos")}><Boxes size={14}/><span className="os-tab-full">2. Equipamentos ({selectedEquipmentIds.length})</span><span className="os-tab-short">Equip.</span></button>
-          <button type="button" className={orderTab === "Valores" ? "active" : ""} aria-pressed={orderTab === "Valores"} onClick={() => setOrderTab("Valores")}><CircleDollarSign size={14}/><span className="os-tab-full">3. Peças & Valores</span><span className="os-tab-short">Valores</span></button>
-          <button type="button" className={orderTab === "Anexos" ? "active" : ""} aria-pressed={orderTab === "Anexos"} onClick={() => setOrderTab("Anexos")}><ImagePlus size={14}/><span className="os-tab-full">4. Anexos & Fotos</span><span className="os-tab-short">Anexos</span></button>
-        <button type="button" className={orderTab === "Configurações" ? "active" : ""} aria-pressed={orderTab === "Configurações"} onClick={()=>setOrderTab("Configurações")}><Settings size={14}/><span className="os-tab-full">5. Ajustes</span><span className="os-tab-short">Ajustes</span></button></nav>
+          <button type="button" className={orderTab === "Geral" ? "active" : ""} aria-pressed={orderTab === "Geral"} onClick={() => setOrderTab("Geral")}><FileText size={14}/><span className="os-tab-full">Básico</span><span className="os-tab-short">Básico</span></button>
+          <button type="button" className={orderTab === "Serviços e produtos" ? "active" : ""} aria-pressed={orderTab === "Serviços e produtos"} onClick={() => setOrderTab("Serviços e produtos")}><Wrench size={14}/><span className="os-tab-full">Serviços e produtos</span><span className="os-tab-short">Serviços</span></button>
+          <button type="button" className={orderTab === "Equipamentos" ? "active" : ""} aria-pressed={orderTab === "Equipamentos"} onClick={() => setOrderTab("Equipamentos")}><Boxes size={14}/><span className="os-tab-full">Equipamentos ({selectedEquipmentIds.length})</span><span className="os-tab-short">Equip.</span></button>
+          <button type="button" className={orderTab === "Valores" ? "active" : ""} aria-pressed={orderTab === "Valores"} onClick={() => setOrderTab("Valores")}><CircleDollarSign size={14}/><span className="os-tab-full">Valores</span><span className="os-tab-short">Valores</span></button>
+          <button type="button" className={orderTab === "Anexos" ? "active" : ""} aria-pressed={orderTab === "Anexos"} onClick={() => setOrderTab("Anexos")}><ImagePlus size={14}/><span className="os-tab-full">Anexos</span><span className="os-tab-short">Anexos</span></button>
+        </nav>
 
         <div inert={orderSaveBusy} className="os-create-body" onScroll={event=>{
           const top=event.currentTarget.scrollTop;
@@ -4871,13 +4865,29 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
 
               </article>
               <article className="os-create-card os-create-service" data-os-field="service">
-                <div className="os-create-card-head"><span><ClipboardList size={15}/> Serviço solicitado</span><button type="button" className="os-create-ai" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={13}/> Melhorar com IA</button></div>
-                <label htmlFor="os-create-service-text">Descrição do serviço ou item do catálogo</label>
-                <textarea id="os-create-service-text" className="os-create-description" value={description} {...inputProblem("service")} onInput={event=>{setDescription(event.currentTarget.value);if(event.currentTarget.value.trim())clearOrderProblem("service");}} onChange={event=>setDescription(event.target.value)} placeholder="Ex.: higienizar dois aparelhos de ar-condicionado"/>
+                <div className="os-create-card-head"><span><MessageCircle size={15}/> Relato do cliente</span><button type="button" className="os-create-ai" onClick={() => setDescription(improveTechnicalText(description))}><Sparkles size={13}/> Melhorar com IA</button></div>
+                <label htmlFor="os-create-service-text">O que o cliente informou?</label>
+                <textarea id="os-create-service-text" className="os-create-description" value={description} {...inputProblem("service")} onInput={event=>{setDescription(event.currentTarget.value);if(event.currentTarget.value.trim())clearOrderProblem("service");}} onChange={event=>setDescription(event.target.value)} placeholder="Ex.: ar-condicionado não está gelando."/>
                 {fieldProblem("service")}
-                <div className="os-create-card-head"><span><Wrench size={15}/> Catálogo de serviços</span><button type="button" className="os-create-ai" onClick={() => { setServicePickerIds(selectedCatalogIds.filter(id => serviceRecords.some(item => item.id === id))); setServiceSearch(""); setServicePickerOpen(true); }}><Plus size={13}/> Selecionar serviços</button></div>
-                {selectedServices.length>0&&<div className="os-selected-chips">{selectedServices.map(item=><span key={item.id}><Wrench size={12}/>{item.name}<button type="button" aria-label={`Remover ${item.name}`} onClick={()=>setSelectedCatalogIds(current=>current.filter(id=>id!==item.id))}><X size={11}/></button></span>)}</div>}
               </article>
+        <section className="os-create-card os-create-schedule" aria-label="Data e horário do atendimento" data-compact={scheduleCollapsed}>
+          <div className="os-create-schedule-summary"><span><CalendarDays size={15} aria-hidden="true"/><b>{scheduleSummary}</b></span><button type="button" onClick={()=>editOrderSchedule(true)} aria-controls="os-create-schedule-fields" aria-expanded={false}>Editar data e horário</button></div>
+          <div id="os-create-schedule-fields" className="os-create-schedule-fields">
+            <div className="os-create-card-head"><span><CalendarDays size={15}/> Data e horário do atendimento</span>{scheduleEditing&&scheduleSummary&&orderScrolled&&<button type="button" className="os-create-schedule-close" onClick={()=>editOrderSchedule(false)}>Recolher</button>}</div>
+            <div className="os-create-location-grid">
+              <label data-os-field="date">Data<input id="os-create-date" type="date" value={date} disabled={orderSaveBusy} {...inputProblem("date")} onInput={event=>{setDate(event.currentTarget.value);clearOrderProblem("date");}} onChange={event=>{setDate(event.target.value);clearOrderProblem("date");}}/>{fieldProblem("date")}</label>
+              <label data-os-field="time">Horário<input id="os-create-time" type="time" value={time} disabled={orderSaveBusy} {...inputProblem("time")} onInput={event=>{setTime(event.currentTarget.value);clearOrderProblem("time");}} onChange={event=>{setTime(event.target.value);clearOrderProblem("time");}}/>{fieldProblem("time")}</label>
+            </div>
+          </div>
+        </section>
+              <section className="os-create-step-actions" aria-label="Serviços e produtos">
+                <div className="os-create-step-actions-copy"><Boxes size={19}/><span><b>Serviços e produtos</b><small>{selectedServices.length} serviço(s) selecionado(s) • adicione vários itens à mesma OS</small></span></div>
+                <div className="os-create-step-actions-buttons">
+                  <button type="button" onClick={()=>{setOrderTab("Serviços e produtos");setServicePickerIds(selectedCatalogIds.filter(id=>serviceRecords.some(item=>item.id===id)));setServiceSearch("");setServicePickerOpen(true);}}><Plus size={14}/> Adicionar serviço</button>
+                  <button type="button" disabled={!productRecords.length} onClick={()=>{setOrderTab("Serviços e produtos");setProductPickerOpen(true);setProductSearch("");}}><Package size={14}/> Adicionar produto</button>
+                </div>
+              </section>
+
               <article className="os-create-card os-create-location">
                 <div className="os-create-card-head"><span><MapPin size={15}/> Local e endereço do atendimento</span></div>
                 {selectedClientData && <div className="os-location-lineage" aria-live="polite"><div><small>CLIENTE / PAGADOR</small><strong>{selectedClientData.name}</strong></div><div><small>SECRETARIA / ÓRGÃO</small><strong>{hierarchyLocation?.sector||"Não informado"}</strong></div><div><small>LOCAL DE EXECUÇÃO</small><strong>{hierarchyLocation?.unit||hierarchyLocation?.room||selectedClientData.address||"Endereço principal"}</strong></div></div>}
@@ -4937,12 +4947,20 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
             </article>
           </div>}
 
-          {orderTab === "Valores" && <div className="os-create-tab-panel os-values-layout"><div><article className="os-create-card"><div className="os-create-card-head"><span><Wrench size={15}/> Serviços da OS</span><button type="button" className="os-create-ai" onClick={()=>{setServicePickerIds(selectedCatalogIds.filter(id=>serviceRecords.some(item=>item.id===id)));setServiceSearch("");setServicePickerOpen(true);}}><Plus size={13}/> Selecionar serviços</button></div>{selectedServices.length?<div className="os-catalog-value-list">{selectedServices.map(item=><div key={item.id} className="selected"><label><span><b>{item.name}</b><small>Serviço cadastrado</small></span></label><input aria-label={`Quantidade de ${item.name}`} type="number" min="0.001" step="0.001" value={catalogQuantities[item.id]||1} onChange={event=>setOrderItemQuantity(item.id,Number(event.target.value))}/><strong>R$ {(Number(item.value)||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>toggleOrderCatalogItem(item.id)}><X size={14}/></button></div>)}</div>:<div className="os-create-empty">Use Selecionar serviços para carregar os itens cadastrados. Itens do catálogo e equipamentos são opcionais.</div>}</article>
-            <article className="os-create-card">
-              <div className="os-create-card-head"><span><Package size={15}/> Peças / Produtos</span><em>{selectedProducts.length} selecionado(s)</em></div>
-              {productRecords.length ? <div className="os-catalog-value-list">{productRecords.map(item => { const checked=selectedCatalogIds.includes(item.id); return <div key={item.id} className={checked ? "selected" : ""}><label><input type="checkbox" checked={checked} onChange={() => toggleOrderCatalogItem(item.id)}/><span><b>{item.name}</b><small>{item.sku || item.category || "Produto cadastrado"}</small></span></label><input type="number" min="0.001" step="0.001" disabled={!checked} value={catalogQuantities[item.id] || 1} onChange={event => setOrderItemQuantity(item.id, Number(event.target.value))}/><strong>R$ {(Number(item.value)||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div>})}</div> : <div className="os-create-empty">Nenhum produto cadastrado no catálogo.</div>}
+          {orderTab === "Serviços e produtos" && <div className="os-create-tab-panel os-values-layout"><div><article className="os-create-card"><div className="os-create-card-head"><span><Wrench size={15}/> Serviços da OS</span><button type="button" className="os-create-ai" onClick={()=>{setServicePickerIds(selectedCatalogIds.filter(id=>serviceRecords.some(item=>item.id===id)));setServiceSearch("");setServicePickerOpen(true);}}><Plus size={13}/> Selecionar serviços</button></div>{selectedServices.length?<div className="os-catalog-value-list">{selectedServices.map(item=><div key={item.id} className="selected"><label><span><b>{item.name}</b><small>Serviço cadastrado</small></span></label><input aria-label={`Quantidade de ${item.name}`} type="number" min="0.001" step="0.001" value={catalogQuantities[item.id]||1} onChange={event=>setOrderItemQuantity(item.id,Number(event.target.value))}/><strong>R$ {(Number(item.value)||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>toggleOrderCatalogItem(item.id)}><X size={14}/></button></div>)}</div>:<div className="os-create-empty">Use Selecionar serviços para carregar os itens cadastrados. Itens do catálogo e equipamentos são opcionais.</div>}</article>
+            <article className="os-create-card os-product-selection-card">
+              <div className="os-create-card-head"><span><Package size={15}/> Peças / Produtos</span><div className="os-product-picker-actions"><em>{selectedProducts.length} selecionado(s)</em><button type="button" className="os-create-ai" aria-expanded={productPickerOpen} onClick={()=>{setProductPickerOpen(value=>!value);setProductSearch("");}} disabled={!productRecords.length}><Plus size={13}/>{productPickerOpen?"Fechar seleção":"Selecionar produtos"}</button></div></div>
+              {selectedProducts.length?<div className="os-catalog-value-list">{selectedProducts.map(item=><div key={item.id} className="selected"><label><span><b>{item.name}</b><small>{item.sku||item.category||"Produto cadastrado"}</small></span></label><input aria-label={`Quantidade de ${item.name}`} type="number" min="0.001" step="0.001" value={catalogQuantities[item.id]||1} onChange={event=>setOrderItemQuantity(item.id,Number(event.target.value))}/><strong>R$ {(Number(item.value)||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong><button type="button" aria-label={`Remover ${item.name}`} onClick={()=>toggleOrderCatalogItem(item.id)}><X size={14}/></button></div>)}</div>:<div className="os-create-empty">Nenhum produto selecionado. Escolha somente as peças e materiais desta OS.</div>}
+              {!productRecords.length&&<div className="os-create-empty">Nenhum produto cadastrado no catálogo.</div>}
+              {productPickerOpen&&<div className="os-product-picker">
+                <label className="os-product-picker-search">Buscar produto no catálogo<input type="search" value={productSearch} maxLength={120} onChange={event=>setProductSearch(event.target.value)} placeholder="Digite nome, código ou categoria" autoComplete="off"/></label>
+                {productSearch.trim().length<2?<p className="os-product-picker-hint">Digite pelo menos 2 caracteres para localizar um produto.</p>:visibleProductOptions.length?<><p className="os-product-picker-hint">{visibleProductOptions.length===20?"Mostrando até 20 resultados. Refine a busca.":`${visibleProductOptions.length} produto(s) encontrado(s).`}</p><div className="os-product-picker-results">{visibleProductOptions.map(item=>{const checked=selectedCatalogIds.includes(item.id);return <label key={item.id} className={`os-product-picker-row ${checked?"selected":""}`}><input type="checkbox" checked={checked} onChange={()=>toggleOrderCatalogItem(item.id)}/><span><b>{item.name}</b><small>{[item.sku,item.category,item.unitOfMeasure].filter(Boolean).join(" • ")||"Produto cadastrado"}</small></span><strong>R$ {(Number(item.value)||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></label>})}</div></>:<p className="os-product-picker-hint">Nenhum produto encontrado. Confira o nome ou código digitado.</p>}
+              </div>}
             </article></div>
-            <article className="os-create-card">
+          </div>}
+
+          {orderTab === "Valores" && <div className="os-create-tab-panel os-values-summary-only">
+                        <article className="os-create-card">
               <div className="os-create-card-head"><span><CircleDollarSign size={15}/> Resumo de Valores</span></div>
               <div className="os-value-summary"><span>Serviços <b>R$ {orderServicesTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></span><span>Produtos / materiais <b>R$ {orderProductsTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></span><label>Desconto<input type="number" min="0" step="0.01" value={orderDiscount || ""} onChange={event => setOrderDiscount(Math.max(0,Number(event.target.value)||0))}/></label><strong>Total da OS <b>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></strong></div>
               <div className="os-selected-items">{selectedOrderItems.map(item => <div key={item.id}><span><b>{item.name}</b><small>{item.kind || "Serviço"} • Qtd. {catalogQuantities[item.id] || 1}</small></span><strong>R$ {((Number(item.value)||0)*(catalogQuantities[item.id]||1)).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div>)}</div>
