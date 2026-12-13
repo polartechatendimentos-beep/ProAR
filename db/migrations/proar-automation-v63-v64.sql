@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS proar_asset_checklist_review (
  decision_reason text,
  PRIMARY KEY (company_id,request_id),
  CHECK ((status='pending' AND decided_at IS NULL AND decided_by IS NULL AND decision_reason IS NULL)
- OR (status IN ('accepted','returned') AND decided_at IS NOT NULL AND decided_by IS NOT NULL AND decided_by<>author AND length(btrim(decision_reason)) BETWEEN 1 AND 2000))
+ OR (status IN ('accepted','returned') AND decided_at IS NOT NULL AND decided_by IS NOT NULL AND decided_by<>author AND decision_reason IS NOT NULL AND length(btrim(decision_reason)) BETWEEN 1 AND 2000))
 );
 CREATE INDEX IF NOT EXISTS proar_asset_checklist_review_order_idx ON proar_asset_checklist_review(company_id,order_id,asset_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS proar_asset_checklist_review_pending_idx ON proar_asset_checklist_review(company_id,status,created_at DESC);
