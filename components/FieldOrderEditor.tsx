@@ -50,21 +50,22 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   const requirements=[...new Map([{key:"diagnosis",label:diagnosisFieldLabel,required:true},...checklistItems].map(item=>[item.key,item])).values()];
   const pendingRequirements=requirements.filter(item=>item.required&&!done[item.key as keyof typeof done]);
   const [draftReady,setDraftReady]=useState(false),[draftNotice,setDraftNotice]=useState(""),[olderDraft,setOlderDraft]=useState<OrderDraft|null>(null);
+  const [draftReadFailed,setDraftReadFailed]=useState(false),[draftReadRetry,setDraftReadRetry]=useState(0);
   const latestDraft=useRef<OrderDraft|null>(null),suppressDraft=useRef(false);
   function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
   useEffect(()=>{
     let cancelled=false;
-    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
+    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReadFailed(false);setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Para evitar perda de dados, tente recuperar antes de editar.");setDraftReadFailed(true);setDraftReady(false);}});
     return()=>{cancelled=true;};
-  },[scope,order.id,order.fieldVersion,order.editToken]);
+  },[scope,order.id,order.fieldVersion,order.editToken,draftReadRetry]);
   useEffect(()=>{
-    if(!draftReady || olderDraft)return;
+    if(!draftReady || olderDraft || draftReadFailed)return;
     const value={version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,orderSnapshot:order,savedAt:Date.now()};
     latestDraft.current=value;
     const persist=()=>{if(!suppressDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current||value).then(()=>setDraftNotice("Rascunho salvo neste aparelho • ainda não enviado.")).catch(()=>setDraftNotice("Falha ao salvar rascunho. Salve no servidor."));};
     const timer=setTimeout(persist,500);
     return()=>{clearTimeout(timer);};
-  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,order]);
+  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,draftReadFailed,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,order]);
   useEffect(()=>{
     const flush=()=>{if(!suppressDraft.current&&latestDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current).catch(()=>{});};
     const hidden=()=>{if(document.hidden)flush();};
@@ -195,6 +196,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     if(start){drawing.current=true;drew.current=false;c.setPointerCapture(event.pointerId);ctx.beginPath();ctx.moveTo(x,y);}else if(drawing.current){ctx.lineTo(x,y);ctx.stroke();drew.current=true;}}
   return <article className={`${styles.detailCard} ${styles.orderEditor}`}><h2>Atendimento</h2>
     <p role="status" className={styles.syncBanner}>{confirmed?"Sincronizado • gravação confirmada no servidor.":pendingSubmission?"Envio preservado neste aparelho • aguardando confirmação.":draftNotice||"Preparando rascunho…"}</p>
+    {draftReadFailed&&<button type="button" className={styles.secondaryAction} onClick={()=>{setDraftReadFailed(false);setDraftNotice("Tentando recuperar o rascunho…");setDraftReadRetry(value=>value+1);}}>Tentar recuperar rascunho</button>}
     {olderDraft&&!pendingSubmission&&<section className={styles.reviewPanel}><h3>Comparar antes de recuperar</h3><p>A recuperação substitui os campos do rascunho em edição. Nada é enviado automaticamente.</p><div className={styles.photoComparison}><div><h4>Servidor atual</h4><p>Diagnóstico: {order.diagnosis||"Não informado"}</p><p>Serviço: {order.executedService||"Não informado"}</p></div><div><h4>Rascunho local</h4><p>Salvo em {new Date(olderDraft.savedAt).toLocaleString("pt-BR")}</p><p>Diagnóstico: {olderDraft.diagnosis||"Não informado"}</p><p>Serviço: {olderDraft.report||"Não informado"}</p><p>{(olderDraft.beforePhotos?.length||0)+Number(Boolean(olderDraft.before))} foto(s) antes e {(olderDraft.afterPhotos?.length||0)+Number(Boolean(olderDraft.after))} depois preservadas.</p></div></div></section>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{restoreDraft(olderDraft);setOlderDraft(null);}}>Recuperar rascunho para revisão</button>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{suppressDraft.current=true;void clearOrderDraft(scope,order.id).then(()=>{latestDraft.current=null;suppressDraft.current=false;setOlderDraft(null);setDraftNotice("Rascunho anterior descartado.");}).catch(()=>{suppressDraft.current=false;setNotice("Não foi possível descartar o rascunho.");});}}>Descartar rascunho anterior</button>}
