@@ -79,3 +79,10 @@ export function changedInbox(previous:InboxCursor,current:InboxCursor){
  }
  return {changed:whatsapp||email,whatsapp,email,cursor:{wa:[...new Set([...previous.wa,...current.wa])].slice(-2000),mail}};
 }
+
+// Manager login and named operator may share a display name. Authorize only
+// signed usernames, never the display name; the route separately verifies tenant/admin.
+export function allowedPushOperator(actor:string,configured:string,manager:string){
+ const normalize=(s:string)=>s.trim().toLowerCase();
+ return Boolean(configured.trim()&&actor.trim()&&(normalize(actor)===normalize(configured)||actor===manager.trim()));
+}

@@ -228,5 +228,5 @@ export async function DELETE(request: NextRequest) {
   try { assertAuthOrigin(request); } catch { return NextResponse.json({error:"Origem da solicitação não autorizada."}, {status:403}); }
  const user=readSession(request.cookies.get(COOKIE_NAME)?.value);
  let backgroundRevoked=true;
- if(user?.companyId&&user.username===process.env.PROAR_INBOX_PUSH_OPERATOR){try{const {revokeInboxPush}=await import("@/lib/chatdesk-inbox-push-store");await revokeInboxPush(user.companyId,user.username);}catch{backgroundRevoked=false;}}
+ if(user?.companyId&&process.env.PROAR_INBOX_PUSH_OPERATOR){try{const {revokeInboxPush,pushCompany}=await import("@/lib/chatdesk-inbox-push-store");if(user.companyId===pushCompany())await revokeInboxPush(user.companyId,user.username);}catch{backgroundRevoked=false;}}
  const response = NextResponse.json({ authenticated: false,backgroundRevoked }); response.cookies.set(COOKIE_NAME, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 }); return response; }
