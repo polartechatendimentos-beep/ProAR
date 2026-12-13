@@ -11,7 +11,7 @@ import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
-export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;testPending:boolean};
+export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor};
 type Stored={companyId:string;revision:number;encrypted:string|null};
 export const pushCompany=()=>process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
 export function pushConfig(){
@@ -52,14 +52,15 @@ export async function inboxPushStatus(companyId:string,actor:string){
  const data=await read(companyId),l=data.lease;
  return {active:Boolean(l&&l.actor===actor&&l.until>Date.now()),until:l?.actor===actor?l.until:null};
 }
-export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean){
+export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number){
  const config=pushConfig();
  if(!config||companyId!==pushCompany()||actor!==config.actor)throw Error("Piloto não configurado para este operador.");
  const data=await read(companyId),now=Date.now();
+ if(!Number.isFinite(sessionUntil)||sessionUntil<=now)throw Error("Sessão expirada.");
  const accounts=readWebmailAccounts(cookies,{company:companyId,actor},decryptTenantSecret);
  const sealed=includeMail?[...accounts.values()].flatMap(a=>cookies.filter(c=>c.name===a.name).slice(0,1)):[];
  if(includeMail&&!sealed.length)throw Error("Conecte o e-mail antes de habilitar avisos de e-mail.");
- const lease:PushLease={companyId,actor,endpoint:safePushEndpoint(endpoint),started:now,until:now+3600000,cookies:sealed,cursor:{wa:[],mail:{}},testPending:false};
+ const lease:PushLease={companyId,actor,endpoint:safePushEndpoint(endpoint),started:now,until:Math.min(now+3600000,sessionUntil),cookies:sealed,cursor:{wa:[],mail:{}}};
  lease.cursor=await snapshot(lease);
  if(includeMail&&Object.keys(lease.cursor.mail).length!==sealed.length)throw Error("Não foi possível conferir todas as caixas de e-mail.");
  await write(data,lease);
@@ -72,18 +73,18 @@ export async function revokeInboxPush(companyId:string,actor:string){
 }
 export async function runInboxPush(){
  const config=pushConfig();
- if(!config)return {enabled:false};
+ if(!config){if(process.env.PROAR_INBOX_PUSH_OPERATOR){const data=await read(pushCompany());if(data.lease)await write(data,null);}return {enabled:false};}
  const data=await read(pushCompany()),lease=data.lease;
  if(!lease)return {enabled:true,active:false};
  if(lease.until<=Date.now()||lease.actor!==config.actor){await write(data,null);return {enabled:true,active:false};}
  const current=await snapshot(lease),change=changedInbox(lease.cursor,current);
- if(!change.changed)return {enabled:true,active:true,newMessage:false};
+ if(!change.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false};}
  // Claim the cursor first to prevent concurrent cron runs from sending the same alert.
  // A failed delivery is not retried blindly; the next new message may wake the device.
  await write(data,{...lease,cursor:change.cursor});
  const latest=await read(lease.companyId);
  if(!latest.lease||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return {enabled:true,active:false};
  const result=await sendInboxPush(lease.endpoint,config.key,config.subject);
- if(result==="expired"){try{await revokeInboxPush(lease.companyId,lease.actor);}catch{}}
+ if(result==="expired"){try{const stale=await read(lease.companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
  return {enabled:true,active:result!=="expired",newMessage:true,result};
 }
