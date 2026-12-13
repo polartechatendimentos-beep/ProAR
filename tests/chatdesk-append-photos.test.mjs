@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chatMediaSelectionIssue,chatMediaTypes,mediaUploadLimit,appendChatPhotos,sendChatMediaInOrder} from "../lib/chatdesk-media-upload.ts";
+import {reducedChatPhotoEntry,chatMediaSelectionIssue,chatMediaTypes,mediaUploadLimit,appendChatPhotos,sendChatMediaInOrder} from "../lib/chatdesk-media-upload.ts";
 
 test("adicionar fotos conserva a ordem revisada e os IDs de envio existentes", () => {
   const photo = name => new File(["fixture"], name, {type:"image/jpeg"});
@@ -50,4 +50,28 @@ test("seleção identifica o arquivo inválido e admite fotos grandes para redu�
   const selection=appendChatPhotos([], [largePhoto]);
   assert.throws(()=>appendChatPhotos(selection,[fixture("vazia.png","image/png",0)]),/vazia.png.*vazio/);
   assert.equal(selection[0].file,largePhoto);
+});
+
+test("redução mantém a foto original e sua chave para restauração antes do envio", async t => {
+  let closed = 0;
+  const bitmap = {width:3200,height:2400,close:()=>closed++};
+  const oldBitmap=Object.getOwnPropertyDescriptor(globalThis,"createImageBitmap");
+  const oldDocument=Object.getOwnPropertyDescriptor(globalThis,"document");
+  t.after(()=>{
+    if(oldBitmap) Object.defineProperty(globalThis,"createImageBitmap",oldBitmap); else delete globalThis.createImageBitmap;
+    if(oldDocument) Object.defineProperty(globalThis,"document",oldDocument); else delete globalThis.document;
+  });
+  globalThis.createImageBitmap=async()=>bitmap;
+  const canvas={getContext:()=>({fillRect(){},drawImage(){}}),toBlob:done=>done(new Blob(["fixture"],{type:"image/jpeg"}))};
+  globalThis.document={createElement:()=>canvas};
+  const source = new File([new Uint8Array(4_000_001)],"etiqueta.png",{type:"image/png"});
+  const original = {file:source,requestId:"foto-original"};
+  const reduced = await reducedChatPhotoEntry(original);
+  assert.deepEqual([canvas.width,canvas.height,closed],[1600,1200,1]);
+  assert.equal(reduced.file.name,"etiqueta-reduzida.jpg");
+  assert.equal(reduced.file.type,"image/jpeg");
+  assert.notEqual(reduced.requestId,original.requestId);
+  assert.equal(reduced.original.file,source);
+  assert.equal(reduced.original.requestId,original.requestId);
+  assert.equal(reduced.original.file.size,4_000_001);
 });

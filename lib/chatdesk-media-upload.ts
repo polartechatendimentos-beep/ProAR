@@ -1,4 +1,4 @@
-export type MediaUploadEntry = { file: File; requestId: string };
+export type MediaUploadEntry = { file: File; requestId: string; original?: { file: File; requestId: string } };
 
 export const chatMediaTypes = ["image/jpeg","image/png","audio/mpeg","audio/ogg","audio/webm","audio/mp4","video/mp4","application/pdf"] as const;
 export const mediaUploadLimit = 4_000_000;
@@ -49,6 +49,11 @@ export async function reduceChatPhoto(file: File) {
   } finally {
     photo.close();
   }
+}
+
+export async function reducedChatPhotoEntry(entry: MediaUploadEntry): Promise<MediaUploadEntry> {
+  const file = await reduceChatPhoto(entry.file);
+  return {file, requestId: crypto.randomUUID(), original: entry.original ?? {file:entry.file, requestId:entry.requestId}};
 }
 
 export function uploadChatMedia(

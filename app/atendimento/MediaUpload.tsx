@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { audioDurationLabel } from "../../lib/chatdesk-audio-preview";
 
-import { chatMediaSelectionIssue, chatMediaTypes, appendChatPhotos, maxChatPhotos as maxPhotos, isChatPhoto as isPhoto, mediaSizeLabel, mediaUploadLimit, reduceChatPhoto, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
+import { chatMediaSelectionIssue, chatMediaTypes, appendChatPhotos, maxChatPhotos as maxPhotos, isChatPhoto as isPhoto, mediaSizeLabel, mediaUploadLimit, reducedChatPhotoEntry, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
 
 const maxRecordingMs = 120_000;
 const audioTypes = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -147,9 +147,9 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
     setBusy(true);
     setStatus("Reduzindo a foto…");
     try {
-      const file = await reduceChatPhoto(entry.file);
+      const reduced = await reducedChatPhotoEntry(entry);
       if (!alive.current) return;
-      setEntries(current => current.map(item => item.requestId === entry.requestId ? { file, requestId: crypto.randomUUID() } : item));
+      setEntries(current => current.map(item => item.requestId === entry.requestId ? reduced : item));
       setStatus("Foto reduzida. Confira a prévia antes de enviar.");
     } catch {
       if (alive.current) setStatus("Não foi possível reduzir a foto. Selecione uma versão menor.");
@@ -225,9 +225,16 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
       <ol>{acceptedFiles.map(item => <li key={item.id}>{item.name}</li>)}</ol>
     </details>}
     {entries.length > 0 && <ol aria-label="Ordem de envio dos arquivos">
-      {entries.map(({ file: item, requestId }, index) => <li key={requestId}>
+      {entries.map(({ file: item, requestId, original }, index) => <li key={requestId}>
         {photoUrls[requestId] && <details><summary><img src={photoUrls[requestId]} alt="" width={56} height={56} style={{objectFit:"cover"}}/> Ampliar {item.name}</summary><img src={photoUrls[requestId]} alt={item.name} style={{maxWidth:"100%",maxHeight:"55vh",objectFit:"contain"}}/></details>}
         <span style={{ overflowWrap: "anywhere" }}>{item.name} · {mediaSizeLabel(item.size)}</span>
+        {original && <div>
+          <small>Original: {mediaSizeLabel(original.file.size)} · Reduzida: {mediaSizeLabel(item.size)}</small>
+          <button type="button" disabled={locked} onClick={() => {
+            setEntries(current => current.map(entry => entry.requestId === requestId ? original : entry));
+            setStatus("Foto original restaurada. Confira o tamanho antes de enviar.");
+          }}>Restaurar original</button>
+        </div>}
         {!item.size && <small>Arquivo vazio.</small>}
         {item.size > mediaUploadLimit && <>
           <small> Acima de 4 MB. Selecione uma versão menor.</small>
