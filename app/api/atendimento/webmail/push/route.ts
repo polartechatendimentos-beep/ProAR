@@ -28,7 +28,7 @@ export async function POST(request:NextRequest){
   const s=scope(request);if(!s)return reply({error:"Piloto indisponível para este operador."},403);
   const body=await readAuthBody(request);
   if(body.action==="disable"){await revokeInboxPush(s.a.companyId,s.a.actor.username);return reply({active:false});}
-  if(body.action!=="enable"||typeof body.includeMail!=="boolean"||body.consent!==true)return reply({error:"Confirme os canais e a autorização de notificações."},400);
-  return reply(await registerInboxPush(s.a.companyId,s.a.actor.username,body.endpoint,request.cookies.getAll(),body.includeMail,sessionUntil(request)));
+  if(body.action!=="enable"||typeof body.includeMail!=="boolean"||typeof body.showDetails!=="boolean"||body.consent!==true)return reply({error:"Confirme os canais e a autorização de notificações."},400);
+  return reply(await registerInboxPush(s.a.companyId,s.a.actor.username,body.endpoint,request.cookies.getAll(),body.includeMail,sessionUntil(request),body.keys,body.showDetails));
  }catch(e){return reply({error:e instanceof AuthRequestError?e.message:"Não foi possível habilitar notificações. Confira a sessão, a inscrição e as caixas conectadas."},e instanceof AuthRequestError?e.status:409);}
 }
