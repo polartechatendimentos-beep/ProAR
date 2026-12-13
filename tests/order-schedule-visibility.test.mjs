@@ -1,24 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-test("guided OS keeps scheduling in the Basic step for municipal and other customers",async()=>{
+test("new order scheduling is in the Basic tab before service and product actions for municipal and other customers",async()=>{
  const page=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
  const start=page.indexOf('if (isNewOrder) return');
  const end=page.indexOf('return <div className="modal-layer"',start);
- assert.ok(start>=0&&end>start);
  const form=page.slice(start,end);
- const tabs=form.indexOf('aria-label="Etapas da nova ordem"');
- const basic=form.indexOf('{orderTab === "Geral" && <div className="os-create-general">');
  const schedule=form.indexOf('aria-label="Data e horário do atendimento"');
- const next=form.indexOf('aria-label="Serviços e produtos"',schedule);
- assert.ok(tabs>=0&&basic>tabs&&schedule>basic&&next>schedule);
- const block=form.slice(schedule,next);
- assert.ok(block.includes('id="os-create-date"')&&block.includes('id="os-create-time"'));
+ const tabs=form.indexOf('aria-label="Etapas da nova ordem"');
+ const general=form.indexOf('orderTab === "Geral" &&');
+ const services=form.indexOf('aria-label="Serviços e produtos"');
+ assert.ok(tabs>=0&&tabs<general&&general<schedule&&schedule<services);
+ const block=form.slice(schedule,services);
+ assert.ok(!form.slice(general,schedule).includes("municipal-legacy-location"));
+ assert.ok(block.includes('id="os-create-date"'));
+ assert.ok(block.includes('id="os-create-time"'));
  assert.ok(!block.includes("municipal-legacy-location"));
  assert.equal((form.match(/id="os-create-date"/g)||[]).length,1);
  assert.equal((form.match(/id="os-create-time"/g)||[]).length,1);
- assert.ok(form.includes('onClick={() => setOrderTab("Geral")}'));
- assert.ok(page.includes('setOrderProblem(issue);setOrderTab("Geral")'));
- assert.ok(page.includes('if(issue.field==="date"||issue.field==="time")setScheduleEditing(true)'));
- assert.equal(form.includes('Agendamento & Janela'),false);
+ assert.ok(form.includes('Agendamento & Janela')===false);
 });

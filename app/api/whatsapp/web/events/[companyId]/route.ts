@@ -15,7 +15,7 @@ export const maxDuration = 60;
 export async function POST(request: NextRequest, context: { params: Promise<{ companyId: string }> }) {
   const { companyId } = await context.params;
   try {
-    if (!validChatWebhookToken(companyId, requiredSecret("PROAR_TENANT_MASTER_KEY"), request.headers.get("x-proar-webhook-secret") || "")) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+    if (!validChatWebhookToken(companyId, requiredSecret("PROAR_TENANT_MASTER_KEY"), request.headers.get("x-proar-webhook-secret") || "")) {console.warn("chatdesk-webhook: unauthorized");return NextResponse.json({ error: "Não autorizado." }, { status: 401 });}
     if (Number(request.headers.get("content-length") || 0) > 300000) return NextResponse.json({ error: "Evento muito grande." }, { status: 413 });
     const raw = await request.text();
     if (raw.length > 300000) return NextResponse.json({ error: "Evento muito grande." }, { status: 413 });
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     await assertActiveWhatsAppCompany(companyId);
     const connection = await evolutionConnection(companyId);
     if (!connection) return NextResponse.json({ error: "Instância indisponível." }, { status: 403 });
-    if (body.instance !== connection.config.instance) return NextResponse.json({ error: "Instância inválida." }, { status: 403 });
+    if (body.instance !== connection.config.instance) {console.warn("chatdesk-webhook: instance_mismatch");return NextResponse.json({ error: "Instância inválida." }, { status: 403 });}
     const events = parseEvolutionInbound(body, connection.config.instance);
     const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       next.updatedAt = new Date().toISOString();
       return next;
     });
-    if (!events.length) return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });
+    if (!events.length) {if(!outgoingEvents.length&&!receipts.length)console.info("chatdesk-webhook: no_supported_events");return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });}
     const settings = await chatSettings(companyId);
     for (const event of events) {
       const triage = localTriage(event.text);
@@ -155,6 +155,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         return next;
       });
     }
+    console.info("chatdesk-webhook: processed", {inbound:events.length});
     return NextResponse.json({ received: events.length });
-  } catch { return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
+  } catch {console.error("chatdesk-webhook: processing_failed");return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
 }

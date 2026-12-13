@@ -13,16 +13,18 @@ import {companyReportLogoFilter} from '../lib/company-report-logo.ts';
 import {FieldSupportError} from '../lib/field-support.ts';
 import {RouteError,validatePoint} from '../lib/work-routes.ts';
 import {OperationError,prepareOperationalState,independentOperationalRows} from '../lib/operational-ledger.ts';
+import {assertCompletionReview,requestCompletionReview,completionEvidenceHash,completionReview} from '../lib/mobile-completion-review.ts';
+import {queueOrderSubmission,orderSubmissionConfirmed} from '../lib/mobile-order-submission.ts';
 const source=stripTypeScriptTypes(await readFile(new URL('../app/api/mobile/orders/route.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
 const order={id:'OS-1',tech:'tecnico',client:'Cliente',status:'Aberta',fieldVersion:0};
 const state=()=>({customers:[],serviceOrders:[structuredClone(order)],moduleRecords:{},_revision:1});
-function setup({session={username:'tecnico',role:'Técnico'},journey=true,initialState}={}){
+function setup({canApprove=true,session={username:'tecnico',role:'Técnico'},journey=true,initialState}={}){
   let saved,journeyActive=journey;const context={company:'empresa',state:initialState || state(),db:{url:'neon://test',key:'test-only'},actor:{employeeId:'FUN-1'}};
   const handlers=runInNewContext(source+'\n({post:POST,get:GET});',{
-    NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
+    NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:(_session,permission)=>permission!=="aprovacoes.aprovar"||canApprove,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,
-    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,process:{env:{}},
+    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,assertCompletionReview,requestCompletionReview,completionEvidenceHash,completionReview,process:{env:{}},
     supabaseRest:async()=>({ok:true,json:async()=>[{trade_name:"Empresa de teste",cnpj:"documento de teste"}]}),
     PRIMARY_DATABASE_URL:'neon://test',commitNeonOperationalState:async(_id,_revision,payload)=>{saved=payload;context.state=payload;return payload;},
   });
@@ -140,4 +142,57 @@ test("mobile API adds catalog service and product and returns only the confirmat
    assert.equal(replay.body.item.id,serviceId);
    assert.equal(api.saved.serviceOrders[0].catalogItems.length,index+1);
  }
+});
+
+test('checklist retomado após ficar offline exige aprovação independente e não duplica a revisão',async()=>{
+ const initial=state(),image='data:image/png;base64,AAAA';
+ initial.serviceOrders[0]={...order,employeeId:'FUN-1',checkInAt:new Date().toISOString()};
+ const base=initial.serviceOrders[0];
+ const api=setup({initialState:initial});
+ const original={...command(),requestId:'offline-review-123',action:'request-review',expectedToken:fieldOrderFingerprint(base),
+  diagnosis:'Condição inicial de teste',report:'Serviço de teste',beforePhotos:[image],afterPhotos:[image],equipmentLabelPhotos:[image],signature:image,signerName:'Cliente teste',
+  checklist:{checkin:true,equipmentLabel:true,equipment:false,beforePhoto:true,afterPhoto:true,signature:true,executedService:true,diagnosis:true}};
+ const local=JSON.parse(JSON.stringify(queueOrderSubmission(original)));
+ assert.equal(api.saved,undefined);
+ assert.equal(orderSubmissionConfirmed(local,{saved:true,orderId:base.id}),false);
+ const received=await api.fn(request(local.command));
+ assert.equal(received.status,200,JSON.stringify(received.body));
+ assert.equal(received.body.reviewStatus,'pending');
+ assert.equal(received.body.completedAt,null);
+ assert.ok(orderSubmissionConfirmed(local,received.body));
+ const saved=api.saved;
+ const replay=await api.fn(request(local.command));
+ assert.equal(replay.body.replay,true);
+ assert.equal(api.saved._revision,saved._revision);
+ assert.equal(api.saved.serviceOrders[0].photos.before.length,1);
+
+ const active=saved.serviceOrders[0];
+ function decision(current,reason='Checklist e evidências conferidos'){
+  return {...command(),requestId:'decision-'+current.fieldVersion,action:'decide-completion-review',expectedVersion:current.fieldVersion,
+   expectedToken:fieldOrderFingerprint(current),decision:'Aprovado',reason};
+ }
+ const point={id:'check-out-test-123',capturedAt:new Date().toISOString(),latitude:-20.8,longitude:-49.5,accuracy:10};
+ function finish(current){
+  return {...command(),requestId:'finish-review-123',action:'finish',expectedVersion:current.fieldVersion,
+   expectedToken:fieldOrderFingerprint(current),report:undefined,checklist:original.checklist,point};
+ }
+ assert.equal((await api.fn(request(finish(active)))).status,409);
+ const author=setup({initialState:saved,session:{username:'tecnico',role:'Administrador'}});
+ assert.equal((await author.fn(request(decision(active)))).status,403);
+ const unauthorized=setup({initialState:saved,session:{username:'supervisor',role:'Administrador'},canApprove:false});
+ assert.equal((await unauthorized.fn(request(decision(active)))).status,403);
+ const reviewer=setup({initialState:saved,session:{username:'supervisor',role:'Administrador'}});
+ const changed={...active,executedService:'Evidências alteradas'};
+ const stale=setup({initialState:{...saved,serviceOrders:[changed]},session:{username:'supervisor',role:'Administrador'}});
+ assert.equal((await stale.fn(request(decision(changed)))).status,409);
+ const accepted=await reviewer.fn(request(decision(active)));
+ assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ assert.equal(accepted.body.reviewStatus,'accepted');
+ assert.equal(accepted.body.completedAt,null);
+ const approved=reviewer.saved.serviceOrders[0];
+ const after=setup({initialState:reviewer.saved});
+ const completed=await after.fn(request(finish(approved)));
+ assert.equal(completed.status,200,JSON.stringify(completed.body));
+ assert.equal(completed.body.status,'Concluída');
+ assert.ok(completed.body.completedAt);
 });
