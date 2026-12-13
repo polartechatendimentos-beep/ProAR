@@ -16,6 +16,7 @@ import OrderMarginScenario from "./OrderMarginScenario";
 import PortfolioMargin from "./PortfolioMargin";
 import ExecutiveDashboard from "./ExecutiveDashboard";
 import BusinessReview from "./BusinessReview";
+import OperationalIntelligence from "./OperationalIntelligence";
 import AssetInventory from "./AssetInventory";
 import ChecklistReviewCenter from "./ChecklistReviewCenter";
 import FieldOperations from "./FieldOperations";
@@ -45,6 +46,7 @@ export default function Backoffice(){
  {data?.finance&&<MerchantReceipts/>}
  {data?.finance&&<BtgPixSandbox/>}
  {data?.finance&&<RecurringBillingPreview/>}
+ {data?.finance&&<OperationalIntelligence/>}
  {data?.finance&&<BusinessReview/>}
  {data?.finance&&<AssetInventory/>}
  {data?.finance&&<ChecklistReviewCenter/>}
