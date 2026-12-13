@@ -128,7 +128,7 @@ self.addEventListener("push", event => {
   const test=payload?.channel==="test";
   const title=test?"ProAR • Teste de notificação":channel?"ProAR • "+channel:"ProAR • Atendimento";
   const body=test?"Se você recebeu este aviso, a entrega de notificações chegou a este aparelho.":sender?[sender,detail].filter(Boolean).join(" — "):channel?"Nova mensagem. Abra a Central para conferir.":"Nova mensagem no WhatsApp ou e-mail. Abra a Central para conferir.";
-  event.waitUntil(self.registration.showNotification(title,{body,icon:"/icon-192.png",badge:"/icon-192.png",tag:test?"proar-push-test":channel==="WhatsApp"?"proar-whatsapp":channel==="E-mail"?"proar-email":"proar-inbox",renotify:true,data:{kind:"proar-inbox"}}));
+  event.waitUntil(self.registration.showNotification(title,{body,icon:"/icon-192.png",badge:"/icon-192.png",tag:test?"proar-push-test":channel==="WhatsApp"?"proar-whatsapp":channel==="E-mail"?"proar-email":"proar-inbox",renotify:true,data:{kind:"proar-inbox",channel:channel==="WhatsApp"?"whatsapp":channel==="E-mail"?"email":"",target:channel==="WhatsApp"&&typeof payload?.target==="string"&&/^[a-f0-9]{64}$/.test(payload.target)?payload.target:""}}));
 });
 self.addEventListener("notificationclick", event => {
   if(event.notification.data?.kind!=="proar-inbox")return;
@@ -136,7 +136,17 @@ self.addEventListener("notificationclick", event => {
   event.waitUntil((async()=>{
     const clients=await self.clients.matchAll({type:"window",includeUncontrolled:true});
     const target=clients.find(client=>{const url=new URL(client.url);return url.origin===self.location.origin&&url.pathname==="/atendimento";});
-    if(target)return target.focus();
-    return self.clients.openWindow("/atendimento");
+    const url=new URL("/atendimento",self.location.origin);
+    const data=event.notification.data;
+    if(data.channel==="whatsapp"||data.channel==="email"){
+      const params=new URLSearchParams({notificacao:data.channel});
+      if(data.channel==="whatsapp"&&typeof data.target==="string"&&/^[a-f0-9]{64}$/.test(data.target))params.set("destino",data.target);
+      url.hash=params.toString();
+    }
+    if(target){
+      if(!url.hash)return target.focus();
+      try{const navigated=await target.navigate(url.href);if(navigated)return navigated.focus();}catch{}
+    }
+    return self.clients.openWindow(url.href);
   })());
 });
