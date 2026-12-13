@@ -29,6 +29,7 @@ test("separates sessions by company and actor; keeps existing legacy session wit
 
 test("two mailboxes retain independent cookies, provider check, inbox reads, and reply identity",async()=>{
  const cookies=new Map();
+ const stored=new Map();
  const outbound=[];
  let scope={companyId:tenant.company,session:{companySlug:"alfa"},actor:{username:tenant.actor,canWrite:true}};
  let canViewClients=true, canViewOrders=true, verifiedCompany=tenant.company, stateReads=0;
@@ -47,7 +48,9 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  }
  const handler=runInNewContext(code+"\n({GET,POST})",{
   ImapFlow,readWebmailAccounts,webmailAccountId,cookie:webmailCookie,webmailLimit,webmailSessionSeconds,
-  encryptTenantSecret:x=>x,decryptTenantSecret:x=>x,chatAccess:()=>scope,process:{env:{}},
+  encryptTenantSecret:x=>x,decryptTenantSecret:x=>x,chatAccess:()=>scope,
+  savedWebmailAccounts:async scope=>new Map(stored.get(JSON.stringify(scope))||[]),
+  saveWebmailAccount:async(scope,id,login)=>{const key=JSON.stringify(scope),accounts=stored.get(key)||new Map();if(login)accounts.set(id,{id,name:"",login});else accounts.delete(id);stored.set(key,accounts);},process:{env:{}},
   hasPermission:(_session,key)=>key==="clientes.visualizar"?canViewClients:canViewOrders,
   getState:async()=>{stateReads++;return {ok:true,json:async()=>({canonicalCompanyId:verifiedCompany,state:{customers:[{id:"C-1",name:"Cliente de teste",email:"destino@example.com"}],serviceOrders:[{id:"OS-1",customerId:"C-1",status:"Aberta"}]}})};},
   webmailSalesContext,
@@ -98,4 +101,10 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  canViewClients=true;verifiedCompany=other.company;
  assert.equal((await get(ref)).status,403);
  assert.equal(outbound.length,1);
+ const saved=await post({action:"connect",user:sample2,pass:"test",remember:true});
+ assert.equal(saved.status,200);assert.equal(cookies.size,1);
+ cookies.clear();assert.equal((await get("?account="+id2)).body.connected,true);
+ scope={...scope,companyId:other.company};assert.equal((await get("?account="+id2)).body.connected,false);
+ scope={...scope,companyId:tenant.company};assert.equal((await post({action:"disconnect",account:id2})).status,200);
+ assert.equal((await get("?account="+id2)).body.connected,false);
 });
