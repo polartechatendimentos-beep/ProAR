@@ -80,7 +80,12 @@ export async function sendChatMediaInOrder(
   let sent = 0;
   for (const entry of entries) {
     if (!shouldContinue()) return { sent };
-    const result = await send(entry);
+    let result;
+    try {
+      result = await send(entry);
+    } catch {
+      return {sent, issue:"Sem confirmação. Confira o histórico antes de continuar.", fileName:entry.file.name};
+    }
     if (!result.accepted) return { sent, issue: result.message, fileName: entry.file.name };
     sent++;
     onAccepted(entry);

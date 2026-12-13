@@ -9,6 +9,7 @@ const audioTypes = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp
 
 export function MediaUpload({phone, companyId}: {phone: string; companyId: string}) {
   const [entries, setEntries] = useState<MediaUploadEntry[]>([]);
+  const [acceptedFiles, setAcceptedFiles] = useState<{id:string; name:string}[]>([]);
   const [progress, setProgress] = useState<{ id: string; percent: number | null } | null>(null);
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const file = entries.length === 1 ? entries[0].file : null;
@@ -59,6 +60,7 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
       setStatus(`Selecione até ${maxPhotos} fotos por vez.`);
       return;
     }
+    setAcceptedFiles([]);
     setElapsed(seconds);
     setMetadataDuration(null);
     setEntries(files.map(file => ({ file, requestId: crypto.randomUUID() })));
@@ -167,7 +169,10 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
           if (alive.current) setProgress({ id: entry.requestId, percent });
         });
       }, entry => {
-        if (alive.current) setEntries(current => current.filter(item => item.requestId !== entry.requestId));
+        if (alive.current) {
+          setAcceptedFiles(current => [...current,{id:entry.requestId,name:entry.file.name}]);
+          setEntries(current => current.filter(item => item.requestId !== entry.requestId));
+        }
       }, () => alive.current);
       if (alive.current) {
         const confirmed = `${result.sent} de ${entries.length} com aceite do WhatsApp.`;
@@ -210,6 +215,10 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
         }
       }}/>
     </label>}
+    {acceptedFiles.length > 0 && <details>
+      <summary>Arquivos aceitos pelo WhatsApp ({acceptedFiles.length})</summary>
+      <ol>{acceptedFiles.map(item => <li key={item.id}>{item.name}</li>)}</ol>
+    </details>}
     {entries.length > 0 && <ol aria-label="Ordem de envio dos arquivos">
       {entries.map(({ file: item, requestId }, index) => <li key={requestId}>
         {photoUrls[requestId] && <details><summary><img src={photoUrls[requestId]} alt="" width={56} height={56} style={{objectFit:"cover"}}/> Ampliar {item.name}</summary><img src={photoUrls[requestId]} alt={item.name} style={{maxWidth:"100%",maxHeight:"55vh",objectFit:"contain"}}/></details>}
