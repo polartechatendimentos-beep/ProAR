@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {updateServiceIntake} from "../lib/chatdesk-local.ts";
+import {pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
 
 test("triagem conserva o código informado e admite correção explícita da frequência", () => {
   let intake;
@@ -78,4 +78,20 @@ test("triagem preserva início do sintoma e diferencia água de suspeita de flui
   assert.equal(receive("Não há vazamento de gás.").leakReport, "Água relatada");
   assert.equal(receive("Suspeito de vazamento de fluido.").leakReport, "Suspeita de vazamento de fluido");
   assert.equal(intake.service, "Avaliação técnica");
+});
+
+test("etiqueta inacessível permite continuar sem inventar marca ou modelo", () => {
+  const at = Date.UTC(2026, 10, 10, 14);
+  const messages = ["O ar não liga.", "Etiqueta inacessível"].map((text, i) => ({
+    text, at: new Date(at + i * 1000).toISOString(), id: String(i), direction: "in"
+  }));
+  const initial = updateServiceIntake(undefined, messages, "0");
+  const intake = updateServiceIntake(initial, messages, "1");
+  assert.equal(intake.labelInaccessible, true);
+  assert.equal(intake.appliance, undefined);
+  assert.ok(!intake.pending.some(item => item.includes("etiqueta")));
+  const plan = pilotReplyPlan(messages, "1", new Date(at - 1000).toISOString(), at + 1000, false, false, intake);
+  assert.equal(plan.handoff, true);
+  assert.match(plan.reply, /etiqueta está inacessível/);
+  assert.equal(intake.operatingSymptom, "Não liga");
 });

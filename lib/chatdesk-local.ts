@@ -18,6 +18,7 @@ export type ServiceIntake = {
   symptom?: string;
   errorCode?: string;
   leakReport?: string;
+  labelInaccessible?: boolean;
   faultFrequency?: string;
   operatingSymptom?: string;
   applianceCount?: number;
@@ -193,6 +194,8 @@ export function localTriage(text: string) {
 const leakInside = /\b(?:evaporadora|unidade interna|unidade de dentro|parte de dentro|aparelho interno|por dentro|parte interna|dentro do (?:quarto|imovel|ambiente|apartamento)|dentro de casa)\b/;
 const leakOutside = /\b(?:condensadora|unidade externa|unidade de fora|parte de fora|aparelho externo|por fora|parte externa|lado de fora|fora de casa)\b/;
 const leakWhen = /\b(?:quando (?:liga|desliga)|so (?:quando|a noite|de manha)|o tempo todo|direto|desde (?:ontem|hoje)|a noite|de manha)\b/;
+const inaccessibleLabel = /^(?:(?:a )?etiqueta (?:esta |e )?inacessivel|nao consigo (?:ver|acessar|fotografar) a etiqueta)[.!\s]*$/;
+const labelAlternative = ' Se a etiqueta estiver fora de alcance, responda “Etiqueta inacessível”.';
 const equipmentDetail = /\b(?:marca|modelo|etiqueta|fujitsu|carrier|gree|elgin|samsung|midea|daikin|philco|tcl|lg|agr[aá]tto|(?:[0-9]{1,6}|[0-9]{1,3}[. ][0-9]{3})\s*btus?)\b/;
 const applianceIdentity = /\b(?:fujitsu|carrier|gree|elgin|samsung|midea|daikin|philco|tcl|lg|agratto|consul|electrolux|springer|hitachi|komeco|panasonic)\b|\bmodelo\s*[:−-]?\s*[a-z]{1,7}[- ]?\d{2,}[a-z0-9-]*\b/;
 const placeDetail = /\b(?:(?:moro|sou|estou|fica) (?:em|de|no|na)\s+[a-z]{2,}|(?:cidade(?: de)?|bairro|rua|avenida)\s+[a-z]{2,}|mirassol|rio preto|balsamo|jaci|olimpia|tanabi|bady bassitt)\b/;
@@ -216,7 +219,7 @@ const leakingReplies = {
   "site-name": "Qual é o nome da unidade onde fica o aparelho?",
   school: "Qual é o nome da escola?",
   "site-room": "Em qual sala ou setor fica o aparelho?",
-  brand: "Você sabe a marca ou o modelo do aparelho? Se for mais fácil, pode mandar uma foto da etiqueta.",
+  brand: "Você sabe a marca ou o modelo do aparelho? Se for mais fácil, pode mandar uma foto da etiqueta." + labelAlternative,
   complete: "Obrigado! Com essas informações, a equipe técnica pode avaliar o próximo passo.",
 } as const;
 
@@ -460,6 +463,7 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
       facts.leakReport = liquid ? "Água relatada" : "Suspeita de vazamento de fluido";
     }
   }
+  if (inaccessibleLabel.test(clue)) facts.labelInaccessible = true;
   const applianceCount = reportedApplianceCount(clue);
   if (applianceCount !== undefined) facts.applianceCount = applianceCount;
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
@@ -547,7 +551,7 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     !facts.city && "município", !facts.district && "bairro", !facts.address && (!facts.site || genericSite(facts.site)) && "endereço ou nome da unidade",
     facts.site && !facts.room && "sala ou setor", facts.service==="Instalação" && !facts.capacity && "capacidade em BTUs",
     facts.service==="Instalação" && !facts.infrastructure && "tubulação de cobre",
-    facts.service!=="Instalação" && !facts.appliance && "marca/modelo ou etiqueta (se disponível)",
+    facts.service!=="Instalação" && !facts.labelInaccessible && !facts.appliance && "marca/modelo ou etiqueta (se disponível)",
   ].filter((item): item is string => typeof item === "string");
   return facts;
 }
@@ -613,7 +617,7 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
         : !intake.address && (!intake.site || genericSite(intake.site)) ? "Qual é o endereço ou o nome da unidade?"
         : intake.site && !intake.room ? "Em qual sala ou setor fica o aparelho?"
         : intake.symptom && !intake.since ? "Desde quando isso está acontecendo?"
-        : !intake.appliance ? "Você sabe a marca ou o modelo do aparelho?" : "";
+        : !intake.labelInaccessible && !intake.appliance ? "Você sabe a marca ou o modelo do aparelho?" : "";
       if (next) return {key:"dados:corrigidos",reply:"Certo, atualizei "+changed+" na ficha. "+next,first,handoff:false};
       return handoff("dados:corrigidos","Certo, atualizei "+changed+" na ficha. Deixei o atendimento para a equipe seguir por aqui.");
     }
@@ -624,15 +628,18 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
     }
     return handoff("acolhimento:equipe","Entendo a sua preocupação. Já deixei o caso para a equipe dar continuidade por aqui.");
   }
+  if (intake?.labelInaccessible && (inaccessibleLabel.test(value) || plan?.key === "leak:brand")) {
+    return handoff("tecnico:etiqueta-inacessivel", "Registrei que a etiqueta está inacessível. A equipe pode continuar com as informações disponíveis.");
+  }
   const pendingTechnical = bots.some(message => message.assistantReplyKey === "piloto:detalhes-tecnicos");
-  if (pendingTechnical && intake?.since && !intake.appliance && !event.mediaKind
+  if (pendingTechnical && intake?.since && !intake.labelInaccessible && !intake.appliance && !event.mediaKind
     && !bots.some(message => message.assistantReplyKey === "piloto:etiqueta") && !/\b(?:nao sei|nao tenho|nao consigo)\b/.test(value)) {
-    return {key:"piloto:etiqueta",reply:"Você sabe a marca ou o modelo do aparelho? Se preferir, pode mandar uma foto da etiqueta.",first,handoff:false};
+    return {key:"piloto:etiqueta",reply:"Você sabe a marca ou o modelo do aparelho? Se preferir, pode mandar uma foto da etiqueta." + labelAlternative,first,handoff:false};
   }
   if (pendingTechnical && (intake?.since || intake?.appliance || event.mediaKind === "foto" || /\b(?:nao sei|nao tenho|nao consigo)\b/.test(value))) return handoff("leak:complete");
-  if (plan?.key === "leak:complete" && !pendingTechnical && intake && (!intake.since || !intake.appliance)) {
+  if (plan?.key === "leak:complete" && !pendingTechnical && intake && (!intake.since || (!intake.appliance && !intake.labelInaccessible))) {
     const time = !intake.since ? "Desde quando isso está acontecendo?" : "";
-    const label = !intake.appliance ? "Se souber, qual é a marca ou o modelo? Pode mandar uma foto da etiqueta também." : "";
+    const label = !intake.labelInaccessible && !intake.appliance ? "Se souber, qual é a marca ou o modelo? Pode mandar uma foto da etiqueta também." + labelAlternative : "";
     return {key:"piloto:detalhes-tecnicos",reply:time || label,first,handoff:false};
   }
   if (plan?.key === "leak:school") return {...plan, reply:"Entendi, é uma escola. Qual é o nome da escola ou o endereço?"};
@@ -687,7 +694,7 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
       ["inicio", "Desde quando isso começou?", Boolean(intake.since)],
       [!intake.city ? "cidade" : "bairro", !intake.city ? "Em qual cidade fica o aparelho?" : "Em qual bairro fica o aparelho?", Boolean(intake.city && intake.district)],
       ["unidade", "Pode me dizer o endereço ou o nome da unidade?", Boolean(intake.address || (intake.site && !genericSite(intake.site)))],
-      ["etiqueta", "Se souber, qual é a marca ou o modelo? Pode mandar uma foto da etiqueta também.", Boolean(intake.appliance)],
+      ["etiqueta", "Se souber, qual é a marca ou o modelo? Pode mandar uma foto da etiqueta também." + labelAlternative, Boolean(intake.appliance || intake.labelInaccessible)],
     ];
     const step = steps.find(([, , done]) => !done);
     if (step) {
