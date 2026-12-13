@@ -4913,15 +4913,15 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                 <div className="os-create-card-head"><span><UsersRound size={15}/> Técnico / Equipe Responsável</span></div>
                 <div className="os-assignment-toggle"><button type="button" className="active" aria-pressed="true"><UserRound size={16}/> Colaborador</button><button type="button" disabled title="Cadastre equipes no módulo de funcionários para habilitar"><UsersRound size={16}/> Equipe de Campo</button></div>
                 <label data-os-field="technician">Técnico empenhado<select value={tech} {...inputProblem("technician")} onChange={event=>{setTech(event.target.value);clearOrderProblem("technician");}}><option value="">Sem técnico atribuído • definir depois</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select>{fieldProblem("technician")}</label>
+              </article>
               </details>
               <details className="os-create-card os-create-optional os-create-observations">
-                <summary><MessageSquareText size={15} aria-hidden="true"/> Observações (opcional)</summary>
+                <summary><MessageCircle size={15} aria-hidden="true"/> Observações (opcional)</summary>
                 <label className="os-create-observations-field">
                   <span>Informações complementares</span>
                   <textarea value={orderObservations} onChange={event=>setOrderObservations(event.target.value)} placeholder="Inclua detalhes úteis para o atendimento, acesso ao local ou orientação ao técnico." rows={3}/>
                 </label>
               </details>
-              </article>
             </div>
           </div>}
 
