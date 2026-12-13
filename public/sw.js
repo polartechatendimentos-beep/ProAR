@@ -117,9 +117,17 @@ self.addEventListener("fetch", event => {
   })());
 });
 
-// Push messages contain no customer information. Never cache authenticated data.
+// The server sends encrypted, opt-in notification previews; never cache them.
 self.addEventListener("push", event => {
-  event.waitUntil(self.registration.showNotification("ProAR • Atendimento",{body:"Nova mensagem no WhatsApp ou e-mail. Abra a Central para conferir.",icon:"/icon-192.png",badge:"/icon-192.png",tag:"proar-inbox",renotify:true,data:{kind:"proar-inbox"}}));
+  let payload;
+  try { payload=event.data?.json(); } catch {}
+  const channel=payload?.channel==="whatsapp"?"WhatsApp":payload?.channel==="email"?"E-mail":null;
+  const clean=(value,limit)=>typeof value==="string"?Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").trim()).slice(0,limit).join(""):"";
+  const sender=channel?clean(payload?.preview?.sender,80):"";
+  const detail=channel==="WhatsApp"?clean(payload?.preview?.excerpt,160):channel==="E-mail"?clean(payload?.preview?.subject,120):"";
+  const title=channel?"ProAR • "+channel:"ProAR • Atendimento";
+  const body=sender?[sender,detail].filter(Boolean).join(" — "):channel?"Nova mensagem. Abra a Central para conferir.":"Nova mensagem no WhatsApp ou e-mail. Abra a Central para conferir.";
+  event.waitUntil(self.registration.showNotification(title,{body,icon:"/icon-192.png",badge:"/icon-192.png",tag:channel==="WhatsApp"?"proar-whatsapp":channel==="E-mail"?"proar-email":"proar-inbox",renotify:true,data:{kind:"proar-inbox"}}));
 });
 self.addEventListener("notificationclick", event => {
   if(event.notification.data?.kind!=="proar-inbox")return;
