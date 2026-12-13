@@ -2,10 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { audioDurationLabel } from "../../lib/chatdesk-audio-preview";
 
-import { mediaSizeLabel, mediaUploadLimit, reduceChatPhoto, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
+import { appendChatPhotos, maxChatPhotos as maxPhotos, isChatPhoto as isPhoto, mediaSizeLabel, mediaUploadLimit, reduceChatPhoto, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
 
-const maxPhotos = 10;
-const isPhoto = (file: File) => file.type === "image/jpeg" || file.type === "image/png";
 const maxRecordingMs = 120_000;
 const audioTypes = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
 
@@ -188,18 +186,33 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
 
   return <details>
     <summary>Fotos, vídeo, áudio ou PDF</summary>
-    <input aria-label="Selecionar fotos, vídeo, áudio ou PDF de até 4 MB por arquivo" disabled={locked} type="file" multiple
+    <label>{entries.length ? "Substituir arquivos selecionados" : "Selecionar arquivos"}
+    <input aria-label={entries.length ? "Substituir a seleção de arquivos" : "Selecionar fotos, vídeo, áudio ou PDF de até 4 MB por arquivo"} disabled={locked} type="file" multiple
       accept="image/jpeg,image/png,audio/mpeg,audio/ogg,audio/webm,audio/mp4,video/mp4,application/pdf"
       onChange={event => {
         choose(Array.from(event.currentTarget.files ?? []));
         event.currentTarget.value = "";
-      }}/>
+      }}/></label>
     <button type="button" disabled={busy || micState === "starting" || micState === "stopping"} onClick={() => void microphone()}>
       {micState === "recording" ? "Parar gravação" : micState === "starting" ? "Abrindo microfone…" : "Gravar áudio"}
     </button>
+    {entries.length > 0 && entries.length < maxPhotos && entries.every(entry => isPhoto(entry.file)) && <label>
+      Adicionar fotos ao lote
+      <input type="file" multiple accept="image/jpeg,image/png" disabled={locked} onChange={event => {
+        const files = Array.from(event.currentTarget.files ?? []);
+        event.currentTarget.value = "";
+        if (!files.length) return;
+        try {
+          setEntries(appendChatPhotos(entries, files));
+          setStatus("");
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : "Não foi possível adicionar as fotos.");
+        }
+      }}/>
+    </label>}
     {entries.length > 0 && <ol aria-label="Ordem de envio dos arquivos">
       {entries.map(({ file: item, requestId }, index) => <li key={requestId}>
-        {photoUrls[requestId] && <img src={photoUrls[requestId]} alt="" width={56} height={56} style={{ objectFit: "cover" }}/>}
+        {photoUrls[requestId] && <details><summary><img src={photoUrls[requestId]} alt="" width={56} height={56} style={{objectFit:"cover"}}/> Ampliar {item.name}</summary><img src={photoUrls[requestId]} alt={item.name} style={{maxWidth:"100%",maxHeight:"55vh",objectFit:"contain"}}/></details>}
         <span style={{ overflowWrap: "anywhere" }}>{item.name} · {mediaSizeLabel(item.size)}</span>
         {!item.size && <small>Arquivo vazio.</small>}
         {item.size > mediaUploadLimit && <>

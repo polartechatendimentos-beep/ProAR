@@ -1,5 +1,16 @@
 export type MediaUploadEntry = { file: File; requestId: string };
 
+export const maxChatPhotos = 10;
+export const isChatPhoto = (file: File) => file.type === "image/jpeg" || file.type === "image/png";
+
+export function appendChatPhotos(current: MediaUploadEntry[], files: File[]): MediaUploadEntry[] {
+  if (![...current.map(entry => entry.file), ...files].every(isChatPhoto))
+    throw new Error("Escolha apenas fotos JPG ou PNG para adicionar ao lote.");
+  if (current.length + files.length > maxChatPhotos)
+    throw new Error(`O lote comporta até ${maxChatPhotos} fotos. Retire uma foto ou selecione menos arquivos.`);
+  return [...current, ...files.map(file => ({file, requestId: crypto.randomUUID()}))];
+}
+
 export const mediaUploadLimit = 4_000_000;
 
 export function mediaSizeLabel(bytes: number) {
