@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { executionEvidence, reportCompany } from "../lib/report-evidence.ts";
+import { executionEvidence, reportCompany, validateReportAttachments, optionalSchedule } from "../lib/report-evidence.ts";
 
 const start = "2026-01-01T08:00:00Z";
 const end = "2026-01-01T09:05:09Z";
@@ -21,4 +21,27 @@ test("restricts reports to authenticated tenant", () => {
   assert.equal(reportCompany(7,"7"),7);
   for (const value of [undefined,0,-1,NaN,1.2,"7"]) assert.equal(reportCompany(value),null);
   for (const value of [8,"8","", "07"]) assert.equal(reportCompany(7,value),null);
+});
+
+test("missing evidence is empty, never approved automatically", () => {
+  assert.deepEqual(validateReportAttachments(undefined, undefined, undefined), { checklist: {}, fotosAntes: [], fotosDepois: [] });
+});
+test("preserves explicitly unchecked items and submitted photos", () => {
+  assert.deepEqual(validateReportAttachments({ filtro: false, dreno: true }, ["before.jpg"], ["after.jpg"]), {
+    checklist: { filtro: false, dreno: true }, fotosAntes: ["before.jpg"], fotosDepois: ["after.jpg"]
+  });
+});
+test("rejects malformed checklist values and photo collections", () => {
+  for (const checks of [[], "yes", { filtro: "true" }, { filtro: 1 }, { "": true }]) assert.equal(validateReportAttachments(checks, [], []), null);
+  for (const photos of ["photo", [null], [""], [42], {}]) {
+    assert.equal(validateReportAttachments({}, photos, []), null);
+    assert.equal(validateReportAttachments({}, [], photos), null);
+  }
+});
+test("optional schedule never invents a timestamp", () => {
+  assert.equal(optionalSchedule(undefined), null);
+  assert.equal(optionalSchedule(""), null);
+  assert.equal(optionalSchedule("invalid"), undefined);
+  assert.equal(optionalSchedule(123), undefined);
+  assert.equal(optionalSchedule(start)?.toISOString(), "2026-01-01T08:00:00.000Z");
 });
