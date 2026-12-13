@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
-import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator} from "../lib/chatdesk-inbox-push.ts";
+import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility} from "../lib/chatdesk-inbox-push.ts";
 const ecdh=createECDH("prime256v1");ecdh.generateKeys();
 const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
 assert.equal(safePushEndpoint(endpoint),endpoint);
@@ -54,3 +54,15 @@ assert.equal(allowedPushOperator("Tiago Viana","tiago.viana","admin"),false);
 assert.equal(allowedPushOperator("outro","tiago.viana","admin"),false);
 assert.equal(allowedPushOperator("admin","","admin"),false);
 assert.equal(allowedPushOperator("admin","tiago.viana","gestor-configurado"),false);
+
+const lease={actor:"admin",endpoint,until:120000};
+assert.equal(pushTestEligibility(lease,"admin",endpoint,10000),"ready");
+assert.equal(pushTestEligibility(lease,"other",endpoint,10000),"inactive");
+assert.equal(pushTestEligibility(lease,"admin","https://fcm.googleapis.com/other",10000),"inactive");
+assert.equal(pushTestEligibility(lease,"admin",endpoint,120000),"inactive");
+assert.equal(pushTestEligibility({...lease,lastTestAt:10000},"admin",endpoint,69999),"rate_limited");
+assert.equal(pushTestEligibility({...lease,lastTestAt:10000},"admin",endpoint,70000),"ready");
+assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async(url,options)=>{
+ assert.equal(options.headers.Topic,"proar-test");assert.equal(options.headers["Content-Encoding"],"aes128gcm");
+ return new Response(null,{status:201});
+},{keys:subscription,payload:{channel:"test"}}),"accepted");
