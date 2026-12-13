@@ -1579,3 +1579,37 @@
 .chatStatusPills {display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .chatStatusPills:empty {display:none}
 .chatStatusPills small {display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:var(--surface-soft);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px}
+
+/* Atendimento: uma navegação e mais espaço para a leitura. */
+.workspace .content.clearWorkspace {margin-inline:0;max-width:none}
+.clearWorkspace .breadcrumb a {display:inline-flex;gap:5px;align-items:center}
+.clearWorkspace .quickQueuePills {display:grid;grid-template-columns:.85fr 1fr 1.3fr;gap:5px;margin-top:2px}
+.workspace .quickQueuePills button {display:flex;align-items:center;justify-content:center;gap:4px;padding:4px;min-width:0;min-height:34px;font-size:11px;font-weight:700;background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:8px}
+.workspace .quickQueuePills button[aria-pressed=true] {border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 0 -2px var(--blue)}
+.workspace .quickQueuePills button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.workspace .queueList .whatsAppFilters summary {min-height:34px;display:flex;align-items:center;gap:6px}
+.workspace .queueList .whatsAppFilters summary span {color:var(--muted);font-size:10px;margin-inline-start:auto;text-align:end}
+.workspace .queueList .priorityBar {justify-content:space-between;border:0;background:transparent;margin:4px 0;padding:2px 1px}
+.workspace .queueList .contact strong {font-size:14px;letter-spacing:-.012em}
+.workspace .conversation .chatHeader h2 {font-size:clamp(17px,1.4vw,22px);letter-spacing:-.018em}
+.workspace .conversation .messages {scroll-padding-block:12px}
+.workspace .conversation .composer {border-top:1px solid var(--line)}
+.workspace .conversation .composer textarea {font-size:14px;line-height:1.5}
+.workspace .conversation .composer [data-compose-mode=note][aria-pressed=true] {outline:2px solid var(--kbd-alert,#b37b23);outline-offset:-2px}
+@media(min-width:1101px) {
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(255px,24%,355px) minmax(0,1fr) clamp(231px,21%,300px);gap:12px}
+ .workspace .content.clearWorkspace {padding:10px clamp(12px,1.5vw,25px)}
+ .workspace .clearWorkspace .header {margin-bottom:7px;min-height:64px}
+}
+@media(max-width:700px) {
+ .workspace .quickQueuePills button {min-height:44px}
+ .workspace[data-phone-view=conversa] .clearWorkspace .areaBar,
+ .workspace[data-phone-view=ficha] .clearWorkspace .areaBar,
+ .workspace[data-phone-view=conversa] .clearWorkspace .supervisionDisclosure,
+ .workspace[data-phone-view=ficha] .clearWorkspace .supervisionDisclosure {display:none}
+ .workspace[data-phone-view=conversa] .clearWorkspace .header,
+ .workspace[data-phone-view=ficha] .clearWorkspace .header {min-height:0;margin-bottom:5px;padding-block:5px}
+ .workspace[data-phone-view=conversa] .clearWorkspace .headerActions,
+ .workspace[data-phone-view=ficha] .clearWorkspace .headerActions {display:none}
+ .workspace .conversation .composer textarea {font-size:16px}
+}

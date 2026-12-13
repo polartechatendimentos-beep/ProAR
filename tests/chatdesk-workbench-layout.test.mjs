@@ -28,3 +28,30 @@ test("customer shortcuts navigate without sending and compose modes remain separ
  assert.match(composer,/NOTA INTERNA • Não será enviada ao WhatsApp/);
  assert.match(composer,/command\(note \? "note" : "send", \{ text \}\)/);
 });
+
+test("one navigation keeps CRM and admin tools without a duplicated side rail",()=>{
+ assert.equal(page.match(/aria-label="Áreas da central"/g)?.length,1);
+ assert.doesNotMatch(page,/aria-label="Atalhos da central"/);
+ assert.match(page,/mainTabs = \["Atendimentos", "CRM", "Ações no sistema"\]/);
+ assert.match(page,/adminTabs = \["Prospecção IA", "Automações", "Lembretes", "Assistente local", "Conexão"\]/);
+ assert.match(page,/queue.actor.admin&&<details className=\{styles.adminTools\}/);
+});
+
+test("quick triage is outside advanced controls and remains scoped to WhatsApp",()=>{
+ const quick=page.indexOf('aria-label="Filtros rápidos da caixa de entrada"');
+ const advanced=page.indexOf("Filtros avançados");
+ assert.ok(quick>0&&advanced>quick);
+ assert.match(page,/inboxChannel!=="email"&&<div className=\{styles.quickQueuePills\}/);
+ for (const mode of ["all","mine","waiting"]) assert.ok(page.includes('chooseQuickQueue("'+mode+'")'));
+ const choose=page.slice(page.indexOf("function chooseQuickQueue"),page.indexOf("const unifiedRows"));
+ assert.match(choose,/clearAdvancedQueueFilters\(\);setMine\(mode==="mine"\);setWaitingOnly\(mode==="waiting"\)/);
+ assert.match(choose,/if\(mode!=="all"\)setInboxChannel\("whatsapp"\)/);
+ assert.doesNotMatch(choose,/fetch\(|command\(/);
+});
+
+test("phone focus hides only secondary chrome and retains switches to the inbox and customer",()=>{
+ assert.match(page,/data-phone-view=\{queue&&tab==="Atendimentos"&&!webmailOpen\?mobilePane:undefined\}/);
+ assert.match(page,/aria-label="Visão do atendimento"[\s\S]*setMobilePane\("fila"\)[\s\S]*setMobilePane\("ficha"\)/);
+ assert.match(css,/\.workspace\[data-phone-view=conversa\] \.clearWorkspace \.areaBar/);
+ assert.doesNotMatch(css,/\.workspace\[data-phone-view=(conversa|ficha)\][^\n]+\.mobileNav/);
+});
