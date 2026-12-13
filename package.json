@@ -11,9 +11,10 @@
     "start": "next start",
     "lint": "eslint . --no-config-lookup --no-warn-ignored",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit",
+    "test": "tsc --noEmit && npm run test:report-evidence",
     "db:generate": "drizzle-kit generate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "test:report-evidence": "node --experimental-strip-types --test tests/report-evidence.test.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^2.8.0",
