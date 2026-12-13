@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
-import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility} from "../lib/chatdesk-inbox-push.ts";
+import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility,inboxConversationTarget,resolveInboxConversationTarget} from "../lib/chatdesk-inbox-push.ts";
 const ecdh=createECDH("prime256v1");ecdh.generateKeys();
 const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
 assert.equal(safePushEndpoint(endpoint),endpoint);
@@ -66,3 +66,17 @@ assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async(ur
  assert.equal(options.headers.Topic,"proar-test");assert.equal(options.headers["Content-Encoding"],"aes128gcm");
  return new Response(null,{status:201});
 },{keys:subscription,payload:{channel:"test"}}),"accepted");
+
+const targetSecret="fixture-secret-for-notification-routing-2026";
+const targetPhone="5517999991234";
+const target=inboxConversationTarget("empresa-a",targetPhone,targetSecret);
+assert.match(target,/^[a-f0-9]{64}$/);
+assert.equal(target.includes(targetPhone),false);
+assert.notEqual(target,inboxConversationTarget("empresa-b",targetPhone,targetSecret));
+assert.notEqual(target,inboxConversationTarget("empresa-a",targetPhone,targetSecret+"other"));
+assert.equal(resolveInboxConversationTarget(target,"empresa-a",["5517999999999",targetPhone],targetSecret),targetPhone);
+assert.equal(resolveInboxConversationTarget(target,"empresa-b",[targetPhone],targetSecret),null);
+assert.equal(resolveInboxConversationTarget(target,"empresa-a",["5517999999999"],targetSecret),null);
+assert.equal(resolveInboxConversationTarget("https://example.com","empresa-a",[targetPhone],targetSecret),null);
+assert.throws(()=>inboxConversationTarget("empresa-a","abc",targetSecret));
+assert.throws(()=>inboxConversationTarget("empresa-a",targetPhone,"short"));

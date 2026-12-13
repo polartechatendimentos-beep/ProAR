@@ -1,4 +1,4 @@
-import {createECDH,createPrivateKey,sign,randomBytes,hkdfSync,createCipheriv} from "node:crypto";
+import {createECDH,createPrivateKey,sign,randomBytes,hkdfSync,createCipheriv,createHmac,timingSafeEqual} from "node:crypto";
 const hosts=new Set(["fcm.googleapis.com","updates.push.services.mozilla.com","web.push.apple.com"]);
 export function safePushEndpoint(raw:unknown){
  if(typeof raw!=="string"||raw.length>2048)throw Error("Inscrição inválida.");
@@ -23,7 +23,7 @@ export function vapidHeader(endpoint:string,raw:string,subject:string,now=Date.n
 }
 export type PushSubscriptionKeys={p256dh:string;auth:string};
 export type InboxPreview={sender:string;subject?:string;excerpt?:string};
-export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview}|{channel:"test"};
+export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview;target?:string}|{channel:"test"};
 export function validatePushSubscriptionKeys(raw:unknown):PushSubscriptionKeys{
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Chaves de inscrição inválidas.");
  const v=raw as Record<string,unknown>;
@@ -91,4 +91,19 @@ export function pushTestEligibility(lease:{actor:string;endpoint:string;until:nu
  if(!lease||lease.actor!==actor||lease.until<=now||typeof endpoint!=="string"||lease.endpoint!==endpoint)return "inactive" as const;
  if(typeof lease.lastTestAt==="number"&&now-lease.lastTestAt<60000)return "rate_limited" as const;
  return "ready" as const;
+}
+
+/** Opaque locator; no phone, message ID or customer name is exposed in the URL. */
+export function inboxConversationTarget(companyId:string,phone:string,secret:string){
+ if(secret.length<32||!companyId||! /^[1-9]\d{9,14}$/.test(phone))throw Error("Destino indisponível.");
+ return createHmac("sha256",secret).update(JSON.stringify(["proar-inbox-target-v1",companyId,phone])).digest("hex");
+}
+export function resolveInboxConversationTarget(target:unknown,companyId:string,phones:string[],secret:string){
+ if(typeof target!=="string"||! /^[a-f0-9]{64}$/.test(target))return null;
+ const bytes=Buffer.from(target,"hex");
+ for(const phone of phones){
+  if(! /^[1-9]\d{9,14}$/.test(phone))continue;
+  if(timingSafeEqual(bytes,Buffer.from(inboxConversationTarget(companyId,phone,secret),"hex")))return phone;
+ }
+ return null;
 }
