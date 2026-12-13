@@ -1532,3 +1532,50 @@
 
 .crmRecoveryPanel {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:12px;background:var(--surface-soft);color:var(--ink)}
 .crmRecoveryPanel h3 {margin:0 0 3px;font-size:16px}.crmRecoveryPanel small {color:var(--muted)}.crmRecoveryMetrics {display:flex;gap:12px;flex-wrap:wrap}.crmRecoveryMetrics span {display:grid;gap:2px;font-size:11px;color:var(--muted)}.crmRecoveryMetrics strong {font-size:19px;color:var(--ink);font-variant-numeric:tabular-nums}.workspace .crmRecoveryPanel button {justify-self:start;min-height:36px}.workspace .crmRecoveryPanel button[aria-pressed=true] {background:var(--blue-soft);color:var(--ink)}
+
+/* Three-panel workbench for the Central. Existing controls keep their handlers. */
+.supervisionDisclosure {margin:0 0 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);min-width:0}
+.supervisionDisclosure>summary {display:flex;align-items:center;gap:7px;padding:5px 11px;min-height:34px;color:var(--ink);cursor:pointer;font-weight:650;font-size:12px}
+.supervisionDisclosure>summary span {color:var(--muted);font-size:11px;margin-inline-start:auto}
+.supervisionDisclosure>summary::after {content:"›";font-size:16px;rotate:90deg}
+.supervisionDisclosure[open]>summary::after {rotate:-90deg}
+.supervisionDisclosure[open] {padding-bottom:5px}
+.supervisionDisclosure>.deskOverview,.supervisionDisclosure>.nextChat {margin-inline:8px}
+.chatIdentityMeta {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.workspace .chatIdentityMeta .channelBadge {color:var(--green)!important}
+.clientSnapshot {display:grid;gap:10px;margin:0 0 10px;min-width:0}
+.clientSnapshot .chatIdentity {margin:0;padding:3px 0;min-width:0}
+.clientSnapshot .chatIdentity strong,.clientSnapshot .chatIdentity small {display:block;overflow-wrap:anywhere}
+.clientSnapshot .chatIdentity strong {font-size:15px}
+.workspace .clientSnapshot .respondToClient {width:100%;min-height:40px;background:var(--desk-action,var(--blue));color:var(--kbd-on-action,#fff);border-color:var(--desk-control,var(--blue));font-weight:750}
+.clientErpLinks {display:grid;gap:5px;padding-block:9px 7px;border-block:1px solid var(--line)}
+.clientErpLinks h3 {margin:0 0 3px;font-size:13px}
+.workspace .clientErpLinks :is(button,a) {display:flex;align-items:center;justify-content:flex-start;gap:7px;padding:7px 9px;min-height:37px;background:var(--surface-soft);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:12px;font-weight:650;text-align:left}
+.clientErpLinks :is(button,a) svg:first-child {color:var(--blue)}
+.clientErpLinks a svg:last-child {margin-inline-start:auto}
+.workspace .clientErpLinks :is(button,a):hover {border-color:var(--blue)}
+.workspace .assistant .clientMore {margin:6px 0 9px}
+.workspace .clientMore>summary {min-height:34px;align-content:center;color:var(--muted)}
+.workspace .threadTools>summary {display:flex;align-items:center;gap:6px}
+.workspace .conversation .composer textarea {min-height:60px}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(255px,27%,420px) minmax(0,1fr) clamp(235px,24%,360px)}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(510px,calc(100dvh - 178px));gap:12px}
+ .workspace .assistant:not(.assistantCollapsed) {padding:12px 14px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle {position:static;justify-content:space-between;flex-direction:row-reverse;margin:0 0 9px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle>div {display:block}
+ .workspace .assistantTitle h2 {font-size:17px}
+ .workspace .assistant:not(.assistantCollapsed) .detailTabs {margin-right:0}
+}
+@media(max-width:700px) {
+ .supervisionDisclosure>summary {min-height:40px}
+ .workspace .clientErpLinks :is(button,a) {min-height:44px}
+}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .conversation .chatHeader {background:var(--surface)!important;box-shadow:none}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatIdentityMeta .channelBadge {background:#103d35;color:#98efba!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .messages .note {align-self:flex-end;max-width:min(100%,600px)!important;background:#463414!important;border-color:#ac7921!important;color:#fff1d0!important}
+}
+.chatStatusPills {display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.chatStatusPills:empty {display:none}
+.chatStatusPills small {display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:var(--surface-soft);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px}
