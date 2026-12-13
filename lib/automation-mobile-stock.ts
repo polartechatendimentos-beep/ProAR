@@ -7,7 +7,9 @@ function counts<T extends {id?:unknown}>(rows:readonly T[]){const m=new Map<stri
 type Location={type:string;id:string;name:string;key:string};
 function location(type:unknown,id:unknown,name:unknown):Location|null{
  if(!idOk(type))return null;
- const explicitId=idOk(id)?id:"",label=text(name);
+ const explicitId=idOk(id)?id:"",label=idOk(name)?name:"";
+ if(id!==undefined&&id!==null&&id!==""&&!explicitId)return null;
+ if(name!==undefined&&name!==null&&name!==""&&!label)return null;
  if(!explicitId&&!label)return null;
  return {type,id:explicitId,name:label,key:JSON.stringify([type,explicitId||label])};
 }
