@@ -247,7 +247,7 @@ export function ProARFieldMobile() {
   const nextAppointment=useMemo(()=>{
     const now=new Intl.DateTimeFormat("en-GB",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());
     return orders.filter(order=>{
-      if(!isOpenMobileOrder(order.status)||!/^\d{4}-\d{2}-\d{2}$/.test(order.date)||order.date<fieldKpiToday)return false;
+      if(/rascunho|cancelad/i.test(order.status)||!isOpenMobileOrder(order.status)||!/^\d{4}-\d{2}-\d{2}$/.test(order.date)||order.date<fieldKpiToday)return false;
       if(order.date>fieldKpiToday)return true;
       const time=String(order.time||"").slice(0,5);
       return !/^\d{2}:\d{2}$/.test(time)||time>=now;
