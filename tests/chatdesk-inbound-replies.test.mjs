@@ -32,7 +32,8 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const secret = 'fixture-only-secret'.repeat(2);
   const tenant = 'fixture-a', instance = 'fixture-instance';
   const pilotPhone = '5517999990000', otherPhone = '5517999990001';
-  const chats = new Map(), jobs = [];
+  const chats = new Map(), jobs = [], pushCallbacks=[], pushBatches=[];
+  let failPush=false;
   const now = Math.floor(Date.now() / 1000) - 4;
   let bookingFailure = false, appointmentHandled = false, failReservation = false, failDispatch = false;
   let beforeConnectorGate, afterConnectorGate;
@@ -40,6 +41,8 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const env = {PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'};
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
+    after:callback=>pushCallbacks.push(callback),
+    notifyInboxInbound:async(id,events)=>{assert.equal(id,tenant);for(const event of events)assert.ok(chats.get(event.phone)?.messages.some(m=>m.direction==="in"&&m.id===event.id));pushBatches.push(events.map(e=>e.id));if(failPush)throw Error("Push unavailable");return "accepted";},
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
@@ -52,8 +55,10 @@ test('authenticated arrival can answer immediately with the reminders switch off
     },
     dispatchEvolutionJob:async (...args)=>{await beforeConnectorGate?.();if(args[4]&&!await args[4]())return {status:"blocked-context"};await afterConnectorGate?.();jobs.push(args);if(failDispatch)throw new Error('Envio incerto');return {status:'accepted',messageId:`fixture-accepted-${jobs.length}`};},
   });
-  function webhook(body, token=chatWebhookToken(tenant,secret)) {
-    return handle({headers:new Headers({'x-proar-webhook-secret':token}), text:async()=>JSON.stringify(body)}, {params:Promise.resolve({companyId:tenant})});
+  async function webhook(body, token=chatWebhookToken(tenant,secret)) {
+    const response=await handle({headers:new Headers({'x-proar-webhook-secret':token}), text:async()=>JSON.stringify(body)}, {params:Promise.resolve({companyId:tenant})});
+    for(const callback of pushCallbacks.splice(0))await callback();
+    return response;
   }
   async function inbound(id, phone, messageTimestamp, text, token=chatWebhookToken(tenant,secret), replyToId) {
     const body = {event:'MESSAGES_UPSERT',instance,data:{
@@ -63,13 +68,17 @@ test('authenticated arrival can answer immediately with the reminders switch off
     return webhook(body, token);
   }
   assert.equal((await inbound('unsigned',pilotPhone,now,'Instalação','invalid')).status,401);
+  assert.equal(pushBatches.length,0);
   await inbound('old',pilotPhone,now-200,'Orçamento de instalação');
   await inbound('other',otherPhone,now,'Orçamento de instalação');
   assert.equal(jobs.length,0);
   assert.equal(chats.get(pilotPhone).messages.length,1);
   assert.equal(chats.get(otherPhone).messages.length,1);
+  failPush=true;
+  assert.equal((await inbound('new',pilotPhone,now,'Orçamento de instalação')).status,200);
+  failPush=false;
   await inbound('new',pilotPhone,now,'Orçamento de instalação');
-  await inbound('new',pilotPhone,now,'Orçamento de instalação');
+  assert.equal(pushBatches.flat().filter(id=>id==='new').length,1);
   assert.equal(jobs.length,1);
   assert.equal(jobs[0][2],pilotPhone);
   assert.match(jobs[0][3],/preparar seu orçamento/);

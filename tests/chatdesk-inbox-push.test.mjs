@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
-import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility,inboxConversationTarget,resolveInboxConversationTarget} from "../lib/chatdesk-inbox-push.ts";
+import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility,inboxConversationTarget,resolveInboxConversationTarget,inboxInboundKey,selectImmediateInbound} from "../lib/chatdesk-inbox-push.ts";
 const ecdh=createECDH("prime256v1");ecdh.generateKeys();
 const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
 assert.equal(safePushEndpoint(endpoint),endpoint);
@@ -80,3 +80,16 @@ assert.equal(resolveInboxConversationTarget(target,"empresa-a",["5517999999999"]
 assert.equal(resolveInboxConversationTarget("https://example.com","empresa-a",[targetPhone],targetSecret),null);
 assert.throws(()=>inboxConversationTarget("empresa-a","abc",targetSecret));
 assert.throws(()=>inboxConversationTarget("empresa-a",targetPhone,"short"));
+
+const eventTime=Date.parse("2026-12-13T18:00:00Z");
+const immediateEvent={phone:"5517999991234",id:"message-new",at:new Date(eventTime-1000).toISOString(),name:"Cliente teste",text:"Teste"};
+const immediateLease={started:eventTime-60000,until:eventTime+60000,cursor:{wa:[],mail:{}}};
+const candidate=selectImmediateInbound([immediateEvent],immediateLease,eventTime);
+assert.equal(candidate.key,inboxInboundKey(immediateEvent.phone,immediateEvent.id));
+assert.equal(selectImmediateInbound([immediateEvent],{...immediateLease,cursor:{wa:[candidate.key],mail:{}}},eventTime),null);
+assert.equal(selectImmediateInbound([immediateEvent],{...immediateLease,until:eventTime},eventTime),null);
+assert.equal(selectImmediateInbound([{...immediateEvent,at:new Date(eventTime-60001).toISOString()}],immediateLease,eventTime),null);
+assert.equal(selectImmediateInbound([{...immediateEvent,phone:"invalid"}],immediateLease,eventTime),null);
+assert.equal(selectImmediateInbound([{...immediateEvent,at:new Date(eventTime+300001).toISOString()}],immediateLease,eventTime),null);
+assert.equal(selectImmediateInbound([immediateEvent,{...immediateEvent,id:"newest",at:new Date(eventTime).toISOString()}],immediateLease,eventTime).event.id,"newest");
+assert.equal(changedInbox({wa:[candidate.key],mail:{}},{wa:[candidate.key],mail:{}}).whatsapp,false);
