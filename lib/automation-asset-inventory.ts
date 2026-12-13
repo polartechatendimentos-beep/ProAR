@@ -14,9 +14,9 @@ export function assetInventory(assets:readonly Asset[],orders:readonly Order[],t
  const ids=counts(assets),orderIds=counts(orders),labels=new Map<string,number>(),active=new Map<string,Asset>();
  let excluded=0,inactive=0,invalidOrderLinks=0;
  for(const a of assets){
-  if(!a||!idOk(a.id)||ids.get(a.id)!==1){excluded++;continue;}
-  const code=normalizeEquipmentLabelCode(typeof a.permanentLabelCode==="string"?a.permanentLabelCode:"");
+  const code=normalizeEquipmentLabelCode(typeof a?.permanentLabelCode==="string"?a.permanentLabelCode:"");
   if(code)labels.set(code,(labels.get(code)??0)+1);
+  if(!a||!idOk(a.id)||ids.get(a.id)!==1){excluded++;continue;}
   if(/^(inativ|baixad|desativ|descartad)/i.test(String(a.status??""))){inactive++;continue;}
   active.set(a.id,a);
  }
