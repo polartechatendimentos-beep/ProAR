@@ -1,5 +1,6 @@
 import './mercadopago.css';
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "./proar-keyboard-palette.css";
@@ -15,8 +16,10 @@ import "./proar-semantic-accents.css";
 import "./dashboard-accents.css";
 import "./visual-priority-system.css";
 import "./proar-brand-palette.css";
+import "./proar-quick-guide.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
+import { ProarQuickGuide } from "@/components/ProarQuickGuide";
 
 const geistSans = Inter({
   variable: "--font-geist-sans",
@@ -52,6 +55,9 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
+        <Suspense fallback={null}>
+          <ProarQuickGuide />
+        </Suspense>
         <GlobalFeedback />
         <SystemAppearance />
       </body>

@@ -74,3 +74,18 @@ test("date-first request without contact does not invent a customer",()=>{
  assert.equal(fields.client.name,null);
  assert.equal(fields.appointment.service,"Vistoria / orçamento");
 });
+
+test("service-first request keeps the contact distinct from the service and requested time",()=>{
+ const {fields}=parseQuickSchedule("Visita para orçamento de instalação de ar condicionado, João Santana, 15/12 às 09:00",new Date("2026-12-12T15:00:00Z"));
+ assert.equal(fields.client.name,"João Santana");
+ assert.equal(fields.appointment.service,"Vistoria / orçamento");
+ assert.equal(fields.appointment.date,"2026-12-15");
+ assert.equal(fields.appointment.time,"09:00");
+ assert.match(fields.appointment.notes,/instalação de ar condicionado/);
+});
+test("task fragments do not become new customer names",()=>{
+ const date=new Date("2026-12-12T15:00:00Z");
+ for(const input of ["Visita para orçamento de instalação de ar condicionado 15/12 às 09:00","Agendar visita para orçamento, terça-feira às 09:00"]){
+  assert.equal(parseQuickSchedule(input,date).fields.client.name,null);
+ }
+});
