@@ -6,6 +6,7 @@ import { assertActiveWhatsAppCompany, evolutionConnection } from "../../../../li
 import { evolutionRequestWithConfig } from "../../../../lib/proar-evolution";
 import { tenantSlugFromHost } from "../../../../lib/tenant-host";
 import { latestChatInbound } from "../../../../lib/chatdesk-next-action";
+import {receiptEvents as events,receiptConfirmed,receiptConnectionStatus} from "../../../../lib/chatdesk-receipt-diagnostics";
 export const runtime = "nodejs";
 function receiptBase(request:NextRequest,access:NonNullable<ReturnType<typeof chatAccess>>) {
   const tenantSlug = tenantSlugFromHost(request.nextUrl.hostname);
@@ -16,11 +17,6 @@ function receiptBase(request:NextRequest,access:NonNullable<ReturnType<typeof ch
   const base = new URL(configured);
   if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash || base.pathname !== "/" || !/(^|\.)(proar\.online|proar\.app)$/.test(base.hostname)) throw Error("Endereço público inválido.");
   return base;
-}
-const events = ["MESSAGES_UPSERT", "MESSAGES_UPDATE"];
-function receiptConfirmed(stored: {webhook?:unknown; [key:string]:unknown},url:string,token:string) {
-  const webhook=(stored.webhook||stored) as {enabled?:unknown;url?:unknown;headers?:Record<string,unknown>;events?:unknown};
-  return webhook.enabled===true&&webhook.url===url&&webhook.headers?.["x-proar-webhook-secret"]===token&&Array.isArray(webhook.events)&&events.every(event=>(webhook.events as unknown[]).includes(event));
 }
 export async function GET(request:NextRequest){
   const access=chatAccess(request);
@@ -34,7 +30,7 @@ export async function GET(request:NextRequest){
       const url=new URL(`api/whatsapp/web/events/${encodeURIComponent(access.companyId)}`,base).href;
       const token=chatWebhookToken(access.companyId,requiredSecret("PROAR_TENANT_MASTER_KEY"));
       await Promise.all([
-        (async()=>{try{const state=await evolutionRequestWithConfig(connection.config,"instance/connectionState");result.connection=state?.instance?.state==="open"?"connected":"disconnected";}catch{}})(),
+        (async()=>{try{const state=await evolutionRequestWithConfig(connection.config,"instance/connectionState");result.connection=receiptConnectionStatus(state);}catch{}})(),
         (async()=>{try{const stored=await evolutionRequestWithConfig(connection.config,"webhook/find");result.webhook=receiptConfirmed(stored,url,token)?"configured":"not_configured";}catch{}})(),
         (async()=>{try{const page=await listFullVisibleChats(access.companyId,access.actor,0,100);const dates=page.items.map(c=>Date.parse(latestChatInbound(c)?.at||"")).filter(Number.isFinite);result.sampleSize=page.items.length;result.partial=Boolean(page.hasMore);if(dates.length)result.lastInboundAt=new Date(Math.max(...dates)).toISOString();}catch{}})()
       ]);
