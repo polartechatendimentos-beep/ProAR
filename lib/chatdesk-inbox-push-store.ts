@@ -10,7 +10,7 @@ import {commitJsonState} from "@/lib/state-commit";
 import {encryptTenantSecret,decryptTenantSecret} from "@/lib/tenant-crypto";
 import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
-import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,inboxConversationTarget,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
+import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,inboxConversationTarget,inboxInboundKey,selectImmediateInbound,type PushInbound,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
 export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number};
 type Stored={companyId:string;revision:number;encrypted:string|null};
@@ -39,7 +39,7 @@ async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null)
 async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview;whatsappTarget?:string}>{
  const actor:ChatActor={username:lease.actor,displayName:"",role:"Administrador",sectors:[...chatSectors],writeSectors:[],canWrite:false,admin:true};
  const page=await listFullVisibleChats(lease.companyId,actor,0,100);
- const incoming=page.items.flatMap(c=>{const m=latestChatInbound(c),at=Date.parse(m?.at||"");return m?.direction==="in"&&m.id&&at>=lease.started&&at<=Date.now()+300000?[{key:createHash("sha256").update(JSON.stringify([c.phone,m.id])).digest("hex"),at,phone:c.phone,preview:{sender:previewText(c.name||c.phone,80),excerpt:m.mediaKind?({foto:"Foto recebida", "áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[m.mediaKind]||"Anexo recebido"):previewText(m.text,160)}}]:[];});
+ const incoming=page.items.flatMap(c=>{const m=latestChatInbound(c),at=Date.parse(m?.at||"");return m?.direction==="in"&&m.id&&at>=lease.started&&at<=Date.now()+300000?[{key:inboxInboundKey(c.phone,m.id),at,phone:c.phone,preview:{sender:previewText(c.name||c.phone,80),excerpt:m.mediaKind?({foto:"Foto recebida", "áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[m.mediaKind]||"Anexo recebido"):previewText(m.text,160)}}]:[];});
  const wa=incoming.map(m=>m.key),seen=new Set(lease.cursor.wa);
  const newest=incoming.filter(m=>!seen.has(m.key)).sort((a,b)=>b.at-a.at)[0];
  const whatsapp=lease.showDetails?newest?.preview:undefined;
@@ -123,4 +123,27 @@ export async function testInboxPush(companyId:string,actor:string,endpoint:unkno
   }
   return result;
  }catch{return "failed" as const;}
+}
+
+/** Best effort fast path. The same optimistic cursor is used by the periodic worker. */
+export async function notifyInboxInbound(companyId:string,events:PushInbound[]){
+ if(companyId!==pushCompany()||!events.length)return "inactive" as const;
+ const config=pushConfig();if(!config)return "inactive" as const;
+ try{
+  const data=await read(companyId),lease=data.lease;
+  if(!lease||!lease.keys||!pushOperatorAllowed(lease.actor))return "inactive" as const;
+  const candidate=selectImmediateInbound(events,lease);
+  if(!candidate)return "ignored" as const;
+  const {event,key}=candidate;
+  // Prepare all data before claiming. A concurrent cron or webhook may win.
+  const payload={...notificationPayload("whatsapp",lease.showDetails===true,{sender:event.name||event.phone,excerpt:event.mediaKind?({foto:"Foto recebida","áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[event.mediaKind]||"Anexo recebido"):event.text}),target:inboxConversationTarget(companyId,event.phone,requiredSecret("PROAR_TENANT_MASTER_KEY"))};
+  await write(data,{...lease,cursor:{...lease.cursor,wa:[...lease.cursor.wa,key].slice(-2000)}});
+  const latest=await read(companyId);
+  if(!latest.lease||latest.lease.actor!==lease.actor||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return "inactive" as const;
+  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload});
+  if(result==="expired"){
+   try{const stale=await read(companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint&&stale.lease.actor===lease.actor)await write(stale,null);}catch{}
+  }
+  return result;
+ }catch{return "not_confirmed" as const;}
 }
