@@ -18,6 +18,7 @@ export type ServiceIntake = {
   symptom?: string;
   errorCode?: string;
   faultFrequency?: string;
+  operatingSymptom?: string;
   since?: string;
   city?: string;
   district?: string;
@@ -407,6 +408,16 @@ const intakeLocalCities = /\b(?:são josé do rio preto|rio preto|mirassol|báls
 const compact = (value?: string) => value?.trim().replace(/[\s.,!?]+$/u, "").slice(0, 200) || undefined;
 
 /** Evidence for staff review, not an address lookup or a confirmed diagnosis. */
+function reportedOperatingSymptom(text: string) {
+  const equipment = "(?:o (?:ar(?:[ -]condicionado)?|aparelho|equipamento|split) )?";
+  const lead = "(?:^|[.!;]\\s*|\\b(?:agora|corrigindo|na verdade)[,:]?\\s+)";
+  const off = new RegExp(lead + equipment + "nao liga(?: mais)?[.!\\s]*$");
+  const running = new RegExp(lead + equipment + "(?:liga|esta ligado|ta ligado)[, ]+(?:(?:mas|porem|e)\\s+)?nao (?:gela|refrigera|esfria|(?:esta|ta) gelando)\\b");
+  if (text.includes("?")) return;
+  if (off.test(text)) return "Não liga";
+  if (running.test(text)) return "Liga, mas não refrigera";
+}
+
 export function updateServiceIntake(previous: ServiceIntake | undefined, messages: ChatMessage[], eventId: string): ServiceIntake | undefined {
   const index = messages.findIndex(message => message.direction === "in" && message.id === eventId);
   if (index < 0) return previous;
@@ -425,8 +436,10 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   if(labels.length) facts.intents=Array.from(new Set([...(facts.intents || []),...labels]));
   facts.urgent ||= localTriage(value).urgent;
   const aside = Boolean((facts.symptom || facts.service) && (serviceAside(clue) || visitAside(clue)));
+  const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
+  if (operatingSymptom) facts.operatingSymptom = operatingSymptom;
   const standalone = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,70}$/u.test(value) && !/^(?:oi|sim|não|nao|ok|obrigad[oa]|não sei|nao sei)$/iu.test(value);
-  if (!aside && (leakIntent.test(clue) || /\b(?:nao (?:gela|(?:esta|ta) gelando)|parou de gelar|nao liga|barulho|cheiro de queimado|agua perto|falha|erro|higienizacao|limpeza do ar|manutencao)\b/.test(clue))) {
+  if (!aside && (operatingSymptom || leakIntent.test(clue) || /\b(?:nao (?:gela|(?:esta|ta) gelando)|parou de gelar|nao liga|barulho|cheiro de queimado|agua perto|falha|erro|higienizacao|limpeza do ar|manutencao)\b/.test(clue))) {
     facts.symptom = compact(value);
     facts.service = /\b(?:higienizacao|limpeza do ar)\b/.test(clue) ? "Higienização" : "Avaliação técnica";
   }

@@ -24,3 +24,21 @@ test("triagem conserva o código informado e admite correção explícita da fre
   receive("O orçamento é 2026 e a visita ficou para as 15h.");
   assert.equal(intake.errorCode,"E-07");
 });
+
+test("funcionamento da máquina exige relato explícito e aceita atualização do cliente",()=>{
+  const messages=[];
+  let intake;
+  function receive(text) {
+    const id=String(messages.length+1);
+    messages.push({id,direction:"in",text,at:new Date(1797100000000+messages.length*1000).toISOString()});
+    intake=updateServiceIntake(intake,messages,id);
+    return intake.operatingSymptom;
+  }
+  assert.equal(receive("O ar não está gelando"),undefined);
+  assert.equal(receive("O ar não liga."),"Não liga");
+  assert.equal(receive("Na verdade, o aparelho liga, mas não refrigera."),"Liga, mas não refrigera");
+  assert.equal(intake.service,"Avaliação técnica");
+  assert.equal(receive("O ar não liga?"),"Liga, mas não refrigera");
+  assert.equal(receive("Meu telefone não liga"),"Liga, mas não refrigera");
+  assert.equal(receive("Agora não liga mais"),"Não liga");
+});
