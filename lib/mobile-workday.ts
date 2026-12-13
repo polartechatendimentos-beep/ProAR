@@ -4,6 +4,7 @@ import { assignedToSession, isOpenMobileOrder, type MobileFieldSession } from ".
 import { mobileChecklist, checklistProgress } from "./mobile-service-checklists.ts";
 import { validateFieldMeasurements, type FieldMeasurements } from "./mobile-report-details.ts";
 import { createHash } from "node:crypto";
+import {assertCompletionReview,requestCompletionReview} from "./mobile-completion-review.ts";
 export function fieldOrderFingerprint(order:Record<string,unknown>){return createHash("sha256").update(JSON.stringify(order)).digest("hex");}
 
 export function technicianRole(role: string) { return /^(tecnico|prestador(?: de servico)?)$/.test(role.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase()); }
@@ -15,7 +16,7 @@ export function requireActiveJourney(routes: WorkRoute[], now: string) {
   if(!active)throw new FieldSupportError("Inicie a jornada ou registre o retorno da pausa antes de atuar na OS.",403);
   return active;
 }
-export type FieldOrderCommand = { requestId:string; action:"start"|"save"|"finish"; orderId:string; expectedVersion:number; expectedToken?:string; report?:string; diagnosis?:string; observations?:string; measurements?:FieldMeasurements; beforePhotos?:string[]; afterPhotos?:string[]; equipmentLabelPhotos?:string[]; equipmentLabelAbsent?:boolean; equipmentLabelAbsentReason?:string; checklist?:Record<string,boolean>; beforePhoto?:string; afterPhoto?:string; signature?:string; signerName?:string; equipmentIds?:string[]; point?:{id:string;capturedAt:string;latitude:number;longitude:number;accuracy:number} };
+export type FieldOrderCommand = { requestId:string; action:"start"|"save"|"finish"|"request-review"; orderId:string; expectedVersion:number; expectedToken?:string; report?:string; diagnosis?:string; observations?:string; measurements?:FieldMeasurements; beforePhotos?:string[]; afterPhotos?:string[]; equipmentLabelPhotos?:string[]; equipmentLabelAbsent?:boolean; equipmentLabelAbsentReason?:string; checklist?:Record<string,boolean>; beforePhoto?:string; afterPhoto?:string; signature?:string; signerName?:string; equipmentIds?:string[]; point?:{id:string;capturedAt:string;latitude:number;longitude:number;accuracy:number} };
 function image(value:unknown) {
   if(value == null || value === "")return "";
   if(typeof value !== "string" || value.length > 350000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value))throw new FieldSupportError("Imagem inválida ou maior que o limite de 250 KB.");
@@ -34,7 +35,7 @@ export function applyFieldOrder(order:Record<string,unknown>, command:FieldOrder
   if(!isOpenMobileOrder(order.status))throw new FieldSupportError("A OS já foi concluída ou cancelada.",409);
   if(Number(order.fieldVersion || 0) !== command.expectedVersion)throw new FieldSupportError("Esta OS foi alterada. Atualize antes de salvar.",409);
   if(command.expectedToken && command.expectedToken !== fieldOrderFingerprint(order))throw new FieldSupportError("Esta OS foi alterada no sistema. Atualize antes de salvar.",409);
-  if(!["start","save","finish"].includes(command.action))throw new FieldSupportError("Ação de OS inválida.");
+  if(!["start","save","finish","request-review"].includes(command.action))throw new FieldSupportError("Ação de OS inválida.");
   const next={...order};
   if(command.equipmentIds !== undefined){
     if(!Array.isArray(command.equipmentIds) || command.equipmentIds.length>20 || command.equipmentIds.some(id=>typeof id!=="string" || !id || id.length>100) || new Set(command.equipmentIds).size!==command.equipmentIds.length)throw new FieldSupportError("Seleção de equipamentos inválida.");
@@ -59,13 +60,14 @@ export function applyFieldOrder(order:Record<string,unknown>, command:FieldOrder
   if(command.action === "start"){next.status="Em andamento";next.checkInAt=order.checkInAt||now;}
   if(command.point && command.action === "start")next.checkInGps={latitude:command.point.latitude,longitude:command.point.longitude,accuracy:command.point.accuracy,capturedAt:command.point.capturedAt};
   if(command.point && command.action === "finish")next.checkOutGps={latitude:command.point.latitude,longitude:command.point.longitude,accuracy:command.point.accuracy,capturedAt:command.point.capturedAt};
-  if(command.action === "finish") {
+  if(command.action === "finish" || command.action === "request-review") {
     if(order.fieldAttendancePaused)throw new FieldSupportError("Retome o atendimento pausado antes de concluir.",409);
     const ids=Array.isArray(next.equipmentIds)?next.equipmentIds:next.equipmentId?[next.equipmentId]:[];
     if(!order.checkInAt || !String(next.diagnosis||"").trim() || !String(next.executedService||"").trim() || !photos.before?.length || !photos.after?.length || (!(photos["Etiqueta"]?.length||next.equipmentLabelAbsent===true)) || (!next.customerSignature&&!approvedFieldException(order,"signature")))throw new FieldSupportError("Conclusão exige check-in, diagnóstico, serviço executado, foto da etiqueta (ou marcação de etiqueta ausente), fotos antes/depois e assinatura do cliente. Exceções de assinatura precisam de aprovação do gestor.");
     const checks=next.mobileChecklist as Record<string,boolean>|undefined;
     if(!checks || !checklistProgress(mobileChecklist(String(order.service||"")),{...checks,equipmentLabel:Boolean(photos["Etiqueta"]?.length||next.equipmentLabelAbsent===true),equipment:ids.length>0||approvedFieldException(order,"equipment"),signature:Boolean(next.customerSignature)||approvedFieldException(order,"signature")}).ready)throw new FieldSupportError("Complete o checklist técnico antes de concluir.");
-    next.status="Concluída";next.checkOutAt=now;
+    if(command.action==="request-review"){next.fieldCompletionReviewRequired=true;next.fieldCompletionReview=requestCompletionReview(next,session.username,now);}
+    else{assertCompletionReview(order,next);next.status="Concluída";next.checkOutAt=now;}
   }
   next.fieldVersion=Number(order.fieldVersion||0)+1;next.updatedAt=now;
   return next;
