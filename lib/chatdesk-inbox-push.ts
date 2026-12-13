@@ -1,4 +1,4 @@
-import {createECDH,createPrivateKey,sign} from "node:crypto";
+import {createECDH,createPrivateKey,sign,randomBytes,hkdfSync,createCipheriv} from "node:crypto";
 const hosts=new Set(["fcm.googleapis.com","updates.push.services.mozilla.com","web.push.apple.com"]);
 export function safePushEndpoint(raw:unknown){
  if(typeof raw!=="string"||raw.length>2048)throw Error("Inscrição inválida.");
@@ -21,10 +21,46 @@ export function vapidHeader(endpoint:string,raw:string,subject:string,now=Date.n
  const signature=sign("sha256",Buffer.from(data),{key:keys.privateKey,dsaEncoding:"ieee-p1363"}).toString("base64url");
  return "vapid t="+data+"."+signature+", k="+keys.publicKey;
 }
-export async function sendInboxPush(endpoint:string,privateKey:string,subject:string,fetcher:typeof fetch=fetch){
+export type PushSubscriptionKeys={p256dh:string;auth:string};
+export type InboxPreview={sender:string;subject?:string;excerpt?:string};
+export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview};
+export function validatePushSubscriptionKeys(raw:unknown):PushSubscriptionKeys{
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Chaves de inscrição inválidas.");
+ const v=raw as Record<string,unknown>;
+ if(typeof v.p256dh!=="string"||typeof v.auth!=="string"||!/^[A-Za-z0-9_-]{87}$/.test(v.p256dh)||!/^[A-Za-z0-9_-]{22}$/.test(v.auth))throw Error("Chaves de inscrição inválidas.");
+ const pub=Buffer.from(v.p256dh,"base64url"),auth=Buffer.from(v.auth,"base64url");
+ if(pub.length!==65||pub[0]!==4||auth.length!==16||pub.toString("base64url")!==v.p256dh||auth.toString("base64url")!==v.auth)throw Error("Chaves de inscrição inválidas.");
+ const ecdh=createECDH("prime256v1");ecdh.generateKeys();ecdh.computeSecret(pub);
+ return {p256dh:v.p256dh,auth:v.auth};
+}
+export function previewText(value:unknown,limit:number){
+ return typeof value==="string"?Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").replace(/\s+/g," ").trim()).slice(0,limit).join(""):"";
+}
+export function notificationPayload(channel:InboxPushPayload["channel"],showDetails:boolean,preview?:InboxPreview):InboxPushPayload{
+ if(!showDetails||!preview)return {channel};
+ const sender=previewText(preview.sender,80),subject=previewText(preview.subject,120),excerpt=previewText(preview.excerpt,160);
+ return {channel,preview:{sender:sender||"Remetente não identificado",...(channel==="email"&&subject?{subject}:{}),...(channel==="whatsapp"&&excerpt?{excerpt}:{})}};
+}
+export function encryptPushPayload(keys:PushSubscriptionKeys,payload:InboxPushPayload){
+ const valid=validatePushSubscriptionKeys(keys),client=Buffer.from(valid.p256dh,"base64url"),auth=Buffer.from(valid.auth,"base64url");
+ const server=createECDH("prime256v1");server.generateKeys();
+ const pub=server.getPublicKey(),secret=server.computeSecret(client),salt=randomBytes(16);
+ const hkdf=(ikm:Buffer,s:Buffer,info:Buffer,length:number)=>Buffer.from(hkdfSync("sha256",ikm,s,info,length));
+ const ikm=hkdf(secret,auth,Buffer.concat([Buffer.from("WebPush: info\0"),client,pub]),32);
+ const cek=hkdf(ikm,salt,Buffer.from("Content-Encoding: aes128gcm\0"),16);
+ const nonce=hkdf(ikm,salt,Buffer.from("Content-Encoding: nonce\0"),12);
+ const plaintext=Buffer.concat([Buffer.from(JSON.stringify(payload),"utf8"),Buffer.from([2])]);
+ if(plaintext.length+16>4096)throw Error("Prévia muito longa.");
+ const cipher=createCipheriv("aes-128-gcm",cek,nonce),encrypted=Buffer.concat([cipher.update(plaintext),cipher.final(),cipher.getAuthTag()]);
+ const rs=Buffer.alloc(4);rs.writeUInt32BE(4096);
+ return Buffer.concat([salt,rs,Buffer.from([pub.length]),pub,encrypted]);
+}
+export async function sendInboxPush(endpoint:string,privateKey:string,subject:string,fetcher:typeof fetch=fetch,details?:{keys:PushSubscriptionKeys;payload:InboxPushPayload}){
  const url=safePushEndpoint(endpoint);
- // Empty payload: the provider receives no customer identifiers or message contents.
- const response=await fetcher(url,{method:"POST",headers:{Authorization:vapidHeader(url,privateKey,subject),TTL:"120",Urgency:"normal",Topic:"proar-inbox"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
+ const headers:Record<string,string>={Authorization:vapidHeader(url,privateKey,subject),TTL:"120",Urgency:"normal",Topic:details?"proar-"+details.payload.channel:"proar-inbox"};
+ const body=details?Uint8Array.from(encryptPushPayload(details.keys,details.payload)):undefined;
+ if(body){headers["Content-Encoding"]="aes128gcm";headers["Content-Type"]="application/octet-stream";}
+ const response=await fetcher(url,{method:"POST",headers,body,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
  if(response.status===404||response.status===410)return "expired" as const;
  if(!response.ok)throw Error("Push não confirmado.");
  return "accepted" as const;
