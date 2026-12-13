@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess} from "@/lib/chatdesk-store";
 import {readAuthBody,AuthRequestError,assertAuthOrigin} from "@/lib/auth-request-security";
-import {pushConfig,pushCompany,pushOperatorAllowed,inboxPushStatus,registerInboxPush,revokeInboxPush,testInboxPush} from "@/lib/chatdesk-inbox-push-store";
+import {pushConfig,pushCompany,pushOperatorAllowed,inboxPushStatus,registerInboxPush,revokeInboxPush,testInboxPush,InboxPushRegistrationError} from "@/lib/chatdesk-inbox-push-store";
 export const runtime="nodejs";
 export const maxDuration=60;
 const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -37,5 +37,5 @@ export async function POST(request:NextRequest){
   if(body.action==="disable"){await revokeInboxPush(s.a.companyId,s.a.actor.username);return reply({active:false});}
   if(body.action!=="enable"||typeof body.includeMail!=="boolean"||typeof body.showDetails!=="boolean"||body.consent!==true)return reply({error:"Confirme os canais e a autorização de notificações."},400);
   return reply(await registerInboxPush(s.a.companyId,s.a.actor.username,body.endpoint,request.cookies.getAll(),body.includeMail,sessionUntil(request),body.keys,body.showDetails));
- }catch(e){return reply({error:e instanceof AuthRequestError?e.message:"Não foi possível habilitar notificações. Confira a sessão, a inscrição e as caixas conectadas."},e instanceof AuthRequestError?e.status:409);}
+ }catch(e){if(e instanceof InboxPushRegistrationError){console.warn("chatdesk-push: registration_failed",e.code);return reply({error:e.message,code:e.code},e.status);}return reply({error:e instanceof AuthRequestError?e.message:"Não foi possível habilitar notificações. Consulte novamente o estado da inscrição."},e instanceof AuthRequestError?e.status:409);}
 }
