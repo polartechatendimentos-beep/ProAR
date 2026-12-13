@@ -4,6 +4,8 @@ import Link from "next/link";
 import styles from "./workspace.module.css";
 import {CrmConversionReport} from "./CrmConversionReport";
 import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
+import {maintenanceReview} from "../../lib/chatdesk-maintenance-review";
+import {agendaToday} from "../../lib/agenda-calendar";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -31,6 +33,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [search,setSearch]=useState("");
  const [sourceFilter,setSourceFilter]=useState("Todas");
  const [recoveryOnly,setRecoveryOnly]=useState(false);
+ const [hygieneDays,setHygieneDays]=useState(180);
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -99,6 +102,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
+ const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
  const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
@@ -141,6 +145,20 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar pós-venda</button>}
    </article>)}
    <small>A pesquisa e a mensagem devem ser revisadas pela equipe. Nada é enviado automaticamente.</small>
+  </details>}
+  {board&&<details className={styles.crmRecoveryPanel}>
+   <summary>Manutenção recorrente e PMOC · {maintenanceItems.length} registros para revisar</summary>
+   <small>Histórico recente da página. Datas de PMOC são registros existentes; datas de higienização são sugestões de revisão, não vencimentos contratuais. Confira serviços posteriores e equipamento antes de contatar.</small>
+   <label>Intervalo sugerido de higienização<select value={hygieneDays} onChange={event=>setHygieneDays(Number(event.target.value))}>{[90,120,180,365].map(days=><option key={days} value={days}>{days} dias</option>)}</select></label>
+   <div className={styles.crmRecoveryMetrics}><span><strong>{maintenanceItems.filter(item=>item.kind==="pmoc").length}</strong> datas PMOC</span><span><strong>{maintenanceItems.filter(item=>item.kind==="hygiene").length}</strong> revisões sugeridas</span></div>
+   {maintenanceItems.length===0&&<p>Nenhum registro elegível para revisão até os próximos 30 dias nesta página.</p>}
+   {maintenanceItems.map(({phone,customerName,order,due,kind,status})=><article key={order.id} className={styles.crmCardActions}>
+    <span><strong>{customerName}</strong> · {order.service||"Serviço"} · OS {order.id}</span>
+    <small>{kind==="pmoc"?"Data PMOC registrada":"Revisão sugerida"}: {due.split("-").reverse().join("/")} · {status==="overdue"?"Data anterior":status==="today"?"Hoje":"Próximos 30 dias"}</small>
+    <Link href={"/?tab=os&registro="+encodeURIComponent(order.id)}>Conferir OS</Link>
+    {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar retorno</button>}
+   </article>)}
+   <small>Não cria agendamentos, não altera PMOC e não envia mensagens automaticamente.</small>
   </details>}
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
