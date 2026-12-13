@@ -1,4 +1,4 @@
-import {createECDH,createPrivateKey,sign,randomBytes,hkdfSync,createCipheriv,createHmac,timingSafeEqual} from "node:crypto";
+import {createECDH,createPrivateKey,sign,randomBytes,hkdfSync,createCipheriv,createHmac,timingSafeEqual,createHash} from "node:crypto";
 const hosts=new Set(["fcm.googleapis.com","updates.push.services.mozilla.com","web.push.apple.com"]);
 export function safePushEndpoint(raw:unknown){
  if(typeof raw!=="string"||raw.length>2048)throw Error("Inscrição inválida.");
@@ -106,4 +106,18 @@ export function resolveInboxConversationTarget(target:unknown,companyId:string,p
   if(timingSafeEqual(bytes,Buffer.from(inboxConversationTarget(companyId,phone,secret),"hex")))return phone;
  }
  return null;
+}
+
+export type PushInbound={phone:string;id:string;at:string;name:string;text:string;mediaKind?:string};
+export function inboxInboundKey(phone:string,id:string){return createHash("sha256").update(JSON.stringify([phone,id])).digest("hex");}
+export function selectImmediateInbound(events:PushInbound[],lease:{started:number;until:number;cursor:InboxCursor},now=Date.now()){
+ if(lease.until<=now)return null;
+ const seen=new Set(lease.cursor.wa);
+ const eligible=events.flatMap(event=>{
+  const at=Date.parse(event.at);
+  if(!/^[1-9]\d{9,14}$/.test(event.phone)||typeof event.id!=="string"||!event.id||event.id.length>512||!Number.isFinite(at)||at<lease.started||at<now-300000||at>now+300000)return [];
+  const key=inboxInboundKey(event.phone,event.id);
+  return seen.has(key)?[]:[{event,key,at}];
+ });
+ return eligible.sort((a,b)=>b.at-a.at)[0]||null;
 }
