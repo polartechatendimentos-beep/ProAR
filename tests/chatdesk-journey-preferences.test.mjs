@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {journeyPreferences} from '../lib/chatdesk-journey-preferences.ts';
+test('invalid values use safe defaults',()=>{assert.deepEqual(journeyPreferences({delay:-1,time:'25:00',dailyLimit:999,businessDays:'false',excludedDates:['2026-02-30']}),{delay:1,time:'09:00',dailyLimit:20,businessDays:true,excludedDates:[]});});
+test('valid preferences preserve values and deduplicate dates',()=>{assert.deepEqual(journeyPreferences({delay:3,time:'14:00',dailyLimit:5,businessDays:false,excludedDates:['2026-12-25','2026-12-25']}),{delay:3,time:'14:00',dailyLimit:5,businessDays:false,excludedDates:['2026-12-25']});});
