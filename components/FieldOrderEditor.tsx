@@ -121,9 +121,12 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     return {version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission:pending,orderSnapshot:order,savedAt:Date.now()};
   }
   async function persistSubmission(pending:PendingOrderSubmission) {
+    const previous=latestDraft.current;
+    const draft=snapshot(pending);
+    latestDraft.current=draft;
+    try{await saveOrderDraft(scope,order.id,draft);}
+    catch(error){if(latestDraft.current===draft)latestDraft.current=previous;throw error;}
     submissionRef.current=pending;setPendingSubmission(pending);
-    latestDraft.current=snapshot(pending);
-    await saveOrderDraft(scope,order.id,latestDraft.current);
   }
   async function transmit(pending:PendingOrderSubmission) {
     if(!navigator.onLine){setNotice("Aguardando sincronização. O envio está salvo neste aparelho; a OS ainda não foi concluída no servidor.");return;}
