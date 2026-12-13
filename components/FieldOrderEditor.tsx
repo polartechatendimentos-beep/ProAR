@@ -9,7 +9,7 @@ import type { MobileFieldOrder } from "@/lib/mobile-field";
 import {equipmentInspection} from "@/lib/mobile-experience";
 import {FieldPhotoComparison} from "./FieldPhotoComparison";
 import { mobileChecklist } from "@/lib/mobile-service-checklists";
-import { loadOrderDraft, saveOrderDraft, clearOrderDraft, type OrderDraft } from "@/lib/mobile-order-drafts";
+import { loadOrderDraft, saveOrderDraft, clearOrderDraft, orderDraftHasEdits, type OrderDraft } from "@/lib/mobile-order-drafts";
 import { LocalFieldAssistant } from "./LocalFieldAssistant";
 import { FieldPhotoCollection } from "./FieldPhotoCollection";
 import { fieldMeasurements, reportTemplates, type FieldMeasurements } from "@/lib/mobile-report-details";
@@ -54,7 +54,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
   useEffect(()=>{
     let cancelled=false;
-    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
+    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value&&orderDraftHasEdits(value)){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
     return()=>{cancelled=true;};
   },[scope,order.id,order.fieldVersion,order.editToken]);
   useEffect(()=>{
