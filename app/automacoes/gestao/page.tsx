@@ -16,6 +16,7 @@ import PortfolioMargin from "./PortfolioMargin";
 import ExecutiveDashboard from "./ExecutiveDashboard";
 import BusinessReview from "./BusinessReview";
 import AssetInventory from "./AssetInventory";
+import ChecklistReviewCenter from "./ChecklistReviewCenter";
 import BreakEvenPlanner from "./BreakEvenPlanner";
 import ProfitabilityProjection from "./ProfitabilityProjection";
 import FinancePeriodComparison from "./FinancePeriodComparison";
@@ -41,6 +42,7 @@ export default function Backoffice(){
  {data?.finance&&<RecurringBillingPreview/>}
  {data?.finance&&<BusinessReview/>}
  {data?.finance&&<AssetInventory/>}
+ {data?.finance&&<ChecklistReviewCenter/>}
  {data?.finance&&<ExecutiveDashboard/>}
  {data?.finance&&<BreakEvenPlanner/>}
  {data?.finance&&<ProfitabilityProjection/>}
