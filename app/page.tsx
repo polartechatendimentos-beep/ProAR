@@ -4266,6 +4266,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const [showAddressMap, setShowAddressMap] = useState(false);
   const [date, setDate] = useState(isNewOrder?initialOrderSeed?.date||"":"");
   const [description, setDescription] = useState(isNewOrder?initialOrderSeed?.description||"":"");
+  const [orderObservations, setOrderObservations] = useState("");
   const requestedModule = title.includes("•") ? title.split("•").pop()!.trim() : title.replace(/^Novo(a)?\s+/i, "");
   const [recordStatus, setRecordStatus] = useState(moduleStatuses[requestedModule]?.[0] ?? "Ativo");
   const [recordValue, setRecordValue] = useState("");
@@ -4587,6 +4588,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const newOrderRequestId=useRef<string|null>(initialOrderSeed?.creationRequestId||null);
   const orderFormDraft: OrderCreateFields = {
     selectedClient, selectedClientId, unit, sector, room, hierarchyLocation, orderAddressOverride, tech, date, time, description,
+    orderObservations,
     orderPriority:orderPriority||"Normal", orderServiceType, orderChecklist, orderTag, orderExternalCode, orderCheckInRequirement,
     orderEstimatedDuration, orderPmocRepeat, orderNpsEnabled, orderWhatsappEnabled, orderWhatsappReminderEnabled, orderWhatsappStatusEnabled,
     orderReminderHours, orderDiscount, selectedEquipmentIds, selectedCatalogIds, catalogQuantities,
@@ -4643,6 +4645,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     setDate(field.date);
     setTime(field.time);
     setDescription(field.description);
+    setOrderObservations(field.orderObservations || "");
     setOrderPriority(field.orderPriority);
     setOrderServiceType(field.orderServiceType);
     setOrderChecklist(field.orderChecklist);
@@ -4706,6 +4709,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       creationRequestId:(newOrderRequestId.current ??= crypto.randomUUID()),
       title, name: "", client: selectedClient, doc: "", contact: selectedClientData?.contact ?? "", phone: selectedClientData?.phone ?? "",
       address: orderAddress, unit, tech, date, time, description, status, value: orderTotal, category: orderServiceType, kind: "Serviço",
+      communicationDraft:orderObservations.trim()?{internalNote:orderObservations.trim()}:undefined,
       catalogItems: selectedOrderItems.map(item => ({ id:item.id, name:item.name, kind:item.kind || "Serviço", quantity:catalogQuantities[item.id] || 1 })),
       purchaseItems: [], paymentType:"À vista", paymentMethod:"PIX", installments:1, firstDueDate:"", paymentInstallments:[], xmlImported:false, supplierDoc:"", supplierId:"", registerSupplier:false,
       engineer:"", workAddress:"", blockLot:"", endDate:"", progress:0, commission:0, cost:0, sku:"", barcode:"", brand:"", model:"", supplier:"", stockCurrent:0, stockMin:0, stockMax:0, stockLocation:"", warrantyMonths:0, estimatedMinutes:0, unitOfMeasure:"serviço",
@@ -4888,6 +4892,8 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                 </div>
               </section>
 
+              <details className="os-create-optional os-create-context">
+                <summary><MapPin size={15} aria-hidden="true"/> Local e equipe (opcional)</summary>
               <article className="os-create-card os-create-location">
                 <div className="os-create-card-head"><span><MapPin size={15}/> Local e endereço do atendimento</span></div>
                 {selectedClientData && <div className="os-location-lineage" aria-live="polite"><div><small>CLIENTE / PAGADOR</small><strong>{selectedClientData.name}</strong></div><div><small>SECRETARIA / ÓRGÃO</small><strong>{hierarchyLocation?.sector||"Não informado"}</strong></div><div><small>LOCAL DE EXECUÇÃO</small><strong>{hierarchyLocation?.unit||hierarchyLocation?.room||selectedClientData.address||"Endereço principal"}</strong></div></div>}
@@ -4907,6 +4913,14 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                 <div className="os-create-card-head"><span><UsersRound size={15}/> Técnico / Equipe Responsável</span></div>
                 <div className="os-assignment-toggle"><button type="button" className="active" aria-pressed="true"><UserRound size={16}/> Colaborador</button><button type="button" disabled title="Cadastre equipes no módulo de funcionários para habilitar"><UsersRound size={16}/> Equipe de Campo</button></div>
                 <label data-os-field="technician">Técnico empenhado<select value={tech} {...inputProblem("technician")} onChange={event=>{setTech(event.target.value);clearOrderProblem("technician");}}><option value="">Sem técnico atribuído • definir depois</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select>{fieldProblem("technician")}</label>
+              </details>
+              <details className="os-create-card os-create-optional os-create-observations">
+                <summary><MessageSquareText size={15} aria-hidden="true"/> Observações (opcional)</summary>
+                <label className="os-create-observations-field">
+                  <span>Informações complementares</span>
+                  <textarea value={orderObservations} onChange={event=>setOrderObservations(event.target.value)} placeholder="Inclua detalhes úteis para o atendimento, acesso ao local ou orientação ao técnico." rows={3}/>
+                </label>
+              </details>
               </article>
             </div>
           </div>}
