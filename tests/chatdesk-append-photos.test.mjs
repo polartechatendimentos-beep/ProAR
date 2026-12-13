@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {appendChatPhotos,sendChatMediaInOrder} from "../lib/chatdesk-media-upload.ts";
+import {chatMediaSelectionIssue,chatMediaTypes,mediaUploadLimit,appendChatPhotos,sendChatMediaInOrder} from "../lib/chatdesk-media-upload.ts";
 
 test("adicionar fotos conserva a ordem revisada e os IDs de envio existentes", () => {
   const photo = name => new File(["fixture"], name, {type:"image/jpeg"});
@@ -38,4 +38,16 @@ test("interrupção identifica o arquivo sem confirmação e a retomada conserva
   assert.equal(resumed.sent,2);
   assert.deepEqual(calls,[selected[0].requestId,selected[1].requestId,selected[1].requestId,selected[2].requestId]);
   assert.deepEqual(accepted,selected.map(entry=>entry.file.name));
+});
+
+test("seleção identifica o arquivo inválido e admite fotos grandes para redução local",()=>{
+  const fixture = (name,type,size) => new File([new Uint8Array(size)],name,{type});
+  for (const type of chatMediaTypes) assert.equal(chatMediaSelectionIssue([fixture("válido",type,1)]),"");
+  assert.match(chatMediaSelectionIssue([fixture("planilha.xlsx","application/octet-stream",1)]),/planilha.xlsx.*incompatível/);
+  assert.equal(chatMediaSelectionIssue([fixture("limite.pdf","application/pdf",mediaUploadLimit)]),"");
+  assert.match(chatMediaSelectionIssue([fixture("grande.pdf","application/pdf",mediaUploadLimit+1)]),/grande.pdf.*4 MB/);
+  const largePhoto=fixture("reduzir.jpg","image/jpeg",mediaUploadLimit+1);
+  const selection=appendChatPhotos([], [largePhoto]);
+  assert.throws(()=>appendChatPhotos(selection,[fixture("vazia.png","image/png",0)]),/vazia.png.*vazio/);
+  assert.equal(selection[0].file,largePhoto);
 });

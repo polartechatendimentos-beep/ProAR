@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { audioDurationLabel } from "../../lib/chatdesk-audio-preview";
 
-import { appendChatPhotos, maxChatPhotos as maxPhotos, isChatPhoto as isPhoto, mediaSizeLabel, mediaUploadLimit, reduceChatPhoto, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
+import { chatMediaSelectionIssue, chatMediaTypes, appendChatPhotos, maxChatPhotos as maxPhotos, isChatPhoto as isPhoto, mediaSizeLabel, mediaUploadLimit, reduceChatPhoto, sendChatMediaInOrder, uploadChatMedia, type MediaUploadEntry } from "../../lib/chatdesk-media-upload";
 
 const maxRecordingMs = 120_000;
 const audioTypes = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
@@ -58,6 +58,11 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
     }
     if (files.length > maxPhotos) {
       setStatus(`Selecione até ${maxPhotos} fotos por vez.`);
+      return;
+    }
+    const issue = chatMediaSelectionIssue(files);
+    if (issue) {
+      setStatus(issue);
       return;
     }
     setAcceptedFiles([]);
@@ -193,7 +198,7 @@ export function MediaUpload({phone, companyId}: {phone: string; companyId: strin
     <summary>Fotos, vídeo, áudio ou PDF</summary>
     <label>{entries.length ? "Substituir arquivos selecionados" : "Selecionar arquivos"}
     <input aria-label={entries.length ? "Substituir a seleção de arquivos" : "Selecionar fotos, vídeo, áudio ou PDF de até 4 MB por arquivo"} disabled={locked} type="file" multiple
-      accept="image/jpeg,image/png,audio/mpeg,audio/ogg,audio/webm,audio/mp4,video/mp4,application/pdf"
+      accept={chatMediaTypes.join(",")}
       onChange={event => {
         choose(Array.from(event.currentTarget.files ?? []));
         event.currentTarget.value = "";

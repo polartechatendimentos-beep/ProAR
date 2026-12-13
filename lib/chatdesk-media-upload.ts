@@ -1,17 +1,29 @@
 export type MediaUploadEntry = { file: File; requestId: string };
 
+export const chatMediaTypes = ["image/jpeg","image/png","audio/mpeg","audio/ogg","audio/webm","audio/mp4","video/mp4","application/pdf"] as const;
+export const mediaUploadLimit = 4_000_000;
+
+export function chatMediaSelectionIssue(files: readonly File[]): string {
+  for (const file of files) {
+    if (!chatMediaTypes.some(type => type === file.type)) return `${file.name}: formato incompatível. Escolha JPG, PNG, MP3, OGG, WebM de áudio, M4A, MP4 de vídeo ou PDF.`;
+    if (!file.size) return `${file.name}: o arquivo está vazio.`;
+    if (file.size > mediaUploadLimit && !isChatPhoto(file)) return `${file.name}: acima de 4 MB. Selecione uma versão menor.`;
+  }
+  return "";
+}
+
 export const maxChatPhotos = 10;
 export const isChatPhoto = (file: File) => file.type === "image/jpeg" || file.type === "image/png";
 
 export function appendChatPhotos(current: MediaUploadEntry[], files: File[]): MediaUploadEntry[] {
   if (![...current.map(entry => entry.file), ...files].every(isChatPhoto))
     throw new Error("Escolha apenas fotos JPG ou PNG para adicionar ao lote.");
+  const issue = chatMediaSelectionIssue(files);
+  if (issue) throw new Error(issue);
   if (current.length + files.length > maxChatPhotos)
     throw new Error(`O lote comporta até ${maxChatPhotos} fotos. Retire uma foto ou selecione menos arquivos.`);
   return [...current, ...files.map(file => ({file, requestId: crypto.randomUUID()}))];
 }
-
-export const mediaUploadLimit = 4_000_000;
 
 export function mediaSizeLabel(bytes: number) {
   if (bytes < 1000) return `${bytes} B`;
