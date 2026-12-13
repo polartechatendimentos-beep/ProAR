@@ -8,6 +8,7 @@ import {maintenanceReview} from "../../lib/chatdesk-maintenance-review";
 import {agendaToday} from "../../lib/agenda-calendar";
 import {reactivationCandidates} from "../../lib/chatdesk-reactivation";
 import {loyaltyReview} from "../../lib/chatdesk-loyalty-review";
+import {journeyPreview,type JourneyKind} from "../../lib/chatdesk-journey-preview";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -37,7 +38,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [recoveryOnly,setRecoveryOnly]=useState(false);
  const [hygieneDays,setHygieneDays]=useState(180);
  const [inactiveDays,setInactiveDays]=useState(365);
- const [journey,setJourney]=useState("all");
+ const [journey,setJourney]=useState<JourneyKind|"all">("all");
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -110,6 +111,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
  const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
  const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
+ const preview=journeyPreview({recovery:recoveryItems,postSale:postSaleItems,maintenance:maintenanceItems,reactivation:reactivationItems,loyalty:loyaltyItems},journey);
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
  const visibleItems=allItems.filter(item=>(!recoveryOnly||recoveryKeys.has(item.key))&&(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
@@ -138,7 +140,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   {board&&<section className={styles.crmRecoveryPanel} aria-label="Jornadas de relacionamento">
    <h3>Jornadas de relacionamento</h3>
    <small>Selecione uma jornada para revisar oportunidades nesta página. Nenhuma mensagem é disparada.</small>
-   <label>Jornada<select value={journey} onChange={event=>setJourney(event.target.value)}>
+   <details><summary>Simular jornadas</summary><div className={styles.crmRecoveryMetrics}><span><strong>{preview.total}</strong> contatos distintos</span><span><strong>{preview.overlap}</strong> sobreposições</span></div><small>Simulação local: prioridade de revisão recuperação, pós-venda, manutenção, reativação e fidelização. Não valida consentimento de marketing nem autoriza envio. Os números não representam toda a carteira.</small></details>
+   <label>Jornada<select value={journey} onChange={event=>setJourney(event.target.value as JourneyKind|"all")}>
     <option value="all">Todas as jornadas</option>
     <option value="recovery">Recuperação de orçamentos ({recoveryItems.length})</option>
     <option value="postSale">Pós-venda ({postSaleItems.length})</option>
