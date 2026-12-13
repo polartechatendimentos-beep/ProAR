@@ -9,17 +9,18 @@ import { latestChatInbound } from "@/lib/chatdesk-next-action";
 export const runtime = "nodejs";
 export const maxDuration=60;
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
+class ReceptionTargetError extends Error { constructor(message:string,public status:number){super(message);} }
 function receptionTarget(request:NextRequest,access:NonNullable<ReturnType<typeof chatAccess>>){
     // Use a direct tenant origin only when the signed session belongs to that
     // exact subdomain. The shared origin remains the default for other setups.
     const tenantSlug = tenantSlugFromHost(request.nextUrl.hostname);
     if (tenantSlug && access.session.companySlug && tenantSlug !== access.session.companySlug) {
-      throw Error("Sessão não pertence a esta empresa.");
+      throw new ReceptionTargetError("Sessão não pertence a esta empresa.",403);
     }
     const directTenant = tenantSlug && tenantSlug === access.session.companySlug
       && request.nextUrl.protocol === "https:" && !request.nextUrl.port;
     const configured = directTenant ? request.nextUrl.origin : process.env.PROAR_WHATSAPP_WEBHOOK_BASE_URL;
-    if (!configured) throw Error("Endereço público não configurado.");
+    if (!configured) throw new ReceptionTargetError("O recebimento aguarda a configuração do endereço público desta versão do ProAR.",503);
     const base = new URL(configured);
     if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash || base.pathname !== "/" || !/(^|\.)(proar\.online|proar\.app)$/.test(base.hostname)) throw new Error("Endereço público inválido.");
 
@@ -45,7 +46,7 @@ export async function GET(request:NextRequest){
   const configured=webhook?.enabled===true&&webhook.url===url&&webhook.headers?.["x-proar-webhook-secret"]===token&&Array.isArray(webhook.events)&&["MESSAGES_UPSERT","MESSAGES_UPDATE"].every(event=>webhook.events.includes(event))&&webhook.byEvents!==true;
   const last=queue.status==="fulfilled"?queue.value.items.flatMap(chat=>{const msg=latestChatInbound(chat);return msg&&Number.isFinite(Date.parse(msg.at))?[Date.parse(msg.at)]:[];}):[];
   return reply({connection:connected,webhook:hook.status==="rejected"?"unknown":configured?"configured":"needs_setup",lastInbound:last.length?new Date(Math.max(...last)).toISOString():null,queueChecked:queue.status==="fulfilled",partial:queue.status==="fulfilled"&&queue.value.hasMore,checkedAt:new Date().toISOString()});
- }catch{return reply({error:"Não foi possível consultar a recepção nesta empresa."},503);}
+ }catch(error){return error instanceof ReceptionTargetError?reply({error:error.message},error.status):reply({error:"Não foi possível consultar a recepção nesta empresa."},503);}
 }
 export async function POST(request: NextRequest) {
   if (request.headers.get("sec-fetch-site") !== "same-origin" || (request.headers.get("origin") && request.headers.get("origin") !== request.nextUrl.origin)) return NextResponse.json({ error: "Origem inválida." }, { status: 403 });
@@ -62,5 +63,5 @@ export async function POST(request: NextRequest) {
     const webhook = stored.webhook || stored;
     if (webhook.enabled !== true || webhook.url !== url || webhook.headers?.["x-proar-webhook-secret"] !== token || !Array.isArray(webhook.events) || !events.every(event => webhook.events.includes(event))) throw new Error("O servidor não confirmou o recebimento seguro. Confira a configuração.");
     return NextResponse.json({ configured: true }, { headers: { "Cache-Control": "no-store, private" } });
-  } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível ativar o recebimento." }, { status: 502 }); }
+  } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível ativar o recebimento." }, { status: error instanceof ReceptionTargetError?error.status:502 }); }
 }
