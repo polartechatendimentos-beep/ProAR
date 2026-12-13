@@ -1,13 +1,13 @@
 "use client";
 import {useEffect,useState} from "react";
-type Status={enabled:boolean;publicKey?:string;active?:boolean;until?:number|null};
+type Status={enabled:boolean;publicKey?:string;active?:boolean;until?:number|null;showDetails?:boolean};
 const endpoint="/api/atendimento/webmail/push";
 function decodeKey(key:string){const value=key.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(value+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));}
 export function InboxPushSettings({companyId}:{companyId:string}){
- const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(true),[consent,setConsent]=useState(false);
+ const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(true),[consent,setConsent]=useState(false),[details,setDetails]=useState(false);
  useEffect(()=>{
   const controller=new AbortController();
-  fetch(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{if(!controller.signal.aborted)setStatus(d);}).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar notificações em segundo plano.");});
+  fetch(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{if(!controller.signal.aborted){setStatus(d);setDetails(d.showDetails===true);}}).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar notificações em segundo plano.");});
   return ()=>controller.abort();
  },[companyId]);
  async function activate(){
@@ -23,9 +23,9 @@ export function InboxPushSettings({companyId}:{companyId:string}){
    let sub=await worker.pushManager.getSubscription();
    if(sub){const current=sub.options.applicationServerKey;if(!current||new Uint8Array(current).join(",")!==key.join(","))throw Error("Existe outra inscrição neste navegador. Desative-a nas configurações do site antes de continuar.");}
    else sub=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"enable",endpoint:sub.endpoint,includeMail:mail,consent:true})});
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"enable",endpoint:sub.endpoint,keys:sub.toJSON().keys,includeMail:mail,showDetails:details,consent:true})});
    const data=await r.json();if(!r.ok||!data.active)throw Error(data.error||"Inscrição não confirmada.");
-   setStatus({...status,active:true,until:data.until});setNotice("Inscrição autorizada. A entrega depende do navegador, conexão e processamento do servidor. Nenhum teste de entrega foi realizado.");
+   setStatus({...status,active:true,until:data.until,showDetails:details});setNotice("Inscrição autorizada. A entrega depende do navegador, conexão e processamento do servidor. Nenhum teste de entrega foi realizado.");
   }catch(e){setNotice(e instanceof Error?e.message:"Não foi possível ativar notificações.");}
   finally{setBusy(false);}
  }
@@ -42,9 +42,11 @@ export function InboxPushSettings({companyId}:{companyId:string}){
  if(!status?.enabled)return <small>{notice||"Notificações em segundo plano ainda não configuradas para este operador."}</small>;
  return <section aria-label="Notificações no celular">
   <strong>Notificações no celular</strong>
-  <small>WhatsApp e, opcionalmente, e-mail. Avisos genéricos, sem dados de clientes. Piloto: um dispositivo por operador, autorização de até uma hora.</small>
+  <small>WhatsApp e, opcionalmente, e-mail. Escolha se deseja mostrar prévias no aparelho. Piloto: um dispositivo por operador, autorização de até uma hora.</small>
   {status.active&&status.until&&<p>Inscrição do operador até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.</p>}
   <label><input type="checkbox" checked={mail} disabled={busy} onChange={e=>{setMail(e.target.checked);setConsent(false);}}/> Incluir caixas de e-mail conectadas</label>
+  <label><input type="checkbox" checked={details} disabled={busy} onChange={e=>{setDetails(e.target.checked);setConsent(false);}}/> Mostrar remetente, prévia do WhatsApp e assunto do e-mail (inclusive na tela bloqueada, conforme configuração do celular)</label>
+  <small>Desmarque para receber somente o canal. A alteração entra em vigor após ativar ou renovar neste aparelho.</small>
   <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> Autorizo consultas em segundo plano durante a sessão, inclusive o uso temporário das credenciais cifradas das caixas selecionadas.</label>
   <button type="button" disabled={busy||!consent} onClick={()=>void activate()}>{status.active?"Renovar / ativar neste aparelho":"Ativar notificações"}</button>
   {status.active&&<button type="button" disabled={busy} onClick={()=>void disable()}>Desativar</button>}
