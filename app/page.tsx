@@ -4010,6 +4010,7 @@ type ModalSave = {
   date: string;
   time: string;
   description: string;
+  communicationDraft?: ServiceOrder["communicationDraft"];
   status: string;
   value: number;
   category: string;
@@ -6003,6 +6004,7 @@ export default function Home() {
         productsTotal: data.productsTotal,
         discount: data.discount,
         request: data.description,
+        communicationDraft: data.communicationDraft,
         priority: data.priority,
         serviceType: data.serviceType,
         checklist: data.checklist,
