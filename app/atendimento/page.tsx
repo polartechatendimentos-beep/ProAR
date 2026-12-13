@@ -281,6 +281,12 @@ export default function Atendimento() {
   function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { setDetailView("Detalhes"); setContextTab("Cliente"); preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
+    const channel=new URLSearchParams(window.location.search).get("canal");
+    if(channel==="email"){setInboxChannel("email");setTab("Atendimentos");setFullMailbox(true);setWebmailOpen(true);}
+    else if(channel==="whatsapp"){setInboxChannel("whatsapp");setTab("Atendimentos");setWebmailOpen(false);}
+  },[companyId]);
+  useEffect(()=>{
+    if(!companyId)return;
     const params = new URLSearchParams(window.location.hash.slice(1));
     const phone = params.get("contato");
     if (!phone || !/^55[1-9]\d{9,10}$/.test(phone)) return;
