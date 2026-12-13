@@ -37,7 +37,7 @@ export async function POST(request:NextRequest) {
         if(replay!==fingerprint)throw new FieldSupportError("Identificador já usado em outra operação.",409);
         const confirmed=(state.serviceOrders||[]).find(item=>item.id===command.orderId);
         if(!confirmed||!assignedToSession(confirmed,{...session,employeeId:c.actor?.employeeId}))throw new FieldSupportError("OS não disponível para este perfil.",403);
-        return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,item:fieldCatalogReceipt(confirmed,command.action,"serviceId" in command?command.serviceId:undefined),status:confirmed.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
+        return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,item:fieldCatalogReceipt(confirmed,command.action,"serviceId" in command?command.serviceId:undefined),status:confirmed.status,reviewStatus:completionReview(confirmed)?.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
       }
       if(technicianRole(session.role))await activeJourneyContext(session);
       if(Object.keys(state._mobileFieldOps||{}).length>=10000)throw new FieldSupportError("Limite de auditoria mobile atingido. Solicite arquivamento.",409);
@@ -64,7 +64,7 @@ export async function POST(request:NextRequest) {
       if(command.action==="finish")assertCompletionReview(order,persistedOrder);
       const revision=Number(state._revision||0),payload={...validated,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
       const id=c.db.dedicated?"main":c.company;
-      const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
+      const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,reviewStatus:completionReview(persistedOrder)?.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
       if(c.db.url===PRIMARY_DATABASE_URL){if(await commitNeonOperationalState(id,revision,payload,independentOperationalRows(c.company,payload,state)))return reply(result);}
       else{const filter=state._revision===undefined?"payload->>_revision=is.null":`payload->>_revision=eq.${revision}`;
         const response=await databaseFetch(`${c.db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&${filter}&select=payload`,{method:"PATCH",headers:{...tenantHeaders(c.db.key),Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:payload._updatedAt})});
