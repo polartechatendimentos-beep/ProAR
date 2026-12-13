@@ -40,7 +40,7 @@ export function assetCareReview(assets:readonly Row[],orders:readonly Row[],docu
 export function portalReadiness(orders:readonly Row[]){
  if(orders.length>10000)throw Error("Fonte acima do limite.");
  const valid=uniqueRows(orders),counts=new Map<string,number>();
- for(const o of valid){const token=typeof o.trackingToken==="string"?o.trackingToken:"";if(token)counts.set(token,(counts.get(token)??0)+1);}
+ for(const o of orders){if(!o)continue;const token=typeof o.trackingToken==="string"?o.trackingToken:"";if(token)counts.set(token,(counts.get(token)??0)+1);}
  const rows=valid.filter(o=>o.status==="Agendada"||o.status==="Em andamento"||isCompletedMaintenanceStatus(o.status)).map(o=>{
   const token=typeof o.trackingToken==="string"?o.trackingToken:"";
   const state=!token?"missing":!/^[-_a-zA-Z0-9]{20,200}$/.test(token)||counts.get(token)!==1?"review":"configured";
