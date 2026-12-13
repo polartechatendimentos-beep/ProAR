@@ -23,7 +23,7 @@ export function vapidHeader(endpoint:string,raw:string,subject:string,now=Date.n
 }
 export type PushSubscriptionKeys={p256dh:string;auth:string};
 export type InboxPreview={sender:string;subject?:string;excerpt?:string};
-export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview};
+export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview}|{channel:"test"};
 export function validatePushSubscriptionKeys(raw:unknown):PushSubscriptionKeys{
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Chaves de inscrição inválidas.");
  const v=raw as Record<string,unknown>;
@@ -36,7 +36,7 @@ export function validatePushSubscriptionKeys(raw:unknown):PushSubscriptionKeys{
 export function previewText(value:unknown,limit:number){
  return typeof value==="string"?Array.from(value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").replace(/\s+/g," ").trim()).slice(0,limit).join(""):"";
 }
-export function notificationPayload(channel:InboxPushPayload["channel"],showDetails:boolean,preview?:InboxPreview):InboxPushPayload{
+export function notificationPayload(channel:"whatsapp"|"email",showDetails:boolean,preview?:InboxPreview):InboxPushPayload{
  if(!showDetails||!preview)return {channel};
  const sender=previewText(preview.sender,80),subject=previewText(preview.subject,120),excerpt=previewText(preview.excerpt,160);
  return {channel,preview:{sender:sender||"Remetente não identificado",...(channel==="email"&&subject?{subject}:{}),...(channel==="whatsapp"&&excerpt?{excerpt}:{})}};
@@ -85,4 +85,10 @@ export function changedInbox(previous:InboxCursor,current:InboxCursor){
 export function allowedPushOperator(actor:string,configured:string,manager:string){
  const normalize=(s:string)=>s.trim().toLowerCase();
  return Boolean(configured.trim()&&actor.trim()&&(normalize(actor)===normalize(configured)||actor===manager.trim()));
+}
+
+export function pushTestEligibility(lease:{actor:string;endpoint:string;until:number;lastTestAt?:number}|null,actor:string,endpoint:unknown,now=Date.now()){
+ if(!lease||lease.actor!==actor||lease.until<=now||typeof endpoint!=="string"||lease.endpoint!==endpoint)return "inactive" as const;
+ if(typeof lease.lastTestAt==="number"&&now-lease.lastTestAt<60000)return "rate_limited" as const;
+ return "ready" as const;
 }
