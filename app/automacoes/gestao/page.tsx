@@ -8,6 +8,7 @@ import CreditReview from "./CreditReview";
 import CompetenceResult from "./CompetenceResult";
 import LinkedOperationalResult from "./LinkedOperationalResult";
 import MaterialCostPreview from "./MaterialCostPreview";
+import MobileStockInventory from "./MobileStockInventory";
 import FieldCostScenario from "./FieldCostScenario";
 import TechnicianProductivity from "./TechnicianProductivity";
 import OverheadAllocation from "./OverheadAllocation";
@@ -55,6 +56,7 @@ export default function Backoffice(){
  {data?.finance&&<CompetenceResult/>}
  {data?.finance&&<LinkedOperationalResult/>}
  {data?.finance&&<MaterialCostPreview/>}
+ {data?.finance&&<MobileStockInventory/>}
  {data?.finance&&<FieldCostScenario/>}
  {data?.finance&&<TechnicianProductivity/>}
  {data?.finance&&<OverheadAllocation/>}
