@@ -82,7 +82,7 @@ function parseEvolutionMessages(value: unknown, expectedInstance: string, fromMe
   const body = object(value);
   if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
   const data = Array.isArray(body.data) ? body.data : [body.data];
-  return data.slice(0, 50).flatMap(item => {
+  return data.flatMap(item => {
     const row = object(item), key = object(row.key);
     if (key.fromMe !== fromMe || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
     const phone = directPhone(key.remoteJid, key.remoteJidAlt);
@@ -120,7 +120,7 @@ export function parseEvolutionDelivery(value: unknown, expectedInstance: string)
   const body = object(value);
   if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPDATE") return [];
   const data = Array.isArray(body.data) ? body.data : [body.data];
-  return data.slice(0, 50).flatMap(item => {
+  return data.flatMap(item => {
     const row = object(item), key = object(row.key), providerMessageId = row.keyId || key.id;
     if ((row.fromMe ?? key.fromMe) !== true || typeof providerMessageId !== "string" || !providerMessageId || providerMessageId.length > 512) return [];
     const phone = directPhone(row.remoteJid ?? key.remoteJid, row.remoteJidAlt ?? key.remoteJidAlt);

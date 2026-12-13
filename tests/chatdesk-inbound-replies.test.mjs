@@ -686,3 +686,24 @@ test("a mesma saída do WhatsApp Web aparece uma vez por empresa, mesmo com tele
   }
   assert.equal(chats.size,2);
 });
+
+test("lote misto conserva entradas, saídas externas e recibos após a posição 50", () => {
+  const instance = "empresa-ficticia";
+  const rows = Array.from({ length: 64 }, (_, i) => ({
+    key: { id: "lote-" + i, remoteJid: "5517999990000@s.whatsapp.net", fromMe: i % 2 === 1 },
+    message: { conversation: "Mensagem fictícia " + i },
+    messageTimestamp: 1797100000 + i
+  }));
+  const event = { instance, event: "messages.upsert", data: rows };
+  const incoming = parseEvolutionInbound(event, instance);
+  const outgoing = parseEvolutionOutbound(event, instance);
+  assert.equal(incoming.length, 32);
+  assert.equal(outgoing.length, 32);
+  assert.equal(incoming.at(-1).id, "lote-62");
+  assert.equal(outgoing.at(-1).id, "lote-63");
+  assert.equal(parseEvolutionInbound(event, "outra-empresa").length, 0);
+  const receipts = parseEvolutionDelivery({ ...event, event: "messages.update",
+    data: rows.map(row => ({ key: row.key, status: "READ" })) }, instance);
+  assert.equal(receipts.length, 32);
+  assert.equal(receipts.at(-1).providerMessageId, "lote-63");
+});
