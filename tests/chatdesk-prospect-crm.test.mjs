@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {crmProspectRows,crmProspectPage,reviewedCrmPhone} from "../lib/chatdesk-prospect-crm.ts";
+const id="a0000000-0000-4000-8000-000000000001",id2="a0000000-0000-4000-8000-000000000002";
+const contact={website:"",email:"contato@example.com",phone:"551733334444",source:"Site institucional",review:"revisado",notes:""};
+const lead={id:"osm:node:1",name:"Clínica A",city:"Mirassol",distance:10,source:"OSM",status:"qualificado",contact};
+const plan={id,name:"Pesquisa A",segment:"Clínicas odontológicas",city:"Mirassol - SP",radius:60,service:"PMOC",limit:25,email:true,whatsapp:true,draft:"",leads:[lead]};
+const state={companyId:"empresa-a",revision:1,plans:[plan,{...plan,id:id2,name:"Pesquisa B"}]};
+assert.equal(crmProspectRows(state).length,2);
+assert.equal(crmProspectPage(state,"clinica",0,"duplicados").total,2);
+assert.equal(crmProspectPage(state,"inexistente",0,"todos").total,0);
+assert.equal(reviewedCrmPhone(state,id,lead.id),contact.phone);
+assert.equal(reviewedCrmPhone({...state,blocks:[{key:"phone:"+contact.phone}]},id,lead.id),null);
+assert.equal(reviewedCrmPhone({...state,plans:[{...plan,radius:9}]},id,lead.id),null);
+assert.equal(reviewedCrmPhone({...state,plans:[{...plan,leads:[{...lead,status:"revisar"}]}]},id,lead.id),null);
+assert.equal(reviewedCrmPhone({...state,plans:[{...plan,leads:[{...lead,contact:{...contact,review:"pendente"}}]}]},id,lead.id),null);
+assert.equal(crmProspectPage({...state,plans:[{...plan,leads:Array.from({length:60},(_,i)=>({...lead,id:"osm:node:"+(i+1)}))}]},"",50,"todos").rows.length,10);
+console.log("CRM de prospecção: visão, filtros, duplicidades, bloqueios e conferência de telefone.");
