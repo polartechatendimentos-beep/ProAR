@@ -6,6 +6,8 @@ import {CrmConversionReport} from "./CrmConversionReport";
 import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
 import {maintenanceReview} from "../../lib/chatdesk-maintenance-review";
 import {agendaToday} from "../../lib/agenda-calendar";
+import {reactivationCandidates} from "../../lib/chatdesk-reactivation";
+import {loyaltyReview} from "../../lib/chatdesk-loyalty-review";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -34,6 +36,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [sourceFilter,setSourceFilter]=useState("Todas");
  const [recoveryOnly,setRecoveryOnly]=useState(false);
  const [hygieneDays,setHygieneDays]=useState(180);
+ const [inactiveDays,setInactiveDays]=useState(365);
+ const [journey,setJourney]=useState("all");
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -102,6 +106,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
+ const loyaltyItems=loyaltyReview(allItems);
+ const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
  const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
  const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
@@ -129,13 +135,25 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
-  {board&&<section className={styles.crmRecoveryPanel} aria-label="Recuperação de orçamentos">
+  {board&&<section className={styles.crmRecoveryPanel} aria-label="Jornadas de relacionamento">
+   <h3>Jornadas de relacionamento</h3>
+   <small>Selecione uma jornada para revisar oportunidades nesta página. Nenhuma mensagem é disparada.</small>
+   <label>Jornada<select value={journey} onChange={event=>setJourney(event.target.value)}>
+    <option value="all">Todas as jornadas</option>
+    <option value="recovery">Recuperação de orçamentos ({recoveryItems.length})</option>
+    <option value="postSale">Pós-venda ({postSaleItems.length})</option>
+    <option value="maintenance">Manutenção e PMOC ({maintenanceItems.length})</option>
+    <option value="reactivation">Reativação ({reactivationItems.length})</option>
+    <option value="loyalty">Fidelização ({loyaltyItems.length})</option>
+   </select></label>
+  </section>}
+  {board&&(journey==="all"||journey==="recovery")&&<section className={styles.crmRecoveryPanel} aria-label="Recuperação de orçamentos">
    <div><h3>Recuperação comercial</h3><small>Orçamentos enviados ou em negociação, sem atualização há 48 h ou mais, nesta página.</small></div>
    <div className={styles.crmRecoveryMetrics}><span><strong>{recoveryItems.length}</strong> para revisar</span><span><strong>{money(recoveryValue)}</strong> em valores registrados</span></div>
    <button type="button" aria-pressed={recoveryOnly} onClick={()=>{setRecoveryOnly(value=>!value);setSearch("");setSourceFilter("Todas");}}>{recoveryOnly?"Mostrar todas as oportunidades":"Ver orçamentos para retorno"}</button>
    <small>Confira a resposta, a validade da proposta e a autorização do cliente antes de qualquer contato. Nenhum disparo é realizado automaticamente.</small>
   </section>}
-  {board&&<details className={styles.crmRecoveryPanel}>
+  {board&&(journey==="all"||journey==="postSale")&&<details open={journey==="postSale"?true:undefined} className={styles.crmRecoveryPanel}>
    <summary>Pós-venda e satisfação · {postSaleItems.length} serviços para revisar</summary>
    <small>OS concluídas ou finalizadas no histórico recente desta página, para contatos elegíveis sem tarefa pendente. Confira se já houve retorno antes de preparar outro.</small>
    {postSaleItems.length===0&&<p>Nenhum serviço elegível nesta página.</p>}
@@ -146,7 +164,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    </article>)}
    <small>A pesquisa e a mensagem devem ser revisadas pela equipe. Nada é enviado automaticamente.</small>
   </details>}
-  {board&&<details className={styles.crmRecoveryPanel}>
+  {board&&(journey==="all"||journey==="maintenance")&&<details open={journey==="maintenance"?true:undefined} className={styles.crmRecoveryPanel}>
    <summary>Manutenção recorrente e PMOC · {maintenanceItems.length} registros para revisar</summary>
    <small>Histórico recente da página. Datas de PMOC são registros existentes; datas de higienização são sugestões de revisão, não vencimentos contratuais. Confira serviços posteriores e equipamento antes de contatar.</small>
    <label>Intervalo sugerido de higienização<select value={hygieneDays} onChange={event=>setHygieneDays(Number(event.target.value))}>{[90,120,180,365].map(days=><option key={days} value={days}>{days} dias</option>)}</select></label>
@@ -159,6 +177,26 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar retorno</button>}
    </article>)}
    <small>Não cria agendamentos, não altera PMOC e não envia mensagens automaticamente.</small>
+  </details>}
+  {board&&(journey==="all"||journey==="reactivation")&&<details open={journey==="reactivation"?true:undefined} className={styles.crmRecoveryPanel}>
+   <summary>Reativação de clientes · {reactivationItems.length} para revisar</summary>
+   <small>Clientes com último serviço concluído antigo no histórico visível e sem oportunidade aberta nesta página. Não representa inatividade confirmada em toda a base.</small>
+   <label>Sem serviço concluído há<select value={inactiveDays} onChange={event=>setInactiveDays(Number(event.target.value))}>{[180,365,730].map(days=><option key={days} value={days}>{days} dias</option>)}</select></label>
+   {reactivationItems.length===0&&<p>Nenhum cliente elegível nesta página.</p>}
+   {reactivationItems.map(({customerId,phone,customerName,latest})=><article key={customerId} className={styles.crmCardActions}>
+    <span><strong>{customerName}</strong> · {latest.service||"Serviço"} · {latest.date.slice(0,10).split("-").reverse().join("/")}</span>
+    {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Revisar retorno comercial</button>}
+   </article>)}
+   <small>Confira histórico completo e autorização de contato antes de enviar. Nenhuma campanha é disparada automaticamente.</small>
+  </details>}
+  {board&&(journey==="all"||journey==="loyalty")&&<details open={journey==="loyalty"?true:undefined} className={styles.crmRecoveryPanel}>
+   <summary>Fidelização · {loyaltyItems.length} clientes recorrentes para revisar</summary>
+   <small>Clientes elegíveis com pelo menos duas OS concluídas distintas no histórico recente visível. Não é uma classificação de toda a carteira nem concede benefícios automaticamente.</small>
+   {loyaltyItems.length===0&&<p>Nenhum cliente recorrente elegível nesta página.</p>}
+   {loyaltyItems.map(({customerId,phone,customerName,completed})=><article key={customerId} className={styles.crmCardActions}>
+    <span><strong>{customerName}</strong> · {completed} serviços concluídos no histórico visível</span>
+    {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar relacionamento</button>}
+   </article>)}
   </details>}
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
