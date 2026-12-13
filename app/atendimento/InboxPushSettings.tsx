@@ -29,6 +29,23 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   }catch(e){setNotice(e instanceof Error?e.message:"Não foi possível ativar notificações.");}
   finally{setBusy(false);}
  }
+ async function sendTest(){
+  if(busy||!status?.active)return;setBusy(true);setNotice("");
+  try{
+   if(!("serviceWorker" in navigator)||!("Notification" in window)||Notification.permission!=="granted")throw Error("Autorize as notificações deste navegador primeiro.");
+   const worker=await navigator.serviceWorker.getRegistration("/");
+   const sub=await worker?.pushManager.getSubscription();
+   if(!sub)throw Error("Este aparelho não possui inscrição. Ative as notificações nele.");
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"test",endpoint:sub.endpoint})});
+   const data=await r.json();
+   if(r.ok&&data.result==="accepted"){setNotice("Teste aceito pelo servidor de notificações. Confira se o aviso apareceu no celular; a aceitação não confirma a entrega.");return;}
+   if(data.result==="expired"){setStatus(s=>s?{...s,active:false,until:null}:s);await sub.unsubscribe().catch(()=>false);throw Error("Inscrição expirada. Ative novamente neste aparelho.");}
+   if(data.result==="rate_limited")throw Error("Aguarde um minuto entre testes.");
+   if(data.result==="inactive")throw Error("A inscrição não pertence a este aparelho ou expirou. Ative novamente.");
+   throw Error("O servidor não confirmou o teste. Verifique a conexão e tente novamente.");
+  }catch(e){setNotice(e instanceof Error?e.message:"Falha no teste.");}
+  finally{setBusy(false);}
+ }
  async function disable(){
   if(busy)return;setBusy(true);setNotice("");
   try{
@@ -49,6 +66,7 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   <small>Desmarque para receber somente o canal. A alteração entra em vigor após ativar ou renovar neste aparelho.</small>
   <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> Autorizo consultas em segundo plano durante a sessão, inclusive o uso temporário das credenciais cifradas das caixas selecionadas.</label>
   <button type="button" disabled={busy||!consent} onClick={()=>void activate()}>{status.active?"Renovar / ativar neste aparelho":"Ativar notificações"}</button>
+  {status.active&&<button type="button" disabled={busy} onClick={()=>void sendTest()}>Enviar notificação de teste</button>}
   {status.active&&<button type="button" disabled={busy} onClick={()=>void disable()}>Desativar</button>}
   {notice&&<p role="status">{notice}</p>}
  </section>;
