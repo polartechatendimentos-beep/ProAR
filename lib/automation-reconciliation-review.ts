@@ -35,5 +35,6 @@ export function reconciliationReview(accounts:readonly Row[],ledger:readonly Row
  rows.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
  const statuses=["verified_evidence","legacy","unreconciled","review"] as const;
  const summary=statuses.map(status=>{const matched=rows.filter(r=>r.status===status);return {status,count:matched.length,receiveCents:matched.reduce((s,r)=>s+Math.max(0,r.cents),0),payCents:matched.reduce((s,r)=>s+Math.max(0,-r.cents),0)};});
+ if(summary.some(s=>!Number.isSafeInteger(s.receiveCents)||!Number.isSafeInteger(s.payCents)))throw Error("Totais fora do limite seguro.");
  return {accountId,from,to,page,pageSize:50,total:rows.length,summary,unknownLinks,excluded,rows:rows.slice((page-1)*50,page*50),persisted:false as const,bankBalanceConfirmed:false as const};
 }
