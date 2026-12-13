@@ -12,8 +12,8 @@ function scope(request:NextRequest){
 function sessionUntil(request:NextRequest){
  const parts=(request.cookies.get("proar_session")?.value||"").split(".");
  // chatAccess has already authenticated the token, including its expiration.
+ if(parts.length===3&&parts[0]==="v2")return Number(JSON.parse(Buffer.from(parts[1],"base64url").toString()).exp)*1000;
  if(parts.length===3)return Number(parts[1])*1000;
- if(parts.length===2)return Number(JSON.parse(Buffer.from(parts[0],"base64url").toString()).exp)*1000;
  return 0;
 }
 export async function GET(request:NextRequest){
@@ -24,6 +24,7 @@ export async function GET(request:NextRequest){
 export async function POST(request:NextRequest){
  try{
   assertAuthOrigin(request);
+  if(request.headers.get("sec-fetch-site")!=="same-origin"||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem inválida."},403);
   const s=scope(request);if(!s)return reply({error:"Piloto indisponível para este operador."},403);
   const body=await readAuthBody(request);
   if(body.action==="disable"){await revokeInboxPush(s.a.companyId,s.a.actor.username);return reply({active:false});}
