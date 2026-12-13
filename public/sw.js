@@ -116,3 +116,18 @@ self.addEventListener("fetch", event => {
     } catch { return saved || Response.error(); }
   })());
 });
+
+// Push messages contain no customer information. Never cache authenticated data.
+self.addEventListener("push", event => {
+  event.waitUntil(self.registration.showNotification("ProAR • Atendimento",{body:"Nova mensagem no WhatsApp ou e-mail. Abra a Central para conferir.",icon:"/icon-192.png",badge:"/icon-192.png",tag:"proar-inbox",renotify:true,data:{kind:"proar-inbox"}}));
+});
+self.addEventListener("notificationclick", event => {
+  if(event.notification.data?.kind!=="proar-inbox")return;
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const clients=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    const target=clients.find(client=>{const url=new URL(client.url);return url.origin===self.location.origin&&url.pathname==="/atendimento";});
+    if(target)return target.focus();
+    return self.clients.openWindow("/atendimento");
+  })());
+});
