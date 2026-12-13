@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
-import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys} from "../lib/chatdesk-inbox-push.ts";
+import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator} from "../lib/chatdesk-inbox-push.ts";
 const ecdh=createECDH("prime256v1");ecdh.generateKeys();
 const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
 assert.equal(safePushEndpoint(endpoint),endpoint);
@@ -46,3 +46,11 @@ const decoded=Buffer.concat([decipher.update(ciphertext.subarray(0,-16)),deciphe
 assert.equal(decoded.at(-1),2);
 assert.deepEqual(JSON.parse(decoded.subarray(0,-1).toString()),payload);
 assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async(url,options)=>{assert.equal(options.headers["Content-Encoding"],"aes128gcm");assert.equal(options.headers.Topic,"proar-whatsapp");assert.ok(options.body instanceof Uint8Array);return new Response(null,{status:201});},{keys:subscription,payload}),"accepted");
+
+assert.equal(allowedPushOperator("tiago.viana","tiago.viana","admin"),true);
+assert.equal(allowedPushOperator("Tiago.Viana","tiago.viana","admin"),true);
+assert.equal(allowedPushOperator("admin","tiago.viana","admin"),true);
+assert.equal(allowedPushOperator("Tiago Viana","tiago.viana","admin"),false);
+assert.equal(allowedPushOperator("outro","tiago.viana","admin"),false);
+assert.equal(allowedPushOperator("admin","","admin"),false);
+assert.equal(allowedPushOperator("admin","tiago.viana","gestor-configurado"),false);
