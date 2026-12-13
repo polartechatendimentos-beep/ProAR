@@ -1,15 +1,15 @@
 "use client";
 import {useEffect,useState} from "react";
-type Status={enabled:boolean;publicKey?:string;active?:boolean;until?:number|null;showDetails?:boolean};
+type Status={enabled:boolean;publicKey?:string;active?:boolean;until?:number|null;showDetails?:boolean;reason?:string};
 const endpoint="/api/atendimento/webmail/push";
 function decodeKey(key:string){const value=key.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(value+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));}
 export function InboxPushSettings({companyId}:{companyId:string}){
- const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(true),[consent,setConsent]=useState(false),[details,setDetails]=useState(false);
+ const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(false),[consent,setConsent]=useState(false),[details,setDetails]=useState(false),[refresh,setRefresh]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();
-  fetch(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{if(!controller.signal.aborted){setStatus(d);setDetails(d.showDetails===true);}}).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar notificações em segundo plano.");});
+  fetch(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{if(!controller.signal.aborted){setStatus(d);setDetails(d.showDetails===true);setNotice("");}}).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar notificações em segundo plano.");});
   return ()=>controller.abort();
- },[companyId]);
+ },[companyId,refresh]);
  async function activate(){
   if(busy||!status?.publicKey||!consent)return;
   if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){setNotice("Este navegador não oferece Web Push. Use o ProAR instalado em um navegador compatível.");return;}
@@ -39,10 +39,10 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   }catch(e){setNotice(e instanceof Error?e.message:"Falha ao desativar.");}
   finally{setBusy(false);}
  }
- if(!status?.enabled)return <small>{notice||"Notificações em segundo plano ainda não configuradas para este operador."}</small>;
+ if(!status?.enabled){const reasons:Record<string,string>={admin_required:"Entre com um administrador autorizado.",company_not_enabled:"Notificações ainda não habilitadas para esta empresa.",server_unavailable:"Servidor de notificações indisponível ou configuração inválida.",operator_not_enabled:"O login desta sessão não está autorizado para o piloto."};return <section><small>{notice||(status?reasons[status.reason||""]||"Notificações indisponíveis.":"Consultando servidor de notificações…")}</small><button type="button" onClick={()=>setRefresh(n=>n+1)}>Consultar novamente</button></section>;}
  return <section aria-label="Notificações no celular">
   <strong>Notificações no celular</strong>
-  <small>WhatsApp e, opcionalmente, e-mail. Escolha se deseja mostrar prévias no aparelho. Piloto: um dispositivo por operador, autorização de até uma hora.</small>
+  <small>No Android, abra o endereço no Chrome e permita notificações do site. WhatsApp e, opcionalmente, e-mail. Escolha se deseja mostrar prévias no aparelho. Piloto: um dispositivo por empresa, autorização de até uma hora.</small>
   {status.active&&status.until&&<p>Inscrição do operador até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.</p>}
   <label><input type="checkbox" checked={mail} disabled={busy} onChange={e=>{setMail(e.target.checked);setConsent(false);}}/> Incluir caixas de e-mail conectadas</label>
   <label><input type="checkbox" checked={details} disabled={busy} onChange={e=>{setDetails(e.target.checked);setConsent(false);}}/> Mostrar remetente, prévia do WhatsApp e assunto do e-mail (inclusive na tela bloqueada, conforme configuração do celular)</label>
