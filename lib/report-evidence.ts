@@ -13,3 +13,24 @@ export function reportCompany(sessionCompany: unknown, requested?: unknown): num
   if (requested !== undefined && requested !== null && String(requested) !== String(sessionCompany)) return null;
   return sessionCompany;
 }
+
+export function validateReportAttachments(checklist: unknown, before: unknown, after: unknown) {
+  const isChecklist = (value: unknown): value is Record<string, boolean> =>
+    typeof value === "object" && value !== null && !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype &&
+    Object.entries(value).every(([key, checked]) => key.trim().length > 0 && typeof checked === "boolean");
+  const isPhotos = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every(photo => typeof photo === "string" && photo.trim().length > 0);
+  const checks = checklist ?? {};
+  const photosBefore = before ?? [];
+  const photosAfter = after ?? [];
+  if (!isChecklist(checks) || !isPhotos(photosBefore) || !isPhotos(photosAfter)) return null;
+  return { checklist: checks, fotosAntes: photosBefore, fotosDepois: photosAfter };
+}
+
+export function optionalSchedule(value: unknown): Date | null | undefined {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time) : undefined;
+}
