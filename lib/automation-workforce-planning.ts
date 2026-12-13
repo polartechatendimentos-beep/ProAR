@@ -44,5 +44,15 @@ export function routeSequence(staff:readonly Row[],orders:readonly Row[],employe
  const valid=uniqueRows(orders),jobs=valid.filter(o=>o.date===day&&o.status==="Agendada"&&technicianRef(o)===employeeId);
  const rows=jobs.map(o=>{const slot=interval(o);return {id:o.id as string,start:slot?.start??null,end:slot?.end??null,addressPresent:!!txt(o.address),priority:txt(o.priority)};}).sort((a,b)=>(a.start??1441)-(b.start??1441)||a.id.localeCompare(b.id));
  let overlap=0,last=-1;for(const r of rows){if(r.start!==null&&r.end!==null){if(r.start<last)overlap++;last=Math.max(last,r.end);}}
- return {employeeId,day,total:rows.length,unknownTime:rows.filter(r=>r.start===null).length,missingAddress:rows.filter(r=>!r.addressPresent).length,overlap,excluded:orders.length-valid.length,rows:rows.slice(0,200),routeOptimized:false as const,persisted:false as const};
+ // Preserve appointment order. Only build links for complete, unambiguous addresses.
+ const addresses=new Map(jobs.map(o=>[o.id as string,typeof o.address==="string"&&o.address.trim().length<=220?o.address.trim():""]));
+ const routeAddresses=rows.map(r=>addresses.get(r.id)||"");
+ let navigationUrl:string|null=null;
+ if(rows.length>=1&&rows.length<=5&&overlap===0&&rows.every(r=>r.start!==null)&&routeAddresses.every(Boolean)){
+  const params=new URLSearchParams({api:"1",destination:routeAddresses[routeAddresses.length-1],travelmode:"driving"});
+  if(routeAddresses.length>1)params.set("origin",routeAddresses[0]);
+  if(routeAddresses.length>2)params.set("waypoints",routeAddresses.slice(1,-1).join("|"));
+  if(!routeAddresses.some(a=>a.includes("|"))){const url="https://www.google.com/maps/dir/?"+params.toString();if(url.length<=2048)navigationUrl=url;}
+ }
+ return {employeeId,day,navigationUrl,total:rows.length,unknownTime:rows.filter(r=>r.start===null).length,missingAddress:rows.filter(r=>!r.addressPresent).length,overlap,excluded:orders.length-valid.length,rows:rows.slice(0,200),routeOptimized:false as const,persisted:false as const};
 }
