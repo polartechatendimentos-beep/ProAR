@@ -1532,3 +1532,9 @@
 
 .crmRecoveryPanel {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:12px;background:var(--surface-soft);color:var(--ink)}
 .crmRecoveryPanel h3 {margin:0 0 3px;font-size:16px}.crmRecoveryPanel small {color:var(--muted)}.crmRecoveryMetrics {display:flex;gap:12px;flex-wrap:wrap}.crmRecoveryMetrics span {display:grid;gap:2px;font-size:11px;color:var(--muted)}.crmRecoveryMetrics strong {font-size:19px;color:var(--ink);font-variant-numeric:tabular-nums}.workspace .crmRecoveryPanel button {justify-self:start;min-height:36px}.workspace .crmRecoveryPanel button[aria-pressed=true] {background:var(--blue-soft);color:var(--ink)}
+.assistantStatusLine{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
+.assistantStatusLine div{display:grid;gap:3px;min-width:0}
+.assistantStatusLine small{color:var(--ink)}
+.assistantState[data-tone="attention"]{color:var(--desk-pending-ink,var(--ink));font-weight:750}
+.assistantState[data-tone="danger"]{color:var(--desk-danger-ink,var(--ink));font-weight:750}
+.workspace .assistantRelease{min-height:44px;padding:7px 10px}
