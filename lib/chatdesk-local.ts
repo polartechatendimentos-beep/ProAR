@@ -19,6 +19,7 @@ export type ServiceIntake = {
   errorCode?: string;
   faultFrequency?: string;
   operatingSymptom?: string;
+  applianceCount?: number;
   since?: string;
   city?: string;
   district?: string;
@@ -408,6 +409,18 @@ const intakeLocalCities = /\b(?:são josé do rio preto|rio preto|mirassol|báls
 const compact = (value?: string) => value?.trim().replace(/[\s.,!?]+$/u, "").slice(0, 200) || undefined;
 
 /** Evidence for staff review, not an address lookup or a confirmed diagnosis. */
+function reportedApplianceCount(text: string) {
+  // Only accept a single, explicit quantity. Separate groups need operator review.
+  if (text.includes("?")) return;
+  const matches = [...text.matchAll(/(?<![\d.,-])\b([1-9]\d{0,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:aparelhos?|equipamentos?|splits?|ar(?:es)?[ -]condicionados?)\b/g)];
+  if (matches.length !== 1) return;
+  const prefix = text.slice(0, matches[0].index);
+  if (/\b(?:nao|talvez|entre|ou|mais de|menos de|cerca de|aproximadamente)\b[^.!;]*$/.test(prefix)) return;
+  if (/\b(?:\d+|um|dois|tres|quatro|cinco)\s*(?:a|e|-)\s*$/.test(prefix)) return;
+  const numbers:Record<string,number> = {um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10};
+  return numbers[matches[0][1]] ?? Number(matches[0][1]);
+}
+
 function reportedOperatingSymptom(text: string) {
   const equipment = "(?:o (?:ar(?:[ -]condicionado)?|aparelho|equipamento|split) )?";
   const lead = "(?:^|[.!;]\\s*|\\b(?:agora|corrigindo|na verdade)[,:]?\\s+)";
@@ -436,6 +449,8 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   if(labels.length) facts.intents=Array.from(new Set([...(facts.intents || []),...labels]));
   facts.urgent ||= localTriage(value).urgent;
   const aside = Boolean((facts.symptom || facts.service) && (serviceAside(clue) || visitAside(clue)));
+  const applianceCount = reportedApplianceCount(clue);
+  if (applianceCount !== undefined) facts.applianceCount = applianceCount;
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
   if (operatingSymptom) facts.operatingSymptom = operatingSymptom;
   const standalone = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,70}$/u.test(value) && !/^(?:oi|sim|não|nao|ok|obrigad[oa]|não sei|nao sei)$/iu.test(value);

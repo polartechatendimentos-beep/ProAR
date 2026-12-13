@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 65–66, 72, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 129 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–64, 67–71, 73–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 151 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 64–66, 72, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 130 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–63, 67–71, 73–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 150 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -741,3 +741,5 @@ No item 173, o botão da própria OS em espera abre o formulário com a OS, a du
 **66 e 72 — frequência do defeito e código de erro na ficha (parcialmente validados).** A triagem reconhece relatos explícitos de defeito contínuo ou intermitente e conserva a grafia dos códigos alfanuméricos reconhecidos. O teste usa e04-A, corrige para E-07 e verifica que um número de orçamento, uma negativa e uma referência à manutenção contínua não substituem a frequência ou o código informado. A ficha exibe ambos os dados junto ao relato para conferência pelo atendente. Passaram 47 testes direcionados. Falta homologar a conversa autenticada e ampliar a cobertura para outros formatos de código.
 
 **65 — funcionamento informado na triagem (parcialmente validado).** A ficha identifica o relato explícito de aparelho que não liga ou que liga sem refrigerar. Uma correção posterior atualiza a classificação; uma queixa isolada de falta de refrigeração não estabelece se o equipamento liga. O teste cobre a atualização, pergunta e menção a telefone. Passaram 48 testes direcionados, incluindo inbound, perfil e orçamento revisado. Falta homologar a ficha em sessão autenticada e verificar conversas sobre vários aparelhos.
+
+**64 — quantidade de aparelhos na solicitação (parcialmente validado).** A ficha da triagem apresenta a quantidade explícita informada pelo cliente e aceita correção posterior. O teste `tests/chatdesk-intake-fault.test.mjs` cobre quantidade por extenso, BTUs, parcelas, grupos com quantidades distintas, negação e correção. Os 49 testes direcionados passaram com dados simulados. Pendente conferir a ficha em conversa autenticada na prévia.

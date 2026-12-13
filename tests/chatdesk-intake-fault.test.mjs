@@ -42,3 +42,22 @@ test("funcionamento da máquina exige relato explícito e aceita atualização d
   assert.equal(receive("Meu telefone não liga"),"Liga, mas não refrigera");
   assert.equal(receive("Agora não liga mais"),"Não liga");
 });
+
+test("quantidade da solicitação distingue capacidade, pagamento, grupos e correções",()=>{
+  const messages=[];
+  let intake;
+  function receive(text){
+    const id=String(messages.length+1);
+    messages.push({id,direction:"in",text,at:new Date(1797100000000+messages.length*1000).toISOString()});
+    intake=updateServiceIntake(intake,messages,id);
+    return intake.applianceCount;
+  }
+  assert.equal(receive("Orçamento para higienização de três splits de 12.000 BTUs"),3);
+  assert.equal(receive("Consigo pagar em 10 parcelas?"),3);
+  assert.equal(receive("São dois equipamentos ou quatro equipamentos?"),3);
+  assert.equal(receive("São 2 splits na sala e 3 aparelhos na cozinha"),3);
+  assert.equal(receive("Corrigindo, são 4 aparelhos no total."),4);
+  assert.equal(receive("Eram mais de 5 equipamentos"),4);
+  assert.equal(receive("Não são 6 aparelhos"),4);
+  assert.equal(receive("Dois aparelhos não gelam"),2);
+});
