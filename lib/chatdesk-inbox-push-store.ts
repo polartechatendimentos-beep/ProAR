@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {requiredSecret} from "@/lib/security-env";
 import {ImapFlow} from "imapflow";
 import {chatDb,listFullVisibleChats} from "@/lib/chatdesk-store";
 import {chatSectors,type ChatActor} from "@/lib/chatdesk-local";
@@ -9,7 +10,7 @@ import {commitJsonState} from "@/lib/state-commit";
 import {encryptTenantSecret,decryptTenantSecret} from "@/lib/tenant-crypto";
 import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
-import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
+import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,inboxConversationTarget,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
 export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number};
 type Stored={companyId:string;revision:number;encrypted:string|null};
@@ -35,12 +36,14 @@ async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null)
  const result=await commitJsonState(databaseFetch,data.db.url,data.headers,data.id,data.previous,{companyId:data.previous?.companyId||lease?.companyId||pushCompany(),revision:(data.previous?.revision||0)+1,encrypted:lease?encryptTenantSecret(JSON.stringify(lease)):null});
  if(!result.ok)throw Error("Inscrição alterada. Atualize e tente novamente.");
 }
-async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview}>{
+async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview;whatsappTarget?:string}>{
  const actor:ChatActor={username:lease.actor,displayName:"",role:"Administrador",sectors:[...chatSectors],writeSectors:[],canWrite:false,admin:true};
  const page=await listFullVisibleChats(lease.companyId,actor,0,100);
- const incoming=page.items.flatMap(c=>{const m=latestChatInbound(c),at=Date.parse(m?.at||"");return m?.direction==="in"&&m.id&&at>=lease.started&&at<=Date.now()+300000?[{key:createHash("sha256").update(JSON.stringify([c.phone,m.id])).digest("hex"),at,preview:{sender:previewText(c.name||c.phone,80),excerpt:m.mediaKind?({foto:"Foto recebida", "áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[m.mediaKind]||"Anexo recebido"):previewText(m.text,160)}}]:[];});
+ const incoming=page.items.flatMap(c=>{const m=latestChatInbound(c),at=Date.parse(m?.at||"");return m?.direction==="in"&&m.id&&at>=lease.started&&at<=Date.now()+300000?[{key:createHash("sha256").update(JSON.stringify([c.phone,m.id])).digest("hex"),at,phone:c.phone,preview:{sender:previewText(c.name||c.phone,80),excerpt:m.mediaKind?({foto:"Foto recebida", "áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[m.mediaKind]||"Anexo recebido"):previewText(m.text,160)}}]:[];});
  const wa=incoming.map(m=>m.key),seen=new Set(lease.cursor.wa);
- const whatsapp=lease.showDetails?incoming.filter(m=>!seen.has(m.key)).sort((a,b)=>b.at-a.at)[0]?.preview:undefined;
+ const newest=incoming.filter(m=>!seen.has(m.key)).sort((a,b)=>b.at-a.at)[0];
+ const whatsapp=lease.showDetails?newest?.preview:undefined;
+ const whatsappTarget=newest?inboxConversationTarget(lease.companyId,newest.phone,requiredSecret("PROAR_TENANT_MASTER_KEY")):undefined;
  const mailPreviews:{at:number;preview:InboxPreview}[]=[];
  const accounts=readWebmailAccounts(lease.cookies,{company:lease.companyId,actor:lease.actor},decryptTenantSecret);
  const mail:Record<string,string>={};
@@ -57,7 +60,7 @@ async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:I
   }}
   catch{/* Keep previous markers on temporary failure. */}finally{client.close();}
  }));
- return {cursor:{wa,mail},whatsapp,email:mailPreviews.sort((a,b)=>b.at-a.at)[0]?.preview};
+ return {cursor:{wa,mail},whatsapp,whatsappTarget,email:mailPreviews.sort((a,b)=>b.at-a.at)[0]?.preview};
 }
 export async function inboxPushStatus(companyId:string,actor:string){
  const data=await read(companyId),l=data.lease;
@@ -96,7 +99,7 @@ export async function runInboxPush(){
  const latest=await read(lease.companyId);
  if(!latest.lease||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return {enabled:true,active:false};
  const channels=(["whatsapp","email"] as const).filter(channel=>change[channel]);
- const results=await Promise.allSettled(lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:notificationPayload(channel,lease.showDetails===true,current[channel])})): [sendInboxPush(lease.endpoint,config.key,config.subject)]);
+ const results=await Promise.allSettled(lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:{...notificationPayload(channel,lease.showDetails===true,current[channel]),...(channel==="whatsapp"&&current.whatsappTarget?{target:current.whatsappTarget}:{})}})): [sendInboxPush(lease.endpoint,config.key,config.subject)]);
  const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
  if(result==="expired"){try{const stale=await read(lease.companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
  return {enabled:true,active:result!=="expired",newMessage:true,result};
