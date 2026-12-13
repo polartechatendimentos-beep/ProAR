@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess} from "@/lib/chatdesk-store";
 import {readAuthBody,AuthRequestError,assertAuthOrigin} from "@/lib/auth-request-security";
-import {pushConfig,pushCompany,pushOperatorAllowed,inboxPushStatus,registerInboxPush,revokeInboxPush} from "@/lib/chatdesk-inbox-push-store";
+import {pushConfig,pushCompany,pushOperatorAllowed,inboxPushStatus,registerInboxPush,revokeInboxPush,testInboxPush} from "@/lib/chatdesk-inbox-push-store";
 export const runtime="nodejs";
 export const maxDuration=60;
 const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -30,6 +30,10 @@ export async function POST(request:NextRequest){
   if(request.headers.get("sec-fetch-site")!=="same-origin"||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem inválida."},403);
   const s=scope(request);if(!s)return reply({error:"Piloto indisponível para este operador."},403);
   const body=await readAuthBody(request);
+  if(body.action==="test"){
+   const result=await testInboxPush(s.a.companyId,s.a.actor.username,body.endpoint);
+   return reply({result},result==="accepted"?200:result==="rate_limited"?429:result==="failed"?502:409);
+  }
   if(body.action==="disable"){await revokeInboxPush(s.a.companyId,s.a.actor.username);return reply({active:false});}
   if(body.action!=="enable"||typeof body.includeMail!=="boolean"||typeof body.showDetails!=="boolean"||body.consent!==true)return reply({error:"Confirme os canais e a autorização de notificações."},400);
   return reply(await registerInboxPush(s.a.companyId,s.a.actor.username,body.endpoint,request.cookies.getAll(),body.includeMail,sessionUntil(request),body.keys,body.showDetails));
