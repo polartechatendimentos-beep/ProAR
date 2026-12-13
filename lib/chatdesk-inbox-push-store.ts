@@ -14,6 +14,8 @@ import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscri
 type Cookie={name:string;value:string};
 export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number};
 type Stored={companyId:string;revision:number;encrypted:string|null};
+export class InboxPushRegistrationError extends Error {status:number;code:string;constructor(code:string,message:string,status=409){super(message);this.code=code;this.status=status;}}
+const deviceKey=(endpoint:string)=>createHash("sha256").update(endpoint).digest("hex");
 export const pushCompany=()=>process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
 export function pushOperatorAllowed(actor:string){return allowedPushOperator(actor,process.env.PROAR_INBOX_PUSH_OPERATOR||"",process.env.PROAR_MANAGER_USER?.trim()||"admin");}
 export function pushConfig(){
@@ -64,21 +66,26 @@ async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:I
 }
 export async function inboxPushStatus(companyId:string,actor:string){
  const data=await read(companyId),l=data.lease;
- return {active:Boolean(l&&l.actor===actor&&l.until>Date.now()),until:l?.actor===actor?l.until:null,showDetails:l?.actor===actor&&l.showDetails===true};
+ const own=l?.actor===actor?l:null,active=Boolean(own&&own.until>Date.now());
+ return {active,until:own?.until??null,showDetails:own?.showDetails===true,mailboxes:own?.cookies.length??0,deviceKey:active&&own?deviceKey(own.endpoint):null};
 }
 export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number,subscriptionKeys:unknown,showDetails:boolean){
  const config=pushConfig();
  if(!config||companyId!==pushCompany()||!pushOperatorAllowed(actor))throw Error("Piloto não configurado para este operador.");
  const data=await read(companyId),now=Date.now();
- if(!Number.isFinite(sessionUntil)||sessionUntil<=now)throw Error("Sessão expirada.");
+ if(!Number.isFinite(sessionUntil)||sessionUntil<=now)throw new InboxPushRegistrationError("session_expired","Sessão expirada. Entre novamente no ProAR.",401);
  const accounts=readWebmailAccounts(cookies,{company:companyId,actor},decryptTenantSecret);
  const sealed=includeMail?[...accounts.values()].flatMap(a=>cookies.filter(c=>c.name===a.name).slice(0,1)):[];
- if(includeMail&&!sealed.length)throw Error("Conecte o e-mail antes de habilitar avisos de e-mail.");
- const lease:PushLease={companyId,actor,endpoint:safePushEndpoint(endpoint),started:now,until:Math.min(now+3600000,sessionUntil),cookies:sealed,cursor:{wa:[],mail:{}},keys:validatePushSubscriptionKeys(subscriptionKeys),showDetails};
- lease.cursor=(await snapshot(lease)).cursor;
- if(includeMail&&Object.keys(lease.cursor.mail).length!==sealed.length)throw Error("Não foi possível conferir todas as caixas de e-mail.");
- await write(data,lease);
- return {active:true,until:lease.until,mailboxes:sealed.length};
+ if(includeMail&&!sealed.length)throw new InboxPushRegistrationError("mail_not_connected","Nenhuma caixa de e-mail conectada nesta sessão. Conecte o e-mail ou salve somente WhatsApp.");
+ let checkedEndpoint:string,keys:PushSubscriptionKeys;
+ try{checkedEndpoint=safePushEndpoint(endpoint);keys=validatePushSubscriptionKeys(subscriptionKeys);}catch{throw new InboxPushRegistrationError("invalid_subscription","Inscrição do navegador inválida. Abra no Chrome e tente ativar novamente.",400);}
+ const lease:PushLease={companyId,actor,endpoint:checkedEndpoint,started:now,until:Math.min(now+3600000,sessionUntil),cookies:sealed,cursor:{wa:[],mail:{}},keys,showDetails};
+ try{lease.cursor=(await snapshot(lease)).cursor;}catch{throw new InboxPushRegistrationError("baseline_failed","Não foi possível consultar a fila para iniciar os avisos. Tente novamente.",503);}
+ if(includeMail&&Object.keys(lease.cursor.mail).length!==sealed.length)throw new InboxPushRegistrationError("mail_unavailable","Uma ou mais caixas de e-mail não responderam. Reconecte o e-mail ou salve somente WhatsApp.");
+ try{await write(data,lease);}catch{throw new InboxPushRegistrationError("save_failed","A gravação não foi confirmada. Consulte o estado e tente novamente.");}
+ const saved=await inboxPushStatus(companyId,actor);
+ if(!saved.active||saved.deviceKey!==deviceKey(checkedEndpoint)||saved.until!==lease.until||saved.mailboxes!==sealed.length||saved.showDetails!==showDetails)throw new InboxPushRegistrationError("save_unconfirmed","A inscrição mudou durante a gravação. Consulte novamente antes de ativar.");
+ return saved;
 }
 export async function revokeInboxPush(companyId:string,actor:string){
  if(companyId!==pushCompany())return;
