@@ -164,6 +164,7 @@ export default function Atendimento() {
   const queueScope = useRef("");
   const viewGeneration = useRef(0);
   const queueRequest = useRef(0);
+  const chatRequest = useRef(0);
   const selection = useRef("");
   const queueSearch = useRef<HTMLInputElement>(null);
   const queuePanel = useRef<HTMLDivElement>(null);
@@ -268,12 +269,13 @@ export default function Atendimento() {
   const loadChat = useCallback(async (phone: string) => {
     if (!phone) return;
     const scope=viewGeneration.current;
+    const run=++chatRequest.current;
     try {
       const response = await fetch(`/api/atendimento?phone=${encodeURIComponent(phone)}`, { cache: "no-store", headers: requestHeaders() });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Atendimento indisponível.");
-      if (scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
-    } catch (error) { if (scope===viewGeneration.current && selection.current === phone) { setChat(null); setFeedback(error instanceof Error ? error.message : "Falha ao carregar."); } }
+      if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
+    } catch (error) { if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) { setFeedback(error instanceof Error ? error.message : "Falha ao carregar. Tente novamente."); } }
   }, [requestHeaders]);
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
