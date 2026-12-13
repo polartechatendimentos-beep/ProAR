@@ -51,7 +51,7 @@ async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:I
    const old=lease.cursor.mail[id]?.match(/^(\d+):(\d+)$/);
    if(lease.showDetails&&old&&old[1]===validity&&Number.isSafeInteger(next)&&next>Number(old[2])){
     const uid=next-1;
-    try{const row=await client.fetchOne(String(uid),{envelope:true,uid:true},{uid:true});if(row&&row.uid===uid&&row.envelope){const from=row.envelope.from?.[0];mailPreviews.push({at:row.envelope.date?.getTime()||0,preview:{sender:previewText(from?.name||from?.address,80),subject:previewText(row.envelope.subject||"(Sem assunto)",120)}});}}catch{/* channel-only notification if envelope unavailable */}
+    try{const row=await client.fetchOne(String(uid),{envelope:true,uid:true},{uid:true});if(row&&row.uid===uid&&row.envelope){const from=row.envelope.from?.[0];mailPreviews.push({at:Date.parse(String(row.envelope.date||""))||0,preview:{sender:previewText(from?.name||from?.address,80),subject:previewText(row.envelope.subject||"(Sem assunto)",120)}});}}catch{/* channel-only notification if envelope unavailable */}
    }
   }}
   catch{/* Keep previous markers on temporary failure. */}finally{client.close();}
