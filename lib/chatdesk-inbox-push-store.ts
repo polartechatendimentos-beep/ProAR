@@ -9,11 +9,12 @@ import {commitJsonState} from "@/lib/state-commit";
 import {encryptTenantSecret,decryptTenantSecret} from "@/lib/tenant-crypto";
 import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
-import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
+import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
 export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean};
 type Stored={companyId:string;revision:number;encrypted:string|null};
 export const pushCompany=()=>process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
+export function pushOperatorAllowed(actor:string){return allowedPushOperator(actor,process.env.PROAR_INBOX_PUSH_OPERATOR||"",process.env.PROAR_MANAGER_USER?.trim()||"admin");}
 export function pushConfig(){
  const actor=process.env.PROAR_INBOX_PUSH_OPERATOR?.trim(),key=process.env.PROAR_INBOX_PUSH_PRIVATE_KEY||"",subject=process.env.PROAR_INBOX_PUSH_SUBJECT||"";
  if(process.env.PROAR_INBOX_PUSH_ENABLED!=="true"||!actor||!key||!/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subject))return null;
@@ -64,7 +65,7 @@ export async function inboxPushStatus(companyId:string,actor:string){
 }
 export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number,subscriptionKeys:unknown,showDetails:boolean){
  const config=pushConfig();
- if(!config||companyId!==pushCompany()||actor!==config.actor)throw Error("Piloto não configurado para este operador.");
+ if(!config||companyId!==pushCompany()||!pushOperatorAllowed(actor))throw Error("Piloto não configurado para este operador.");
  const data=await read(companyId),now=Date.now();
  if(!Number.isFinite(sessionUntil)||sessionUntil<=now)throw Error("Sessão expirada.");
  const accounts=readWebmailAccounts(cookies,{company:companyId,actor},decryptTenantSecret);
@@ -86,7 +87,7 @@ export async function runInboxPush(){
  if(!config){if(process.env.PROAR_INBOX_PUSH_OPERATOR){const data=await read(pushCompany());if(data.lease)await write(data,null);}return {enabled:false};}
  const data=await read(pushCompany()),lease=data.lease;
  if(!lease)return {enabled:true,active:false};
- if(lease.until<=Date.now()||lease.actor!==config.actor){await write(data,null);return {enabled:true,active:false};}
+ if(lease.until<=Date.now()||!pushOperatorAllowed(lease.actor)){await write(data,null);return {enabled:true,active:false};}
  const current=await snapshot(lease),change=changedInbox(lease.cursor,current.cursor);
  if(!change.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false};}
  // Claim the cursor first to prevent concurrent cron runs from sending the same alert.
