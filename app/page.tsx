@@ -4830,11 +4830,11 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
         </header>
 
         <nav inert={orderSaveBusy} className="os-create-tabs" aria-label="Etapas da nova ordem">
-          <button type="button" className={orderTab === "Geral" ? "active" : ""} aria-pressed={orderTab === "Geral"} onClick={() => setOrderTab("Geral")}><FileText size={14}/><span className="os-tab-full">1. Básico</span><span className="os-tab-short">Básico</span></button>
-          <button type="button" className={orderTab === "Serviços e produtos" ? "active" : ""} aria-pressed={orderTab === "Serviços e produtos"} onClick={() => setOrderTab("Serviços e produtos")}><Wrench size={14}/><span className="os-tab-full">2. Serviços e produtos</span><span className="os-tab-short">Serviços</span></button>
-          <button type="button" className={orderTab === "Equipamentos" ? "active" : ""} aria-pressed={orderTab === "Equipamentos"} onClick={() => setOrderTab("Equipamentos")}><Boxes size={14}/><span className="os-tab-full">3. Equipamentos ({selectedEquipmentIds.length})</span><span className="os-tab-short">Equipamentos</span></button>
-          <button type="button" className={orderTab === "Valores" ? "active" : ""} aria-pressed={orderTab === "Valores"} onClick={() => setOrderTab("Valores")}><CircleDollarSign size={14}/><span className="os-tab-full">4. Valores</span><span className="os-tab-short">Valores</span></button>
-          <button type="button" className={orderTab === "Anexos" ? "active" : ""} aria-pressed={orderTab === "Anexos"} onClick={() => setOrderTab("Anexos")}><ImagePlus size={14}/><span className="os-tab-full">5. Anexos</span><span className="os-tab-short">Anexos</span></button>
+          <button type="button" className={orderTab === "Geral" ? "active" : ""} aria-pressed={orderTab === "Geral"} onClick={() => setOrderTab("Geral")}><FileText size={14}/><span className="os-tab-full">Básico</span><span className="os-tab-short">Básico</span></button>
+          <button type="button" className={orderTab === "Serviços e produtos" ? "active" : ""} aria-pressed={orderTab === "Serviços e produtos"} onClick={() => setOrderTab("Serviços e produtos")}><Wrench size={14}/><span className="os-tab-full">Serviços e produtos</span><span className="os-tab-short">Serviços</span></button>
+          <button type="button" className={orderTab === "Equipamentos" ? "active" : ""} aria-pressed={orderTab === "Equipamentos"} onClick={() => setOrderTab("Equipamentos")}><Boxes size={14}/><span className="os-tab-full">Equipamentos ({selectedEquipmentIds.length})</span><span className="os-tab-short">Equip.</span></button>
+          <button type="button" className={orderTab === "Valores" ? "active" : ""} aria-pressed={orderTab === "Valores"} onClick={() => setOrderTab("Valores")}><CircleDollarSign size={14}/><span className="os-tab-full">Valores</span><span className="os-tab-short">Valores</span></button>
+          <button type="button" className={orderTab === "Anexos" ? "active" : ""} aria-pressed={orderTab === "Anexos"} onClick={() => setOrderTab("Anexos")}><ImagePlus size={14}/><span className="os-tab-full">Anexos</span><span className="os-tab-short">Anexos</span></button>
         </nav>
 
         <div inert={orderSaveBusy} className="os-create-body" onScroll={event=>{
