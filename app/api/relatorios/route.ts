@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { ordensServico } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { readSession } from "@/lib/proar-auth";
-import { executionEvidence, reportCompany } from "@/lib/report-evidence";
+import { executionEvidence, reportCompany, validateReportAttachments, optionalSchedule } from "@/lib/report-evidence";
 
 export async function GET(request: Request) {
   try {
@@ -30,6 +30,10 @@ export async function POST(request: Request) {
     if (![body.clienteNome, body.clienteCnpjCpf, body.endereco].every(v => typeof v === "string" && v.trim())) return NextResponse.json({ success: false, error: "Preencha cliente, documento e endereço." }, { status: 400 });
     const evidence = executionEvidence(body.checkIn, body.checkOut);
     if (!evidence) return NextResponse.json({ success: false, error: "Informe horários reais e válidos de execução." }, { status: 400 });
+    const attachments = validateReportAttachments(body.checklist, body.fotosAntes, body.fotosDepois);
+    if (!attachments) return NextResponse.json({ success: false, error: "Checklist ou fotos inválidos." }, { status: 400 });
+    const schedule = optionalSchedule(body.dataAgendamento);
+    if (schedule === undefined) return NextResponse.json({ success: false, error: "Data de agendamento inválida." }, { status: 400 });
     const newOs = await db.insert(ordensServico).values({
       companyId,
       numeroTarefa: body.numeroTarefa || `77${Math.floor(100000 + Math.random() * 900000)}`,
@@ -40,7 +44,7 @@ export async function POST(request: Request) {
       clienteEmail: body.clienteEmail,
       equipe: body.equipe || "TEAM 11",
       tipoTarefa: body.tipoTarefa || "Higienização",
-      dataAgendamento: body.dataAgendamento ? new Date(body.dataAgendamento) : new Date(),
+      dataAgendamento: schedule,
       checkIn: evidence.checkIn,
       checkOut: evidence.checkOut,
       duracao: evidence.duration,
@@ -48,9 +52,7 @@ export async function POST(request: Request) {
       endereco: body.endereco,
       orientacao: body.orientacao,
       relatoExecucao: body.relatoExecucao,
-      checklist: body.checklist || {},
-      fotosAntes: body.fotosAntes || [],
-      fotosDepois: body.fotosDepois || [],
+      ...attachments,
       assinaturaTecnicoNome: body.assinaturaTecnicoNome,
       assinaturaTecnicoDoc: body.assinaturaTecnicoDoc,
       assinaturaClienteNome: body.assinaturaClienteNome,
