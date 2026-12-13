@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
@@ -17,6 +19,18 @@ export async function GET(request: NextRequest) {
     : reply({ error: "Entre no ProAR para acessar a Central de Atendimento." }, 401);
   try {
     await assertActiveWhatsAppCompany(access.companyId);
+    if (request.nextUrl.searchParams.has("avisos")) {
+      const checkedAt=Date.now();
+      const queue=await listChats(access.companyId,access.actor,0);
+      const signals=queue.items.flatMap(chat=>{
+        const incoming=latestChatInbound(chat);
+        if(incoming?.direction!=="in"||!incoming.id)return [];
+        const value=Date.parse(incoming.at);
+        if(!Number.isFinite(value)||value>checkedAt+60_000)return [];
+        return [{key:createHash("sha256").update(JSON.stringify([chat.phone,incoming.id])).digest("hex"),target:"",value}];
+      });
+      return reply({signals,checkedAt});
+    }
     const phone = request.nextUrl.searchParams.get("phone");
     if (phone) {
       const chat = await readChat(access.companyId, phone);

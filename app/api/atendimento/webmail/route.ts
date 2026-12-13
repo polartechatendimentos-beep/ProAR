@@ -55,6 +55,17 @@ export async function GET(req: NextRequest) {
   const available = accountList(accounts);
   if(query.has("context")&&!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Seu perfil não pode consultar clientes."},403);
   if (query.has("accounts")) return json({accounts:available});
+  if (query.has("avisos")) {
+    const snapshots=await Promise.all([...accounts.values()].map(async ({id,login})=>{
+      try{return await withInbox(login,async client=>{
+        if(!client.mailbox)return null;
+        const end=client.mailbox.exists;
+        const rows=end?await client.fetchAll(Math.max(1,end-19)+":"+end,{uid:true}):[];
+        return {key:id,validity:String(client.mailbox.uidValidity),uids:rows.map(row=>row.uid)};
+      });}catch{return null;}
+    }));
+    return json({boxes:snapshots.filter(box=>box!==null),connected:accounts.size,unavailable:snapshots.filter(box=>box===null).length});
+  }
   if (query.has("watch")) {
     const snapshots = await Promise.all([...accounts.values()].map(async ({id,login}) => {
       try {return await withInbox(login,async client=>{
