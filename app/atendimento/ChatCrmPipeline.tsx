@@ -7,6 +7,7 @@ import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
 import {maintenanceReview} from "../../lib/chatdesk-maintenance-review";
 import {agendaToday} from "../../lib/agenda-calendar";
 import {reactivationCandidates} from "../../lib/chatdesk-reactivation";
+import {loyaltyReview} from "../../lib/chatdesk-loyalty-review";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -104,6 +105,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
+ const loyaltyItems=loyaltyReview(allItems);
  const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
  const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
  const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
@@ -173,6 +175,15 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Revisar retorno comercial</button>}
    </article>)}
    <small>Confira histórico completo e autorização de contato antes de enviar. Nenhuma campanha é disparada automaticamente.</small>
+  </details>}
+  {board&&<details className={styles.crmRecoveryPanel}>
+   <summary>Fidelização · {loyaltyItems.length} clientes recorrentes para revisar</summary>
+   <small>Clientes elegíveis com pelo menos duas OS concluídas distintas no histórico recente visível. Não é uma classificação de toda a carteira nem concede benefícios automaticamente.</small>
+   {loyaltyItems.length===0&&<p>Nenhum cliente recorrente elegível nesta página.</p>}
+   {loyaltyItems.map(({customerId,phone,customerName,completed})=><article key={customerId} className={styles.crmCardActions}>
+    <span><strong>{customerName}</strong> · {completed} serviços concluídos no histórico visível</span>
+    {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar relacionamento</button>}
+   </article>)}
   </details>}
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
