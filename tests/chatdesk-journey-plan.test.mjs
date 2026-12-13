@@ -11,3 +11,9 @@ test('rejects invalid dates and unsupported intervals',()=>{
  assert.deepEqual(journeyPlan(groups,'all','2026-02-30',3),[]);
  assert.deepEqual(journeyPlan(groups,'all','2026-12-30',-1),[]);
 });
+
+test('moves weekend dates to Monday only when enabled',()=>{
+ assert.equal(journeyPlan(groups,'all','2026-12-11',1,true)[0].due,'2026-12-14');
+ assert.equal(journeyPlan(groups,'all','2026-12-12',1,true)[0].due,'2026-12-14');
+ assert.equal(journeyPlan(groups,'all','2026-12-11',1,false)[0].due,'2026-12-12');
+});
