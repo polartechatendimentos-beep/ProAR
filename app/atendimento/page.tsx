@@ -292,6 +292,46 @@ export default function Atendimento() {
     setMobilePane("conversa");
     void loadChat(phone);
   },[loadChat,companyId]);
+  // Notification links contain only an opaque destination. Resolve it in the
+  // authenticated tenant and also handle clicks when this tab is already open.
+  const notificationActor=queue?.actor.username;
+  useEffect(()=>{
+    if(!companyId||!notificationActor)return;
+    let active:AbortController|null=null;
+    const navigate=async()=>{
+      const params=new URLSearchParams(window.location.hash.slice(1));
+      const channel=params.get("notificacao");
+      if(channel!=="email"&&channel!=="whatsapp")return;
+      active?.abort();
+      const controller=new AbortController();active=controller;
+      const generation=viewGeneration.current,hash=window.location.hash;
+      const current=()=>!controller.signal.aborted&&generation===viewGeneration.current&&window.location.hash===hash;
+      await Promise.resolve();
+      if(!current())return;
+      setTab("Atendimentos");setInboxChannel(channel);setMailRequest(null);
+      setWebmailOpen(channel==="email");setFullMailbox(channel==="email");setMobilePane("fila");
+      selection.current="";setSelected("");setChat(null);pending.current=null;
+      setLinkedMessage("");setLinkStatus("");setFeedback("");setSearch("");setMine(false);setSector("Todos");setWaitingOnly(false);setSupervisorOnly(false);setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});setMessageFilters({from:"",to:"",media:""});setThreadQuery("");setTargetKey("");
+      if(channel==="whatsapp"){
+        const target=params.get("destino");
+        if(target&&/^[a-f0-9]{64}$/.test(target)){
+          try{
+            const response=await fetch("/api/atendimento/webmail/push/target?target="+encodeURIComponent(target),{headers:requestHeaders(),cache:"no-store",signal:controller.signal});
+            const result=await response.json();
+            if(!current())return;
+            if(response.ok&&typeof result.phone==="string"&&/^[1-9]\d{9,14}$/.test(result.phone)){
+              selection.current=result.phone;setSelected(result.phone);setMobilePane("conversa");setDetailView("Detalhes");setContextTab("Cliente");setOrderId("");setNote(false);setQuickReplyQuery("");setConsentReason("");
+              void loadChat(result.phone);
+            }else setFeedback("Conversa da notificação não localizada. Consulte as entradas recentes do WhatsApp.");
+          }catch{if(current())setFeedback("Não foi possível abrir a conversa da notificação. Consulte a fila.");}
+        }
+      }
+      if(current())window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
+    };
+    const listener=()=>{void navigate();};
+    listener();window.addEventListener("hashchange",listener);
+    return()=>{active?.abort();window.removeEventListener("hashchange",listener);};
+  },[companyId,notificationActor,requestHeaders,loadChat]);
   useEffect(() => {
     if(signedOut || accessDenied) return;
     const refreshVisible=()=>{if(document.visibilityState==="visible"){void loadQueue();if(selected)void loadChat(selected);}};
