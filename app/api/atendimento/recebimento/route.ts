@@ -9,7 +9,7 @@ import { latestChatInbound } from "@/lib/chatdesk-next-action";
 export const runtime = "nodejs";
 export const maxDuration=60;
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
-class ReceptionTargetError extends Error { constructor(message:string,public status:number){super(message);} }
+class ReceptionTargetError extends Error { status:number; constructor(message:string,status:number){super(message);this.status=status;} }
 function receptionTarget(request:NextRequest,access:NonNullable<ReturnType<typeof chatAccess>>){
     // Use a direct tenant origin only when the signed session belongs to that
     // exact subdomain. The shared origin remains the default for other setups.
