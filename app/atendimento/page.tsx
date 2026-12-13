@@ -996,8 +996,8 @@ export default function Atendimento() {
               data-mail-tone={mailPalette[item.accountId]} data-unread={item.unread}>
               <button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}>
                 <ContactAvatar name={item.sender} stableKey={item.sender}/>
-                <span className={styles.contactBody}><strong>{item.sender}</strong><span className={styles.mailSubject}>{item.subject}</span>
-                  <span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address}</small>
+                <span className={styles.contactBody}><strong><MessageHighlight text={item.sender} ranges={messageMatches(item.sender,search)}/></strong><span className={styles.mailSubject}><MessageHighlight text={item.subject} ranges={messageMatches(item.subject,search)}/></span>
+                  <span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}><MessageHighlight text={item.address} ranges={messageMatches(item.address,search)}/></small>
                   {item.unread&&<small>Não lido</small>}{item.date&&<time dateTime={item.date}>{stamp(item.date)}</time>}</span></span>
               </button>
             </div>;

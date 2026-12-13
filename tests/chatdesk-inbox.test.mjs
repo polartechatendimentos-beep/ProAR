@@ -31,3 +31,11 @@ test("contadores dos canais acompanham a mesma busca e as restrições da fila",
    }
  }
 });
+
+test("busca de e-mail localiza cada campo e descarta coincidência entre remetente e assunto",()=>{
+ const rows=[email(1,m.date,{sender:"Ana Júlia",subject:"Revisão de proposta",address:"comercial@example.test"})];
+ for(const search of ["julia","revisao","COMERCIAL@"]) {
+   assert.deepEqual(keys(inboxView([],rows,{...preferences,search})),[1]);
+ }
+ assert.deepEqual(keys(inboxView([],rows,{...preferences,search:"Júlia Revisão"})),[]);
+});

@@ -654,3 +654,35 @@ test('preserves captions and quoted references for wrapped media in both directi
     assert.equal(option.text, 'Agendar visita');
   }
 });
+
+test("a mesma saída do WhatsApp Web aparece uma vez por empresa, mesmo com telefone e ID iguais", async () => {
+  const file = new URL('../app/api/whatsapp/web/events/[companyId]/route.ts', import.meta.url);
+  const source = stripTypeScriptTypes(await readFile(file, 'utf8')).replace(/^import .*;$/gm, '').replace(/^export /gm, '');
+  const chats = new Map();
+  const secret = "fixture-segura".repeat(4);
+  const handler = runInNewContext(source+'\nPOST', {
+    NextResponse: {json: (body, init) => ({body, status:init?.status ?? 200})},
+    validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery,
+    chronologicalMessages, insertObservedMessage, structuredClone, requiredSecret: () => secret,
+    assertActiveWhatsAppCompany: async () => {}, recordWhatsAppSync: async () => {},
+    evolutionConnection: async company => ({config:{instance:company}}),
+    changeChat: async (company, phone, change) => {
+      const key = company + "/" + phone;
+      const next = change(chats.get(key));
+      if (next) chats.set(key,next);
+    },
+  });
+  function observe(company, instance, text) {
+    const body = {event:"MESSAGES_UPSERT", instance, data:{key:{id:"fixture-external",fromMe:true,remoteJid:"5517999990000@s.whatsapp.net"},messageTimestamp:1797100000,message:{conversation:text}}};
+    return handler({headers:new Headers({"x-proar-webhook-secret":chatWebhookToken(company,secret)}),text:async()=>JSON.stringify(body)}, {params:{companyId:company}});
+  }
+  assert.equal((await observe("alfa","beta","Instância incorreta")).status,403);
+  for (const company of ["alfa","beta"]) {
+    for (let attempt=0; attempt<2; attempt++) assert.equal((await observe(company,company,company)).status,200);
+    const messages=chats.get(company+"/5517999990000").messages;
+    assert.equal(messages.length,1);
+    const [message]=messages;
+    assert.deepEqual([message.direction,message.actor,message.text,message.providerMessageId],["out","WhatsApp Web",company,"fixture-external"]);
+  }
+  assert.equal(chats.size,2);
+});
