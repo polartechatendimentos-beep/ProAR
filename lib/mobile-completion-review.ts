@@ -1,3 +1,4 @@
+import {hasOpenIncident} from "./mobile-operational-review.ts";
 import {createHash} from "node:crypto";
 import {FieldSupportError} from "./field-support-error.ts";
 type Row=Record<string,unknown>;
@@ -8,7 +9,7 @@ function stable(v:unknown):unknown{
  return v;
 }
 export function completionEvidenceHash(order:Row){
- const keys=["id","customerId","client","unit","roomId","sectorId","unitId","structureId","service","serviceType","employeeId","techId","tech","checkInAt","fieldAttendancePaused","equipmentId","equipmentIds","diagnosis","executedService","fieldObservations","fieldMeasurements","mobileChecklist","photos","customerSignature","customerSignatureName","equipmentLabelAbsent","equipmentLabelAbsentReason","catalogItems","fieldExceptions"];
+ const keys=["id","customerId","client","unit","roomId","sectorId","unitId","structureId","service","serviceType","employeeId","techId","tech","checkInAt","fieldAttendancePaused","equipmentId","equipmentIds","diagnosis","executedService","fieldObservations","fieldMeasurements","mobileChecklist","photos","customerSignature","customerSignatureName","equipmentLabelAbsent","equipmentLabelAbsentReason","catalogItems","fieldExceptions","fieldIncidents"];
  return createHash("sha256").update(JSON.stringify(stable(Object.fromEntries(keys.map(k=>[k,order[k]??null]))))).digest("hex");
 }
 const who=(v:unknown)=>typeof v==="string"?v.trim().toLowerCase():"";
@@ -24,11 +25,12 @@ export function decideCompletionReview(order:Row,actor:string,approved:boolean,r
  const r=completionReview(order);
  if(!r||r.status!=="pending"||!who(actor)||who(actor)===who(r.requestedBy))throw new FieldSupportError("A decisão exige outro supervisor e uma revisão pendente.",403);
  if(typeof reason!=="string"||reason.trim().length<10||reason.length>1000)throw new FieldSupportError("Informe uma justificativa de 10 a 1000 caracteres.");
+ if(approved&&hasOpenIncident(order))throw new FieldSupportError("Resolva as ocorrências registradas antes de aceitar a conferência.",409);
  if(approved&&r.evidenceHash!==completionEvidenceHash(order))throw new FieldSupportError("Evidências alteradas. Devolva para nova revisão.",409);
  return {...r,status:approved?"accepted" as const:"returned" as const,decidedBy:who(actor),decidedAt:now,reason:reason.trim()};
 }
 export function assertCompletionReview(order:Row,next:Row){
  if(order.fieldCompletionReviewRequired!==true&&!completionReview(order))return;
  const r=completionReview(order);
- if(!r||r.status!=="accepted"||!who(r.decidedBy)||who(r.decidedBy)===who(r.requestedBy)||!r.decidedAt||r.evidenceHash!==completionEvidenceHash(order)||r.evidenceHash!==completionEvidenceHash(next))throw new FieldSupportError("A conclusão supervisionada exige aprovação independente das evidências atuais.",409);
+ if(hasOpenIncident(next)||!r||r.status!=="accepted"||!who(r.decidedBy)||who(r.decidedBy)===who(r.requestedBy)||!r.decidedAt||r.evidenceHash!==completionEvidenceHash(order)||r.evidenceHash!==completionEvidenceHash(next))throw new FieldSupportError("A conclusão supervisionada exige aprovação independente das evidências atuais.",409);
 }
