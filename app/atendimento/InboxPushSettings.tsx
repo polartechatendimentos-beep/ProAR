@@ -1,47 +1,54 @@
 "use client";
 import {useEffect,useState} from "react";
+import {readPushResponse} from "@/lib/chatdesk-push-client";
 type Status={enabled:boolean;publicKey?:string;active?:boolean;until?:number|null;showDetails?:boolean;reason?:string;mailboxes?:number;deviceKey?:string|null};
 const endpoint="/api/atendimento/webmail/push";
 function decodeKey(key:string){const value=key.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(value+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));}
 async function withDeadline<T>(task:Promise<T>,message:string,ms=12000):Promise<T>{let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([task,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}finally{if(timer)clearTimeout(timer);}}
 async function localDeviceKey(endpoint:string){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");}
 export function InboxPushSettings({companyId}:{companyId:string}){
- const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(false),[consent,setConsent]=useState(false),[details,setDetails]=useState(false),[refresh,setRefresh]=useState(0),[localKey,setLocalKey]=useState(""),[failure,setFailure]=useState(""),[stage,setStage]=useState("");
+ const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(false),[consent,setConsent]=useState(false),[details,setDetails]=useState(false),[refresh,setRefresh]=useState(0),[localKey,setLocalKey]=useState(""),[failure,setFailure]=useState(""),[stage,setStage]=useState(""),[checking,setChecking]=useState(true),[needsCheck,setNeedsCheck]=useState(false);
+ const locked=busy||checking;
  const activeHere=Boolean(status?.active&&status.deviceKey&&status.deviceKey===localKey);
  useEffect(()=>{
   const controller=new AbortController();
-  fetch(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();return r.json();}).then(async(d:Status)=>{
+  setChecking(true);
+  readPushResponse(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal},12000).then(async({response,data:d}:{response:Response;data:Status})=>{
+    if(!response.ok||typeof d?.enabled!=="boolean")throw Error();
     let key="";
-    try{if(d.enabled&&"serviceWorker" in navigator&&"PushManager" in window){const worker=await navigator.serviceWorker.getRegistration("/");const sub=await worker?.pushManager.getSubscription();if(sub)key=await localDeviceKey(sub.endpoint);}}catch{}
-    if(!controller.signal.aborted){setLocalKey(key);setStatus(d);setDetails(d.showDetails===true);setMail(Boolean(d.mailboxes));setNotice("");setFailure("");}
-  }).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar notificações em segundo plano.");});
+    try{if(d.enabled&&"serviceWorker" in navigator&&"PushManager" in window){const worker=await withDeadline(navigator.serviceWorker.getRegistration("/"),"",3000);const sub=await withDeadline(worker?.pushManager.getSubscription()??Promise.resolve(null),"",3000);if(sub)key=await localDeviceKey(sub.endpoint);}}catch{}
+    if(!controller.signal.aborted){setLocalKey(key);setStatus(d);setDetails(d.showDetails===true);setMail(Boolean(d.mailboxes));setNotice("");setFailure("");setNeedsCheck(false);setConsent(false);}
+  }).catch(()=>{if(!controller.signal.aborted){setNotice("Não foi possível conferir a inscrição. Tente consultar novamente.");setNeedsCheck(true);}}).finally(()=>{if(!controller.signal.aborted)setChecking(false);});
   return ()=>controller.abort();
  },[companyId,refresh]);
  async function activate(includeMail=mail){
-  if(busy||!status?.publicKey||!consent)return;
+  if(locked||needsCheck||!status?.publicKey||!consent)return;
   if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){setNotice("Este navegador não oferece Web Push. Use o ProAR instalado em um navegador compatível.");return;}
   setBusy(true);setNotice("");setFailure("");setStage("Solicitando permissão…");
   try{
-   const permission=await Notification.requestPermission();
+   const permission=await withDeadline(Notification.requestPermission(),"O navegador não confirmou a permissão. Confira as configurações.",30000);
    if(permission!=="granted")throw Error("Permissão de notificações não concedida. Confira as configurações do navegador.");
    setStage("Preparando navegador…");
    await withDeadline(navigator.serviceWorker.register("/sw.js",{scope:"/"}),"Não foi possível iniciar o serviço de notificações. Abra no Chrome.");
    const worker=await withDeadline(navigator.serviceWorker.ready,"O navegador não ativou o serviço de notificações. Abra no Chrome e atualize a página.");
    const key=decodeKey(status.publicKey);
-   let sub=await worker.pushManager.getSubscription();
+   let sub=await withDeadline(worker.pushManager.getSubscription(),"O navegador não respondeu ao conferir a inscrição.");
    if(sub){const current=sub.options.applicationServerKey;if(!current||new Uint8Array(current).join(",")!==key.join(","))throw Error("Existe outra inscrição neste navegador. Desative-a nas configurações do site antes de continuar.");}
    else sub=await withDeadline(worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key}),"O navegador não confirmou a inscrição. Abra no Chrome e verifique as permissões.");
    const fingerprint=await localDeviceKey(sub.endpoint);
-   setStage("Salvando no servidor…");
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"enable",endpoint:sub.endpoint,keys:sub.toJSON().keys,includeMail,showDetails:details,consent:true})});
-   const data=await r.json();if(!r.ok||!data.active){setFailure(data.code||"");throw Error(data.error||"Inscrição não confirmada.");}
-   if(data.deviceKey!==fingerprint)throw Error("O servidor não confirmou este aparelho. Consulte novamente.");
-   setLocalKey(fingerprint);setStatus({...status,...data});setMail(Boolean(data.mailboxes));setDetails(data.showDetails===true);setConsent(false);setNotice("Notificações salvas e confirmadas neste aparelho. Envie uma notificação de teste para conferir a entrega.");
+   setStage("Confirmando notificações…");
+   const unconfirmed="Não deu para confirmar o salvamento. Toque em Conferir gravação antes de tentar de novo.";
+   const result=await readPushResponse(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"enable",registrationId:crypto.randomUUID(),endpoint:sub.endpoint,keys:sub.toJSON().keys,includeMail,showDetails:details,consent:true})},30000).catch(()=>{setNeedsCheck(true);throw Error(unconfirmed);});
+   const {response,data}=result;
+   if(response.status>=500||data?.code==="save_failed"||data?.code==="save_unconfirmed"){setNeedsCheck(true);throw Error(unconfirmed);}
+   if(!response.ok){setFailure(data?.code||"");throw Error(data?.error||"Não foi possível ativar as notificações.");}
+   if(data?.active!==true||data.deviceKey!==fingerprint){setNeedsCheck(true);throw Error(unconfirmed);}
+   setLocalKey(fingerprint);setStatus({...status,...data});setMail(Boolean(data.mailboxes));setDetails(data.showDetails===true);setConsent(false);setNotice("Salvo com sucesso neste aparelho. Envie uma notificação de teste para conferir a entrega.");
   }catch(e){setNotice(e instanceof Error?e.message:"Não foi possível ativar notificações.");}
   finally{setBusy(false);setStage("");}
  }
  async function sendTest(){
-  if(busy||!activeHere)return;setBusy(true);setNotice("");
+  if(locked||needsCheck||!activeHere)return;setBusy(true);setNotice("");
   try{
    if(!("serviceWorker" in navigator)||!("Notification" in window)||Notification.permission!=="granted")throw Error("Autorize as notificações deste navegador primeiro.");
    const worker=await navigator.serviceWorker.getRegistration("/");
@@ -58,7 +65,7 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   finally{setBusy(false);}
  }
  async function disable(){
-  if(busy)return;setBusy(true);setNotice("");
+  if(locked||needsCheck)return;setBusy(true);setNotice("");
   try{
    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"disable"})});
    if(!r.ok)throw Error("Revogação não confirmada. A autorização expira automaticamente.");
@@ -67,20 +74,20 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   }catch(e){setNotice(e instanceof Error?e.message:"Falha ao desativar.");}
   finally{setBusy(false);}
  }
- if(!status?.enabled){const reasons:Record<string,string>={admin_required:"Entre com um administrador autorizado.",company_not_enabled:"Notificações ainda não habilitadas para esta empresa.",server_unavailable:"Servidor de notificações indisponível ou configuração inválida.",operator_not_enabled:"O login desta sessão não está autorizado para o piloto."};return <section><small>{notice||(status?reasons[status.reason||""]||"Notificações indisponíveis.":"Consultando servidor de notificações…")}</small><button type="button" onClick={()=>setRefresh(n=>n+1)}>Consultar novamente</button></section>;}
+ if(!status?.enabled){const reasons:Record<string,string>={admin_required:"Entre com um administrador autorizado.",company_not_enabled:"Notificações ainda não habilitadas para esta empresa.",server_unavailable:"Servidor de notificações indisponível ou configuração inválida.",operator_not_enabled:"O login desta sessão não está autorizado para o piloto."};return <section><small>{notice||(status?reasons[status.reason||""]||"Notificações indisponíveis.":"Consultando servidor de notificações…")}</small><button type="button" disabled={checking} onClick={()=>{setChecking(true);setRefresh(n=>n+1);}}>Consultar novamente</button></section>;}
  return <section aria-label="Notificações no celular">
   <strong>Notificações no celular</strong>
   <small>No Android, abra o endereço no Chrome e permita notificações do site. WhatsApp e, opcionalmente, e-mail. Escolha se deseja mostrar prévias no aparelho. Piloto: um dispositivo por empresa, autorização de até uma hora.</small>
-  {activeHere&&status.until?<p role="status"><strong>Ativo neste aparelho.</strong> Salvo até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}. WhatsApp{status.mailboxes?" e "+status.mailboxes+" caixa(s) de e-mail":""}.</p>:<p role="status">{status.active?"Existe uma inscrição em outro aparelho. Ativar aqui substituirá a inscrição anterior.":"Ainda não há inscrição ativa. Confirme as opções e salve."}</p>}
-  <label><input type="checkbox" checked={mail} disabled={busy} onChange={e=>{setMail(e.target.checked);setConsent(false);}}/> Incluir caixas de e-mail conectadas</label>
-  <label><input type="checkbox" checked={details} disabled={busy} onChange={e=>{setDetails(e.target.checked);setConsent(false);}}/> Mostrar remetente, prévia do WhatsApp e assunto do e-mail (inclusive na tela bloqueada, conforme configuração do celular)</label>
+  {needsCheck?<p role="status">Estado atual não confirmado.</p>:activeHere&&status.until?<p role="status"><strong>Ativo neste aparelho.</strong> Salvo até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}. WhatsApp{status.mailboxes?" e "+status.mailboxes+" caixa(s) de e-mail":""}.</p>:<p role="status">{status.active?"Existe uma inscrição em outro aparelho. Ativar aqui substituirá a inscrição anterior.":"Ainda não há inscrição ativa. Confirme as opções e salve."}</p>}
+  <label><input type="checkbox" checked={mail} disabled={locked||needsCheck} onChange={e=>{setMail(e.target.checked);setConsent(false);}}/> Incluir caixas de e-mail conectadas</label>
+  <label><input type="checkbox" checked={details} disabled={locked||needsCheck} onChange={e=>{setDetails(e.target.checked);setConsent(false);}}/> Mostrar remetente, prévia do WhatsApp e assunto do e-mail (inclusive na tela bloqueada, conforme configuração do celular)</label>
   <small>Desmarque para receber somente o canal. A alteração entra em vigor após ativar ou renovar neste aparelho.</small>
-  <label><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> Autorizo consultas em segundo plano durante a sessão, inclusive o uso temporário das credenciais cifradas das caixas selecionadas.</label>
-  <button type="button" disabled={busy||!consent} onClick={()=>void activate()}>{stage|| (activeHere?"Salvar alterações / renovar":"Salvar e ativar notificações")}</button>
-  {(failure==="mail_not_connected"||failure==="mail_unavailable")&&consent&&<button type="button" disabled={busy} onClick={()=>void activate(false)}>Salvar somente WhatsApp</button>}
-  {activeHere&&<button type="button" disabled={busy} onClick={()=>void sendTest()}>Enviar notificação de teste</button>}
-  <button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Conferir gravação</button>
-  {status.active&&<button type="button" disabled={busy} onClick={()=>void disable()}>Desativar</button>}
+  <label><input type="checkbox" checked={consent} disabled={locked||needsCheck} onChange={e=>setConsent(e.target.checked)}/> Autorizo consultas em segundo plano durante a sessão, inclusive o uso temporário das credenciais cifradas das caixas selecionadas.</label>
+  <button type="button" disabled={locked||needsCheck||!consent} onClick={()=>void activate()}>{stage|| (activeHere?"Salvar alterações / renovar":"Salvar e ativar notificações")}</button>
+  {(failure==="mail_not_connected"||failure==="mail_unavailable")&&consent&&<button type="button" disabled={locked||needsCheck} onClick={()=>void activate(false)}>Salvar somente WhatsApp</button>}
+  {activeHere&&<button type="button" disabled={locked||needsCheck} onClick={()=>void sendTest()}>Enviar notificação de teste</button>}
+  <button type="button" disabled={locked} onClick={()=>{setChecking(true);setRefresh(n=>n+1);}}>{checking?"Conferindo…":"Conferir gravação"}</button>
+  {status.active&&<button type="button" disabled={locked||needsCheck} onClick={()=>void disable()}>Desativar</button>}
   {notice&&<p role="status">{notice}</p>}
  </section>;
 }
