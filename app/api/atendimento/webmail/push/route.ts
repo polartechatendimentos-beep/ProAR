@@ -1,13 +1,13 @@
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess} from "@/lib/chatdesk-store";
 import {readAuthBody,AuthRequestError,assertAuthOrigin} from "@/lib/auth-request-security";
-import {pushConfig,pushCompany,inboxPushStatus,registerInboxPush,revokeInboxPush} from "@/lib/chatdesk-inbox-push-store";
+import {pushConfig,pushCompany,pushOperatorAllowed,inboxPushStatus,registerInboxPush,revokeInboxPush} from "@/lib/chatdesk-inbox-push-store";
 export const runtime="nodejs";
 export const maxDuration=60;
 const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:{"Cache-Control":"private, no-store"}});
 function scope(request:NextRequest){
  const a=chatAccess(request),config=pushConfig();
- return a?.actor.admin&&a.companyId===pushCompany()&&a.actor.username===config?.actor?{a,config}:null;
+ return a?.actor.admin&&a.companyId===pushCompany()&&config&&pushOperatorAllowed(a.actor.username)?{a,config}:null;
 }
 function sessionUntil(request:NextRequest){
  const parts=(request.cookies.get("proar_session")?.value||"").split(".");
@@ -17,7 +17,10 @@ function sessionUntil(request:NextRequest){
  return 0;
 }
 export async function GET(request:NextRequest){
- const s=scope(request);if(!s)return reply({enabled:false});
+ const a=chatAccess(request);if(!a?.actor.admin)return reply({enabled:false,reason:"admin_required"});
+ if(a.companyId!==pushCompany())return reply({enabled:false,reason:"company_not_enabled"});
+ if(!pushConfig())return reply({enabled:false,reason:"server_unavailable"});
+ const s=scope(request);if(!s)return reply({enabled:false,reason:"operator_not_enabled"});
  try{return reply({enabled:true,publicKey:s.config!.publicKey,...await inboxPushStatus(s.a.companyId,s.a.actor.username)});}
  catch{return reply({error:"Consulta indisponível."},503);}
 }
