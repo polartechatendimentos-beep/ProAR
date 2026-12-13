@@ -1,8 +1,12 @@
 import {journeyPriority,type JourneyKind} from "./chatdesk-journey-preview.ts";
 import {validAgendaDate,shiftAgendaDate} from "./agenda-calendar.ts";
-export function journeyPlan(groups:Record<JourneyKind,readonly {phone:string}[]>,selected:JourneyKind|"all",today:string,delay:number){
+export function journeyPlan(groups:Record<JourneyKind,readonly {phone:string}[]>,selected:JourneyKind|"all",today:string,delay:number,businessDays=false,excludedDates:readonly string[]=[]){
  if(!validAgendaDate(today)||![0,1,3,7,15,30].includes(delay))return [];
- const due=shiftAgendaDate(today,delay);
+ let due=shiftAgendaDate(today,delay);
+ const excluded=new Set(excludedDates.filter(validAgendaDate));
+ const blocked=(day:string)=>excluded.has(day)||(businessDays&&[0,6].includes(new Date(day+"T12:00:00Z").getUTCDay()));
+ for(let i=0;i<366&&blocked(due);i++)due=shiftAgendaDate(due,1);
+ if(blocked(due))return [];
  const seen=new Set<string>();
  const plan:{phone:string;kind:JourneyKind;due:string}[]=[];
  for(const kind of journeyPriority){
