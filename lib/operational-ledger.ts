@@ -166,7 +166,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for(const order of list(next.serviceOrders)){
     const before=previousOrders.get(order.id);
     if(order.id===trustedCompletionReviewOrderId)continue;
-    if(!same(before?.fieldCompletionReviewRequired,order.fieldCompletionReviewRequired)||!same(before?.fieldCompletionReview,order.fieldCompletionReview))throw new OperationError("A revisão supervisionada é controlada pelo fluxo Mobile.",409);
+    if(["fieldCompletionReviewRequired","fieldCompletionReview","fieldContractSla","fieldSlaHistory","fieldIncidents"].some(key=>!same(before?.[key],order[key])))throw new OperationError("A revisão supervisionada é controlada pelo fluxo Mobile.",409);
     const closed=(v:unknown)=>/conclu[ií]d|finalizad|encerrad/i.test(String(v??""));
     if((before?.fieldCompletionReviewRequired===true||before?.fieldCompletionReview)&&!closed(before?.status)&&closed(order.status))throw new OperationError("Finalize esta OS pelo fluxo de conclusão supervisionada no Mobile.",409);
   }
