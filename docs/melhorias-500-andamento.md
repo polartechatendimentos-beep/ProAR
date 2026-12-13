@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 126 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 154 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 66, 72, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 128 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–65, 67–71, 73–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 152 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -737,3 +737,5 @@ No item 173, o botão da própria OS em espera abre o formulário com a OS, a du
 **Reconferência de origem em 13/12.** Os merges #415 (7d339479), #416 (d7f1700c) e #417 (fe1f626e) são ancestrais da revisão de desenvolvimento a5389e93. Isso comprova o histórico Git; a homologação dos fluxos permanece necessária. #387 e #399 continuam abertos nas revisões a0c8e623 e 720c8af2. Confrontar as adaptações registradas do PDV e de cadastros com essas revisões na entrega conjunta.
 
 **238 — revisão da redução de fotos.** O operador pode comparar os tamanhos e restaurar a foto original na mesma posição do lote antes de enviar. A cópia reduzida recebe outra chave de envio. Restaurar a original recupera seu arquivo e chave; o limite continua aplicado ao arquivo escolhido. Em 13/12 passaram 46 testes direcionados. Com decodificação e canvas simulados, uma foto fictícia de 3.200 × 2.400 foi dimensionada para 1.600 × 1.200 e a referência original permaneceu disponível. Pendente testar redução nativa e restauração no celular com sessão de prévia.
+
+**66 e 72 — frequência do defeito e código de erro na ficha (parcialmente validados).** A triagem reconhece relatos explícitos de defeito contínuo ou intermitente e conserva a grafia dos códigos alfanuméricos reconhecidos. O teste usa e04-A, corrige para E-07 e verifica que um número de orçamento, uma negativa e uma referência à manutenção contínua não substituem a frequência ou o código informado. A ficha exibe ambos os dados junto ao relato para conferência pelo atendente. Passaram 47 testes direcionados. Falta homologar a conversa autenticada e ampliar a cobertura para outros formatos de código.

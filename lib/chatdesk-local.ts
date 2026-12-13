@@ -16,6 +16,8 @@ export type ServiceIntake = {
   updatedAt: string;
   service?: string;
   symptom?: string;
+  errorCode?: string;
+  faultFrequency?: string;
   since?: string;
   city?: string;
   district?: string;
@@ -429,6 +431,14 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     facts.service = /\b(?:higienizacao|limpeza do ar)\b/.test(clue) ? "Higienização" : "Avaliação técnica";
   }
   else if (!aside && installationIntent.test(clue) && (!facts.symptom || correcting)) { facts.service = "Instalação"; facts.symptom = undefined; }
+  // Capture only an explicitly reported equipment code, preserving its spelling.
+  const reportedCode = value.match(/\b(?:c[oó]digo\s+de\s+(?:erro|falha)|erro)\s*[:=#-]?\s*((?:[a-z]{1,4}[-.]?)?\d[a-z\d]*(?:[-.\/][a-z\d]+)*)\b/iu)?.[1];
+  if (!aside && reportedCode && reportedCode.length <= 20) facts.errorCode = reportedCode;
+  if (!aside && facts.symptom) {
+    const frequency = clue.match(/^(?:e\s+)?(intermitente|continu[oa])\s*[.!]?$/u)
+      ?? clue.match(/\b(?:falha|defeito|problema|sintoma)\s+(?:e\s+)?(intermitente|continu[oa])\b/u);
+    if (frequency && !/\b(?:nao|sem|talvez)\b/.test(clue.slice(0,frequency.index).split(/[.!?;]/).at(-1) || "") && !clue.includes("?")) facts.faultFrequency = frequency[1] === "intermitente" ? "Intermitente" : "Contínuo";
+  }
   const namedCity = value.match(/(?:sou de|moro em|cidade de)\s+([\p{L}][\p{L} '’-]{1,55}?)(?=\s*(?:,|\bbairro\b|\/|[.!?]|$))/iu)?.[1];
   const bareDistrict = value.replace(intakeLocalCities, "").trim();
   const namedDistrict = bareDistrict.match(/\bbairro\s+([\p{L}][\p{L} '’-]{1,55})(?=[,.!?/]|$)/iu)?.[1];
