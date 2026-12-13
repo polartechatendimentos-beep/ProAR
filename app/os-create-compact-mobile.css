@@ -341,3 +341,87 @@
   .os-create-layer .os-create-premium .os-adjustments-link{min-width:40px;min-height:40px;padding:0 7px;font-size:10px}
   .os-create-layer .os-create-premium .os-create-customer{border-width:1px}
 }
+
+
+/* Compacta a primeira etapa em telas de celular e tablets estreitos. */
+@media(max-width:760px){
+  .os-create-layer .os-create-modal{max-height:100dvh!important}
+  .os-create-layer .os-create-breadcrumb{display:none}
+  .os-create-layer .os-create-header{padding:8px 12px!important;gap:8px}
+  .os-create-layer .os-create-title h2{font-size:18px!important;line-height:1.15}
+  .os-create-layer .os-create-title p{display:none}
+  .os-create-layer .os-create-head-actions .os-compact-toggle{display:none}
+  .os-create-layer .os-create-head-actions{gap:5px}
+  .os-create-layer .os-create-premium .os-create-tabs{
+    min-height:0;margin:0 8px;padding:5px 2px 6px;border:1px solid rgba(52,187,203,.22);
+    border-radius:8px;background:rgba(3,20,35,.45)
+  }
+  .os-create-layer .os-create-premium .os-create-tabs button{
+    min-height:48px;gap:3px;padding:2px 1px;font-size:10px;line-height:1.05
+  }
+  .os-create-layer .os-create-premium .os-create-tabs button::before{width:21px;height:21px;font-size:10px}
+  .os-create-layer .os-create-premium .os-create-tabs button::after{top:12px;left:calc(50% + 12px);right:calc(-50% + 12px)}
+  .os-create-layer .os-create-body{padding:7px!important}
+  .os-create-layer .os-create-general .os-create-left{gap:6px}
+  .os-create-layer .os-create-premium .os-create-card{
+    padding:10px!important;border-radius:10px
+  }
+  .os-create-layer .os-create-premium .os-create-card-head{
+    min-height:25px;margin-bottom:6px!important;padding-bottom:5px!important
+  }
+  .os-create-layer .os-create-premium .os-create-card-head>span{font-size:12px}
+  .os-create-layer .os-create-premium .os-create-card-head svg{width:16px;height:16px}
+  .os-create-layer .os-create-customer label,
+  .os-create-layer .os-create-service label{gap:4px;font-size:11px}
+  .os-create-layer .os-create-customer input,
+  .os-create-layer .os-create-customer select,
+  .os-create-layer .os-create-service input,
+  .os-create-layer .os-create-service select{
+    min-height:42px!important;padding:8px 10px!important;font-size:15px!important
+  }
+  .os-create-layer .os-create-customer .inline-create-link{
+    min-height:32px;margin-top:2px;padding:3px 0;font-size:10px
+  }
+  .os-create-layer .os-create-service textarea{
+    min-height:58px!important;height:58px;padding:8px 10px!important;font-size:14px!important
+  }
+  .os-create-layer .os-create-service .os-create-card-head:not(:first-child){margin-top:5px}
+  .os-create-layer .os-create-schedule{margin:0!important;padding:9px 10px!important}
+  .os-create-layer .os-create-schedule .os-create-card-head{margin-bottom:5px!important}
+  .os-create-layer .os-create-schedule .os-create-location-grid{gap:6px}
+  .os-create-layer .os-create-schedule input{
+    min-height:42px!important;padding:7px 9px!important;font-size:14px!important
+  }
+  .os-create-layer .os-create-step-actions{gap:8px;padding:9px 10px}
+  .os-create-layer .os-create-step-actions-copy b{font-size:12px}
+  .os-create-layer .os-create-step-actions-copy small{font-size:9px}
+  .os-create-layer .os-create-step-actions-buttons button{min-height:38px;font-size:10px}
+  .os-create-layer .os-create-footer{padding:6px 8px max(6px,env(safe-area-inset-bottom))!important}
+}
+@media(max-width:620px){
+  .os-create-layer .os-create-premium .os-create-tabs button{min-height:46px}
+  .os-create-layer .os-create-premium .os-create-tabs .os-tab-full{font-size:8px}
+}
+
+/* Optional OS context stays compact until the technician opens it. */
+.os-create-layer .os-create-context,
+.os-create-layer .os-create-observations{margin:0!important;padding:0 12px!important;border:1px solid rgba(104,171,194,.32);border-radius:12px;background:rgba(8,34,48,.58)}
+.os-create-layer .os-create-context>summary,
+.os-create-layer .os-create-observations>summary{display:flex;align-items:center;gap:8px;min-height:42px;cursor:pointer;list-style:none;color:#d8edf5;font-size:13px;font-weight:700}
+.os-create-layer .os-create-context>summary::-webkit-details-marker,
+.os-create-layer .os-create-observations>summary::-webkit-details-marker{display:none}
+.os-create-layer .os-create-context>summary::after,
+.os-create-layer .os-create-observations>summary::after{content:"+";margin-left:auto;color:#43d8e8;font-size:18px;font-weight:600}
+.os-create-layer .os-create-context[open]>summary::after,
+.os-create-layer .os-create-observations[open]>summary::after{content:"−"}
+.os-create-layer .os-create-context[open]>summary,
+.os-create-layer .os-create-observations[open]>summary{margin-bottom:8px;border-bottom:1px solid rgba(104,171,194,.2)}
+.os-create-layer .os-create-context[open]{padding-bottom:10px!important}
+.os-create-layer .os-create-context .os-create-card{margin:8px 0 0!important}
+.os-create-layer .os-create-observations-field{display:grid;gap:6px;padding:0 0 10px;color:#bad0dc;font-size:12px;font-weight:650}
+.os-create-layer .os-create-observations-field textarea{min-height:72px;resize:vertical}
+@media(max-width:760px){
+  .os-create-layer .os-create-context>summary,
+  .os-create-layer .os-create-observations>summary{min-height:38px;font-size:12px}
+  .os-create-layer .os-create-observations-field textarea{min-height:62px}
+}
