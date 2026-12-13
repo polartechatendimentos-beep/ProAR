@@ -307,6 +307,47 @@ test('provisioning verifies the tenant origin and leaves other provider instance
   assert.equal(writeCount,2);
 });
 
+test('reception diagnosis is read-only, scoped, and never exposes provider credentials or message contents', async () => {
+  const file = new URL('../app/api/atendimento/recebimento/route.ts', import.meta.url);
+  const source = stripTypeScriptTypes(await readFile(file,'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
+  const secret='fixture-secret'.repeat(3),companyId='fixture-a';
+  let admin=true,correctHook=true,providerFails=false,providerCalls=0;
+  const at='2026-12-13T12:13:00.000Z';
+  const handle=runInNewContext(source+'\nGET',{
+    URL,process:{env:{PROAR_WHATSAPP_WEBHOOK_BASE_URL:'https://proar.online'}},tenantSlugFromHost,chatWebhookToken,
+    NextResponse:{json:(body,init)=>({body,status:init?.status??200})},
+    chatAccess:()=>({companyId,actor:{admin},session:{companySlug:'empresa-a'}}),
+    assertActiveWhatsAppCompany:async id=>assert.equal(id,companyId),
+    evolutionConnection:async id=>({config:{id,key:'private-key-fixture'}}),requiredSecret:()=>secret,
+    evolutionRequestWithConfig:async(config,action)=>{
+      assert.equal(config.id,companyId);providerCalls++;
+      assert.ok(['instance/connectionState','webhook/find'].includes(action));
+      if(providerFails)throw Error('provider offline');
+      return action==='instance/connectionState'?{instance:{state:'open'}}:{webhook:{enabled:true,url:'https://empresa-a.proar.online/api/whatsapp/web/events/fixture-a',headers:{'x-proar-webhook-secret':correctHook?chatWebhookToken(companyId,secret):'invalid'},events:['MESSAGES_UPSERT','MESSAGES_UPDATE'],byEvents:false}};
+    },
+    listFullVisibleChats:async(id,actor,offset,limit)=>{
+      assert.equal(id,companyId);assert.equal(offset,0);assert.equal(limit,100);
+      return {items:[{messages:[{at,text:'private-message-fixture',direction:'in'}]}],hasMore:true};
+    },
+    latestChatInbound:chat=>chat.messages.at(-1),
+  });
+  const check=host=>handle({nextUrl:new URL(host)});
+  const valid=await check('https://empresa-a.proar.online');
+  assert.equal(valid.status,200);assert.equal(valid.body.connection,'open');assert.equal(valid.body.webhook,'configured');
+  assert.equal(valid.body.lastInbound,at);assert.equal(valid.body.partial,true);
+  assert.doesNotMatch(JSON.stringify(valid),/private-key-fixture|private-message-fixture|fixture-secret|x-proar-webhook-secret/);
+  correctHook=false;
+  assert.equal((await check('https://empresa-a.proar.online')).body.webhook,'needs_setup');
+  providerFails=true;
+  const failed=await check('https://empresa-a.proar.online');
+  assert.equal(failed.body.connection,'unknown');assert.equal(failed.body.webhook,'unknown');
+  const calls=providerCalls;
+  assert.equal((await check('https://empresa-b.proar.online')).status,403);
+  admin=false;
+  assert.equal((await check('https://empresa-a.proar.online')).status,403);
+  assert.equal(providerCalls,calls);
+});
+
 test('leak follow-up advances the conversation immediately without repeating the same response', () => {
   const start = Date.parse("2026-11-25T15:00:00Z");
   const now = start + 10_000, since = new Date(start).toISOString();
