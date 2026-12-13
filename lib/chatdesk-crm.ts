@@ -8,7 +8,7 @@ export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;
- budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;
+ budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;
 };
 export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
 export class CrmError extends Error {
@@ -104,7 +104,7 @@ function quoteStage(quote:Row,order:Row|undefined):CrmStage {
 }
 
 export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:CrmCapabilities,now=new Date()):CrmItem[]{
- const customer=customerFor(state,chat),base=rowBase(state,chat,customer);
+ const customer=customerFor(state,chat),base={...rowBase(state,chat,customer),postSaleReviewAllowed:Boolean(customer&&caps.draft&&!chat.optOut&&chat.followUpTask?.status!=="Pendente")};
  const existing=customer?linkedQuotes(state,chat,customer):[];
  const newDemand=availableDemand(chat,existing,state,customer);
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{

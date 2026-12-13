@@ -4,7 +4,7 @@ import {FieldServicePicker} from "./FieldServicePicker";
 import {automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps, type FieldOrderStep} from "@/lib/mobile-order-steps";
 import {reportConsistency} from "@/lib/mobile-workflow-insights";
 import { useEffect, useRef, useState } from "react";
-import { PhoneCall } from "lucide-react";
+import { CheckCircle2, MapPin, PhoneCall } from "lucide-react";
 import type { MobileFieldOrder } from "@/lib/mobile-field";
 import {equipmentInspection} from "@/lib/mobile-experience";
 import {FieldPhotoComparison} from "./FieldPhotoComparison";
@@ -171,6 +171,12 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
       await persistSubmission(pending);setReview(false);await transmit(pending);
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preservar o envio. O relatório permanece na tela.");}finally{operationLock.current=false;setBusy(false);}
   }
+  function openCheckOut(){
+    if(!order.checkInAt){setNotice("Registre o check-in ao chegar antes de fazer o check-out.");changeStep("chegada");return;}
+    const firstMissing=pendingRequirements[0];
+    if(firstMissing){setNotice(`Para fazer o check-out, conclua primeiro: ${firstMissing.label}.`);jumpTo(firstMissing.key);return;}
+    setNotice("");setStep("conclusao");setReview(true);
+  }
   async function cancelUnsent(){
     if(operationLock.current||!submissionRef.current||submissionRef.current.sentAt)return;
     operationLock.current=true;setBusy(true);
@@ -192,6 +198,18 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     {olderDraft&&!pendingSubmission&&<section className={styles.reviewPanel}><h3>Comparar antes de recuperar</h3><p>A recuperação substitui os campos do rascunho em edição. Nada é enviado automaticamente.</p><div className={styles.photoComparison}><div><h4>Servidor atual</h4><p>Diagnóstico: {order.diagnosis||"Não informado"}</p><p>Serviço: {order.executedService||"Não informado"}</p></div><div><h4>Rascunho local</h4><p>Salvo em {new Date(olderDraft.savedAt).toLocaleString("pt-BR")}</p><p>Diagnóstico: {olderDraft.diagnosis||"Não informado"}</p><p>Serviço: {olderDraft.report||"Não informado"}</p><p>{(olderDraft.beforePhotos?.length||0)+Number(Boolean(olderDraft.before))} foto(s) antes e {(olderDraft.afterPhotos?.length||0)+Number(Boolean(olderDraft.after))} depois preservadas.</p></div></div></section>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{restoreDraft(olderDraft);setOlderDraft(null);}}>Recuperar rascunho para revisão</button>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{suppressDraft.current=true;void clearOrderDraft(scope,order.id).then(()=>{latestDraft.current=null;suppressDraft.current=false;setOlderDraft(null);setDraftNotice("Rascunho anterior descartado.");}).catch(()=>{suppressDraft.current=false;setNotice("Não foi possível descartar o rascunho.");});}}>Descartar rascunho anterior</button>}
+    <section className={styles.fieldJourneyActions} aria-label="Check-in e check-out do atendimento">
+      <article className={styles.fieldJourneyAction} data-complete={order.checkInAt?"true":"false"}>
+        <span className={styles.fieldJourneyIcon}><MapPin size={18} aria-hidden="true"/></span>
+        <div><strong>Check-in</strong><p>{order.checkInAt?`Registrado • ${order.checkInAt}`:"Registre sua chegada ao local para iniciar."}</p></div>
+        <button id={`field-${order.id}-checkin`} type="button" className={styles.secondaryAction} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Continuar atendimento":"Registrar check-in"}</button>
+      </article>
+      <article className={styles.fieldJourneyAction} data-complete="false">
+        <span className={styles.fieldJourneyIcon}><CheckCircle2 size={18} aria-hidden="true"/></span>
+        <div><strong>Check-out</strong><p>Revise a execução; a saída é registrada ao confirmar a conclusão.</p></div>
+        <button type="button" className={styles.finishAction} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed||!order.checkInAt} onClick={openCheckOut}>Preparar check-out</button>
+      </article>
+    </section>
     <nav ref={stageNav} className={styles.osStepNav} aria-label="Etapas da ordem de serviço">
       {fieldOrderSteps.map((item,index)=><button key={item.id} type="button" aria-current={step===item.id?"step":undefined} disabled={item.id!=="chegada"&&!order.checkInAt} onClick={()=>changeStep(item.id)}>{index+1}. {item.label}</button>)}
     </nav>
@@ -244,7 +262,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     <FieldOrderTools scope={scope} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     </details>}
     {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} role="group" aria-label="Próxima ação da OS">
-      {step==="chegada"?<button id={`field-${order.id}-checkin`} className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Registrar execução":"Iniciar"}</button>
+      {step==="chegada"?<button className={styles.primaryAction} type="button" disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onClick={()=>order.checkInAt?changeStep("execucao"):jumpTo("checkin")}>{order.checkInAt?"Registrar execução":"Ir para check-in"}</button>
        :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){jumpTo("executedService");return;}if(!online){changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
        :<><p className={styles.osNextHint}>{pendingRequirements.length?`${pendingRequirements.length} pendência(s). O botão leva à primeira.`:"Revise os dados antes de confirmar a conclusão."}</p><button className={styles.finishAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(pendingRequirements.length)jumpTo(pendingRequirements[0].key);else setReview(true);}}>Concluir</button></>}
     </div>}

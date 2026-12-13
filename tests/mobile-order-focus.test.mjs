@@ -27,6 +27,7 @@ test("editor mantém um botão de check-in, etapas ocultáveis e a confirmação
  const source=readFileSync(new URL("../components/FieldOrderEditor.tsx",import.meta.url),"utf8");
  for(const id of fieldOrderSteps.map(step=>step.id))assert.ok(source.includes('hidden={step!=="'+id+'"||review}'));
  assert.equal((source.match(/execute\("start"\)/g)||[]).length,1);
+ assert.match(source,/changeStep\("execucao"\):jumpTo\("checkin"\)/);
  assert.equal((source.match(/execute\("finish"\)/g)||[]).length,1);
  assert.equal((source.match(/execute\("save"\)/g)||[]).length,1);
  assert.match(source,/if\(action!=="start"&&!order\.checkInAt\)/);
@@ -66,7 +67,8 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
  const first=render(undefined);
  assert.match(first,/<section class="osStepPanel" aria-label="Chegada">/);
  assert.match(first,/<section hidden="" class="osStepPanel" aria-label="Execução">/);
- assert.equal((first.match(/>Iniciar<\/button>/g)||[]).length,1);
+ assert.equal((first.match(/>Registrar check-in<\/button>/g)||[]).length,1);
+ assert.match(first,/<button id="field-OS-demo-checkin"[^>]*>Registrar check-in<\/button>/);
  const begun=render("2026-11-26T19:00:00Z");
  assert.match(begun,/<section class="osStepPanel" aria-label="Execução">/);
  assert.match(begun,/<section hidden="" class="osStepPanel" aria-label="Conclusão">/);
@@ -78,5 +80,5 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
  assert.match(first,/disabled="">2\. Execução/);
  assert.match(primaryBar(render("2026-11-26T19:00:00Z",{},{"initialStep":"conclusao"})),/>Concluir<\/button>/);
  assert.match(primaryBar(render("2026-11-26T19:00:00Z",{},{online:false})),/Sem conexão: continue com o rascunho/);
- assert.match(primaryBar(render(undefined,{},{initialStep:"conclusao"})),/>Iniciar<\/button>/);
+ assert.match(primaryBar(render(undefined,{},{initialStep:"conclusao"})),/>Ir para check-in<\/button>/);
 });
