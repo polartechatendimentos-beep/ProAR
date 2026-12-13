@@ -68,3 +68,8 @@
   .proar-quick-guide__panel { width: min(390px, calc(100vw - 24px)); padding: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .proar-quick-guide__trigger { scroll-behavior: auto; } }
+
+/* Em telas estreitas, libera a navegação inferior e evita sobreposição com os atalhos do técnico. */
+@media (max-width: 767px) {
+  .proar-quick-guide { display: none !important; }
+}
