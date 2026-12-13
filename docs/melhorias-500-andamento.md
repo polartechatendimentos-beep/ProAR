@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 64–66, 72, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 130 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–63, 67–71, 73–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 150 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 64–66, 68, 72–73, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 132 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–63, 67, 69–71, 74–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 148 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -743,3 +743,5 @@ No item 173, o botão da própria OS em espera abre o formulário com a OS, a du
 **65 — funcionamento informado na triagem (parcialmente validado).** A ficha identifica o relato explícito de aparelho que não liga ou que liga sem refrigerar. Uma correção posterior atualiza a classificação; uma queixa isolada de falta de refrigeração não estabelece se o equipamento liga. O teste cobre a atualização, pergunta e menção a telefone. Passaram 48 testes direcionados, incluindo inbound, perfil e orçamento revisado. Falta homologar a ficha em sessão autenticada e verificar conversas sobre vários aparelhos.
 
 **64 — quantidade de aparelhos na solicitação (parcialmente validado).** A ficha da triagem apresenta a quantidade explícita informada pelo cliente e aceita correção posterior. O teste `tests/chatdesk-intake-fault.test.mjs` cobre quantidade por extenso, BTUs, parcelas, grupos com quantidades distintas, negação e correção. Os 49 testes direcionados passaram com dados simulados. Pendente conferir a ficha em conversa autenticada na prévia.
+
+**68 e 73 — início do sintoma e relato de vazamento (parcialmente validados).** O campo de início já existia. A triagem agora preserva o início informado quando o cliente menciona a espera por um orçamento e aceita correção explícita do início do defeito. A ficha distingue a água relatada da suspeita de vazamento de fluido. A ocorrência de fluido não confirma diagnóstico. O teste em `tests/chatdesk-intake-fault.test.mjs` cobre datas, negativa e atualização. Passaram 61 testes locais de Atendimento e WhatsApp com dados fictícios, incluindo a mesma saída externa repetida por empresa. Pendentes conferência autenticada da ficha e homologação de relatos ambíguos com um atendente.

@@ -61,3 +61,21 @@ test("quantidade da solicitação distingue capacidade, pagamento, grupos e corr
   assert.equal(receive("Não são 6 aparelhos"),4);
   assert.equal(receive("Dois aparelhos não gelam"),2);
 });
+
+test("triagem preserva início do sintoma e diferencia água de suspeita de fluido", () => {
+  const messages = [];
+  let intake;
+  function receive(text) {
+    const id = String(messages.length + 1);
+    messages.push({id, direction: "in", text, at: new Date(1797100000000 + messages.length * 1000).toISOString()});
+    intake = updateServiceIntake(intake, messages, id);
+    return intake;
+  }
+  assert.equal(receive("A máquina está vazando água desde ontem.").since, "desde ontem");
+  assert.equal(intake.leakReport, "Água relatada");
+  assert.equal(receive("Estou esperando o orçamento desde segunda.").since, "desde ontem");
+  assert.equal(receive("O defeito começou há dois dias.").since, "há dois dias");
+  assert.equal(receive("Não há vazamento de gás.").leakReport, "Água relatada");
+  assert.equal(receive("Suspeito de vazamento de fluido.").leakReport, "Suspeita de vazamento de fluido");
+  assert.equal(intake.service, "Avaliação técnica");
+});

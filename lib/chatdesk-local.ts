@@ -17,6 +17,7 @@ export type ServiceIntake = {
   service?: string;
   symptom?: string;
   errorCode?: string;
+  leakReport?: string;
   faultFrequency?: string;
   operatingSymptom?: string;
   applianceCount?: number;
@@ -168,7 +169,9 @@ export function businessHoursNotice(hours:BusinessDay[]|undefined, now=new Date(
 }
 
 const isNudge = (text: string) => /^[.…]+$/u.test(text.trim());
-const leakIntent = /\b(?:ping(?:a|ando|ano|andu|ou)|gotej(?:a|ando|ou)|vazando(?: agua)?|vazamento de agua|(?:cai|caindo|escorre|escorrendo) agua)\b/;
+const fluidLeak = /\b(?:vazamento de|vazando|vaza)\s+(?:(?:o|do)\s+)?(?:gas|fluido|refrigerante)\b/;
+const waterLeak = /\b(?:vazamento de agua|(?:pingando|vazando|escorrendo) agua|agua (?:pingando|vazando|escorrendo))\b/;
+const leakIntent = /\b(?:ping(?:a|ando|ano|andu|ou)|gotej(?:a|ando|ou)|vazando(?!\s+(?:(?:o|do)\s+)?(?:gas|fluido|refrigerante)\b)(?: agua)?|vazamento de agua|(?:cai|caindo|escorre|escorrendo) agua)\b/;
 export function localTriage(text: string) {
   const value = normalized(text);
   const urgent = /(?:agua\s+(?:perto|proxima|caindo)\s+(?:d[oa]s?\s+|n[ao]s?\s+)?(?:tomada|fiacao|componentes? eletricos?|partes? eletricas?)|cheiro de queimad|fumaca|faisca|choque eletric|curto.circuito|fio(?:s)? (?:esta(?:o)? )?derretend|disjuntor (?:esta )?(?:desarmand|caind)|tomada (?:esta )?(?:esquentand|derretend))/.test(value);
@@ -449,12 +452,20 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   if(labels.length) facts.intents=Array.from(new Set([...(facts.intents || []),...labels]));
   facts.urgent ||= localTriage(value).urgent;
   const aside = Boolean((facts.symptom || facts.service) && (serviceAside(clue) || visitAside(clue)));
+  if (!aside && !clue.includes("?")) {
+    const liquid = waterLeak.exec(clue);
+    const fluid = fluidLeak.exec(clue);
+    const mention = liquid || fluid;
+    if (mention && !(liquid && fluid) && !/\b(?:nao|sem)\b[^.,;!]*$/.test(clue.slice(0, mention.index))) {
+      facts.leakReport = liquid ? "Água relatada" : "Suspeita de vazamento de fluido";
+    }
+  }
   const applianceCount = reportedApplianceCount(clue);
   if (applianceCount !== undefined) facts.applianceCount = applianceCount;
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
   if (operatingSymptom) facts.operatingSymptom = operatingSymptom;
   const standalone = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,70}$/u.test(value) && !/^(?:oi|sim|não|nao|ok|obrigad[oa]|não sei|nao sei)$/iu.test(value);
-  if (!aside && (operatingSymptom || leakIntent.test(clue) || /\b(?:nao (?:gela|(?:esta|ta) gelando)|parou de gelar|nao liga|barulho|cheiro de queimado|agua perto|falha|erro|higienizacao|limpeza do ar|manutencao)\b/.test(clue))) {
+  if (!aside && (operatingSymptom || fluidLeak.test(clue) || leakIntent.test(clue) || /\b(?:nao (?:gela|(?:esta|ta) gelando)|parou de gelar|nao liga|barulho|cheiro de queimado|agua perto|falha|erro|higienizacao|limpeza do ar|manutencao)\b/.test(clue))) {
     facts.symptom = compact(value);
     facts.service = /\b(?:higienizacao|limpeza do ar)\b/.test(clue) ? "Higienização" : "Avaliação técnica";
   }
@@ -512,8 +523,9 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     && (prompt === "tecnico:inicio" || /\b(?:desde quando|quando (?:isso )?come[cç]ou)\b/i.test(before.text))
     && Boolean(facts.symptom);
   const shortOnset = /^[\s]*(?:(?:faz\s+)?(?:uns?\s+|umas?\s+)?(?:(?:\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\s+(?:horas?|dias?|semanas?|mes(?:es)?|anos?)|(?:semanas?|dias?|mes|ano)\s+passad[oa]s?)|hoje|ontem|anteontem|(?:segunda|terca|quarta|quinta|sexta)(?:-feira)?|sabado|domingo)(?:\s+(?:atras|de manha|a tarde|a noite))?[.!\s]*$/u;
-  const since = value.match(/\b(?:desde\s+[^,;.!?\n]{2,48}|h[áa]\s+(?:\d{1,3}|um[aa]?|dois|três)\s+(?:dias?|semanas?|meses?|horas?))/iu)?.[0]
-    || (answeringOnset && !event.mediaKind && shortOnset.test(clue) ? value : undefined);
+  const symptomContext = Boolean(facts.symptom && (facts.symptom === compact(value) || /^(?:desde|h[áa] |o (?:problema|defeito|sintoma) (?:começou|ocorre)|começou )/iu.test(value)));
+  const since = !aside && !value.includes("?") && symptomContext && value.match(/\b(?:desde\s+[^,;.!?\n]{2,48}|h[áa]\s+(?:\d{1,3}|um[aa]?|dois|três)\s+(?:dias?|semanas?|meses?|horas?))/iu)?.[0]
+    || (answeringOnset && !aside && !event.mediaKind && shortOnset.test(clue) ? value : undefined);
   if (since) facts.since = compact(since);
   const preference = value.match(/\b(?:de manhã|à tarde|à noite|amanhã|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|domingo)\b(?:\s+(?:de manhã|à tarde|à noite))?/iu)?.[0];
   if (preference && !since) facts.preference = compact(preference);
