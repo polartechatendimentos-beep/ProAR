@@ -4881,7 +4881,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
           </div>
         </section>
               <section className="os-create-step-actions" aria-label="Serviços e produtos">
-                <div className="os-create-step-actions-copy"><Layers size={19}/><span><b>Serviços e produtos</b><small>{selectedServices.length} serviço(s) selecionado(s) • adicione vários itens à mesma OS</small></span></div>
+                <div className="os-create-step-actions-copy"><Boxes size={19}/><span><b>Serviços e produtos</b><small>{selectedServices.length} serviço(s) selecionado(s) • adicione vários itens à mesma OS</small></span></div>
                 <div className="os-create-step-actions-buttons">
                   <button type="button" onClick={()=>{setOrderTab("Serviços e produtos");setServicePickerIds(selectedCatalogIds.filter(id=>serviceRecords.some(item=>item.id===id)));setServiceSearch("");setServicePickerOpen(true);}}><Plus size={14}/> Adicionar serviço</button>
                   <button type="button" disabled={!productRecords.length} onClick={()=>{setOrderTab("Serviços e produtos");setProductPickerOpen(true);setProductSearch("");}}><Package size={14}/> Adicionar produto</button>
