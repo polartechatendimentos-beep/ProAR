@@ -1,7 +1,7 @@
 import type { HierarchySelection } from "./customer-hierarchy";
 
 export type OrderCreateFields = {
-  selectedClient: string; selectedClientId: string; unit: string; sector: string; room: string;
+  selectedClient: string; selectedClientId: string; unit: string; sector: string; room: string; orderObservations?: string;
   hierarchyLocation: HierarchySelection | null; orderAddressOverride: string | null;
   tech: string; date: string; time: string; description: string;
   orderPriority: "Baixa" | "Normal" | "Alta" | "Urgente"; orderServiceType: string;
@@ -26,7 +26,7 @@ const flagFields = "orderPmocRepeat orderNpsEnabled orderWhatsappEnabled orderWh
 const maxLength = 80_000;
 
 function validFields(v: unknown): v is OrderCreateFields {
-  if (!object(v) || !textFields.every(k => typeof v[k] === "string") || !flagFields.every(k => typeof v[k] === "boolean") ||
+  if (!object(v) || !textFields.every(k => typeof v[k] === "string") || (v.orderObservations !== undefined && typeof v.orderObservations !== "string") || !flagFields.every(k => typeof v[k] === "boolean") ||
     !["Baixa","Normal","Alta","Urgente"].includes(String(v.orderPriority)) ||
     !nonNegative(v.orderDiscount) || !nonNegative(v.orderReminderHours) ||
     !strings(v.selectedEquipmentIds) || !strings(v.selectedCatalogIds) || !object(v.catalogQuantities) ||
