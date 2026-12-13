@@ -57,7 +57,7 @@ function displayTime(value: string) {
 }
 function usableAddress(value: string | undefined) {
   const address=(value||"").trim();
-  return address&&!/^(?:0+(?:[.,]0+)?|null|undefined|n(?:\\/)?a|-)$/i.test(address)?address:"";
+  return address&&!/^(?:0+(?:[.,]0+)?|null|undefined|n.?a|-)$/i.test(address)?address:"";
 }
 function OrderCard({ order, onOpen, compact=false }: { order: FieldOrder; onOpen: () => void; compact?:boolean }) {
   const today=todayISO(),late=filterFieldOrders([order],"","overdue",today).length>0;
