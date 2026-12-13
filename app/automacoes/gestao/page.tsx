@@ -14,6 +14,7 @@ import OverheadAllocation from "./OverheadAllocation";
 import OrderMarginScenario from "./OrderMarginScenario";
 import PortfolioMargin from "./PortfolioMargin";
 import ExecutiveDashboard from "./ExecutiveDashboard";
+import BusinessReview from "./BusinessReview";
 import BreakEvenPlanner from "./BreakEvenPlanner";
 import ProfitabilityProjection from "./ProfitabilityProjection";
 import FinancePeriodComparison from "./FinancePeriodComparison";
@@ -37,6 +38,7 @@ export default function Backoffice(){
  {data?.finance&&<MerchantReceipts/>}
  {data?.finance&&<BtgPixSandbox/>}
  {data?.finance&&<RecurringBillingPreview/>}
+ {data?.finance&&<BusinessReview/>}
  {data?.finance&&<ExecutiveDashboard/>}
  {data?.finance&&<BreakEvenPlanner/>}
  {data?.finance&&<ProfitabilityProjection/>}
