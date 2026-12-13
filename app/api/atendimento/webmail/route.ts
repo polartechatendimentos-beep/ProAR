@@ -138,7 +138,9 @@ export async function POST(req: NextRequest) {
       const selected = typeof body.account === "string" ? accounts.get(body.account) : accounts.values().next().value;
       if (!selected) return json({error:"Conta não está conectada."},404);
       accounts.delete(selected.id);
-      const response = json({connected:accounts.size>0,accounts:accountList(accounts)});
+      let backgroundRevoked=true;
+      if(process.env.PROAR_INBOX_PUSH_OPERATOR){try{const {revokeInboxPush,pushCompany}=await import("@/lib/chatdesk-inbox-push-store");if(scope.companyId===pushCompany())await revokeInboxPush(scope.companyId,scope.actor.username);}catch{backgroundRevoked=false;}}
+      const response = json({connected:accounts.size>0,accounts:accountList(accounts),backgroundRevoked});
       response.cookies.set(selected.name,"",{...options,maxAge:0});
       const legacy = readWebmailAccounts(req.cookies.getAll().filter((entry)=>entry.name===cookie),mailScope(scope),decryptTenantSecret);
       if (selected.name!==cookie && legacy.has(selected.id)) response.cookies.set(cookie,"",{...options,maxAge:0});
