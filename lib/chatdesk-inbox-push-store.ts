@@ -1,0 +1,102 @@
+import {createHash} from "node:crypto";
+import {ImapFlow} from "imapflow";
+import {chatDb,listFullVisibleChats} from "@/lib/chatdesk-store";
+import {chatSectors,type ChatActor} from "@/lib/chatdesk-local";
+import {latestChatInbound} from "@/lib/chatdesk-next-action";
+import {tenantHeaders} from "@/lib/tenant-rest";
+import {databaseFetch} from "@/lib/supabase-rest";
+import {commitJsonState} from "@/lib/state-commit";
+import {encryptTenantSecret,decryptTenantSecret} from "@/lib/tenant-crypto";
+import {readWebmailAccounts} from "@/lib/webmail-accounts";
+import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
+import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
+type Cookie={name:string;value:string};
+export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean};
+type Stored={companyId:string;revision:number;encrypted:string|null};
+export const pushCompany=()=>process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
+export function pushConfig(){
+ const actor=process.env.PROAR_INBOX_PUSH_OPERATOR?.trim(),key=process.env.PROAR_INBOX_PUSH_PRIVATE_KEY||"",subject=process.env.PROAR_INBOX_PUSH_SUBJECT||"";
+ if(process.env.PROAR_INBOX_PUSH_ENABLED!=="true"||!actor||!key||!/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subject))return null;
+ try{return {actor,key,subject,publicKey:pushKeys(key).publicKey};}catch{return null;}
+}
+async function read(companyId:string){
+ await assertActiveWhatsAppCompany(companyId);
+ const db=await chatDb(companyId),headers=tenantHeaders(db.key),id="inbox-push:"+createHash("sha256").update(companyId).digest("hex");
+ const r=await databaseFetch(db.url+"/rest/v1/proar_state?select=payload&id=eq."+encodeURIComponent(id)+"&limit=1",{headers,cache:"no-store",signal:AbortSignal.timeout(5000)});
+ if(!r.ok)throw Error("Notificações indisponíveis.");
+ const rows=await r.json(),previous=(rows[0]?.payload||null) as Stored|null;
+ if(previous&&(previous.companyId!==companyId||!Number.isSafeInteger(previous.revision)))throw Error("Registro inconsistente.");
+ const lease=previous?.encrypted?JSON.parse(decryptTenantSecret(previous.encrypted)) as PushLease:null;
+ if(lease&&(lease.companyId!==companyId||typeof lease.actor!=="string"||!Number.isFinite(lease.until)||!Number.isFinite(lease.started)||!Array.isArray(lease.cookies)||lease.cookies.length>4||!Array.isArray(lease.cursor?.wa)||lease.cursor.wa.length>2000||!lease.cursor.mail))throw Error("Inscrição inconsistente.");
+ return {db,headers,id,previous,lease};
+}
+async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null){
+ const result=await commitJsonState(databaseFetch,data.db.url,data.headers,data.id,data.previous,{companyId:data.previous?.companyId||lease?.companyId||pushCompany(),revision:(data.previous?.revision||0)+1,encrypted:lease?encryptTenantSecret(JSON.stringify(lease)):null});
+ if(!result.ok)throw Error("Inscrição alterada. Atualize e tente novamente.");
+}
+async function snapshot(lease:PushLease):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview}>{
+ const actor:ChatActor={username:lease.actor,displayName:"",role:"Administrador",sectors:[...chatSectors],writeSectors:[],canWrite:false,admin:true};
+ const page=await listFullVisibleChats(lease.companyId,actor,0,100);
+ const incoming=page.items.flatMap(c=>{const m=latestChatInbound(c),at=Date.parse(m?.at||"");return m?.direction==="in"&&m.id&&at>=lease.started&&at<=Date.now()+300000?[{key:createHash("sha256").update(JSON.stringify([c.phone,m.id])).digest("hex"),at,preview:{sender:previewText(c.name||c.phone,80),excerpt:m.mediaKind?({foto:"Foto recebida", "áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[m.mediaKind]||"Anexo recebido"):previewText(m.text,160)}}]:[];});
+ const wa=incoming.map(m=>m.key),seen=new Set(lease.cursor.wa);
+ const whatsapp=lease.showDetails?incoming.filter(m=>!seen.has(m.key)).sort((a,b)=>b.at-a.at)[0]?.preview:undefined;
+ const mailPreviews:{at:number;preview:InboxPreview}[]=[];
+ const accounts=readWebmailAccounts(lease.cookies,{company:lease.companyId,actor:lease.actor},decryptTenantSecret);
+ const mail:Record<string,string>={};
+ await Promise.all([...accounts.values()].map(async ({id,login})=>{
+  const client=new ImapFlow({host:"email-ssl.com.br",port:993,secure:true,auth:login,logger:false,connectionTimeout:5000,greetingTimeout:5000,socketTimeout:8000});
+  client.on("error",()=>{});
+  try{await client.connect();await client.mailboxOpen("INBOX",{readOnly:true});if(client.mailbox){
+   const validity=String(client.mailbox.uidValidity),next=Number(client.mailbox.uidNext);mail[id]=validity+":"+next;
+   const old=lease.cursor.mail[id]?.match(/^(\d+):(\d+)$/);
+   if(lease.showDetails&&old&&old[1]===validity&&Number.isSafeInteger(next)&&next>Number(old[2])){
+    const uid=next-1;
+    try{const row=await client.fetchOne(String(uid),{envelope:true,uid:true},{uid:true});if(row&&row.uid===uid&&row.envelope){const from=row.envelope.from?.[0];mailPreviews.push({at:Date.parse(String(row.envelope.date||""))||0,preview:{sender:previewText(from?.name||from?.address,80),subject:previewText(row.envelope.subject||"(Sem assunto)",120)}});}}catch{/* channel-only notification if envelope unavailable */}
+   }
+  }}
+  catch{/* Keep previous markers on temporary failure. */}finally{client.close();}
+ }));
+ return {cursor:{wa,mail},whatsapp,email:mailPreviews.sort((a,b)=>b.at-a.at)[0]?.preview};
+}
+export async function inboxPushStatus(companyId:string,actor:string){
+ const data=await read(companyId),l=data.lease;
+ return {active:Boolean(l&&l.actor===actor&&l.until>Date.now()),until:l?.actor===actor?l.until:null,showDetails:l?.actor===actor&&l.showDetails===true};
+}
+export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number,subscriptionKeys:unknown,showDetails:boolean){
+ const config=pushConfig();
+ if(!config||companyId!==pushCompany()||actor!==config.actor)throw Error("Piloto não configurado para este operador.");
+ const data=await read(companyId),now=Date.now();
+ if(!Number.isFinite(sessionUntil)||sessionUntil<=now)throw Error("Sessão expirada.");
+ const accounts=readWebmailAccounts(cookies,{company:companyId,actor},decryptTenantSecret);
+ const sealed=includeMail?[...accounts.values()].flatMap(a=>cookies.filter(c=>c.name===a.name).slice(0,1)):[];
+ if(includeMail&&!sealed.length)throw Error("Conecte o e-mail antes de habilitar avisos de e-mail.");
+ const lease:PushLease={companyId,actor,endpoint:safePushEndpoint(endpoint),started:now,until:Math.min(now+3600000,sessionUntil),cookies:sealed,cursor:{wa:[],mail:{}},keys:validatePushSubscriptionKeys(subscriptionKeys),showDetails};
+ lease.cursor=(await snapshot(lease)).cursor;
+ if(includeMail&&Object.keys(lease.cursor.mail).length!==sealed.length)throw Error("Não foi possível conferir todas as caixas de e-mail.");
+ await write(data,lease);
+ return {active:true,until:lease.until,mailboxes:sealed.length};
+}
+export async function revokeInboxPush(companyId:string,actor:string){
+ if(companyId!==pushCompany())return;
+ const data=await read(companyId);
+ if(data.lease?.actor===actor)await write(data,null);
+}
+export async function runInboxPush(){
+ const config=pushConfig();
+ if(!config){if(process.env.PROAR_INBOX_PUSH_OPERATOR){const data=await read(pushCompany());if(data.lease)await write(data,null);}return {enabled:false};}
+ const data=await read(pushCompany()),lease=data.lease;
+ if(!lease)return {enabled:true,active:false};
+ if(lease.until<=Date.now()||lease.actor!==config.actor){await write(data,null);return {enabled:true,active:false};}
+ const current=await snapshot(lease),change=changedInbox(lease.cursor,current.cursor);
+ if(!change.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false};}
+ // Claim the cursor first to prevent concurrent cron runs from sending the same alert.
+ // A failed delivery is not retried blindly; the next new message may wake the device.
+ await write(data,{...lease,cursor:change.cursor});
+ const latest=await read(lease.companyId);
+ if(!latest.lease||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return {enabled:true,active:false};
+ const channels=(["whatsapp","email"] as const).filter(channel=>change[channel]);
+ const results=await Promise.allSettled(lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:notificationPayload(channel,lease.showDetails===true,current[channel])})): [sendInboxPush(lease.endpoint,config.key,config.subject)]);
+ const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
+ if(result==="expired"){try{const stale=await read(lease.companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
+ return {enabled:true,active:result!=="expired",newMessage:true,result};
+}
