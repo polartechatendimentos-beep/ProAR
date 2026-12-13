@@ -15,4 +15,5 @@ test("webmail retries an initially unavailable active mailbox",()=>{
 });
 test("webmail informs users of session expiry without changing credential lifetime",()=>{
  assert.match(source,/sessão desta conta expira após 8 horas/);
+ assert.ok(source.includes('remember:data.get("remember")==="on"'));
 });
