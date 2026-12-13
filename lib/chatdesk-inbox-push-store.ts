@@ -9,9 +9,9 @@ import {commitJsonState} from "@/lib/state-commit";
 import {encryptTenantSecret,decryptTenantSecret} from "@/lib/tenant-crypto";
 import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
-import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
+import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
-export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean};
+export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number};
 type Stored={companyId:string;revision:number;encrypted:string|null};
 export const pushCompany=()=>process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
 export function pushOperatorAllowed(actor:string){return allowedPushOperator(actor,process.env.PROAR_INBOX_PUSH_OPERATOR||"",process.env.PROAR_MANAGER_USER?.trim()||"admin");}
@@ -100,4 +100,24 @@ export async function runInboxPush(){
  const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
  if(result==="expired"){try{const stale=await read(lease.companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
  return {enabled:true,active:result!=="expired",newMessage:true,result};
+}
+
+export async function testInboxPush(companyId:string,actor:string,endpoint:unknown){
+ const config=pushConfig();
+ if(!config||companyId!==pushCompany()||!pushOperatorAllowed(actor))return "inactive" as const;
+ const data=await read(companyId),lease=data.lease,now=Date.now();
+ const eligibility=pushTestEligibility(lease,actor,endpoint,now);
+ if(eligibility!=="ready"||!lease)return eligibility==="rate_limited"?"rate_limited" as const:"inactive" as const;
+ if(!lease.keys)return "inactive" as const;
+ // Reserve the rate limit before sending, using the existing optimistic revision.
+ await write(data,{...lease,lastTestAt:now});
+ const latest=await read(companyId);
+ if(!latest.lease||latest.lease.actor!==actor||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return "inactive" as const;
+ try{
+  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload:{channel:"test"}});
+  if(result==="expired"){
+   try{const stale=await read(companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint&&stale.lease.actor===actor)await write(stale,null);}catch{}
+  }
+  return result;
+ }catch{return "failed" as const;}
 }
