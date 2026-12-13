@@ -86,7 +86,7 @@ export function ProarQuickGuide() {
   return (
     <aside className="proar-quick-guide" aria-label="Ajuda rápida desta tela">
       {open && (
-        <section className="proar-quick-guide__panel" aria-labelledby="proar-quick-guide-title">
+        <section id="proar-quick-guide-panel" className="proar-quick-guide__panel" aria-labelledby="proar-quick-guide-title">
           <header className="proar-quick-guide__header">
             <div className="proar-quick-guide__heading">
               <span className="proar-quick-guide__icon" aria-hidden="true"><CircleHelp size={19} /></span>
@@ -116,7 +116,7 @@ export function ProarQuickGuide() {
         className="proar-quick-guide__trigger"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        aria-controls="proar-quick-guide-title"
+        aria-controls="proar-quick-guide-panel"
       >
         {open ? <X size={18} aria-hidden="true" /> : <CircleHelp size={19} aria-hidden="true" />}
         <span>{open ? "Fechar guia" : "Como fazer?"}</span>
