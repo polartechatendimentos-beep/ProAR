@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {messageOperation,operations} from "../app/atendimento/operation-visual.ts";
+import {applyChatCommand} from "../lib/chatdesk-local.ts";
+const at="2026-12-14T00:00:00.000Z";
+const message={id:"one",direction:"out",at,text:"Mensagem fictícia"};
+test("recebimento, início de contato, automação e nota têm rótulos independentes",()=>{
+ assert.equal(messageOperation({...message,direction:"in",operation:"outreach"}),"received");
+ assert.equal(messageOperation({...message,operation:"outreach"}),"outreach");
+ assert.equal(messageOperation({...message,assistantReplyKey:"bot"}),"assistant");
+ assert.equal(messageOperation({...message,actor:"local-assistant",assistantNudge:true}),"followup");
+ assert.equal(messageOperation({...message,direction:"note"}),"note");
+ assert.equal(messageOperation({...message,direction:"event",operation:"order"}),"order");
+ assert.equal(messageOperation({...message,direction:"event",text:"Transferiu para Financeiro"}),"event");
+ assert.equal(messageOperation(message),"outgoing");
+ assert.equal(operations.prospect,"Prospecção · rascunho");
+});
+test("somente um contato iniciado manualmente e sem trocas tem o primeiro envio identificado como abordagem",()=>{
+ const actor={username:"operador",displayName:"Operador",role:"Atendente",admin:true,sectors:["Geral"],writeSectors:["Geral"],canWrite:true};
+ const thread={companyId:"tenant",source:"atendimento-manual",name:"Cliente fictício",phone:"5517999990001",sector:"Geral",stage:"Novo contato",assignee:"",botPaused:true,optOut:false,updatedAt:at,revision:2,messages:[],requests:[]};
+ const cmd={action:"send",text:"Mensagem fictícia",requestId:"11111111-1111-4111-8111-111111111111"};
+ const first=applyChatCommand(thread,actor,cmd,at).chat;
+ assert.equal(messageOperation(first.messages.at(-1)),"outreach");
+ assert.equal(first.messages.at(-1).status,"processing");
+ const reply=applyChatCommand({...thread,messages:[{...message,direction:"in"}]},actor,cmd,at).chat;
+ assert.equal(messageOperation(reply.messages.at(-1)),"outgoing");
+ const unknown=applyChatCommand({...thread,source:undefined},actor,cmd,at).chat;
+ assert.equal(messageOperation(unknown.messages.at(-1)),"outgoing");
+ assert.throws(()=>applyChatCommand({...thread,optOut:true},actor,cmd,at),/interrupção/);
+ const claim=applyChatCommand(thread,actor,{...cmd,action:"claim"},at).chat;
+ assert.equal(messageOperation(claim.messages.at(-1)),"assignment");
+});

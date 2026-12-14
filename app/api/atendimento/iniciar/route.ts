@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     // Start only a conversation record. Never send unsolicited outbound messages here.
     const now = new Date().toISOString();
     await changeChat(access.companyId, phone, current => current ? null : ({
-      companyId: access.companyId, phone, name: phone, sector: "Geral", stage: "Novo contato",
+      companyId: access.companyId, phone, name: phone, sector: "Geral", stage: "Novo contato", source:"atendimento-manual",
       assignee: "", revision: 0, botPaused: true, optOut: false, messages: [], requests: [], updatedAt: now,
     } satisfies ChatConversation));
     return response({ phone, exists: true, created: true, message: "WhatsApp confirmado. Atendimento pronto para escrever; nenhuma mensagem foi enviada." });
