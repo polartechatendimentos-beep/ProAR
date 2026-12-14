@@ -9,7 +9,7 @@ function stable(v:unknown):unknown{
  return v;
 }
 export function completionEvidenceHash(order:Row){
- const keys=["id","customerId","client","unit","roomId","sectorId","unitId","structureId","service","serviceType","employeeId","techId","tech","checkInAt","fieldAttendancePaused","equipmentId","equipmentIds","diagnosis","executedService","fieldObservations","fieldMeasurements","mobileChecklist","photos","customerSignature","customerSignatureName","equipmentLabelAbsent","equipmentLabelAbsentReason","catalogItems","fieldExceptions","fieldIncidents"];
+ const keys=["id","customerId","client","unit","roomId","sectorId","unitId","structureId","service","serviceType","employeeId","techId","tech","checkInAt","fieldAttendancePaused","equipmentId","equipmentIds","diagnosis","executedService","fieldObservations","fieldMeasurements","mobileChecklist","photos","customerSignature","customerSignatureName","equipmentLabelAbsent","equipmentLabelAbsentReason","catalogItems","fieldExceptions","fieldIncidents","equipmentWork"];
  return createHash("sha256").update(JSON.stringify(stable(Object.fromEntries(keys.map(k=>[k,order[k]??null]))))).digest("hex");
 }
 const who=(v:unknown)=>typeof v==="string"?v.trim().toLowerCase():"";

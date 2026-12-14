@@ -3,6 +3,7 @@
  * Never send the full state to a field technician: it includes finance, fiscal
  * data, customer documents, credentials and other unrelated company records.
  */
+import {equipmentWorkView,type EquipmentWorkView} from "./mobile-equipment-work.ts";
 export type MobileFieldOrder = {
   id: string;
   client: string;
@@ -37,6 +38,7 @@ export type MobileFieldOrder = {
   technicianSignaturePreview?:string;
   editToken?: string;
   equipmentOptions?: { id: string; label: string }[];
+  equipmentWork?: EquipmentWorkView[];
   contractSla?:{dueAt:string;reference:string};
   fieldIncidents?:{id:string;description:string;status:"open"|"resolved";reportedBy:string;reportedAt:string;resolvedBy?:string;resolvedAt?:string;resolution?:string}[];
   fieldCompletionReviewRequired?:boolean;
@@ -142,6 +144,7 @@ export function mobileFieldOrders(
       mobileChecklist: Object.fromEntries(Object.entries(isRecord(order.mobileChecklist) ? order.mobileChecklist : {}).filter(([,value])=>typeof value === "boolean")) as Record<string,boolean>,
       evidence: { before: Boolean((order.photos as Record<string,unknown[]>|undefined)?.before?.length), after: Boolean((order.photos as Record<string,unknown[]>|undefined)?.after?.length), equipmentLabel:Boolean((order.photos as Record<string,unknown[]>|undefined)?.["Etiqueta"]?.length), signature: Boolean(order.customerSignature) },
       equipmentLabelAbsent:order.equipmentLabelAbsent===true,
+      equipmentWork:equipmentWorkView(order),
       equipmentLabelAbsentReason:short(order.equipmentLabelAbsentReason,300),
     });
     if (results.length >= limit) break;

@@ -12,6 +12,8 @@ import { mobileChecklist } from "@/lib/mobile-service-checklists";
 import { loadOrderDraft, saveOrderDraft, clearOrderDraft, orderDraftHasEdits, type OrderDraft } from "@/lib/mobile-order-drafts";
 import { LocalFieldAssistant } from "./LocalFieldAssistant";
 import { FieldPhotoCollection } from "./FieldPhotoCollection";
+import { FieldEquipmentWork } from "./FieldEquipmentWork";
+import { equipmentWorkApplies, equipmentWorkStatus, type EquipmentWorkDraft } from "@/lib/mobile-equipment-work";
 import { fieldMeasurements, reportTemplates, type FieldMeasurements } from "@/lib/mobile-report-details";
 import { FieldAttendanceControls } from "./FieldAttendanceControls";
 import { FieldOrderTools } from "./FieldOrderTools";
@@ -27,8 +29,9 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   const [report,setReport]=useState(order.executedService||""),[diagnosis,setDiagnosis]=useState(order.diagnosis||""),[checklist,setChecklist]=useState(order.mobileChecklist||{});
   const [before,setBefore]=useState(""),[after,setAfter]=useState(""),[signature,setSignature]=useState(""),[signerName,setSignerName]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const [observations,setObservations]=useState(order.observations||""),[measurements,setMeasurements]=useState<FieldMeasurements>(order.measurements||{}),[beforePhotos,setBeforePhotos]=useState<string[]>([]),[afterPhotos,setAfterPhotos]=useState<string[]>([]),[equipmentLabelPhotos,setEquipmentLabelPhotos]=useState<string[]>([]),[equipmentLabelAbsent,setEquipmentLabelAbsent]=useState(Boolean(order.equipmentLabelAbsent)),[equipmentLabelAbsentReason,setEquipmentLabelAbsentReason]=useState(order.equipmentLabelAbsentReason||""),[template,setTemplate]=useState("");
-  const [photoProcessing,setPhotoProcessing]=useState({before:false,after:false,equipmentLabel:false});
-  const mediaBusy=photoProcessing.before||photoProcessing.after||photoProcessing.equipmentLabel;
+  const [photoProcessing,setPhotoProcessing]=useState({before:false,after:false,equipmentLabel:false,equipmentWork:false});
+  const mediaBusy=photoProcessing.before||photoProcessing.after||photoProcessing.equipmentLabel||photoProcessing.equipmentWork;
+  const [equipmentWork,setEquipmentWork]=useState<EquipmentWorkDraft>({});
   const [equipmentIds,setEquipmentIds]=useState(order.equipmentIds);
   const [step,setStep]=useState<FieldOrderStep>(order.checkInAt?(initialStep==="conclusao"?"conclusao":"execucao"):"chegada");
   const [focusKey,setFocusKey]=useState<{key:string}|null>(null);
@@ -47,11 +50,15 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   const isCorrectiveOrDiagnostic=/corret|diagn[oó]st/i.test(order.service||"");
   const diagnosisFieldLabel=isCorrectiveOrDiagnostic?"Diagnóstico técnico":"Condição inicial do equipamento";
   const checklistItems=[...mobileChecklist(order.service),...contextualChecklist];
-  const requirements=[...new Map([{key:"diagnosis",label:diagnosisFieldLabel,required:true},...checklistItems].map(item=>[item.key,item])).values()];
+  const perEquipment=equipmentWorkApplies(order.service,(order.appliedServices||[]).map(item=>item.name),equipmentIds);
+  const equipmentRows=perEquipment?equipmentWorkStatus(equipmentIds,order.equipmentWork,equipmentWork,id=>order.equipmentOptions?.find(item=>item.id===id)?.label||""):[];
+  const equipmentRowsPending=equipmentRows.filter(row=>!row.complete).length;
+  const equipmentWorkToSend=perEquipment?Object.fromEntries(Object.entries(equipmentWork).filter(([id])=>equipmentIds.includes(id))):undefined;
+  const requirements=[...new Map([{key:"diagnosis",label:diagnosisFieldLabel,required:true},...checklistItems,...(equipmentRowsPending?[{key:"equipmentWork",label:`Checklist por equipamento (${equipmentRowsPending} aparelho(s) pendente(s))`,required:true}]:[])].map(item=>[item.key,item])).values()];
   const pendingRequirements=requirements.filter(item=>item.required&&!done[item.key as keyof typeof done]);
   const [draftReady,setDraftReady]=useState(false),[draftNotice,setDraftNotice]=useState(""),[olderDraft,setOlderDraft]=useState<OrderDraft|null>(null);
   const latestDraft=useRef<OrderDraft|null>(null),suppressDraft=useRef(false);
-  function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
+  function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setEquipmentWork(value.equipmentWork||{});setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
   useEffect(()=>{
     let cancelled=false;
     void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value&&orderDraftHasEdits(value)){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
@@ -59,12 +66,12 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   },[scope,order.id,order.fieldVersion,order.editToken]);
   useEffect(()=>{
     if(!draftReady || olderDraft)return;
-    const value={version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,orderSnapshot:order,savedAt:Date.now()};
+    const value={version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,equipmentWork,before,after,signature,signerName,pendingSubmission,orderSnapshot:order,savedAt:Date.now()};
     latestDraft.current=value;
     const persist=()=>{if(!suppressDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current||value).then(()=>setDraftNotice("Rascunho salvo neste aparelho • ainda não enviado.")).catch(()=>setDraftNotice("Falha ao salvar rascunho. Salve no servidor."));};
     const timer=setTimeout(persist,500);
     return()=>{clearTimeout(timer);};
-  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,order]);
+  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,equipmentWork,before,after,signature,signerName,pendingSubmission,order]);
   useEffect(()=>{
     const flush=()=>{if(!suppressDraft.current&&latestDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current).catch(()=>{});};
     const hidden=()=>{if(document.hidden)flush();};
@@ -118,7 +125,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   }
 
   function snapshot(pending?:PendingOrderSubmission):OrderDraft {
-    return {version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission:pending,orderSnapshot:order,savedAt:Date.now()};
+    return {version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,equipmentWork,before,after,signature,signerName,pendingSubmission:pending,orderSnapshot:order,savedAt:Date.now()};
   }
   async function persistSubmission(pending:PendingOrderSubmission) {
     const previous=latestDraft.current;
@@ -170,7 +177,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     if((action==="finish"||action==="request-review") && (pendingRequirements.length || (signature&&!signerName.trim()))){setReview(false);setNotice("Preencha os requisitos indicados e identifique quem assina antes de concluir.");return;}
     operationLock.current=true;setBusy(true);setNotice("");
     try{
-      const pending=queueOrderSubmission({requestId:crypto.randomUUID(),action,orderId:order.id,expectedVersion:order.fieldVersion,expectedToken:order.editToken,report,diagnosis,observations,measurements,beforePhotos:[...(before?[before]:[]),...beforePhotos],afterPhotos:[...(after?[after]:[]),...afterPhotos],equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,equipmentIds,checklist:done,signature,signerName});
+      const pending=queueOrderSubmission({requestId:crypto.randomUUID(),action,orderId:order.id,expectedVersion:order.fieldVersion,expectedToken:order.editToken,report,diagnosis,observations,measurements,beforePhotos:[...(before?[before]:[]),...beforePhotos],afterPhotos:[...(after?[after]:[]),...afterPhotos],equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,equipmentIds,equipmentWork:equipmentWorkToSend,checklist:done,signature,signerName});
       await persistSubmission(pending);setReview(false);await transmit(pending);
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preservar o envio. O relatório permanece na tela.");}finally{operationLock.current=false;setBusy(false);}
   }
@@ -236,6 +243,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     {(order.equipmentOptions || []).map(item=><label key={item.id} className={styles.checkLabel}><input type="checkbox" checked={equipmentIds.includes(item.id)} disabled={busy} onChange={event=>setEquipmentIds(event.target.checked?[...equipmentIds,item.id]:equipmentIds.filter(id=>id!==item.id))}/>{item.label}</label>)}
     {!order.equipmentOptions?.length&&!equipmentIds.length&&<p className={styles.warning}>Sem equipamentos cadastrados neste local. O vínculo é opcional.</p>}
     </details>
+    {perEquipment&&<FieldEquipmentWork orderId={order.id} rows={equipmentRows} draft={equipmentWork} onChange={setEquipmentWork} disabled={busy} onProcessing={value=>setPhotoProcessing(current=>({...current,equipmentWork:value}))}/>}
     {checklistItems.some(item=>!automaticFieldEvidence.has(item.key))&&<div className={styles.osChecklist}><h3>Verificações do serviço</h3>
       <div className={styles.checklistGrid}>{checklistItems.filter(item=>!automaticFieldEvidence.has(item.key)&&item.required).map(item=><label id={`field-${order.id}-${item.key}`} key={item.key} className={styles.checkLabel}><input type="checkbox" checked={Boolean(done[item.key as keyof typeof done])} onChange={event=>setChecklist({...checklist,[item.key]:event.target.checked})}/>{item.label}</label>)}</div>
       {checklistItems.some(item=>!automaticFieldEvidence.has(item.key)&&!item.required)&&<details className={styles.osDisclosure}><summary>Verificações opcionais</summary>{checklistItems.filter(item=>!automaticFieldEvidence.has(item.key)&&!item.required).map(item=><label id={`field-${order.id}-${item.key}`} key={item.key} className={styles.checkLabel}><input type="checkbox" checked={Boolean(done[item.key as keyof typeof done])} onChange={event=>setChecklist({...checklist,[item.key]:event.target.checked})}/>{item.label}</label>)}</details>}

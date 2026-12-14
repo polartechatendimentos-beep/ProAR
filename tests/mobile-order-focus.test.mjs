@@ -62,8 +62,9 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
   "@/lib/mobile-service-checklists":{mobileChecklist},
   "@/lib/mobile-experience":{equipmentInspection:()=>[]},
   "@/lib/mobile-report-details":{fieldMeasurements:[],reportTemplates:[]},
+ "@/lib/mobile-equipment-work":{equipmentWorkApplies:()=>false,equipmentWorkStatus:()=>[]},
  };
- const component=Object.fromEntries(["FieldServicePicker","FieldPhotoComparison","LocalFieldAssistant","FieldPhotoCollection","FieldAttendanceControls","FieldOrderTools"].map(name=>[name,()=>null]));
+ const component=Object.fromEntries(["FieldServicePicker","FieldPhotoComparison","LocalFieldAssistant","FieldPhotoCollection","FieldEquipmentWork","FieldAttendanceControls","FieldOrderTools"].map(name=>[name,()=>null]));
  const module={exports:{}};
  runInNewContext(output,{exports:module.exports,module,require:name=>{
   if(name==="react"||name==="react/jsx-runtime"||name==="lucide-react")return require(name);
