@@ -3,6 +3,7 @@ import {parseQuickSchedule} from "../lib/quick-schedule-local.ts";
 
 const now=new Date("2026-12-14T12:00:00Z");
 const copied=parseQuickSchedule("Cliente: João Exemplo - 17 90000-0000\nR. das Flores, 1945 - Lot. PrimaveraMirassol - SP, 15137-148 - verificar ar condicionado que esta com vazamento - hoje as 14:00",now).fields;
+assert.equal(copied.client.name,"João Exemplo");
 assert.equal(copied.address.street,"Rua das Flores");
 assert.equal(copied.address.number,"1945");
 assert.equal(copied.address.neighborhood,"Loteamento Primavera");
