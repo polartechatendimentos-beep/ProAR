@@ -10,6 +10,7 @@ import { ProspectCadences } from "./ProspectCadences";
 import { ProspectContactEditor } from "./ProspectContactEditor";
 import { ProspectSdrEditor } from "./ProspectSdrEditor";
 import {canPrepareSdr,sdrServices,type SdrDraft} from "@/lib/chatdesk-prospect-sdr";
+import {clinicCampaignCity,clinicCampaignDraft,clinicCampaignEnabled,clinicCampaignRadius,clinicCampaignService,type ClinicSegment} from "@/lib/chatdesk-prospect-clinics";
 import { contactReadiness, type ProspectContact } from "@/lib/chatdesk-prospect-contact";
 import { prospectPriority, type ProspectLead as Lead, type ProspectPlan } from "@/lib/chatdesk-prospect-plans";
 const emptyLead = { name: "", city: "", distance: "", source: "" };
@@ -83,6 +84,11 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
     setEditingId("");setSdrId("");setContactFilter("todos");
     setSegment("Clínicas odontológicas");setCity("Mirassol - SP");setRadius(60);setService(services[0]);setLimit(100);setEmail(true);setWhatsapp(true);setDraft("");setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
+  function startClinic(selected:ClinicSegment){
+    newPlan();
+    setSegment(selected);setCity(clinicCampaignCity);setRadius(clinicCampaignRadius);
+    setService(clinicCampaignService);setLimit(25);setDraft(clinicCampaignDraft);
+  }
   function applyContact(contact:ProspectContact){
     setLeads(old=>old.map(l=>l.id===editingId?{...l,contact,sdrDraft:undefined}:l));setEditingId("");setFeedback("Ficha aplicada; rascunho individual anterior removido para nova revisão. Salve a pesquisa para persistir. Nenhum envio autorizado.");
   }
@@ -129,7 +135,7 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
       })}
     </div>
     <details className={styles.panel} onToggle={event=>setCadencesOpen(event.currentTarget.open)}><summary>Cadências de prospecção</summary>{cadencesOpen&&<ProspectCadences key={companyId} companyId={companyId}/>}</details>
-    <ProspectLibrary companyId={companyId} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan}/>
+    <ProspectLibrary companyId={companyId} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
     <div className={prospect.columns}>
       <section className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
