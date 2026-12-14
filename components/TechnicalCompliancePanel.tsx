@@ -10,7 +10,9 @@ import { nextPmocDate, refrigerantAvailable, retrofitEstimate, type Refrigerant,
 type Props={ onScheduleVisit?:(seed:import("@/lib/order-workspace-state").OrderScheduleSeed)=>void; plans:PmocVisitPlan[]; orders:PmocVisitOrder[]; onOpenOrder:(id:string)=>void; fluids:Refrigerant[]; documents:TechnicalDocument[]; onSave:(module:string,record:any)=>Promise<boolean>|void; onDelete:(module:string,record:any)=>void };
 const money=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 
-export function TechnicalCompliancePanel({plans,orders,onOpenOrder,onScheduleVisit,fluids,documents,onSave,onDelete}:Props){
+export function TechnicalCompliancePanel({plans:allPlans,orders,onOpenOrder,onScheduleVisit,fluids,documents,onSave,onDelete}:Props){
+  // "Excluir" inativa o plano e preserva o histórico; planos inativos ou cancelados não entram na lista nem nos indicadores.
+  const plans=allPlans.filter(plan=>!/inativ|cancelad|arquivad/i.test(String(plan.status||"")));
   const hierarchy=useCustomerHierarchy();
   const [tab,setTab]=useState<"PMOC"|"Retrofit"|"Refrigerantes"|"Habilitação">("PMOC");
   const [editing,setEditing]=useState<{module:"PMOC"|"Documentação / Habilitação";record:any}|null>(null);
