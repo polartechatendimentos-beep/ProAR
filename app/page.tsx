@@ -893,7 +893,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
       <nav aria-label="Módulos do ProAR completo">{navGroups.map(group => { const visibleItems = group.items.filter(item => allowed(item.name)); return visibleItems.length ? <div className="nav-group" key={group.label}>
         <p>{group.label}</p>
         {visibleItems.map(({icon: Icon, name, badge}) => <button key={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); close(); }}>
-          <span className="nav-icon"><Icon size={17} strokeWidth={1.9}/></span><span>{name}</span>{badge && <em>{badge}</em>}
+          <span className="nav-icon"><Icon size={17} strokeWidth={1.9}/></span><span className="nav-label" title={name}>{name}</span>{badge && <em>{badge}</em>}
         </button>)}
       </div> : null; })}</nav>
       {role==="Administrador"&&<div className="nav-group"><p>Automações</p><button type="button" onClick={()=>{window.location.assign("/automacoes");}}><span className="nav-icon"><Zap size={17}/></span><span>Automação Inteligente</span></button></div>}
@@ -6640,7 +6640,7 @@ export default function Home() {
         {desktopPending.length>0&&<DesktopOfflineReviewPanel pending={desktopPending} online={online} syncing={desktopSyncing} onSync={()=>void pushToDatabase()} onExport={exportDesktopDraft} onRemove={removeDesktopDraftAfterReview} snapshot={{customers:customerRecords,serviceOrders,moduleRecords}}/>}
       </details>}
       <div className="company-context proar-company-strip">
-        <div className="proar-company-identity"><Building2 size={14} aria-hidden="true"/><span>{activeCompany.tradeName}</span><small><span className="proar-company-taxid">{activeCompany.cnpj || "CNPJ pendente"} • </span>{activeCompany.city}/{activeCompany.state}</small></div>
+        <div className="proar-company-identity"><Building2 size={14} aria-hidden="true"/><span>{activeCompany.tradeName}</span><small><span className="proar-company-taxid">{activeCompany.cnpj ? (normalizeCnpj(activeCompany.cnpj).length===14 ? formatCnpj(normalizeCnpj(activeCompany.cnpj)) : activeCompany.cnpj) : "CNPJ pendente"} • </span>{activeCompany.city}/{activeCompany.state}</small></div>
         <a href="/mobile" className="proar-company-mobile" title="ProAR Mobile" aria-label="Abrir ProAR Mobile no celular"><Smartphone size={15} aria-hidden="true"/></a>
         <SystemAppearanceSlot/>
       </div>
