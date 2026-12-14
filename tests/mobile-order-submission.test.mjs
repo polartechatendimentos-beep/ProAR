@@ -20,5 +20,5 @@ test('field editor only marks the request sent after its immutable command persi
   const editor=(await readFile(new URL('../components/FieldOrderEditor.tsx',import.meta.url),'utf8')).split('async function transmit(pending:PendingOrderSubmission)')[1].split('async function retrySubmission')[0];
   assert.ok(editor.indexOf('await persistSubmission(candidate)')<editor.indexOf('sent=candidate'));
   assert.ok(editor.indexOf('sent=candidate')<editor.indexOf('const response=await fetch("/api/mobile/orders",{method:"POST",headers'));
-  assert.match(editor,/await persistSubmission\(failed\);setNotice\(failed\.error!\);return;\s*}\s*\/\/[\s\S]*setConfirmed\(true\);setNotice\("OS confirmada no servidor\."\);\s*const result=await runAfterOrderConfirmation/);
+  assert.match(editor,/await persistSubmission\(failed\);setNotice\(failed\.error!\);return;\s*}\s*\/\/[\s\S]*setConfirmed\(true\);setNotice\(message\);\s*notifyFeedback\(\{message,title:"Ordem de serviço",tone:"success"\}\);\s*const result=await runAfterOrderConfirmation/);
 });
