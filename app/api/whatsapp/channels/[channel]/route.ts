@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
-import {chatQueueSummary,canReadChat,applyChatCommand} from "@/lib/chatdesk-local";
+import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig,extraConnectionState,provisionExtraConnection} from "@/lib/evolution-extra-channel";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
@@ -47,7 +47,8 @@ export async function GET(request:NextRequest,context:Context){
       const chat=await readChat(access.companyId,phone,channel);
       if(!chat||!canReadChat(access.actor,chat))return reply({error:"Atendimento indisponível."},404);
       const {pendingDeliveryReceipts:_pending,...visible}=chat;
-      return reply({chat:{...visible,requests:[]},canReply:!chat.optOut&&chat.messages.some(message=>message.direction==="in")&&(access.actor.admin||access.actor.writeSectors.includes(chat.sector))});
+      const canManage=access.actor.admin||access.actor.writeSectors.includes(chat.sector);
+      return reply({chat:{...visible,requests:[]},canManage,canMarkAnswered:canMarkChatAnswered(access.actor,chat,Date.now()),canReply:!chat.optOut&&chat.messages.some(message=>message.direction==="in")&&canManage&&(access.actor.admin||!chat.assignee||chat.assignee===access.actor.username)});
     }
     const offset=Number(request.nextUrl.searchParams.get("offset")||0);
     if(!Number.isSafeInteger(offset)||offset<0||offset>100000)return reply({error:"Página inválida."},400);
