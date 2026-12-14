@@ -248,6 +248,20 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       employee.employeeSignatureUpdatedBy=before?.employeeSignatureUpdatedBy;
     }
   }
+  // OS criada pelo celular ou importada pode trazer só o nome do cliente. Quando existe exatamente um
+  // cliente com esse nome (nome, razão social ou fantasia), o vínculo estável é gravado; com homônimos,
+  // nada é alterado e a Integridade continua apontando para conferência humana.
+  {
+    const normalizeName=(value:unknown)=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ").trim();
+    const customers=list(next.customers);
+    for(const order of list(next.serviceOrders)){
+      if(order.customerId&&customers.some(customer=>customer.id===order.customerId))continue;
+      const name=normalizeName(order.client);
+      if(!name)continue;
+      const matches=customers.filter(customer=>[customer.name,customer.legalName,customer.tradeName].some(value=>normalizeName(value)===name));
+      if(matches.length===1){order.customerId=matches[0].id;order.customerLinkedAt=now;order.customerLinkSource="Nome único no cadastro";}
+    }
+  }
   next.serviceOrders=list(next.serviceOrders).map(order=>prepareOrderSignatures(list(old.serviceOrders).find(item=>item.id===order.id),order,list(modules.Funcionários),now));
   const financial = list(modules.Financeiro);
   modules.Financeiro = financial;
