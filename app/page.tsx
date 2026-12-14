@@ -4120,6 +4120,7 @@ type ModalSave = {
   discount?: number;
   servicesTotal?: number;
   productsTotal?: number;
+  copyVisitAddressToCustomer?: boolean;
 };
 
 type AuthenticatedUser = { username: string; displayName: string; role?: string; permissions?: string[]; companyId?: string; companySlug?: string; trialExpiresAt?: string; entitledModules?: string[] };
@@ -4239,7 +4240,8 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const [recordName, setRecordName] = useState("");
   const [recordClient, setRecordClient] = useState("");
   const [hierarchyLocation,setHierarchyLocation]=useState<HierarchySelection | null>(null);
-  const [orderAddressOverride,setOrderAddressOverride]=useState<string|null>(initialOrderSeed?.addressUnconfirmed?"":null);
+  const [orderAddressOverride,setOrderAddressOverride]=useState<string|null>(initialOrderSeed?.address?.trim()||(initialOrderSeed?.addressUnconfirmed?"":null));
+  const [copyVisitAddressToCustomer,setCopyVisitAddressToCustomer]=useState(false);
   const [doc, setDoc] = useState("");
   const [contact, setContact] = useState("");
   const [phone, setPhone] = useState("");
@@ -4551,14 +4553,15 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     const [hours, minutes] = orderEstimatedDuration.split(":").map(Number);
     return Math.max(0, (Number.isFinite(hours) ? hours : 0) * 60 + (Number.isFinite(minutes) ? minutes : 0));
   })();
-  const orderAddress = orderAddressOverride ?? hierarchyLocation?.address ?? (unit ? availableUnits.find(item => item.name === unit)?.address ?? selectedClientData?.address ?? "" : initialOrderSeed?.address || selectedClientData?.address || "");
+  const orderAddress = orderAddressOverride ?? (hierarchyLocation?.address?.trim() || (unit ? availableUnits.find(item => item.name === unit)?.address : selectedClientData?.address) || "");
+  const canCopyVisitAddress=Boolean(initialOrderSeed?.quickSchedule&&selectedClientData&&!selectedClientData.address?.trim()&&!selectedClientData.street?.trim()&&!unit&&!sector&&!room&&orderAddress.trim()&&!offlineOrderDraft);
   const toggleOrderCatalogItem = (id: string) => {
     setSelectedCatalogIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
     setCatalogQuantities(current => ({ ...current, [id]: current[id] || 1 }));
   };
   const setOrderItemQuantity = (id: string, value: number) => setCatalogQuantities(current => ({ ...current, [id]: Math.max(0.001, value || 1) }));
   const chooseModalLocation = (selection:HierarchySelection) => {
-    setHierarchyLocation(selection);setUnit(selection.unit);setSector(selection.sector);setRoom(selection.room);setOrderAddressOverride(null);
+    setHierarchyLocation(selection);setUnit(selection.unit);setSector(selection.sector);setRoom(selection.room);setCopyVisitAddressToCustomer(false);setOrderAddressOverride(current=>initialOrderSeed?.quickSchedule&&!selection.unit&&!selection.sector&&!selection.room&&(selection.customerId===selectedClientId||(!selectedClientId&&!selectedClient))?current:null);
     setSelectedEquipmentIds([]);
   };
   const [orderSaveBusy,setOrderSaveBusy]=useState(false),[orderSaveError,setOrderSaveError]=useState("");
@@ -4713,7 +4716,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     try{await onSave({
       creationRequestId:(newOrderRequestId.current ??= crypto.randomUUID()),
       title, name: "", client: selectedClient, doc: "", contact: selectedClientData?.contact ?? "", phone: selectedClientData?.phone ?? "",
-      address: orderAddress, unit, tech, date, time, description, status, value: orderTotal, category: orderServiceType, kind: "Serviço",
+      unit, tech, date, time, description, status, value: orderTotal, category: orderServiceType, kind: "Serviço",
       communicationDraft:orderObservations.trim()?{internalNote:orderObservations.trim()}:undefined,
       catalogItems: selectedOrderItems.map(item => ({ id:item.id, name:item.name, kind:item.kind || "Serviço", quantity:catalogQuantities[item.id] || 1 })),
       purchaseItems: [], paymentType:"À vista", paymentMethod:"PIX", installments:1, firstDueDate:"", paymentInstallments:[], xmlImported:false, supplierDoc:"", supplierId:"", registerSupplier:false,
@@ -4730,6 +4733,9 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       whatsappUpdatesEnabled:orderWhatsappEnabled, whatsappAppointmentReminderEnabled:orderWhatsappReminderEnabled, whatsappStatusUpdatesEnabled:orderWhatsappStatusEnabled,
       appointmentReminderHours:orderReminderHours, equipmentIds:selectedEquipmentIds, discount:orderDiscount, servicesTotal:orderServicesTotal, productsTotal:orderProductsTotal,
       ...(hierarchyLocation || {}),
+      customerId:selectedClientData?.id,
+      address:orderAddress,
+      copyVisitAddressToCustomer:canCopyVisitAddress&&copyVisitAddressToCustomer,
     });
     if(orderDraftRaw.current)try{clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current);}catch{/* Reopening checks the creation token. */}
     }catch(error){setOrderSaveError(error instanceof Error?error.message:"Não foi possível salvar. Os campos preenchidos foram mantidos.");}
@@ -4897,6 +4903,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                 </div>
               </section>
 
+              {initialOrderSeed?.quickSchedule&&<article className="os-create-card" aria-label="Endereço do agendamento fácil"><div className="os-create-card-head"><span><MapPin size={15}/> Endereço do atendimento</span></div><label>Confira o endereço identificado<input value={orderAddress} onChange={event=>{setOrderAddressOverride(event.target.value);setCopyVisitAddressToCustomer(false);}} placeholder="Rua, número, bairro e cidade"/></label>{canCopyVisitAddress&&<label><input type="checkbox" checked={copyVisitAddressToCustomer} onChange={event=>setCopyVisitAddressToCustomer(event.target.checked)}/> Salvar também como endereço principal do cliente (cadastro sem endereço)</label>}</article>}
               <details className="os-create-optional os-create-context">
                 <summary><MapPin size={15} aria-hidden="true"/> Local e equipe {tech.trim()&&!/^(não definido|a definir)$/i.test(tech.trim())?`• ${tech}`:"• Técnico necessário para agendar"}</summary>
               <article className="os-create-card os-create-location">
@@ -6044,8 +6051,17 @@ export default function Home() {
         return;
       }
       const updatedOrders = [newOrder, ...serviceOrders];
-      const updatedModules=appendAudit(moduleRecords,"OS criada",`Ordens de serviço • ${newOrder.id}`,"Nova ordem de serviço cadastrada.",{moduleName:"Ordens de serviço",recordId:newOrder.id,after:newOrder as unknown as Record<string,unknown>});
-      if(!await persistSharedState(customerRecords, updatedOrders, updatedModules,false,receipt=>receipt.serviceOrders.some(row=>row.id===newOrder.id&&row.creationRequestId===newOrder.creationRequestId))){
+      let updatedModules=appendAudit(moduleRecords,"OS criada",`Ordens de serviço • ${newOrder.id}`,"Nova ordem de serviço cadastrada.",{moduleName:"Ordens de serviço",recordId:newOrder.id,after:newOrder as unknown as Record<string,unknown>});
+      let updatedCustomers=customerRecords;
+      if(data.copyVisitAddressToCustomer){
+        if(!hasAction("Clientes","Editar"))throw new Error("Seu perfil não permite atualizar o cadastro do cliente. Desmarque a opção de salvar o endereço no cadastro.");
+        const customer=customerRecords.find(row=>row.id===newOrder.customerId);
+        if(!customer||customer.address?.trim()||customer.street?.trim()||data.unit||data.sector||data.room||!newOrder.address?.trim())throw new Error("O cadastro ou local mudou. Confira o endereço e desmarque a opção de atualizar o cadastro.");
+        const updated={...customer,address:newOrder.address.trim()};
+        updatedCustomers=customerRecords.map(row=>row.id===customer.id?updated:row);
+        updatedModules=appendAudit(updatedModules,"Cliente atualizado",`Clientes • ${customer.name}`,"Endereço principal confirmado no Agendamento Fácil.",{moduleName:"Clientes",recordId:customer.id,before:customer as unknown as Record<string,unknown>,after:updated as unknown as Record<string,unknown>});
+      }
+      if(!await persistSharedState(updatedCustomers, updatedOrders, updatedModules,false,receipt=>receipt.serviceOrders.some(row=>row.id===newOrder.id&&row.creationRequestId===newOrder.creationRequestId))){
         // The response may have been lost after the commit. Preserve the original creation token.
         let keptLocally=false;
         if(osDraftScope&&activeQueueScope.current===localScope){try{deferOs();keptLocally=true;}catch{/* The form still has the full attempt. */}}
