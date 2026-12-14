@@ -65,14 +65,14 @@ function PdfAttachment({blob}:{blob:Blob}) {
  </>;
 }
 
-function AttachmentContent({choice,companyId,accountId,validity,uid}:{choice:Choice;companyId:string;accountId:string;validity:string;uid:number}) {
+function AttachmentContent({choice,companyId,accountId,validity,uid,folder}:{choice:Choice;companyId:string;accountId:string;validity:string;uid:number;folder:string}) {
  const [data,setData]=useState<{blob:Blob;url:string}|null>(null);
  const [error,setError]=useState("");
  useEffect(()=>{
   const controller=new AbortController();
   let objectURL="";
   const timer=setTimeout(()=>controller.abort(new DOMException("Tempo esgotado","TimeoutError")),30000);
-  const params=new URLSearchParams({account:accountId,validity,uid:String(uid),attachment:String(choice.index)});
+  const params=new URLSearchParams({account:accountId,validity,uid:String(uid),attachment:String(choice.index),folder});
   void (async()=>{
    try{
     const result=await fetch("/api/atendimento/webmail?"+params,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal});
@@ -87,7 +87,7 @@ function AttachmentContent({choice,companyId,accountId,validity,uid}:{choice:Cho
    }finally{clearTimeout(timer);}
   })();
   return()=>{clearTimeout(timer);controller.abort();if(objectURL)URL.revokeObjectURL(objectURL);};
- },[choice.index,companyId,accountId,validity,uid]);
+ },[choice.index,companyId,accountId,validity,uid,folder]);
  if(error)return <p role="alert">{error}</p>;
  if(!data)return <p role="status">Carregando anexo…</p>;
  const isImage=/^image\/(png|jpeg|gif|webp)$/.test(data.blob.type);
@@ -97,7 +97,7 @@ function AttachmentContent({choice,companyId,accountId,validity,uid}:{choice:Cho
   {isPdf?<PdfAttachment blob={data.blob}/>:isImage?/* eslint-disable-next-line @next/next/no-img-element */<img className={styles.attachmentImage} src={data.url} alt={choice.name}/>:<p>Este formato não tem prévia. Você pode baixar o arquivo sem sair da Central.</p>}
  </>;
 }
-export function WebmailAttachments({attachments,companyId,accountId,validity,uid}:{attachments:MailAttachment[];companyId:string;accountId:string;validity:string;uid:number}) {
+export function WebmailAttachments({attachments,companyId,accountId,validity,uid,folder="inbox"}:{attachments:MailAttachment[];companyId:string;accountId:string;validity:string;uid:number;folder?:string}) {
  const dialog=useRef<HTMLDialogElement>(null);
  const [choice,setChoice]=useState<Choice|null>(null);
  const opener=useRef<HTMLButtonElement|null>(null);
@@ -113,7 +113,7 @@ export function WebmailAttachments({attachments,companyId,accountId,validity,uid
   </button></li>)}</ul>
   <dialog ref={dialog} className={styles.attachmentDialog} aria-label={choice?.name||"Visualizar anexo"} onClose={()=>{setChoice(null);opener.current?.focus();}}>
    <header><strong>{choice?.name}</strong><button type="button" onClick={()=>dialog.current?.close()} aria-label="Fechar anexo"><X size={20} aria-hidden="true"/></button></header>
-   {choice&&<AttachmentContent key={choice.index} choice={choice} companyId={companyId} accountId={accountId} validity={validity} uid={uid}/>}
+   {choice&&<AttachmentContent key={choice.index} choice={choice} companyId={companyId} accountId={accountId} validity={validity} uid={uid} folder={folder}/>}
   </dialog>
  </section>;
 }
