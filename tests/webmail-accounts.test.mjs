@@ -42,7 +42,7 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  class ImapFlow{
   constructor({auth}){this.auth=auth;this.capabilities=new Map([["MOVE",true]]);}
   on(){}
-  async connect(){if(!box.has(this.auth.user))throw Error("fixture unavailable");}
+  async connect(){if(this.auth.pass==="wrong")throw Object.assign(Error("provider private text"),{authenticationFailed:true});if(!box.has(this.auth.user))throw Error("fixture unavailable");}
   async mailboxOpen(){const row=box.get(this.auth.user);this.mailbox={uidValidity:row.validity,uidNext:row.next,exists:1};}
   async search(query){return query.header?[]:[7];}
   async list(){return [{path:"Sent",name:"Sent",specialUse:"\\Sent"},{path:"Spam",name:"Spam",specialUse:"\\Junk"},{path:"Drafts",name:"Drafts",specialUse:"\\Drafts"}];}
@@ -67,6 +67,13 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  const req=(url,body,origin="https://fixture.example")=>({cookies:{getAll:()=>Array.from(cookies,([name,value])=>({name,value})),get:name=>cookies.has(name)?{value:cookies.get(name)}:undefined},
   nextUrl:new URL("https://fixture.example/webmail"+url),headers:{get:()=>origin},body:body?new Response(JSON.stringify(body)).body:null});
  assert.equal((await post({action:"connect",user:sample,pass:"test"},"https://other.example")).status,403);
+ const malformed=await post({action:"connect",user:"e-mail errado",pass:"test"});
+ assert.equal(malformed.body.field,"user");
+ const rejected=await post({action:"connect",user:sample,pass:"wrong"});
+ assert.equal(rejected.status,422);
+ assert.equal(rejected.body.field,"pass");
+ assert.doesNotMatch(rejected.body.error,/provider private text/);
+ assert.equal(cookies.size,0);
  const first=await post({action:"connect",user:sample,pass:"test"});
  const second=await post({action:"connect",user:sample2,pass:"test"});
  const id1=first.body.accountId,id2=second.body.accountId;

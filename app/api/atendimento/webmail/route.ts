@@ -255,10 +255,17 @@ export async function POST(req: NextRequest) {
     }
     if (body.action === "connect") {
       const user = String(body.user || "").trim(), pass = body.pass;
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user) || user.length>254 || typeof pass !== "string" || !pass.length || pass.length>512) return json({error:"Confira o e-mail e a senha."},400);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user) || user.length>254) return json({error:"Informe um endereço de e-mail válido.",field:"user"},400);
+      if (typeof pass !== "string" || !pass.length || pass.length>512) return json({error:"Informe a senha da conta de e-mail.",field:"pass"},400);
       const id = webmailAccountId(mailScope(scope),user);
       if (!accounts.has(id) && accounts.size>=webmailLimit) return json({error:"Limite de quatro contas. Desconecte uma para adicionar outra."},409);
-      await withInbox({user,pass}, async () => true);
+      try { await withInbox({user,pass}, async () => true); }
+      catch (error) {
+        if(error&&typeof error==="object"&&(("authenticationFailed" in error&&error.authenticationFailed===true)||("serverResponseCode" in error&&error.serverResponseCode==="AUTHENTICATIONFAILED"))){
+          return json({error:"A hospedagem não aceitou o e-mail ou a senha. Confira os dois dados e tente novamente.",field:"pass"},422);
+        }
+        return json({error:"Não foi possível acessar a hospedagem agora. Confira a conexão e tente novamente."},503);
+      }
       const name = cookie+"_"+id;
       const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,...mailScope(scope),user,pass,until:Date.now()+webmailSessionSeconds*1000}));
       const previous = accounts.get(id);

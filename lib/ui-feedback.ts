@@ -1,4 +1,4 @@
-function safeFeedbackError(message:string, fallback="Não foi possível concluir esta operação. Tente novamente.") {
+export function safeFeedbackError(message:string, fallback="Não foi possível concluir esta operação. Tente novamente.") {
   const value=String(message||"").trim();
   const lower=value.toLocaleLowerCase("pt-BR");
   if (/sistema bloqueado/.test(lower)) return "Sistema bloqueado. Entre em contato com a equipe da ProAR.";
@@ -37,10 +37,12 @@ const defaultTitle: Record<FeedbackTone,string> = {
 
 export function inferFeedbackTone(message: string): FeedbackTone {
   const value=message.toLocaleLowerCase("pt-BR");
-  if (/falha|erro|não foi possível|inval|bloquead|indisponível|não localizado/.test(value)) return "error";
-  if (/atenção|conflito|sem internet|pendente|aguard|alerta/.test(value)) return "warning";
+  if (/sem confirmação|não (?:foi |está )?confirmad|ainda não confirm|guardad[oa] neste aparelho|salv[oa] (?:neste aparelho|só no dispositivo|localmente)|conflito|aguardando sincroniza/.test(value)) return "warning";
+  if (/falha|erro|não foi possível|não (?:foi |foram )?(?:salv|grav|alter|cancel|envi)|inv[aá]l|bloquead|indisponível|não localizado/.test(value)) return "error";
+  if (/atenção|sem internet|pendente|aguard|alerta/.test(value)) return "warning";
+  if (/cancelad[oa] sem alterações|operação não realizada|alterações descartadas/.test(value)) return "info";
   if (/atualizad|alterad|editad/.test(value)) return "change";
-  if (/sucesso|salv|grav|criad|cadastrad|exclu|removid|confirmad|conclu|sincronizad|emitid|aprovad|recebid/.test(value)) return "success";
+  if (/sucesso|salv|grav|criad|cadastrad|exclu|removid|confirmad|conclu|sincronizad|emitid|aprovad|recebid|cancelad|inativad/.test(value)) return "success";
   return "info";
 }
 
@@ -68,3 +70,13 @@ export const notifyError=(message:string,title="Não foi possível concluir",dur
 export const notifyWarning=(message:string,title="Atenção",duration=5200)=>notifyFeedback({message,title,tone:"warning",duration});
 export const notifyInfo=(message:string,title="Informação",duration=3600)=>notifyFeedback({message,title,tone:"info",duration});
 export const notifyChange=(message:string,title="Dados atualizados",duration=3600)=>notifyFeedback({message,title,tone:"change",duration});
+
+type ConstraintIssue=Pick<ValidityState,"valueMissing"|"typeMismatch"|"patternMismatch"|"tooShort"|"tooLong"|"rangeUnderflow"|"rangeOverflow"|"stepMismatch"|"badInput">;
+export function fieldValidationNotice(type:string,validity:ConstraintIssue) {
+  if(validity.valueMissing)return type==="email"?"Informe o e-mail.":type==="password"?"Informe a senha.":"Preencha o campo obrigatório indicado.";
+  if(type==="email"&&validity.typeMismatch)return "Confira o formato do e-mail, como nome@empresa.com.br.";
+  if(validity.tooShort||validity.tooLong)return "Confira o tamanho permitido para o campo indicado.";
+  if(validity.rangeUnderflow||validity.rangeOverflow||validity.stepMismatch||validity.badInput)return "Confira o valor permitido para o campo indicado.";
+  if(validity.patternMismatch||validity.typeMismatch)return "Confira o formato do campo indicado.";
+  return "Revise o campo destacado e tente novamente.";
+}

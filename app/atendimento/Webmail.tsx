@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useId,useRef,useState} from "react";
 import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
@@ -89,6 +89,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [newFor,setNewFor]=useState<string[]>([]);
  const [busy,setBusy]=useState(true);
  const [adding,setAdding]=useState(false);
+ const [connectIssue,setConnectIssue]=useState<{text:string;field?:"user"|"pass"}|null>(null);
+ const connectErrorId=useId();
  const [pages,setPages]=useState<number[]>([]);
  const [crmContext,setCrmContext]=useState<WebmailContext|null>(null);
  const [followups,setFollowups]=useState<string[]>([]);
@@ -117,8 +119,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const filter=useRef({q:"",unread:false});
  const api=useCallback(async <T,>(suffix:string,data?:object,signal?:AbortSignal):Promise<T>=>{
    const response=await fetch(path+suffix,{method:data?"POST":"GET",cache:"no-store",signal,headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},...(data?{body:JSON.stringify(data)}:{})});
-   const result=await response.json();
-   if(!response.ok)throw Object.assign(new Error(result.error || "Falha na consulta."),{uncertain:result.uncertain===true||response.status>=500,responseStatus:response.status});
+   const result=await response.json().catch(()=>null);
+   if(!response.ok||!result)throw Object.assign(new Error(result?.error || "Não foi possível obter uma resposta da Central. Tente novamente."),{field:result?.field,uncertain:result?.uncertain===true||response.status>=500||!result,responseStatus:response.status});
    return result;
  },[companyId]);
  useEffect(()=>{
@@ -297,7 +299,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    <header className={styles.liveHeader}>
      <span className={styles.mailIcon}><Mail size={20} aria-hidden="true"/></span>
      <div><h2>E-mail</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Webmail da hospedagem"}</p></div>
-     {expanded?<button type="button" className={styles.primary} disabled={busy||accounts.length>=4} onClick={()=>setAdding(v=>!v)}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>
+     {expanded?<button type="button" className={styles.primary} disabled={busy||accounts.length>=4} onClick={()=>{setConnectIssue(null);setAdding(v=>!v);}}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
@@ -305,6 +307,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
+     <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>
      {active&&<nav className={styles.mailFolders} aria-label="Pastas do e-mail">
        {canWrite&&<button type="button" className={styles.primary} disabled={busy||!!compose||!signatureReady} onClick={()=>startCompose("new")}><PenLine size={15} aria-hidden="true"/> Novo e-mail</button>}
        {webmailFolders.map(([id,label])=>(id==="outbox"||folders.includes(id))&&<button type="button" key={id} disabled={busy||!!compose} aria-current={folder===id?"page":undefined} onClick={()=>changeFolder(id)}>{id==="sent"?<Send size={14} aria-hidden="true"/>:id==="junk"?<Ban size={14} aria-hidden="true"/>:id==="archive"?<Archive size={14} aria-hidden="true"/>:null}{label}{id==="outbox"&&Boolean(outbox)?" (1)":""}</button>)}
@@ -329,11 +332,34 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      </section>}
      {admin&&config&&<WebmailFlowEditor config={config} companyId={companyId} companyName={companyName} onSave={setConfig}/>}
      {flowError&&<p className={styles.flowError} role="status">{flowError} <button type="button" onClick={()=>setFlowRetry(n=>n+1)}>Recarregar fluxos</button></p>}
-     {showForm&&<form className={styles.connect} onSubmit={event=>{
-       event.preventDefault();if(!mayDiscard())return;
+     {showForm&&<form className={styles.connect} noValidate onSubmit={event=>{
+       event.preventDefault();if(locked.current||!mayDiscard())return;
        const form=event.currentTarget,data=new FormData(form);
-       void run(async()=>{const result=await api<{accountId:string}>("",{action:"connect",user:data.get("user"),pass:data.get("pass")});form.reset();setAdding(false);await openAccount(result.accountId);});
-     }}><h3>Conectar conta da hospedagem</h3><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
+       const email=form.elements.namedItem("user") as HTMLInputElement;
+       const pass=form.elements.namedItem("pass") as HTMLInputElement;
+       const invalid=!email.validity.valid?{text:"Informe um endereço de e-mail válido, como nome@empresa.com.br.",field:"user" as const}:!pass.validity.valid?{text:"Informe a senha da conta de e-mail.",field:"pass" as const}:null;
+       if(invalid){setConnectIssue(invalid);(invalid.field==="user"?email:pass).focus();return;}
+       setConnectIssue(null);
+       void run(async()=>{
+         let result:{accountId:string;accounts:Account[]};
+         try{result=await api("",{action:"connect",user:data.get("user"),pass:data.get("pass")});}
+         catch(error){
+           const field=error instanceof Error&&"field" in error&&(error.field==="user"||error.field==="pass")?error.field:undefined;
+           const text=error instanceof TypeError?"Não foi possível conectar à Central. Confira sua internet e tente novamente.":error instanceof Error?error.message:"Não foi possível conectar a conta.";
+           setConnectIssue({text,field});
+           if(field)requestAnimationFrame(()=>(field==="user"?email:pass).focus());
+           return;
+         }
+         form.reset();setAdding(false);setAccounts(result.accounts);
+         try{await openAccount(result.accountId);setStatus("Conta de e-mail conectada com sucesso.","success");}
+         catch{setActive(result.accountId);setFolder("inbox");setList(empty);clearLetter();setStatus("Conta conectada, mas a caixa não carregou. Use Atualizar.","warning");}
+       });
+     }}><h3>Conectar conta da hospedagem</h3>
+       <label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254} aria-invalid={connectIssue?.field==="user"||undefined} aria-describedby={connectIssue?.field==="user"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
+       <label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512} aria-invalid={connectIssue?.field==="pass"||undefined} aria-describedby={connectIssue?.field==="pass"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
+       {connectIssue&&<p id={connectErrorId} className={styles.notice} data-status-tone="error" role="alert"><CircleAlert size={15} aria-hidden="true"/>{connectIssue.text}</p>}
+       <button className={styles.primary} disabled={busy}>{busy?"Conectando…":"Conectar caixa de entrada"}</button>
+     </form>}
      {(!account&&letter&&draft.trim())&&<div className={styles.connect}><p>Sessão expirada. Copie sua resposta antes de reconectar ou trocar de conta.</p><label>Rascunho<textarea readOnly value={draft}/></label></div>}
      {list.connected&&account&&<div className={styles.mailViewBar}><span><b>{account.address}</b><small>{fullMailbox?"Caixa completa":"Leitura"}</small></span><button type="button" aria-pressed={fullMailbox} onClick={()=>onMailboxView(!fullMailbox)}>{fullMailbox?"Voltar à leitura":"Caixa completa"}</button></div>}
      {list.connected&&account&&!compose&&(folder!=="outbox"||folders.includes("outbox"))&&<div className={styles.columns} data-reading={!!letter} data-full={fullMailbox}>
@@ -395,11 +421,11 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail da fila à esquerda</strong><small>Use Caixa completa para encontrar mensagens anteriores.</small></div>}
      </div>}
      <footer className={styles.liveFooter}>
-       <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>
        {account&&<button disabled={busy||!!compose} onClick={()=>{if(mayDiscard())void run(async()=>{
          const result=await api<{accounts:Account[]}>("",{action:"disconnect",account:active});
          setAccounts(result.accounts);setList(empty);clearLetter();setActive("");delete markers.current[active];
          if(result.accounts.length)await openAccount(result.accounts[0].id);
+         setStatus("Conta de e-mail desconectada.","success");
        });}}>Desconectar esta conta</button>}
      </footer>
    </>}

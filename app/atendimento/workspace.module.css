@@ -1729,3 +1729,12 @@
    border:1px solid color-mix(in srgb,var(--status-accent) 35%,var(--line));
  }
 }
+
+@media (forced-colors: none) {
+ .workspace.workspace .feedback[data-status-tone] {
+   color:var(--status-accent,var(--ink))!important;
+   border-color:color-mix(in srgb,var(--status-accent) 50%,var(--line))!important;
+   background:color-mix(in srgb,var(--status-accent) 12%,var(--surface))!important;
+ }
+ .workspace.workspace .feedback[data-status-tone]>span {color:var(--status-accent,var(--ink))!important}
+}
