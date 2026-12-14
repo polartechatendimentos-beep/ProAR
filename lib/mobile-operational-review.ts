@@ -13,7 +13,20 @@ export function readContractSla(value:unknown):Sla|null{
 export function incidentRows(value:unknown):Incident[]{
  return Array.isArray(value)?value.filter((i):i is Incident=>!!i&&typeof i==="object"&&typeof i.id==="string"&&typeof i.description==="string"&&["open","resolved"].includes(i.status)&&typeof i.reportedBy==="string"&&typeof i.reportedAt==="string"):[];
 }
-export function hasOpenIncident(order:Row){return incidentRows(order.fieldIncidents).some(i=>i.status==="open");}
+// Missing history is compatible with older OS records; malformed or ambiguous
+// history must never be treated as proof that all incidents were resolved.
+export function hasOpenIncident(order:Row){
+ const raw=order.fieldIncidents;
+ if(raw===undefined)return false;
+ if(!Array.isArray(raw))return true;
+ const rows=incidentRows(raw);
+ if(rows.length!==raw.length||new Set(rows.map(i=>i.id)).size!==rows.length)return true;
+ return rows.some(i=>i.status==="open"||!i.id.trim()||!who(i.reportedBy)||
+  typeof i.resolvedBy!=="string"||!who(i.resolvedBy)||who(i.resolvedBy)===who(i.reportedBy)||
+  typeof i.resolution!=="string"||i.resolution.trim().length<10||
+  typeof i.resolvedAt!=="string"||!Number.isFinite(Date.parse(i.resolvedAt))||
+  !Number.isFinite(Date.parse(i.reportedAt))||Date.parse(i.resolvedAt)<Date.parse(i.reportedAt));
+}
 export function applyOperationalReview(order:Row,command:Command,actor:string,manager:boolean,now:string){
  const next={...order},reason=typeof command.reason==="string"?command.reason.trim():"";
  if(!who(actor)||reason.length<10||reason.length>1000)throw new FieldSupportError("Informe justificativa ou descrição de 10 a 1000 caracteres.");
