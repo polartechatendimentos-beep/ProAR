@@ -28,3 +28,8 @@
 - Horas úteis: segunda a sexta, 08h–18h em UTC−03:00, sem feriados nacionais fixos e móveis (Carnaval, Sexta-feira Santa e Corpus Christi incluídos). Feriados estaduais/municipais, pausas acordadas e SLA de primeira resposta NÃO entram; a gestão confere o resultado.
 - Escalonamento na Central de operações de campo: nível 1 "Alerta de prazo" quando restam até 25% da janela ou 4 h; nível 2 "Escalar ao supervisor" quando vencido; nível 3 "Escalar à gestão e comunicar o cliente" quando vencido há mais de 24 h ou com ocorrência aberta. A fila é ordenada pelo nível e há filtro e contadores próprios.
 - O escalonamento é consultivo: não envia WhatsApp, e-mail ou notificação automática e não altera a OS. Envio automático de alertas exige decisão sobre canal e destinatários antes de ser habilitado.
+
+## 14/12/2026 — Histórico centralizado de ocorrências
+- Novo painel "Histórico de ocorrências" em Automação 360 › Gestão e rota `GET /api/automation/incidents` (Administrador da empresa piloto, permissão de visualizar OS). Reúne as ocorrências de todas as OS, inclusive concluídas e canceladas, com filtros por situação, período e texto, e exportação CSV protegida contra fórmulas.
+- Indicadores: abertas, resolvidas, abertas em OS já encerrada, mediana de horas até a resolução, clientes recorrentes e OS com histórico a conferir (registro malformado, duplicado ou resolvido pela mesma pessoa que registrou).
+- Somente leitura: a resolução continua na OS, por supervisor diferente, como antes. Não há integração externa.

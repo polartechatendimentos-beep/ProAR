@@ -20,6 +20,7 @@ import OperationalIntelligence from "./OperationalIntelligence";
 import AssetInventory from "./AssetInventory";
 import ChecklistReviewCenter from "./ChecklistReviewCenter";
 import FieldOperations from "./FieldOperations";
+import IncidentHistory from "./IncidentHistory";
 import BreakEvenPlanner from "./BreakEvenPlanner";
 import ProfitabilityProjection from "./ProfitabilityProjection";
 import FinancePeriodComparison from "./FinancePeriodComparison";
@@ -51,6 +52,7 @@ export default function Backoffice(){
  {data?.finance&&<AssetInventory/>}
  {data?.finance&&<ChecklistReviewCenter/>}
  {data?.finance&&<FieldOperations/>}
+ {data?.finance&&<IncidentHistory/>}
  {data?.finance&&<TechnicalDraftAssistant/>}
  {data?.finance&&<ExecutiveDashboard/>}
  {data?.finance&&<BreakEvenPlanner/>}
