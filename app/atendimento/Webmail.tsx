@@ -1,12 +1,13 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
+import {ArrowLeft, ExternalLink, File, Inbox, Link2, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
 import type { MailInbox, MailPreview } from "@/lib/chatdesk-inbox";
 import {webmailPalette,type MailPalette} from "@/lib/webmail-palette";
 import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sales";
+import {mailReadingParts} from "@/lib/webmail-message-reading";
 
 type Account={id:string;address:string};
 type Entry={uid:number;subject:string;from:string;date?:string;unread:boolean};
@@ -45,6 +46,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [labels,setLabels]=useState<Record<number,string>>({});
  const [letter,setLetter]=useState<SelectedLetter|null>(null);
  const [uid,setUid]=useState(0);
+ const readerParts=useMemo(()=>mailReadingParts(letter?.text||""),[letter?.text]);
  const [draft,setDraft]=useState("");
  const [status,setStatus]=useState("");
  const [sync,setSync]=useState("");
@@ -247,8 +249,15 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&<time dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR")}</time>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
-       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Caixa</dt><dd>{account.address}</dd></div></dl></header><pre className={styles.messageBody}>{letter.text}</pre>
-         {letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
+       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Caixa</dt><dd>{account.address}</dd></div></dl></header>
+         <div className={styles.messageBody} key={`${letter.accountId}:${letter.validity}:${letter.uid}`}>
+           {readerParts.map((part,index)=>part.kind==="text" ? <span className={styles.messageText} key={index}>{part.text}</span> : <details className={styles.mailReferences} key={index}><summary><Link2 size={16} aria-hidden="true"/> Referências de imagem e links <small>{part.count}</small></summary><span className={styles.messageText}>{part.text}</span></details>)}
+         </div>
+         {letter.attachments.length>0&&<section className={styles.readerAttachments} aria-label="Anexos do e-mail">
+           <h4><Paperclip size={17} aria-hidden="true"/> Anexos <small>{letter.attachments.length}</small></h4>
+           <ul>{letter.attachments.map((name,index)=><li key={index}><File size={16} aria-hidden="true"/><span>{name}</span></li>)}</ul>
+           <a href="https://webmail-seguro.com.br/" target="_blank" rel="noopener noreferrer"><ExternalLink size={15} aria-hidden="true"/> Abrir anexos no webmail</a>
+         </section>}
          <details className={styles.salesContext}>
            <summary>Acompanhamento comercial</summary>
            <div className={styles.tools}>
