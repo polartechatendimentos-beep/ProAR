@@ -1,7 +1,8 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {MessageSquare,Plug,RefreshCw,Send,Search} from "lucide-react";
-import type {ChatConversation} from "@/lib/chatdesk-local";
+import {chatQueuePriority,type ChatConversation} from "@/lib/chatdesk-local";
+import type {ChannelProfile} from "@/lib/whatsapp-channel-profile";
 import type {AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
 import styles from "./additional-whatsapp.module.css";
 
@@ -11,6 +12,9 @@ type Page={items:ChatConversation[];hasMore:boolean;nextOffset:number};
 type Thread={chat:ChatConversation;canReply:boolean};
 type Props={companyId:string;admin:boolean;onMain:()=>void};
 function ChannelInbox({companyId,admin,channel}:{companyId:string;admin:boolean;channel:AdditionalWhatsAppChannel}){
+  const [profile,setProfile]=useState<ChannelProfile|null>(null);
+  const [editProfile,setEditProfile]=useState<ChannelProfile|null>(null);
+  const [waitingOnly,setWaitingOnly]=useState(false);
   const [connection,setConnection]=useState<Connection|null>(null);
   const [items,setItems]=useState<ChatConversation[]>([]);
   const [nextOffset,setNextOffset]=useState<number|null>(null);
@@ -39,9 +43,10 @@ function ChannelInbox({companyId,admin,channel}:{companyId:string;admin:boolean;
     const controller=new AbortController();
     const update=()=>void refresh(controller.signal).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível atualizar o canal. Confira a conexão.");});
     update();
+    void request<{profile:ChannelProfile}>("?profile=1",undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setProfile(data.profile);}).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar a configuração do canal.");});
     const timer=window.setInterval(update,15000);
     return()=>{controller.abort();window.clearInterval(timer);};
-  },[refresh]);
+  },[refresh,request]);
   const loadThread=useCallback(async(phone:string,signal?:AbortSignal)=>{
     if(!phone)return;
     const result=await request<Thread>("?phone="+encodeURIComponent(phone),undefined,signal);
@@ -83,9 +88,24 @@ function ChannelInbox({companyId,admin,channel}:{companyId:string;admin:boolean;
     try{const page=await request<Page>("?offset="+nextOffset);setItems(previous=>[...new Map([...previous,...page.items].map(item=>[item.phone,item])).values()]);setNextOffset(page.hasMore?page.nextOffset:null);}
     catch{setNotice("Não foi possível carregar mais conversas.");}finally{setBusy(false);}
   };
-  const visible=items.filter(item=>[item.name,item.phone,item.messages.at(-1)?.text].some(value=>value?.toLowerCase().includes(search.toLowerCase())));
+  const saveProfile=async()=>{
+    if(!editProfile||lock.current)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{const result=await request<{profile:ChannelProfile}>("",{action:"profile",profile:editProfile});setProfile(result.profile);setEditProfile(null);setNotice("Configuração salva. O departamento vale para novas conversas.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Falha ao salvar.");}finally{lock.current=false;setBusy(false);}
+  };
+  const workflow=async(action:string,extra:Record<string,unknown>={})=>{
+    if(lock.current||!selected||thread?.chat.phone!==selected)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{await request("",{action,phone:selected,requestId:crypto.randomUUID(),...extra});await loadThread(selected);await refresh();setNotice("Atendimento atualizado.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Não foi possível atualizar.");}finally{lock.current=false;setBusy(false);}
+  };
+  const waiting=items.filter(item=>chatQueuePriority(item,Date.now()).waiting).length;
+  const visible=items.filter(item=>(!waitingOnly||chatQueuePriority(item,Date.now()).waiting)&&[item.name,item.phone,item.messages.at(-1)?.text].some(value=>value?.toLowerCase().includes(search.toLowerCase())));
   return <section className={styles.channel} aria-label={"WhatsApp "+channel}>
-    <header className={styles.header}><div><h3><MessageSquare size={18}/> WhatsApp {channel}</h3><p>Fila e histórico exclusivos deste número.</p></div><span className={styles.status} data-open={connection?.state==="open"}>{connection?.state==="open"?"Conectado":connection?.state==="connecting"?"Aguardando pareamento":connection?.configured===false?"Servidor indisponível":connection?"Desconectado":"Consultando"}</span><button type="button" disabled={busy} onClick={()=>void refresh().catch(()=>setNotice("Não foi possível atualizar."))}><RefreshCw size={15}/> Atualizar</button>{admin&&<button type="button" disabled={busy||connection?.configured===false} onClick={()=>void pair()}><Plug size={15}/> {connection?.state==="open"?"Verificar recebimento":"Conectar número"}</button>}</header>
+    <header className={styles.header}><div><h3><MessageSquare size={18}/> {profile?.name||"WhatsApp "+channel}</h3><p>Canal {channel} • {profile?.department||"Geral"} • Fila exclusiva</p></div><span className={styles.status} data-open={connection?.state==="open"}>{connection?.state==="open"?"Conectado":connection?.state==="connecting"?"Aguardando pareamento":connection?.configured===false?"Servidor indisponível":connection?"Desconectado":"Consultando"}</span><button type="button" disabled={busy} onClick={()=>void refresh().catch(()=>setNotice("Não foi possível atualizar."))}><RefreshCw size={15}/> Atualizar</button>{admin&&profile&&<button type="button" disabled={busy} onClick={()=>setEditProfile(profile)}>Configurar canal</button>}{admin&&<button type="button" disabled={busy||connection?.configured===false} onClick={()=>void pair()}><Plug size={15}/> {connection?.state==="open"?"Verificar recebimento":"Conectar número"}</button>}</header>
+    {editProfile&&<div className={styles.pair}><label>Nome do canal<input value={editProfile.name} maxLength={60} onChange={event=>setEditProfile({...editProfile,name:event.target.value})}/></label><label>Departamento para novas conversas<select value={editProfile.department} onChange={event=>setEditProfile({...editProfile,department:event.target.value as ChannelProfile["department"]})}>{["Geral","Comercial","Financeiro","Técnico","PMOC"].map(value=><option key={value}>{value}</option>)}</select></label><button type="button" disabled={busy} onClick={()=>void saveProfile()}>Salvar configuração</button><button type="button" disabled={busy} onClick={()=>setEditProfile(null)}>Cancelar</button></div>}
+    <div className={styles.tabs}><button type="button" aria-pressed={!waitingOnly} onClick={()=>setWaitingOnly(false)}>Conversas: {items.length}</button><button type="button" aria-pressed={waitingOnly} onClick={()=>setWaitingOnly(true)}>Aguardando: {waiting}</button><small>{nextOffset!==null?"Indicadores parciais • carregue mais conversas":"Indicadores dos registros carregados"}</small></div>
     {connection?.qr&&<div className={styles.pair}><p>Abra WhatsApp → Aparelhos conectados → Conectar aparelho.</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={connection.qr} width={240} height={240} alt={"QR Code do WhatsApp "+channel}/></div>}
     {notice&&<p className={styles.notice} role="status">{notice}</p>}
     <div className={styles.workspace}>
@@ -94,7 +114,7 @@ function ChannelInbox({companyId,admin,channel}:{companyId:string;admin:boolean;
         {!visible.length&&<p>Nenhuma conversa neste canal. Novas mensagens recebidas aparecerão aqui.</p>}{nextOffset!==null&&<button type="button" disabled={busy} onClick={()=>void more()}>Carregar mais</button>}
       </aside>
       <main className={styles.thread}>
-        {thread?.chat.phone===selected&&selected?<><header><strong>{thread.chat.name}</strong><small>{thread.chat.phone} • Responder pelo WhatsApp {channel}</small></header><div className={styles.messages} role="log">{thread.chat.messages.filter(message=>message.direction==="in"||message.direction==="out").map(message=><article key={message.direction+":"+message.id} data-direction={message.direction}><p>{message.text}</p>{message.mediaKind&&<small>{message.mediaKind} — consulte no aparelho</small>}<small>{new Date(message.at).toLocaleString("pt-BR")} {message.direction==="out"&&(message.deliveryStatus||message.status||"")}</small></article>)}</div>
+        {thread?.chat.phone===selected&&selected?<><header><strong>{thread.chat.name}</strong><small>{thread.chat.phone} • Responder por {profile?.name||"WhatsApp "+channel}</small><div className={styles.tabs}><button type="button" disabled={busy} onClick={()=>void workflow("claim")}>Assumir</button><select aria-label="Etapa" value={thread.chat.stage} disabled={busy} onChange={event=>void workflow("stage",{stage:event.target.value})}>{["Novo contato","Em atendimento","Orçamento","Aguardando cliente","Concluído"].map(value=><option key={value}>{value}</option>)}</select><select aria-label="Transferir setor" value="" disabled={busy} onChange={event=>{if(event.target.value)void workflow("transfer",{sector:event.target.value});}}><option value="">Transferir setor</option>{["Geral","Comercial","Financeiro","Técnico","PMOC"].map(value=><option key={value}>{value}</option>)}</select></div></header><div className={styles.messages} role="log">{thread.chat.messages.filter(message=>message.direction==="in"||message.direction==="out"||message.direction==="note"||message.direction==="event").map(message=><article key={message.direction+":"+message.id} data-direction={message.direction}><p>{message.text}</p>{message.mediaKind&&<small>{message.mediaKind} — consulte no aparelho</small>}<small>{new Date(message.at).toLocaleString("pt-BR")} {message.direction==="out"&&(message.deliveryStatus||message.status||"")}{message.direction==="note"?" • Nota interna":message.direction==="event"?" • Registro interno":""}</small></article>)}</div>
         <div className={styles.composer}><textarea aria-label={"Mensagem pelo WhatsApp "+channel} value={draft} maxLength={3000} disabled={busy||!thread.canReply||connection?.state!=="open"} onChange={event=>{setDraft(event.target.value);requestId.current=null;}} placeholder={thread.canReply?"Responder pelo mesmo número…":"Resposta indisponível"}/><button type="button" disabled={busy||!draft.trim()||!thread.canReply||connection?.state!=="open"} onClick={()=>void send()}><Send size={16}/> Enviar</button></div></>:<div className={styles.empty}><MessageSquare size={26}/><p>{selected?"Carregando conversa…":"Selecione uma conversa recebida."}</p></div>}
       </main>
     </div><small>Atendimento manual de conversas recebidas. Automações, campanhas e download de anexos não estão habilitados nos canais adicionais.</small>
