@@ -212,3 +212,17 @@
     background: color-mix(in srgb, var(--dash-cyan) 13%, var(--ux-surface)) !important;
   }
 }
+
+/* Ordens do dia: serviço junto do cliente e colunas que cabem no painel, sem cortar Técnico e Situação. */
+@media (min-width: 768px) {
+  .app-shell .dashboard-today-orders .dashboard-today-table table { width: 100% !important; min-width: 0 !important; table-layout: fixed; }
+  .app-shell .dashboard-today-orders .dashboard-today-table :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell .dashboard-today-orders .dashboard-today-table th:nth-child(1) { width: 96px; }
+  .app-shell .dashboard-today-orders .dashboard-today-table th:nth-child(3) { width: 18%; }
+  .app-shell .dashboard-today-orders .dashboard-today-table th:nth-child(4) { width: 80px; }
+  .app-shell .dashboard-today-orders .dashboard-today-table th:nth-child(5) { width: 116px; }
+  .app-shell .dashboard-today-orders .dashboard-today-table th:nth-child(6) { width: 44px; }
+  .app-shell .dashboard-today-orders .dashboard-today-table :is(.client-cell > div, .tech) { min-width: 0; }
+  .app-shell .dashboard-today-orders .dashboard-today-table :is(.client-cell strong, .client-cell small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell .dashboard-today-orders .dashboard-today-table .tech { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

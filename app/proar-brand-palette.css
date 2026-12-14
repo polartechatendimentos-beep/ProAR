@@ -84,3 +84,20 @@
     box-shadow:inset 0 -2px color-mix(in srgb,var(--brand-ink) 65%,transparent);
   }
 }
+
+/* Menu lateral: nomes em uma linha só, com um pouco mais de largura no desktop. */
+@media (min-width: 1181px) {
+  html:not([data-proar-sidebar-compact="true"]) .app-shell.proar-full-system .sidebar { width: 248px !important; }
+  html:not([data-proar-sidebar-compact="true"]) .app-shell.proar-full-system .main { margin-left: 248px !important; }
+}
+html:not([data-proar-sidebar-compact="true"]) .app-shell .sidebar .nav-group button .nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:not([aria-current="page"]) {
+  border-color: rgba(72, 119, 137, .28) !important;
+}
