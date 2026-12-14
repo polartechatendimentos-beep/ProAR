@@ -143,7 +143,8 @@ async function handlePostAuth(request: NextRequest) {
         entitledModules = contractedModules(companyId,companySlug,tenantRows[0].plan_code);
       }
     }
-    const claims = { username: String(username), displayName: "Tiago Viana", role: "Administrador", permissions: ["*"], companyId, companySlug, entitledModules };
+    // O login é aceito sem diferenciar maiúsculas; a sessão e a auditoria usam sempre a forma normalizada.
+    const claims = { username: String(username).trim().toLocaleLowerCase("pt-BR"), displayName: "Tiago Viana", role: "Administrador", permissions: ["*"], companyId, companySlug, entitledModules };
     const response = NextResponse.json({ authenticated: true, ...claims });
     response.cookies.set(COOKIE_NAME, createSessionForUser(claims), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
     return response;
