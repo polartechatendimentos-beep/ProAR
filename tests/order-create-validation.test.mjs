@@ -27,3 +27,13 @@ test("creation problems identify the missing field without removing draft suppor
  assert.equal(shortOrderSchedule("2026-11-30","08:00"),"30/11 às 08:00");
  assert.equal(shortOrderSchedule("2026-11-30",""),"");
 });
+
+test("OS agendada exige telefone com DDD do cliente; rascunho não",async()=>{
+ const {orderContactProblem,hasReachablePhone}=await import("../lib/order-create-validation.ts");
+ assert.equal(orderContactProblem({phone:"",whatsapp:"",draft:false})?.field,"contact");
+ assert.equal(orderContactProblem({phone:"",whatsapp:"",draft:true}),null);
+ assert.equal(orderContactProblem({phone:"(17) 99123-4567",draft:false}),null);
+ assert.equal(orderContactProblem({whatsapp:"5517991234567",draft:false}),null);
+ assert.equal(hasReachablePhone("1234"),false);
+ assert.equal(hasReachablePhone("1733334444"),true);
+});
