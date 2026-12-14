@@ -61,3 +61,11 @@ test("item sem preço no catálogo não gera estimativa", () => {
   const s1 = step(s0, structuredClone(s0));
   assert.equal(s1.moduleRecords.Financeiro[0].value, 0);
 });
+
+test("OS sem vínculo ganha o cliente quando o nome é único; homônimos ficam sem vínculo", () => {
+  const customers = [{ id:"C1", name:"PREFEITURA MUNICIPAL DE BALSAMO" }, { id:"C2", name:"Tiago Viana" }, { id:"C3", name:"TIAGO VIANA" }];
+  const s0 = { customers, serviceOrders:[ order({ id:"OS-A", client:"Prefeitura Municipal de Bálsamo" }), order({ id:"OS-B", client:"Tiago Viana" }) ], moduleRecords:{ Financeiro:[], "Razão financeiro":[] } };
+  const s1 = step(s0, structuredClone(s0));
+  assert.equal(s1.serviceOrders.find(o => o.id === "OS-A").customerId, "C1");
+  assert.equal(s1.serviceOrders.find(o => o.id === "OS-B").customerId, undefined);
+});
