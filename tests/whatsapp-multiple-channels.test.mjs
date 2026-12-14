@@ -27,3 +27,8 @@ assert.equal(parseEvolutionInbound(event,secondary[0].instance).length,1);
 assert.equal(parseEvolutionInbound(event,secondary[1].instance).length,0);
 assert.equal(parseEvolutionInbound(event,primary.instance).length,0);
 console.log("WhatsApp: isolamento de empresa, canal, instância, token e evento validado.");
+
+import {defaultChannelProfile,validateChannelProfile} from "../lib/whatsapp-channel-profile.ts";
+assert.deepEqual(defaultChannelProfile("2"),{channelId:"2",name:"WhatsApp 2",department:"Geral",revision:0});
+assert.deepEqual(validateChannelProfile({channelId:"4",name:"  Atendimento   comercial  ",department:"Comercial",revision:2},"2"),{channelId:"2",name:"Atendimento comercial",department:"Comercial",revision:2});
+for(const invalid of [{name:"",department:"Geral",revision:0},{name:"Comercial",department:"Outro",revision:0},{name:"Comercial",department:"Comercial",revision:-1},{name:"Comercial",department:"Comercial",revision:"0"},{name:"a".repeat(61),department:"Geral",revision:0}])assert.throws(()=>validateChannelProfile(invalid,"2"));
