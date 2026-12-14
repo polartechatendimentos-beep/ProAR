@@ -1693,3 +1693,9 @@
 @media(max-width:700px){
  .workspace .timelineChannelSwitch button,.workspace .timelineMailCard button {min-height:40px}
 }
+/* Preserve name/time hierarchy even with older global contact selectors. */
+.workspace .withInboxRail .queueList .contact .inboxCardHeader {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px;margin:0;max-height:none}
+.workspace .withInboxRail .queueList .contact .inboxAvatar {display:inline-flex;margin:0;max-height:none;overflow:visible}
+@media(max-width:700px) {
+ .workspace[data-phone-view="fila"][data-contact-open="false"] .withInboxRail .mobileNav {display:none}
+}

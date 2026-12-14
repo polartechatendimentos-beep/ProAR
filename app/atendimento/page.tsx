@@ -573,7 +573,7 @@ export default function Atendimento() {
     } catch (error) { if(scope!==viewGeneration.current)return; setFeedback(error instanceof Error ? error.message : "Recebimento indisponível."); }
     finally { if(scope===viewGeneration.current)setBusy(false); }
   }
-  return <main data-proar-appearance={darkMode?"dark":"light"} className={`proar-ui-surface proar-ui-attendance ${styles.workspace} ${darkMode ? styles.workspaceDark : ""} ${focused ? styles.workspaceFocused : ""}`} aria-busy={loading || busy} data-phone-view={queue&&tab==="Atendimentos"&&!webmailOpen?mobilePane:undefined}>
+  return <main data-proar-appearance={darkMode?"dark":"light"} className={`proar-ui-surface proar-ui-attendance ${styles.workspace} ${darkMode ? styles.workspaceDark : ""} ${focused ? styles.workspaceFocused : ""}`} aria-busy={loading || busy} data-contact-open={Boolean(selected)} data-phone-view={queue&&tab==="Atendimentos"&&!webmailOpen?mobilePane:undefined}>
     {queue&&<aside className={styles.inboxRail} aria-label="Menu lateral">
       <Link className={styles.inboxRailLogo} href="/" aria-label="Voltar ao ProAR" title="Voltar ao ProAR"><Headphones size={21} aria-hidden="true"/></Link>
       <nav aria-label="Áreas da central" className={styles.inboxRailLinks}>
