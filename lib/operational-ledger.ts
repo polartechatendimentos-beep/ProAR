@@ -315,21 +315,42 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     // OS concluída antes de os serviços serem lançados gera título de R$ 0,00.
     // Enquanto o título não tiver baixa nem estiver cancelado, o valor acompanha o total da OS,
     // e a preparação fiscal nasce quando o total deixa de ser zero.
-    const orderValue = Number(order.total || order.nfseValue || 0);
-    const previousOrderValue = Number(before?.total || before?.nfseValue || 0);
+    // OS concluída pelo celular pode chegar com os serviços do catálogo e sem total gravado:
+    // nesse caso o valor vem do preço de cadastro de cada item (quantidade 1 quando ausente),
+    // marcado como "Catálogo — conferir" para revisão antes da nota.
+    const catalogValue = (row: ErpRecord | undefined) => {
+      const items = list(row?.catalogItems);
+      if (!items.length) return 0;
+      let totalCents = 0;
+      for (const item of items) {
+        const source = list(item.kind === "Produto" ? modules.Produtos : modules["Serviços"]).find(entry => entry.id === item.id) || list(modules["Serviços"]).concat(list(modules.Produtos)).find(entry => entry.id === item.id);
+        const unit = typeof item.price === "number" ? item.price : Number(source?.value ?? source?.price ?? 0);
+        const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+        if (!(unit > 0)) return 0; // sem preço confiável para algum item: não estima
+        totalCents += Math.round(unit * 100 * quantity);
+      }
+      return cash(totalCents);
+    };
+    const explicitValue = Number(order.total || order.nfseValue || 0);
+    const orderValue = explicitValue > 0 ? explicitValue : catalogValue(order);
+    const valueSource = explicitValue > 0 ? "Total da OS" : "Catálogo — conferir";
+    const previousExplicit = Number(before?.total || before?.nfseValue || 0);
+    const previousOrderValue = previousExplicit > 0 ? previousExplicit : catalogValue(before);
     const concluded = /conclu[ií]da/i.test(order.status || "");
+    let receivableFilled = false;
     if (concluded && orderValue > 0) {
       const receivable = financial.find(item => item.serviceOrderId === order.id && item.transactionType === "Receber" && String(item.id).startsWith("FIN-OS-"));
       if (receivable && !list(receivable.settlementHistory).length && !/cancelad/i.test(receivable.status || "") && cents(receivable.value) !== cents(orderValue)) {
+        receivableFilled = cents(receivable.value) === 0;
         receivable.value = orderValue;
         receivable.valueSyncedAt = now;
-        receivable.valueSyncSource = "Total da OS";
+        receivable.valueSyncSource = valueSource;
       }
     }
-    const valueArrived = concluded && /conclu[ií]da/i.test(before?.status || "") && previousOrderValue <= 0 && orderValue > 0;
+    const valueArrived = concluded && /conclu[ií]da/i.test(before?.status || "") && ((previousOrderValue <= 0 && orderValue > 0) || receivableFilled);
     if ((concluded && !/conclu[ií]da/i.test(before?.status || "")) || valueArrived) {
       const fiscalQueue = modules["Central Fiscal"] ||= [];
-      if (orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:Number(order.total || order.nfseValue || 0), createdAt:now, automation:"OS concluída → preparar fiscal" });
+      if (orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:orderValue, valueSource, createdAt:now, automation:"OS concluída → preparar fiscal" });
       const reminders = modules.Lembretes ||= [];
       const reminderDate = String(order.reminderDate || order.nextMaintenanceDate || "").slice(0,10);
       if (reminderDate && !reminders.some(item=>item.serviceOrderId===order.id && item.date===reminderDate)) reminders.push({ id:`REM-OS-${order.id}-${reminderDate}`, name:`Retorno preventivo • ${order.client}`, client:order.client, serviceOrderId:order.id, status:"Pendente", date:reminderDate, description:order.reminderMessage || "Entrar em contato para manutenção preventiva / pós-venda.", createdAt:now, automation:"OS concluída → lembrete futuro" });
