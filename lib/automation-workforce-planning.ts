@@ -1,5 +1,6 @@
 import {financeDay} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
+import {learnedLocations,locationKey,routeTravel} from "./route-travel-estimate.ts";
 type Row=Record<string,unknown>;
 export const ref=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=200&&v.trim()===v;
 export const txt=(v:unknown,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
@@ -54,5 +55,7 @@ export function routeSequence(staff:readonly Row[],orders:readonly Row[],employe
   if(routeAddresses.length>2)params.set("waypoints",routeAddresses.slice(1,-1).join("|"));
   if(!routeAddresses.some(a=>a.includes("|"))){const url="https://www.google.com/maps/dir/?"+params.toString();if(url.length<=2048)navigationUrl=url;}
  }
- return {employeeId,day,navigationUrl,total:rows.length,unknownTime:rows.filter(r=>r.start===null).length,missingAddress:rows.filter(r=>!r.addressPresent).length,overlap,excluded:orders.length-valid.length,rows:rows.slice(0,200),routeOptimized:false as const,persisted:false as const};
+ const keys=new Map(jobs.map(o=>[o.id as string,locationKey(o)]));
+ const travel=routeTravel(rows.map(r=>({id:r.id,start:r.start,end:r.end,key:keys.get(r.id)??null})),learnedLocations(valid));
+ return {employeeId,day,navigationUrl,travel,total:rows.length,unknownTime:rows.filter(r=>r.start===null).length,missingAddress:rows.filter(r=>!r.addressPresent).length,overlap,excluded:orders.length-valid.length,rows:rows.slice(0,200),routeOptimized:false as const,persisted:false as const};
 }

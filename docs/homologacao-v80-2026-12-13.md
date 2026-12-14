@@ -33,3 +33,9 @@
 - Novo painel "Histórico de ocorrências" em Automação 360 › Gestão e rota `GET /api/automation/incidents` (Administrador da empresa piloto, permissão de visualizar OS). Reúne as ocorrências de todas as OS, inclusive concluídas e canceladas, com filtros por situação, período e texto, e exportação CSV protegida contra fórmulas.
 - Indicadores: abertas, resolvidas, abertas em OS já encerrada, mediana de horas até a resolução, clientes recorrentes e OS com histórico a conferir (registro malformado, duplicado ou resolvido pela mesma pessoa que registrou).
 - Somente leitura: a resolução continua na OS, por supervisor diferente, como antes. Não há integração externa.
+
+## 14/12/2026 — Roteirização com distâncias, tempos e sugestão de ordem
+- A sequência de visitas do técnico (Inteligência operacional › Sequência de visitas) passa a mostrar, para cada visita, distância e tempo estimados desde a anterior, o intervalo da agenda e alerta quando o intervalo é menor que o deslocamento.
+- Coordenadas: apenas check-ins GPS anteriores do mesmo cliente e endereço, com precisão até 150 m, mediana dos 10 mais recentes; endereços com pontos dispersos (> 300 m) são descartados. Sem geocodificação externa nem envio de endereços a terceiros.
+- Estimativa: linha reta × 1,35 a 28 km/h, sem trânsito. Para 3 a 12 visitas com coordenadas, sugere ordem que mantém a primeira visita e reduz pelo menos 1 km (vizinho mais próximo + 2-opt). A agenda não é alterada; janelas de horário do cliente precisam ser confirmadas.
+- Endereços ainda sem histórico de check-in aparecem como "sem coordenadas"; a cobertura cresce conforme os técnicos fazem check-in.
