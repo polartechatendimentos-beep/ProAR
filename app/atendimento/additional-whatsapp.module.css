@@ -23,3 +23,13 @@
 .composer textarea{min-height:60px!important;flex:1;resize:vertical}.composer button{background:var(--green-soft)!important;color:var(--green)!important}
 .empty{flex:1;display:grid;place-content:center;justify-items:center;color:var(--muted);text-align:center;padding:10px}
 @media(max-width:760px){.workspace{grid-template-columns:1fr}.queue{max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.thread{min-height:400px;max-height:65vh}.messages article{max-width:92%}.channel{padding:10px}}
+
+.unifiedList{display:flex;flex-direction:column;gap:7px;max-height:68vh;overflow:auto}
+.unifiedList>button{display:flex!important;justify-content:space-between!important;align-items:center!important;text-align:left!important;gap:12px!important;min-width:0}
+.unifiedList>button>div{display:grid;gap:3px;min-width:0}
+.unifiedList>button>div:first-child{flex:1}
+.unifiedList>button>div:last-child{justify-items:end;text-align:right}
+.unifiedList>button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+.channelTag{background:var(--blue-soft);border:1px solid var(--line);color:var(--blue)!important;padding:3px 7px;border-radius:6px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unifiedList time{font-size:10px;color:var(--muted)}
+@media(max-width:600px){.unifiedList>button>div:last-child{max-width:42%}.channelTag{max-width:100%}}
