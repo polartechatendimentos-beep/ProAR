@@ -187,14 +187,16 @@
 @media (forced-colors: none) {
  .livePanel {
    --mail-accent:var(--mailbox-accent,var(--mail-oceano,#185b99));
+   --mail-tint:color-mix(in srgb,var(--mailbox-dot,var(--mail-accent)) 17%,var(--surface));
  }
  .livePanel .account[data-mail-tone] {
    --account-tone:var(--mailbox-accent,var(--mail-accent));
    color:var(--ink)!important;
    background:color-mix(in srgb,var(--account-tone) 14%,var(--surface))!important;
    border-color:color-mix(in srgb,var(--account-tone) 52%,var(--line))!important;
-   border-inline-start:4px solid var(--account-tone)!important;
+   border-inline-start:5px solid var(--mailbox-dot,var(--account-tone))!important;
  }
+ .accountColorDot {width:10px;height:10px;border-radius:50%;flex:none;background:var(--mailbox-dot,var(--mail-accent));border:1px solid var(--mailbox-accent,var(--mail-accent))}
  .livePanel .account[data-mail-tone] svg {color:var(--account-tone)}
  .livePanel .account[data-mail-tone][aria-pressed=true] {
    background:color-mix(in srgb,var(--account-tone) 24%,var(--surface))!important;

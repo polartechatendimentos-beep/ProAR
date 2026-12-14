@@ -1231,23 +1231,30 @@
   }
 }
 
-/* Four mailbox accents drawn from the aqua-to-indigo reference. */
+/* Accent per mailbox; keep the base ProAR surfaces and channel semantics. */
 @media (forced-colors: none) {
   .workspace[data-proar-appearance="light"] {
-    --mail-turquesa:#00685a;--mail-petroleo:#086373;--mail-oceano:#185b99;--mail-indigo:#44468b;
+    --mail-roxo:#6b28ad;--mail-verde:#137044;--mail-amarelo:#725400;--mail-laranja:#9c410c;--mail-oceano:#185b99;
+    --mail-roxo-dot:#8c39d3;--mail-verde-dot:#20905d;--mail-amarelo-dot:#edba28;--mail-laranja-dot:#ef7b2e;
   }
   .workspace[data-proar-appearance="dark"] {
-    --mail-turquesa:#70e3cc;--mail-petroleo:#37c9d9;--mail-oceano:#70b8ff;--mail-indigo:#a1a7f6;
+    --mail-roxo:#c59aff;--mail-verde:#6ee7a7;--mail-amarelo:#ffdb65;--mail-laranja:#ff9e61;--mail-oceano:#70b8ff;
+    --mail-roxo-dot:var(--mail-roxo);--mail-verde-dot:var(--mail-verde);--mail-amarelo-dot:var(--mail-amarelo);--mail-laranja-dot:var(--mail-laranja);
   }
-  .workspace [data-mail-tone="turquesa"] {--mailbox-accent:var(--mail-turquesa)}
-  .workspace [data-mail-tone="petroleo"] {--mailbox-accent:var(--mail-petroleo)}
-  .workspace [data-mail-tone="oceano"] {--mailbox-accent:var(--mail-oceano)}
-  .workspace [data-mail-tone="indigo"] {--mailbox-accent:var(--mail-indigo)}
+  .workspace [data-mail-tone="roxo"] {--mailbox-accent:var(--mail-roxo);--mailbox-dot:var(--mail-roxo-dot)}
+  .workspace [data-mail-tone="verde"] {--mailbox-accent:var(--mail-verde);--mailbox-dot:var(--mail-verde-dot)}
+  .workspace [data-mail-tone="amarelo"] {--mailbox-accent:var(--mail-amarelo);--mailbox-dot:var(--mail-amarelo-dot)}
+  .workspace [data-mail-tone="laranja"] {--mailbox-accent:var(--mail-laranja);--mailbox-dot:var(--mail-laranja-dot)}
   .workspace .queueList .queueCard[data-channel=email] {
     --channel-mail:var(--mailbox-accent,var(--mail-oceano));
   }
   .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
   .workspace .queueControls .channelFilters [data-channel=email] svg {color:var(--mail-oceano)}
+  .workspace .timelineMailCard[data-mail-tone] {
+    border-inline-start:4px solid var(--mailbox-dot);
+    background:color-mix(in srgb,var(--mailbox-dot) 12%,var(--surface));
+  }
+  .workspace .timelineMailCard[data-mail-tone] small {color:var(--mailbox-accent)}
 }
 
 /* Central premium — hierarchy and compact desktop triage; existing channel/priority semantics remain. */

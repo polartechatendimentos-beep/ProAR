@@ -28,8 +28,8 @@ test("the linked route rechecks tenant, access and Reply-To before SMTP",async()
  assert.match(route.slice(a,b),/canonicalCompanyId!==scope.companyId/);
  assert.match(route.slice(a,b),/clientes\.visualizar/);
  const guard=route.slice(route.indexOf("if(body.timelinePhone!==undefined)"),route.indexOf("const smtp"));
- assert.match(guard,/verifiedEnvelope\(mail.from\?\.value,expected\)/);
- assert.match(guard,/verifiedEnvelope\(\(mail.replyTo\|\|mail.from\)\?\.value,expected\)/);
+ assert.match(guard,/verifiedEnvelope\(mail\?.from\?\.value,expected\)/);
+ assert.match(guard,/verifiedEnvelope\(\(mail\?.replyTo\|\|mail\?.from\)\?\.value,expected\)/);
  assert.match(compose,/if\(!active\|\|!account/);
  assert.match(compose,/timelinePhone:phone/);
 });

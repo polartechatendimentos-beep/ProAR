@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {simpleParser as parseMime} from "mailparser";
+import {buildWebmailMime} from "../lib/webmail-mime.ts";
+import {discoverWebmailFolders,parseWebmailFolder,signedMailText,webmailRecipients,webmailSignature} from "../lib/webmail-folders.ts";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
@@ -29,36 +33,39 @@ test("separates sessions by company and actor; keeps existing legacy session wit
 
 test("two mailboxes retain independent cookies, provider check, inbox reads, and reply identity",async()=>{
  const cookies=new Map();
- const outbound=[];
+ const outbound=[],copies=[];
  let scope={companyId:tenant.company,session:{companySlug:"alfa"},actor:{username:tenant.actor,canWrite:true}};
  let canViewClients=true, canViewOrders=true, verifiedCompany=tenant.company, stateReads=0;
  const source=await readFile(new URL("../app/api/atendimento/webmail/route.ts",import.meta.url),"utf8");
  const code=stripTypeScriptTypes(source).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const box=new Map([[sample,{next:9,validity:88}], [sample2,{next:23,validity:99}]]);
  class ImapFlow{
-  constructor({auth}){this.auth=auth;}
+  constructor({auth}){this.auth=auth;this.capabilities=new Map([["MOVE",true]]);}
   on(){}
   async connect(){if(!box.has(this.auth.user))throw Error("fixture unavailable");}
   async mailboxOpen(){const row=box.get(this.auth.user);this.mailbox={uidValidity:row.validity,uidNext:row.next,exists:1};}
-  async search(){return [7];}
+  async search(query){return query.header?[]:[7];}
+  async list(){return [{path:"Sent",name:"Sent",specialUse:"\\Sent"},{path:"Spam",name:"Spam",specialUse:"\\Junk"},{path:"Drafts",name:"Drafts",specialUse:"\\Drafts"}];}
+  async append(path,raw){copies.push([this.auth.user,path,(await parseMime(raw)).subject]);return {uid:12};}
+  async messageMove(){return {uid:13};}
   async fetchAll(){return [{uid:7,flags:new Set(),envelope:{subject:this.auth.user}}];}
   async fetchOne(_id,fields){return fields.size?{size:12}:{source:this.auth.user};}
   close(){}
  }
  const handler=runInNewContext(code+"\n({GET,POST})",{
-  ImapFlow,readWebmailAccounts,webmailAccountId,cookie:webmailCookie,webmailLimit,webmailSessionSeconds,
+  Buffer,randomUUID,buildWebmailMime,discoverWebmailFolders,parseWebmailFolder,signedMailText,webmailRecipients,webmailSignature,ImapFlow,readWebmailAccounts,webmailAccountId,cookie:webmailCookie,webmailLimit,webmailSessionSeconds,
   encryptTenantSecret:x=>x,decryptTenantSecret:x=>x,chatAccess:()=>scope,process:{env:{}},
   hasPermission:(_session,key)=>key==="clientes.visualizar"?canViewClients:canViewOrders,
   getState:async()=>{stateReads++;return {ok:true,json:async()=>({canonicalCompanyId:verifiedCompany,state:{customers:[{id:"C-1",name:"Cliente de teste",email:"destino@example.com"}],serviceOrders:[{id:"OS-1",customerId:"C-1",status:"Aberta"}]}})};},
   webmailSalesContext,
   NextResponse:{json:(body,{status})=>({body,status,cookies:{set:(name,value,opts)=>{if(opts.maxAge)cookies.set(name,value);else cookies.delete(name);}}})},
-  simpleParser:async source=>({subject:source,from:{value:[{address:"destino@example.com"}]},attachments:[]}),
-  nodemailer:{createTransport:({auth})=>({sendMail:async msg=>{outbound.push([auth.user,msg.from,msg.subject]);return {accepted:["destino@example.com"]};},close(){}})},
+  simpleParser:async source=>({subject:source,headers:new Map(),from:{value:[{address:"destino@example.com"}]},attachments:[]}),
+  nodemailer:{createTransport:({auth})=>({sendMail:async msg=>{const mail=await parseMime(msg.raw);outbound.push([auth.user,msg.envelope.from,mail.subject,mail.text.trim(),msg.envelope.to,mail.bcc]);return {accepted:["destino@example.com"]};},close(){}})},
  });
  const get=(url="")=>handler.GET(req(url));
  const post=(body,origin="https://fixture.example")=>handler.POST(req("",body,origin));
- const req=(url,body,origin="https://fixture.example")=>({cookies:{getAll:()=>Array.from(cookies,([name,value])=>({name,value}))},
-  nextUrl:new URL("https://fixture.example/webmail"+url),headers:{get:()=>origin},json:async()=>body});
+ const req=(url,body,origin="https://fixture.example")=>({cookies:{getAll:()=>Array.from(cookies,([name,value])=>({name,value})),get:name=>cookies.has(name)?{value:cookies.get(name)}:undefined},
+  nextUrl:new URL("https://fixture.example/webmail"+url),headers:{get:()=>origin},body:body?new Response(JSON.stringify(body)).body:null});
  assert.equal((await post({action:"connect",user:sample,pass:"test"},"https://other.example")).status,403);
  const first=await post({action:"connect",user:sample,pass:"test"});
  const second=await post({action:"connect",user:sample2,pass:"test"});
@@ -74,9 +81,22 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  assert.ok(!JSON.stringify(watch).includes('"text"'));
  assert.ok(!JSON.stringify(watch).includes('"pass"'));
  assert.equal((await post({action:"reply",account:"outro",uid:7,validity:"99",text:"resposta de teste"})).status,403);
- assert.equal((await post({action:"reply",account:id2,uid:7,validity:"88",text:"resposta de teste"})).status,502);
+ assert.equal((await post({action:"reply",account:id2,uid:7,validity:"88",text:"resposta de teste"})).status,400);
  assert.equal((await post({action:"reply",account:id2,uid:7,validity:"99",text:"resposta de teste"})).status,200);
- assert.deepEqual(outbound,[[sample2,sample2,"Re: "+sample2]]);
+ assert.deepEqual(outbound,[[sample2,sample2,"Re: "+sample2,"resposta de teste",["destino@example.com"],undefined]]);
+ assert.deepEqual(copies,[[sample2,"Sent","Re: "+sample2]]);
+ assert.equal((await post({action:"signature",account:id2,text:"Equipe 2"})).status,200);
+ assert.equal((await get("?account="+id2+"&signature=1")).body.signature,"Equipe 2");
+ assert.equal((await get("?account="+id1+"&signature=1")).body.signature,"");
+ assert.ok((await get("?account="+id2+"&folders=1")).body.folders.includes("junk"));
+ assert.equal((await post({action:"move",account:id2,folder:"inbox",target:"junk",uid:7,validity:"99"})).status,200);
+ assert.equal((await post({action:"draft",account:id2,to:"",subject:"Rascunho",text:"Não enviar"})).status,200);
+ assert.equal(outbound.length,1);
+ assert.equal((await post({action:"compose",account:id2,to:"destino@example.com",bcc:"oculto@example.com",subject:"Novo assunto",text:"Novo e-mail"})).status,200);
+ assert.equal(outbound[1][3],"Novo e-mail\n\n-- \nEquipe 2");
+ assert.deepEqual(Array.from(outbound[1][4]),["destino@example.com","oculto@example.com"]);
+ assert.equal(outbound[1][5],undefined);
+ assert.deepEqual(copies.map(x=>x[1]),["Sent","Drafts","Sent"]);
  scope={...scope,actor:{...scope.actor,canWrite:false}};
  assert.equal((await post({action:"reply",account:id2,uid:7,validity:"99",text:"resposta de teste"})).status,403);
  scope={...scope,companyId:other.company};
@@ -85,7 +105,7 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  assert.equal((await post({action:"disconnect",account:id2})).status,200);
  assert.equal((await get("?account="+id2)).body.connected,false);
  assert.equal((await get("?account="+id1)).body.connected,true);
- assert.equal(outbound.length,1);
+ assert.equal(outbound.length,2);
  const ref="?account="+id1+"&uid=7&validity=88&context=1";
  const crm=await get(ref);
  assert.equal(crm.status,200);
@@ -97,5 +117,5 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  assert.equal(stateReads,2);
  canViewClients=true;verifiedCompany=other.company;
  assert.equal((await get(ref)).status,403);
- assert.equal(outbound.length,1);
+ assert.equal(outbound.length,2);
 });

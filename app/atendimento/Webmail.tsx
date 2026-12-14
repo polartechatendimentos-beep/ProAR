@@ -1,11 +1,11 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
 import type { MailInbox, MailPreview } from "@/lib/chatdesk-inbox";
-import {webmailPalette,type MailPalette} from "@/lib/webmail-palette";
+import {readWebmailPalette,webmailPalette,type MailPalette} from "@/lib/webmail-palette";
 import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sales";
 import { WebmailAttachments } from "./WebmailAttachments";
 import type {MailAttachment} from "@/lib/webmail-attachments";
@@ -40,7 +40,21 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    return ()=>controller.abort();
  },[companyId,expanded,flowRetry]);
  const [accounts,setAccounts]=useState<Account[]>([]);
- const palette=useMemo(()=>webmailPalette(accounts),[accounts]);
+ const [palette,setPalette]=useState<MailPalette>({});
+ useEffect(()=>{
+   const key="proar-mailbox-colors:"+JSON.stringify([companyId,operator]);
+   let saved:MailPalette={};
+   try{saved=readWebmailPalette(JSON.parse(localStorage.getItem(key)||"{}"));}catch{/* Storage is optional. */}
+   const next=webmailPalette(accounts,saved);
+   if(accounts.length){
+     const combined={...next};
+     for(const [id,tone] of Object.entries(saved)){
+       if(tone&&!Object.hasOwn(combined,id)&&!Object.values(combined).includes(tone))combined[id]=tone;
+     }
+     try{localStorage.setItem(key,JSON.stringify(combined));}catch{/* Keep session colors even without storage. */}
+   }
+   setPalette(next);
+ },[accounts,companyId,operator]);
  useEffect(()=>onPalette(palette),[onPalette,palette]);
  const [list,setList]=useState<List>(empty);
  const [active,setActive]=useState("");
@@ -286,7 +300,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
      <div className={styles.accountBar}>
-       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
+       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(()=>openAccount(a.id));}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
      {active&&<nav className={styles.mailFolders} aria-label="Pastas do e-mail">

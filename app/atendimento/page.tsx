@@ -703,7 +703,7 @@ export default function Atendimento() {
           if(entry.kind==="mail") {
             const mail=entry.item,key=timelineMailKey(mail);
             return <Fragment key={"mail:"+key}>{day&&day!==previousDay&&<div className={styles.threadDay}><time dateTime={entry.at}>{day}</time></div>}
-              <article className={styles.timelineMailCard} aria-label="E-mail recebido"><small><Mail size={14} aria-hidden="true"/> E-mail recebido · {stamp(entry.at)}</small><strong>{mail.subject}</strong><span>{mail.sender} · {mail.address}</span><button type="button" onClick={()=>setEmailPanel({scope:timelineScope,open:true,messageKey:key})}>Responder e-mail</button></article>
+              <article className={styles.timelineMailCard} data-mail-tone={mailPalette[mail.accountId]} aria-label="E-mail recebido"><small><Mail size={14} aria-hidden="true"/> E-mail recebido · {stamp(entry.at)}</small><strong>{mail.subject}</strong><span>{mail.sender} · {mail.address}</span><button type="button" onClick={()=>setEmailPanel({scope:timelineScope,open:true,messageKey:key})}>Responder e-mail</button></article>
             </Fragment>;
           }
           const item=entry.item;

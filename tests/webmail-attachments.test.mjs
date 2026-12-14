@@ -29,6 +29,7 @@ test("attachment reads require a connected account and reuse mailbox validity, U
  assert.match(s,/async function detail[\s\S]*uidValidity\) !== validity[\s\S]*5_000_000/);
  const scope=s.slice(s.indexOf('if (query.has("attachment"))'),s.indexOf('const selected = query.get("account")'));
  assert.match(scope,/accounts.get\(query.get\("account"\)/);
- assert.match(scope,/withInbox\(account.login,client=>detail\(client,messageId\(uid\),validity\)\)/);
+ assert.match(scope,/withClient\(account.login,async client=>\{await openFolder\(client,folder\);return detail\(client,messageId\(uid\),validity\)/);
+ assert.match(s,/parseWebmailFolder\(query.get\("folder"\)\?\?"inbox"\)/);
  assert.doesNotMatch(scope,/createTransport|sendMail|accounts.values/);
 });
