@@ -311,9 +311,24 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
       financial.push({ id: `FIN-OS-${order.id}`, name: `Conta a receber • ${order.id}`, client: order.client, serviceOrderId: order.id, transactionType: "Receber", status: "Em aberto", value: Number(order.total || order.nfseValue || 0), date: now.slice(0, 10), createdAt: now });
     }
-    if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "")) {
+    // OS concluída antes de os serviços serem lançados gera título de R$ 0,00.
+    // Enquanto o título não tiver baixa nem estiver cancelado, o valor acompanha o total da OS,
+    // e a preparação fiscal nasce quando o total deixa de ser zero.
+    const orderValue = Number(order.total || order.nfseValue || 0);
+    const previousOrderValue = Number(before?.total || before?.nfseValue || 0);
+    const concluded = /conclu[ií]da/i.test(order.status || "");
+    if (concluded && orderValue > 0) {
+      const receivable = financial.find(item => item.serviceOrderId === order.id && item.transactionType === "Receber" && String(item.id).startsWith("FIN-OS-"));
+      if (receivable && !list(receivable.settlementHistory).length && !/cancelad/i.test(receivable.status || "") && cents(receivable.value) !== cents(orderValue)) {
+        receivable.value = orderValue;
+        receivable.valueSyncedAt = now;
+        receivable.valueSyncSource = "Total da OS";
+      }
+    }
+    const valueArrived = concluded && /conclu[ií]da/i.test(before?.status || "") && previousOrderValue <= 0 && orderValue > 0;
+    if ((concluded && !/conclu[ií]da/i.test(before?.status || "")) || valueArrived) {
       const fiscalQueue = modules["Central Fiscal"] ||= [];
-      if (Number(order.total || order.nfseValue || 0) > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:Number(order.total || order.nfseValue || 0), createdAt:now, automation:"OS concluída → preparar fiscal" });
+      if (orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:Number(order.total || order.nfseValue || 0), createdAt:now, automation:"OS concluída → preparar fiscal" });
       const reminders = modules.Lembretes ||= [];
       const reminderDate = String(order.reminderDate || order.nextMaintenanceDate || "").slice(0,10);
       if (reminderDate && !reminders.some(item=>item.serviceOrderId===order.id && item.date===reminderDate)) reminders.push({ id:`REM-OS-${order.id}-${reminderDate}`, name:`Retorno preventivo • ${order.client}`, client:order.client, serviceOrderId:order.id, status:"Pendente", date:reminderDate, description:order.reminderMessage || "Entrar em contato para manutenção preventiva / pós-venda.", createdAt:now, automation:"OS concluída → lembrete futuro" });
