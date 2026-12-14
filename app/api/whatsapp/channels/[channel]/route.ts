@@ -1,0 +1,133 @@
+import {NextRequest,NextResponse} from "next/server";
+import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
+import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
+import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
+import {extraEvolutionConfig,extraConnectionState,provisionExtraConnection} from "@/lib/evolution-extra-channel";
+import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
+import {chatWebhookToken} from "@/lib/chatdesk-events";
+import {requiredSecret} from "@/lib/security-env";
+import {evolutionRequestWithConfig,sendEvolutionTextWithConfig} from "@/lib/proar-evolution";
+import {tenantSlugFromHost} from "@/lib/tenant-host";
+import {isWhatsAppContactBlocked} from "@/lib/whatsapp-channel-optout";
+import {readChannelProfile,saveChannelProfile} from "@/lib/whatsapp-channel-profile-store";
+import {completeChatSend} from "@/lib/chatdesk-delivery";
+
+export const runtime="nodejs";
+export const maxDuration=60;
+type Context={params:Promise<{channel:string}>};
+const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+const sameOrigin=(request:NextRequest)=>request.headers.get("sec-fetch-site")==="same-origin"&&(!request.headers.get("origin")||request.headers.get("origin")===request.nextUrl.origin);
+const validPhone=(phone:unknown):phone is string=>typeof phone==="string"&&/^[1-9]\d{9,14}$/.test(phone);
+
+function receptionUrl(request:NextRequest,access:NonNullable<ReturnType<typeof chatAccess>>,channel:AdditionalWhatsAppChannel){
+  const slug=tenantSlugFromHost(request.nextUrl.hostname);
+  if(slug&&slug!==access.session.companySlug)throw new Error("Sessão não pertence a esta empresa.");
+  const direct=slug&&slug===access.session.companySlug&&request.nextUrl.protocol==="https:"&&!request.nextUrl.port;
+  const configured=direct?request.nextUrl.origin:process.env.PROAR_WHATSAPP_WEBHOOK_BASE_URL;
+  if(!configured)throw new Error("Endereço de recebimento ainda não configurado.");
+  const base=new URL(configured);
+  if(base.protocol!=="https:"||base.username||base.password||base.search||base.hash||base.pathname!=="/"||!/(^|\.)(proar\.online|proar\.app)$/.test(base.hostname))throw new Error("Endereço de recebimento inválido.");
+  return new URL("api/whatsapp/channels/events/"+encodeURIComponent(access.companyId)+"/"+channel,base).href;
+}
+export async function GET(request:NextRequest,context:Context){
+  const access=chatAccess(request);
+  if(!access)return reply({error:"Não autorizado."},403);
+  try{
+    const channel=additionalChannel((await context.params).channel);
+    await assertActiveWhatsAppCompany(access.companyId);
+    if(request.nextUrl.searchParams.has("profile"))return reply({profile:await readChannelProfile(access.companyId,channel)});
+    if(request.nextUrl.searchParams.has("connection")){
+      const config=extraEvolutionConfig(access.companyId,channel);
+      if(!config)return reply({configured:false,state:"close"});
+      return reply({configured:true,...await extraConnectionState(config)});
+    }
+    const phone=request.nextUrl.searchParams.get("phone");
+    if(phone){
+      if(!validPhone(phone))return reply({error:"Telefone inválido."},400);
+      const chat=await readChat(access.companyId,phone,channel);
+      if(!chat||!canReadChat(access.actor,chat))return reply({error:"Atendimento indisponível."},404);
+      const {pendingDeliveryReceipts:_pending,...visible}=chat;
+      const canManage=access.actor.admin||access.actor.writeSectors.includes(chat.sector);
+      return reply({chat:{...visible,requests:[]},canManage,canMarkAnswered:canMarkChatAnswered(access.actor,chat,Date.now()),canReply:!chat.optOut&&chat.messages.some(message=>message.direction==="in")&&canManage&&(access.actor.admin||!chat.assignee||chat.assignee===access.actor.username)});
+    }
+    const offset=Number(request.nextUrl.searchParams.get("offset")||0);
+    if(!Number.isSafeInteger(offset)||offset<0||offset>100000)return reply({error:"Página inválida."},400);
+    const queue=await listFullVisibleChats(access.companyId,access.actor,offset,50,channel);
+    return reply({...queue,items:queue.items.map(chatQueueSummary)});
+  }catch{return reply({error:"Não foi possível consultar este canal de WhatsApp."},503);}
+}
+export async function POST(request:NextRequest,context:Context){
+  if(!sameOrigin(request))return reply({error:"Origem inválida."},403);
+  const access=chatAccess(request);
+  if(!access)return reply({error:"Não autorizado."},403);
+  try{
+    const channel=additionalChannel((await context.params).channel);
+    const raw=await request.text();if(raw.length>12000)return reply({error:"Solicitação muito grande."},413);
+    const body=JSON.parse(raw);
+    if(!body||typeof body!=="object"||Array.isArray(body))return reply({error:"Solicitação inválida."},400);
+    await assertActiveWhatsAppCompany(access.companyId);
+    if(body.action==="profile"){
+      if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
+      return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
+    }
+    if(["claim","transfer","stage","note","markAnswered"].includes(body.action)){
+      if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
+      const result=await changeChat(access.companyId,body.phone,current=>{
+        if(!current)throw new Error("Atendimento indisponível.");
+        const command=applyChatCommand(current,access.actor,{action:body.action,requestId:body.requestId,text:body.text,sector:body.sector,stage:body.stage,inboundId:body.inboundId},new Date().toISOString());
+        return command.replay?null:command.chat;
+      },channel);
+      return reply({saved:result.changed});
+    }
+    const config=extraEvolutionConfig(access.companyId,channel);
+    if(!config)return reply({error:"Servidor de WhatsApp ainda não configurado."},409);
+    if(body.action==="pair"){
+      if(!access.actor.admin)return reply({error:"Somente a gestão conecta números."},403);
+      const url=receptionUrl(request,access,channel);
+      const token=chatWebhookToken(additionalChannelScope(access.companyId,channel),requiredSecret("PROAR_TENANT_MASTER_KEY"));
+      const current=await provisionExtraConnection(config);
+      const events=["MESSAGES_UPSERT","MESSAGES_UPDATE"];
+      await evolutionRequestWithConfig(config,"webhook/set",{webhook:{enabled:true,url,headers:{"x-proar-webhook-secret":token},events,byEvents:false,base64:false}});
+      const result=await evolutionRequestWithConfig(config,"webhook/find");
+      const hook=result?.webhook||result;
+      if(hook?.enabled!==true||hook.url!==url||hook.headers?.["x-proar-webhook-secret"]!==token||!Array.isArray(hook.events)||!events.every(event=>hook.events.includes(event)))throw new Error("O servidor não confirmou o recebimento do canal.");
+      if(current.state==="open")return reply({configured:true,state:"open",exists:true});
+      const connected=await evolutionRequestWithConfig(config,"instance/connect");
+      const qr=connected?.base64;
+      if(typeof qr!=="string"||qr.length>150000||!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(qr))return reply({error:"QR Code ainda indisponível. Tente novamente."},502);
+      return reply({configured:true,state:"connecting",qr,exists:true});
+    }
+    if(body.action!=="send"||!validPhone(body.phone)||typeof body.text!=="string"||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
+    const phone=body.phone,requestId=body.requestId;
+    const before=await readChat(access.companyId,phone,channel);
+    if(!before||!canReadChat(access.actor,before)||(!access.actor.admin&&!access.actor.writeSectors.includes(before.sector)))return reply({error:"Atendimento indisponível."},403);
+    if(!before.messages.some(message=>message.direction==="in"))return reply({error:"Este canal permite responder somente a conversas recebidas."},409);
+    if(await isWhatsAppContactBlocked(access.companyId,phone))return reply({error:"O cliente solicitou a interrupção de mensagens."},409);
+    if((await extraConnectionState(config)).state!=="open")return reply({error:"Canal desconectado. Nenhuma mensagem enviada."},409);
+    const saved=await changeChat(access.companyId,phone,previous=>{
+      if(!previous||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
+      const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
+      return result.replay?null:result.chat;
+    },channel);
+    if(!saved.changed)return reply({status:"duplicate",message:"Operação já registrada. Confira o histórico."});
+    let status="unknown",providerMessageId:string|undefined;
+    try{
+      const current=await readChat(access.companyId,phone,channel);
+      if(!current||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
+      else{
+        const outbound=saved.chat?.messages.find(message=>message.id===requestId);
+        if(!outbound)throw new Error("Registro não encontrado.");
+        const sent=await sendEvolutionTextWithConfig(config,phone,outbound.text);
+        status=sent.status;providerMessageId=sent.messageId;
+      }
+    }catch{/* No automatic retry when provider acceptance is uncertain. */}
+    await changeChat(access.companyId,phone,previous=>{
+      const next=completeChatSend(previous,requestId,status,providerMessageId);
+      if(!next||!providerMessageId)return next;
+      const duplicate=next.messages.find(message=>message.id!==requestId&&message.direction==="out"&&message.providerMessageId===providerMessageId);
+      if(duplicate)next.messages=next.messages.filter(message=>message!==duplicate).map(message=>message.id===requestId?{...message,deliveryStatus:duplicate.deliveryStatus||message.deliveryStatus}:message);
+      return next;
+    },channel);
+    return reply({status,message:status==="accepted"?"Mensagem aceita pelo servidor.":status==="blocked-context"?"Envio bloqueado.":"Envio sem confirmação. Confira a conversa antes de repetir."});
+  }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível executar a operação."},400);}
+}

@@ -1,0 +1,48 @@
+"use client";
+import {useCallback,useEffect,useState} from "react";
+import {Inbox,RefreshCw,Search} from "lucide-react";
+import {chatQueuePriority,type ChatConversation} from "@/lib/chatdesk-local";
+import {mergeWhatsAppRows,multiWhatsAppKey,type InboxWhatsAppChannel,type MultiWhatsAppRow} from "@/lib/whatsapp-multi-inbox";
+import styles from "./additional-whatsapp.module.css";
+
+const channels=["principal","2","3","4"] as const;
+type Page={items:ChatConversation[];hasMore:boolean};
+type Snapshot={channel:InboxWhatsAppChannel;items:ChatConversation[];hasMore:boolean;failed:boolean};
+export function UnifiedWhatsAppQueue({companyId,labels,onOpen}:{companyId:string;labels:Record<InboxWhatsAppChannel,string>;onOpen:(row:MultiWhatsAppRow)=>void}){
+ const [snapshots,setSnapshots]=useState<Snapshot[]>([]);
+ const [search,setSearch]=useState("");
+ const [waitingOnly,setWaitingOnly]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const refresh=useCallback(async(signal:AbortSignal)=>{
+  setBusy(true);
+  const result=await Promise.all(channels.map(async(channel):Promise<Snapshot>=>{
+   try{
+    const path=channel==="principal"?"/api/atendimento?offset=0":"/api/whatsapp/channels/"+channel+"?offset=0";
+    const response=await fetch(path,{cache:"no-store",signal,headers:{"X-Proar-Company-ID":companyId}});
+    if(!response.ok)throw new Error("Fila indisponível");
+    const data=await response.json() as Page;
+    if(!Array.isArray(data.items))throw new Error("Resposta inválida");
+    return {channel,items:data.items.filter(chat=>chat.companyId===companyId),hasMore:data.hasMore,failed:false};
+   }catch{return {channel,items:[],hasMore:false,failed:true};}
+  }));
+  if(!signal.aborted){setSnapshots(result);setBusy(false);}
+ },[companyId]);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const update=()=>void refresh(controller.signal);
+  update();const timer=window.setInterval(update,20000);
+  return()=>{controller.abort();window.clearInterval(timer);};
+ },[refresh]);
+ const rows=mergeWhatsAppRows(snapshots),now=Date.now(),waiting=rows.filter(row=>chatQueuePriority(row.chat,now).waiting).length;
+ const visible=rows.filter(row=>(!waitingOnly||chatQueuePriority(row.chat,now).waiting)&&[row.chat.name,row.chat.phone,labels[row.channel],row.chat.messages.at(-1)?.text].some(value=>value?.toLowerCase().includes(search.toLowerCase())));
+ const failed=snapshots.filter(row=>row.failed).map(row=>labels[row.channel]);
+ return <section className={styles.channel} aria-label="Fila unificada de WhatsApps">
+  <header className={styles.header}><div><h3><Inbox size={19}/> Todos os WhatsApps</h3><p>Converse pelo número de origem, sem misturar históricos.</p></div><button type="button" disabled={busy} onClick={()=>void refresh(new AbortController().signal)}><RefreshCw size={15}/> Atualizar</button></header>
+  <div className={styles.tabs}><button type="button" aria-pressed={!waitingOnly} onClick={()=>setWaitingOnly(false)}>Conversas: {rows.length}</button><button type="button" aria-pressed={waitingOnly} onClick={()=>setWaitingOnly(true)}>Aguardando: {waiting}</button>{channels.map(channel=><small key={channel}>{labels[channel]}: {snapshots.find(row=>row.channel===channel)?.failed?"indisponível":snapshots.find(row=>row.channel===channel)?.items.length??"—"}</small>)}</div>
+  <label className={styles.search}><Search size={16}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar cliente, telefone ou canal" aria-label="Buscar em todos os WhatsApps"/></label>
+  {failed.length>0&&<p className={styles.notice} role="status">Não foi possível consultar: {failed.join(", ")}. Atualize para conferir.</p>}
+  {snapshots.some(row=>row.hasMore)&&<p className={styles.notice}>Visão parcial: conversas mais recentes de cada número. Abra o canal para carregar o histórico completo.</p>}
+  <div className={styles.unifiedList}>{visible.map(row=><button type="button" key={multiWhatsAppKey(row)} onClick={()=>onOpen(row)}><div><strong>{row.chat.name||row.chat.phone}</strong><small>{row.chat.phone} • {row.chat.sector}</small><span>{row.chat.messages.at(-1)?.text||"Sem mensagens"}</span></div><div><small className={styles.channelTag}>{labels[row.channel]}</small><small>{chatQueuePriority(row.chat,now).waiting?"Aguardando resposta":row.chat.stage}</small><time>{new Date(row.chat.updatedAt).toLocaleString("pt-BR")}</time></div></button>)}</div>
+  {!visible.length&&<p>{busy?"Consultando os números…":"Nenhuma conversa nos registros carregados."}</p>}
+ </section>;
+}

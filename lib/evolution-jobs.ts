@@ -3,12 +3,12 @@ import { databaseFetch } from "./supabase-rest";
 import { resolveTenantDb, tenantHeaders } from "./tenant-rest";
 import { evolutionConnection } from "./evolution-tenant";
 import { evolutionRequestWithConfig, sendEvolutionTextWithConfig } from "./proar-evolution";
-import { readChat } from "./chatdesk-store";
+import { isWhatsAppContactBlocked } from "./whatsapp-channel-optout";
 
 export const evolutionJobPrefix = (companyId: string) => `whatsapp-send:${createHash("sha256").update(companyId).digest("hex")}:`;
 export const evolutionJobId = (companyId: string, sourceId: string) => evolutionJobPrefix(companyId) + createHash("sha256").update(sourceId).digest("hex");
 export async function dispatchEvolutionJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>) {
-  if ((await readChat(companyId, to))?.optOut) {
+  if (await isWhatsAppContactBlocked(companyId,to)) {
     const db = await resolveTenantDb(companyId);
     if (!db.url || !db.key) throw new Error("Base da empresa indisponível.");
     const at = new Date().toISOString();

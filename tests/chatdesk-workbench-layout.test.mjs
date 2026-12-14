@@ -32,7 +32,7 @@ test("customer shortcuts navigate without sending and compose modes remain separ
 test("one lateral navigation keeps CRM and admin tools without a duplicated top bar",()=>{
  assert.equal(page.match(/aria-label="Áreas da central"/g)?.length,1);
  assert.doesNotMatch(page,/aria-label="Atalhos da central"/);
- assert.match(page,/mainTabs = \["Atendimentos", "CRM", "Ações no sistema"\]/);
+ assert.match(page,/mainTabs = \["Atendimentos", "Outros WhatsApps", "CRM", "Ações no sistema"\]/);
  assert.match(page,/adminTabs = \["Prospecção IA", "Automações", "Lembretes", "Assistente local", "Conexão"\]/);
  assert.match(page,/queue.actor.admin&&<details className=\{styles.inboxRailMenu\}/);
  assert.match(page,/aria-label="Menu lateral"/);
