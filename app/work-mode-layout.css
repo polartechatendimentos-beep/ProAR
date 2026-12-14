@@ -117,3 +117,15 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
  .app-shell .bidding-restored,.app-shell .bidding-restored>*{min-width:0;max-width:100%;box-sizing:border-box}
  .app-shell .bidding-restored .procurement-results-table{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
 }
+
+/* Obras: ordem de leitura — cabeçalho e progresso, operação do dia, quadras e situação;
+   planejamento de materiais e acessos externos ficam recolhidos por serem configuração. */
+.houses-app .work-collapsible{border:1px solid var(--ux-border, rgba(148,163,184,.28));border-radius:14px;background:var(--ux-card, transparent);margin:0 0 16px}
+.houses-app .work-collapsible>summary{display:flex;flex-direction:column;gap:2px;padding:14px 18px;cursor:pointer;list-style:none}
+.houses-app .work-collapsible>summary::-webkit-details-marker{display:none}
+.houses-app .work-collapsible>summary span{font-size:.72rem;letter-spacing:.08em;font-weight:700;color:var(--ux-muted, inherit)}
+.houses-app .work-collapsible>summary b{font-size:.95rem;font-weight:600;color:var(--ux-text, inherit)}
+.houses-app .work-collapsible>summary::after{content:"Mostrar";align-self:flex-end;margin-top:-28px;font-size:.8rem;opacity:.7}
+.houses-app .work-collapsible[open]>summary::after{content:"Recolher"}
+.houses-app .work-collapsible[open]>summary{border-bottom:1px solid var(--ux-border, rgba(148,163,184,.28))}
+.houses-app .work-collapsible>:not(summary){margin:12px}
