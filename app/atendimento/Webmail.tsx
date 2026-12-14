@@ -7,10 +7,12 @@ import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
 import type { MailInbox, MailPreview } from "@/lib/chatdesk-inbox";
 import {webmailPalette,type MailPalette} from "@/lib/webmail-palette";
 import { webmailResponseTemplates, type WebmailContext } from "@/lib/webmail-sales";
+import { WebmailAttachments } from "./WebmailAttachments";
+import type {MailAttachment} from "@/lib/webmail-attachments";
 
 type Account={id:string;address:string};
 type Entry={uid:number;subject:string;from:string;date?:string;unread:boolean};
-type Letter={automatic?:boolean;recipient:string;subject:string;from:string;text:string;attachments:string[]};
+type Letter={automatic?:boolean;recipient:string;subject:string;from:string;text:string;attachments:string[];attachmentList?:MailAttachment[]};
 export type MailSelection={accountId:string;validity:string;uid:number};
 type SelectedLetter=Letter&MailSelection;
 type List={connected:boolean;accountId?:string;accounts?:Account[];marker?:string;validity?:string;messages?:Entry[];more?:boolean};
@@ -248,7 +250,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
        {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à caixa de entrada</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Caixa</dt><dd>{account.address}</dd></div></dl></header><pre className={styles.messageBody}>{letter.text}</pre>
-         {letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
+         {letter.attachmentList?.length?<WebmailAttachments key={JSON.stringify([letter.accountId,letter.validity,letter.uid])} attachments={letter.attachmentList} companyId={companyId} accountId={letter.accountId} validity={letter.validity} uid={letter.uid}/>:letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
          <details className={styles.salesContext}>
            <summary>Acompanhamento comercial</summary>
            <div className={styles.tools}>

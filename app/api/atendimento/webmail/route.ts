@@ -9,6 +9,7 @@ import { webmailSalesContext } from "@/lib/webmail-sales";
 import { chatAccess, readChat } from "@/lib/chatdesk-store";
 import {canReadChat} from "@/lib/chatdesk-local";
 import {verifiedTimelineAddress,verifiedEnvelope} from "@/lib/chatdesk-timeline";
+import {attachmentHeaders,attachmentIndex,webmailAttachmentLimit,webmailAttachmentList} from "@/lib/webmail-attachments";
 import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
 
 import { readWebmailAccounts, webmailAccountId, webmailCookie as cookie, webmailLimit, webmailSessionSeconds, type WebmailLogin as Login } from "@/lib/webmail-accounts";
@@ -120,6 +121,21 @@ export async function GET(req: NextRequest) {
     return json({accounts:available,markers:snapshots.map(({id,marker})=>({id,marker})),
       inbox:{items:snapshots.flatMap(s=>s.items),connected:available.length,unavailable:snapshots.filter(s=>!s.marker).length}});
   }
+  if (query.has("attachment")) {
+    const index=attachmentIndex(query.get("attachment"));
+    const account=accounts.get(query.get("account")||"");
+    const validity=query.get("validity")||"";
+    const uid=query.get("uid");
+    if(!account)return json({error:"Esta caixa de e-mail não está conectada na sessão."},404);
+    if(index===null||!/^\d{1,20}$/.test(validity)||!uid||!/^\d{1,10}$/.test(uid))return json({error:"Anexo inválido."},400);
+    try {
+      const mail=await withInbox(account.login,client=>detail(client,messageId(uid),validity));
+      const part=mail.attachments[index];
+      if(!part||!part.content.byteLength)return json({error:"Anexo não encontrado neste e-mail."},404);
+      if(part.content.byteLength>webmailAttachmentLimit)return json({error:"Anexo acima do limite da Central. Abra no webmail da hospedagem."},413);
+      return new NextResponse(new Uint8Array(part.content),{headers:attachmentHeaders(part,index)});
+    }catch(error){return json({error:error instanceof MailError?error.message:"Não foi possível abrir este anexo agora."},502);}
+  }
   const selected = query.get("account");
   const account = selected ? accounts.get(selected) : accounts.values().next().value;
   if (!account) return json({connected:false,accounts:available});
@@ -148,7 +164,7 @@ export async function GET(req: NextRequest) {
         const autoSubmitted=String(mail.headers.get("auto-submitted")??"").trim().toLowerCase();
         const precedence=String(mail.headers.get("precedence")??"").trim().toLowerCase();
         const automatic=Boolean((autoSubmitted&&autoSubmitted!=="no")||["bulk","list","junk"].includes(precedence)||mail.headers.has("list-id"));
-        return json({connected:true, automatic, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo")});
+        return json({connected:true, automatic, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo"),attachmentList:webmailAttachmentList(mail.attachments)});
       }
       const before = query.get("before");
       if (before && query.get("validity") !== validity) throw new MailError("A caixa mudou. Atualize a lista.");
