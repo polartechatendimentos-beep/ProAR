@@ -1,6 +1,7 @@
 import {fieldMeasurements} from "./mobile-report-details.ts";
 import {isCompletedMaintenanceStatus} from "./equipment-label-associations.ts";
 import {uniqueRows,ref} from "./automation-workforce-planning.ts";
+import {assetConditionTrends} from "./asset-condition-trends.ts";
 type Row=Record<string,unknown>;
 export function assetMeasurementHistory(assets:readonly Row[],orders:readonly Row[],assetId:string,now:string){
  if(!ref(assetId)||assets.length>10000||orders.length>10000||!Number.isFinite(Date.parse(now)))throw Error("Fonte inválida.");
@@ -22,6 +23,7 @@ export function assetMeasurementHistory(assets:readonly Row[],orders:readonly Ro
    series.find(s=>s.key===m.key)!.points.push({orderId:o.id as string,at,value});
   }
  }
+ const condition=assetConditionTrends(series.map(s=>({...s,points:[...s.points].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,50)})),matches[0],now);
  const rows=series.map(s=>{const points=s.points.sort((a,b)=>b.at.localeCompare(a.at)||a.orderId.localeCompare(b.orderId)),latest=points[0],previous=latest&&points.find(p=>p.at!==latest.at);return {...s,points:points.slice(0,20),total:points.length,lastDifference:latest&&previous?latest.value-previous.value:null};});
- return {assetId,rows,excluded,duplicateOrders:orders.length-valid.length,persisted:false as const,predictionValidated:false as const};
+ return {assetId,rows,condition,excluded,duplicateOrders:orders.length-valid.length,persisted:false as const,predictionValidated:false as const};
 }

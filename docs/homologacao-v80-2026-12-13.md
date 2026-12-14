@@ -39,3 +39,9 @@
 - Coordenadas: apenas check-ins GPS anteriores do mesmo cliente e endereço, com precisão até 150 m, mediana dos 10 mais recentes; endereços com pontos dispersos (> 300 m) são descartados. Sem geocodificação externa nem envio de endereços a terceiros.
 - Estimativa: linha reta × 1,35 a 28 km/h, sem trânsito. Para 3 a 12 visitas com coordenadas, sugere ordem que mantém a primeira visita e reduz pelo menos 1 km (vizinho mais próximo + 2-opt). A agenda não é alterada; janelas de horário do cliente precisam ser confirmadas.
 - Endereços ainda sem histórico de check-in aparecem como "sem coordenadas"; a cobertura cresce conforme os técnicos fazem check-in.
+
+## 14/12/2026 — Parâmetros técnicos e tendência das medições (manutenção preditiva)
+- O histórico de medições do equipamento (Gestão › Histórico de manutenção por equipamento) passa a mostrar, por grandeza, última medição, tendência por 30 dias (regressão linear), variação desde o primeiro registro e a referência técnica usada.
+- Referências da placa cadastrada: tensão nominal ±10%; corrente acima de 90% da nominal é atenção e acima da nominal é alerta. Pressão e temperatura não têm referência cadastral e só têm a tendência avaliada (variação ≥ 15% gera atenção).
+- Projeção: com pelo menos 3 medições em 7 dias ou mais, indica em quantos dias a tendência atinge o limite da placa (até 180 dias).
+- Classificação geral do equipamento: sem desvios, atenção, alerta ou dados insuficientes. É apoio à decisão do técnico responsável, não previsão validada de falha. Condições de medição (carga, temperatura externa) não são normalizadas; limites por modelo/fabricante e por fluido refrigerante ficam para validação técnica.
