@@ -73,7 +73,7 @@ export function parseQuickSchedule(text:string,now=new Date()){
  if(city&&state)city=city.replace(new RegExp("\\s*[/\\-]\\s*"+state+"$","i"),"").trim();
  const phoneMatch=/(?:\b(?:telefone|celular|whatsapp)\s*[: ]*)?((?:\+?55\s+)?(?:\(\d{2}\)|\b\d{2})[\s-]+\d{4,5}[\s-]?\d{4}\b)/i.exec(value)
    ||/\b(?:telefone|celular|whatsapp)\s*[: ]*((?:\+?55\s*)?\(?\d{2}\)?[\s-]*\d{4,5}[\s-]*\d{4})\b/i.exec(value);
- let prefix=lower.match(/^(?:agendar|agende|marcar|marque|cliente)\s+(?:para\s+)?/)?.[0].length||0;
+ let prefix=lower.match(/^(?:agendar|agende|marcar|marque|cliente)(?:\s*[:=-]\s*|\s+)(?:para\s+)?/)?.[0].length||0;
  // The customer may come after the requested date/time instead of before it.
  const schedulingTokens=[explicitDates[0],relative[0],timeToken].filter(token=>token!=null);
  for(let i=0;i<3;i++){
