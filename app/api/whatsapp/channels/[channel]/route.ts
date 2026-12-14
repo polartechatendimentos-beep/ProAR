@@ -9,6 +9,7 @@ import {requiredSecret} from "@/lib/security-env";
 import {evolutionRequestWithConfig,sendEvolutionTextWithConfig} from "@/lib/proar-evolution";
 import {tenantSlugFromHost} from "@/lib/tenant-host";
 import {isWhatsAppContactBlocked} from "@/lib/whatsapp-channel-optout";
+import {readChannelProfile,saveChannelProfile} from "@/lib/whatsapp-channel-profile-store";
 import {completeChatSend} from "@/lib/chatdesk-delivery";
 
 export const runtime="nodejs";
@@ -34,6 +35,7 @@ export async function GET(request:NextRequest,context:Context){
   try{
     const channel=additionalChannel((await context.params).channel);
     await assertActiveWhatsAppCompany(access.companyId);
+    if(request.nextUrl.searchParams.has("profile"))return reply({profile:await readChannelProfile(access.companyId,channel)});
     if(request.nextUrl.searchParams.has("connection")){
       const config=extraEvolutionConfig(access.companyId,channel);
       if(!config)return reply({configured:false,state:"close"});
@@ -63,6 +65,19 @@ export async function POST(request:NextRequest,context:Context){
     const body=JSON.parse(raw);
     if(!body||typeof body!=="object"||Array.isArray(body))return reply({error:"Solicitação inválida."},400);
     await assertActiveWhatsAppCompany(access.companyId);
+    if(body.action==="profile"){
+      if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
+      return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
+    }
+    if(["claim","transfer","stage","note","markAnswered"].includes(body.action)){
+      if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
+      const result=await changeChat(access.companyId,body.phone,current=>{
+        if(!current)throw new Error("Atendimento indisponível.");
+        const command=applyChatCommand(current,access.actor,{action:body.action,requestId:body.requestId,text:body.text,sector:body.sector,stage:body.stage,inboundId:body.inboundId},new Date().toISOString());
+        return command.replay?null:command.chat;
+      },channel);
+      return reply({saved:result.changed});
+    }
     const config=extraEvolutionConfig(access.companyId,channel);
     if(!config)return reply({error:"Servidor de WhatsApp ainda não configurado."},409);
     if(body.action==="pair"){
