@@ -1738,3 +1738,25 @@
  }
  .workspace.workspace .feedback[data-status-tone]>span {color:var(--status-accent,var(--ink))!important}
 }
+
+/* Operations are shown independently of channel, mailbox and urgency. */
+.operationSummary {display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;min-width:0;margin-block:3px}
+@media (forced-colors: none) {
+ .workspace[data-proar-appearance="light"] {
+  --op-outreach:#9c410c;--op-note:#795100;--op-handoff:#126777;--op-order:#67408f;
+ }
+ .workspace[data-proar-appearance="dark"] {
+  --op-outreach:#ff9e61;--op-note:#ffcf65;--op-handoff:#54dded;--op-order:#e09bf1;
+ }
+ .workspace [data-operation="received"] {--operation-accent:var(--status-success)}
+ .workspace :is([data-operation="outgoing"],[data-operation="mail"],[data-operation="stage"]) {--operation-accent:var(--status-info)}
+ .workspace :is([data-operation="outreach"],[data-operation="prospect"]) {--operation-accent:var(--op-outreach)}
+ .workspace [data-operation="assistant"] {--operation-accent:var(--status-automation)}
+ .workspace :is([data-operation="followup"],[data-operation="note"]) {--operation-accent:var(--op-note)}
+ .workspace [data-operation="assignment"] {--operation-accent:var(--op-handoff)}
+ .workspace [data-operation="order"] {--operation-accent:var(--op-order)}
+ .workspace :is([data-operation="permission"],[data-operation="dismissed"],[data-operation="event"]) {--operation-accent:var(--status-neutral)}
+ .workspace.workspace .messages article[data-operation] {border-inline-start:4px solid var(--operation-accent,var(--line))!important}
+ .workspace.workspace .messages article[data-operation="outreach"] {background:color-mix(in srgb,var(--op-outreach) 14%,var(--surface))!important}
+ .workspace.workspace .messages article[data-operation="assistant"] {background:color-mix(in srgb,var(--status-automation) 13%,var(--surface))!important}
+}

@@ -1,6 +1,8 @@
 "use client";
 import {useState,useRef,useEffect} from "react";
 import {WhatsAppAttachment,WhatsAppHistoryToolbar,useWhatsAppHistory} from "./WhatsAppHistory";
+import {OperationBadge} from "./OperationBadge";
+import {messageOperation} from "./operation-visual";
 import ui from "./whatsapp-history.module.css";
 type Group={id:string;name:string};
 export function GroupInbox({companyId}:{companyId:string}) {
@@ -26,7 +28,7 @@ export function GroupInbox({companyId}:{companyId:string}) {
  return <section><h2>Grupos de atendimento</h2><button type="button" disabled={busy} onClick={()=>void load()}>Consultar grupos</button>
    {!!groups.length&&<label>Grupo do WhatsApp<select disabled={busy} value={selected} onChange={e=>select(e.target.value)}><option value="">Selecione o grupo</option>{groups.map(g=><option value={g.id} key={g.id}>{g.name}</option>)}</select></label>}
    <p role="status">{busy?"Carregando grupos…":status}</p>
-   {selected&&<><WhatsAppHistoryToolbar history={history}/><div className={ui.groups} aria-label="Histórico do grupo">{history.state.items.map(m=><article key={m.direction+":"+m.id} className={ui.groupMessage}><strong>{m.actor||(m.direction==="out"?"Equipe":"Participante")}</strong> · <time dateTime={m.at}>{new Date(m.at).toLocaleString("pt-BR")}</time><p>{m.text}</p>
+   {selected&&<><WhatsAppHistoryToolbar history={history}/><div className={ui.groups} aria-label="Histórico do grupo">{history.state.items.map(m=><article key={m.direction+":"+m.id} className={ui.groupMessage}><OperationBadge kind={messageOperation(m)}/> <strong>{m.actor||(m.direction==="out"?"Equipe":"Participante")}</strong> · <time dateTime={m.at}>{new Date(m.at).toLocaleString("pt-BR")}</time><p>{m.text}</p>
     {m.mediaKind&&<WhatsAppAttachment key={selected+":"+m.id} companyId={companyId} group id={selected} message={m}/>}
    </article>)}</div></>}
  </section>;

@@ -1,0 +1,5 @@
+.badge {display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;width:fit-content;line-height:1.35;padding:2px 6px;border:1px solid var(--line);border-radius:7px;font-size:11px;font-weight:690;overflow-wrap:anywhere}
+.badge svg {flex:none}
+@media (forced-colors: none) {
+ .badge[data-operation] {color:var(--operation-accent,var(--ink));border-color:color-mix(in srgb,var(--operation-accent,var(--ink)) 36%,var(--line));background:color-mix(in srgb,var(--operation-accent,var(--ink)) 12%,var(--surface))}
+}
