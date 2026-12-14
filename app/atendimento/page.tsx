@@ -43,6 +43,7 @@ type Queue = { companyId: string; actor: ChatActor; items: ChatConversation[]; h
 const tabs = ["Atendimentos", "Outros WhatsApps", "CRM", "Prospecção IA", "Automações", "Lembretes", "Assistente local", "Ações no sistema", "Conexão"] as const;
 const mainTabs = ["Atendimentos", "Outros WhatsApps", "CRM", "Ações no sistema"] as const;
 const adminTabs = ["Prospecção IA", "Automações", "Lembretes", "Assistente local", "Conexão"] as const;
+const railBrand: Partial<Record<typeof tabs[number], string>> = { Atendimentos: "azul-turquesa", "Outros WhatsApps": "esmeralda", CRM: "ambar", "Ações no sistema": "violeta" };
 const tabIcons = { Atendimentos: MessageSquare, "Outros WhatsApps": MessageSquare, CRM: LayoutGrid, "Prospecção IA": Radar, Automações: Workflow, Lembretes: Bell, "Assistente local": Bot, "Ações no sistema": Bot, Conexão: Plug };
 const inboxClock=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"});
 const inboxDay=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit"});
@@ -578,14 +579,19 @@ export default function Atendimento() {
     {queue&&<aside className={styles.inboxRail} aria-label="Menu lateral">
       <Link className={styles.inboxRailLogo} href="/" aria-label="Voltar ao ProAR" title="Voltar ao ProAR"><Headphones size={21} aria-hidden="true"/></Link>
       <nav aria-label="Áreas da central" className={styles.inboxRailLinks}>
-        {mainTabs.map(item=>{const Icon=item==="Atendimentos"?Inbox:tabIcons[item];const label=item==="Atendimentos"?"Caixa de entrada":item;
-          return <button key={item} type="button" title={label} aria-label={label} aria-current={!webmailOpen&&tab===item?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab(item);if(item==="Atendimentos"){setInboxChannel("all");setMobilePane("fila");}}}><Icon size={19} aria-hidden="true"/>{item==="Atendimentos"&&queueSummary.waiting>0&&<span className={styles.inboxRailBadge} aria-hidden="true">{queueSummary.waiting>99?"99+":queueSummary.waiting}</span>}</button>;
+        <span className={styles.inboxRailGroup}>Atendimento</span>
+        {mainTabs.filter(item=>item==="Atendimentos"||item==="Outros WhatsApps").map(item=>{const Icon=item==="Atendimentos"?Inbox:tabIcons[item];const label=item==="Atendimentos"?"Caixa de entrada":item;
+          return <button key={item} type="button" title={label} aria-label={label} data-proar-brand={railBrand[item]} aria-current={!webmailOpen&&tab===item?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab(item);if(item==="Atendimentos"){setInboxChannel("all");setMobilePane("fila");}}}><span className={styles.inboxRailIcon}><Icon size={18} aria-hidden="true"/></span><span className={styles.inboxRailLabel} aria-hidden="true">{label}</span>{item==="Atendimentos"&&queueSummary.waiting>0&&<span className={styles.inboxRailBadge} aria-hidden="true">{queueSummary.waiting>99?"99+":queueSummary.waiting}</span>}</button>;
         })}
-        <button type="button" title="E-mail" aria-label="E-mail" aria-current={webmailOpen?"page":undefined} onClick={()=>openBox()}><Mail size={19} aria-hidden="true"/></button>
-        {queue.actor.admin&&<button type="button" title="Automação" aria-label="Automações" aria-current={!webmailOpen&&tab==="Automações"?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab("Automações");}}><Workflow size={19} aria-hidden="true"/></button>}
+        <button type="button" title="E-mail" aria-label="E-mail" data-proar-brand="azul-oceano" aria-current={webmailOpen?"page":undefined} onClick={()=>openBox()}><span className={styles.inboxRailIcon}><Mail size={18} aria-hidden="true"/></span><span className={styles.inboxRailLabel} aria-hidden="true">E-mail</span></button>
+        <span className={styles.inboxRailGroup}>Vendas e ferramentas</span>
+        {mainTabs.filter(item=>item==="CRM"||item==="Ações no sistema").map(item=>{const Icon=item==="Ações no sistema"?Zap:tabIcons[item];const label=item==="CRM"?"Funil (CRM)":item;
+          return <button key={item} type="button" title={label} aria-label={label} data-proar-brand={railBrand[item]} aria-current={!webmailOpen&&tab===item?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab(item);}}><span className={styles.inboxRailIcon}><Icon size={18} aria-hidden="true"/></span><span className={styles.inboxRailLabel} aria-hidden="true">{label}</span></button>;
+        })}
+        {queue.actor.admin&&<button type="button" title="Automações" aria-label="Automações" data-proar-brand="rosa" aria-current={!webmailOpen&&tab==="Automações"?"page":undefined} onClick={()=>{setWebmailOpen(false);setTab("Automações");}}><span className={styles.inboxRailIcon}><Workflow size={18} aria-hidden="true"/></span><span className={styles.inboxRailLabel} aria-hidden="true">Automações</span></button>}
       </nav>
       {queue.actor.admin&&<details className={styles.inboxRailMenu} onKeyDown={event=>{if(event.key==="Escape"&&event.currentTarget.open){event.currentTarget.open=false;event.currentTarget.querySelector("summary")?.focus();event.stopPropagation();}}}>
-        <summary title="Administração" aria-label="Administração"><Settings2 size={19} aria-hidden="true"/></summary>
+        <summary title="Administração" aria-label="Administração" data-proar-brand="cobre"><span className={styles.inboxRailIcon}><Settings2 size={18} aria-hidden="true"/></span><span className={styles.inboxRailLabel} aria-hidden="true">Administração</span></summary>
         <nav aria-label="Ferramentas administrativas" className={styles.inboxRailMenuPanel}>
           <strong>Administração</strong>
           {adminTabs.filter(item=>item!=="Automações").map(item=>{const Icon=tabIcons[item];return <button key={item} type="button" aria-current={!webmailOpen&&tab===item?"page":undefined} onClick={event=>{const menu=event.currentTarget.closest("details");if(menu){menu.open=false;menu.querySelector("summary")?.focus();}setWebmailOpen(false);setTab(item);}}><Icon size={16} aria-hidden="true"/>{item==="Assistente local"?"Assistente":item==="Conexão"?"Conexão WhatsApp":item}</button>;})}
