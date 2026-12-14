@@ -1699,3 +1699,32 @@
 @media(max-width:700px) {
  .workspace[data-phone-view="fila"][data-contact-open="false"] .withInboxRail .mobileNav {display:none}
 }
+
+/* Menu lateral colorido: cada área usa uma cor da paleta ProAR (data-proar-brand). */
+.inboxRailGroup {display:none}
+.inboxRailLabel {display:none}
+.inboxRailIcon {display:grid;place-items:center;inline-size:30px;block-size:30px;border-radius:9px;background:color-mix(in srgb,var(--brand-swatch,var(--blue)) 22%,transparent);color:var(--brand-ink-light,var(--blue))}
+.workspaceDark .inboxRailIcon {background:color-mix(in srgb,var(--brand-swatch,var(--blue)) 34%,transparent);color:var(--brand-ink-dark,var(--blue))}
+.workspace .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary)[data-proar-brand][aria-current="page"],.workspace .inboxRailMenu[open] summary[data-proar-brand] {background:color-mix(in srgb,var(--brand-swatch) 16%,transparent);border-color:color-mix(in srgb,var(--brand-swatch) 70%,transparent);color:var(--ink)}
+.workspace .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary)[aria-current="page"] .inboxRailIcon,.workspace .inboxRailMenu[open] summary .inboxRailIcon {background:var(--brand-swatch,var(--blue));color:#fff}
+.workspace .inboxRailLinks button[data-proar-brand] .inboxRailBadge {background:var(--brand-swatch);color:#fff}
+@media(min-width:1100px) {
+ .workspace {--inbox-rail-width:220px}
+ .workspace .inboxRail {align-items:stretch;padding-inline:12px;gap:6px}
+ .workspace .inboxRailLinks {align-items:stretch;gap:3px}
+ .workspace .inboxRail .inboxRailLogo {inline-size:44px}
+ .inboxRailGroup {display:block;margin:12px 8px 3px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ .inboxRailLabel {display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;font-size:14px;font-weight:600}
+ .workspace.workspace .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary) {display:flex;align-items:center;justify-content:flex-start;gap:10px;inline-size:100%;block-size:42px;padding:0 8px;color:var(--ink)}
+ .workspace .inboxRailLinks button .inboxRailBadge {position:static;min-inline-size:22px;padding:2px 6px;font-size:11px;font-weight:700}
+ .workspace .inboxRailMenu {margin-top:10px}
+ .workspace .inboxRailOperator {align-self:center}
+}
+/* Indicadores da supervisão com cor por tipo. */
+.workspace .deskOverview article[data-overview="mail"] {--accent:var(--brand-swatch-azul-turquesa)}
+.workspace .deskOverview article[data-overview="waiting"] {--accent:var(--brand-swatch-ambar)}
+.workspace .deskOverview article[data-overview="sla"] {--accent:var(--brand-swatch-rosa)}
+.workspace .deskOverview article[data-overview="unread"] {--accent:var(--brand-swatch-azul-oceano)}
+.workspace .deskOverview article[data-overview] {border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.workspace .deskOverview article[data-overview] .overviewIcon {background:color-mix(in srgb,var(--accent) 28%,transparent);color:var(--ink)}
+.workspace .deskOverview article[data-overview] strong {color:var(--accent)}
