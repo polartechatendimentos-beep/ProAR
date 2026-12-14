@@ -48,8 +48,8 @@ export function WebmailComposer({from,signature,original,preset,onSend,onClose,b
   {files.length>0&&<div className={styles.tools}>{files.map((file,index)=><button type="button" key={index} disabled={disabled} onClick={()=>setFiles(current=>current.filter((_,i)=>i!==index))}>Remover {file.name}</button>)}</div>}
   {(original?.hasAttachments||preset?.hasAttachments)&&<label><input type="checkbox" checked={includeOriginal} disabled={disabled} onChange={e=>setIncludeOriginal(e.target.checked)}/> Incluir anexos originais</label>}
   {preset&&<small>O rascunho original continua na pasta Rascunhos após o envio.</small>}
-  {error&&<p role="alert">{error}</p>}
-  {(state==="failed"||state==="uncertain")&&<p role="status">{state==="uncertain"?"Envio não confirmado. Confira a pasta Enviados antes de repetir.":"Mensagem não enviada. Revise o aviso da Central."}</p>}
+  {error&&<p role="alert" className={styles.notice} data-status-tone="error">{error}</p>}
+  {(state==="failed"||state==="uncertain")&&<p role="status" className={styles.notice} data-status-tone={state==="uncertain"?"warning":"error"}>{state==="uncertain"?"Envio não confirmado. Confira a pasta Enviados antes de repetir.":"Mensagem não enviada. Revise o aviso da Central."}</p>}
   <div className={styles.tools}><button type="submit" className={styles.primary} disabled={disabled}>Enviar e-mail</button>
     {onSaveDraft&&<button type="submit" disabled={disabled} onClick={()=>{intent.current="draft";}}>Salvar rascunho</button>}
     <button type="button" disabled={busy||preparing} onClick={()=>{if((!draft.text.trim()&&!draft.to.trim()&&!files.length)||window.confirm("Descartar este e-mail em edição?"))onClose();}}>Fechar</button></div>

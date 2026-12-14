@@ -30,3 +30,9 @@
  .step:not(:last-child)::after {inset-inline-start:19px}
  .stepActions button {min-width:36px;min-height:36px}
 }
+@media (forced-colors: none) {
+ .cadenceCard[data-status-tone] {border-inline-start:4px solid var(--status-accent,var(--line))}
+ .cadenceCard[data-status-tone] small,.toolbar [data-status-tone] {color:var(--status-accent,var(--muted))}
+ .step[data-status-tone] .dot {color:var(--status-accent,var(--ink));background:color-mix(in srgb,var(--status-accent) 14%,var(--surface))}
+ .step:not(:last-child)::after {background:var(--status-automation,var(--blue))}
+}

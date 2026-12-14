@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
+import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
@@ -82,7 +82,9 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [letter,setLetter]=useState<SelectedLetter|null>(null);
  const [uid,setUid]=useState(0);
  const [draft,setDraft]=useState("");
- const [status,setStatus]=useState("");
+ const [notice,setNotice]=useState<{text:string;tone:"success"|"info"|"warning"|"error"|"neutral"}>({text:"",tone:"neutral"});
+ const setStatus=useCallback((text:string,tone:typeof notice.tone="warning")=>setNotice({text,tone}),[]);
+ const NoticeIcon=notice.tone==="success"?CircleCheck:notice.tone==="error"?CircleAlert:notice.tone==="warning"?TriangleAlert:Info;
  const [sync,setSync]=useState("");
  const [newFor,setNewFor]=useState<string[]>([]);
  const [busy,setBusy]=useState(true);
@@ -116,7 +118,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const api=useCallback(async <T,>(suffix:string,data?:object,signal?:AbortSignal):Promise<T>=>{
    const response=await fetch(path+suffix,{method:data?"POST":"GET",cache:"no-store",signal,headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},...(data?{body:JSON.stringify(data)}:{})});
    const result=await response.json();
-   if(!response.ok)throw Object.assign(new Error(result.error || "Falha na consulta."),{uncertain:result.uncertain===true||response.status>=500});
+   if(!response.ok)throw Object.assign(new Error(result.error || "Falha na consulta."),{uncertain:result.uncertain===true||response.status>=500,responseStatus:response.status});
    return result;
  },[companyId]);
  useEffect(()=>{
@@ -130,7 +132,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      if(!controller.signal.aborted){setSignature(sig.signature);setSignatureReady(true);}
    }).catch(()=>{if(!controller.signal.aborted)setStatus("Não foi possível consultar a assinatura. Use Atualizar para tentar novamente.");});
    return ()=>controller.abort();
- },[active,api,expanded,folderRetry]);
+ },[active,api,expanded,folderRetry,setStatus]);
  const fetchBox=useCallback((id:string,trail:number[]=[],validity="",signal?:AbortSignal,box:MailFolder="inbox")=>{
    const params=new URLSearchParams({account:id,folder:box,q:filter.current.q,unread:filter.current.unread?"1":"0"});
    if(trail.length){params.set("before",String(trail.at(-1)));params.set("validity",validity);}
@@ -145,7 +147,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  async function run(action:()=>Promise<void>){
    if(locked.current)return;
    locked.current=true;setBusy(true);setStatus("");
-   try{await action();}catch(e){setStatus(e instanceof Error?e.message:"Não foi possível concluir.");}
+   try{await action();}catch(e){setStatus(e instanceof Error?e.message:"Não foi possível concluir.",e instanceof Error&&"responseStatus" in e&&typeof e.responseStatus==="number"&&e.responseStatus<500?"error":"warning");}
    finally{locked.current=false;setBusy(false);}
  }
  useEffect(()=>{
@@ -162,7 +164,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    }).catch(()=>{if(!ctrl.signal.aborted)setStatus("Não foi possível carregar a caixa. Use Atualizar para tentar novamente.");})
      .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
    return ()=>ctrl.abort();
- },[api,onInbox]);
+ },[api,onInbox,setStatus]);
  useEffect(()=>{
    onSelection(letter?{accountId:letter.accountId,validity:letter.validity,uid:letter.uid}:null);
    if(!expanded)return;
@@ -243,7 +245,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    }).catch(e=>{if(!ctrl.signal.aborted)setStatus(e instanceof Error?e.message:"Não foi possível abrir este e-mail.");})
      .finally(()=>{if(!ctrl.signal.aborted)locked.current=false;});
    return ()=>{ctrl.abort();locked.current=false;};
- },[active,api,busy,compose,draft,request]);
+ },[active,api,busy,compose,draft,request,setStatus]);
  const openLetter=(row:Entry)=>void run(async()=>{
    if(uid===row.uid&&letter?.accountId===active){onMailboxView(false);return;}
    if(!mayDiscard())return;
@@ -269,7 +271,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      const result=await api<{sent:boolean;archived:boolean;rejected?:string[]}>("",payload);
      if(!result.sent)throw new Error("A hospedagem não confirmou o envio.");
      setOutbox(null);success();
-     setStatus((result.rejected?.length?"A hospedagem aceitou parte dos destinatários. Não aceitos: "+result.rejected.join(", ")+".":"E-mail aceito pela hospedagem.")+(result.archived?" Cópia salva em Enviados.":" Não foi possível salvar a cópia em Enviados. Não reenvie só por isso."));
+     setStatus((result.rejected?.length?"A hospedagem aceitou parte dos destinatários. Não aceitos: "+result.rejected.join(", ")+".":"E-mail aceito pela hospedagem.")+(result.archived?" Cópia salva em Enviados.":" Não foi possível salvar a cópia em Enviados. Não reenvie só por isso."),result.archived&&!result.rejected?.length?"success":"warning");
    }catch(e){
      const uncertain=!(e instanceof Error&&"uncertain" in e)||e.uncertain===true;
      setOutbox({subject,state:uncertain?"uncertain":"failed"});
@@ -283,7 +285,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    await api("",{action,...extra,account:letter.accountId,folder:letter.folder,uid:letter.uid,validity:letter.validity});
    if(action==="move"){clearLetter();onMailboxView(true);}
    await refresh();
-   setStatus(action==="move"?"Mensagem movida.":"Marcação atualizada.");
+   setStatus(action==="move"?"Mensagem movida.":"Marcação atualizada.","success");
  });
  const rows=list.messages||[];
  const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
@@ -311,12 +313,12 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      {folderError&&<p role="status">Não foi possível consultar as pastas da hospedagem. Use Atualizar para tentar novamente.</p>}
      {editSignature&&account&&!compose&&<form className={styles.compose} onSubmit={event=>{
        event.preventDefault();
-       void run(async()=>{const result=await api<{signature:string}>("",{action:"signature",account:active,text:signatureDraft});setSignature(result.signature);setEditSignature(false);setStatus("Assinatura salva.");});
+       void run(async()=>{const result=await api<{signature:string}>("",{action:"signature",account:active,text:signatureDraft});setSignature(result.signature);setEditSignature(false);setStatus("Assinatura salva.","success");});
      }}><h3>Assinatura de {account.address}</h3><p>Inserida em novos e-mails, respostas e encaminhamentos. Salva neste navegador, por conta.</p><label>Assinatura fixa<textarea rows={4} maxLength={900} value={signatureDraft} onChange={e=>setSignatureDraft(e.target.value)}/></label><div className={styles.tools}><button type="submit" className={styles.primary} disabled={busy}>Salvar assinatura</button><button type="button" onClick={()=>setEditSignature(false)} disabled={busy}>Cancelar</button></div></form>}
      {compose&&account&&<WebmailComposer key={compose} from={account.address} signature={signature} original={compose==="forward"&&letter?{subject:letter.subject,hasAttachments:letter.attachments.length>0}:undefined} preset={compose==="resume"&&letter?{to:letter.to||"",cc:letter.cc||"",bcc:letter.bcc||"",subject:letter.subject.slice(0,400),text:letter.text.slice(0,20000),hasAttachments:letter.attachments.length>0}:undefined} busy={busy} state={busy?"sending":composeSendState} onSaveDraft={compose==="new"&&folders.includes("drafts")?(value)=>void run(async()=>{
        const result=await api<{saved:boolean}>("",{action:"draft",account:active,...value});
        if(!result.saved)throw new Error("Não foi possível salvar o rascunho.");
-       setCompose(null);setStatus("Rascunho salvo na hospedagem.");
+       setCompose(null);setStatus("Rascunho salvo na hospedagem.","success");
      }):undefined} onClose={()=>setCompose(null)} onSend={(value:ComposeValue)=>{
        if(compose!=="new"&&!letter)return;
        sendMessage({action:compose==="new"?"compose":compose,account:active,...value,...(compose!=="new"&&letter?{uid:letter.uid,validity:letter.validity,folder:letter.folder}:{})},value.subject,()=>setCompose(null),()=>setComposeSendState("uncertain"));
@@ -357,7 +359,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          {folders.includes("junk")&&letter.folder==="inbox"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"junk"});}}>Marcar spam</button>}
          {folders.includes("archive")&&letter.folder==="inbox"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"archive"});}}>Arquivar</button>}
          {["junk","trash","archive"].includes(letter.folder)&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"inbox"});}}>Mover para Entrada</button>}
-         {folders.includes("trash")&&letter.folder!=="trash"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard()&&window.confirm("Mover este e-mail para a lixeira?"))mailboxAction("move",{target:"trash"});}}>Mover para Lixeira</button>}
+         {folders.includes("trash")&&letter.folder!=="trash"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard()&&window.confirm("Mover este e-mail para a lixeira?"))mailboxAction("move",{target:"trash"});}} className={styles.destructive}>Mover para Lixeira</button>}
          </div>}<pre className={styles.messageBody}>{letter.text}</pre>
          {letter.attachmentList?.length?<WebmailAttachments key={JSON.stringify([letter.accountId,letter.validity,letter.uid])} attachments={letter.attachmentList} companyId={companyId} accountId={letter.accountId} validity={letter.validity} uid={letter.uid} folder={letter.folder}/>:letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
          {letter.folder==="inbox"&&<details className={styles.salesContext}>
@@ -383,7 +385,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          </div>}
          <p>De <strong>{account.address}</strong> para <strong>{letter.recipient}</strong></p><label>Resposta<textarea rows={6} maxLength={20000} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/></label>
          {signature&&<><label><input type="checkbox" checked={useReplySignature} disabled={busy} onChange={e=>setUseReplySignature(e.target.checked)}/> Usar assinatura da conta</label>{useReplySignature&&<pre className={styles.signaturePreview}>{signature}</pre>}</>}
-         {replyUncertain&&<p role="status">O envio não foi confirmado. Confira Enviados antes de repetir.</p>}
+         {replyUncertain&&<p role="status" className={styles.notice} data-status-tone="warning">O envio não foi confirmado. Confira Enviados antes de repetir.</p>}
          <div className={styles.tools}>
          <label>Modelo de resposta<select value={template} onChange={event=>setTemplate(event.target.value)}><option value="">Escolha um modelo</option>{webmailResponseTemplates.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button disabled={busy||!template} onClick={()=>{const selected=webmailResponseTemplates.find(t=>t.id===template);if(selected&&mayDiscard())setDraft(selected.text);}}>Usar modelo</button>
          <button className={styles.ai} disabled={busy} onClick={()=>void run(async()=>{
@@ -393,7 +395,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail da fila à esquerda</strong><small>Use Caixa completa para encontrar mensagens anteriores.</small></div>}
      </div>}
      <footer className={styles.liveFooter}>
-       <span role="status">{busy?"Carregando…":status||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>
+       <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>
        {account&&<button disabled={busy||!!compose} onClick={()=>{if(mayDiscard())void run(async()=>{
          const result=await api<{accounts:Account[]}>("",{action:"disconnect",account:active});
          setAccounts(result.accounts);setList(empty);clearLetter();setActive("");delete markers.current[active];

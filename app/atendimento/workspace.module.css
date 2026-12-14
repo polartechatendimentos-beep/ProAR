@@ -1706,3 +1706,26 @@
 @media(max-width:700px) {
  .workspace[data-phone-view="fila"][data-contact-open="false"] .withInboxRail .mobileNav {display:none}
 }
+
+/* Status colors describe the action or condition, never the mailbox identity. */
+@media (forced-colors: none) {
+ .workspace[data-proar-appearance="light"] {
+   --status-success:#096540;--status-info:#1456a5;--status-warning:#795100;
+   --status-error:#aa2626;--status-automation:#6637a8;--status-neutral:#45566d;
+ }
+ .workspace[data-proar-appearance="dark"] {
+   --status-success:#6ee7a7;--status-info:#87bfff;--status-warning:#ffcf65;
+   --status-error:#ff8e8e;--status-automation:#c9abff;--status-neutral:#b1bed1;
+ }
+ .workspace [data-status-tone="success"] {--status-accent:var(--status-success)}
+ .workspace [data-status-tone="info"] {--status-accent:var(--status-info)}
+ .workspace [data-status-tone="warning"] {--status-accent:var(--status-warning)}
+ .workspace [data-status-tone="error"] {--status-accent:var(--status-error)}
+ .workspace [data-status-tone="automation"] {--status-accent:var(--status-automation)}
+ .workspace [data-status-tone="neutral"] {--status-accent:var(--status-neutral)}
+ .workspace.workspace .inboxStatus[data-status-tone] {
+   color:var(--status-accent)!important;
+   background:color-mix(in srgb,var(--status-accent) 10%,var(--surface))!important;
+   border:1px solid color-mix(in srgb,var(--status-accent) 35%,var(--line));
+ }
+}
