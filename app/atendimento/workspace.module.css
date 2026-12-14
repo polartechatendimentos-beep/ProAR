@@ -1579,3 +1579,123 @@
 .chatStatusPills {display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .chatStatusPills:empty {display:none}
 .chatStatusPills small {display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:var(--surface-soft);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px}
+
+/* Atendimento: uma navegação e mais espaço para a leitura. */
+.workspace .content.clearWorkspace {margin-inline:0;max-width:none}
+.clearWorkspace .breadcrumb a {display:inline-flex;gap:5px;align-items:center}
+.clearWorkspace .quickQueuePills {display:grid;grid-template-columns:.85fr 1fr 1.3fr;gap:5px;margin-top:2px}
+.workspace .quickQueuePills button {display:flex;align-items:center;justify-content:center;gap:4px;padding:4px;min-width:0;min-height:34px;font-size:11px;font-weight:700;background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:8px}
+.workspace .quickQueuePills button[aria-pressed=true] {border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 0 -2px var(--blue)}
+.workspace .quickQueuePills button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.workspace .queueList .whatsAppFilters summary {min-height:34px;display:flex;align-items:center;gap:6px}
+.workspace .queueList .whatsAppFilters summary span {color:var(--muted);font-size:10px;margin-inline-start:auto;text-align:end}
+.workspace .queueList .priorityBar {justify-content:space-between;border:0;background:transparent;margin:4px 0;padding:2px 1px}
+.workspace .queueList .contact strong {font-size:14px;letter-spacing:-.012em}
+.workspace .conversation .chatHeader h2 {font-size:clamp(17px,1.4vw,22px);letter-spacing:-.018em}
+.workspace .conversation .messages {scroll-padding-block:12px}
+.workspace .conversation .composer {border-top:1px solid var(--line)}
+.workspace .conversation .composer textarea {font-size:14px;line-height:1.5}
+.workspace .conversation .composer [data-compose-mode=note][aria-pressed=true] {outline:2px solid var(--kbd-alert,#b37b23);outline-offset:-2px}
+@media(min-width:1101px) {
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(255px,24%,355px) minmax(0,1fr) clamp(231px,21%,300px);gap:12px}
+ .workspace .content.clearWorkspace {padding:10px clamp(12px,1.5vw,25px)}
+ .workspace .clearWorkspace .header {margin-bottom:7px;min-height:64px}
+}
+@media(max-width:700px) {
+ .workspace .quickQueuePills button {min-height:44px}
+ .workspace[data-phone-view=conversa] .clearWorkspace .areaBar,
+ .workspace[data-phone-view=ficha] .clearWorkspace .areaBar,
+ .workspace[data-phone-view=conversa] .clearWorkspace .supervisionDisclosure,
+ .workspace[data-phone-view=ficha] .clearWorkspace .supervisionDisclosure {display:none}
+ .workspace[data-phone-view=conversa] .clearWorkspace .header,
+ .workspace[data-phone-view=ficha] .clearWorkspace .header {min-height:0;margin-bottom:5px;padding-block:5px}
+ .workspace[data-phone-view=conversa] .clearWorkspace .headerActions,
+ .workspace[data-phone-view=ficha] .clearWorkspace .headerActions {display:none}
+ .workspace .conversation .composer textarea {font-size:16px}
+}
+
+/* Caixa unificada: a navegação vive na lateral, independente da fila e do chat. */
+.workspace {--inbox-rail-width:66px}
+.workspace .content.clearWorkspace.withInboxRail {margin-inline-start:var(--inbox-rail-width)}
+.inboxRail {box-sizing:border-box;display:flex;position:fixed;inset-block:0;inset-inline-start:0;z-index:25;flex-direction:column;align-items:center;gap:10px;width:var(--inbox-rail-width);padding:12px 5px max(12px,env(safe-area-inset-bottom));border-inline-end:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.inboxRailLinks {display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.workspace .inboxRail :is(.inboxRailLogo,.inboxRailLinks button,.inboxRailMenu summary) {position:relative;box-sizing:border-box;display:grid;place-items:center;padding:0;inline-size:44px;block-size:44px;min-inline-size:44px;min-block-size:44px;margin:0;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--muted);text-decoration:none;cursor:pointer}
+.workspace .inboxRail .inboxRailLogo,.workspace .inboxRailLinks button[aria-current="page"],.workspace .inboxRailMenu[open] summary {color:var(--ink);background:var(--blue-soft);border-color:var(--blue)}
+.workspace .inboxRail :is(button,summary,a):focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.workspace .inboxRailLinks button:hover {background:var(--surface-soft);color:var(--ink)}
+.inboxRailBadge {position:absolute;inset-block-start:1px;inset-inline-end:1px;min-inline-size:14px;border-radius:99px;padding:1px 2px;text-align:center;background:var(--blue);color:var(--kbd-on-action,#fff);font-size:9px;line-height:1.2}
+.inboxRailMenu {position:relative;margin:0}
+.inboxRailMenu summary::-webkit-details-marker {display:none}
+.inboxRailMenuPanel {position:absolute;inset-inline-start:calc(100% + 7px);inset-block-start:0;z-index:27;display:grid;gap:5px;min-width:178px;max-width:calc(100vw - 70px);padding:9px;border:1px solid var(--line);border-radius:11px;background:var(--surface);box-shadow:0 12px 28px #0003;color:var(--ink)}
+.inboxRailMenu:not([open]) .inboxRailMenuPanel {display:none}
+.inboxRailMenuPanel strong {font-size:12px;padding:4px}
+.workspace .inboxRailMenuPanel :is(a,button) {display:flex;align-items:center;gap:7px;padding:6px;min-height:40px;text-align:start;font-size:12px;background:var(--surface-soft);color:var(--ink);text-decoration:none;border-radius:7px}
+.inboxRailOperator {display:grid;place-items:center;inline-size:34px;block-size:34px;margin-top:auto;border:1px solid var(--line);border-radius:50%;background:var(--blue-soft);font-size:11px;font-weight:700;color:var(--ink)}
+.workspace .withInboxRail .queueList {padding:0}
+.workspace .withInboxRail .queueList .queueCard {margin:0;border:0;border-block-end:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:none}
+.workspace .withInboxRail .queueList .queueCard:hover,.workspace .withInboxRail .queueList .queueCard:has(.contact[aria-current="true"]) {background:var(--blue-soft)}
+.workspace .withInboxRail .queueList .queueCard[data-unread=true] .inboxCardHeader strong {font-weight:800}
+.workspace .withInboxRail .queueList .contact {padding:10px 9px!important;min-inline-size:0;border:0;border-radius:0;box-shadow:none;background:transparent;text-align:start;align-items:flex-start}
+.workspace .withInboxRail .queueList .queueCard:has(.queueDismiss) .contact {padding-inline-end:42px!important}
+.workspace .withInboxRail .queueList .queueCard .queueDismiss {inset-inline-end:4px;inset-block-start:8px;min-height:34px;width:34px}
+.inboxAvatar {position:relative;align-self:flex-start;display:inline-flex;flex:none;padding-inline-end:2px}
+.inboxAvatar i {position:absolute;display:grid;place-items:center;inset-inline-end:0;inset-block-end:-2px;width:17px;height:17px;border:2px solid var(--surface);border-radius:50%;background:var(--blue);color:#fff}
+.inboxAvatar[data-channel=whatsapp] i {background:#128265}
+.inboxCardHeader {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px;width:100%;min-width:0}
+.workspace .inboxCardHeader strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-inline-size:0;font-weight:750}
+.inboxCardHeader time {color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;font-size:10px;text-align:end;white-space:nowrap}
+.inboxStatus {color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-size:10px}
+.workspace .withInboxRail .queueList .whatsAppFilters {margin:3px 8px}
+.workspace .withInboxRail .queueList .whatsAppFilters .quickQueuePills {margin-bottom:6px}
+.workspace .withInboxRail .channelFilters {padding:3px;gap:3px;border-radius:10px;background:var(--surface-soft)}
+.workspace .withInboxRail .channelFilters button {min-width:0;padding-inline:4px;gap:3px}
+.workspace .withInboxRail .eligibleQueueAction {border-bottom:0;margin-inline:8px}
+@media(max-width:700px) {
+ .workspace {--inbox-rail-width:52px}
+ .workspace .content.clearWorkspace.withInboxRail {padding:6px 5px 0}
+ .workspace .inboxRail {padding-inline:3px;gap:6px}
+ .workspace .withInboxRail .header {padding:5px 6px;min-width:0;min-height:46px;gap:4px}
+ .workspace .withInboxRail .header h1 {font-size:15px;line-height:1.2}
+ .workspace .withInboxRail .header .breadcrumb,.workspace .withInboxRail .header .operator,.workspace .withInboxRail .header .company,.workspace .withInboxRail .header .focusToggle {display:none}
+ .workspace .withInboxRail .header .headerActions {gap:3px}
+ .workspace .withInboxRail .header :is(.themeToggle,.refresh) span {display:none}
+ .workspace .withInboxRail .header :is(.themeToggle,.refresh) {min-width:33px;min-height:34px;padding:4px}
+ .workspace .withInboxRail .channelFilters .channelCount {display:none}
+ .workspace .withInboxRail .channelFilters button {min-height:40px;font-size:11px}
+ .workspace .withInboxRail .channelFilters button svg {width:11px;flex:none}
+ .workspace .withInboxRail .queueControls {padding:7px;gap:7px}
+ .workspace .withInboxRail .queueTitle h2 {font-size:14px}
+ .workspace .withInboxRail .queueTitle button {min-height:40px}
+ .workspace .withInboxRail .queueList .contact {gap:7px}
+ .workspace .withInboxRail .queueList .contact .contactAvatar {width:34px;height:34px;flex-basis:34px}
+ .workspace .withInboxRail .conversation .chatHeader h2 {font-size:16px}
+ .workspace .withInboxRail .supervisionDisclosure {margin-bottom:6px}
+}
+@media(max-height:500px) {
+ .inboxRail {gap:3px}
+ .inboxRailLinks {gap:0}
+ .inboxRailOperator {display:none}
+}
+
+/* Only linked email metadata is displayed in the mixed history. */
+.timelineMailCard {display:grid;align-self:flex-start;gap:5px;max-width:min(92%,560px);overflow-wrap:anywhere;margin:4px 0;padding:10px;border:1px solid var(--line);border-inline-start:3px solid var(--blue);border-radius:10px;background:var(--surface-soft);color:var(--ink)}
+.timelineMailCard small {display:flex;align-items:center;gap:5px}
+.timelineMailCard span,.timelineEmailCompose small {font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.workspace .timelineMailCard button {justify-self:start;font-size:12px;min-height:34px}
+.timelineChannelSwitch {display:flex;gap:6px;flex-wrap:wrap;padding:6px 9px;border-block-start:1px solid var(--line)}
+.workspace .timelineChannelSwitch button {display:flex;align-items:center;gap:5px;min-height:32px;padding:4px 8px;font-size:12px;background:var(--surface-soft);color:var(--ink)}
+.workspace .timelineChannelSwitch button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
+.timelineEmailCompose {display:grid;gap:6px;min-width:0;padding:8px 10px;background:var(--surface)}
+.timelineEmailCompose div:first-child,.timelineEmailCompose label {display:grid;gap:3px}
+.timelineEmailCompose textarea {min-height:74px;min-width:0;font:inherit;resize:vertical}
+.timelineEmailActions {display:flex;flex-wrap:wrap;gap:6px}
+.workspace .conversation .composer[hidden],.workspace .timelineEmailPane[hidden] {display:none}
+@media(max-width:700px){
+ .workspace .timelineChannelSwitch button,.workspace .timelineMailCard button {min-height:40px}
+}
+/* Preserve name/time hierarchy even with older global contact selectors. */
+.workspace .withInboxRail .queueList .contact .inboxCardHeader {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px;margin:0;max-height:none}
+.workspace .withInboxRail .queueList .contact .inboxAvatar {display:inline-flex;margin:0;max-height:none;overflow:visible}
+@media(max-width:700px) {
+ .workspace[data-phone-view="fila"][data-contact-open="false"] .withInboxRail .mobileNav {display:none}
+}

@@ -6,6 +6,7 @@ import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 
 import { ProspectLibrary } from "./ProspectLibrary";
+import { ProspectCadences } from "./ProspectCadences";
 import { ProspectContactEditor } from "./ProspectContactEditor";
 import { ProspectSdrEditor } from "./ProspectSdrEditor";
 import {canPrepareSdr,sdrServices,type SdrDraft} from "@/lib/chatdesk-prospect-sdr";
@@ -15,6 +16,7 @@ const emptyLead = { name: "", city: "", distance: "", source: "" };
 const services:readonly string[] = sdrServices;
 const statusLabels = { revisar: "A revisar", qualificado: "Qualificado", descartado: "Descartado" };
 export function ProspectPanel({ companyId, companyName, onCampaigns }: { companyId:string; companyName: string; onCampaigns: () => void }) {
+  const [cadencesOpen,setCadencesOpen]=useState(false);
   const [segment, setSegment] = useState("Clínicas odontológicas");
   const [city, setCity] = useState("Mirassol - SP");
   const [radius, setRadius] = useState(60);
@@ -126,6 +128,7 @@ export function ProspectPanel({ companyId, companyName, onCampaigns }: { company
         return <article key={String(label)}><MetricIcon size={20}/><span><small>{String(label)}</small><strong>{String(value)}</strong></span></article>;
       })}
     </div>
+    <details className={styles.panel} onToggle={event=>setCadencesOpen(event.currentTarget.open)}><summary>Cadências de prospecção</summary>{cadencesOpen&&<ProspectCadences key={companyId} companyId={companyId}/>}</details>
     <ProspectLibrary companyId={companyId} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan}/>
     <div className={prospect.columns}>
       <section className={styles.panel}>
