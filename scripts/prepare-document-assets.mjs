@@ -6,6 +6,8 @@ await mkdir(out,{recursive:true});
 for(const [source,target] of [
  ["node_modules/pdfjs-dist/build/pdf.min.mjs","pdf.min.mjs"],
  ["node_modules/pdfjs-dist/build/pdf.worker.min.mjs","pdf.worker.min.mjs"],
+ ["node_modules/pdfjs-dist/legacy/build/pdf.min.mjs","mail-pdf-compat.min.mjs"],
+ ["node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs","mail-pdf-compat.worker.min.mjs"],
  ["node_modules/tesseract.js/dist/worker.min.js","worker.min.js"],
  ["node_modules/tesseract.js/dist/tesseract.min.js","tesseract.min.js"]
 ])await copyFile(source,path.join(out,target));

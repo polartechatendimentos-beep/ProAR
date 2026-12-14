@@ -21,10 +21,10 @@ function PdfAttachment({blob}:{blob:Blob}) {
   let disposed=false,task:PdfTask|undefined;
   void (async()=>{
    try{
-    const engine=await import(/* webpackIgnore: true */base+"/pdf.min.mjs") as typeof import("pdfjs-dist");
+    const engine=await import(/* webpackIgnore: true */base+"/mail-pdf-compat.min.mjs") as typeof import("pdfjs-dist");
     const bytes=new Uint8Array(await blob.arrayBuffer());
     if(disposed)return;
-    engine.GlobalWorkerOptions.workerSrc=base+"/pdf.worker.min.mjs";
+    engine.GlobalWorkerOptions.workerSrc=base+"/mail-pdf-compat.worker.min.mjs";
     const safeOptions={isEvalSupported:false,enableXfa:false};
     task=engine.getDocument({data:bytes,...safeOptions,maxImageSize:16_000_000,cMapUrl:base+"/cmaps/",cMapPacked:true,standardFontDataUrl:base+"/standard_fonts/"});
     const pdf=await task.promise;
