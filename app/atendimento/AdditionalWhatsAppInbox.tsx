@@ -5,20 +5,22 @@ import {chatQueuePriority,type ChatConversation} from "@/lib/chatdesk-local";
 import type {ChannelProfile} from "@/lib/whatsapp-channel-profile";
 import type {AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
 import styles from "./additional-whatsapp.module.css";
+import {UnifiedWhatsAppQueue} from "./UnifiedWhatsAppQueue";
+import type {MultiWhatsAppRow} from "@/lib/whatsapp-multi-inbox";
 
 const channels=["2","3","4"] as const;
 type Connection={configured:boolean;state:"open"|"connecting"|"close";exists?:boolean;qr?:string};
 type Page={items:ChatConversation[];hasMore:boolean;nextOffset:number};
 type Thread={chat:ChatConversation;canReply:boolean;canManage:boolean;canMarkAnswered:boolean};
-type Props={companyId:string;admin:boolean;onMain:()=>void};
-function ChannelInbox({companyId,admin,channel,onProfile}:{companyId:string;admin:boolean;channel:AdditionalWhatsAppChannel;onProfile:(profile:ChannelProfile)=>void}){
+type Props={companyId:string;admin:boolean;onMain:(phone?:string)=>void};
+function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyId:string;admin:boolean;channel:AdditionalWhatsAppChannel;onProfile:(profile:ChannelProfile)=>void;initialPhone:string}){
   const [profile,setProfile]=useState<ChannelProfile|null>(null);
   const [editProfile,setEditProfile]=useState<ChannelProfile|null>(null);
   const [waitingOnly,setWaitingOnly]=useState(false);
   const [connection,setConnection]=useState<Connection|null>(null);
   const [items,setItems]=useState<ChatConversation[]>([]);
   const [nextOffset,setNextOffset]=useState<number|null>(null);
-  const [selected,setSelected]=useState("");
+  const [selected,setSelected]=useState(initialPhone);
   const [thread,setThread]=useState<Thread|null>(null);
   const [draft,setDraft]=useState("");
   const [search,setSearch]=useState("");
@@ -121,7 +123,8 @@ function ChannelInbox({companyId,admin,channel,onProfile}:{companyId:string;admi
   </section>;
 }
 export function AdditionalWhatsAppInbox({companyId,admin,onMain}:Props){
-  const [channel,setChannel]=useState<AdditionalWhatsAppChannel>("2");
+  const [channel,setChannel]=useState<AdditionalWhatsAppChannel|"all">("all");
+  const [initialPhone,setInitialPhone]=useState("");
   const [profiles,setProfiles]=useState<Partial<Record<AdditionalWhatsAppChannel,ChannelProfile>>>({});
   const updateProfile=useCallback((profile:ChannelProfile)=>setProfiles(previous=>({...previous,[profile.channelId]:profile})),[]);
   useEffect(()=>{
@@ -129,5 +132,6 @@ export function AdditionalWhatsAppInbox({companyId,admin,onMain}:Props){
     for(const item of channels)void fetch("/api/whatsapp/channels/"+item+"?profile=1",{cache:"no-store",signal:controller.signal,headers:{"X-Proar-Company-ID":companyId}}).then(async response=>{if(!response.ok)return;const data=await response.json() as {profile:ChannelProfile};if(!controller.signal.aborted)updateProfile(data.profile);}).catch(()=>{});
     return()=>controller.abort();
   },[companyId,updateProfile]);
-  return <div className={styles.root}><div className={styles.tabs} role="group" aria-label="Selecionar número de WhatsApp"><button type="button" onClick={onMain}>WhatsApp principal</button>{channels.map(item=><button type="button" key={item} aria-pressed={item===channel} onClick={()=>setChannel(item)}>{profiles[item]?.name||"WhatsApp "+item}</button>)}</div><ChannelInbox key={companyId+":"+channel} companyId={companyId} admin={admin} channel={channel} onProfile={updateProfile}/></div>;
+  const open=(row:MultiWhatsAppRow)=>{if(row.channel==="principal"){onMain(row.chat.phone);return;}setInitialPhone(row.chat.phone);setChannel(row.channel);};
+  return <div className={styles.root}><div className={styles.tabs} role="group" aria-label="Selecionar número de WhatsApp"><button type="button" aria-pressed={channel==="all"} onClick={()=>{setInitialPhone("");setChannel("all");}}>Todos os números</button><button type="button" onClick={()=>onMain()}>WhatsApp principal</button>{channels.map(item=><button type="button" key={item} aria-pressed={item===channel} onClick={()=>{setInitialPhone("");setChannel(item);}}>{profiles[item]?.name||"WhatsApp "+item}</button>)}</div>{channel==="all"?<UnifiedWhatsAppQueue companyId={companyId} labels={{principal:"WhatsApp principal","2":profiles["2"]?.name||"WhatsApp 2","3":profiles["3"]?.name||"WhatsApp 3","4":profiles["4"]?.name||"WhatsApp 4"}} onOpen={open}/>:<ChannelInbox key={companyId+":"+channel+":"+initialPhone} companyId={companyId} admin={admin} channel={channel} initialPhone={initialPhone} onProfile={updateProfile}/>}</div>;
 }
