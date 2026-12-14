@@ -32,3 +32,16 @@ import {defaultChannelProfile,validateChannelProfile} from "../lib/whatsapp-chan
 assert.deepEqual(defaultChannelProfile("2"),{channelId:"2",name:"WhatsApp 2",department:"Geral",revision:0});
 assert.deepEqual(validateChannelProfile({channelId:"4",name:"  Atendimento   comercial  ",department:"Comercial",revision:2},"2"),{channelId:"2",name:"Atendimento comercial",department:"Comercial",revision:2});
 for(const invalid of [{name:"",department:"Geral",revision:0},{name:"Comercial",department:"Outro",revision:0},{name:"Comercial",department:"Comercial",revision:-1},{name:"Comercial",department:"Comercial",revision:"0"},{name:"a".repeat(61),department:"Geral",revision:0}])assert.throws(()=>validateChannelProfile(invalid,"2"));
+
+import {mergeWhatsAppRows,multiWhatsAppKey} from "../lib/whatsapp-multi-inbox.ts";
+const contact={phone:"5517999990000",name:"Cliente",updatedAt:"2026-12-14T12:00:00Z"};
+const rows=mergeWhatsAppRows([
+ {channel:"principal",items:[contact,{...contact,channelId:"2"}]},
+ {channel:"2",items:[{...contact,channelId:"2"},{...contact,channelId:"2",updatedAt:"2026-12-14T13:00:00Z"},{...contact,channelId:"3"}]},
+ {channel:"3",items:[{...contact,channelId:"3"}]}
+]);
+assert.equal(rows.length,3);
+assert.equal(multiWhatsAppKey(rows[0]),"2:"+contact.phone);
+assert.equal(new Set(rows.map(multiWhatsAppKey)).size,3);
+assert.ok(rows.some(row=>row.channel==="principal"));
+assert.ok(rows.some(row=>row.channel==="3"));
