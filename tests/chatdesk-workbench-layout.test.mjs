@@ -29,19 +29,23 @@ test("customer shortcuts navigate without sending and compose modes remain separ
  assert.match(composer,/command\(note \? "note" : "send", \{ text \}\)/);
 });
 
-test("one navigation keeps CRM and admin tools without a duplicated side rail",()=>{
+test("one lateral navigation keeps CRM and admin tools without a duplicated top bar",()=>{
  assert.equal(page.match(/aria-label="Áreas da central"/g)?.length,1);
  assert.doesNotMatch(page,/aria-label="Atalhos da central"/);
  assert.match(page,/mainTabs = \["Atendimentos", "CRM", "Ações no sistema"\]/);
  assert.match(page,/adminTabs = \["Prospecção IA", "Automações", "Lembretes", "Assistente local", "Conexão"\]/);
- assert.match(page,/queue.actor.admin&&<details className=\{styles.adminTools\}/);
+ assert.match(page,/queue.actor.admin&&<details className=\{styles.inboxRailMenu\}/);
+ assert.match(page,/aria-label="Menu lateral"/);
+ assert.doesNotMatch(page,/className=\{styles.areaBar\}/);
+ assert.match(css,/margin-inline-start:var\(--inbox-rail-width\)/);
 });
 
-test("quick triage is outside advanced controls and remains scoped to WhatsApp",()=>{
+test("the simplified inbox keeps quick triage under a disclosure scoped to WhatsApp",()=>{
  const quick=page.indexOf('aria-label="Filtros rápidos da caixa de entrada"');
- const advanced=page.indexOf("Filtros avançados");
- assert.ok(quick>0&&advanced>quick);
- assert.match(page,/inboxChannel!=="email"&&<div className=\{styles.quickQueuePills\}/);
+ const advanced=page.indexOf("<details className={styles.whatsAppFilters}>");
+ const cards=page.indexOf("unifiedRows.map(entry");
+ assert.ok(advanced>0&&quick>advanced&&cards>quick);
+ assert.match(page,/inboxChannel!=="email"&&<>[\s\S]*<div className=\{styles.quickQueuePills\}/);
  for (const mode of ["all","mine","waiting"]) assert.ok(page.includes('chooseQuickQueue("'+mode+'")'));
  const choose=page.slice(page.indexOf("function chooseQuickQueue"),page.indexOf("const unifiedRows"));
  assert.match(choose,/clearAdvancedQueueFilters\(\);setMine\(mode==="mine"\);setWaitingOnly\(mode==="waiting"\)/);
@@ -52,6 +56,15 @@ test("quick triage is outside advanced controls and remains scoped to WhatsApp",
 test("phone focus hides only secondary chrome and retains switches to the inbox and customer",()=>{
  assert.match(page,/data-phone-view=\{queue&&tab==="Atendimentos"&&!webmailOpen\?mobilePane:undefined\}/);
  assert.match(page,/aria-label="Visão do atendimento"[\s\S]*setMobilePane\("fila"\)[\s\S]*setMobilePane\("ficha"\)/);
- assert.match(css,/\.workspace\[data-phone-view=conversa\] \.clearWorkspace \.areaBar/);
+ assert.match(css,/\.workspace\[data-phone-view=conversa\] \.clearWorkspace \.supervisionDisclosure/);
  assert.doesNotMatch(css,/\.workspace\[data-phone-view=(conversa|ficha)\][^\n]+\.mobileNav/);
+});
+
+test("the unified list preserves readable channel, latest message and visual time for each contact",()=>{
+ assert.match(page,/inboxAvatar\} data-channel="email"/);
+ assert.match(page,/inboxAvatar\} data-channel="whatsapp"/);
+ assert.match(page,/inboxCardHeader[\s\S]*inboxStamp\(item\.date\)/);
+ assert.match(page,/inboxCardHeader[\s\S]*inboxStamp\(item\.updatedAt\)/);
+ assert.match(page,/priority\.deliveryIssue/);
+ assert.match(css,/\.inboxCardHeader strong \{[^}]*text-overflow:ellipsis/);
 });
