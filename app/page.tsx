@@ -9,7 +9,6 @@ import { CompanyReportLetterhead } from "@/components/CompanyReportLetterhead";
 import { ChatGPTAssistant } from "@/components/ChatGPTAssistant";
 import {CustomerAddressFields} from "@/components/CustomerAddressFields";
 import type {CustomerAddress} from "@/lib/customer-address";
-import type {CustomerAddress} from "@/lib/customer-address";
 import {ServiceOrderReportPreview} from "../components/ServiceOrderReportPreview";
 import {prepareOrderWorkspaceSave,orderStatusTone,workspaceDraftKey,makeWorkspaceDraft,type OrderScheduleSeed} from "../lib/order-workspace-state";
 import {OperationalAgenda} from "../components/OperationalAgenda";
