@@ -1728,3 +1728,17 @@
 .workspace .deskOverview article[data-overview] {border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
 .workspace .deskOverview article[data-overview] .overviewIcon {background:color-mix(in srgb,var(--accent) 28%,transparent);color:var(--ink)}
 .workspace .deskOverview article[data-overview] strong {color:var(--accent)}
+
+/* Parte 2: nome completo no menu, Administração colorida, aviso de e-mail só na caixa e abas de Automações. */
+@media(min-width:1100px) {
+ .workspace {--inbox-rail-width:232px}
+ .inboxRailLabel {font-size:13px}
+}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand] {justify-content:flex-start;gap:9px;padding:5px 8px;font-size:13px;font-weight:600}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand] .inboxRailIcon {inline-size:26px;block-size:26px;border-radius:8px;flex:none}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand][aria-current="page"] {background:color-mix(in srgb,var(--brand-swatch) 16%,transparent);outline:1px solid color-mix(in srgb,var(--brand-swatch) 70%,transparent)}
+.workspace .webmailPane[data-dock-hidden="true"] {display:none!important}
+.automationViews {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.workspace .automationViews button {display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:14px;font-weight:600}
+.workspace .automationViews button[aria-pressed="true"] {background:color-mix(in srgb,var(--brand-swatch-rosa) 22%,transparent);border-color:color-mix(in srgb,var(--brand-swatch-rosa) 70%,transparent);color:var(--ink)}
+.workspace .automationViews button:last-child {margin-inline-start:auto;border-color:var(--line);color:var(--ink)}
