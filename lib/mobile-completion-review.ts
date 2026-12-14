@@ -30,7 +30,8 @@ export function decideCompletionReview(order:Row,actor:string,approved:boolean,r
  return {...r,status:approved?"accepted" as const:"returned" as const,decidedBy:who(actor),decidedAt:now,reason:reason.trim()};
 }
 export function assertCompletionReview(order:Row,next:Row){
- if(order.fieldCompletionReviewRequired!==true&&!completionReview(order))return;
+ if(hasOpenIncident(order)||hasOpenIncident(next))throw new FieldSupportError("Resolva ou confira o histórico de incidentes antes de concluir a OS.",409);
+ if(order.fieldCompletionReviewRequired!==true&&order.fieldCompletionReview==null)return;
  const r=completionReview(order);
  if(hasOpenIncident(next)||!r||r.status!=="accepted"||!who(r.decidedBy)||who(r.decidedBy)===who(r.requestedBy)||!r.decidedAt||r.evidenceHash!==completionEvidenceHash(order)||r.evidenceHash!==completionEvidenceHash(next))throw new FieldSupportError("A conclusão supervisionada exige aprovação independente das evidências atuais.",409);
 }
