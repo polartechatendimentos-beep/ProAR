@@ -1,6 +1,21 @@
 import type { PendingOrderSubmission } from "./mobile-order-submission";
 import type { MobileFieldOrder } from "./mobile-field";
-export type OrderDraft={version:number;editToken?:string;observations?:string;measurements?:Record<string,string>;beforePhotos?:string[];afterPhotos?:string[];equipmentLabelPhotos?:string[];equipmentLabelAbsent?:boolean;equipmentLabelAbsentReason?:string;report:string;diagnosis:string;checklist:Record<string,boolean>;equipmentIds:string[];before:string;after:string;signature:string;signerName:string;savedAt:number;pendingSubmission?:PendingOrderSubmission;orderSnapshot?:MobileFieldOrder};
+import type { EquipmentWorkDraft } from "./mobile-equipment-work";
+export type OrderDraft={version:number;editToken?:string;observations?:string;measurements?:Record<string,string>;beforePhotos?:string[];afterPhotos?:string[];equipmentLabelPhotos?:string[];equipmentLabelAbsent?:boolean;equipmentLabelAbsentReason?:string;report:string;diagnosis:string;checklist:Record<string,boolean>;equipmentIds:string[];equipmentWork?:EquipmentWorkDraft;before:string;after:string;signature:string;signerName:string;savedAt:number;pendingSubmission?:PendingOrderSubmission;orderSnapshot?:MobileFieldOrder};
+/** A snapshot made while viewing an OS is not an edit that needs conflict review. */
+export function orderDraftHasEdits(draft:OrderDraft){
+  const source=draft.orderSnapshot;
+  if(draft.pendingSubmission||!source)return true;
+  const equal=(a:Record<string,unknown>,b:Record<string,unknown>)=>Object.keys(a).length===Object.keys(b).length&&Object.entries(a).every(([k,v])=>Object.hasOwn(b,k)&&v===b[k]);
+  const ids=source.equipmentIds||[];
+  return Object.keys(draft.equipmentWork||{}).length>0||draft.report!==(source.executedService||"")||draft.diagnosis!==(source.diagnosis||"")||
+    (draft.observations||"")!==(source.observations||"")||
+    !equal(draft.measurements||{},source.measurements||{})||!equal(draft.checklist||{},source.mobileChecklist||{})||
+    draft.equipmentIds.length!==ids.length||draft.equipmentIds.some((id,i)=>id!==ids[i])||
+    Boolean(draft.equipmentLabelAbsent)!==Boolean(source.equipmentLabelAbsent)||
+    (draft.equipmentLabelAbsentReason||"")!==(source.equipmentLabelAbsentReason||"")||
+    Boolean(draft.before||draft.after||draft.signature||draft.signerName||draft.beforePhotos?.length||draft.afterPhotos?.length||draft.equipmentLabelPhotos?.length);
+}
 type DraftRow={id:string;scope?:string;orderId?:string;iv:Uint8Array;cipher:ArrayBuffer};
 const pending=new Map<string,Promise<unknown>>();
 function open(){return new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open("proar-order-drafts-v1",1);r.onupgradeneeded=()=>{r.result.createObjectStore("drafts",{keyPath:"id"});r.result.createObjectStore("keys");};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}

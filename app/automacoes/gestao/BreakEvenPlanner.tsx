@@ -1,0 +1,22 @@
+"use client";
+import {useState} from "react";
+import {manualBreakEven,classifiedBreakEven,type breakEvenScenario} from "@/lib/automation-break-even";
+import type {managerialDreScenario} from "@/lib/automation-executive-dashboard";
+import styles from "../automation.module.css";
+type Result=ReturnType<typeof breakEvenScenario>;
+type Dre=ReturnType<typeof managerialDreScenario>;
+const money=(c:number|null)=>c===null?"—":(c/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const percent=(n:number|null)=>n===null?"—":n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";
+function Summary({r}:{r:Result}){
+ return <div role="status"><div className={styles.metrics}><article><strong>{money(r.breakEvenCents)}</strong><span>Faturamento mínimo operacional</span></article><article><strong>{percent(r.contributionPercent)}</strong><span>Margem de contribuição sobre receita bruta</span></article><article><strong>{money(r.operatingResultCents)}</strong><span>Resultado operacional estimado</span></article><article><strong>{money(r.safetyCents)}</strong><span>Margem de segurança ({percent(r.safetyPercent)})</span></article></div><p>Receita de referência {money(r.expectedRevenueCents)} • Custos variáveis e deduções {money(r.variableCents)} ({percent(r.variablePercent)}) • Custos fixos {money(r.fixedCents)}</p>{!r.viable?<p role="alert">Não há ponto de equilíbrio finito pelo modelo com margem de contribuição nula ou negativa. Revise preços, deduções e custos variáveis.</p>:<p>Receita adicional necessária para equilíbrio: {money(r.additionalRevenueCents)}.</p>}<small>Simulação linear com custos fixos constantes e percentual variável constante. Não inclui resultado financeiro, outros ganhos ou tributos sobre lucro; não comprova resultado contábil ou caixa.</small></div>;
+}
+export function ClassifiedBreakEven({dre}:{dre:Dre}){
+ let result:Result;try{result=classifiedBreakEven(dre.receive.operating,dre.pay.deductions,dre.pay.variable,dre.pay.fixed);}catch(e){return <p role="status">Ponto de equilíbrio da DRE indisponível: {e instanceof Error?e.message:"Base insuficiente."}</p>;}
+ return <div><h3>Ponto de equilíbrio — referência da DRE classificada</h3><p>Valores nominais da competência selecionada e classificação temporária confirmada. O percentual usa deduções e custos variáveis sobre a receita operacional bruta. O ponto de equilíbrio corresponde ao mesmo período, sem anualizar ou mensalizar.</p><Summary r={result}/></div>;
+}
+export default function BreakEvenPlanner(){
+ const [fixed,setFixed]=useState(""),[revenue,setRevenue]=useState(""),[variable,setVariable]=useState(""),[period,setPeriod]=useState("monthly"),[result,setResult]=useState<Result|null>(null),[error,setError]=useState("");
+ function reset(){setResult(null);setError("");}
+ function calculate(){reset();try{if(!fixed.trim()||!revenue.trim()||!variable.trim())throw Error("Informe todos os valores, inclusive zeros explícitos.");setResult(manualBreakEven(Number(fixed),Number(revenue),Number(variable)));}catch(e){setError(e instanceof Error?e.message:"Cenário inválido.");}}
+ return <section className={styles.panel}><h2>Ponto de equilíbrio empresarial</h2><p>Simule o faturamento bruto necessário para cobrir custos fixos e variáveis. Informe premissas do mesmo período; nenhuma delas é preenchida automaticamente a partir do caixa.</p><form onSubmit={e=>{e.preventDefault();calculate();}}><label>Período de referência<select value={period} onChange={e=>{setPeriod(e.target.value);reset();}}><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label><label>Custos e despesas fixas operacionais (R$)<input required type="number" min="0" max="1000000000" step="0.01" value={fixed} onChange={e=>{setFixed(e.target.value);reset();}}/></label><label>Faturamento bruto previsto (R$)<input required type="number" min="0" max="1000000000" step="0.01" value={revenue} onChange={e=>{setRevenue(e.target.value);reset();}}/></label><label>Custos variáveis e deduções sobre faturamento bruto (%)<input required type="number" min="0" max="1000" step="0.01" value={variable} onChange={e=>{setVariable(e.target.value);reset();}}/></label><button type="submit">Calcular ponto de equilíbrio</button></form>{error&&<p role="alert">{error}</p>}{result&&<><h3>Cenário {period==="monthly"?"mensal":"anual"} não gravado</h3><Summary r={result}/></>}</section>;
+}

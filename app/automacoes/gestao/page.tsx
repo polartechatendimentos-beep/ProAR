@@ -8,13 +8,27 @@ import CreditReview from "./CreditReview";
 import CompetenceResult from "./CompetenceResult";
 import LinkedOperationalResult from "./LinkedOperationalResult";
 import MaterialCostPreview from "./MaterialCostPreview";
+import MobileStockInventory from "./MobileStockInventory";
 import FieldCostScenario from "./FieldCostScenario";
+import TechnicianProductivity from "./TechnicianProductivity";
 import OverheadAllocation from "./OverheadAllocation";
 import OrderMarginScenario from "./OrderMarginScenario";
 import PortfolioMargin from "./PortfolioMargin";
 import ExecutiveDashboard from "./ExecutiveDashboard";
+import BusinessReview from "./BusinessReview";
+import OperationalIntelligence from "./OperationalIntelligence";
+import AssetInventory from "./AssetInventory";
+import ChecklistReviewCenter from "./ChecklistReviewCenter";
+import FieldOperations from "./FieldOperations";
+import IncidentHistory from "./IncidentHistory";
+import BreakEvenPlanner from "./BreakEvenPlanner";
+import ProfitabilityProjection from "./ProfitabilityProjection";
+import FinancePeriodComparison from "./FinancePeriodComparison";
+import BudgetPlanEditor from "./BudgetPlanEditor";
 import MerchantReceipts from "./MerchantReceipts";
 import BankBatchPreview from "./BankBatchPreview";
+import ReconciliationReview from "./ReconciliationReview";
+import TechnicalDraftAssistant from "./TechnicalDraftAssistant";
 import {useCallback,useEffect,useState} from "react";
 import Link from "next/link";
 import styles from "../automation.module.css";
@@ -29,16 +43,30 @@ export default function Backoffice(){
  <section className={styles.panel}><h2>Pendências fiscais internas</h2><p>Origem: Central Fiscal do ERP. Não confirma autorização de NF-e, NFC-e ou NFS-e. Consulte a distribuição DF-e pela Central Fiscal existente, com o provedor configurado.</p><p><a href="https://www.gov.br/pt-br/servicos/consultar-nota-fiscal-de-servico-eletronica" target="_blank" rel="noopener noreferrer">Consulta pública NFS-e nacional</a></p><p><a href="https://www.nfe.fazenda.gov.br/PORTAl/consultaRecaptcha.aspx?AspxAutoDetectCookieSupport=1&amp;tipoConsulta=resumo&amp;tipoConteudo=7PhJ+gAVw2g%3D" target="_blank" rel="noopener noreferrer">Consulta pública NF-e</a></p>{data?.fiscal.map(f=><article className={styles.run} key={f.id}><div><b>{f.title}</b><p>{f.category} • {f.status}</p></div></article>)}{data&&!data.fiscal.length&&<p>Sem pendências na fonte consultada.</p>}</section>
  {data?.finance&&<section className={styles.panel}><h2>Pré-conciliação bancária</h2><p>Informe um lançamento do extrato. A busca considera conta, valor com sinal e data do lançamento contábil com tolerância de dois dias. Correspondências não comprovam pagamento.</p><form onSubmit={e=>{e.preventDefault();setCandidates(null);void mutate({operation:"match",account,date,amount:Number(amount)});}}><label>Conta<select required value={account} onChange={e=>{setAccount(e.target.value);setCandidates(null);}}><option value="">Selecione</option>{data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label>Data<input required type="date" value={date} onChange={e=>{setDate(e.target.value);setCandidates(null);}}/></label><label>Valor com sinal (entrada positiva, saída negativa)<input required type="number" step="0.01" value={amount} onChange={e=>{setAmount(e.target.value);setCandidates(null);}}/></label><button disabled={busy} type="submit">Buscar correspondências</button></form>{candidates?.map(c=><article className={styles.run} key={c.id}><div><b>{c.title}</b><p>{c.date} • {Number(c.amount).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</p><small>{c.id}</small></div></article>)}{candidates&&<p>{candidates.length} candidato(s). Confira o extrato e conclua pelo Financeiro existente.</p>}</section>}
  {data?.finance&&<BankBatchPreview accounts={data.accounts}/>}
+ {data?.finance&&<ReconciliationReview accounts={data.accounts}/>}
  {data?.finance&&<MerchantReceipts/>}
  {data?.finance&&<BtgPixSandbox/>}
  {data?.finance&&<RecurringBillingPreview/>}
+ {data?.finance&&<OperationalIntelligence/>}
+ {data?.finance&&<BusinessReview/>}
+ {data?.finance&&<AssetInventory/>}
+ {data?.finance&&<ChecklistReviewCenter/>}
+ {data?.finance&&<FieldOperations/>}
+ {data?.finance&&<IncidentHistory/>}
+ {data?.finance&&<TechnicalDraftAssistant/>}
  {data?.finance&&<ExecutiveDashboard/>}
+ {data?.finance&&<BreakEvenPlanner/>}
+ {data?.finance&&<ProfitabilityProjection/>}
+ {data?.finance&&<FinancePeriodComparison/>}
+ {data?.finance&&<BudgetPlanEditor/>}
  {data?.finance&&<FinancialOverview/>}
  {data?.finance&&<CreditReview/>}
  {data?.finance&&<CompetenceResult/>}
  {data?.finance&&<LinkedOperationalResult/>}
  {data?.finance&&<MaterialCostPreview/>}
+ {data?.finance&&<MobileStockInventory/>}
  {data?.finance&&<FieldCostScenario/>}
+ {data?.finance&&<TechnicianProductivity/>}
  {data?.finance&&<OverheadAllocation/>}
  {data?.finance&&<OrderMarginScenario/>}
  {data?.finance&&<PortfolioMargin/>}

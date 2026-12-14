@@ -3,6 +3,7 @@
  * Never send the full state to a field technician: it includes finance, fiscal
  * data, customer documents, credentials and other unrelated company records.
  */
+import {equipmentWorkView,type EquipmentWorkView} from "./mobile-equipment-work.ts";
 export type MobileFieldOrder = {
   id: string;
   client: string;
@@ -37,6 +38,11 @@ export type MobileFieldOrder = {
   technicianSignaturePreview?:string;
   editToken?: string;
   equipmentOptions?: { id: string; label: string }[];
+  equipmentWork?: EquipmentWorkView[];
+  contractSla?:{dueAt:string;reference:string};
+  fieldIncidents?:{id:string;description:string;status:"open"|"resolved";reportedBy:string;reportedAt:string;resolvedBy?:string;resolvedAt?:string;resolution?:string}[];
+  fieldCompletionReviewRequired?:boolean;
+  fieldCompletionReview?:{status:"pending"|"accepted"|"returned";requestedBy:string;requestedAt:string;decidedBy?:string;decidedAt?:string;reason?:string};
   fieldExceptions?: { id:string;kind:"signature"|"equipment";reason:string;status:string;requestedBy:string;requestedAt:string;decidedBy?:string;decidedAt?:string;decisionReason?:string }[];
 };
 
@@ -117,6 +123,10 @@ export function mobileFieldOrders(
       equipmentIds,
       checkInAt: short(order.checkInAt, 40),
       fieldVersion: typeof order.fieldVersion === "number" && Number.isSafeInteger(order.fieldVersion) && order.fieldVersion >= 0 ? order.fieldVersion : 0,
+      contractSla:isRecord(order.fieldContractSla)?{dueAt:short(order.fieldContractSla.dueAt,40),reference:short(order.fieldContractSla.reference,1000)}:undefined,
+      fieldIncidents:Array.isArray(order.fieldIncidents)?order.fieldIncidents.filter(isRecord).filter(i=>i.status==="open"||i.status==="resolved").slice(-50).map(i=>({id:short(i.id,100),description:short(i.description,1000),status:i.status as "open"|"resolved",reportedBy:short(i.reportedBy,120),reportedAt:short(i.reportedAt,40),resolvedBy:short(i.resolvedBy,120),resolvedAt:short(i.resolvedAt,40),resolution:short(i.resolution,1000)})):[],
+      fieldCompletionReviewRequired:order.fieldCompletionReviewRequired===true,
+      fieldCompletionReview:isRecord(order.fieldCompletionReview)&&["pending","accepted","returned"].includes(String(order.fieldCompletionReview.status))?{status:order.fieldCompletionReview.status as "pending"|"accepted"|"returned",requestedBy:short(order.fieldCompletionReview.requestedBy,120),requestedAt:short(order.fieldCompletionReview.requestedAt,40),decidedBy:short(order.fieldCompletionReview.decidedBy,120),decidedAt:short(order.fieldCompletionReview.decidedAt,40),reason:short(order.fieldCompletionReview.reason,1000)}:undefined,
       fieldExceptions: Array.isArray(order.fieldExceptions) ? order.fieldExceptions.filter((item): item is Record<string,unknown> & {kind:"signature"|"equipment"} => isRecord(item) && (item.kind === "signature" || item.kind === "equipment")).slice(-20).map(item=>({id:short(item.id,100),kind:item.kind,reason:short(item.reason,1000),status:short(item.status,30),requestedBy:short(item.requestedBy,120),requestedAt:short(item.requestedAt,40),decidedBy:short(item.decidedBy,120),decidedAt:short(item.decidedAt,40),decisionReason:short(item.decisionReason,1000)})) : [],
       attendancePaused:Boolean(order.fieldAttendancePaused),
       estimatedDurationMinutes:boundedInteger(order.estimatedDurationMinutes,1440),
@@ -134,6 +144,7 @@ export function mobileFieldOrders(
       mobileChecklist: Object.fromEntries(Object.entries(isRecord(order.mobileChecklist) ? order.mobileChecklist : {}).filter(([,value])=>typeof value === "boolean")) as Record<string,boolean>,
       evidence: { before: Boolean((order.photos as Record<string,unknown[]>|undefined)?.before?.length), after: Boolean((order.photos as Record<string,unknown[]>|undefined)?.after?.length), equipmentLabel:Boolean((order.photos as Record<string,unknown[]>|undefined)?.["Etiqueta"]?.length), signature: Boolean(order.customerSignature) },
       equipmentLabelAbsent:order.equipmentLabelAbsent===true,
+      equipmentWork:equipmentWorkView(order),
       equipmentLabelAbsentReason:short(order.equipmentLabelAbsentReason,300),
     });
     if (results.length >= limit) break;

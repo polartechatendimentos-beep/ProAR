@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveOrderDraft,loadOrderDraft,clearOrderDraft,listPendingOrderDrafts} from '../lib/mobile-order-drafts.ts';
+import {saveOrderDraft,loadOrderDraft,clearOrderDraft,listPendingOrderDrafts,orderDraftHasEdits} from '../lib/mobile-order-drafts.ts';
 // Small IDB adapter exercises encryption, transaction completion and scope queries without a browser.
 function memoryIdb(){
   const stores=new Map();let initialized=false;
@@ -29,4 +29,13 @@ test('preparações pendentes não desaparecem automaticamente após 30 dias',as
   await saveOrderDraft('empresa:tech','OS-OLD',draft);assert.ok(await loadOrderDraft('empresa:tech','OS-OLD'));assert.equal((await listPendingOrderDrafts('empresa:tech')).length,1);
   await saveOrderDraft('empresa:tech','OS-EMPTY',{...draft,pendingSubmission:undefined});assert.equal(await loadOrderDraft('empresa:tech','OS-EMPTY'),null);
  }finally{globalThis.indexedDB=original;}
+});
+
+test("uma aprovação remota não bloqueia a OS por uma cópia local sem edições",()=>{
+ const original={executedService:"Serviço",diagnosis:"Diagnóstico",mobileChecklist:{a:true,b:false},equipmentIds:[],measurements:{temperature:"20"}};
+ const draft={version:2,report:"Serviço",diagnosis:"Diagnóstico",checklist:{b:false,a:true},equipmentIds:[],measurements:{temperature:"20"},before:"",after:"",signature:"",signerName:"",orderSnapshot:original};
+ assert.equal(orderDraftHasEdits(draft),false);
+ for(const patch of [{report:""},{checklist:{a:false,b:false}},{beforePhotos:["foto"]},{equipmentLabelAbsent:true},{equipmentIds:["EQ"]},{pendingSubmission:{command:{action:"request-review"}}},{orderSnapshot:undefined}]){
+  assert.equal(orderDraftHasEdits({...draft,...patch}),true);
+ }
 });

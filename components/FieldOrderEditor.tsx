@@ -9,9 +9,12 @@ import type { MobileFieldOrder } from "@/lib/mobile-field";
 import {equipmentInspection} from "@/lib/mobile-experience";
 import {FieldPhotoComparison} from "./FieldPhotoComparison";
 import { mobileChecklist } from "@/lib/mobile-service-checklists";
-import { loadOrderDraft, saveOrderDraft, clearOrderDraft, type OrderDraft } from "@/lib/mobile-order-drafts";
+import { loadOrderDraft, saveOrderDraft, clearOrderDraft, orderDraftHasEdits, type OrderDraft } from "@/lib/mobile-order-drafts";
 import { LocalFieldAssistant } from "./LocalFieldAssistant";
 import { FieldPhotoCollection } from "./FieldPhotoCollection";
+import { FieldEquipmentWork } from "./FieldEquipmentWork";
+import { automaticRetryDue, orderRetryDelay } from "@/lib/mobile-order-resync";
+import { equipmentWorkApplies, equipmentWorkStatus, type EquipmentWorkDraft } from "@/lib/mobile-equipment-work";
 import { fieldMeasurements, reportTemplates, type FieldMeasurements } from "@/lib/mobile-report-details";
 import { FieldAttendanceControls } from "./FieldAttendanceControls";
 import { FieldOrderTools } from "./FieldOrderTools";
@@ -27,8 +30,9 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   const [report,setReport]=useState(order.executedService||""),[diagnosis,setDiagnosis]=useState(order.diagnosis||""),[checklist,setChecklist]=useState(order.mobileChecklist||{});
   const [before,setBefore]=useState(""),[after,setAfter]=useState(""),[signature,setSignature]=useState(""),[signerName,setSignerName]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const [observations,setObservations]=useState(order.observations||""),[measurements,setMeasurements]=useState<FieldMeasurements>(order.measurements||{}),[beforePhotos,setBeforePhotos]=useState<string[]>([]),[afterPhotos,setAfterPhotos]=useState<string[]>([]),[equipmentLabelPhotos,setEquipmentLabelPhotos]=useState<string[]>([]),[equipmentLabelAbsent,setEquipmentLabelAbsent]=useState(Boolean(order.equipmentLabelAbsent)),[equipmentLabelAbsentReason,setEquipmentLabelAbsentReason]=useState(order.equipmentLabelAbsentReason||""),[template,setTemplate]=useState("");
-  const [photoProcessing,setPhotoProcessing]=useState({before:false,after:false,equipmentLabel:false});
-  const mediaBusy=photoProcessing.before||photoProcessing.after||photoProcessing.equipmentLabel;
+  const [photoProcessing,setPhotoProcessing]=useState({before:false,after:false,equipmentLabel:false,equipmentWork:false});
+  const mediaBusy=photoProcessing.before||photoProcessing.after||photoProcessing.equipmentLabel||photoProcessing.equipmentWork;
+  const [equipmentWork,setEquipmentWork]=useState<EquipmentWorkDraft>({});
   const [equipmentIds,setEquipmentIds]=useState(order.equipmentIds);
   const [step,setStep]=useState<FieldOrderStep>(order.checkInAt?(initialStep==="conclusao"?"conclusao":"execucao"):"chegada");
   const [focusKey,setFocusKey]=useState<{key:string}|null>(null);
@@ -47,24 +51,28 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   const isCorrectiveOrDiagnostic=/corret|diagn[oó]st/i.test(order.service||"");
   const diagnosisFieldLabel=isCorrectiveOrDiagnostic?"Diagnóstico técnico":"Condição inicial do equipamento";
   const checklistItems=[...mobileChecklist(order.service),...contextualChecklist];
-  const requirements=[...new Map([{key:"diagnosis",label:diagnosisFieldLabel,required:true},...checklistItems].map(item=>[item.key,item])).values()];
+  const perEquipment=equipmentWorkApplies(order.service,(order.appliedServices||[]).map(item=>item.name),equipmentIds);
+  const equipmentRows=perEquipment?equipmentWorkStatus(equipmentIds,order.equipmentWork,equipmentWork,id=>order.equipmentOptions?.find(item=>item.id===id)?.label||""):[];
+  const equipmentRowsPending=equipmentRows.filter(row=>!row.complete).length;
+  const equipmentWorkToSend=perEquipment?Object.fromEntries(Object.entries(equipmentWork).filter(([id])=>equipmentIds.includes(id))):undefined;
+  const requirements=[...new Map([{key:"diagnosis",label:diagnosisFieldLabel,required:true},...checklistItems,...(equipmentRowsPending?[{key:"equipmentWork",label:`Checklist por equipamento (${equipmentRowsPending} aparelho(s) pendente(s))`,required:true}]:[])].map(item=>[item.key,item])).values()];
   const pendingRequirements=requirements.filter(item=>item.required&&!done[item.key as keyof typeof done]);
   const [draftReady,setDraftReady]=useState(false),[draftNotice,setDraftNotice]=useState(""),[olderDraft,setOlderDraft]=useState<OrderDraft|null>(null);
   const latestDraft=useRef<OrderDraft|null>(null),suppressDraft=useRef(false);
-  function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
+  function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setEquipmentWork(value.equipmentWork||{});setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
   useEffect(()=>{
     let cancelled=false;
-    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
+    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value&&orderDraftHasEdits(value)){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
     return()=>{cancelled=true;};
   },[scope,order.id,order.fieldVersion,order.editToken]);
   useEffect(()=>{
     if(!draftReady || olderDraft)return;
-    const value={version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,orderSnapshot:order,savedAt:Date.now()};
+    const value={version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,equipmentWork,before,after,signature,signerName,pendingSubmission,orderSnapshot:order,savedAt:Date.now()};
     latestDraft.current=value;
     const persist=()=>{if(!suppressDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current||value).then(()=>setDraftNotice("Rascunho salvo neste aparelho • ainda não enviado.")).catch(()=>setDraftNotice("Falha ao salvar rascunho. Salve no servidor."));};
     const timer=setTimeout(persist,500);
     return()=>{clearTimeout(timer);};
-  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,order]);
+  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,equipmentWork,before,after,signature,signerName,pendingSubmission,order]);
   useEffect(()=>{
     const flush=()=>{if(!suppressDraft.current&&latestDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current).catch(()=>{});};
     const hidden=()=>{if(document.hidden)flush();};
@@ -118,12 +126,15 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   }
 
   function snapshot(pending?:PendingOrderSubmission):OrderDraft {
-    return {version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission:pending,orderSnapshot:order,savedAt:Date.now()};
+    return {version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,equipmentWork,before,after,signature,signerName,pendingSubmission:pending,orderSnapshot:order,savedAt:Date.now()};
   }
   async function persistSubmission(pending:PendingOrderSubmission) {
+    const previous=latestDraft.current;
+    const draft=snapshot(pending);
+    latestDraft.current=draft;
+    try{await saveOrderDraft(scope,order.id,draft);}
+    catch(error){if(latestDraft.current===draft)latestDraft.current=previous;throw error;}
     submissionRef.current=pending;setPendingSubmission(pending);
-    latestDraft.current=snapshot(pending);
-    await saveOrderDraft(scope,order.id,latestDraft.current);
   }
   async function transmit(pending:PendingOrderSubmission) {
     if(!navigator.onLine){setNotice("Aguardando sincronização. O envio está salvo neste aparelho; a OS ainda não foi concluída no servidor.");return;}
@@ -148,10 +159,10 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     // An authoritative receipt ends the submission. Local cleanup and refresh can fail
     // independently, but must never rewrite an already-confirmed command as pending.
     suppressDraft.current=true;latestDraft.current=null;submissionRef.current=undefined;setPendingSubmission(undefined);
-    setConfirmed(true);setNotice("OS confirmada no servidor.");
+    setConfirmed(true);setNotice(sent.command.action==="request-review"?"Revisão solicitada no servidor. A OS continua aberta.":"OS confirmada no servidor.");
     const result=await runAfterOrderConfirmation(
       ()=>clearOrderDraft(scope,order.id),
-      ()=>onSaved(sent.command.action==="finish"&&completedAt?{orderId:order.id,completedAt}:undefined,sent.command.action==="save"?"conclusao":undefined),
+      ()=>onSaved(sent.command.action==="finish"&&completedAt?{orderId:order.id,completedAt}:undefined,sent.command.action==="save"||sent.command.action==="request-review"?"conclusao":undefined),
     );
     if(!result.cleared)setNotice("OS confirmada no servidor. Não foi possível limpar a cópia deste aparelho.");
     else if(!result.refreshed)setNotice("OS confirmada no servidor. Atualize a lista para ver o novo estado.");
@@ -161,16 +172,25 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     operationLock.current=true;setBusy(true);
     try{await transmit(submissionRef.current);}catch{setNotice("Não foi possível preservar o envio. Tente novamente sem fechar esta tela.");}finally{operationLock.current=false;setBusy(false);}
   }
-  async function execute(action:"start"|"save"|"finish"){
+  async function execute(action:"start"|"save"|"finish"|"request-review"){
     if(operationLock.current||submissionRef.current||confirmed||mediaBusy||!draftReady||olderDraft)return;
     if(action!=="start"&&!order.checkInAt){setNotice("Registre o check-in antes de gravar a execução ou concluir.");jumpTo("checkin");return;}
-    if(action==="finish" && (pendingRequirements.length || (signature&&!signerName.trim()))){setReview(false);setNotice("Preencha os requisitos indicados e identifique quem assina antes de concluir.");return;}
+    if((action==="finish"||action==="request-review") && (pendingRequirements.length || (signature&&!signerName.trim()))){setReview(false);setNotice("Preencha os requisitos indicados e identifique quem assina antes de concluir.");return;}
     operationLock.current=true;setBusy(true);setNotice("");
     try{
-      const pending=queueOrderSubmission({requestId:crypto.randomUUID(),action,orderId:order.id,expectedVersion:order.fieldVersion,expectedToken:order.editToken,report,diagnosis,observations,measurements,beforePhotos:[...(before?[before]:[]),...beforePhotos],afterPhotos:[...(after?[after]:[]),...afterPhotos],equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,equipmentIds,checklist:done,signature,signerName});
+      const pending=queueOrderSubmission({requestId:crypto.randomUUID(),action,orderId:order.id,expectedVersion:order.fieldVersion,expectedToken:order.editToken,report,diagnosis,observations,measurements,beforePhotos:[...(before?[before]:[]),...beforePhotos],afterPhotos:[...(after?[after]:[]),...afterPhotos],equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,equipmentIds,equipmentWork:equipmentWorkToSend,checklist:done,signature,signerName});
       await persistSubmission(pending);setReview(false);await transmit(pending);
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preservar o envio. O relatório permanece na tela.");}finally{operationLock.current=false;setBusy(false);}
   }
+  // V80: com a OS aberta, o envio preservado é repetido sozinho ao reconectar, com intervalo crescente.
+  useEffect(()=>{
+    if(!online||!draftReady||!pendingSubmission||pendingSubmission.blocked)return;
+    const wait=automaticRetryDue(pendingSubmission,Date.now(),requiresJourney)?0:pendingSubmission.attempts?Math.max(1000,(pendingSubmission.lastAttemptAt||0)+orderRetryDelay(pendingSubmission.attempts)-Date.now()):-1;
+    if(wait<0)return;
+    const timer=setTimeout(()=>{if(navigator.onLine&&automaticRetryDue(submissionRef.current,Date.now(),requiresJourney))void retrySubmission();},wait);
+    return()=>clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[online,draftReady,pendingSubmission,requiresJourney]);
   function openCheckOut(){
     if(!order.checkInAt){setNotice("Registre o check-in ao chegar antes de fazer o check-out.");changeStep("chegada");return;}
     const firstMissing=pendingRequirements[0];
@@ -233,6 +253,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     {(order.equipmentOptions || []).map(item=><label key={item.id} className={styles.checkLabel}><input type="checkbox" checked={equipmentIds.includes(item.id)} disabled={busy} onChange={event=>setEquipmentIds(event.target.checked?[...equipmentIds,item.id]:equipmentIds.filter(id=>id!==item.id))}/>{item.label}</label>)}
     {!order.equipmentOptions?.length&&!equipmentIds.length&&<p className={styles.warning}>Sem equipamentos cadastrados neste local. O vínculo é opcional.</p>}
     </details>
+    {perEquipment&&<FieldEquipmentWork orderId={order.id} rows={equipmentRows} draft={equipmentWork} onChange={setEquipmentWork} disabled={busy} onProcessing={value=>setPhotoProcessing(current=>({...current,equipmentWork:value}))}/>}
     {checklistItems.some(item=>!automaticFieldEvidence.has(item.key))&&<div className={styles.osChecklist}><h3>Verificações do serviço</h3>
       <div className={styles.checklistGrid}>{checklistItems.filter(item=>!automaticFieldEvidence.has(item.key)&&item.required).map(item=><label id={`field-${order.id}-${item.key}`} key={item.key} className={styles.checkLabel}><input type="checkbox" checked={Boolean(done[item.key as keyof typeof done])} onChange={event=>setChecklist({...checklist,[item.key]:event.target.checked})}/>{item.label}</label>)}</div>
       {checklistItems.some(item=>!automaticFieldEvidence.has(item.key)&&!item.required)&&<details className={styles.osDisclosure}><summary>Verificações opcionais</summary>{checklistItems.filter(item=>!automaticFieldEvidence.has(item.key)&&!item.required).map(item=><label id={`field-${order.id}-${item.key}`} key={item.key} className={styles.checkLabel}><input type="checkbox" checked={Boolean(done[item.key as keyof typeof done])} onChange={event=>setChecklist({...checklist,[item.key]:event.target.checked})}/>{item.label}</label>)}</details>}
@@ -268,7 +289,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     </div>}
     </fieldset>
     {confirmed&&<button type="button" className={styles.secondaryAction} onClick={()=>void onSaved()}>Atualizar dados após gravação</button>}
-    {review&&!pendingSubmission&&!confirmed&&<section ref={reviewPanel} tabIndex={-1} className={styles.reviewPanel} aria-label="Revisar conclusão"><h3>Confira antes de concluir</h3>{reportConsistency({report,diagnosis,beforeCount:(order.photoCounts?.before||0)+beforePhotos.length+Number(Boolean(before)),afterCount:(order.photoCounts?.after||0)+afterPhotos.length+Number(Boolean(after)),materials:order.appliedMaterials?.length||0,measurements}).map(message=><p key={message} className={styles.warning}>{message}</p>)}<dl className={styles.detailList}><div><dt>Diagnóstico</dt><dd>{diagnosis}</dd></div><div><dt>Serviço executado</dt><dd>{report}</dd></div><div><dt>Equipamentos • opcional</dt><dd>{equipmentIds.map(id=>order.equipmentOptions?.find(item=>item.id===id)?.label||id).join(", ")||"Sem equipamento vinculado"}</dd></div><div><dt>Etiqueta do equipamento</dt><dd>{equipmentLabelPhotos.length+(order.photoCounts?.equipmentLabel||0)>0?"Foto anexada":equipmentLabelAbsent?"Marcada como ausente":"Pendente"}</dd></div><div><dt>Fotos antes / depois</dt><dd>{(order.photoCounts?.before||0)+beforePhotos.length+Number(Boolean(before))} / {(order.photoCounts?.after||0)+afterPhotos.length+Number(Boolean(after))}</dd></div><div><dt>Aceite</dt><dd>{signature?signerName||"Informe o nome de quem assina":order.evidence.signature?"Assinatura registrada":approved("signature")?"Dispensa aprovada pelo gestor":"Pendente"}</dd></div></dl><h4>Materiais aplicados</h4>{order.appliedMaterials?.length?<ul>{order.appliedMaterials.map((item,index)=><li key={index}>{item.quantity} × {item.name}</li>)}</ul>:<p>Nenhum material aplicado registrado.</p>}<h4>Solicitações</h4>{order.requests?.length?<ul>{order.requests.map(item=><li key={item.id}>{item.note} • {item.status}{item.date?` • ${item.date} ${item.time||""}`:""}</li>)}</ul>:<p>Nenhuma solicitação registrada.</p>}<button type="button" className={styles.finishAction} disabled={busy||mediaBusy} onClick={()=>void execute("finish")}>Confirmar conclusão{typeof navigator!=="undefined"&&!navigator.onLine?" quando sincronizar":""}</button><button type="button" className={styles.secondaryAction} disabled={busy} onClick={()=>changeStep("conclusao")}>Voltar para editar</button></section>}
+    {review&&!pendingSubmission&&!confirmed&&<section ref={reviewPanel} tabIndex={-1} className={styles.reviewPanel} aria-label="Revisar conclusão"><h3>Confira antes de concluir</h3>{reportConsistency({report,diagnosis,beforeCount:(order.photoCounts?.before||0)+beforePhotos.length+Number(Boolean(before)),afterCount:(order.photoCounts?.after||0)+afterPhotos.length+Number(Boolean(after)),materials:order.appliedMaterials?.length||0,measurements}).map(message=><p key={message} className={styles.warning}>{message}</p>)}<dl className={styles.detailList}><div><dt>Diagnóstico</dt><dd>{diagnosis}</dd></div><div><dt>Serviço executado</dt><dd>{report}</dd></div><div><dt>Equipamentos • opcional</dt><dd>{equipmentIds.map(id=>order.equipmentOptions?.find(item=>item.id===id)?.label||id).join(", ")||"Sem equipamento vinculado"}</dd></div><div><dt>Etiqueta do equipamento</dt><dd>{equipmentLabelPhotos.length+(order.photoCounts?.equipmentLabel||0)>0?"Foto anexada":equipmentLabelAbsent?"Marcada como ausente":"Pendente"}</dd></div><div><dt>Fotos antes / depois</dt><dd>{(order.photoCounts?.before||0)+beforePhotos.length+Number(Boolean(before))} / {(order.photoCounts?.after||0)+afterPhotos.length+Number(Boolean(after))}</dd></div><div><dt>Aceite</dt><dd>{signature?signerName||"Informe o nome de quem assina":order.evidence.signature?"Assinatura registrada":approved("signature")?"Dispensa aprovada pelo gestor":"Pendente"}</dd></div></dl><h4>Materiais aplicados</h4>{order.appliedMaterials?.length?<ul>{order.appliedMaterials.map((item,index)=><li key={index}>{item.quantity} × {item.name}</li>)}</ul>:<p>Nenhum material aplicado registrado.</p>}<h4>Solicitações</h4>{order.requests?.length?<ul>{order.requests.map(item=><li key={item.id}>{item.note} • {item.status}{item.date?` • ${item.date} ${item.time||""}`:""}</li>)}</ul>:<p>Nenhuma solicitação registrada.</p>}{order.fieldCompletionReviewRequired&&<p role="status">Revisão supervisionada: {order.fieldCompletionReview?.status==="accepted"?"Aceita — qualquer alteração de evidências exige nova revisão":order.fieldCompletionReview?.status==="pending"?"Aguardando supervisor":order.fieldCompletionReview?.status==="returned"?"Devolvida — revise as evidências":"Obrigatória"}.</p>}<button type="button" className={styles.secondaryAction} disabled={busy||mediaBusy} onClick={()=>void execute("request-review")}>Encaminhar para revisão do supervisor</button><button type="button" className={styles.finishAction} disabled={busy||mediaBusy||(order.fieldCompletionReviewRequired&&order.fieldCompletionReview?.status!=="accepted")} onClick={()=>void execute("finish")}>Confirmar conclusão{typeof navigator!=="undefined"&&!navigator.onLine?" quando sincronizar":""}</button><button type="button" className={styles.secondaryAction} disabled={busy} onClick={()=>changeStep("conclusao")}>Voltar para editar</button></section>}
     {pendingSubmission&&<section className={styles.pendingPanel} aria-label="Envio pendente" role="status"><h3>{busy?"Enviando…":pendingSubmission.blocked?"Envio precisa de revisão":"Aguardando confirmação do servidor"}</h3><p>{pendingSubmission.command.action==="finish"?"A OS só será considerada concluída após confirmação do servidor.":"O registro está preservado neste aparelho."} A jornada e as permissões serão verificadas no envio.</p>{pendingSubmission.error&&<p>{pendingSubmission.error}</p>}{pendingSubmission.blocked?<button type="button" disabled={busy} className={styles.secondaryAction} onClick={()=>void reviewConflict()}>Atualizar OS e revisar rascunho</button>:<button type="button" disabled={busy} className={styles.primaryAction} onClick={()=>void retrySubmission()}>Sincronizar / consultar envio</button>}{!pendingSubmission.sentAt&&<button type="button" disabled={busy} className={styles.secondaryAction} onClick={()=>void cancelUnsent()}>Voltar ao rascunho • envio ainda não transmitido</button>}</section>}
   </article>;
 }

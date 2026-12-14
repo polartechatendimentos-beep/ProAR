@@ -20,5 +20,15 @@ test('field editor only marks the request sent after its immutable command persi
   const editor=(await readFile(new URL('../components/FieldOrderEditor.tsx',import.meta.url),'utf8')).split('async function transmit(pending:PendingOrderSubmission)')[1].split('async function retrySubmission')[0];
   assert.ok(editor.indexOf('await persistSubmission(candidate)')<editor.indexOf('sent=candidate'));
   assert.ok(editor.indexOf('sent=candidate')<editor.indexOf('const response=await fetch("/api/mobile/orders",{method:"POST",headers'));
-  assert.match(editor,/await persistSubmission\(failed\);setNotice\(failed\.error!\);return;\s*}\s*\/\/[\s\S]*setConfirmed\(true\);setNotice\("OS confirmada no servidor\."\);\s*const result=await runAfterOrderConfirmation/);
+  assert.match(editor,/await persistSubmission\(failed\);setNotice\(failed\.error!\);return;\s*}\s*\/\/[\s\S]*setConfirmed\(true\);setNotice\(sent\.command\.action==="request-review"\?"Revisão solicitada no servidor\. A OS continua aberta\.":"OS confirmada no servidor\."\);\s*const result=await runAfterOrderConfirmation/);
+});
+
+test('o Mobile só mostra a revisão na fila após concluir a gravação local',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../components/FieldOrderEditor.tsx',import.meta.url),'utf8');
+  const action=source.split('async function persistSubmission')[1].split('async function transmit')[0];
+  const saved=action.indexOf('await saveOrderDraft(scope,order.id,draft)');
+  assert.ok(saved>=0);
+  assert.ok(action.indexOf('throw error;')>saved);
+  assert.ok(action.indexOf('submissionRef.current=pending;setPendingSubmission(pending)')>action.indexOf('throw error;'));
 });

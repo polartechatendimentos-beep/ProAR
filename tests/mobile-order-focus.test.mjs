@@ -34,13 +34,13 @@ test("editor oferece check-in no topo e na ação principal com a mesma proteç�
  assert.equal((source.slice(primary).match(/execute\("start"\)/g)||[]).length,1);
  assert.equal((source.match(/execute\("start"\)/g)||[]).length,2);
  assert.match(source.slice(top,nav),/onClick=\{openCheckOut\}/);
- assert.match(source,/async function execute\(action:"start"\|"save"\|"finish"\)\{\s*if\(operationLock.current\|\|submissionRef.current\|\|confirmed\|\|mediaBusy\|\|!draftReady\|\|olderDraft\)return;/);
+ assert.match(source,/async function execute\(action:"start"\|"save"\|"finish"\|"request-review"\)\{\s*if\(operationLock.current\|\|submissionRef.current\|\|confirmed\|\|mediaBusy\|\|!draftReady\|\|olderDraft\)return;/);
  assert.match(source,/operationLock.current=true;setBusy\(true\)/);
  assert.equal((source.match(/execute\("finish"\)/g)||[]).length,1);
  assert.equal((source.match(/execute\("save"\)/g)||[]).length,1);
  assert.match(source,/if\(action!=="start"&&!order\.checkInAt\)/);
  assert.match(source,/if\(!report\.trim\(\)\)\{jumpTo\("executedService"\);return;\}if\(!online\)\{changeStep\("conclusao"\);return;\}void execute\("save"\)/);
- assert.match(source,/sent\.command\.action==="save"\?"conclusao":undefined/);
+ assert.match(source,/sent\.command\.action==="save"\|\|sent\.command\.action==="request-review"\?"conclusao":undefined/);
  const shell=readFileSync(new URL("../components/ProARFieldMobile.tsx",import.meta.url),"utf8");
  assert.match(shell,/initialStep=\{executionSavedFor===current.id\?"conclusao":undefined\}/);
  assert.match(source,/setStep\(fieldOrderStepFor\(key\)\)/);
@@ -62,8 +62,9 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
   "@/lib/mobile-service-checklists":{mobileChecklist},
   "@/lib/mobile-experience":{equipmentInspection:()=>[]},
   "@/lib/mobile-report-details":{fieldMeasurements:[],reportTemplates:[]},
+ "@/lib/mobile-equipment-work":{equipmentWorkApplies:()=>false,equipmentWorkStatus:()=>[]},
  };
- const component=Object.fromEntries(["FieldServicePicker","FieldPhotoComparison","LocalFieldAssistant","FieldPhotoCollection","FieldAttendanceControls","FieldOrderTools"].map(name=>[name,()=>null]));
+ const component=Object.fromEntries(["FieldServicePicker","FieldPhotoComparison","LocalFieldAssistant","FieldPhotoCollection","FieldEquipmentWork","FieldAttendanceControls","FieldOrderTools"].map(name=>[name,()=>null]));
  const module={exports:{}};
  runInNewContext(output,{exports:module.exports,module,require:name=>{
   if(name==="react"||name==="react/jsx-runtime"||name==="lucide-react")return require(name);

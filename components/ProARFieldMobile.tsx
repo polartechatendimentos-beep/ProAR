@@ -32,6 +32,8 @@ import { isOpenMobileOrder,type MobileFieldOrder } from "@/lib/mobile-field";
 import styles from "./ProARFieldMobile.module.css";
 import {MobileThemeControl,useMobileTheme} from "./MobileThemeControl";
 import {mobileSupervision} from "@/lib/mobile-experience";
+import {resendPendingOrders} from "@/lib/mobile-order-resync";
+import {listOrderDrafts,saveOrderDraft,clearOrderDraft} from "@/lib/mobile-order-drafts";
 
 type FieldOrder = MobileFieldOrder;
 type FieldData = MobileDayData;
@@ -97,6 +99,8 @@ export function ProARFieldMobile() {
   const [showMoreOrderFilters,setShowMoreOrderFilters]=useState(false);
   const agendaLinkHandled=useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [resyncNotice,setResyncNotice]=useState(""),[resyncTick,setResyncTick]=useState(0);
+  const resyncRunning=useRef(false);
   const [catalogReceipt,setCatalogReceipt]=useState<import("@/lib/mobile-service-catalog").FieldCatalogReceipt>();
   const [executionSavedFor,setExecutionSavedFor]=useState<string|null>(null);
   const [day, setDay] = useState(todayISO);
@@ -193,6 +197,25 @@ export function ProARFieldMobile() {
       }
     }
   }, [restoreOfflineSnapshot]);
+  // V80: ao reconectar, reenvia as OS já preparadas neste aparelho com o mesmo requestId (recibo idempotente no servidor).
+  useEffect(()=>{
+    if(!data||offlineCopy||!online||!data.user.canEdit||resyncRunning.current)return;
+    const scope=data.user.scope,requiresJourney=/tecnico|prestador/i.test(data.user.role.normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+    resyncRunning.current=true;
+    void resendPendingOrders({
+      list:()=>listOrderDrafts(scope),
+      save:(orderId,draft)=>saveOrderDraft(scope,orderId,draft),
+      clear:orderId=>clearOrderDraft(scope,orderId),
+      post:async command=>{const response=await fetch("/api/mobile/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command),signal:AbortSignal.timeout(45000)});return {ok:response.ok,status:response.status,body:await response.json().catch(()=>null)};},
+      now:()=>Date.now(),
+      online:()=>navigator.onLine,
+    },{requiresJourney,excludeOrderId:selected||undefined}).then(result=>{
+      const parts=[result.confirmed.length?`${result.confirmed.length} envio(s) de OS confirmado(s) após a reconexão`:"",result.blocked.length?`${result.blocked.length} envio(s) precisam de revisão na OS`:"",result.failed.length?"reenvio pendente; nova tentativa automática em instantes":""].filter(Boolean);
+      if(parts.length)setResyncNotice(parts.join(" • ")+".");
+      if(result.confirmed.length)void refresh(true);
+      if(result.failed.length)setTimeout(()=>setResyncTick(value=>value+1),30000);
+    }).catch(()=>{}).finally(()=>{resyncRunning.current=false;});
+  },[data,online,offlineCopy,selected,refresh,resyncTick]);
   useEffect(() => {
     setOnline(navigator.onLine);
     const change = () => {setOnline(navigator.onLine);if(navigator.onLine)void refresh();};
@@ -290,6 +313,7 @@ export function ProARFieldMobile() {
         </div>
       </header>
       <main className={styles.content}>
+        {resyncNotice&&<p role="status" className={styles.syncBanner}>{resyncNotice}</p>}
         {offlineNotice&&(tab!=="acervo"||current||offlineCopy)&&<p role="status" className={styles.syncBanner}>{offlineCopy?"Leitura offline • ":""}{offlineNotice}</p>}
         {online && syncUnavailable && <p role="status" className={styles.warning}><AlertTriangle size={17} aria-hidden="true"/> A sincronização foi interrompida. Mostrando a última leitura enquanto o Mobile tenta reconectar.</p>}
         {!online && <div className={styles.warning}><CloudOff size={19}/>{current?"Offline: rascunho no aparelho. A conclusão depende da sincronização.":"Sem conexão. Você pode preencher o rascunho da OS neste aparelho. Você também pode deixar o envio preparado e sincronizar ao retornar a conexão. A conclusão só é confirmada pelo servidor."}</div>}
@@ -306,6 +330,7 @@ export function ProARFieldMobile() {
           {tab==="acervo"&&!current&&<MobileTechnicalLibrary key={data.user.scope} scope={data.user.scope} canViewComponents={Boolean(data.user.manager||data.user.linkedEmployee&&data.user.canEdit)}/>}
           <FieldSupportPanel visible={tab === "central" && !current}/>
           {tab==="central"&&!current&&data.user.manager&&<section className={styles.detailCard}><h2>Solicitações e atrasos de atendimento</h2>{orders.filter(order=>order.requests?.some(item=>item.status==="Pendente")||order.delay).map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Revisar {order.id} • {order.delay?`Atraso ${order.delay.minutes} min`:"Solicitação pendente"}</button>)}{!orders.some(order=>order.requests?.some(item=>item.status==="Pendente")||order.delay)&&<p>Nenhuma solicitação ou atraso registrado.</p>}</section>}
+          {tab==="central"&&!current&&data.user.canApprove&&<section className={styles.detailCard}><h2>Conclusões aguardando revisão</h2>{orders.filter(order=>order.fieldCompletionReview?.status==="pending").map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Conferir {order.id} • {order.client}</button>)}{!orders.some(order=>order.fieldCompletionReview?.status==="pending")&&<p>Nenhuma revisão pendente na lista autorizada.</p>}<small>Confira evidências originais da OS antes de decidir. Aprovação não encerra a OS.</small></section>}
           {tab==="central"&&!current&&data.user.canApprove&&<section className={styles.detailCard}><h2>Exceções de OS aguardando aprovação</h2>{orders.filter(order=>order.fieldExceptions?.some(item=>item.status==="Pendente")).map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Revisar {order.id} • {order.client}</button>)}{!orders.some(order=>order.fieldExceptions?.some(item=>item.status==="Pendente"))&&<p>Nenhuma solicitação pendente.</p>}</section>}
           {current ? <section className={styles.screen}>
             <button type="button" className={styles.back} onClick={()=>{setSelected(null);setExecutionSavedFor(null);setCatalogReceipt(undefined);}}><ArrowLeft size={18}/> Voltar</button>

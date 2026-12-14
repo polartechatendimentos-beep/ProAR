@@ -1,5 +1,7 @@
+import {applyOperationalReview,operationalReviewActions} from "./mobile-operational-review.ts";
+import {decideCompletionReview,completionReview} from "./mobile-completion-review.ts";
 import { addFieldService } from "./mobile-service-catalog.ts";
-export const mobileMutationActions=["add-service","add-product","register-equipment","request-exception","decide-exception","pause-attendance","resume-attendance","visit-no-service","request-material","request-scope","request-reschedule","decide-request","internal-message","report-delay","set-duration","set-warranty"];
+export const mobileMutationActions=[...operationalReviewActions,"require-completion-review","decide-completion-review","add-service","add-product","register-equipment","request-exception","decide-exception","pause-attendance","resume-attendance","visit-no-service","request-material","request-scope","request-reschedule","decide-request","internal-message","report-delay","set-duration","set-warranty"];
 import { applyAttendanceAction, attendanceActions, type AttendanceCommand } from "./mobile-attendance-actions.ts";
 import { createHash } from "node:crypto";
 import { FieldSupportError } from "./field-support.ts";
@@ -16,7 +18,19 @@ export function improveFieldOrder(order:Item,equipment:Item[],command:Improvemen
   if(command.action==="add-service")return {order:addFieldService(order,services,command,session.username,now),equipment};
   if(command.action==="add-product")return {order:addFieldService(order,products,command,session.username,now,"Produto"),equipment};
   if(attendanceActions.includes(command.action))return {order:applyAttendanceAction(order,command as AttendanceCommand,session,canApprove,now),equipment};
+  if(operationalReviewActions.includes(command.action))return {order:applyOperationalReview(order,command,session.username,canApprove&&canSeeAllMobileOrders(session),now),equipment};
   const next={...order},all=[...equipment];
+  if(command.action==="require-completion-review"||command.action==="decide-completion-review"){
+    if(!canApprove||!canSeeAllMobileOrders(session))throw new FieldSupportError("Ação restrita ao supervisor autorizado.",403);
+    if(command.action==="require-completion-review"){
+      if(order.fieldCompletionReviewRequired===true||completionReview(order))throw new FieldSupportError("A revisão já é obrigatória.",409);
+      next.fieldCompletionReviewRequired=true;
+    }else{
+      if(!["Aprovado","Rejeitado"].includes(command.decision||""))throw new FieldSupportError("Decisão inválida.");
+      next.fieldCompletionReview=decideCompletionReview(order,session.username,command.decision==="Aprovado",command.reason,now);
+    }
+    next.fieldVersion=Number(order.fieldVersion||0)+1;next.updatedAt=now;return {order:next,equipment:all};
+  }
   const exceptions=Array.isArray(order.fieldExceptions)?(order.fieldExceptions as FieldException[]).map(item=>({...item})):[];
   if(command.action==="register-equipment"){
     const input=command.equipment;
