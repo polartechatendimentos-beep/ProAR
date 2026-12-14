@@ -1,3 +1,4 @@
+import { validateServiceLevel } from "./chatdesk-service-level";
 import { channelChatPrefix, type AdditionalWhatsAppChannel } from "./whatsapp-channel-identity";
 import { validateChatCompanyProfile } from "./chatdesk-company-profile";
 import { createHash } from "node:crypto";
@@ -89,7 +90,7 @@ export async function chatSettings(companyId: string): Promise<LocalChatSettings
   if (companies[0]?.id !== companyId) throw new Error("Empresa não identificada.");
   return { companyId, revision: 0, botEnabled: false, companyName: String(companies[0].trade_name || companies[0].legal_name || "").slice(0, 100), greeting: "", quickReplies: defaultChatQuickReplies, flows: [] };
 }
-export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown }) {
+export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown; serviceLevel?: unknown }) {
   await assertActiveWhatsAppCompany(companyId);
   const db = await chatDb(companyId);
   const previous = await chatSettings(companyId);
@@ -113,7 +114,8 @@ export async function saveChatSettings(companyId: string, input: { revision: num
   const followUp={enabled:followUpEnabled,delayMinutes,enabledAt:followUpEnabled
     ? (previous.followUp?.enabled && previous.followUp.enabledAt && previous.botTestPhone===botTestPhone ? previous.followUp.enabledAt : new Date().toISOString()) : ""};
   const profile = input.profile===undefined ? previous.profile : validateChatCompanyProfile(input.profile);
-  const payload = { companyId, ...(profile ? {profile} : {}), revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };
+  const serviceLevel = input.serviceLevel===undefined ? previous.serviceLevel : validateServiceLevel(input.serviceLevel);
+  const payload = { companyId, ...(profile ? {profile} : {}), ...(serviceLevel ? {serviceLevel} : {}), revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };
   const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), settingsId(companyId), previous.revision ? previous as unknown as Record<string, unknown> : null, payload);
   if (!result.ok) throw new Error("Não foi possível salvar. Atualize a configuração e tente novamente.");
   return payload;
