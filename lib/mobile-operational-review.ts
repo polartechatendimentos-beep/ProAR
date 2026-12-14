@@ -1,9 +1,10 @@
 import {FieldSupportError} from "./field-support-error.ts";
 import {financeDay} from "./automation-finance-overview.ts";
+import {computeSlaDue,validSlaPolicy,type SlaPolicy} from "./contract-sla-policy.ts";
 type Row=Record<string,unknown>;
-type Command={action:string;requestId:string;date?:string;time?:string;reason?:string;targetId?:string};
-export const operationalReviewActions=["record-contract-sla","report-incident","resolve-incident"];
-type Sla={dueAt:string;reference:string;recordedBy:string;recordedAt:string};
+type Command={action:string;requestId:string;date?:string;time?:string;reason?:string;targetId?:string;policy?:SlaPolicy};
+export const operationalReviewActions=["record-contract-sla","apply-sla-policy","report-incident","resolve-incident"];
+type Sla={dueAt:string;reference:string;recordedBy:string;recordedAt:string;policy?:SlaPolicy&{startAt:string}};
 type Incident={id:string;description:string;status:"open"|"resolved";reportedBy:string;reportedAt:string;resolvedBy?:string;resolvedAt?:string;resolution?:string};
 const who=(v:string)=>v.trim().toLowerCase();
 export function readContractSla(value:unknown):Sla|null{
@@ -36,6 +37,19 @@ export function applyOperationalReview(order:Row,command:Command,actor:string,ma
   const prior=readContractSla(order.fieldContractSla),history=Array.isArray(order.fieldSlaHistory)?[...order.fieldSlaHistory]:[];
   if(prior){if(history.length>=30)throw new FieldSupportError("Limite de revisões de SLA atingido.",409);history.push(prior);}
   next.fieldContractSla={dueAt:new Date(command.date+"T"+command.time+":00-03:00").toISOString(),reference:reason,recordedBy:who(actor),recordedAt:now};next.fieldSlaHistory=history;
+ }else if(command.action==="apply-sla-policy"){
+  if(!manager)throw new FieldSupportError("Prazo contratual exige gestão autorizada.",403);
+  if(!validSlaPolicy(command.policy))throw new FieldSupportError("Informe de 1 a 2160 horas e o tipo de contagem (corrida ou horário útil).");
+  let startAt=now;
+  if(command.date!==undefined||command.time!==undefined){
+   if(!financeDay(command.date)||typeof command.time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(command.time))throw new FieldSupportError("Informe data e hora de abertura em UTC−03:00.");
+   startAt=new Date(command.date+"T"+command.time+":00-03:00").toISOString();
+   if(Date.parse(startAt)>Date.parse(now)+300000)throw new FieldSupportError("A abertura não pode estar no futuro.");
+  }
+  const policy={hours:command.policy.hours,calendar:command.policy.calendar};
+  const prior=readContractSla(order.fieldContractSla),history=Array.isArray(order.fieldSlaHistory)?[...order.fieldSlaHistory]:[];
+  if(prior){if(history.length>=30)throw new FieldSupportError("Limite de revisões de SLA atingido.",409);history.push(prior);}
+  next.fieldContractSla={dueAt:computeSlaDue(startAt,policy),reference:reason,recordedBy:who(actor),recordedAt:now,policy:{...policy,startAt}};next.fieldSlaHistory=history;
  }else if(command.action==="report-incident"||command.action==="resolve-incident"){
   const raw=order.fieldIncidents,incidents=incidentRows(raw).map(i=>({...i}));
   if(raw!==undefined&&(!Array.isArray(raw)||raw.length!==incidents.length)||new Set(incidents.map(i=>i.id)).size!==incidents.length)throw new FieldSupportError("Histórico de incidentes inválido. Solicite conferência.",409);
@@ -62,5 +76,5 @@ export function contractualSlaState(order:Row,now:string){
   const strict=typeof order.checkOutAt==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(order.checkOutAt)&&Number.isFinite(end)&&new Date(end).toISOString()===order.checkOutAt;
   return {state:!strict||end>current?"review":end>due?"late":"met",dueAt:s.dueAt,reference:s.reference};
  }
- return {state:current>due?"overdue":due-current<=86400000?"due":"scheduled",dueAt:s.dueAt,reference:s.reference};
+ return {state:current>due?"overdue":due-current<=86400000?"due":"scheduled",dueAt:s.dueAt,reference:s.reference,startAt:s.policy?.startAt??null};
 }

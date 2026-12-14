@@ -22,3 +22,9 @@
 - Início e conclusão que nunca saíram do aparelho e exigem GPS da jornada não são reenviados em segundo plano: aguardam a tela da OS para capturar a posição atual.
 - A fila de suporte (combustível, checklist de veículo, ajuste de ponto) passa a sincronizar imediatamente no evento de reconexão, além do ciclo de 15 s.
 - Homologar em aparelho real: modo avião durante salvar/revisão/conclusão, fechar e reabrir o app, resposta perdida (servidor gravou e a rede caiu) e conflito com alteração feita no desktop.
+
+## 14/12/2026 — SLA contratual automático, alertas e escalonamento
+- Nova ação de gestão `apply-sla-policy` (aplicativo, painel "Prazo contratual e ocorrências"): o gestor informa horas do contrato, contagem (horas úteis ou corridas), abertura do chamado (opcional) e a referência contratual; o servidor calcula o prazo e grava no mesmo `fieldContractSla`, com a política usada e o histórico de revisões. O registro manual de data/hora continua disponível.
+- Horas úteis: segunda a sexta, 08h–18h em UTC−03:00, sem feriados nacionais fixos e móveis (Carnaval, Sexta-feira Santa e Corpus Christi incluídos). Feriados estaduais/municipais, pausas acordadas e SLA de primeira resposta NÃO entram; a gestão confere o resultado.
+- Escalonamento na Central de operações de campo: nível 1 "Alerta de prazo" quando restam até 25% da janela ou 4 h; nível 2 "Escalar ao supervisor" quando vencido; nível 3 "Escalar à gestão e comunicar o cliente" quando vencido há mais de 24 h ou com ocorrência aberta. A fila é ordenada pelo nível e há filtro e contadores próprios.
+- O escalonamento é consultivo: não envia WhatsApp, e-mail ou notificação automática e não altera a OS. Envio automático de alertas exige decisão sobre canal e destinatários antes de ser habilitado.
