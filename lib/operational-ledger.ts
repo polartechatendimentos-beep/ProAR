@@ -1,3 +1,4 @@
+import { previewRecurringBilling } from "./automation-recurring-billing-preview.ts";
 import {financeCents} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
 import {bankEvidenceMatches,bankReference} from "./automation-bank-preview.ts";
@@ -710,7 +711,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   }
   const next = structuredClone(state);
   const modules = next.moduleRecords ||= {};
-  const module = ["settle", "reverse", "cancel", "dates"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
+  const module = ["settle", "reverse", "cancel", "dates", "recurring"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
   if (!module) throw new OperationError("Operação desconhecida.");
   const records = modules[module] ||= [];
   const record = records.find(item => item.id === command.recordId);
@@ -817,6 +818,29 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       const sourceModule=String(record!.sourceModule||""); const sourceId=String(record!.sourceId||"");
       const source=list(modules[sourceModule]).find(item=>item.id===sourceId);
       if(source){ source.approvalStatus=decision; source.approvalDecidedAt=now; source.approvalDecidedBy=actor.username; source.approvalDecisionReason=record!.decisionReason; }
+      break;
+    }
+    case "recurring": {
+      // Contrato recorrente (manutenção, PMOC, locação): gera as parcelas a receber de uma vez,
+      // com IDs estáveis por contrato. Repetir o comando não duplica parcelas já existentes.
+      requireAction(actor, "financeiro.editar");
+      const contractId = String(command.recordId || "").trim();
+      if (!/^[A-Za-z0-9._-]{3,80}$/.test(contractId)) throw new OperationError("Informe o identificador do contrato (3 a 80 caracteres, sem espaços).");
+      const customer = list(next.customers).find(item => item.id === data.customerId);
+      if (!customer) throw new OperationError("Selecione um cliente cadastrado para o contrato.");
+      let plan;
+      try {
+        plan = previewRecurringBilling({ reference: String(data.reference || ""), firstDue: String(data.firstDue || ""), endDate: String(data.endDate || ""), amountCents: Number(data.amountCents), intervalMonths: Number(data.intervalMonths), count: Number(data.count) });
+      } catch (error) { throw new OperationError(error instanceof Error ? error.message : "Confira os dados do contrato."); }
+      if (!plan.rows.length) throw new OperationError("Nenhuma parcela cabe na vigência informada.");
+      const idFor = (number: number) => `FIN-CTR-${contractId}-${String(number).padStart(2, "0")}`;
+      let created = 0;
+      for (const row of plan.rows) {
+        if (records.some(item => item.id === idFor(row.number))) continue;
+        records.push({ id: idFor(row.number), name: `Conta a receber • ${plan.reference} • ${row.number}/${plan.rows.length}`, client: customer.name, customerId: customer.id, contractId, sourceType: "Contrato recorrente", category: String(data.category || "Contrato de manutenção").slice(0, 80), costCenter: data.costCenter ? String(data.costCenter).slice(0, 80) : undefined, transactionType: "Receber", status: "Em aberto", value: cash(row.amountCents), settledValue: 0, date: row.dueDate, dueDate: row.dueDate, competenceDate: row.dueDate, installmentNumber: row.number, installmentCount: plan.rows.length, createdAt: now, createdBy: actor.username });
+        created++;
+      }
+      if (!created) throw new OperationError("As parcelas deste contrato já foram geradas.", 409);
       break;
     }
     case "reconcile": {
