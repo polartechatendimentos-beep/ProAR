@@ -21,7 +21,7 @@ export function FieldSupportPanel({visible}:{visible:boolean}) {
       if(next.employee){const mine=await fetch("/api/mobile/punches",{cache:"no-store"});if(mine.ok)setMyJourneys((await mine.json()).punches||[]);}
     }catch{setNotice("Sem conexão com a central. Registros na fila ainda não estão confirmados no servidor.");}
   },[]);
-  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>clearInterval(timer);},[refresh]);
+  useEffect(()=>{void refresh();const timer=setInterval(()=>void refresh(),15000);const online=()=>void refresh();window.addEventListener("online",online);return()=>{clearInterval(timer);window.removeEventListener("online",online);};},[refresh]);
   async function save(action:string,payload:Item){if(!data)return false;const command={requestId:crypto.randomUUID(),action,data:payload};
     try{if(!navigator.onLine)throw new Error("Sem internet");await post(command);setNotice("Registro confirmado no servidor.");await refresh();return true;}
     catch(error){if(["fuel","checklist","point-adjustment"].includes(action)&&!(error as {permanent?:boolean})?.permanent){await queueFieldCommand(data.scope,command);setPending(await queueCount(data.scope));setNotice("Guardado no aparelho. Aguardando sincronização e validação do servidor.");return false;}throw error;}

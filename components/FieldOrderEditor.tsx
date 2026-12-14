@@ -13,6 +13,7 @@ import { loadOrderDraft, saveOrderDraft, clearOrderDraft, orderDraftHasEdits, ty
 import { LocalFieldAssistant } from "./LocalFieldAssistant";
 import { FieldPhotoCollection } from "./FieldPhotoCollection";
 import { FieldEquipmentWork } from "./FieldEquipmentWork";
+import { automaticRetryDue, orderRetryDelay } from "@/lib/mobile-order-resync";
 import { equipmentWorkApplies, equipmentWorkStatus, type EquipmentWorkDraft } from "@/lib/mobile-equipment-work";
 import { fieldMeasurements, reportTemplates, type FieldMeasurements } from "@/lib/mobile-report-details";
 import { FieldAttendanceControls } from "./FieldAttendanceControls";
@@ -181,6 +182,15 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
       await persistSubmission(pending);setReview(false);await transmit(pending);
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preservar o envio. O relatório permanece na tela.");}finally{operationLock.current=false;setBusy(false);}
   }
+  // V80: com a OS aberta, o envio preservado é repetido sozinho ao reconectar, com intervalo crescente.
+  useEffect(()=>{
+    if(!online||!draftReady||!pendingSubmission||pendingSubmission.blocked)return;
+    const wait=automaticRetryDue(pendingSubmission,Date.now(),requiresJourney)?0:pendingSubmission.attempts?Math.max(1000,(pendingSubmission.lastAttemptAt||0)+orderRetryDelay(pendingSubmission.attempts)-Date.now()):-1;
+    if(wait<0)return;
+    const timer=setTimeout(()=>{if(navigator.onLine&&automaticRetryDue(submissionRef.current,Date.now(),requiresJourney))void retrySubmission();},wait);
+    return()=>clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[online,draftReady,pendingSubmission,requiresJourney]);
   function openCheckOut(){
     if(!order.checkInAt){setNotice("Registre o check-in ao chegar antes de fazer o check-out.");changeStep("chegada");return;}
     const firstMissing=pendingRequirements[0];

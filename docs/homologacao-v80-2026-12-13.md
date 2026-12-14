@@ -14,3 +14,11 @@
 - A projeção do aplicativo envia apenas estado, observação e presença de foto, nunca a imagem. Os registros entram no rascunho local criptografado e na fila de envio existentes; não há novo sincronizador.
 - A etiqueta continua no fluxo próprio do aplicativo (etiqueta geral ou ausente). Fotos gerais antes/depois continuam obrigatórias além das fotos por aparelho.
 - Homologar em aparelho real: OS com 2+ equipamentos, salvar parcial, sair e voltar, concluir, revisão do supervisor e alteração após aprovação.
+
+## 14/12/2026 — Reconexão e recuperação automática da fila offline
+- Ao reconectar (ou a cada carregamento online), o aplicativo reenvia sozinho as OS preparadas e preservadas no rascunho criptografado do aparelho, com o mesmo `requestId`. O servidor já devolve recibo idempotente, então um envio cuja resposta se perdeu não duplica registros.
+- A OS aberta na tela é tratada pelo próprio editor, que também repete o envio ao reconectar. As demais são tratadas pela tela principal.
+- O intervalo entre tentativas cresce de 5 s até 5 min, com no máximo 8 tentativas automáticas. Depois disso, ou se o servidor recusar (conflito de versão, permissão), o envio fica marcado para revisão manual na OS, sem descartar nada.
+- Início e conclusão que nunca saíram do aparelho e exigem GPS da jornada não são reenviados em segundo plano: aguardam a tela da OS para capturar a posição atual.
+- A fila de suporte (combustível, checklist de veículo, ajuste de ponto) passa a sincronizar imediatamente no evento de reconexão, além do ciclo de 15 s.
+- Homologar em aparelho real: modo avião durante salvar/revisão/conclusão, fechar e reabrir o app, resposta perdida (servidor gravou e a rede caiu) e conflito com alteração feita no desktop.
