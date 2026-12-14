@@ -1,4 +1,4 @@
-export type OrderCreateField = "customer" | "date" | "time" | "technician" | "service";
+export type OrderCreateField = "customer" | "contact" | "date" | "time" | "technician" | "service";
 export type OrderCreateProblem = { field: OrderCreateField; message: string };
 type CreationInput = {client:string;date:string;financialStatus?:string;draft:boolean};
 
@@ -11,6 +11,17 @@ export function orderCreationProblem(input:CreationInput):OrderCreateProblem|nul
 
 export function orderCreationIssue(input:CreationInput):string|null{
  return orderCreationProblem(input)?.message ?? null;
+}
+
+/** Telefone com DDD (10 ou 11 dígitos, aceitando o prefixo 55). */
+export function hasReachablePhone(...values:Array<string|undefined|null>){
+ return values.some(value=>{const digits=String(value||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");return digits.length===10||digits.length===11;});
+}
+
+/** OS agendada precisa de um telefone para confirmação de visita, cobrança e lembretes. */
+export function orderContactProblem(input:{phone?:string|null;whatsapp?:string|null;draft:boolean}):OrderCreateProblem|null{
+ if(input.draft||hasReachablePhone(input.phone,input.whatsapp))return null;
+ return {field:"contact",message:"Cadastre o telefone ou WhatsApp com DDD do cliente para agendar. Sem ele não há confirmação de visita, cobrança nem lembrete. Ou salve como rascunho."};
 }
 
 export function orderScheduleProblem(input:{time:string;tech:string;description:string;catalogCount:number}):OrderCreateProblem|null{

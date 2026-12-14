@@ -1,7 +1,9 @@
 "use client";
 import MercadoPagoPanel from "./MercadoPagoPanel";
+import { CollectionCadencePanel, RecurringContractPanel } from "./FinanceCollectionAndRecurring";
+import type { CadenceCustomer } from "@/lib/collection-cadence";
 import { useMemo, useRef, useState } from "react";
-import { Plus, X, CheckCircle2, WalletCards, FileText, Search, ArrowDownLeft, ArrowUpRight, TrendingUp, Landmark, ReceiptText, LineChart, ShieldCheck, Clock3, type LucideIcon } from "lucide-react";
+import { Plus, X, CheckCircle2, WalletCards, FileText, Search, ArrowDownLeft, ArrowUpRight, TrendingUp, Landmark, ReceiptText, LineChart, ShieldCheck, Clock3, MessageCircle, Repeat, type LucideIcon } from "lucide-react";
 import { defaultFinancialAccounts, financialAccountBalance, type ErpRecord, type OperationalCommand } from "@/lib/operational-ledger";
 import { cashFlowForecast } from "@/lib/cash-flow-forecast";
 import { profitabilityPortfolio } from "@/lib/profitability-derivation";
@@ -11,7 +13,7 @@ import { formatBrazilDate } from "@/lib/date-format";
 import type { ReportCompanyProfile } from "@/lib/report-company-profile";
 import { notifyFeedback } from "@/lib/ui-feedback";
 
-type Props = { company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
+type Props = { customers?: CadenceCustomer[]; company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
 const money = (value: number) => centsToMoney(moneyToCents(value)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const financialOriginLabel = (record: ErpRecord) => {
@@ -28,7 +30,7 @@ const financialOriginLabel = (record: ErpRecord) => {
   return record.id ? `Título: ${record.id}` : "Origem não informada";
 };
 
-export function OperationalFinance({ company, records, modules, onOpen, onOperation, onIssueInvoice }: Props) {
+export function OperationalFinance({ customers = [], company, records, modules, onOpen, onOperation, onIssueInvoice }: Props) {
   const [view, setView] = useState("Títulos");
   const [filter, setFilter] = useState("Todos");
   const [query, setQuery] = useState("");
@@ -84,7 +86,7 @@ export function OperationalFinance({ company, records, modules, onOpen, onOperat
     ["SALDO DAS CONTAS", balance, Landmark, "balance"],
   ];
   const tabs: [string, LucideIcon][] = [
-    ["Títulos", ReceiptText], ["Fluxo de caixa", LineChart], ["Gestão", TrendingUp],
+    ["Títulos", ReceiptText], ["Cobrança", MessageCircle], ["Recorrência", Repeat], ["Fluxo de caixa", LineChart], ["Gestão", TrendingUp],
     ["Contas e razão", Landmark], ["Auditoria", ShieldCheck],
   ];
   const open = (action: string, record?: ErpRecord) => {
@@ -153,6 +155,8 @@ export function OperationalFinance({ company, records, modules, onOpen, onOperat
     {notice && <div className="public-contract-message" role="status">{notice}</div>}
     <div className="finance-kpis finance-kpis-remodeled">{kpis.map(([label,total,Icon,tone]) => <article key={String(label)} className={`finance-kpi ${tone}`}><div><small>{label}</small><strong>{money(Number(total))}</strong><span>{label === "VENCE HOJE" ? "Contas a pagar e receber vencem hoje" : ledger.length ? "Movimentações registradas" : "Razão disponível após a primeira operação confirmada"}</span></div><i><Icon size={20}/></i></article>)}</div>
     <div className="finance-navigation"><nav className="management-tabs finance-main-tabs">{tabs.map(([tab,Icon]) => <button key={String(tab)} className={view === tab ? "active" : ""} onClick={() => setView(String(tab))}><Icon size={15}/>{String(tab)}</button>)}</nav>{view === "Títulos" && <div className="finance-filter-tools"><nav className="management-tabs finance-sub-tabs">{["Todos","Recebimentos","Pagamentos"].map(tab => <button key={tab} className={filter === tab ? "active" : ""} onClick={() => setFilter(tab)}>{tab}</button>)}</nav><label className="finance-search"><Search size={14}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Filtrar por NF, cliente, origem..." /></label></div>}</div>
+    {view==="Cobrança"&&<CollectionCadencePanel records={records} customers={customers} companyName={String(company.tradeName || company.name || company.legalName || "")}/>}
+    {view==="Recorrência"&&<RecurringContractPanel customers={customers} onOperation={onOperation}/>}
     {view==="Fluxo de caixa"&&<section className="premium-finance-overview" aria-label="Previsão de caixa com títulos registrados"><article className="panel premium-finance-chart"><header><div><span className="section-kicker"><LineChart size={15}/> PREVISÃO FINANCEIRA</span><h3>Fluxo de caixa • próximos 30 dias</h3><p>Valores em aberto por vencimento, sem títulos sem data ou cancelados.</p></div></header><div className="premium-chart-legend"><span data-proar-tone="emerald"><i/> Recebimentos previstos</span><span data-proar-tone="rose"><i/> Pagamentos previstos</span></div>{dailyCash.some(item=>item.receivable||item.payable)?<div className="premium-cash-chart"><div className="premium-cash-axis"><span>{money(cashMax)}</span><span>{money(cashMax/2)}</span><span>R$ 0</span></div><div className="premium-cash-plot">{dailyCash.map((item,index)=><div key={item.date} className="premium-cash-day" title={formatBrazilDate(item.date)+" · A receber "+money(item.receivable)+" · A pagar "+money(item.payable)}><div className="premium-cash-pair"><i data-kind="in" style={{height:(item.receivable/cashMax*100)+"%"}}/><i data-kind="out" style={{height:(item.payable/cashMax*100)+"%"}}/></div>{index%7===0&&<small>{item.date.slice(8)}/{item.date.slice(5,7)}</small>}</div>)}</div></div>:<div className="linked-empty"><LineChart size={27}/><p>Nenhum título com vencimento nos próximos 30 dias.</p></div>}<details className="premium-cash-data"><summary>Consultar valores diários</summary><div className="table-wrap"><table><thead><tr><th>Data</th><th>A receber</th><th>A pagar</th></tr></thead><tbody>{dailyCash.map(item=><tr key={item.date}><td>{formatBrazilDate(item.date)}</td><td>{money(item.receivable)}</td><td>{money(item.payable)}</td></tr>)}</tbody></table></div></details></article><article className="panel premium-receivables"><header><span className="section-kicker"><Clock3 size={15}/> PRÓXIMOS VENCIMENTOS</span><h3>Contas a receber • 7 dias</h3><strong>{money(upcomingReceivables.reduce((sum,record)=>sum+outstanding(record),0))}</strong></header>{upcomingReceivables.length?<ul>{upcomingReceivables.slice(0,6).map(record=><li key={record.id}><div><b>{record.client||record.name||"Título sem descrição"}</b><small>{formatBrazilDate(record.dueDate||record.date)}</small></div><strong>{money(outstanding(record))}</strong></li>)}</ul>:<p className="linked-empty">Nenhum recebimento previsto para o período.</p>}<button className="outline-btn" type="button" onClick={()=>{setView("Títulos");setFilter("Recebimentos");setQuery("");}}>Ver todos os recebimentos</button></article></section>}
     {view === "Títulos" && <><MercadoPagoPanel/><div className="panel finance-titles-panel"><div className="w-full overflow-x-auto min-w-0 table-wrap finance-titles-wrap"><table className="finance-titles-table"><thead><tr><th>DESCRIÇÃO / ORIGEM</th><th>TIPO</th><th>COMPETÊNCIA</th><th>VENCIMENTO</th><th>VALOR</th><th>LIQUIDADO / RESTANTE</th><th>SITUAÇÃO</th><th>AÇÕES</th></tr></thead><tbody>{visible.map(record => <tr key={record.id}><td><strong>{record.name}</strong><small className="table-description">{record.client} {record.invoiceNumber ? `• NF ${record.invoiceNumber}` : ""}</small><small className="finance-origin-label">{financialOriginLabel(record)}</small></td><td>{payable(record) ? "A pagar" : "A receber"}</td><td>{formatBrazilDate(record.competenceDate || record.date)}</td><td>{formatBrazilDate(record.dueDate || record.date)}</td><td>{money(record.value)}</td><td><div className="finance-settlement-values"><span><small>Liquidado</small><strong>{money(record.settledValue)}</strong></span><span><small>Restante</small><strong>{money(outstanding(record))}</strong></span></div></td><td><span className="finance-title-status">{record.status || "Em aberto"}</span></td><td><div className="finance-row-actions">
           {record.status === "Pronto para faturar" ? <button type="button" className="settle-button" onClick={() => open("invoice",record)}>Emitir NF</button> : outstanding(record) > 0 ? <button type="button" className="settle-button" onClick={() => open("settle",record)}>Dar baixa</button> : <span className="finance-settled-label">Quitado</span>}

@@ -60,3 +60,23 @@ export function pmocVisitQueue(plans:readonly PmocVisitPlan[],orders:readonly Pm
   return plans.map(plan=>pmocVisitAssessment(plan,orders,today)).filter((item):item is NonNullable<typeof item>=>!!item)
     .sort((a,b)=>rank[a.status]-rank[b.status]||(a.due||"9999").localeCompare(b.due||"9999")||(a.plan.client||a.plan.name||"").localeCompare(b.plan.client||b.plan.name||"","pt-BR"));
 }
+
+/**
+ * Dados para abrir a OS da próxima visita preventiva do plano (rascunho revisado pela pessoa).
+ * Visita vencida é proposta para hoje; futura, para a data prevista.
+ */
+export function pmocVisitOrderSeed(plan:PmocVisitPlan,due:string|undefined,today:string){
+  if(!validAgendaDate(today)||(!plan.customerId&&!norm(plan.client)))return null;
+  const date=due&&validAgendaDate(due)&&due>today?due:today;
+  const place=[plan.unit,plan.sector,plan.room].filter(Boolean).join(" • ");
+  const equipment=plan.equipmentIds?.length?` Equipamentos do plano: ${plan.equipmentIds.length}.`:"";
+  const dueText=due?` Prevista para ${due.split("-").reverse().join("/")}.`:"";
+  return {
+    customerId:plan.customerId,
+    customerName:plan.client,
+    date,
+    serviceType:"Manutenção preventiva",
+    priority:(due&&due<today?"Urgente":"Normal") as "Normal"|"Urgente",
+    description:`Visita PMOC — ${plan.name||"plano de manutenção"} (${plan.periodicity}).${dueText}${place?` Local: ${place}.`:""}${equipment} Registrar a execução no PMOC ao concluir e vincular esta OS ao plano.`,
+  };
+}
