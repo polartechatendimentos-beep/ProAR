@@ -4580,6 +4580,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       const field=orderFormRef.current?.querySelector<HTMLElement>(`[data-os-field="${orderProblem.field}"]`);
       const input=field?.querySelector<HTMLElement>("input,textarea,select");
       if(!field||!input)return;
+      for(let section=field.closest("details");section;section=section.parentElement?.closest("details")??null)section.open=true;
       field.scrollIntoView({block:"center",inline:"nearest"});
       input.focus({preventScroll:true});
     });
@@ -4699,7 +4700,8 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     }
     setOrderProblem(null);
     if(initialOrderSeed?.quickSchedule&&status==="Agendada"&&!orderAddress.trim()){
-      setReviewStatus(null);setOrderTab("Geral");setOrderSaveError("Informe o endereço da visita para agendar, ou guarde como rascunho.");return;
+      setReviewStatus(null);setOrderTab("Geral");setOrderSaveError("Informe o endereço da visita para agendar, ou guarde como rascunho.");
+      window.requestAnimationFrame(()=>{const details=orderFormRef.current?.querySelector<HTMLDetailsElement>("details.os-create-context");if(details){details.open=true;const address=details.querySelector<HTMLInputElement>('input[placeholder="Rua, número e cidade"]');address?.scrollIntoView({block:"center"});address?.focus({preventScroll:true});}});return;
     }
     if(!confirmed){setReviewStatus(status);return;}
     if(status==="Agendada"&&getScheduleWarnings().overlaps.length){setReviewStatus(status);return;}
@@ -4896,7 +4898,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
               </section>
 
               <details className="os-create-optional os-create-context">
-                <summary><MapPin size={15} aria-hidden="true"/> Local e equipe (opcional)</summary>
+                <summary><MapPin size={15} aria-hidden="true"/> Local e equipe {tech.trim()&&!/^(não definido|a definir)$/i.test(tech.trim())?`• ${tech}`:"• Técnico necessário para agendar"}</summary>
               <article className="os-create-card os-create-location">
                 <div className="os-create-card-head"><span><MapPin size={15}/> Local e endereço do atendimento</span></div>
                 {selectedClientData && <div className="os-location-lineage" aria-live="polite"><div><small>CLIENTE / PAGADOR</small><strong>{selectedClientData.name}</strong></div><div><small>SECRETARIA / ÓRGÃO</small><strong>{hierarchyLocation?.sector||"Não informado"}</strong></div><div><small>LOCAL DE EXECUÇÃO</small><strong>{hierarchyLocation?.unit||hierarchyLocation?.room||selectedClientData.address||"Endereço principal"}</strong></div></div>}
@@ -4915,7 +4917,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
               <article className="os-create-card os-create-assignment">
                 <div className="os-create-card-head"><span><UsersRound size={15}/> Técnico / Equipe Responsável</span></div>
                 <div className="os-assignment-toggle"><button type="button" className="active" aria-pressed="true"><UserRound size={16}/> Colaborador</button><button type="button" disabled title="Cadastre equipes no módulo de funcionários para habilitar"><UsersRound size={16}/> Equipe de Campo</button></div>
-                <label data-os-field="technician">Técnico empenhado<select value={tech} {...inputProblem("technician")} onChange={event=>{setTech(event.target.value);clearOrderProblem("technician");}}><option value="">Sem técnico atribuído • definir depois</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select>{fieldProblem("technician")}</label>
+                <label data-os-field="technician">Técnico responsável (obrigatório para agendar)<select value={tech} {...inputProblem("technician")} onChange={event=>{setTech(event.target.value);clearOrderProblem("technician");}}><option value="">Sem técnico atribuído • salvar como rascunho</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select>{fieldProblem("technician")}</label>
               </article>
               </details>
               <details className="os-create-card os-create-optional os-create-observations">
@@ -4994,6 +4996,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
         </div>
 
         {draftNotice&&<p role="status" className={draftNotice==="error"?"os-create-local-state os-create-inline-error":"os-create-local-state"}>{draftNotice==="saved"?"Rascunho neste aparelho • OS ainda não confirmada":"Rascunho não atualizado. Confira o armazenamento ou se a Nova OS está aberta em outra aba."}</p>}
+        {orderProblem&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>OS ainda não agendada.</strong> {orderProblem.message}</p>}
         {orderSaveError&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>Envio sem confirmação.</strong> {orderSaveError}</p>}
         <footer className="os-create-footer">
           <div className="os-create-footer-secondary"><button type="button" className="outline-btn os-create-cancel" onClick={requestClose}><X size={15}/>{draftNotice==="saved"?"Fechar":"Cancelar"}</button><button type="button" className="outline-btn os-create-draft-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Rascunho")} aria-label={offlineOrderDraft?"Revisar rascunho neste aparelho":"Revisar rascunho"}><FileText size={15}/>{offlineOrderDraft?"Rascunho neste aparelho":"Rascunho"}</button></div>
