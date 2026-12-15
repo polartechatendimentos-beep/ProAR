@@ -34,6 +34,29 @@ export async function commitNeonOperationalState(stateId: string, expectedRevisi
   return result[0]?.payload || null;
 }
 
+/** Reads only the employee authentication envelope from the tenant snapshot. */
+export async function readNeonEmployeeAuthorizationRows(keys:string[], signal?:AbortSignal) {
+ const url=neonDatabaseUrl();
+ if(!url)throw new Error("Neon não configurado");
+ const sql=neon(url);
+ return await sql.query(
+  `SELECT id,payload->>'_companyId' AS "companyId",
+     CASE WHEN jsonb_typeof(payload->'moduleRecords'->'Funcionários')='array' THEN (
+      SELECT COALESCE(jsonb_agg(jsonb_build_object(
+       'id',employee->'id','employeeUsername',employee->'employeeUsername',
+       'status',employee->'status','employeeRole',employee->'employeeRole',
+       'employeePermissions',employee->'employeePermissions','employeePasswordHash',employee->'employeePasswordHash',
+       'employeeAccessRevision',employee->'employeeAccessRevision',
+       'restrictLoginToWorkHours',employee->'restrictLoginToWorkHours',
+       'workdayStart',employee->'workdayStart','workdayEnd',employee->'workdayEnd'
+      )),'[]'::jsonb)
+      FROM jsonb_array_elements(payload->'moduleRecords'->'Funcionários') AS employees(employee)
+      WHERE jsonb_typeof(employee)='object'
+     ) END AS employees
+   FROM proar_state WHERE id=ANY($1::text[])`,[keys],{fetchOptions:{signal}},
+ ) as {id:string;companyId?:string;employees:unknown}[];
+}
+
 const supabaseBaseUrl = () =>
   (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://tnjkdurifalrdnttsova.supabase.co").replace(/\/$/, "");
 const supabaseServiceKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;

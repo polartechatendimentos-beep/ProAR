@@ -16,3 +16,33 @@ export function tenantEmployeeCandidate(payload:unknown,companyId:string,usernam
  if(matches.length>1)throw new Error("Cadastro de login duplicado. Solicite revisão do acesso.");
  return matches[0]||null;
 }
+
+/** The same normalized grants drive login and revalidation. Order-only changes do not revoke access. */
+export function employeeAuthorization(employee:EmployeeAuthRecord) {
+ const role=String(employee.employeeRole||"Utilizador");
+ const map=employee.employeePermissions;
+ const permissions=role==="Administrador"?["*"]:Object.entries(
+  map&&typeof map==="object"&&!Array.isArray(map)?map:{},
+ ).flatMap(([module,items])=>Array.isArray(items)&&items.includes("Visualizar")?
+  [module,...items.filter((value):value is string=>typeof value==="string").map(action=>`${module}:${action}`)] : []);
+ return {role,permissions:[...new Set(permissions)].sort()};
+}
+
+export function employeeIsActive(employee:EmployeeAuthRecord) {
+ const status=String(employee.status||"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ return !["inativo","inativa","desligado","desligada","afastado","afastada","cancelado","cancelada","bloqueado","bloqueada"].includes(status);
+}
+
+export function employeeAccessFields(employee:EmployeeAuthRecord){
+ return JSON.stringify([
+  String(employee.id||""),String(employee.employeeUsername||"").trim().toLowerCase(),
+  String(employee.employeePasswordHash||""),String(employee.status||""),employeeAuthorization(employee),
+  employee.restrictLoginToWorkHours===true,String(employee.workdayStart||""),String(employee.workdayEnd||""),
+ ]);
+}
+
+/** Revision is server-owned; presentation-only edits preserve it. */
+export function nextEmployeeAccessRevision(before:EmployeeAuthRecord|undefined,after:EmployeeAuthRecord,makeId:()=>string){
+ if(!before||employeeAccessFields(before)!==employeeAccessFields(after))return makeId();
+ return typeof before.employeeAccessRevision==="string"?before.employeeAccessRevision:undefined;
+}
