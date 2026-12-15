@@ -122,8 +122,9 @@ function mergeStates(states: StatePayload[]) {
 async function readState(db: { url: string; key: string }, id: string, expectedCompany?:string) {
   if (!id) return null;
   const response = await stateRest(db, `proar_state?id=eq.${encodeURIComponent(id)}&select=payload`);
-  if (!response.ok) return null;
+  if (!response.ok) throw new Error("Falha ao consultar o estado operacional.");
   const rows = await response.json() as { payload?: StatePayload }[];
+  if (!Array.isArray(rows) || rows.length > 1) throw new Error("Resposta inválida do estado operacional.");
   const payload=rows[0]?.payload;
   if(payload?._companyId&&expectedCompany&&String(payload._companyId)!==expectedCompany)return null;
   return payload ?? null;
@@ -224,7 +225,9 @@ export async function PUT(request: NextRequest) {
     beginPhase("database_read");
     const currentResponse = await stateRest(db, `proar_state?id=eq.${encodeURIComponent(id)}&select=payload`);
     if (!currentResponse.ok) throw new Error("Falha ao ler a versão vigente");
-    const currentRows = currentResponse.ok ? await currentResponse.json() as { payload?: StatePayload }[] : []; const current = currentRows[0]?.payload; const currentRevision = Number(current?._revision || 0); const baseRevision = Number(body._baseRevision || 0);
+    const currentRows = await currentResponse.json() as { payload?: StatePayload }[];
+    if (!Array.isArray(currentRows) || currentRows.length > 1 || (currentRows.length===1 && (!currentRows[0]?.payload || typeof currentRows[0].payload!=="object" || Array.isArray(currentRows[0].payload)))) throw new Error("Resposta inválida da versão vigente.");
+    const current = currentRows[0]?.payload; const currentRevision = Number(current?._revision || 0); const baseRevision = Number(body._baseRevision || 0);
     beginPhase("domain_validation");
     if(current?._companyId&&String(current._companyId)!==company)return respond({error:"Base operacional de outra empresa."},{status:403});
     if (current && baseRevision !== currentRevision) return respond({ error: "A base online possui uma versão mais recente.", conflict: true, state: projectOperationalState(current,session,p=>hasPermission(session,p as Permission)) }, { status: 409 });

@@ -11,6 +11,7 @@ import {canReadChat} from "@/lib/chatdesk-local";
 import {verifiedTimelineAddress,verifiedEnvelope} from "@/lib/chatdesk-timeline";
 import {attachmentHeaders,attachmentIndex,webmailAttachmentLimit,webmailAttachmentList} from "@/lib/webmail-attachments";
 import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
+import {savedWebmailAccounts,saveWebmailAccount} from "@/lib/webmail-persistence";
 
 import { readWebmailAccounts, webmailAccountId, webmailCookie as cookie, webmailLimit, webmailSessionSeconds, type WebmailLogin as Login } from "@/lib/webmail-accounts";
 
@@ -21,10 +22,14 @@ const json = (value: unknown, status = 200) => NextResponse.json(value, {status,
 type Scope = NonNullable<ReturnType<typeof chatAccess>>;
 class MailError extends Error {}
 function mailScope(scope:Scope) { return {company:scope.companyId,actor:scope.actor.username}; }
-function credentials(req:NextRequest,scope:Scope) {
-  return readWebmailAccounts(req.cookies.getAll(),mailScope(scope),decryptTenantSecret);
+async function credentials(req:NextRequest,scope:Scope) {
+  const saved=await savedWebmailAccounts(mailScope(scope));
+  for(const [id,entry] of readWebmailAccounts(req.cookies.getAll(),mailScope(scope),decryptTenantSecret)){
+    if(!saved.has(id)&&saved.size<webmailLimit)saved.set(id,entry);
+  }
+  return saved;
 }
-function accountList(accounts:ReturnType<typeof credentials>) {
+function accountList(accounts:Awaited<ReturnType<typeof credentials>>) {
   return Array.from(accounts.values(),({id,login})=>({id,address:login.user}));
 }
 async function withInbox<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
@@ -63,7 +68,8 @@ async function authorizedTimelineAddress(req:NextRequest,scope:Scope,phone:strin
 export async function GET(req: NextRequest) {
   const scope = chatAccess(req);
   if (!scope) return json({error:"Entre no Atendimento."},403);
-  const accounts = credentials(req,scope);
+  let accounts:Awaited<ReturnType<typeof credentials>>;
+  try{accounts=await credentials(req,scope);}catch{return json({error:"Armazenamento de e-mail temporariamente indisponível. Tente novamente."},503);}
   const query = req.nextUrl.searchParams;
   const available = accountList(accounts);
   if(query.has("context")&&!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Seu perfil não pode consultar clientes."},403);
@@ -185,17 +191,18 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const options = {httpOnly:true,secure:true,sameSite:"strict" as const,path:cookiePath};
-    const accounts = credentials(req,scope);
+    const accounts = await credentials(req,scope);
     if (body.action === "disconnect") {
       const selected = typeof body.account === "string" ? accounts.get(body.account) : accounts.values().next().value;
       if (!selected) return json({error:"Conta não está conectada."},404);
+      await saveWebmailAccount(mailScope(scope),selected.id,null);
       accounts.delete(selected.id);
       let backgroundRevoked=true;
       if(process.env.PROAR_INBOX_PUSH_OPERATOR){try{const {revokeInboxPush,pushCompany}=await import("@/lib/chatdesk-inbox-push-store");if(scope.companyId===pushCompany())await revokeInboxPush(scope.companyId,scope.actor.username);}catch{backgroundRevoked=false;}}
       const response = json({connected:accounts.size>0,accounts:accountList(accounts),backgroundRevoked});
       response.cookies.set(selected.name,"",{...options,maxAge:0});
       const legacy = readWebmailAccounts(req.cookies.getAll().filter((entry)=>entry.name===cookie),mailScope(scope),decryptTenantSecret);
-      if (selected.name!==cookie && legacy.has(selected.id)) response.cookies.set(cookie,"",{...options,maxAge:0});
+      if (legacy.has(selected.id)) response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }
     if (body.action === "connect") {
@@ -207,9 +214,13 @@ export async function POST(req: NextRequest) {
       const name = cookie+"_"+id;
       const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,...mailScope(scope),user,pass,until:Date.now()+webmailSessionSeconds*1000}));
       const previous = accounts.get(id);
-      accounts.set(id,{id,name,login:{user,pass}});
+      const remember=body.remember===true;
+      if(remember)await saveWebmailAccount(mailScope(scope),id,{user,pass});
+      else if(previous?.name==="")await saveWebmailAccount(mailScope(scope),id,null);
+      accounts.set(id,{id,name:remember?"":name,login:{user,pass}});
       const response = json({connected:true,accountId:id,accounts:accountList(accounts)});
-      response.cookies.set(name,sealed,{...options,maxAge:webmailSessionSeconds});
+      if(remember)response.cookies.set(name,"",{...options,maxAge:0});
+      else response.cookies.set(name,sealed,{...options,maxAge:webmailSessionSeconds});
       if (previous?.name === cookie) response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }

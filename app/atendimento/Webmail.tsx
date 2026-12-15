@@ -114,7 +114,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      if(ctrl.signal.aborted)return;
      setAccounts(data.accounts||[]);setList(data);setActive(data.accountId||"");
      if(data.accountId&&data.marker)markers.current[data.accountId]=data.marker;
-   }).catch(()=>{if(!ctrl.signal.aborted)setStatus("Não foi possível carregar a caixa. Use Atualizar para tentar novamente.");})
+   }).catch(()=>{if(!ctrl.signal.aborted)setSync("Não foi possível carregar a caixa. Tentaremos novamente ou use Atualizar.");})
      .finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});
    return ()=>ctrl.abort();
  },[api,onInbox]);
@@ -125,7 +125,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    else if(backToInbox.current){backToInbox.current=false;inboxTitle.current?.focus();}
  },[expanded,letter,onSelection]);
  useEffect(()=>{
-   if(!accounts.length||busy)return;
+   if(busy)return;
    const ctrl=new AbortController();
    const poll=async()=>{
      if(locked.current||document.visibilityState==="hidden"||Date.now()-lastPoll.current<interval-1000)return;
@@ -135,6 +135,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        if(ctrl.signal.aborted||locked.current)return;
        onInbox({...current.inbox,markers:current.markers});
        if(current.accounts.map(a=>a.id).join()!==accounts.map(a=>a.id).join())setAccounts(current.accounts);
+       if(!current.accounts.length&&!active){setSync("Nenhuma conta conectada. Conecte uma conta para continuar.");return;}
        if(active&&!current.accounts.some(a=>a.id===active)){
          setSync("A sessão desta conta expirou. Reconecte para continuar.");
          if(!draft.trim()){setList(empty);setLetter(null);setUid(0);setLabels({});setActive("");}
@@ -143,7 +144,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        for(const entry of current.markers){
          if(!entry.marker)continue;
          const prior=markers.current[entry.id];
-         if(prior&&prior!==entry.marker){
+         if((prior&&prior!==entry.marker)||(entry.id===active&&!list.connected)){
            setNewFor(old=>old.includes(entry.id)?old:[...old,entry.id]);
            if(entry.id===active&&!pages.length&&!filter.current.q&&!filter.current.unread){
              try{
@@ -161,7 +162,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    const timer=window.setInterval(()=>void poll(),interval);
    window.addEventListener("focus",poll);
    return ()=>{ctrl.abort();window.clearInterval(timer);window.removeEventListener("focus",poll);};
- },[api,accounts,active,pages.length,fetchBox,busy,draft,onInbox]);
+ },[api,accounts,active,pages.length,fetchBox,busy,draft,onInbox,list.connected]);
 
  async function openAccount(id:string){
    filter.current={q:"",unread:false};setSearch("");setUnread(false);
@@ -228,8 +229,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      {showForm&&<form className={styles.connect} onSubmit={event=>{
        event.preventDefault();if(!mayDiscard())return;
        const form=event.currentTarget,data=new FormData(form);
-       void run(async()=>{const result=await api<{accountId:string}>("",{action:"connect",user:data.get("user"),pass:data.get("pass")});form.reset();setAdding(false);await openAccount(result.accountId);});
-     }}><h3>Conectar conta da hospedagem</h3><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
+       void run(async()=>{const result=await api<{accountId:string}>("",{action:"connect",user:data.get("user"),pass:data.get("pass"),remember:data.get("remember")==="on"});form.reset();setAdding(false);await openAccount(result.accountId);});
+     }}><h3>Conectar conta da hospedagem</h3><small>Sem salvar, a sessão desta conta expira após 8 horas. Se optar por salvar, as credenciais ficam criptografadas no servidor, vinculadas ao seu usuário e empresa até desconectar.</small><label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254}/></label><label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512}/></label><label><input name="remember" type="checkbox"/> Manter conta conectada neste usuário</label><button className={styles.primary} disabled={busy}>Conectar caixa de entrada</button></form>}
      {(!account&&letter&&draft.trim())&&<div className={styles.connect}><p>Sessão expirada. Copie sua resposta antes de reconectar ou trocar de conta.</p><label>Rascunho<textarea readOnly value={draft}/></label></div>}
      {list.connected&&account&&<div className={styles.mailViewBar}><span><b>{account.address}</b><small>{fullMailbox?"Caixa completa":"Leitura"}</small></span><button type="button" aria-pressed={fullMailbox} onClick={()=>onMailboxView(!fullMailbox)}>{fullMailbox?"Voltar à leitura":"Caixa completa"}</button></div>}
      {list.connected&&account&&<div className={styles.columns} data-reading={!!letter} data-full={fullMailbox}>

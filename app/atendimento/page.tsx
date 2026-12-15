@@ -188,6 +188,9 @@ export default function Atendimento() {
   const queueScope = useRef("");
   const viewGeneration = useRef(0);
   const queueRequest = useRef(0);
+  const chatRequest = useRef(0);
+  const queueInFlight = useRef(0);
+  const chatInFlight = useRef(0);
   const selection = useRef("");
   const queueSearch = useRef<HTMLInputElement>(null);
   const queuePanel = useRef<HTMLDivElement>(null);
@@ -262,6 +265,7 @@ export default function Atendimento() {
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
+    queueInFlight.current++;
     try {
       const response = await fetch(`/api/atendimento?offset=${offset}`, { cache: "no-store", headers: requestHeaders() });
       if (run!==queueRequest.current) return;
@@ -302,18 +306,29 @@ export default function Atendimento() {
     } catch (error) {
       if (run===queueRequest.current) setLoadError(error instanceof Error ? error.message : "Falha ao carregar.");
     } finally {
+      queueInFlight.current--;
       if (run===queueRequest.current) setLoading(false);
     }
   }, [requestHeaders,resetQueueView,setSettings]);
   const loadChat = useCallback(async (phone: string) => {
     if (!phone) return;
     const scope=viewGeneration.current;
+    const run=++chatRequest.current;
+    chatInFlight.current++;
     try {
       const response = await fetch(`/api/atendimento?phone=${encodeURIComponent(phone)}`, { cache: "no-store", headers: requestHeaders() });
+      if ([401,403,404].includes(response.status)) {
+        if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) {
+          setChat(null);
+          setFeedback("Atendimento indisponível ou acesso encerrado.");
+        }
+        return;
+      }
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Atendimento indisponível.");
-      if (scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
-    } catch (error) { if (scope===viewGeneration.current && selection.current === phone) { setChat(null); setFeedback(error instanceof Error ? error.message : "Falha ao carregar."); } }
+      if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
+    } catch (error) { if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) { setFeedback(error instanceof Error ? error.message : "Falha ao carregar. Tente novamente."); } }
+    finally { chatInFlight.current--; }
   }, [requestHeaders]);
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -379,7 +394,7 @@ export default function Atendimento() {
   },[companyId,notificationActor,requestHeaders,loadChat]);
   useEffect(() => {
     if(signedOut || accessDenied) return;
-    const refreshVisible=()=>{if(document.visibilityState==="visible"){void loadQueue();if(selected)void loadChat(selected);}};
+    const refreshVisible=()=>{if(document.visibilityState==="visible"){if(!queueInFlight.current)void loadQueue();if(selected&&!chatInFlight.current)void loadChat(selected);}};
     const timer=window.setInterval(refreshVisible,15000);
     document.addEventListener("visibilitychange",refreshVisible);
     return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refreshVisible);};
