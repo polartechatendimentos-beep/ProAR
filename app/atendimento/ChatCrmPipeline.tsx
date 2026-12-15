@@ -148,6 +148,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Atualizar funil</button></header>
   {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+  {!denied&&children}
   {board&&<div className={styles.crmInsights} aria-label="Indicadores desta página do funil">
    <article><small>OPORTUNIDADES</small><strong>{visibleItems.length}</strong><span>{activeCount} em andamento</span></article>
    <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{sentCount}</strong><span>enviados ou aprovados</span></article>
@@ -270,6 +271,5 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    <button type="button" disabled={busy} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
    <button type="button" disabled={busy} onClick={()=>setConfirmation(null)}>Cancelar</button>
   </section>}
-  {!denied&&children}
  </section>;
 }
