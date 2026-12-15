@@ -111,9 +111,9 @@ html:not([data-proar-sidebar-compact="true"]) .app-shell .sidebar .nav-group but
     color:#fff!important;
   }
   :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] .nav-icon {
-    background:var(--brand-ink);border-radius:8px;
+    background:transparent!important;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--brand-ink) 70%,transparent));
   }
-  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] .nav-icon svg {color:#0b1b2b!important}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] .nav-icon svg {color:var(--brand-ink)!important}
   :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]):not(:disabled):hover {
     background:color-mix(in srgb,var(--brand-ink) 12%,transparent)!important;
   }
