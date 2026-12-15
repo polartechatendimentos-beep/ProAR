@@ -1,3 +1,7 @@
+import { buildWebmailMime } from "@/lib/webmail-mime";
+import { randomUUID } from "node:crypto";
+import type { SendMailOptions } from "nodemailer";
+import { discoverWebmailFolders, parseWebmailFolder, signedMailText, webmailRecipients, webmailSignature, type MailFolder } from "@/lib/webmail-folders";
 import { NextRequest, NextResponse } from "next/server";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
@@ -32,14 +36,56 @@ async function credentials(req:NextRequest,scope:Scope) {
 function accountList(accounts:Awaited<ReturnType<typeof credentials>>) {
   return Array.from(accounts.values(),({id,login})=>({id,address:login.user}));
 }
-async function withInbox<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
+async function withClient<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
   const client = new ImapFlow({host, port:993, secure:true, auth, logger:false, connectionTimeout:8000, greetingTimeout:8000, socketTimeout:15000});
   client.on("error", () => {});
+  try { await client.connect(); return await work(client); }
+  finally { client.close(); }
+}
+async function withInbox<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
+  return withClient(auth,async client=>{await client.mailboxOpen("INBOX",{readOnly:true});return work(client);});
+}
+async function openFolder(client:ImapFlow,folder:MailFolder,readOnly=true) {
+  const path=folder==="inbox"?"INBOX":discoverWebmailFolders(await client.list())[folder];
+  if(!path)throw new MailError("Esta pasta não foi encontrada na hospedagem.");
+  await client.mailboxOpen(path,{readOnly});
+}
+const signatureCookie=(id:string)=>"proar_mail_sig_"+id;
+function savedSignature(req:NextRequest,scope:Scope,id:string) {
   try {
-    await client.connect();
-    await client.mailboxOpen("INBOX", {readOnly:true});
-    return await work(client);
-  } finally { client.close(); }
+    const stored=JSON.parse(decryptTenantSecret(req.cookies.get(signatureCookie(id))?.value||""));
+    const {company,actor}=mailScope(scope);
+    return stored.purpose==="mail-signature"&&stored.company===company&&stored.actor===actor&&stored.account===id
+      ? webmailSignature(stored.text)||"" : "";
+  }catch{return "";}
+}
+async function boundedJson(req:NextRequest) {
+  const reader=req.body?.getReader();
+  if(!reader)throw new MailError("Solicitação vazia.");
+  const pieces:Uint8Array[]=[];
+  let size=0;
+  while(true){
+    const part=await reader.read();
+    if(part.done)break;
+    size+=part.value.byteLength;
+    if(size>3_100_000){void reader.cancel().catch(()=>{});throw new MailError("Limite de tamanho dos anexos excedido.");}
+    pieces.push(part.value);
+  }
+  try{return JSON.parse(Buffer.concat(pieces).toString("utf8"));}
+  catch{throw new MailError("Solicitação inválida.");}
+}
+function mailFiles(input:unknown):NonNullable<SendMailOptions["attachments"]> {
+  if(input===undefined)return [];
+  if(!Array.isArray(input)||input.length>5)throw new MailError("Anexe até cinco arquivos.");
+  let bytes=0;
+  return input.map(file=>{
+    if(!file||typeof file.name!=="string"||!file.name.trim()||file.name.length>180||
+      typeof file.content!=="string"||!file.content.length||file.content.length%4!==0||!/^[a-z0-9+/]+={0,2}$/i.test(file.content))throw new MailError("Anexo inválido.");
+    const content=Buffer.from(file.content,"base64");
+    bytes+=content.byteLength;
+    if(bytes>2_000_000)throw new MailError("Limite total de 2 MB para envio de anexos.");
+    return {filename:file.name.replace(/[\/\\\x00-\x1f\x7f]/g,"_"),content};
+  });
 }
 function messageId(uid: unknown) {
   const id = Number(uid);
@@ -64,6 +110,9 @@ async function authorizedTimelineAddress(req:NextRequest,scope:Scope,phone:strin
  const {canonicalCompanyId,state}=await reply.json();
  if(canonicalCompanyId!==scope.companyId||(state?._companyId&&state._companyId!==scope.companyId)||!Array.isArray(state?.customers))return null;
  return verifiedTimelineAddress(phone,state.customers);
+}
+function parsedAddresses(value:Awaited<ReturnType<typeof detail>>["to"]){
+  return (Array.isArray(value)?value:value?[value]:[]).flatMap(group=>group.value.flatMap(entry=>entry.address?[entry.address]:[])).join(", ");
 }
 export async function GET(req: NextRequest) {
   const scope = chatAccess(req);
@@ -127,6 +176,8 @@ export async function GET(req: NextRequest) {
     return json({accounts:available,markers:snapshots.map(({id,marker})=>({id,marker})),
       inbox:{items:snapshots.flatMap(s=>s.items),connected:available.length,unavailable:snapshots.filter(s=>!s.marker).length}});
   }
+  const folder=parseWebmailFolder(query.get("folder")??"inbox");
+  if(!folder)return json({error:"Pasta inválida."},400);
   if (query.has("attachment")) {
     const index=attachmentIndex(query.get("attachment"));
     const account=accounts.get(query.get("account")||"");
@@ -135,7 +186,7 @@ export async function GET(req: NextRequest) {
     if(!account)return json({error:"Esta caixa de e-mail não está conectada na sessão."},404);
     if(index===null||!/^\d{1,20}$/.test(validity)||!uid||!/^\d{1,10}$/.test(uid))return json({error:"Anexo inválido."},400);
     try {
-      const mail=await withInbox(account.login,client=>detail(client,messageId(uid),validity));
+      const mail=await withClient(account.login,async client=>{await openFolder(client,folder);return detail(client,messageId(uid),validity);});
       const part=mail.attachments[index];
       if(!part||!part.content.byteLength)return json({error:"Anexo não encontrado neste e-mail."},404);
       if(part.content.byteLength>webmailAttachmentLimit)return json({error:"Anexo acima do limite da Central. Abra no webmail da hospedagem."},413);
@@ -146,8 +197,11 @@ export async function GET(req: NextRequest) {
   const account = selected ? accounts.get(selected) : accounts.values().next().value;
   if (!account) return json({connected:false,accounts:available});
   const auth = account.login;
+  if(query.has("signature"))return query.get("account")?json({signature:savedSignature(req,scope,account.id)}):json({error:"Selecione uma conta."},400);
   try {
-    return await withInbox(auth,async client => {
+    return await withClient(auth,async client => {
+      if(query.has("folders"))return json({folders:Object.keys(discoverWebmailFolders(await client.list()))});
+      await openFolder(client,folder);
       if (!client.mailbox) throw new MailError("Caixa indisponível.");
       const validity = String(client.mailbox.uidValidity);
       if (query.has("uid")) {
@@ -170,7 +224,7 @@ export async function GET(req: NextRequest) {
         const autoSubmitted=String(mail.headers.get("auto-submitted")??"").trim().toLowerCase();
         const precedence=String(mail.headers.get("precedence")??"").trim().toLowerCase();
         const automatic=Boolean((autoSubmitted&&autoSubmitted!=="no")||["bulk","list","junk"].includes(precedence)||mail.headers.has("list-id"));
-        return json({connected:true, automatic, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo"),attachmentList:webmailAttachmentList(mail.attachments)});
+        return json({connected:true, automatic, recipient:(mail.replyTo || mail.from)?.value[0]?.address || "", subject:mail.subject || "", to:parsedAddresses(mail.to), ...(folder==="drafts"?{cc:parsedAddresses(mail.cc),bcc:parsedAddresses(mail.bcc)}:{}), text:(mail.text || "").slice(0,50000), from:mail.from?.text || "", attachments:mail.attachments.map(a=>a.filename || "Anexo"),attachmentList:webmailAttachmentList(mail.attachments)});
       }
       const before = query.get("before");
       if (before && query.get("validity") !== validity) throw new MailError("A caixa mudou. Atualize a lista.");
@@ -180,7 +234,7 @@ export async function GET(req: NextRequest) {
       const ordered = (ids || []).sort((a,b)=>b-a);
       const selected = ordered.slice(0,25);
       const rows = selected.length ? await client.fetchAll(selected,{envelope:true, flags:true,uid:true},{uid:true}) : [];
-      return json({connected:true, account:auth.user, accountId:account.id, accounts:available, marker:validity+":"+client.mailbox.uidNext, validity, more:ordered.length>25, messages:rows.sort((a,b)=>b.uid-a.uid).map(row=>({uid:row.uid,subject:row.envelope?.subject || "(Sem assunto)",from:row.envelope?.from?.map(a=>a.name ? a.name+" <"+a.address+">" : a.address).join(", ") || "",date:row.envelope?.date, unread:!row.flags?.has("\\Seen")}))});
+      return json({connected:true, account:auth.user, accountId:account.id, accounts:available, marker:validity+":"+client.mailbox.uidNext, validity, folder, more:ordered.length>25, messages:rows.sort((a,b)=>b.uid-a.uid).map(row=>({uid:row.uid,subject:row.envelope?.subject || "(Sem assunto)",from:(folder==="sent"?row.envelope?.to:row.envelope?.from)?.map(a=>a.name ? a.name+" <"+a.address+">" : a.address).join(", ") || "",date:row.envelope?.date, unread:!row.flags?.has("\\Seen")}))});
     });
   } catch (e) {return json({error:e instanceof MailError ? e.message : "Falha ao consultar a Locaweb. Atualize ou reconecte a conta."},502);}
 }
@@ -189,7 +243,8 @@ export async function POST(req: NextRequest) {
   const scope = chatAccess(req);
   if (!scope || req.headers.get("origin") !== req.nextUrl.origin) return json({error:"Acesso negado."},403);
   try {
-    const body = await req.json();
+    const body = await boundedJson(req);
+    if(!body||typeof body!=="object")return json({error:"Solicitação inválida."},400);
     const options = {httpOnly:true,secure:true,sameSite:"strict" as const,path:cookiePath};
     const accounts = await credentials(req,scope);
     if (body.action === "disconnect") {
@@ -207,10 +262,17 @@ export async function POST(req: NextRequest) {
     }
     if (body.action === "connect") {
       const user = String(body.user || "").trim(), pass = body.pass;
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user) || user.length>254 || typeof pass !== "string" || !pass.length || pass.length>512) return json({error:"Confira o e-mail e a senha."},400);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user) || user.length>254) return json({error:"Informe um endereço de e-mail válido.",field:"user"},400);
+      if (typeof pass !== "string" || !pass.length || pass.length>512) return json({error:"Informe a senha da conta de e-mail.",field:"pass"},400);
       const id = webmailAccountId(mailScope(scope),user);
       if (!accounts.has(id) && accounts.size>=webmailLimit) return json({error:"Limite de quatro contas. Desconecte uma para adicionar outra."},409);
-      await withInbox({user,pass}, async () => true);
+      try { await withInbox({user,pass}, async () => true); }
+      catch (error) {
+        if(error&&typeof error==="object"&&(("authenticationFailed" in error&&error.authenticationFailed===true)||("serverResponseCode" in error&&error.serverResponseCode==="AUTHENTICATIONFAILED"))){
+          return json({error:"A hospedagem não aceitou o e-mail ou a senha. Confira os dois dados e tente novamente.",field:"pass"},422);
+        }
+        return json({error:"Não foi possível acessar a hospedagem agora. Confira a conexão e tente novamente."},503);
+      }
       const name = cookie+"_"+id;
       const sealed = encryptTenantSecret(JSON.stringify({purpose:cookie,...mailScope(scope),user,pass,until:Date.now()+webmailSessionSeconds*1000}));
       const previous = accounts.get(id);
@@ -224,21 +286,96 @@ export async function POST(req: NextRequest) {
       if (previous?.name === cookie) response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
     }
-    const auth = typeof body.account === "string" ? accounts.get(body.account)?.login : undefined;
-    if (!auth || !scope.actor.canWrite) return json({error:"Reconecte a conta ou confira sua permissão de resposta."},403);
-    if (body.action !== "reply" || typeof body.text !== "string" || !body.text.trim() || body.text.length>20000) return json({error:"Resposta inválida."},400);
-    const mail = await withInbox(auth,client=>detail(client,messageId(body.uid),String(body.validity)));
-    const address = (mail.replyTo || mail.from)?.value[0]?.address;
+    const account = typeof body.account === "string" ? accounts.get(body.account) : undefined;
+    if (!account || !scope.actor.canWrite) return json({error:"Reconecte a conta ou confira sua permissão de escrita."},403);
+    const auth=account.login;
+    if(body.action==="signature"){
+      const text=webmailSignature(body.text);
+      if(text===null)return json({error:"Reduza a assinatura e use apenas texto."},400);
+      const response=json({signature:text});
+      response.cookies.set(signatureCookie(account.id),text?encryptTenantSecret(JSON.stringify({purpose:"mail-signature",...mailScope(scope),account:account.id,text})):"",{...options,maxAge:text?31536000:0});
+      return response;
+    }
+    const folder=parseWebmailFolder(body.folder??"inbox");
+    if(!folder)return json({error:"Pasta inválida."},400);
+    if(body.action==="move"||body.action==="read"){
+      const target=parseWebmailFolder(body.target);
+      if(body.action==="move"&&(!target||target===folder||!["inbox","junk","trash","archive"].includes(target)))return json({error:"Destino inválido."},400);
+      await withClient(auth,async client=>{
+        const paths=discoverWebmailFolders(await client.list());
+        if(!paths[folder])throw new MailError("A pasta não existe.");
+        await client.mailboxOpen(paths[folder]!,{readOnly:false});
+        if(!client.mailbox||String(client.mailbox.uidValidity)!==String(body.validity))throw new MailError("A caixa mudou. Atualize a lista.");
+        const uid=messageId(body.uid);
+        if(!await client.fetchOne(uid,{uid:true},{uid:true}))throw new MailError("Mensagem indisponível.");
+        if(body.action==="move"){
+          if(!target||!paths[target])throw new MailError("A pasta de destino não existe.");
+          if(!client.capabilities.has("MOVE"))throw new MailError("A hospedagem não permite mover mensagens com segurança pela Central.");
+          if(!await client.messageMove(uid,paths[target]!,{uid:true}))throw new MailError("A hospedagem não confirmou a mudança de pasta.");
+        }else{
+          if(typeof body.read!=="boolean")throw new MailError("Marcação inválida.");
+          const options={uid:true};
+          if(!(body.read?await client.messageFlagsAdd(uid,["\\Seen"],options):await client.messageFlagsRemove(uid,["\\Seen"],options)))throw new MailError("A hospedagem não confirmou a marcação.");
+        }
+      });
+      return json({updated:true});
+    }
+    if(!["reply","compose","forward","draft","resume"].includes(body.action)||typeof body.text!=="string"||!body.text.trim()||body.text.length>20000)return json({error:"Mensagem inválida."},400);
+    if(body.action==="resume"&&folder!=="drafts")return json({error:"Selecione um rascunho da hospedagem."},400);
+    if(body.timelinePhone!==undefined&&(body.action!=="reply"||folder!=="inbox"))return json({error:"Ação indisponível no histórico vinculado."},403);
+    const mail=body.action==="compose"||body.action==="draft"?null:await withClient(auth,async client=>{await openFolder(client,folder);return detail(client,messageId(body.uid),String(body.validity));});
+    const address=(mail?.replyTo||mail?.from)?.value[0]?.address;
     if(body.timelinePhone!==undefined){
       const expected=typeof body.timelinePhone==="string"?await authorizedTimelineAddress(req,scope,body.timelinePhone):null;
-      if(!expected||!verifiedEnvelope(mail.from?.value,expected)||!verifiedEnvelope((mail.replyTo||mail.from)?.value,expected))return json({error:"O destinatário não corresponde ao cadastro desta conversa."},403);
+      if(!expected||!verifiedEnvelope(mail?.from?.value,expected)||!verifiedEnvelope((mail?.replyTo||mail?.from)?.value,expected))return json({error:"O destinatário não corresponde ao cadastro desta conversa."},403);
     }
-    if (!address) return json({error:"Remetente sem endereço de resposta."},400);
+    const to=webmailRecipients(body.action==="reply"?address:body.to);
+    const cc=webmailRecipients(body.timelinePhone===undefined?body.cc??"":"");
+    const bcc=webmailRecipients(body.timelinePhone===undefined?body.bcc??"":"");
+    if(!to||(!to.length&&body.action!=="draft")||!cc||!bcc||new Set([...to,...cc,...bcc]).size>10)return json({error:"Confira os destinatários. Limite de dez endereços por mensagem."},400);
+    const subject=body.action==="reply"?(/^re:/i.test(mail?.subject||"")?mail?.subject:"Re: "+(mail?.subject||"")):body.subject;
+    if(typeof subject!=="string"||/[\r\n]/.test(subject)||subject.length>400||!subject.trim())return json({error:"Confira o assunto do e-mail."},400);
+    const signature=body.action==="draft"||body.useSignature===false?"":savedSignature(req,scope,account.id);
+    let text=signedMailText(body.text,signature);
+    let attachments=mailFiles(body.timelinePhone===undefined?body.attachments:undefined);
+    if(body.action==="forward"&&mail){
+      text+="\n\n---------- Mensagem encaminhada ----------\nDe: "+(mail.from?.text||"")+"\nAssunto: "+(mail.subject||"")+"\n\n"+(mail.text||"").slice(0,50000);
+    }
+    if((body.action==="forward"||body.action==="resume")&&mail&&body.includeOriginal===true){
+        const total=attachments.reduce((sum,file)=>sum+(Buffer.isBuffer(file.content)?file.content.length:0),0)+mail.attachments.reduce((sum,file)=>sum+file.content.length,0);
+        if(total>2_000_000||attachments.length+mail.attachments.length>5)throw new MailError("Os anexos excedem o limite de cinco arquivos ou 2 MB.");
+        attachments=[...attachments,...mail.attachments.map(a=>({filename:a.filename||"Anexo",content:a.content}))];
+    }
+    const messageIdHeader="<"+randomUUID()+"@"+auth.user.split("@").at(-1)+">";
+    const mailOptions:SendMailOptions={from:auth.user,to,cc,bcc,subject,text,attachments,messageId:messageIdHeader,
+      ...(body.action==="reply"&&mail?{inReplyTo:mail.messageId,references:[...(Array.isArray(mail.references)?mail.references:mail.references?[mail.references]:[]),...(mail.messageId?[mail.messageId]:[])]}:{})};
+    const {raw,envelope}=await buildWebmailMime(mailOptions,{from:auth.user,to,cc,bcc,privateDraft:body.action==="draft"});
+    if(body.action==="draft"){
+      await withClient(auth,async client=>{
+        const drafts=discoverWebmailFolders(await client.list()).drafts;
+        if(!drafts||!await client.append(drafts,raw,["\\Draft","\\Seen"]))throw new MailError("A hospedagem não confirmou o rascunho.");
+      });
+      return json({saved:true});
+    }
     const smtp = nodemailer.createTransport({host, port:465, secure:true, auth, connectionTimeout:10000, socketTimeout:20000, disableFileAccess:true, disableUrlAccess:true});
+    let result;
     try {
-      const result = await smtp.sendMail({from:auth.user,to:[{name:"",address}],subject:/^re:/i.test(mail.subject || "")?mail.subject:"Re: "+(mail.subject || ""),text:body.text.trim(),inReplyTo:mail.messageId,references:[...(Array.isArray(mail.references)?mail.references:mail.references?[mail.references]:[]),...(mail.messageId?[mail.messageId]:[])]});
-      if (!result.accepted.length) throw new Error();
-    } finally { smtp.close(); }
-    return json({sent:true});
-  } catch(e) { return json({error:e instanceof MailError ? e.message : "A Locaweb não confirmou a operação. Confira a conta antes de repetir."},502); }
+      // Stream-generated MIME may keep Bcc; the live MIME excludes it above. Only the SMTP envelope carries those addresses.
+      result=await smtp.sendMail({raw,envelope});
+      if(!result.accepted.length) return json({error:"A hospedagem não aceitou os destinatários."},422);
+    }catch{
+      return json({error:"O envio não foi confirmado. Confira Enviados antes de tentar novamente.",uncertain:true},502);
+    }finally{smtp.close();}
+    let archived=false;
+    try {
+      archived=await withClient(auth,async client=>{
+        const sent=discoverWebmailFolders(await client.list()).sent;
+        if(!sent)return false;
+        await client.mailboxOpen(sent,{readOnly:true});
+        const existing=await client.search({header:{"message-id":messageIdHeader}},{uid:true});
+        return Array.isArray(existing)&&Boolean(existing.length||await client.append(sent,raw,["\\Seen"]));
+      });
+    }catch{/* SMTP acceptance is not undone by a failed IMAP copy. */}
+    return json({sent:true,archived,rejected:result.rejected});
+  } catch(e) { return json({error:e instanceof MailError ? e.message : "A Locaweb não confirmou a operação. Confira a conta antes de repetir."},e instanceof MailError?400:502); }
 }

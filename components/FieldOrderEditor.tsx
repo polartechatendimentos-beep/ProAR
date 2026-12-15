@@ -1,4 +1,5 @@
 "use client";
+import {inferFeedbackTone,notifyFeedback} from "@/lib/ui-feedback";
 import type {FieldCatalogReceipt} from "@/lib/mobile-service-catalog";
 import {FieldServicePicker} from "./FieldServicePicker";
 import {automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps, type FieldOrderStep} from "@/lib/mobile-order-steps";
@@ -149,13 +150,15 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     // An authoritative receipt ends the submission. Local cleanup and refresh can fail
     // independently, but must never rewrite an already-confirmed command as pending.
     suppressDraft.current=true;latestDraft.current=null;submissionRef.current=undefined;setPendingSubmission(undefined);
-    setConfirmed(true);setNotice("OS confirmada no servidor.");
+    const message=sent.command.action==="start"?"Check-in registrado.":sent.command.action==="save"?"Execução salva com sucesso.":"Ordem de serviço concluída.";
+    setConfirmed(true);setNotice(message);
+    notifyFeedback({message,title:"Ordem de serviço",tone:"success"});
     const result=await runAfterOrderConfirmation(
       ()=>clearOrderDraft(scope,order.id),
       ()=>onSaved(sent.command.action==="finish"&&completedAt?{orderId:order.id,completedAt}:undefined,sent.command.action==="save"?"conclusao":undefined),
     );
-    if(!result.cleared)setNotice("OS confirmada no servidor. Não foi possível limpar a cópia deste aparelho.");
-    else if(!result.refreshed)setNotice("OS confirmada no servidor. Atualize a lista para ver o novo estado.");
+    if(!result.cleared)setNotice(message+" Não foi possível limpar a cópia deste aparelho.");
+    else if(!result.refreshed)setNotice(message+" Atualize a lista para ver o novo estado.");
   }
   async function retrySubmission(){
     if(operationLock.current||!submissionRef.current||submissionRef.current.blocked)return;
@@ -215,7 +218,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     <nav ref={stageNav} className={styles.osStepNav} aria-label="Etapas da ordem de serviço">
       {fieldOrderSteps.map((item,index)=><button key={item.id} type="button" aria-current={step===item.id?"step":undefined} disabled={item.id!=="chegada"&&!order.checkInAt} onClick={()=>changeStep(item.id)}>{index+1}. {item.label}</button>)}
     </nav>
-    {notice&&<p ref={noticeRef} role="alert" className={styles.warning}>{notice}</p>}
+    {notice&&<p ref={noticeRef} role={inferFeedbackTone(notice)==="error"?"alert":"status"} className={inferFeedbackTone(notice)==="success"?styles.successPanel:styles.warning}>{notice}</p>}
     <fieldset className={styles.editorFields} disabled={busy||confirmed||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)}>
     <section hidden={step!=="chegada"||review} className={styles.osStepPanel} aria-label="Chegada">
       <h3>Check-in</h3>
@@ -265,7 +268,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     </details>}
     {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} role="group" aria-label="Próxima ação da OS">
       {step==="chegada"?<button className={styles.primaryAction} type="button" disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onClick={()=>order.checkInAt?changeStep("execucao"):jumpTo("checkin")}>{order.checkInAt?"Registrar execução":"Ir para check-in"}</button>
-       :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){jumpTo("executedService");return;}if(!online){changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
+       :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){setNotice("Informe o serviço executado antes de registrar.");jumpTo("executedService");return;}if(!online){setNotice("Sem internet. O relatório continua no rascunho deste aparelho.");changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
        :<><p className={styles.osNextHint}>{pendingRequirements.length?`${pendingRequirements.length} pendência(s). O botão leva à primeira.`:"Revise os dados antes de confirmar a conclusão."}</p><button className={styles.finishAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(pendingRequirements.length)jumpTo(pendingRequirements[0].key);else setReview(true);}}>Concluir</button></>}
     </div>}
     </fieldset>

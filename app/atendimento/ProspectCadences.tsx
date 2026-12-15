@@ -94,7 +94,7 @@ export function ProspectCadences({companyId}:{companyId:string}){
   <div className={ui.board}>
    <section className={ui.list} aria-label="Cadências cadastradas">
     <div className={ui.listHeading}><strong>Cadências</strong><button type="button" disabled={pending||!saved||saved.cadences.length>=MAX_CADENCES} onClick={()=>choose(newCadence())}><Plus size={16} aria-hidden="true"/> Nova</button></div>
-    {pending&&!saved?<p>Carregando…</p>:!saved?<button type="button" onClick={()=>{setMessage("");reloadFromServer(n=>n+1);}}>Atualizar lista</button>:saved.cadences.length===0?<p>Nenhuma cadência cadastrada.</p>:saved.cadences.map(item=><button type="button" key={item.id} aria-pressed={draft?.id===item.id} disabled={pending} className={ui.cadenceCard} onClick={()=>choose(item)}><strong>{item.name}</strong><small>{labels[item.status]} · {item.steps.length} passo(s)</small></button>)}
+    {pending&&!saved?<p>Carregando…</p>:!saved?<button type="button" onClick={()=>{setMessage("");reloadFromServer(n=>n+1);}}>Atualizar lista</button>:saved.cadences.length===0?<p>Nenhuma cadência cadastrada.</p>:saved.cadences.map(item=><button type="button" key={item.id} aria-pressed={draft?.id===item.id} disabled={pending} className={ui.cadenceCard} data-status-tone={item.status==="revisao"?"automation":"neutral"} onClick={()=>choose(item)}><strong>{item.name}</strong><small>{labels[item.status]} · {item.steps.length} passo(s)</small></button>)}
     <dl className={ui.metrics} aria-label="Métricas de campanha">
      <div><dt>Aberturas</dt><dd>Sem medição</dd></div>
      <div><dt>Respostas</dt><dd>Sem medição</dd></div>
@@ -103,7 +103,7 @@ export function ProspectCadences({companyId}:{companyId:string}){
    </section>
    {draft?<section className={ui.builder} aria-label="Construtor de cadência">
     <label>Nome da cadência<input maxLength={100} value={draft.name} disabled={pending} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
-    <div className={ui.toolbar}><span>{labels[draft.status]}{dirty?" · alterações locais":""}</span>
+    <div className={ui.toolbar}><span data-status-tone={draft.status==="revisao"?"automation":"neutral"}>{labels[draft.status]}{dirty?" · alterações locais":""}</span>
      <button type="button" disabled={pending||conflict||!saved||!draft.name.trim()} onClick={()=>void save(draft.status)}>Salvar</button>
      {draft.status==="revisao"?<button type="button" disabled={pending||conflict||!saved||!draft.name.trim()} onClick={()=>void save("pausada")}>Pausar</button>:<button type="button" disabled={pending||conflict||!saved||!draft.name.trim()||!draft.steps.length} onClick={()=>void save("revisao")}>{draft.status==="pausada"?"Retomar revisão":"Ativar revisão"}</button>}
     </div>
@@ -111,7 +111,7 @@ export function ProspectCadences({companyId}:{companyId:string}){
     <ol className={ui.flow}>
      {draft.steps.map((step,i)=>{
       const Icon=step.channel==="email"?Mail:step.channel==="whatsapp"?MessageSquare:Workflow;
-      return <li key={step.id} className={ui.step}><span className={ui.dot} aria-hidden="true"><Icon size={16}/></span><div className={ui.stepText}><strong>{step.title}</strong><small>{channels[step.channel]} · {step.delayDays===0?"Sem espera":step.delayDays+" dia(s) após o "+(i===0?"início":"passo anterior")}</small></div><div className={ui.stepActions}>
+      return <li key={step.id} className={ui.step} data-status-tone={step.channel==="whatsapp"?"success":step.channel==="email"?"info":"automation"}><span className={ui.dot} aria-hidden="true"><Icon size={16}/></span><div className={ui.stepText}><strong>{step.title}</strong><small>{channels[step.channel]} · {step.delayDays===0?"Sem espera":step.delayDays+" dia(s) após o "+(i===0?"início":"passo anterior")}</small></div><div className={ui.stepActions}>
        <button type="button" disabled={pending||i===0} aria-label={"Subir passo "+(i+1)} onClick={()=>shift(i,-1)}><ArrowUp size={15} aria-hidden="true"/></button>
        <button type="button" disabled={pending||i===draft.steps.length-1} aria-label={"Descer passo "+(i+1)} onClick={()=>shift(i,1)}><ArrowDown size={15} aria-hidden="true"/></button>
        <button type="button" disabled={pending} aria-label={"Editar passo "+(i+1)} onClick={e=>openStep(step,e.currentTarget)}>Editar</button>

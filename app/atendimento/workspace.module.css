@@ -1231,23 +1231,30 @@
   }
 }
 
-/* Four mailbox accents drawn from the aqua-to-indigo reference. */
+/* Accent per mailbox; keep the base ProAR surfaces and channel semantics. */
 @media (forced-colors: none) {
   .workspace[data-proar-appearance="light"] {
-    --mail-turquesa:#00685a;--mail-petroleo:#086373;--mail-oceano:#185b99;--mail-indigo:#44468b;
+    --mail-roxo:#6b28ad;--mail-verde:#137044;--mail-amarelo:#725400;--mail-laranja:#9c410c;--mail-oceano:#185b99;
+    --mail-roxo-dot:#8c39d3;--mail-verde-dot:#20905d;--mail-amarelo-dot:#edba28;--mail-laranja-dot:#ef7b2e;
   }
   .workspace[data-proar-appearance="dark"] {
-    --mail-turquesa:#70e3cc;--mail-petroleo:#37c9d9;--mail-oceano:#70b8ff;--mail-indigo:#a1a7f6;
+    --mail-roxo:#c59aff;--mail-verde:#6ee7a7;--mail-amarelo:#ffdb65;--mail-laranja:#ff9e61;--mail-oceano:#70b8ff;
+    --mail-roxo-dot:var(--mail-roxo);--mail-verde-dot:var(--mail-verde);--mail-amarelo-dot:var(--mail-amarelo);--mail-laranja-dot:var(--mail-laranja);
   }
-  .workspace [data-mail-tone="turquesa"] {--mailbox-accent:var(--mail-turquesa)}
-  .workspace [data-mail-tone="petroleo"] {--mailbox-accent:var(--mail-petroleo)}
-  .workspace [data-mail-tone="oceano"] {--mailbox-accent:var(--mail-oceano)}
-  .workspace [data-mail-tone="indigo"] {--mailbox-accent:var(--mail-indigo)}
+  .workspace [data-mail-tone="roxo"] {--mailbox-accent:var(--mail-roxo);--mailbox-dot:var(--mail-roxo-dot)}
+  .workspace [data-mail-tone="verde"] {--mailbox-accent:var(--mail-verde);--mailbox-dot:var(--mail-verde-dot)}
+  .workspace [data-mail-tone="amarelo"] {--mailbox-accent:var(--mail-amarelo);--mailbox-dot:var(--mail-amarelo-dot)}
+  .workspace [data-mail-tone="laranja"] {--mailbox-accent:var(--mail-laranja);--mailbox-dot:var(--mail-laranja-dot)}
   .workspace .queueList .queueCard[data-channel=email] {
     --channel-mail:var(--mailbox-accent,var(--mail-oceano));
   }
   .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
   .workspace .queueControls .channelFilters [data-channel=email] svg {color:var(--mail-oceano)}
+  .workspace .timelineMailCard[data-mail-tone] {
+    border-inline-start:4px solid var(--mailbox-dot);
+    background:color-mix(in srgb,var(--mailbox-dot) 12%,var(--surface));
+  }
+  .workspace .timelineMailCard[data-mail-tone] small {color:var(--mailbox-accent)}
 }
 
 /* Central premium — hierarchy and compact desktop triage; existing channel/priority semantics remain. */
@@ -1742,3 +1749,34 @@
 .workspace .automationViews button {display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:14px;font-weight:600}
 .workspace .automationViews button[aria-pressed="true"] {background:color-mix(in srgb,var(--brand-swatch-rosa) 22%,transparent);border-color:color-mix(in srgb,var(--brand-swatch-rosa) 70%,transparent);color:var(--ink)}
 .workspace .automationViews button:last-child {margin-inline-start:auto;border-color:var(--line);color:var(--ink)}
+/* Status colors describe the action or condition, never the mailbox identity. */
+@media (forced-colors: none) {
+ .workspace[data-proar-appearance="light"] {
+   --status-success:#096540;--status-info:#1456a5;--status-warning:#795100;
+   --status-error:#aa2626;--status-automation:#6637a8;--status-neutral:#45566d;
+ }
+ .workspace[data-proar-appearance="dark"] {
+   --status-success:#6ee7a7;--status-info:#87bfff;--status-warning:#ffcf65;
+   --status-error:#ff8e8e;--status-automation:#c9abff;--status-neutral:#b1bed1;
+ }
+ .workspace [data-status-tone="success"] {--status-accent:var(--status-success)}
+ .workspace [data-status-tone="info"] {--status-accent:var(--status-info)}
+ .workspace [data-status-tone="warning"] {--status-accent:var(--status-warning)}
+ .workspace [data-status-tone="error"] {--status-accent:var(--status-error)}
+ .workspace [data-status-tone="automation"] {--status-accent:var(--status-automation)}
+ .workspace [data-status-tone="neutral"] {--status-accent:var(--status-neutral)}
+ .workspace.workspace .inboxStatus[data-status-tone] {
+   color:var(--status-accent)!important;
+   background:color-mix(in srgb,var(--status-accent) 10%,var(--surface))!important;
+   border:1px solid color-mix(in srgb,var(--status-accent) 35%,var(--line));
+ }
+}
+
+@media (forced-colors: none) {
+ .workspace.workspace .feedback[data-status-tone] {
+   color:var(--status-accent,var(--ink))!important;
+   border-color:color-mix(in srgb,var(--status-accent) 50%,var(--line))!important;
+   background:color-mix(in srgb,var(--status-accent) 12%,var(--surface))!important;
+ }
+ .workspace.workspace .feedback[data-status-tone]>span {color:var(--status-accent,var(--ink))!important}
+}

@@ -41,7 +41,7 @@ export function ChatCrmConversationStages({items,actor,now,hasMore,onLoadMore,on
   <div className={styles.columns} tabIndex={0} aria-label="Colunas da triagem comercial">
    {chatStages.map(stage=>{
     const cards=items.filter(item=>item.stage===stage);
-    return <section key={stage} className={styles.column} aria-label={stage} data-target={target===stage||undefined}
+    return <section key={stage} className={styles.column} aria-label={stage} data-status-tone={stage==="Concluído"?"success":stage==="Orçamento"||stage==="Aguardando cliente"?"warning":stage==="Em atendimento"?"info":"neutral"} data-target={target===stage||undefined}
      onDragOver={event=>{const move=dragging.current;if(!move||moving.current||!event.dataTransfer.types.includes(dragType)||!findMove(move,stage))return;event.preventDefault();event.dataTransfer.dropEffect="move";setTarget(stage);}}
      onDragLeave={event=>{if(!(event.relatedTarget instanceof Node&&event.currentTarget.contains(event.relatedTarget)))setTarget(previous=>previous===stage?null:previous);}}
      onDrop={event=>{const move=dragging.current;if(!move||!event.dataTransfer.types.includes(dragType))return;event.preventDefault();clearDrag();void submit(move,stage);}}>
