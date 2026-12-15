@@ -49,20 +49,26 @@ export function ChatGPTAssistant() {
       const result = await response.json();
       if (active) { setAvailable(result.authenticated === true); setConfigured(result.configured === true); }
     }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  // A base de conhecimento (~860 KB) só é baixada quando o assistente é aberto pela primeira vez.
+  const knowledgeRequested = useRef(false);
+  useEffect(() => {
+    if (!open || knowledgeRequested.current) return;
+    knowledgeRequested.current = true;
     void fetch("/api/ai-knowledge", { cache: "no-store" }).then(async response => {
-      if (!response.ok) return;
+      if (!response.ok) { knowledgeRequested.current = false; return; }
       const result = await response.json();
-      if (active) {
+      {
         setTrainingEntries(Array.isArray(result.entries) ? result.entries : []);
         const canManage = result.canManage === true;
         setCanManageTraining(canManage);
         if (canManage) void fetch("/api/ai-knowledge/suggestions", { cache: "no-store" })
-          .then(async pending => { if (pending.ok) { const queue = await pending.json(); if (active) setLearningSuggestions(Array.isArray(queue.suggestions) ? queue.suggestions : []); } })
+          .then(async pending => { if (pending.ok) { const queue = await pending.json(); setLearningSuggestions(Array.isArray(queue.suggestions) ? queue.suggestions : []); } })
           .catch(() => {});
       }
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+    }).catch(() => { knowledgeRequested.current = false; });
+  }, [open]);
 
   const openLearningSuggestion = (answerIndex: number) => {
     const source = [...messages.slice(0, answerIndex)].reverse().find(item => item.role === "user");
