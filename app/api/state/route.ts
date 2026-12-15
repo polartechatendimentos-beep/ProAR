@@ -154,6 +154,7 @@ async function consolidateLegacyState(db: { url: string; key: string }, id: stri
 
 export async function GET(request: NextRequest) {
   const session = sessionFor(request); if (!session) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
+  const projection={includeOnDemand:request.nextUrl?.searchParams.get("include")==="audit"};
   try {
     const company = companyKey(request, session); const db = await resolveTenantDb(company); if (!db.url || !db.key) throw new Error("Banco indisponível");
     const id = db.dedicated ? "main" : company;
@@ -168,11 +169,11 @@ export async function GET(request: NextRequest) {
         const state = await readState(db, candidate,company);
         if (state) states.push(state);
       }
-      return NextResponse.json({ state: projectOperationalState(mergeStates(states),session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: states.length });
+      return NextResponse.json({ state: projectOperationalState(mergeStates(states),session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: states.length });
     }
     if (session.companyId || db.dedicated) {
       const state = await readState(db, id,company);
-      return NextResponse.json({ state:projectOperationalState(state,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: db.dedicated, canonicalCompanyId: company });
+      return NextResponse.json({ state:projectOperationalState(state,session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: db.dedicated, canonicalCompanyId: company });
     }
 
     // Recuperação compatível de instalações legadas: alguns aparelhos gravavam em IDs diferentes.
@@ -192,9 +193,9 @@ export async function GET(request: NextRequest) {
       const confirmed=await consolidateLegacyState(db,id,canonical,consolidated);
       const latest=confirmed??await readState(db,id,company);
       if(!latest)throw new Error("A base operacional mudou durante a consolidação.");
-      return NextResponse.json({ state: projectOperationalState(latest,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: confirmed?states.length:0 });
+      return NextResponse.json({ state: projectOperationalState(latest,session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: confirmed?states.length:0 });
     }
-    return NextResponse.json({ state: projectOperationalState(merged,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: false, canonicalCompanyId: company });
+    return NextResponse.json({ state: projectOperationalState(merged,session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: false, canonicalCompanyId: company });
   } catch (error) {
     const descriptor=classifyProarError(error);
     const company=companyKey(request,session);
