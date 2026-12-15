@@ -18,7 +18,7 @@ const order={id:'OS-1',tech:'tecnico',client:'Cliente',status:'Aberta',fieldVers
 const state=()=>({customers:[],serviceOrders:[structuredClone(order)],moduleRecords:{},_revision:1});
 function setup({session={username:'tecnico',role:'Técnico'},journey=true,initialState}={}){
   let saved,journeyActive=journey;const context={company:'empresa',state:initialState || state(),db:{url:'neon://test',key:'test-only'},actor:{employeeId:'FUN-1'}};
-  const handlers=runInNewContext(source+'\n({post:POST,get:GET});',{
+  const handlers=runInNewContext(source+'\n({post:POST,get:GET});',{orderMediaStorageReady:()=>false,externalizeOrderMedia:async state=>({state,uploaded:0,kept:0}),blobMediaPut:async()=>{},
     NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,

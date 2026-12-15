@@ -13,6 +13,8 @@ import { createStateSnapshot } from "../../../lib/state-snapshots";
 import { recordSystemIncident } from "../../../lib/system-observability";
 import { classifyProarError } from "../../../lib/system-errors";
 import { guardTechnicianOsChanges } from "../../../lib/journey-gate";
+import { externalizeOrderMedia } from "../../../lib/order-media-store";
+import { blobMediaPut, orderMediaStorageReady } from "../../../lib/order-media-blob";
 import { FieldSupportError } from "../../../lib/field-support";
 import { appendCompletedPmocRepeats } from "../../../lib/pmoc-repeat";
 
@@ -244,7 +246,10 @@ export async function PUT(request: NextRequest) {
         }
       }
     }
-    const payload = { ...validated, _revision: currentRevision + 1, _updatedAt: new Date().toISOString(), _companyId: company };
+    beginPhase("media_upload");
+    // Fotos novas (ou antigas ainda em base64) viram arquivos privados; a OS guarda só o link.
+    const withMedia = orderMediaStorageReady() ? (await externalizeOrderMedia(validated as StatePayload, company, blobMediaPut)).state : validated;
+    const payload = { ...withMedia, _revision: currentRevision + 1, _updatedAt: new Date().toISOString(), _companyId: company };
     const updatedAt = new Date().toISOString();
     const previousUpdatedAt=Date.parse(String(current?._updatedAt||""));
     const checkpointDue=Boolean(current)&&(currentRevision%10===0||!Number.isFinite(previousUpdatedAt)||Date.now()-previousUpdatedAt>60*60*1000);
