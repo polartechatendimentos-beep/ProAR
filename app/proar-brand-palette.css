@@ -1,20 +1,20 @@
-/* PolarTech: tons inspirados na referência, a marca de cor não substitui os estados. */
+/* PolarTech: uma cor viva por área do sistema; a marca de cor não substitui os estados. */
 :root {
-  --brand-swatch-hortela:#c5dfd4; --brand-on-dark-hortela:#c4eee0; --brand-on-light-hortela:#236149;
-  --brand-swatch-verde-agua:#94c9ba; --brand-on-dark-verde-agua:#8ddfc9; --brand-on-light-verde-agua:#006450;
-  --brand-swatch-turquesa-claro:#62c5c6; --brand-on-dark-turquesa-claro:#80e0e5; --brand-on-light-turquesa-claro:#006575;
-  --brand-swatch-azul-turquesa:#238d98; --brand-on-dark-azul-turquesa:#53cddd; --brand-on-light-azul-turquesa:#006079;
-  --brand-swatch-azul-petroleo:#12616a; --brand-on-dark-azul-petroleo:#6fcac0; --brand-on-light-azul-petroleo:#075859;
-  --brand-swatch-azul-viridiano:#12495a; --brand-on-dark-azul-viridiano:#74d4c7; --brand-on-light-azul-viridiano:#005b51;
-  --brand-swatch-azul-oceano:#10394c; --brand-on-dark-azul-oceano:#78c2ff; --brand-on-light-azul-oceano:#13578a;
-  --brand-swatch-azul-marinho:#102c3e; --brand-on-dark-azul-marinho:#98b6f7; --brand-on-light-azul-marinho:#284b85;
-  --brand-swatch-azul-indigo:#202e48; --brand-on-dark-azul-indigo:#b9b7ff; --brand-on-light-azul-indigo:#4d4394;
-  --brand-swatch-azul-marinho-escuro:#111c2c; --brand-on-dark-azul-marinho-escuro:#a5bcdb; --brand-on-light-azul-marinho-escuro:#384e72;
-  --brand-swatch-ambar:#d6a354; --brand-on-dark-ambar:#f4ce8b; --brand-on-light-ambar:#785000;
-  --brand-swatch-violeta:#8b70bf; --brand-on-dark-violeta:#cdbbff; --brand-on-light-violeta:#62439a;
-  --brand-swatch-cobre:#ce875e; --brand-on-dark-cobre:#ffc3a1; --brand-on-light-cobre:#98451d;
-  --brand-swatch-rosa:#ca7ca5; --brand-on-dark-rosa:#f5b5d8; --brand-on-light-rosa:#96376d;
-  --brand-swatch-esmeralda:#4c9f80; --brand-on-dark-esmeralda:#9de3bd; --brand-on-light-esmeralda:#166345;
+  --brand-swatch-hortela:#86efac; --brand-on-dark-hortela:#86efac; --brand-on-light-hortela:#166534;
+  --brand-swatch-verde-agua:#5eead4; --brand-on-dark-verde-agua:#5eead4; --brand-on-light-verde-agua:#0f766e;
+  --brand-swatch-turquesa-claro:#67e8f9; --brand-on-dark-turquesa-claro:#67e8f9; --brand-on-light-turquesa-claro:#0e7490;
+  --brand-swatch-azul-turquesa:#22d3ee; --brand-on-dark-azul-turquesa:#22d3ee; --brand-on-light-azul-turquesa:#155e75;
+  --brand-swatch-azul-petroleo:#2dd4bf; --brand-on-dark-azul-petroleo:#2dd4bf; --brand-on-light-azul-petroleo:#115e59;
+  --brand-swatch-azul-viridiano:#a3e635; --brand-on-dark-azul-viridiano:#a3e635; --brand-on-light-azul-viridiano:#3f6212;
+  --brand-swatch-azul-oceano:#60a5fa; --brand-on-dark-azul-oceano:#60a5fa; --brand-on-light-azul-oceano:#1d4ed8;
+  --brand-swatch-azul-marinho:#93c5fd; --brand-on-dark-azul-marinho:#93c5fd; --brand-on-light-azul-marinho:#1e40af;
+  --brand-swatch-azul-indigo:#a5b4fc; --brand-on-dark-azul-indigo:#a5b4fc; --brand-on-light-azul-indigo:#4338ca;
+  --brand-swatch-azul-marinho-escuro:#cbd5e1; --brand-on-dark-azul-marinho-escuro:#cbd5e1; --brand-on-light-azul-marinho-escuro:#334155;
+  --brand-swatch-ambar:#fbbf24; --brand-on-dark-ambar:#fbbf24; --brand-on-light-ambar:#92400e;
+  --brand-swatch-violeta:#c4b5fd; --brand-on-dark-violeta:#c4b5fd; --brand-on-light-violeta:#6d28d9;
+  --brand-swatch-cobre:#fb923c; --brand-on-dark-cobre:#fb923c; --brand-on-light-cobre:#c2410c;
+  --brand-swatch-rosa:#f9a8d4; --brand-on-dark-rosa:#f9a8d4; --brand-on-light-rosa:#be185d;
+  --brand-swatch-esmeralda:#4ade80; --brand-on-dark-esmeralda:#4ade80; --brand-on-light-esmeralda:#14532d;
 }
 [data-proar-brand="hortela"] {--brand-ink-dark:var(--brand-on-dark-hortela);--brand-ink-light:var(--brand-on-light-hortela);--brand-swatch:var(--brand-swatch-hortela);}
 [data-proar-brand="verde-agua"] {--brand-ink-dark:var(--brand-on-dark-verde-agua);--brand-ink-light:var(--brand-on-light-verde-agua);--brand-swatch:var(--brand-swatch-verde-agua);}
@@ -78,7 +78,9 @@
 /* Realces departamentais: o fundo principal e a sinalização de estados permanecem intactos. */
 @media screen and (forced-colors:none) {
   :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]):not(:disabled) .nav-icon {
-    background:color-mix(in srgb,var(--brand-ink) 12%,transparent);
+    background:color-mix(in srgb,var(--brand-ink) 20%,transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand-ink) 38%,transparent);
+    border-radius:8px;
   }
   :root:not([data-proar-high-contrast="true"]) :is(.app-shell,.proar-ui-surface:not([data-proar-accessible="true"])) [data-proar-brand-nav]:not([aria-current="page"]):not(:disabled):hover {
     box-shadow:inset 0 -2px color-mix(in srgb,var(--brand-ink) 65%,transparent);
@@ -100,4 +102,30 @@ html:not([data-proar-sidebar-compact="true"]) .app-shell .sidebar .nav-group but
 }
 :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button:not([aria-current="page"]) {
   border-color: rgba(72, 119, 137, .28) !important;
+}
+
+/* Mais cor: o módulo aberto tinge o menu, o título e o topo do conteúdo. */
+@media screen and (forced-colors:none) {
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] {
+    background:linear-gradient(90deg,color-mix(in srgb,var(--brand-ink) 26%,transparent),color-mix(in srgb,var(--brand-ink) 8%,transparent))!important;
+    color:#fff!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] .nav-icon {
+    background:var(--brand-ink);border-radius:8px;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand][aria-current="page"] .nav-icon svg {color:#0b1b2b!important}
+  :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]):not(:disabled):hover {
+    background:color-mix(in srgb,var(--brand-ink) 12%,transparent)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .topbar {
+    box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--brand-ink) 80%,transparent);
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .page-content :is(h2,h3) > svg:first-child,
+  :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .page-content .panel-title svg {
+    color:var(--brand-ink)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .page-content > :first-child {
+    border-top:3px solid color-mix(in srgb,var(--brand-ink) 70%,transparent);
+    border-top-left-radius:12px;border-top-right-radius:12px;
+  }
 }

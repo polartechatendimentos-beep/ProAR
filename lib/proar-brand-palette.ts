@@ -2,13 +2,13 @@ export const brandTones = ["hortela","verde-agua","turquesa-claro","azul-turques
 export type BrandTone = typeof brandTones[number];
 
 const moduleBrands = new Map<string,BrandTone>(Object.entries<BrandTone>({
- "Painel inicial":"azul-oceano","Atividades":"azul-turquesa","Central de pendências":"azul-marinho",
+ "Painel inicial":"azul-oceano","Atividades":"azul-indigo","Central de pendências":"ambar",
  "Agenda":"turquesa-claro","Ordens de serviço":"azul-turquesa","Clientes":"hortela","Equipamentos":"azul-viridiano",
  "PMOC e conformidade":"verde-agua","Obras":"cobre","Estoque":"ambar","Base Técnica":"azul-marinho",
- "Orçamentos":"azul-indigo","Vendas":"azul-indigo","Licitações":"violeta","Serviços":"azul-turquesa",
- "Produtos":"azul-viridiano","Compras":"azul-petroleo","Fornecedores":"azul-petroleo","Financeiro":"esmeralda",
- "Fiscal":"azul-viridiano","Aprovações":"azul-marinho","Funcionários":"rosa","Relatórios":"azul-indigo",
- "Diagnósticos":"azul-marinho","Integridade do Sistema":"azul-viridiano","Configurações":"azul-marinho-escuro",
+ "Orçamentos":"violeta","Vendas":"azul-indigo","Licitações":"violeta","Serviços":"turquesa-claro",
+ "Produtos":"hortela","Compras":"azul-petroleo","Fornecedores":"cobre","Financeiro":"esmeralda",
+ "Fiscal":"esmeralda","Aprovações":"cobre","Funcionários":"rosa","Relatórios":"violeta",
+ "Diagnósticos":"rosa","Integridade do Sistema":"verde-agua","Configurações":"azul-marinho-escuro",
  "Atendimento":"azul-turquesa","Atendimentos":"azul-turquesa","CRM":"hortela","Prospecção IA":"azul-viridiano","Ações no sistema":"azul-petroleo",
  "Automações":"azul-indigo","E-mail":"azul-oceano",
  "Lembretes":"ambar","Assistente local":"violeta","Conexão":"verde-agua","Marketing":"rosa",
