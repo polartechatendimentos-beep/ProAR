@@ -67,7 +67,7 @@ test('PUT /api/state accepts only one of two simultaneous overlapping saves agai
    if(++reads<=2){if(reads===2)release();await barrier;}
    return Response.json([{payload:snapshot}]);
   };
-  const put=runInNewContext(source+'\nPUT;',{
+  const put=runInNewContext(source+'\nPUT;',{orderMediaStorageReady:()=>false,externalizeOrderMedia:async state=>({state,uploaded:0,kept:0}),blobMediaPut:async()=>{},
    process:{env:{}},NextResponse:{json:Response.json},createSaveTiming,
    readSession:()=>({companyId:'polartech-principal',username:'teste',role:'Administrador',permissions:['*']}),hasPermission:()=>true,
    resolveTenantDb:async()=>({url:direct?'https://neon.test':'https://rest.test',key:'test-only'}),
