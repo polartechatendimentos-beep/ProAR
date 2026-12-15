@@ -11,6 +11,7 @@ import {loyaltyReview} from "../../lib/chatdesk-loyalty-review";
 import {journeyPreview,type JourneyKind} from "../../lib/chatdesk-journey-preview";
 import {filterJourneyCandidates} from "../../lib/chatdesk-journey-conditions";
 import {journeyPlan} from "../../lib/chatdesk-journey-plan";
+import {journeyPreferences} from "../../lib/chatdesk-journey-preferences";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -29,7 +30,7 @@ function displayStage(item:Item){
 }
 
 
-export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string})=>void;children?:ReactNode}){
+export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
@@ -43,6 +44,14 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [journey,setJourney]=useState<JourneyKind|"all">("all");
  const [journeySource,setJourneySource]=useState("");
  const [journeyDelay,setJourneyDelay]=useState(1);
+ const [journeyTime,setJourneyTime]=useState("09:00");
+ const [dailyLimit,setDailyLimit]=useState(20);
+ const [businessDays,setBusinessDays]=useState(true);
+ const [excludedDates,setExcludedDates]=useState<string[]>([]);
+ const [excludedDate,setExcludedDate]=useState("");
+ const preferenceKey="proar:journey-planning:v1:"+companyId;
+ const [preferenceStatus,setPreferenceStatus]=useState("");
+ useEffect(()=>{try{const raw=localStorage.getItem(preferenceKey);const p=journeyPreferences(raw?JSON.parse(raw):null);setJourneyDelay(p.delay);setJourneyTime(p.time);setDailyLimit(p.dailyLimit);setBusinessDays(p.businessDays);setExcludedDates(p.excludedDates);}catch{setPreferenceStatus("Não foi possível ler as preferências locais.");}},[preferenceKey]);
  const [refresh,setRefresh]=useState(0);
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -118,7 +127,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const journeyGroups={recovery:recoveryItems,postSale:postSaleItems,maintenance:maintenanceItems,reactivation:reactivationItems,loyalty:loyaltyItems};
  const eligibleJourneyGroups=filterJourneyCandidates<{phone:string}>(journeyGroups,allItems,{source:journeySource,requireCustomer:true});
  const preview=journeyPreview(eligibleJourneyGroups,journey);
- const plannedTasks=journeyPlan(eligibleJourneyGroups,journey,agendaToday(),journeyDelay);
+ const plannedTasks=journeyPlan(eligibleJourneyGroups,journey,agendaToday(),journeyDelay,businessDays,excludedDates,dailyLimit);
  const journeySources=[...new Set(allItems.map(item=>item.source).filter((source):source is string=>Boolean(source)))].sort();
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
@@ -130,7 +139,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const sentCount=visibleItems.filter(item=>["sent","approved"].includes(displayStage(item))).length;
  const completedCount=visibleItems.filter(item=>["completed","invoiced","paid"].includes(displayStage(item))).length;
  const sourceSummary=leadSources.map(source=>{
-  const opportunities=visibleItems.filter(item=>item.source===source);
+  const opportunities=visibleItems.filter(item=>(item.source||"WhatsApp")===source);
   const converted=opportunities.filter(item=>Boolean(item.orderId)).length;
   return {source,count:opportunities.length,converted,rate:opportunities.length?Math.round(converted*100/opportunities.length):0};
  }).filter(item=>item.count>0);
@@ -149,7 +158,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   {board&&<section className={styles.crmRecoveryPanel} aria-label="Jornadas de relacionamento">
    <h3>Jornadas de relacionamento</h3>
    <small>Selecione uma jornada para revisar oportunidades nesta página. Nenhuma mensagem é disparada.</small>
-   <details><summary>Simular jornadas</summary><label>Origem do contato<select value={journeySource} onChange={event=>setJourneySource(event.target.value)}><option value="">Todas</option>{journeySources.map(source=><option key={source} value={source}>{source}</option>)}</select></label><small>Condições obrigatórias: cliente vinculado, contato elegível para revisão e ausência de tarefa pendente conforme dados do CRM. Filtro aplicado apenas à simulação.</small><div className={styles.crmRecoveryMetrics}><span><strong>{preview.total}</strong> contatos distintos</span><span><strong>{preview.overlap}</strong> sobreposições</span></div><small>Simulação local: prioridade de revisão recuperação, pós-venda, manutenção, reativação e fidelização. Não valida consentimento de marketing nem autoriza envio. Os números não representam toda a carteira.</small><label>Prazo sugerido para retorno<select value={journeyDelay} onChange={event=>setJourneyDelay(Number(event.target.value))}>{[0,1,3,7,15,30].map(days=><option key={days} value={days}>{days===0?"Hoje":days+" dias"}</option>)}</select></label><div className={styles.crmRecoveryMetrics}><span><strong>{plannedTasks.length}</strong> tarefas potenciais</span>{plannedTasks.length>0&&<span>Data sugerida: {plannedTasks[0].due.split("-").reverse().join("/")}</span>}</div><small>Planejamento somente: não grava tarefas, não reserva horários e não envia mensagens.</small>{onOpenFollowUp&&plannedTasks.length>0&&<button type="button" onClick={()=>{const next=plannedTasks[0];onOpenFollowUp(next.phone,{due:next.due,note:({recovery:"Revisar orçamento e preparar retorno comercial",postSale:"Revisar satisfação após serviço",maintenance:"Revisar necessidade de manutenção ou PMOC",reactivation:"Revisar oportunidade de reativação",loyalty:"Revisar relacionamento com cliente recorrente"})[next.kind]});}}>Preparar próxima tarefa</button>}</details>
+   <details><summary>Simular jornadas</summary><label>Origem do contato<select value={journeySource} onChange={event=>setJourneySource(event.target.value)}><option value="">Todas</option>{journeySources.map(source=><option key={source} value={source}>{source}</option>)}</select></label><small>Condições obrigatórias: cliente vinculado, contato elegível para revisão e ausência de tarefa pendente conforme dados do CRM. Filtro aplicado apenas à simulação.</small><div className={styles.crmRecoveryMetrics}><span><strong>{preview.total}</strong> contatos distintos</span><span><strong>{preview.overlap}</strong> sobreposições</span></div><small>Simulação local: prioridade de revisão recuperação, pós-venda, manutenção, reativação e fidelização. Não valida consentimento de marketing nem autoriza envio. Os números não representam toda a carteira.</small><label>Prazo sugerido para retorno<select value={journeyDelay} onChange={event=>setJourneyDelay(Number(event.target.value))}>{[0,1,3,7,15,30].map(days=><option key={days} value={days}>{days===0?"Hoje":days+" dias"}</option>)}</select></label><button type="button" onClick={()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(journeyPreferences({delay:journeyDelay,time:journeyTime,dailyLimit,businessDays,excludedDates})));setPreferenceStatus("Preferências salvas neste navegador.");}catch{setPreferenceStatus("Não foi possível salvar as preferências locais.");}}}>Salvar preferências neste navegador</button><small role="status">{preferenceStatus}</small><label>Limite diário de tarefas planejadas<select value={dailyLimit} onChange={event=>setDailyLimit(Number(event.target.value))}>{[5,10,20,50,0].map(limit=><option key={limit} value={limit}>{limit||"Sem limite"}</option>)}</select></label><small>Distribui somente esta simulação; não contabiliza tarefas já existentes.</small><label>Horário sugerido<select value={journeyTime} onChange={event=>setJourneyTime(event.target.value)}>{["08:00","09:00","10:00","11:00","13:00","14:00","15:00","16:00","17:00"].map(time=><option key={time} value={time}>{time}</option>)}</select></label><label><input type="checkbox" checked={businessDays} onChange={event=>setBusinessDays(event.target.checked)}/> Ajustar retorno para segunda a sexta</label><small>Se a data cair no fim de semana, sugere o próximo dia útil semanal. Não consulta disponibilidade da agenda.</small><details><summary>Datas indisponíveis ({excludedDates.length})</summary><label>Feriado ou fechamento<input type="date" value={excludedDate} onChange={event=>setExcludedDate(event.target.value)}/></label><button type="button" disabled={!excludedDate||excludedDates.includes(excludedDate)||excludedDates.length>=60} onClick={()=>{setExcludedDates(current=>[...current,excludedDate].sort());setExcludedDate("");}}>Adicionar data</button>{excludedDates.map(day=><div key={day}>{day.split("-").reverse().join("/")} <button type="button" onClick={()=>setExcludedDates(current=>current.filter(value=>value!==day))}>Remover</button></div>)}<small>Datas usadas no planejamento; podem ser salvas nas preferências deste navegador, não no calendário da empresa.</small></details><div className={styles.crmRecoveryMetrics}><span><strong>{plannedTasks.length}</strong> tarefas potenciais</span>{plannedTasks.length>0&&<span>Data sugerida: {plannedTasks[0].due.split("-").reverse().join("/")}</span>}</div><small>Planejamento somente: não grava tarefas, não reserva horários e não envia mensagens.</small>{onOpenFollowUp&&plannedTasks.length>0&&<button type="button" onClick={()=>{const next=plannedTasks[0];onOpenFollowUp(next.phone,{due:next.due,time:journeyTime,note:({recovery:"Revisar orçamento e preparar retorno comercial",postSale:"Revisar satisfação após serviço",maintenance:"Revisar necessidade de manutenção ou PMOC",reactivation:"Revisar oportunidade de reativação",loyalty:"Revisar relacionamento com cliente recorrente"})[next.kind]});}}>Preparar próxima tarefa</button>}</details>
    <label>Jornada<select value={journey} onChange={event=>setJourney(event.target.value as JourneyKind|"all")}>
     <option value="all">Todas as jornadas</option>
     <option value="recovery">Recuperação de orçamentos ({recoveryItems.length})</option>

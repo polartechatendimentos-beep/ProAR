@@ -52,3 +52,20 @@ Cobertura não exaustiva, geocodificação depende da fonte, dez categorias auto
 - Histórico limitado a 30 registros por oportunidade; alteração concorrente exige recarregar. Ao excluir a pesquisa ou remover a oportunidade, seu histórico é excluído; recusas persistentes permanecem. Limite de armazenamento agregado existente permanece aplicável.
 - Empresas bloqueadas, descartadas ou fora do raio não podem avançar ou programar novas tarefas; permite registro de encerramento. A perda de qualificação suspende tarefas comerciais de etapas avançadas.
 - Validar quadro, responsividade, filtros, valores, data, histórico, conflito, revisão de qualificação e isolamento entre empresas. Provedores geográficos, IA real, agenda/CRM/orçamentos integrados, consentimentos globais e automações externas permanecem pendentes.
+
+## Visão integrada no CRM
+- Administradores podem consultar oportunidades de todas as pesquisas na aba CRM, com paginação de 50 registros, filtros e indicadores. Identidades repetidas por OSM, e-mail ou telefone são sinalizadas; não ocorre fusão automática. Os totais contam registros, não empresas únicas, e valores são estimativas, não faturamento.
+- Conferir conversa existente exige oportunidade qualificada, dentro do raio, sem bloqueio conhecido e telefone revisado. O servidor consulta o atendimento da mesma empresa e recusa contato com opt-out ou revogação. Operador confirma identidade antes de abrir conversa. Nenhuma mensagem, cliente ou conversa é criada; a autorização de marketing continua independente.
+- Validar filtros, permissões, navegação, inexistência de atendimento, recusas e isolamento multiempresa. Conversão cadastral e criação de orçamento continuam pendentes.
+
+## Visitas comerciais: integração com agenda
+- Salve uma oportunidade qualificada com próxima tarefa de visita, data e telefone revisado. No CRM, consulte as oportunidades e abra Conferir visita. A API exige administrador, permissões de agenda e cliente, empresa correta, ausência de bloqueio conhecido e cadastro ativo e único. Recusa no atendimento impede a conferência.
+- Confirme a identidade do cadastro, endereço, data, horário, duração e técnico. A consulta reutiliza prepareDeskAction e verifica conflitos na agenda existente, sem persistir a OS. Não considera automaticamente o deslocamento ou a autorização da visita.
+- O botão de transferência preenche um rascunho no assistente operacional existente. O usuário precisa consultar os dados, revisar e confirmar no fluxo normal; ele revalida a agenda e grava somente após confirmação. A conferência não reserva horário nem cria vínculo automático entre OS e oportunidade. Alterações na qualificação após a transferência devem ser verificadas pelo operador. Nenhum disparo automático.
+- Testar cadastro inexistente/duplicado, bloqueios, data passada, conflito de técnico, troca de empresa, rascunho e revisão final. Validar com usuário autenticado antes de publicar.
+
+## Orçamentos de prospecção
+- Salve tarefa de proposta para oportunidade qualificada, dentro do raio e com telefone revisado. No CRM, selecione Preparar orçamento. A API verifica permissões, empresa, recusas conhecidas e cadastro ativo e único; mostra orçamentos não encerrados do cliente (até dez).
+- Confirme a identidade e, se houver outros orçamentos, a distinção da oportunidade. A gravação usa a revisão atual da pesquisa e do ERP, com confirmação de persistência. O identificador é determinístico por empresa, pesquisa e oportunidade, evitando repetir o mesmo rascunho. O vínculo é gravado no orçamento; não há atualização automática de etapa do funil.
+- Rascunho sem itens, preço ou validade; valor estimado do funil não é valor de orçamento. Complete e revise no módulo Orçamentos. Não envia proposta, não gera OS ou cobrança e não cria cliente. Não há transação atômica entre a pesquisa e o ERP; a revisão da pesquisa é conferida imediatamente antes da gravação, e o ERP usa controle de concorrência próprio.
+- Esta branch reaplica as etapas 8 e 9 sobre a produção ff2ebdb9, preservando as alterações recentes do Atendimento. Requer nova homologação integrada.

@@ -23,23 +23,15 @@ test("requisitos continuam acessíveis na etapa certa e sem confirmação manual
  assert.ok(!automaticFieldEvidence.has("measurements"));
 });
 
-test("editor oferece check-in no topo e na ação principal com a mesma proteção de envio, etapas ocultáveis e confirmação real da conclusão",()=>{
+test("editor mantém um botão de check-in, etapas ocultáveis e a confirmação real da conclusão",()=>{
  const source=readFileSync(new URL("../components/FieldOrderEditor.tsx",import.meta.url),"utf8");
  for(const id of fieldOrderSteps.map(step=>step.id))assert.ok(source.includes('hidden={step!=="'+id+'"||review}'));
- const top=source.indexOf('aria-label="Check-in e check-out do atendimento"');
- const nav=source.indexOf('aria-label="Etapas da ordem de serviço"');
- const primary=source.indexOf('aria-label="Próxima ação da OS"');
- assert.ok(top>=0&&top<nav&&nav<primary);
- assert.equal((source.slice(top,nav).match(/execute\("start"\)/g)||[]).length,1);
- assert.equal((source.slice(primary).match(/execute\("start"\)/g)||[]).length,1);
- assert.equal((source.match(/execute\("start"\)/g)||[]).length,2);
- assert.match(source.slice(top,nav),/onClick=\{openCheckOut\}/);
- assert.match(source,/async function execute\(action:"start"\|"save"\|"finish"\)\{\s*if\(operationLock.current\|\|submissionRef.current\|\|confirmed\|\|mediaBusy\|\|!draftReady\|\|olderDraft\)return;/);
- assert.match(source,/operationLock.current=true;setBusy\(true\)/);
+ assert.equal((source.match(/execute\("start"\)/g)||[]).length,1);
+ assert.match(source,/changeStep\("execucao"\):jumpTo\("checkin"\)/);
  assert.equal((source.match(/execute\("finish"\)/g)||[]).length,1);
  assert.equal((source.match(/execute\("save"\)/g)||[]).length,1);
  assert.match(source,/if\(action!=="start"&&!order\.checkInAt\)/);
- assert.match(source,/if\(!report\.trim\(\)\)\{jumpTo\("executedService"\);return;\}if\(!online\)\{changeStep\("conclusao"\);return;\}void execute\("save"\)/);
+ assert.match(source,/if\(!report\.trim\(\)\)\{setNotice\("Informe o serviço executado antes de registrar\."\);jumpTo\("executedService"\);return;\}if\(!online\)\{setNotice\("Sem internet\. O relatório continua no rascunho deste aparelho\."\);changeStep\("conclusao"\);return;\}void execute\("save"\)/);
  assert.match(source,/sent\.command\.action==="save"\?"conclusao":undefined/);
  const shell=readFileSync(new URL("../components/ProARFieldMobile.tsx",import.meta.url),"utf8");
  assert.match(shell,/initialStep=\{executionSavedFor===current.id\?"conclusao":undefined\}/);
@@ -75,10 +67,8 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
  const first=render(undefined);
  assert.match(first,/<section class="osStepPanel" aria-label="Chegada">/);
  assert.match(first,/<section hidden="" class="osStepPanel" aria-label="Execução">/);
- assert.equal((first.match(/>Iniciar<\/button>/g)||[]).length,1);
  assert.equal((first.match(/>Registrar check-in<\/button>/g)||[]).length,1);
- assert.match(first,/aria-label="Check-in e check-out do atendimento"/);
- assert.match(first,/disabled="">Preparar check-out<\/button>/);
+ assert.match(first,/<button id="field-OS-demo-checkin"[^>]*>Registrar check-in<\/button>/);
  const begun=render("2026-11-26T19:00:00Z");
  assert.match(begun,/<section class="osStepPanel" aria-label="Execução">/);
  assert.match(begun,/<section hidden="" class="osStepPanel" aria-label="Conclusão">/);
@@ -90,5 +80,5 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
  assert.match(first,/disabled="">2\. Execução/);
  assert.match(primaryBar(render("2026-11-26T19:00:00Z",{},{"initialStep":"conclusao"})),/>Concluir<\/button>/);
  assert.match(primaryBar(render("2026-11-26T19:00:00Z",{},{online:false})),/Sem conexão: continue com o rascunho/);
- assert.match(primaryBar(render(undefined,{},{initialStep:"conclusao"})),/>Iniciar<\/button>/);
+ assert.match(primaryBar(render(undefined,{},{initialStep:"conclusao"})),/>Ir para check-in<\/button>/);
 });

@@ -1,18 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-test("new order scheduling is in the Basic tab before service and product actions for municipal and other customers",async()=>{
+test("new order scheduling is in Básico after the report for municipal and other customers",async()=>{
  const page=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
  const start=page.indexOf('if (isNewOrder) return');
  const end=page.indexOf('return <div className="modal-layer"',start);
  const form=page.slice(start,end);
  const schedule=form.indexOf('aria-label="Data e horário do atendimento"');
  const tabs=form.indexOf('aria-label="Etapas da nova ordem"');
- const general=form.indexOf('orderTab === "Geral" &&');
- const services=form.indexOf('aria-label="Serviços e produtos"');
- assert.ok(tabs>=0&&tabs<general&&general<schedule&&schedule<services);
- const block=form.slice(schedule,services);
- assert.ok(!form.slice(general,schedule).includes("municipal-legacy-location"));
+ const basic=form.indexOf('{orderTab === "Geral" && <div className="os-create-general">');
+ const report=form.indexOf('id="os-create-service-text"',basic);
+ const location=form.indexOf('className="os-create-card os-create-location"',basic);
+ const services=form.indexOf('{orderTab === "Serviços e produtos" && <div className="os-create-tab-panel',basic);
+ assert.ok(tabs>=0&&tabs<basic&&basic<report&&report<schedule&&schedule<location&&location<services);
+ const block=form.slice(schedule,form.indexOf("</section>",schedule));
+ assert.match(page,/setReviewStatus\(null\);setOrderProblem\(issue\);setOrderTab\("Geral"\)/);
  assert.ok(block.includes('id="os-create-date"'));
  assert.ok(block.includes('id="os-create-time"'));
  assert.ok(!block.includes("municipal-legacy-location"));

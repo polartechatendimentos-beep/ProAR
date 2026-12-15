@@ -1,4 +1,5 @@
 "use client";
+import {inferFeedbackTone} from "@/lib/ui-feedback";
 import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Zap, Tag, History, MousePointer2, ArrowRightLeft, Flag, Check } from "lucide-react";
 import { AdditionalWhatsAppInbox } from "./AdditionalWhatsAppInbox";
 import { ReceptionDiagnosis } from "./ReceptionDiagnosis";
@@ -11,6 +12,8 @@ import { ChatCrmPipeline } from "./ChatCrmPipeline";
 import { ChatCrmConversationStages } from "./ChatCrmConversationStages";
 import { TimelineEmailCompose } from "./TimelineEmailCompose";
 import { mixedTimeline, timelineMailKey } from "@/lib/chatdesk-timeline";
+import { ProspectCrmOverview } from "./ProspectCrmOverview";
+import type {VisitDraft} from "./ProspectVisitReview";
 import { CompanyAttendanceProfile } from "./CompanyAttendanceProfile";
 import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type FormEvent } from "react";
@@ -72,6 +75,7 @@ const deliveryLabel = (value?: string) => value === "delivered" ? "Entrega confi
 const statusLabel = (value?: string) => value === "accepted" ? "Enviada ao WhatsApp; entrega não confirmada" : value === "processing" ? "Em processamento" : value === "blocked-optout" ? "Bloqueado por pedido do cliente" : value === "disconnected" ? "Desconectado; confira antes de reenviar" : value ? "Sem confirmação; conferir" : "";
 export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
+  const [visitDraft,setVisitDraft]=useState<{companyId:string;actor:string;draft:VisitDraft}|null>(null);
   const [webmailOpen, setWebmailOpen] = useState(false);
   const [mailSelection,setMailSelection]=useState<MailSelection|null>(null);
   const [mailPalette,setMailPalette]=useState<MailPalette>({});
@@ -97,6 +101,7 @@ export default function Atendimento() {
   const [timelineMail,setTimelineMail]=useState<{scope:string;items:MailPreview[];status:string}>({scope:"",items:[],status:""});
   const [emailPanel,setEmailPanel]=useState<{scope:string;open:boolean;messageKey?:string}>({scope:"",open:false});
   const [search, setSearch] = useState("");
+  const [recentFirst,setRecentFirst]=useState(false);
   const [threadQuery, setThreadQuery] = useState("");
   const [targetKey, setTargetKey] = useState("");
   const [linkedMessage,setLinkedMessage] = useState("");
@@ -185,6 +190,9 @@ export default function Atendimento() {
   const queueScope = useRef("");
   const viewGeneration = useRef(0);
   const queueRequest = useRef(0);
+  const chatRequest = useRef(0);
+  const queueInFlight = useRef(0);
+  const chatInFlight = useRef(0);
   const selection = useRef("");
   const queueSearch = useRef<HTMLInputElement>(null);
   const queuePanel = useRef<HTMLDivElement>(null);
@@ -255,10 +263,11 @@ export default function Atendimento() {
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setWebmailOpen(false);setInboxChannel("all");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false); setAssistantOpen(true);
+    setVisitDraft(null);setWebmailOpen(false);setInboxChannel("all");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false); setAssistantOpen(true);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
+    queueInFlight.current++;
     try {
       const response = await fetch(`/api/atendimento?offset=${offset}`, { cache: "no-store", headers: requestHeaders() });
       if (run!==queueRequest.current) return;
@@ -299,18 +308,29 @@ export default function Atendimento() {
     } catch (error) {
       if (run===queueRequest.current) setLoadError(error instanceof Error ? error.message : "Falha ao carregar.");
     } finally {
+      queueInFlight.current--;
       if (run===queueRequest.current) setLoading(false);
     }
   }, [requestHeaders,resetQueueView,setSettings]);
   const loadChat = useCallback(async (phone: string) => {
     if (!phone) return;
     const scope=viewGeneration.current;
+    const run=++chatRequest.current;
+    chatInFlight.current++;
     try {
       const response = await fetch(`/api/atendimento?phone=${encodeURIComponent(phone)}`, { cache: "no-store", headers: requestHeaders() });
+      if ([401,403,404].includes(response.status)) {
+        if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) {
+          setChat(null);
+          setFeedback("Atendimento indisponível ou acesso encerrado.");
+        }
+        return;
+      }
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Atendimento indisponível.");
-      if (scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
-    } catch (error) { if (scope===viewGeneration.current && selection.current === phone) { setChat(null); setFeedback(error instanceof Error ? error.message : "Falha ao carregar."); } }
+      if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
+    } catch (error) { if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) { setFeedback(error instanceof Error ? error.message : "Falha ao carregar. Tente novamente."); } }
+    finally { chatInFlight.current--; }
   }, [requestHeaders]);
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -376,7 +396,7 @@ export default function Atendimento() {
   },[companyId,notificationActor,requestHeaders,loadChat]);
   useEffect(() => {
     if(signedOut || accessDenied) return;
-    const refreshVisible=()=>{if(document.visibilityState==="visible"){void loadQueue();if(selected)void loadChat(selected);}};
+    const refreshVisible=()=>{if(document.visibilityState==="visible"){if(!queueInFlight.current)void loadQueue();if(selected&&!chatInFlight.current)void loadChat(selected);}};
     const timer=window.setInterval(refreshVisible,15000);
     document.addEventListener("visibilitychange",refreshVisible);
     return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refreshVisible);};
@@ -420,7 +440,7 @@ export default function Atendimento() {
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
   const supervisorOverdue=supervisorWaiting.filter(entry=>entry.elapsedMinutes>=responseTime);
   const supervisorAges=new Map(supervisorOverdue.map(entry=>[entry.chat.phone,entry.elapsedMinutes]));
-  const filtered = supervisorOnly&&queue?.actor.admin ? supervisorOverdue.map(entry=>entry.chat) : waitingOnly ? unansweredChats(matching,queueClock).map(entry=>entry.chat) : sortChatQueue(matching,queueClock);
+  const filtered = supervisorOnly&&queue?.actor.admin ? supervisorOverdue.map(entry=>entry.chat) : waitingOnly ? unansweredChats(matching,queueClock).map(entry=>entry.chat) : recentFirst ? [...matching].sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)) : sortChatQueue(matching,queueClock);
   const advancedQueueFilters=supervisorOnly||sector!=="Todos"||workFilter!=="all"||queueFilterActive;
   const onlyWhatsAppFilters=mine||waitingOnly||advancedQueueFilters;
   function clearAdvancedQueueFilters() {
@@ -430,12 +450,12 @@ export default function Atendimento() {
     clearAdvancedQueueFilters();setMine(mode==="mine");setWaitingOnly(mode==="waiting");
     if(mode!=="all")setInboxChannel("whatsapp");
   }
-  const unifiedRows=inboxItems(filtered,mailInbox.items,{channel:inboxChannel,search,whatsappFilters:onlyWhatsAppFilters,prioritized:item=>chatQueuePriority(item,queueClock).band<3});
+  const unifiedRows=inboxItems(filtered,mailInbox.items,{channel:inboxChannel,search,whatsappFilters:onlyWhatsAppFilters,prioritized:item=>!recentFirst&&chatQueuePriority(item,queueClock).band<3});
   const channelCounts={whatsapp:queue?.items.length||0,email:mailInbox.items.length,all:(queue?.items.length||0)+mailInbox.items.length};
   const queueSummary=chatdeskSummary(queue?.items||[],queueClock);
   const loadedUnanswered=queue?.actor.admin?unansweredChats(queue.items,queueClock):[];
   const loadedSlaBreaches=loadedUnanswered.filter(entry=>entry.elapsedMinutes>=responseTime).length;
-  const feedbackTone= /falha|erro|não foi possível|sem confirmação|bloquead/i.test(feedback) ? "error" : /sucesso|salv|confirmad|baixada|enviad|ativado|alteração efetuada|registrad/i.test(feedback) ? "success" : "info";
+  const feedbackTone=inferFeedbackTone(feedback);
   const nextChat=nextUnansweredChat(filtered,queueClock);
   const eligibleQueue=queue?eligibleChatQueue(queue.items,queue.actor,queue.companyId,queueClock,selected):[];
   const nextEligible=eligibleQueue[0];
@@ -632,7 +652,7 @@ export default function Atendimento() {
     <div className={styles.channelLayout} data-email={webmailOpen} data-ready={!!queue} data-desk-overview={!!queue&&tab==="Atendimentos"&&!webmailOpen&&!focused}>
     <div className={styles.operationalPane} hidden={webmailOpen && tab!=="Atendimentos" && !!queue}>
     {queue&&loadError&&<p className={styles.loadError} role="alert">{loadError}</p>}
-    {queue&&feedback&&<p className={styles.feedback} data-tone={feedbackTone} role={feedbackTone==="error"?"alert":"status"} aria-live={feedbackTone==="error"?"assertive":"polite"}><span aria-hidden="true">{feedbackTone==="error"?<AlertTriangle size={16}/>:feedbackTone==="success"?<CheckCircle2 size={16}/>:<Info size={16}/>}</span>{feedback}</p>}
+    {queue&&feedback&&<p className={styles.feedback} data-tone={feedbackTone} data-status-tone={feedbackTone==="change"?"info":feedbackTone} role={feedbackTone==="error"?"alert":"status"} aria-live={feedbackTone==="error"?"assertive":"polite"}><span aria-hidden="true">{feedbackTone==="error"?<AlertTriangle size={16}/>:feedbackTone==="success"?<CheckCircle2 size={16}/>:<Info size={16}/>}</span>{feedback}</p>}
     {!queue&&<div className={styles.initialView}><section className={styles.loginEmpty} aria-label="Acesso à central"><span className={styles.emptyIcon}><Headphones size={30} aria-hidden="true"/></span><h2>{loading?"Preparando sua central":signedOut?"Entre para acessar o atendimento":accessDenied?"Acesso não liberado":"Não foi possível carregar a central"}</h2><p>{loading?"Carregando as configurações da empresa e suas permissões de atendimento.":signedOut?"Use sua conta do ProAR para abrir as conversas e ferramentas da sua empresa.":accessDenied?loadError:"Tente carregar novamente. Se o problema continuar, volte ao ProAR."}</p>{!loading&&<div className={styles.landingActions}>{signedOut?<Link className={styles.primaryCta} href="/">Entrar no ProAR <ChevronRight size={16} aria-hidden="true"/></Link>:<><button className={styles.primaryCta} type="button" onClick={()=>void loadQueue()}>Tentar novamente <RefreshCw size={16} aria-hidden="true"/></button><Link className={styles.secondaryCta} href="/">Voltar ao ProAR</Link></>}</div>}</section></div>}
     {queue && tab === "Atendimentos" && <>{!webmailOpen&&!focused&&<details className={styles.supervisionDisclosure}><summary><ListFilter size={15} aria-hidden="true"/> Supervisão da fila <span>{queueSummary.waiting} aguardando{queue.hasMore?" · fila parcial":""}</span></summary><section className={styles.deskOverview} aria-label="Resumo da central — registros carregados"><article data-overview="mail"><span className={styles.overviewIcon}><MessageSquare size={21} aria-hidden="true"/></span><div><small>Conversas</small><strong>{channelCounts.all}</strong><span>Registros carregados{queue.hasMore?" · parcial":""}</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("all")}>Ver todas <ChevronRight size={12} aria-hidden="true"/></button></div></article><article data-overview="waiting"><span className={styles.overviewIcon}><Clock3 size={21} aria-hidden="true"/></span><div><small>Aguardando</small><strong>{queueSummary.waiting}</strong><span>Resposta no WhatsApp</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("waiting")}>Abrir fila <ChevronRight size={12} aria-hidden="true"/></button></div></article>{queue.actor.admin&&<article data-overview="sla"><span className={styles.overviewIcon}><AlertTriangle size={21} aria-hidden="true"/></span><div><small>SLA vencido</small><strong>{loadedSlaBreaches}</strong><span>Acima de {responseTime} min</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("sla")}>Ver atrasos <ChevronRight size={12} aria-hidden="true"/></button></div></article>}<article data-overview="unread"><span className={styles.overviewIcon}><Mail size={21} aria-hidden="true"/></span><div><small>E-mail</small><strong>{mailInbox.items.filter(item=>item.unread).length}</strong><span>{mailInbox.unavailable?"Caixa parcialmente indisponível":"Não lidos recentes"}</span><button className={styles.metricLink} type="button" onClick={()=>openBox(true)}>Abrir e-mail <ChevronRight size={12} aria-hidden="true"/></button></div></article></section>{inboxChannel!=="email" && nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
       <span className={styles.nextChatIcon} aria-hidden="true"><MessageSquare size={17}/></span>
@@ -674,7 +694,7 @@ export default function Atendimento() {
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
-        </section>}</details></>}
+        </section>}</details></>}<div className={styles.priorityBar}><ListFilter size={16} aria-hidden="true"/><strong>{supervisorOnly&&queue.actor.admin?"Espera mais antiga":waitingOnly?"Aguardando resposta":recentFirst?"Mais recentes":"Por prioridade"}</strong><button type="button" aria-pressed={recentFirst} onClick={()=>{setRecentFirst(value=>!value);setSupervisorOnly(false);setWaitingOnly(false);}}> {recentFirst?"Por prioridade":"Mais recentes"} </button><small>Registros carregados</small></div>
         {inboxChannel!=="whatsapp"&&mailInbox.unavailable>0&&<small className={styles.queueScope}>E-mail parcialmente indisponível. As conversas de WhatsApp continuam visíveis.</small>}
         {inboxChannel==="all"&&onlyWhatsAppFilters&&<small className={styles.queueScope}>Os filtros de atendimento ativos mostram só WhatsApp.</small>}
         {inboxChannel==="email"&&!mailInbox.connected&&<button type="button" onClick={()=>openBox()}>Conectar caixa de e-mail</button>}
@@ -688,7 +708,7 @@ export default function Atendimento() {
           const item=entry.chat;
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
-          return <Fragment key={item.phone}><div className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${!webmailOpen && selected === item.phone ? styles.selected : ""}`} aria-current={!webmailOpen&&selected===item.phone?"true":undefined} onClick={() => { setWebmailOpen(false);openQueueResult(item); setTab("Atendimentos"); }}><span className={styles.inboxAvatar} data-channel="whatsapp"><ContactAvatar name={item.name} stableKey={item.phone}/><i aria-hidden="true"><MessageSquare size={10}/></i></span><span className={styles.contactBody}><span className={styles.inboxCardHeader}><strong>{item.name || "Contato sem nome"}</strong>{item.updatedAt&&<time dateTime={item.updatedAt}>{inboxStamp(item.updatedAt)}</time>}</span><span className={styles.previewLine}>{(match?.text && messagePreview(match.text, search)) || item.messages.at(-1)?.text || "Sem mensagens"}</span><span className={styles.srOnly}>WhatsApp</span>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{(()=>{const level=chatServiceLevel(item,queueClock,serviceLevelSettings,queue?.settings.businessHours);const label=serviceLevelLabel(level);return label?<small className={level.state==="estourado"?styles.urgentBadge:styles.waitingBadge} data-sla={level.state} title={`Meta de primeira resposta: ${level.targetMinutes} min úteis (${item.sector}${level.urgent?", urgente":""})`}>{label}</small>:null;})()}{<>{priority.urgent ? <small className={styles.urgentBadge}>Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}>A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}>Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}>Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small className={styles.inboxStatus}>{item.sector} · {item.stage}</small>{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div></Fragment>;
+          return <Fragment key={item.phone}><div className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${!webmailOpen && selected === item.phone ? styles.selected : ""}`} aria-current={!webmailOpen&&selected===item.phone?"true":undefined} onClick={() => { setWebmailOpen(false);openQueueResult(item); setTab("Atendimentos"); }}><span className={styles.inboxAvatar} data-channel="whatsapp"><ContactAvatar name={item.name} stableKey={item.phone}/><i aria-hidden="true"><MessageSquare size={10}/></i></span><span className={styles.contactBody}><span className={styles.inboxCardHeader}><strong>{item.name || "Contato sem nome"}</strong>{item.updatedAt&&<time dateTime={item.updatedAt}>{inboxStamp(item.updatedAt)}</time>}</span><span className={styles.previewLine}>{(match?.text && messagePreview(match.text, search)) || item.messages.at(-1)?.text || "Sem mensagens"}</span><span className={styles.srOnly}>WhatsApp</span>{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{(()=>{const level=chatServiceLevel(item,queueClock,serviceLevelSettings,queue?.settings.businessHours);const label=serviceLevelLabel(level);return label?<small className={level.state==="estourado"?styles.urgentBadge:styles.waitingBadge} data-sla={level.state} title={`Meta de primeira resposta: ${level.targetMinutes} min úteis (${item.sector}${level.urgent?", urgente":""})`}>{label}</small>:null;})()}{<>{priority.urgent ? <small className={styles.urgentBadge}>Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}>A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}>Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}>Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={priority.deliveryIssue==="failed"?styles.urgentBadge:styles.waitingBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small className={styles.inboxStatus} data-status-tone={item.stage==="Concluído"?"success":item.stage==="Orçamento"||item.stage==="Aguardando cliente"?"warning":item.stage==="Em atendimento"?"info":"neutral"}>{item.sector} · {item.stage}</small>{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div></Fragment>;
         })}
         {inboxChannel!=="whatsapp"&&mailInbox.connected>0&&<button type="button" onClick={()=>openBox(true)}>Abrir caixa de e-mail completa</button>}
         {inboxChannel!=="email"&&queue.hasMore && <button disabled={busy} onClick={() => void loadQueue(queue.nextOffset)}>Carregar mais atendimentos</button>}
@@ -737,7 +757,7 @@ export default function Atendimento() {
           if(entry.kind==="mail") {
             const mail=entry.item,key=timelineMailKey(mail);
             return <Fragment key={"mail:"+key}>{day&&day!==previousDay&&<div className={styles.threadDay}><time dateTime={entry.at}>{day}</time></div>}
-              <article className={styles.timelineMailCard} aria-label="E-mail recebido"><small><Mail size={14} aria-hidden="true"/> E-mail recebido · {stamp(entry.at)}</small><strong>{mail.subject}</strong><span>{mail.sender} · {mail.address}</span><button type="button" onClick={()=>setEmailPanel({scope:timelineScope,open:true,messageKey:key})}>Responder e-mail</button></article>
+              <article className={styles.timelineMailCard} data-mail-tone={mailPalette[mail.accountId]} aria-label="E-mail recebido"><small><Mail size={14} aria-hidden="true"/> E-mail recebido · {stamp(entry.at)}</small><strong>{mail.subject}</strong><span>{mail.sender} · {mail.address}</span><button type="button" onClick={()=>setEmailPanel({scope:timelineScope,open:true,messageKey:key})}>Responder e-mail</button></article>
             </Fragment>;
           }
           const item=entry.item;
@@ -795,13 +815,14 @@ export default function Atendimento() {
         </section></>:<div className={styles.assistantEmpty}><section className={styles.contextIdle}><span className={styles.contextIdleIcon}><MousePointer2 size={27} aria-hidden="true"/></span><h3>Nenhuma conversa selecionada</h3><p>Abra uma conversa da fila para visualizar as informações e ações disponíveis.</p><dl>{([{icon:UserRound,label:"Cliente"},{icon:MessageSquare,label:"Canal"},{icon:Tag,label:"Tags"},{icon:Bell,label:"Lembretes"},{icon:UsersRound,label:"Responsável"},{icon:Flag,label:"Status do atendimento"}]).map(({icon:Icon,label})=><div key={label}><dt><Icon size={16} aria-hidden="true"/>{label}</dt><dd>—</dd></div>)}</dl><h3><Zap size={17} aria-hidden="true"/> Ações rápidas</h3><div className={styles.contextQuick}><button type="button" disabled><ArrowRightLeft size={19} aria-hidden="true"/> Transferir</button><button type="button" disabled><Check size={19} aria-hidden="true"/> Marcar respondida</button><button type="button" disabled><CalendarDays size={19} aria-hidden="true"/> Lembrete</button></div></section></div>}</div>{detailView!=="Detalhes"&&<section className={styles.detailHistory}><h3>{detailView==="Histórico"?"Histórico da conversa":"Anotações internas"}</h3>{!chat?<p>Selecione uma conversa para consultar os registros.</p>:<>{chat.messages.filter(item=>detailView==="Anotações"?item.direction==="note":item.direction!=="note").slice(-30).reverse().map(item=><article key={item.direction+":"+item.id}><small>{stamp(item.at)} · {item.actor||item.direction}</small><p>{item.text||"Sem texto"}</p></article>)}{!chat.messages.some(item=>detailView==="Anotações"?item.direction==="note":item.direction!=="note")&&<p>Nenhum registro carregado.</p>}{detailView==="Anotações"&&<button type="button" disabled={!canWrite} onClick={()=>{setNote(true);setMobilePane("conversa");}}>Adicionar nota interna</button>}</>}</section>}</aside>
     </div></>}
     {queue && tab === "Outros WhatsApps" && <AdditionalWhatsAppInbox key={companyId+":"+queue.actor.username} companyId={companyId} admin={queue.actor.admin} onMain={phone=>{setTab("Atendimentos");setInboxChannel("whatsapp");setWebmailOpen(false);if(phone)selectConversation(phone);else setMobilePane("fila");}}/>}
-    {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onOpenFollowUp={(phone,draft)=>{selectConversation(phone);setFollowUpDue(draft?`${draft.due}T09:00`:"");setFollowUpNote(draft?.note??"");setDetailView("Detalhes");setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");setTab("Atendimentos");}}>
+    {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onOpenFollowUp={(phone,draft)=>{selectConversation(phone);setFollowUpDue(draft?`${draft.due}T${draft.time&&/^(08|09|10|11|13|14|15|16|17):00$/.test(draft.time)?draft.time:"09:00"}`:"");setFollowUpNote(draft?.note??"");setDetailView("Detalhes");setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");setTab("Atendimentos");}}>
+      {queue.actor.admin && <ProspectCrmOverview key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onProspect={()=>setTab("Prospecção IA")} onVisit={draft=>{setVisitDraft({companyId,actor:queue.actor.username,draft});setWebmailOpen(false);setTab("Ações no sistema");}}/>}
       <ChatCrmConversationStages items={queue.items} actor={queue.actor} now={queueClock} hasMore={queue.hasMore} onLoadMore={()=>void loadQueue(queue.nextOffset)} onOpen={phone=>{selectConversation(phone);setTab("Atendimentos");}} onMove={moveCrmStage}/>
     </ChatCrmPipeline>}
-    {queue && tab === "Ações no sistema" && <ChatdeskSystemActions key={companyId+":"+(chat?.phone||"")} companyId={companyId} phone={chat?.phone} name={chat?.name} intake={chat?.intake}/>}
+    {queue && tab === "Ações no sistema" && <ChatdeskSystemActions key={companyId+":"+(chat?.phone||"")+":"+(visitDraft?.draft.customerId||"")} companyId={companyId} phone={chat?.phone} name={chat?.name} intake={chat?.intake} visitDraft={visitDraft?.companyId===companyId&&visitDraft.actor===queue.actor.username?visitDraft.draft:undefined}/>}
     {queue?.actor.admin && tab === "Lembretes" && <section className={styles.panel}><span className={styles.badge}>MONITORAMENTO OPERACIONAL</span><h2>Qualidade do atendimento</h2><div className={styles.contextStats}><span>Aguardando resposta: <b>{queueSummary.waiting}</b></span><span>Sem responsável: <b>{queueSummary.unassigned}</b></span><span>Falhas de entrega na fila: <b>{queue.items.filter(item=>chatQueuePriority(item,queueClock).deliveryIssue).length}</b></span><span>Atualizados hoje: <b>{queueSummary.today}</b></span></div><p>Indicadores das conversas carregadas e autorizadas; não representam toda a base. Aceitação pelo WhatsApp não confirma entrega.</p><button type="button" onClick={()=>{setTab("Atendimentos");setWorkFilter("delivery");}}>Ver problemas de envio</button><button type="button" onClick={()=>{setTab("Atendimentos");setWorkFilter("unassigned");}}>Ver sem responsável</button></section>}
     {queue?.actor.admin && tab === "Lembretes" && <section className={styles.panel}><h2>Histórico de mensagens e lembretes</h2><p>Tentativas registradas exclusivamente nesta empresa. Aceitação pelo servidor não comprova entrega.</p><div className={styles.historyFilters}><label>Telefone<input type="search" value={historyFilter} onChange={event => setHistoryFilter(event.target.value)} placeholder="Filtrar destinatário"/></label><label>Data<input type="date" value={historyDate} onChange={event => setHistoryDate(event.target.value)}/></label><button type="button" onClick={() => { setHistoryFilter(""); setHistoryDate(""); }}>Limpar filtros</button></div>{!filteredHistory.length && <p>{queue.history.length ? "Nenhum registro corresponde aos filtros." : "Nenhuma tentativa registrada."}</p>}<div className={styles.tableWrap}><table><thead><tr><th>Data</th><th>Destinatário</th><th>Estado</th><th>Observação</th></tr></thead><tbody>{filteredHistory.map((item, index) => <tr key={`${item.createdAt}-${index}`}><td>{stamp(item.createdAt)}</td><td>{item.recipient}</td><td>{statusLabel(item.status)}</td><td>{item.error || "—"}</td></tr>)}</tbody></table></div></section>}
-    {queue?.actor.admin&&companyId&&<div hidden={tab!=="Prospecção IA"||webmailOpen}><ProspectPanel key={JSON.stringify([companyId,queue.actor.username])} companyId={companyId} companyName={queue.settings.companyName||""} onCampaigns={()=>{setWebmailOpen(false);setTab("Automações");}}/></div>}
+    {queue?.actor.admin&&companyId&&<div hidden={tab!=="Prospecção IA"||webmailOpen}><ProspectPanel key={JSON.stringify([companyId,queue.actor.username])} companyId={companyId} operator={queue.actor.username} companyName={queue.settings.companyName||""} onCampaigns={()=>{setWebmailOpen(false);setTab("Automações");}}/></div>}
     {queue?.actor.admin&&tab==="Automações"&&<nav className={styles.automationViews} aria-label="Seções de automações">{automationViews.map(view=><button key={view} type="button" aria-pressed={automationView===view} onClick={()=>setAutomationView(view)}>{view}</button>)}<button type="button" onClick={()=>setTab("Assistente local")}>Assistente da empresa <ChevronRight size={14} aria-hidden="true"/></button></nav>}
     {queue?.actor.admin&&companyId&&<div hidden={tab!=="Automações"||automationView!=="Rascunhos de mensagens"}><MessageFlowDrafts key={JSON.stringify([companyId,queue.actor.username])} companyId={companyId} companyName={queue.settings.companyName}/></div>}
     {queue?.actor.admin&&companyId&&<div hidden={tab!=="Automações"||automationView!=="Transmissões"}><BroadcastDraftPanel key={JSON.stringify([companyId,queue.actor.username])} companyId={companyId}/></div>}

@@ -3793,7 +3793,7 @@ function EmployeesWorkspace({ records, serviceOrders, onOpen, onUpdate, onDelete
     setSaving(true);setSaveError(false);setSaveNotice("");
     try{
       const updated=loginChanged?{...draft,employeeUsername:username,...(loginPassword?{employeePasswordHash:await passwordHash(loginPassword)}:{})}:draft;
-      if(await onUpdate("Funcionários",updated)){setSelected(updated);setDraft({...updated});setLoginPassword("");setLoginConfirmation("");setSaveNotice("Cadastro confirmado no banco. Alterações de login serão usadas no próximo acesso.");}
+      if(await onUpdate("Funcionários",updated)){setSelected(updated);setDraft({...updated});setLoginPassword("");setLoginConfirmation("");setSaveNotice("Cadastro salvo com sucesso. Alterações de login valem no próximo acesso.");}
       else showSaveError("Gravação não confirmada. Revise o aviso do sistema e tente novamente.");
     }catch{showSaveError("Falha ao salvar. O cadastro permanece em edição.");}
     finally{setSaving(false);}
@@ -5690,10 +5690,10 @@ export default function Home() {
     setSavedMessage("");
   }, [savedMessage]);
   const persistSharedState = async (nextCustomers:Customer[],nextOrders:ServiceOrder[],nextModules:Record<string,ModuleRecord[]>,queueOffline=true,onConfirmed?:(state:ConfirmedState)=>boolean):Promise<boolean>=>{
-    if(desktopWriteLock.current || desktopSyncLock.current){setSavedMessage("Há outra gravação em andamento. Aguarde a confirmação e tente novamente.");return false;}
+    if(desktopWriteLock.current || desktopSyncLock.current){setSavedMessage("Já existe uma operação em andamento. Aguarde antes de tentar novamente.");return false;}
     const payload={companyId:desktopCompany,customers:nextCustomers,serviceOrders:nextOrders,moduleRecords:nextModules,_baseRevision:stateRevision};
     if(!navigator.onLine || databaseMode==="degraded"){
-      if(!queueOffline || !localScope || activeQueueScope.current!==localScope){setSavedMessage("Sem confirmação do banco. Os campos continuam em edição.");return false;}
+      if(!queueOffline || !localScope || activeQueueScope.current!==localScope){setSavedMessage("Não foi possível salvar agora. Seus dados continuam em edição.");return false;}
       try{
         const before={customers:customerRecords,serviceOrders,moduleRecords};
         const after={customers:nextCustomers,serviceOrders:nextOrders,moduleRecords:nextModules};
@@ -5702,7 +5702,7 @@ export default function Home() {
         enqueueDesktopOperation(localStorage,localScope,{id:crypto.randomUUID(),at:new Date().toISOString(),changes});
         refreshDesktopQueue();
       }catch(error){setSavedMessage(error instanceof Error?error.message:"Não foi possível guardar esta tentativa neste aparelho.");return false;}
-      setSavedMessage("Alteração guardada neste aparelho. O banco ainda não confirmou.");
+      setSavedMessage("Alteração guardada neste aparelho. Aguardando sincronização.");
       return false;
     }
     desktopWriteLock.current=true;
@@ -5711,7 +5711,7 @@ export default function Home() {
       setCustomerRecords(confirmedCustomers);setServiceOrders(confirmedOrders);setModuleRecords(confirmedModules);setStateRevision(Number(state._revision||0));
       cacheDesktopView(confirmedCustomers,confirmedOrders,confirmedModules);
     };
-    setSyncPhase("syncing");setSavedMessage("Enviando alterações para confirmação no banco…");
+    setSyncPhase("syncing");
     try{
       const response=await fetch(`/api/state?company=${encodeURIComponent(activeCompany.id)}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const body=await response.json().catch(()=>null),outcome=stateSaveOutcome(response.status,body,stateRevision);
@@ -5721,7 +5721,7 @@ export default function Home() {
         setSavedMessage("Não foi salvo: "+outcome.error);setSyncPhase("idle");return false;
       }
       applyConfirmed(outcome.state);
-      if(onConfirmed && !onConfirmed(outcome.state)){setSavedMessage("O banco não devolveu este registro confirmado. Confira a revisão antes de repetir.");setSyncPhase("idle");return false;}
+      if(onConfirmed && !onConfirmed(outcome.state)){setSavedMessage("O salvamento não foi confirmado. Atualize a tela antes de tentar novamente.");setSyncPhase("idle");return false;}
       setSyncPhase("complete");window.setTimeout(()=>setSyncPhase("idle"),1000);return true;
     }catch(error){setSavedMessage(friendlyErrorMessage(error,{fallback:"Não foi salvo: falha de conexão. Os campos permanecem em edição."}));setSyncPhase("idle");return false;}finally{desktopWriteLock.current=false;}
   };
@@ -5968,7 +5968,7 @@ export default function Home() {
         showFeedback(`OS ${orderForPersistence.id} salva, mas houve falha ao sincronizar o acompanhamento público.`, "warning", 6000);
       }
     }
-    if(showSuccess)showFeedback(orderForPersistence.status === "Concluída" && orderForPersistence.reminderEnabled ? `OS ${orderForPersistence.id} salva com sucesso • conclusão confirmada e lembrete agendado.` : `Alteração salva com sucesso • OS ${orderForPersistence.id} confirmada no banco.`, "success");
+    if(showSuccess)showFeedback(orderForPersistence.status === "Concluída" && orderForPersistence.reminderEnabled ? `OS ${orderForPersistence.id} salva com sucesso • conclusão confirmada e lembrete agendado.` : `Alteração salva com sucesso • OS ${orderForPersistence.id}.`, "success");
     return orderForPersistence;
   };
   const hasAction = (moduleName: string, action: "Visualizar" | "Criar" | "Editar" | "Excluir") => Boolean(authenticatedUser?.permissions?.includes("*") || authenticatedUser?.role === "Administrador" || authenticatedUser?.permissions?.includes(`${moduleName}:${action}`));
@@ -6626,7 +6626,7 @@ export default function Home() {
     setCustomerRecords(confirmedCustomers); setServiceOrders(confirmedOrders); setModuleRecords(confirmedModules);
     setStateRevision(Number(result.state._revision || 0));
     cacheDesktopView(confirmedCustomers,confirmedOrders,confirmedModules);
-    if(command.action!=="pdv-sync-draft")showFeedback("Operação confirmada no banco e registrada na auditoria.", "success");
+    if(command.action!=="pdv-sync-draft")showFeedback("Operação concluída com sucesso.", "success");
   };
   useEffect(()=>{
     if(!linkedOrderId || current!=="Ordens de serviço" || !authenticatedUser || !canNavigateModule(current,authenticatedUser,effectiveEntitledModules))return;

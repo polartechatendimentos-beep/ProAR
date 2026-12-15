@@ -226,12 +226,14 @@ export function ProARFieldMobile() {
   const sortedOrders=useMemo(()=>[...filtered].sort((a,b)=>orderSort==="client"?(a.client||"").localeCompare(b.client||"","pt-BR"):orderSort==="recent"?(b.date||"").localeCompare(a.date||""):(a.date||"").localeCompare(b.date||"")),[filtered,orderSort]);
   const groupedOrders=useMemo(()=>{const groups:{label:string;orders:FieldOrder[]}[]=[];for(const order of sortedOrders.slice(0,visibleLimit)){const label=!/^\d{4}-\d{2}-\d{2}$/.test(order.date)?"Sem data":order.date===todayISO()?"Hoje":order.date>todayISO()?"Próximas":"Anteriores";let group=groups.find(g=>g.label===label);if(!group){group={label,orders:[]};groups.push(group);}group.orders.push(order);}return groups;},[sortedOrders,visibleLimit]);
   const pendingScope=data?.user.scope;
+  const [pendingReadError,setPendingReadError]=useState("");
+  const [pendingReadRetry,setPendingReadRetry]=useState(0);
   useEffect(()=>{
     if(!pendingScope)return;
     let cancelled=false;
-    void listPendingOrderDrafts(pendingScope).then(rows=>{if(!cancelled)setPendingState({scope:pendingScope,orders:rows.map(row=>row.orderSnapshot!)});}).catch(()=>{if(!cancelled)setPendingState({scope:pendingScope,orders:[]});});
+    void listPendingOrderDrafts(pendingScope).then(rows=>{if(!cancelled){setPendingState({scope:pendingScope,orders:rows.map(row=>row.orderSnapshot!)});setPendingReadError("");}}).catch(()=>{if(!cancelled)setPendingReadError(pendingScope);});
     return()=>{cancelled=true;};
-  },[pendingScope,selected,data?.lastReadAt]);
+  },[pendingScope,selected,data?.lastReadAt,pendingReadRetry]);
   async function signOutMobile(){
     setError("");try{const response=await fetch("/api/auth",{method:"DELETE",credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Não foi possível encerrar a sessão. Tente novamente com conexão.");generation.current++;requestAbort.current?.abort();requestAbort.current=null;snapshotTag.current="";setLoading(false);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}try{if(data?.user.scope)await clearOfflineSnapshot(data.user.scope);}catch{}setData(null);setRecovery(null);setSelected(null);setCompletion(null);setCatalogReceipt(undefined);setExecutionSavedFor(null);setTab("inicio");setQuery("");setOrderFilter("open");setLoginRequired(true);}catch(error){setError(error instanceof Error?error.message:"Não foi possível sair.");}
   }
@@ -298,6 +300,7 @@ export function ProARFieldMobile() {
         {loginRequired&&!data&&<MobileLogin onAuthenticated={refresh}/>}
         {loading && !data && <div role="status" aria-label="Carregando atendimentos" className={styles.skeletonGrid}><p>Conectando aos atendimentos reais do ProAR...</p>{[1,2,3].map(i=><div key={i} className={styles.skeletonCard} aria-hidden="true"/>)}</div>}
         {data && <>
+          {pendingScope&&pendingReadError===pendingScope&&!current&&<section className={styles.pendingPanel} role="status"><p>Não foi possível conferir todos os envios locais. A lista pode estar incompleta; não repita um envio sem verificar a OS.</p><button type="button" className={styles.secondaryAction} onClick={()=>setPendingReadRetry(value=>value+1)}>Conferir envios novamente</button></section>}
           {pendingOrders.length>0&&!current&&<section className={styles.pendingPanel}><h2>{pendingOrders.length} envio(s) aguardando confirmação</h2><p>Retome cada envio para sincronizar ou consultar a confirmação, sem duplicar o registro.</p>{pendingOrders.map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Retomar envio • {order.id}</button>)}</section>}
           {!current&&tab!=="acervo"&&<button type="button" data-proar-brand="violeta" data-proar-brand-detail className={`${styles.secondaryAction} ${styles.syncShortcut}`} onClick={()=>{setSelected(null);setTab("mais");}}>Central de sincronização • pacote offline e rascunhos</button>}
           <details hidden={tab==="acervo"&&!current} className={styles.journeyPanel}><summary>{current?"Jornada de trabalho":"Ponto e jornada • entrada, pausa e saída"}</summary><MobilePunchClock scope={data.user.scope} employeeId={data.user.employeeId} employeeName={data.user.employeeName} manager={data.user.manager}/><details className={styles.journeyPanel}><summary>Acompanhamento de rota • GPS informado e visível</summary><MobileRouteControls /></details></details>

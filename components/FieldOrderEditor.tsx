@@ -1,4 +1,5 @@
 "use client";
+import {inferFeedbackTone,notifyFeedback} from "@/lib/ui-feedback";
 import type {FieldCatalogReceipt} from "@/lib/mobile-service-catalog";
 import {FieldServicePicker} from "./FieldServicePicker";
 import {automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps, type FieldOrderStep} from "@/lib/mobile-order-steps";
@@ -50,21 +51,22 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
   const requirements=[...new Map([{key:"diagnosis",label:diagnosisFieldLabel,required:true},...checklistItems].map(item=>[item.key,item])).values()];
   const pendingRequirements=requirements.filter(item=>item.required&&!done[item.key as keyof typeof done]);
   const [draftReady,setDraftReady]=useState(false),[draftNotice,setDraftNotice]=useState(""),[olderDraft,setOlderDraft]=useState<OrderDraft|null>(null);
+  const [draftReadFailed,setDraftReadFailed]=useState(false),[draftReadRetry,setDraftReadRetry]=useState(0);
   const latestDraft=useRef<OrderDraft|null>(null),suppressDraft=useRef(false);
   function restoreDraft(value:OrderDraft){submissionRef.current=value.pendingSubmission;setPendingSubmission(value.pendingSubmission);setEquipmentLabelPhotos(value.equipmentLabelPhotos||[]);setEquipmentLabelAbsent(Boolean(value.equipmentLabelAbsent));setEquipmentLabelAbsentReason(value.equipmentLabelAbsentReason||"");setReport(value.report);setDiagnosis(value.diagnosis);setChecklist(value.checklist);setEquipmentIds(value.equipmentIds);setBefore(value.before);setAfter(value.after);setSignature(value.signature);setSignerName(value.signerName);setObservations(value.observations||"");setMeasurements(value.measurements||{});setBeforePhotos(value.beforePhotos||[]);setAfterPhotos(value.afterPhotos||[]);}
   useEffect(()=>{
     let cancelled=false;
-    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Salve no servidor para preservar os dados.");setDraftReady(true);}});
+    void loadOrderDraft(scope,order.id).then(value=>{if(cancelled)return;if(value){if((value.version===order.fieldVersion&&(!value.editToken||value.editToken===order.editToken)) || value.pendingSubmission){restoreDraft(value);setDraftNotice("Rascunho recuperado neste aparelho.");}else{setOlderDraft(value);setDraftNotice("A OS mudou no servidor. Revise antes de recuperar o rascunho anterior.");}}setDraftReadFailed(false);setDraftReady(true);}).catch(()=>{if(!cancelled){setDraftNotice("Não foi possível acessar o rascunho local. Para evitar perda de dados, tente recuperar antes de editar.");setDraftReadFailed(true);setDraftReady(false);}});
     return()=>{cancelled=true;};
-  },[scope,order.id,order.fieldVersion,order.editToken]);
+  },[scope,order.id,order.fieldVersion,order.editToken,draftReadRetry]);
   useEffect(()=>{
-    if(!draftReady || olderDraft)return;
+    if(!draftReady || olderDraft || draftReadFailed)return;
     const value={version:order.fieldVersion,editToken:order.editToken,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,orderSnapshot:order,savedAt:Date.now()};
     latestDraft.current=value;
     const persist=()=>{if(!suppressDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current||value).then(()=>setDraftNotice("Rascunho salvo neste aparelho • ainda não enviado.")).catch(()=>setDraftNotice("Falha ao salvar rascunho. Salve no servidor."));};
     const timer=setTimeout(persist,500);
     return()=>{clearTimeout(timer);};
-  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,order]);
+  },[scope,order.id,order.fieldVersion,draftReady,olderDraft,draftReadFailed,observations,measurements,beforePhotos,afterPhotos,equipmentLabelPhotos,equipmentLabelAbsent,equipmentLabelAbsentReason,report,diagnosis,checklist,equipmentIds,before,after,signature,signerName,pendingSubmission,order]);
   useEffect(()=>{
     const flush=()=>{if(!suppressDraft.current&&latestDraft.current)void saveOrderDraft(scope,order.id,latestDraft.current).catch(()=>{});};
     const hidden=()=>{if(document.hidden)flush();};
@@ -148,13 +150,15 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     // An authoritative receipt ends the submission. Local cleanup and refresh can fail
     // independently, but must never rewrite an already-confirmed command as pending.
     suppressDraft.current=true;latestDraft.current=null;submissionRef.current=undefined;setPendingSubmission(undefined);
-    setConfirmed(true);setNotice("OS confirmada no servidor.");
+    const message=sent.command.action==="start"?"Check-in registrado.":sent.command.action==="save"?"Execução salva com sucesso.":"Ordem de serviço concluída.";
+    setConfirmed(true);setNotice(message);
+    notifyFeedback({message,title:"Ordem de serviço",tone:"success"});
     const result=await runAfterOrderConfirmation(
       ()=>clearOrderDraft(scope,order.id),
       ()=>onSaved(sent.command.action==="finish"&&completedAt?{orderId:order.id,completedAt}:undefined,sent.command.action==="save"?"conclusao":undefined),
     );
-    if(!result.cleared)setNotice("OS confirmada no servidor. Não foi possível limpar a cópia deste aparelho.");
-    else if(!result.refreshed)setNotice("OS confirmada no servidor. Atualize a lista para ver o novo estado.");
+    if(!result.cleared)setNotice(message+" Não foi possível limpar a cópia deste aparelho.");
+    else if(!result.refreshed)setNotice(message+" Atualize a lista para ver o novo estado.");
   }
   async function retrySubmission(){
     if(operationLock.current||!submissionRef.current||submissionRef.current.blocked)return;
@@ -195,6 +199,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     if(start){drawing.current=true;drew.current=false;c.setPointerCapture(event.pointerId);ctx.beginPath();ctx.moveTo(x,y);}else if(drawing.current){ctx.lineTo(x,y);ctx.stroke();drew.current=true;}}
   return <article className={`${styles.detailCard} ${styles.orderEditor}`}><h2>Atendimento</h2>
     <p role="status" className={styles.syncBanner}>{confirmed?"Sincronizado • gravação confirmada no servidor.":pendingSubmission?"Envio preservado neste aparelho • aguardando confirmação.":draftNotice||"Preparando rascunho…"}</p>
+    {draftReadFailed&&<button type="button" className={styles.secondaryAction} onClick={()=>{setDraftReadFailed(false);setDraftNotice("Tentando recuperar o rascunho…");setDraftReadRetry(value=>value+1);}}>Tentar recuperar rascunho</button>}
     {olderDraft&&!pendingSubmission&&<section className={styles.reviewPanel}><h3>Comparar antes de recuperar</h3><p>A recuperação substitui os campos do rascunho em edição. Nada é enviado automaticamente.</p><div className={styles.photoComparison}><div><h4>Servidor atual</h4><p>Diagnóstico: {order.diagnosis||"Não informado"}</p><p>Serviço: {order.executedService||"Não informado"}</p></div><div><h4>Rascunho local</h4><p>Salvo em {new Date(olderDraft.savedAt).toLocaleString("pt-BR")}</p><p>Diagnóstico: {olderDraft.diagnosis||"Não informado"}</p><p>Serviço: {olderDraft.report||"Não informado"}</p><p>{(olderDraft.beforePhotos?.length||0)+Number(Boolean(olderDraft.before))} foto(s) antes e {(olderDraft.afterPhotos?.length||0)+Number(Boolean(olderDraft.after))} depois preservadas.</p></div></div></section>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{restoreDraft(olderDraft);setOlderDraft(null);}}>Recuperar rascunho para revisão</button>}
     {olderDraft&&!pendingSubmission&&<button type="button" className={styles.secondaryAction} onClick={()=>{suppressDraft.current=true;void clearOrderDraft(scope,order.id).then(()=>{latestDraft.current=null;suppressDraft.current=false;setOlderDraft(null);setDraftNotice("Rascunho anterior descartado.");}).catch(()=>{suppressDraft.current=false;setNotice("Não foi possível descartar o rascunho.");});}}>Descartar rascunho anterior</button>}
@@ -202,7 +207,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
       <article className={styles.fieldJourneyAction} data-complete={order.checkInAt?"true":"false"}>
         <span className={styles.fieldJourneyIcon}><MapPin size={18} aria-hidden="true"/></span>
         <div><strong>Check-in</strong><p>{order.checkInAt?`Registrado • ${order.checkInAt}`:"Registre sua chegada ao local para iniciar."}</p></div>
-        <button type="button" className={styles.secondaryAction} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Continuar atendimento":"Registrar check-in"}</button>
+        <button id={`field-${order.id}-checkin`} type="button" className={styles.secondaryAction} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Continuar atendimento":"Registrar check-in"}</button>
       </article>
       <article className={styles.fieldJourneyAction} data-complete="false">
         <span className={styles.fieldJourneyIcon}><CheckCircle2 size={18} aria-hidden="true"/></span>
@@ -213,7 +218,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     <nav ref={stageNav} className={styles.osStepNav} aria-label="Etapas da ordem de serviço">
       {fieldOrderSteps.map((item,index)=><button key={item.id} type="button" aria-current={step===item.id?"step":undefined} disabled={item.id!=="chegada"&&!order.checkInAt} onClick={()=>changeStep(item.id)}>{index+1}. {item.label}</button>)}
     </nav>
-    {notice&&<p ref={noticeRef} role="alert" className={styles.warning}>{notice}</p>}
+    {notice&&<p ref={noticeRef} role={inferFeedbackTone(notice)==="error"?"alert":"status"} className={inferFeedbackTone(notice)==="success"?styles.successPanel:styles.warning}>{notice}</p>}
     <fieldset className={styles.editorFields} disabled={busy||confirmed||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)}>
     <section hidden={step!=="chegada"||review} className={styles.osStepPanel} aria-label="Chegada">
       <h3>Check-in</h3>
@@ -262,8 +267,8 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     <FieldOrderTools scope={scope} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     </details>}
     {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} role="group" aria-label="Próxima ação da OS">
-      {step==="chegada"?<button id={`field-${order.id}-checkin`} className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Registrar execução":"Iniciar"}</button>
-       :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){jumpTo("executedService");return;}if(!online){changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
+      {step==="chegada"?<button className={styles.primaryAction} type="button" disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onClick={()=>order.checkInAt?changeStep("execucao"):jumpTo("checkin")}>{order.checkInAt?"Registrar execução":"Ir para check-in"}</button>
+       :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){setNotice("Informe o serviço executado antes de registrar.");jumpTo("executedService");return;}if(!online){setNotice("Sem internet. O relatório continua no rascunho deste aparelho.");changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
        :<><p className={styles.osNextHint}>{pendingRequirements.length?`${pendingRequirements.length} pendência(s). O botão leva à primeira.`:"Revise os dados antes de confirmar a conclusão."}</p><button className={styles.finishAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(pendingRequirements.length)jumpTo(pendingRequirements[0].key);else setReview(true);}}>Concluir</button></>}
     </div>}
     </fieldset>

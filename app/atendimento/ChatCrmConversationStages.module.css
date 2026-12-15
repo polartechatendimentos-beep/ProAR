@@ -21,3 +21,7 @@
 .moveControl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
 .moveControl select,.moveControl button {min-width:0;min-height:40px;font-size:11px}
 @media(max-width:700px) {.columns {grid-auto-columns:minmax(176px,86%)}.moveControl :is(select,button) {min-height:44px}}
+@media (forced-colors: none) {
+ .column[data-status-tone] {border-block-start:3px solid var(--status-accent,var(--line))}
+ .column[data-status-tone] h4 {color:var(--status-accent,var(--ink))}
+}
