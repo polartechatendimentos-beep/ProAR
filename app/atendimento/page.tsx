@@ -100,6 +100,7 @@ export default function Atendimento() {
   const [timelineMail,setTimelineMail]=useState<{scope:string;items:MailPreview[];status:string}>({scope:"",items:[],status:""});
   const [emailPanel,setEmailPanel]=useState<{scope:string;open:boolean;messageKey?:string}>({scope:"",open:false});
   const [search, setSearch] = useState("");
+  const [recentFirst,setRecentFirst]=useState(false);
   const [threadQuery, setThreadQuery] = useState("");
   const [targetKey, setTargetKey] = useState("");
   const [linkedMessage,setLinkedMessage] = useState("");
@@ -438,7 +439,7 @@ export default function Atendimento() {
   const supervisorWaiting=useMemo(()=>queue?.actor.admin?unansweredChats(matching,queueClock):[],[queue?.actor.admin,matching,queueClock]);
   const supervisorOverdue=supervisorWaiting.filter(entry=>entry.elapsedMinutes>=responseTime);
   const supervisorAges=new Map(supervisorOverdue.map(entry=>[entry.chat.phone,entry.elapsedMinutes]));
-  const filtered = supervisorOnly&&queue?.actor.admin ? supervisorOverdue.map(entry=>entry.chat) : waitingOnly ? unansweredChats(matching,queueClock).map(entry=>entry.chat) : sortChatQueue(matching,queueClock);
+  const filtered = supervisorOnly&&queue?.actor.admin ? supervisorOverdue.map(entry=>entry.chat) : waitingOnly ? unansweredChats(matching,queueClock).map(entry=>entry.chat) : recentFirst ? [...matching].sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0)) : sortChatQueue(matching,queueClock);
   const advancedQueueFilters=supervisorOnly||sector!=="Todos"||workFilter!=="all"||queueFilterActive;
   const onlyWhatsAppFilters=mine||waitingOnly||advancedQueueFilters;
   function clearAdvancedQueueFilters() {
@@ -448,7 +449,7 @@ export default function Atendimento() {
     clearAdvancedQueueFilters();setMine(mode==="mine");setWaitingOnly(mode==="waiting");
     if(mode!=="all")setInboxChannel("whatsapp");
   }
-  const unifiedRows=inboxItems(filtered,mailInbox.items,{channel:inboxChannel,search,whatsappFilters:onlyWhatsAppFilters,prioritized:item=>chatQueuePriority(item,queueClock).band<3});
+  const unifiedRows=inboxItems(filtered,mailInbox.items,{channel:inboxChannel,search,whatsappFilters:onlyWhatsAppFilters,prioritized:item=>!recentFirst&&chatQueuePriority(item,queueClock).band<3});
   const channelCounts={whatsapp:queue?.items.length||0,email:mailInbox.items.length,all:(queue?.items.length||0)+mailInbox.items.length};
   const queueSummary=chatdeskSummary(queue?.items||[],queueClock);
   const loadedUnanswered=queue?.actor.admin?unansweredChats(queue.items,queueClock):[];
@@ -692,7 +693,7 @@ export default function Atendimento() {
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
-        </section>}</details></>}
+        </section>}</details></>}<div className={styles.priorityBar}><ListFilter size={16} aria-hidden="true"/><strong>{supervisorOnly&&queue.actor.admin?"Espera mais antiga":waitingOnly?"Aguardando resposta":recentFirst?"Mais recentes":"Por prioridade"}</strong><button type="button" aria-pressed={recentFirst} onClick={()=>{setRecentFirst(value=>!value);setSupervisorOnly(false);setWaitingOnly(false);}}> {recentFirst?"Por prioridade":"Mais recentes"} </button><small>Registros carregados</small></div>
         {inboxChannel!=="whatsapp"&&mailInbox.unavailable>0&&<small className={styles.queueScope}>E-mail parcialmente indisponível. As conversas de WhatsApp continuam visíveis.</small>}
         {inboxChannel==="all"&&onlyWhatsAppFilters&&<small className={styles.queueScope}>Os filtros de atendimento ativos mostram só WhatsApp.</small>}
         {inboxChannel==="email"&&!mailInbox.connected&&<button type="button" onClick={()=>openBox()}>Conectar caixa de e-mail</button>}
