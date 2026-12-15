@@ -5404,12 +5404,21 @@ export default function Home() {
       if (!company) return;
       const tenantCompany: TenantCompany = { id: company.id, legalName: company.legal_name, tradeName: company.trade_name, cnpj: company.cnpj || company.cpf || "", city: company.city || "", state: company.state || "SP", phone: company.phone || "", whatsapp: company.whatsapp || "", email: company.email || "", address: company.address || "", zipCode: company.zip_code || "", stateRegistration: company.state_registration || "", municipalRegistration: company.municipal_registration || "", companyType: company.company_type || "", taxRegime: company.tax_regime || "", logo: company.logo_path ?? company.brand_config?.logo ?? "", status: company.status === "active" ? "Ativa" : "Bloqueada", createdAt: company.trial_started_at || new Date().toISOString() };
       setCompanies([tenantCompany]); setActiveCompany(tenantCompany); localStorage.setItem("proar-v4-companies", JSON.stringify([tenantCompany])); localStorage.setItem("proar-v4-active-company", tenantCompany.id);
+      // A logomarca chega como URL com cache; os PDFs precisam dela em data URL, então a conversão é feita em segundo plano.
+      if (typeof tenantCompany.logo === "string" && tenantCompany.logo.startsWith("/api/company-logo")) {
+        void fetch(tenantCompany.logo).then(response => response.ok ? response.blob() : null).then(blob => blob ? new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); }) : null).then(dataUrl => {
+          if (!dataUrl) return;
+          setActiveCompany(current => current.id === tenantCompany.id ? { ...current, logo: dataUrl } : current);
+          setCompanies(current => current.map(item => item.id === tenantCompany.id ? { ...item, logo: dataUrl } : item));
+        }).catch(() => {});
+      }
     }).catch(()=>{});
   }, [authenticatedUser?.companyId, authenticatedUser?.companySlug]);
   useEffect(() => {
     if (!authenticatedUser || !navigator.onLine || normalizeCnpj(activeCompany.cnpj).length !== 14) return;
     const registerInManager = () => {
-      void fetch("/api/companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(activeCompany) }).catch(()=>{});
+      // O cadastro mestre não usa a logomarca; enviá-la repetia ~1,2 MB a cada abertura.
+      void fetch("/api/companies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...activeCompany, logo: undefined }) }).catch(()=>{});
     };
     registerInManager();
     const interval = window.setInterval(registerInManager, 6 * 60 * 60 * 1000);
