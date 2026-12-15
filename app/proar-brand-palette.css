@@ -117,15 +117,15 @@ html:not([data-proar-sidebar-compact="true"]) .app-shell .sidebar .nav-group but
   :root:not([data-proar-high-contrast="true"]) .app-shell .sidebar .nav-group button[data-proar-brand]:not([aria-current="page"]):not(:disabled):hover {
     background:color-mix(in srgb,var(--brand-ink) 12%,transparent)!important;
   }
-  :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .topbar {
-    box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--brand-ink) 80%,transparent);
+  :root:not([data-proar-high-contrast="true"]) body .app-shell .main[data-proar-brand] > .topbar {
+    box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--brand-ink) 80%,transparent),0 6px 24px rgba(0,0,0,.13)!important;
   }
   :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .page-content :is(h2,h3) > svg:first-child,
   :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .page-content .panel-title svg {
     color:var(--brand-ink)!important;
   }
-  :root:not([data-proar-high-contrast="true"]) .app-shell .main[data-proar-brand] .page-content > :first-child {
-    border-top:3px solid color-mix(in srgb,var(--brand-ink) 70%,transparent);
+  :root:not([data-proar-high-contrast="true"]) body .app-shell .main[data-proar-brand] .page-content > :first-child {
+    border-top:3px solid color-mix(in srgb,var(--brand-ink) 70%,transparent)!important;
     border-top-left-radius:12px;border-top-right-radius:12px;
   }
 }
