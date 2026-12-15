@@ -1,3 +1,4 @@
+import test from "node:test";
 import assert from "node:assert/strict";
 import { deriveOperationalActions, summarizeOperationalActions } from "../lib/action-center.ts";
 
@@ -55,3 +56,11 @@ assert.ok(approvalItem);
 assert.equal(approvalItem.category,"Aprovação");
 assert.equal(approvalItem.priority,1);
 assert.equal(approvalItem.module,"Aprovações");
+
+test("compra parada há mais de 7 dias vira ação crítica com a idade", async () => {
+  const { deriveOperationalActions } = await import("../lib/action-center.ts");
+  const actions = deriveOperationalActions([], { Compras: [{ id: "COM-1", name: "NF-e 1", status: "Aguardando aprovação", date: "2026-05-04" }] }, new Date("2026-12-14T12:00:00-03:00"));
+  const purchase = actions.find(action => action.id === "purchase-COM-1");
+  assert.equal(purchase.priority, 1);
+  assert.match(purchase.detail, /parada há \d+ dias/);
+});

@@ -277,13 +277,17 @@ export function deriveOperationalActions(
       }
 
       if (module === "Compras" && /aguardando|pendente|atras|parcial/i.test(recordText)) {
+        // Compra parada há mais de 7 dias sobe para crítica (a NF-e 22147 ficou de maio a dezembro aguardando).
+        const purchaseDate = dateOnly(record.updatedAt || record.createdAt || record.date);
+        const purchaseAge = purchaseDate ? daysBetween(purchaseDate, today) : 0;
+        const stalled = purchaseAge > 7;
         actions.push({
           id: `purchase-${recordId}`,
           title: record.name ? String(record.name) : `Compra ${recordId}`,
-          detail: [record.client, record.status || "Compra pendente"].filter(Boolean).join(" • "),
+          detail: [record.client, record.status || "Compra pendente", stalled && `parada há ${purchaseAge} dias`].filter(Boolean).join(" • "),
           module: "Compras",
-          tone: /atras|venc/i.test(recordText) ? "red" : "amber",
-          priority: /atras|venc/i.test(recordText) ? 1 : 2,
+          tone: /atras|venc/i.test(recordText) || stalled ? "red" : "amber",
+          priority: /atras|venc/i.test(recordText) || stalled ? 1 : 2,
           category: "Compras",
           dueDate: dueDate || undefined,
           recordId,

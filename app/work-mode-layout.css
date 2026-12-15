@@ -129,3 +129,18 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .houses-app .work-collapsible[open]>summary::after{content:"Recolher"}
 .houses-app .work-collapsible[open]>summary{border-bottom:1px solid var(--ux-border, rgba(148,163,184,.28))}
 .houses-app .work-collapsible>:not(summary){margin:12px}
+
+/* Atividades e listas paginadas */
+.activity-more,.list-more{display:flex;align-items:center;justify-content:center;gap:12px;padding:16px 0;color:var(--ux-muted, inherit);font-size:.875rem}
+
+/* Obras: quadras recolhíveis */
+.houses-app .block-section .block-toggle{display:flex;align-items:baseline;gap:8px;background:none;border:0;padding:0;cursor:pointer;color:inherit;text-align:left;font:inherit}
+.houses-app .block-section .block-toggle em{font-style:normal;font-size:.8rem;color:var(--ux-accent, #2563eb);margin-left:6px}
+.houses-app .block-section.is-collapsed>header{border-bottom:0}
+
+/* Toque no celular: ações das linhas com área mínima de 44 px */
+@media (max-width: 760px), (pointer: coarse) {
+  .row-actions button, .row-actions a { min-width: 44px; min-height: 44px; }
+}
+/* Texto de apoio legível: nada abaixo de 12 px nas listas mais densas */
+.activity-entry small, .activity-entry footer, .pdv-catalog-meta, .pdv-catalog-meta small, .pdv-item-kind, .os-card small { font-size: max(12px, 0.75rem); }
