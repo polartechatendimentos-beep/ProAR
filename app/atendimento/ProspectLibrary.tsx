@@ -1,13 +1,14 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {FolderOpen,Save,Plus,RefreshCw,Trash2} from "lucide-react";
+import {FolderOpen,Save,Plus,RefreshCw,Trash2,Stethoscope} from "lucide-react";
 import {ProspectPipeline} from "./ProspectPipeline";
 import {ProspectCampaignReview} from "./ProspectCampaignReview";
 import type {ProspectFields,ProspectPlan} from "@/lib/chatdesk-prospect-plans";
+import {clinicCampaignName,clinicSegments,type ClinicSegment} from "@/lib/chatdesk-prospect-clinics";
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 type Library={revision:number;plans:ProspectPlan[]};
-export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}:{companyId:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan)=>void;onNew:()=>void}){
+export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew,onClinic}:{companyId:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void}){
  const [library,setLibrary]=useState<Library|null>(null);
  const [id,setId]=useState("");
  const [reviewId,setReviewId]=useState("");
@@ -59,6 +60,13 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}
   setReviewId("");setPipelineId("");
   setBaseline("");setName("");setId("");onNew();setNotice("Nova pesquisa iniciada.");
  }
+ function startClinic(segment:ClinicSegment){
+  if(!onClinic||busy||searchBusy||!confirmReplace())return;
+  const nextName=clinicCampaignName(segment);
+  setReviewId("");setPipelineId("");setBaseline("");setId("");setName(nextName);
+  onClinic(segment);
+  setNotice("Campanha carregada como nova pesquisa. Se quiser guardá-la na biblioteca, selecione Salvar pesquisa. Nenhum envio foi feito.");
+ }
  async function command(operation:"save"|"delete",targetId:string){
   if(!library||busy||searchBusy)return;
   if(operation==="delete"&&!window.confirm("Excluir definitivamente esta pesquisa e seu histórico de acompanhamento? Bloqueios registrados serão mantidos."))return;
@@ -79,6 +87,12 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew}
  }
  return <section className={styles.panel}>
   <h2><FolderOpen size={20}/> Biblioteca de pesquisas</h2><p>Até 20 pesquisas por empresa, com histórico da última edição. Resultados e mensagens permanecem em rascunho. A revisão de campanha utiliza apenas pesquisas salvas.</p>
+  {onClinic&&<div className={prospect.segmentStarter}>
+   <h3><Stethoscope size={19}/> Campanha por segmento: clínicas</h3>
+   <p>Manutenção preventiva, higienização e PMOC. Comece escolhendo o público. O radar e a mensagem ficam preenchidos para revisão.</p>
+   <div className={prospect.actions}>{clinicSegments.map(segment=><button type="button" key={segment} disabled={busy||searchBusy} onClick={()=>startClinic(segment)}>{segment}</button>)}</div>
+   <small>Rascunho de prospecção. Não busca empresas nem envia mensagens ao selecionar o público.</small>
+  </div>}
   <div className={prospect.fields}><label>Nome da pesquisa<input value={name} maxLength={100} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="Ex.: Odontologia – Mirassol 60 km"/></label><div className={prospect.actions}>
    <button type="button" disabled={!valid||!name.trim()||!library||busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>void command("save",id||crypto.randomUUID())}><Save size={16}/> {id?"Salvar alterações":"Salvar pesquisa"}</button>
    <button type="button" disabled={busy||searchBusy} onClick={newPlan}><Plus size={16}/> Nova pesquisa</button>

@@ -38,3 +38,9 @@
 .kanbanLead{display:grid;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;overflow-wrap:anywhere}
 .kanbanLead small{display:flex;align-items:center;gap:4px;color:var(--muted)}
 .kanbanLead button{justify-self:start}
+
+.segmentStarter{border:1px solid var(--line);border-inline-start:4px solid #f97316;border-radius:12px;background:var(--surface-soft);padding:14px;margin:12px 0 16px}
+.segmentStarter h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:16px}
+.segmentStarter h3 svg{color:#f97316;flex-shrink:0}
+.segmentStarter p{margin:0;line-height:1.5}
+.segmentStarter small{color:var(--muted)}
