@@ -376,3 +376,26 @@ export function summarizeOperationalActions(actions: OperationalAction[]) {
     return summary;
   }, { total: 0, critical: 0, attention: 0, followUp: 0, byCategory: {} as Record<string, number> });
 }
+
+/** Alerta do certificado digital A1: aparece 30 dias antes do vencimento (crítico nos últimos 7 dias). */
+export function fiscalCertificateAction(certificate: { validTo?: string; fileName?: string } | null | undefined, now = new Date()): OperationalAction | null {
+  const validTo = certificate?.validTo ? new Date(certificate.validTo) : null;
+  if (!validTo || Number.isNaN(validTo.getTime())) return null;
+  const days = Math.ceil((validTo.getTime() - now.getTime()) / 86400000);
+  if (days > 30) return null;
+  const dueDate = validTo.toISOString().slice(0, 10);
+  const when = validTo.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  return {
+    id: "fiscal-certificate-a1",
+    title: days <= 0 ? "Certificado digital A1 vencido" : `Certificado digital A1 vence em ${days} dia${days === 1 ? "" : "s"}`,
+    detail: days <= 0
+      ? `Venceu em ${when}. A emissão de notas fica bloqueada até importar o novo certificado em Configurações > Fiscal.`
+      : `Vence em ${when}. Renove com a certificadora e importe o novo arquivo em Configurações > Fiscal para não parar a emissão de notas.`,
+    module: "Configurações",
+    tone: days <= 7 ? "red" : "amber",
+    priority: days <= 7 ? 1 : 2,
+    category: "Fiscal",
+    dueDate,
+    recordId: "fiscal-certificate-a1",
+  };
+}
