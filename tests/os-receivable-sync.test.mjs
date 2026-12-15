@@ -69,3 +69,10 @@ test("OS sem vínculo ganha o cliente quando o nome é único; homônimos ficam 
   assert.equal(s1.serviceOrders.find(o => o.id === "OS-A").customerId, "C1");
   assert.equal(s1.serviceOrders.find(o => o.id === "OS-B").customerId, undefined);
 });
+
+test("item incluído pelo celular com preço 0 usa o preço do catálogo quando a OS não tem total", () => {
+  const services = [{ id:"SER-1", value:250 }];
+  const s0 = { customers:[], serviceOrders:[order({ status:"Concluída", catalogItems:[{ id:"SER-1", kind:"Serviço", quantity:2, price:0 }] })], moduleRecords:{ Financeiro:[{ id:"FIN-OS-OS-1", serviceOrderId:"OS-1", transactionType:"Receber", status:"Em aberto", value:0 }], "Razão financeiro":[], "Serviços":services } };
+  const s1 = step(s0, structuredClone(s0));
+  assert.equal(s1.moduleRecords.Financeiro[0].value, 500);
+});

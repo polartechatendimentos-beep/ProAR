@@ -338,7 +338,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       let totalCents = 0;
       for (const item of items) {
         const source = list(item.kind === "Produto" ? modules.Produtos : modules["Serviços"]).find(entry => entry.id === item.id) || list(modules["Serviços"]).concat(list(modules.Produtos)).find(entry => entry.id === item.id);
-        const unit = typeof item.price === "number" ? item.price : Number(source?.value ?? source?.price ?? 0);
+        const unit = Number(item.price) > 0 ? Number(item.price) : Number(source?.value ?? source?.price ?? 0); // preço 0 = item incluído em campo sem valor aprovado
         const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
         if (!(unit > 0)) return 0; // sem preço confiável para algum item: não estima
         totalCents += Math.round(unit * 100 * quantity);
