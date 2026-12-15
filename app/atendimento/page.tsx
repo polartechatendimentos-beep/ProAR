@@ -11,6 +11,8 @@ import { ChatCrmPipeline } from "./ChatCrmPipeline";
 import { ChatCrmConversationStages } from "./ChatCrmConversationStages";
 import { TimelineEmailCompose } from "./TimelineEmailCompose";
 import { mixedTimeline, timelineMailKey } from "@/lib/chatdesk-timeline";
+import { ProspectCrmOverview } from "./ProspectCrmOverview";
+import type {VisitDraft} from "./ProspectVisitReview";
 import { CompanyAttendanceProfile } from "./CompanyAttendanceProfile";
 import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type FormEvent } from "react";
@@ -72,6 +74,7 @@ const deliveryLabel = (value?: string) => value === "delivered" ? "Entrega confi
 const statusLabel = (value?: string) => value === "accepted" ? "Enviada ao WhatsApp; entrega não confirmada" : value === "processing" ? "Em processamento" : value === "blocked-optout" ? "Bloqueado por pedido do cliente" : value === "disconnected" ? "Desconectado; confira antes de reenviar" : value ? "Sem confirmação; conferir" : "";
 export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
+  const [visitDraft,setVisitDraft]=useState<{companyId:string;actor:string;draft:VisitDraft}|null>(null);
   const [webmailOpen, setWebmailOpen] = useState(false);
   const [mailSelection,setMailSelection]=useState<MailSelection|null>(null);
   const [mailPalette,setMailPalette]=useState<MailPalette>({});
@@ -255,7 +258,7 @@ export default function Atendimento() {
     setDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setWebmailOpen(false);setInboxChannel("all");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false); setAssistantOpen(true);
+    setVisitDraft(null);setWebmailOpen(false);setInboxChannel("all");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setMobilePane("fila"); setFocused(false); setAssistantOpen(true);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -796,9 +799,10 @@ export default function Atendimento() {
     </div></>}
     {queue && tab === "Outros WhatsApps" && <AdditionalWhatsAppInbox key={companyId+":"+queue.actor.username} companyId={companyId} admin={queue.actor.admin} onMain={phone=>{setTab("Atendimentos");setInboxChannel("whatsapp");setWebmailOpen(false);if(phone)selectConversation(phone);else setMobilePane("fila");}}/>}
     {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onOpenFollowUp={(phone,draft)=>{selectConversation(phone);setFollowUpDue(draft?`${draft.due}T${draft.time&&/^(08|09|10|11|13|14|15|16|17):00$/.test(draft.time)?draft.time:"09:00"}`:"");setFollowUpNote(draft?.note??"");setDetailView("Detalhes");setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");setTab("Atendimentos");}}>
+      {queue.actor.admin && <ProspectCrmOverview key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onProspect={()=>setTab("Prospecção IA")} onVisit={draft=>{setVisitDraft({companyId,actor:queue.actor.username,draft});setWebmailOpen(false);setTab("Ações no sistema");}}/>}
       <ChatCrmConversationStages items={queue.items} actor={queue.actor} now={queueClock} hasMore={queue.hasMore} onLoadMore={()=>void loadQueue(queue.nextOffset)} onOpen={phone=>{selectConversation(phone);setTab("Atendimentos");}} onMove={moveCrmStage}/>
     </ChatCrmPipeline>}
-    {queue && tab === "Ações no sistema" && <ChatdeskSystemActions key={companyId+":"+(chat?.phone||"")} companyId={companyId} phone={chat?.phone} name={chat?.name} intake={chat?.intake}/>}
+    {queue && tab === "Ações no sistema" && <ChatdeskSystemActions key={companyId+":"+(chat?.phone||"")+":"+(visitDraft?.draft.customerId||"")} companyId={companyId} phone={chat?.phone} name={chat?.name} intake={chat?.intake} visitDraft={visitDraft?.companyId===companyId&&visitDraft.actor===queue.actor.username?visitDraft.draft:undefined}/>}
     {queue?.actor.admin && tab === "Lembretes" && <section className={styles.panel}><span className={styles.badge}>MONITORAMENTO OPERACIONAL</span><h2>Qualidade do atendimento</h2><div className={styles.contextStats}><span>Aguardando resposta: <b>{queueSummary.waiting}</b></span><span>Sem responsável: <b>{queueSummary.unassigned}</b></span><span>Falhas de entrega na fila: <b>{queue.items.filter(item=>chatQueuePriority(item,queueClock).deliveryIssue).length}</b></span><span>Atualizados hoje: <b>{queueSummary.today}</b></span></div><p>Indicadores das conversas carregadas e autorizadas; não representam toda a base. Aceitação pelo WhatsApp não confirma entrega.</p><button type="button" onClick={()=>{setTab("Atendimentos");setWorkFilter("delivery");}}>Ver problemas de envio</button><button type="button" onClick={()=>{setTab("Atendimentos");setWorkFilter("unassigned");}}>Ver sem responsável</button></section>}
     {queue?.actor.admin && tab === "Lembretes" && <section className={styles.panel}><h2>Histórico de mensagens e lembretes</h2><p>Tentativas registradas exclusivamente nesta empresa. Aceitação pelo servidor não comprova entrega.</p><div className={styles.historyFilters}><label>Telefone<input type="search" value={historyFilter} onChange={event => setHistoryFilter(event.target.value)} placeholder="Filtrar destinatário"/></label><label>Data<input type="date" value={historyDate} onChange={event => setHistoryDate(event.target.value)}/></label><button type="button" onClick={() => { setHistoryFilter(""); setHistoryDate(""); }}>Limpar filtros</button></div>{!filteredHistory.length && <p>{queue.history.length ? "Nenhum registro corresponde aos filtros." : "Nenhuma tentativa registrada."}</p>}<div className={styles.tableWrap}><table><thead><tr><th>Data</th><th>Destinatário</th><th>Estado</th><th>Observação</th></tr></thead><tbody>{filteredHistory.map((item, index) => <tr key={`${item.createdAt}-${index}`}><td>{stamp(item.createdAt)}</td><td>{item.recipient}</td><td>{statusLabel(item.status)}</td><td>{item.error || "—"}</td></tr>)}</tbody></table></div></section>}
     {queue?.actor.admin&&companyId&&<div hidden={tab!=="Prospecção IA"||webmailOpen}><ProspectPanel key={JSON.stringify([companyId,queue.actor.username])} companyId={companyId} companyName={queue.settings.companyName||""} onCampaigns={()=>{setWebmailOpen(false);setTab("Automações");}}/></div>}
