@@ -245,4 +245,55 @@
  .livePanel.livePanel button.destructive {color:var(--status-error,var(--ink))!important;border-color:color-mix(in srgb,var(--status-error) 54%,var(--line))!important}
  .livePanel.livePanel .replyCard {border-inline-start-color:var(--status-info,var(--line));background:var(--surface-soft)}
  .livePanel .mailFolders button[aria-current="page"] {border-color:var(--status-info,var(--blue));background:var(--blue-soft);box-shadow:inset 0 -2px var(--status-info,var(--blue))}
+/* Central mail reader: keep the tenant palette and reserve separate accents for actions. */
+.livePanel .reader .messageBody {
+ max-height:none;
+ min-width:0;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ color:var(--ink);
+}
+.messageText {white-space:pre-wrap;overflow-wrap:anywhere}
+.mailReferences,.readerAttachments {
+ margin:10px 0;
+ padding:10px 12px;
+ min-width:0;
+ border:1px solid var(--line);
+ border-radius:10px;
+ background:var(--surface-soft);
+}
+.mailReferences summary,.readerAttachments h4,.readerAttachments li,.readerAttachments a {
+ display:flex;
+ align-items:center;
+ gap:8px;
+ min-width:0;
+}
+.mailReferences summary {cursor:pointer;font-size:.85rem;font-weight:700;list-style:none;min-height:28px}
+.mailReferences summary::-webkit-details-marker {display:none}
+.mailReferences summary::after {content:"▸";margin-inline-start:auto}
+.mailReferences[open] summary::after {content:"▾"}
+.mailReferences .messageText {display:block;margin-top:7px;color:var(--muted);font-size:.85rem}
+.mailReferences small,.readerAttachments small {
+ padding:1px 7px;
+ border-radius:999px;
+ background:var(--mail-tint);
+ color:var(--ink);
+ font-size:.75rem;
+}
+.readerAttachments {
+ border-inline-start:3px solid var(--proar-amber,#b45309);
+ margin:14px 0;
+}
+.readerAttachments h4 {margin:0;font-size:.93rem;color:var(--ink)}
+.readerAttachments ul {padding:0;margin:8px 0;list-style:none}
+.readerAttachments li {align-items:flex-start;padding:4px 0;font-size:.86rem;overflow-wrap:anywhere}
+.readerAttachments svg,.mailReferences svg {flex:none}
+.readerAttachments h4 svg {color:var(--proar-amber,#b45309)}
+.readerAttachments a {width:fit-content;max-width:100%;min-height:36px;font-size:.85rem;font-weight:700}
+.mailReferences summary:focus-visible,.readerAttachments a:focus-visible {outline:2px solid var(--mail-accent);outline-offset:3px;border-radius:3px}
+@media(max-width:760px) {
+ .livePanel .reader {padding:11px}
+ .livePanel .reader .messageBody {font-size:14px;line-height:1.6}
+ .mailReferences summary,.readerAttachments a {min-height:44px}
+ .mailReferences,.readerAttachments {padding:8px 10px}
 }

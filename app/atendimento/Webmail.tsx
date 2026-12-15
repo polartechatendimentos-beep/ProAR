@@ -1,6 +1,6 @@
 "use client";
-import {useCallback,useEffect,useId,useRef,useState} from "react";
-import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
+import {useCallback,useEffect,useId,useMemo,useRef,useState} from "react";
+import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Link2, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
@@ -11,6 +11,7 @@ import { WebmailAttachments } from "./WebmailAttachments";
 import type {MailAttachment} from "@/lib/webmail-attachments";
 
 import {webmailFolders, type MailFolder} from "@/lib/webmail-folders";
+import {mailReadingParts} from "@/lib/webmail-message-reading";
 import {WebmailComposer,type ComposeValue} from "./WebmailComposer";
 
 type Account={id:string;address:string};
@@ -81,6 +82,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [labels,setLabels]=useState<Record<number,string>>({});
  const [letter,setLetter]=useState<SelectedLetter|null>(null);
  const [uid,setUid]=useState(0);
+ const readerParts=useMemo(()=>mailReadingParts(letter?.text||""),[letter?.text]);
  const [draft,setDraft]=useState("");
  const [notice,setNotice]=useState<{text:string;tone:"success"|"info"|"warning"|"error"|"neutral"}>({text:"",tone:"neutral"});
  const setStatus=useCallback((text:string,tone:typeof notice.tone="warning")=>setNotice({text,tone}),[]);
@@ -388,7 +390,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          {folders.includes("archive")&&letter.folder==="inbox"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"archive"});}}>Arquivar</button>}
          {["junk","trash","archive"].includes(letter.folder)&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"inbox"});}}>Mover para Entrada</button>}
          {folders.includes("trash")&&letter.folder!=="trash"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard()&&window.confirm("Mover este e-mail para a lixeira?"))mailboxAction("move",{target:"trash"});}} className={styles.destructive}>Mover para Lixeira</button>}
-         </div>}<pre className={styles.messageBody}>{letter.text}</pre>
+         </div>}<div className={styles.messageBody} key={`${letter.accountId}:${letter.validity}:${letter.uid}`}>{readerParts.map((part,index)=>part.kind==="text" ? <span className={styles.messageText} key={index}>{part.text}</span> : <details className={styles.mailReferences} key={index}><summary><Link2 size={16} aria-hidden="true"/> Referências de imagem e links <small>{part.count}</small></summary><span className={styles.messageText}>{part.text}</span></details>)}</div>
          {letter.attachmentList?.length?<WebmailAttachments key={JSON.stringify([letter.accountId,letter.validity,letter.uid])} attachments={letter.attachmentList} companyId={companyId} accountId={letter.accountId} validity={letter.validity} uid={letter.uid} folder={letter.folder}/>:letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
          {letter.folder==="inbox"&&<details className={styles.salesContext}>
            <summary>Acompanhamento comercial</summary>

@@ -2,13 +2,15 @@
 import {useEffect,useRef,useState} from "react";
 import {FolderOpen,Save,Plus,RefreshCw,Trash2,Stethoscope} from "lucide-react";
 import {ProspectPipeline} from "./ProspectPipeline";
+import {ProspectWhatsAppImage} from "./ProspectWhatsAppImage";
+import {localProspectImage,localProspectImageKey} from "@/lib/chatdesk-prospect-image-local";
 import {ProspectCampaignReview} from "./ProspectCampaignReview";
 import type {ProspectFields,ProspectPlan} from "@/lib/chatdesk-prospect-plans";
 import {clinicCampaignName,clinicSegments,type ClinicSegment} from "@/lib/chatdesk-prospect-clinics";
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 type Library={revision:number;plans:ProspectPlan[]};
-export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew,onClinic}:{companyId:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void}){
+export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLoad,onNew,onClinic}:{companyId:string;operator:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void}){
  const [library,setLibrary]=useState<Library|null>(null);
  const [id,setId]=useState("");
  const [reviewId,setReviewId]=useState("");
@@ -81,7 +83,7 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew,
    if(!response.ok)throw Error(result.error||"Não foi possível salvar.");
    setLibrary(result);
    if(operation==="save"){setId(targetId);setName(snapshot.name);setBaseline(JSON.stringify({name:snapshot.name,fields}));setNotice("Pesquisa salva no cadastro da empresa. Nenhuma mensagem enviada.");}
-   else{if(id===targetId){setId("");setBaseline("");}setNotice("Pesquisa removida da biblioteca. O conteúdo aberto permanece até ser substituído.");}
+   else{void localProspectImage(localProspectImageKey(companyId,operator,targetId),null).catch(()=>{});if(id===targetId){setId("");setBaseline("");}setNotice("Pesquisa removida da biblioteca. O conteúdo aberto permanece até ser substituído.");}
   }catch(error){if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha ao salvar.");}
   finally{if(!controller.signal.aborted)setBusy(false);}
  }
@@ -98,6 +100,7 @@ export function ProspectLibrary({companyId,fields,valid,searchBusy,onLoad,onNew,
    <button type="button" disabled={busy||searchBusy} onClick={newPlan}><Plus size={16}/> Nova pesquisa</button>
    <button type="button" disabled={busy||searchBusy} onClick={()=>void refresh()}><RefreshCw size={16}/> Atualizar</button>
   </div></div>
+  {fields.whatsapp&&(id?<ProspectWhatsAppImage key={JSON.stringify([companyId,operator,id])} companyId={companyId} operator={operator} planId={id}/>:<p>Salve ou abra uma pesquisa para anexar uma imagem de WhatsApp.</p>)}
   {id&&dirty&&<p>Há alterações locais ainda não salvas.</p>}
   {library&&library.plans.length>0?<div className={prospect.tableWrap}><table><thead><tr><th>Pesquisa</th><th>Segmento / região</th><th>Empresas</th><th>Última edição</th><th>Ações</th></tr></thead><tbody>{library.plans.map(plan=><tr key={plan.id}><td>{plan.name}{id===plan.id?" · aberta":""}</td><td>{plan.segment} · {plan.city} · {plan.radius} km</td><td>{plan.leads.length}</td><td>{new Date(plan.updatedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}<br/><small>{plan.updatedBy}</small></td><td><button type="button" disabled={busy||searchBusy} onClick={()=>open(plan)}><FolderOpen size={15}/> Abrir</button> <button type="button" disabled={busy||searchBusy} onClick={()=>{setPipelineId("");setReviewId(plan.id);}}>Revisar campanha</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>{setReviewId("");setPipelineId(plan.id);}}>Funil comercial</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} aria-label={"Excluir "+plan.name} onClick={()=>void command("delete",plan.id)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>:<p>{busy?"Carregando biblioteca…":library?"Nenhuma pesquisa salva.":"Biblioteca indisponível; atualize para tentar novamente."}</p>}
   {reviewing&&<ProspectCampaignReview key={reviewing.id} companyId={companyId} planId={reviewing.id} planName={reviewing.name} onClose={()=>setReviewId("")}/>}
