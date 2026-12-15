@@ -129,3 +129,24 @@ html:not([data-proar-sidebar-compact="true"]) .app-shell .sidebar .nav-group but
     border-top-left-radius:12px;border-top-right-radius:12px;
   }
 }
+
+/* Mesmo padrão do ProAR Mobile: cartões de resumo com cor própria e fundo em degradê. */
+@media screen and (forced-colors:none) {
+  :root:not([data-proar-high-contrast="true"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div):nth-child(6n+1) {--kpi:#22d3ee}
+  :root:not([data-proar-high-contrast="true"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div):nth-child(6n+2) {--kpi:#fbbf24}
+  :root:not([data-proar-high-contrast="true"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div):nth-child(6n+3) {--kpi:#c4b5fd}
+  :root:not([data-proar-high-contrast="true"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div):nth-child(6n+4) {--kpi:#4ade80}
+  :root:not([data-proar-high-contrast="true"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div):nth-child(6n+5) {--kpi:#60a5fa}
+  :root:not([data-proar-high-contrast="true"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div):nth-child(6n) {--kpi:#f9a8d4}
+  :root:not([data-proar-high-contrast="true"]):not([data-proar-system-theme="light"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div)[style],
+  :root:not([data-proar-high-contrast="true"]):not([data-proar-system-theme="light"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div) {
+    border-color:color-mix(in srgb,var(--kpi) 50%,transparent)!important;
+    background:linear-gradient(135deg,color-mix(in srgb,var(--kpi) 18%,transparent),color-mix(in srgb,var(--kpi) 5%,transparent)),var(--ux-card)!important;
+  }
+  :root:not([data-proar-high-contrast="true"]):not([data-proar-system-theme="light"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div) :is(strong,b) {color:var(--kpi)!important}
+  :root:not([data-proar-high-contrast="true"]):not([data-proar-system-theme="light"]) body .proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis) > :is(article,button,div) svg {color:var(--kpi)!important}
+  :root:not([data-proar-high-contrast="true"]):not([data-proar-system-theme="light"]) body .app-shell .dashboard-accents article[data-dashboard-accent] {
+    background:linear-gradient(135deg,color-mix(in srgb,var(--dash-accent) 16%,transparent),color-mix(in srgb,var(--dash-accent) 4%,transparent)),var(--ux-card,#10253f)!important;
+    border-color:color-mix(in srgb,var(--dash-accent) 45%,transparent)!important;
+  }
+}
