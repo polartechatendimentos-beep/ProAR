@@ -18,3 +18,8 @@ export const fieldBrandModules={
  inicio:"Painel inicial",agenda:"Agenda",ordens:"Ordens de serviço",
  central:"Central de pendências",acervo:"Base Técnica",mais:"Configurações",
 } as const;
+/** App de campo: cada aba do menu de baixo com uma cor própria, para reconhecer de relance. */
+export const fieldNavBrand: Record<keyof typeof fieldBrandModules, BrandTone> = {
+ inicio:"azul-oceano",agenda:"violeta",ordens:"azul-turquesa",
+ central:"ambar",acervo:"esmeralda",mais:"rosa",
+};
