@@ -202,3 +202,19 @@
    box-shadow:inset 0 -2px var(--account-tone);
  }
 }
+
+.webmailAttachmentBox {display:grid;gap:8px;min-width:0;margin:10px 0}
+.webmailAttachmentBox strong,.webmailAttachmentBox li button {display:flex;align-items:center;gap:6px}
+.webmailAttachmentBox ul {display:grid;gap:6px;padding:0;margin:0;list-style:none}
+.webmailAttachmentBox li {min-width:0}
+.webmailAttachmentBox li button {width:100%;min-height:44px;flex-wrap:wrap;text-align:start;justify-content:flex-start}
+.webmailAttachmentBox li button span {flex:1 1 140px;overflow-wrap:anywhere}
+.webmailAttachmentBox li button small {font-size:11px}
+.attachmentDialog {box-sizing:border-box;inline-size:min(94vw,900px);max-inline-size:94vw;max-block-size:92dvh;overflow:auto;padding:12px;border:1px solid var(--line,#597187);border-radius:12px;background:var(--surface,#fcfdfe);color:var(--ink,#102b3e)}
+.attachmentDialog::backdrop {background:#061623b8}
+.attachmentDialog header,.attachmentPager {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:9px}
+.attachmentDialog header strong {flex:1;min-width:0;overflow-wrap:anywhere}
+.attachmentDialog header button {min-width:44px;min-height:44px;display:grid;place-items:center}
+.attachmentDialog .attachmentDownload {display:inline-flex;min-height:40px;align-items:center;gap:8px;color:inherit;text-decoration:underline}
+.attachmentCanvas canvas,.attachmentImage {display:block;max-inline-size:100%;block-size:auto;margin-inline:auto}
+.attachmentCanvas canvas {background:white}
