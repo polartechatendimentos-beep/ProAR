@@ -331,3 +331,16 @@ test("nova retirada de OS registra custo cadastral da época sem reprecificar hi
  const changed=prepareOperationalState(closed,edit,admin);
  assert.equal(changed.moduleRecords["Livro de estoque"].find(m=>m.id===movement.id).unitCostReferenceCents,1234);
 });
+
+test("recebimento atualiza o custo médio ponderado do produto",()=>{
+  const start=base();start.moduleRecords.Compras[0].purchaseItems[0].unitValue=20;start.moduleRecords.Produtos[0].cost=10;
+  const next=run(start,command("receive",{items:[{itemId:"I1",productId:"P1",quantity:5}]},"C1"));
+  // 10 unidades a R$ 10 + 5 a R$ 20 = R$ 13,33
+  assert.equal(next.moduleRecords.Produtos[0].cost,13.33);
+  assert.match(next.moduleRecords.Produtos[0].costSource,/compra C1/);
+});
+test("produto sem custo recebe o custo da compra",()=>{
+  const start=base();start.moduleRecords.Compras[0].purchaseItems[0].unitValue=7.5;
+  const next=run(start,command("receive",{items:[{itemId:"I1",productId:"P1",quantity:2}]},"C1"));
+  assert.equal(next.moduleRecords.Produtos[0].cost,7.5);
+});

@@ -563,6 +563,19 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
         if (!item || !Number.isFinite(quantity) || quantity <= 0 || total > Number(item.quantity) + 0.000001 || !products.some(product => product.id === productId)) throw new OperationError("Recebimento inválido: vincule cada item a um produto e respeite a quantidade pendente.");
         if (isNew && item.productId && productId !== item.productId) throw new OperationError("Produto recebido difere do produto do pedido.");
         totals.set(line.itemId, total);
+        if (isNew) {
+          // Custo médio ponderado: o produto chegava ao cadastro com custo R$ 0,00 mesmo com a NF-e trazendo o valor.
+          const product = products.find(entry => entry.id === productId);
+          const unitCost = Number(item.unitValue ?? item.unitCost ?? item.unitPrice ?? 0);
+          if (product && unitCost > 0) {
+            const currentQuantity = Math.max(0, Number(product.stockCurrent || 0));
+            const currentCost = Number(product.cost || 0);
+            const base = currentCost > 0 ? currentQuantity : 0;
+            product.cost = cash(Math.round(((currentCost * base) + (unitCost * quantity)) / (base + quantity) * 100));
+            product.costUpdatedAt = now;
+            product.costSource = `Média ponderada • compra ${purchase.id}`;
+          }
+        }
         addMovement({ id: `PUR-${purchase.id}-${receipt.id}-${line.itemId}`, productId, quantity, purchaseId: purchase.id, itemId: line.itemId, receiptId: receipt.id, kind: "Entrada", createdAt: receipt.createdAt, user: receipt.user || actor.username, reason: "Recebimento de compra" }, stock);
       }
       const receiptKeys = list(receipt.items).map(line => line.itemId);
@@ -746,7 +759,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   }
   const next = structuredClone(state);
   const modules = next.moduleRecords ||= {};
-  const module = ["settle", "reverse", "cancel", "dates", "recurring"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
+  const module = command.action === "merge-customers" ? "Auditoria" : ["settle", "reverse", "cancel", "dates", "recurring"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
   if (!module) throw new OperationError("Operação desconhecida.");
   const records = modules[module] ||= [];
   const record = records.find(item => item.id === command.recordId);
@@ -853,6 +866,31 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       const sourceModule=String(record!.sourceModule||""); const sourceId=String(record!.sourceId||"");
       const source=list(modules[sourceModule]).find(item=>item.id===sourceId);
       if(source){ source.approvalStatus=decision; source.approvalDecidedAt=now; source.approvalDecidedBy=actor.username; source.approvalDecisionReason=record!.decisionReason; }
+      break;
+    }
+    case "merge-customers": {
+      // Une cadastros duplicados: OS, títulos e registros passam para o cadastro mantido e o duplicado é inativado
+      // com o vínculo "mergedInto" (nada é apagado; a auditoria guarda o antes e o depois).
+      requireAction(actor, "clientes.editar");
+      const sourceId = String(command.recordId || ""), targetId = String(data.targetId || "");
+      const customers = list(next.customers);
+      const source = customers.find(item => item.id === sourceId), target = customers.find(item => item.id === targetId);
+      if (!source || !target) throw new OperationError("Selecione os dois cadastros de cliente.", 404);
+      if (sourceId === targetId) throw new OperationError("Escolha cadastros diferentes para unir.");
+      if (/inativ/i.test(String(target.status || ""))) throw new OperationError("O cadastro mantido não pode estar inativo.");
+      if (source.mergedInto) throw new OperationError("Este cadastro já foi unido a outro.", 409);
+      const sourceNames = new Set([source.name, source.legalName, source.tradeName].map(value => String(value || "").trim()).filter(Boolean));
+      let moved = 0;
+      for (const order of list(next.serviceOrders)) {
+        if (order.customerId === sourceId || (!order.customerId && sourceNames.has(String(order.client || "").trim()))) { order.customerId = targetId; order.client = target.name; moved++; }
+      }
+      for (const [moduleName, rows] of Object.entries(modules)) {
+        if (["Auditoria", "Auditoria operacional", "Razão financeiro", "Livro de estoque"].includes(moduleName)) continue;
+        for (const row of list(rows)) if (row.customerId === sourceId) { row.customerId = targetId; if (row.client) row.client = target.name; moved++; }
+      }
+      for (const field of ["phone", "whatsapp", "email", "doc", "address", "zipCode", "city", "street", "addressNumber", "neighborhood"]) if (!String(target[field] || "").trim() && String(source[field] || "").trim()) target[field] = source[field];
+      source.status = "Inativo"; source.mergedInto = targetId; source.mergedAt = now; source.mergedBy = actor.username; source.changeReason = `Unido ao cadastro ${targetId}`;
+      records.push({ id: operationId, name: `Clientes unidos • ${source.name} → ${target.name}`, sourceId, targetId, moved, createdAt: now, user: actor.username, module: "Clientes", action: "Cadastros unidos" });
       break;
     }
     case "recurring": {
