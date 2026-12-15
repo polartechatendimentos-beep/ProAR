@@ -55,11 +55,13 @@ function visibleOrders(state:AccessState,actor:StateActor,can:Can){
  const employee=rows(state.moduleRecords?.["Funcionários"]).find(row=>String(row.employeeUsername||"").trim().toLowerCase()===actor.username.trim().toLowerCase());
  return all.filter(order=>assignedToSession(order,{...actor,employeeId:employee?String(employee.id):undefined}));
 }
-export function projectOperationalState(state:AccessState|null|undefined,actor:StateActor,can:Can):AccessState|null{
+/** Módulos gravados só pelo servidor e consultados sob demanda: ficam fora da carga de abertura. */
+export const ON_DEMAND_MODULES=["Auditoria operacional"];
+export function projectOperationalState(state:AccessState|null|undefined,actor:StateActor,can:Can,options:{includeOnDemand?:boolean}={}):AccessState|null{
  if(!state)return null;
  const orders=visibleOrders(state,actor,can);
  const customers=admin(actor)||can("clientes.visualizar")?rows(state.customers):rows(state.customers).filter(customer=>orders.some(order=>order.customerId?order.customerId===customer.id:order.client===customer.name));
- const modules=Object.fromEntries(Object.entries(state.moduleRecords||{}).filter(([name])=>moduleVisible(name,actor,can)).map(([name,records])=>[name,redact(rows(records),actor)]));
+ const modules=Object.fromEntries(Object.entries(state.moduleRecords||{}).filter(([name])=>moduleVisible(name,actor,can)&&(options.includeOnDemand||!ON_DEMAND_MODULES.includes(name))).map(([name,records])=>[name,redact(rows(records),actor)]));
  return {_revision:state._revision,_updatedAt:state._updatedAt,_companyId:state._companyId,_legacyMerged:state._legacyMerged,customers:redact(customers,actor) as Row[],serviceOrders:redact(orders,actor) as Row[],moduleRecords:modules as Record<string,Row[]>};
 }
 export function mergeOperationalView(current:AccessState|null|undefined,incoming:AccessState,actor:StateActor,can:Can):AccessState{

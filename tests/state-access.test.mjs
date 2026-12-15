@@ -64,3 +64,16 @@ test("credential redaction preserves secretariat labels and technical measuremen
  assert.equal(view.moduleRecords.Equipamentos[0].measurements[0].value,22);
  assert.equal(view.moduleRecords.Equipamentos[0].privateKey,undefined);
 });
+
+test("auditoria operacional fica fora da carga de abertura e vem só sob demanda", async () => {
+  const { projectOperationalState, mergeOperationalView } = await import("../lib/state-access.ts");
+  const admin = { username: "tiago", role: "Administrador", permissions: ["*"] };
+  const can = () => true;
+  const state = { _revision: 3, customers: [], serviceOrders: [], moduleRecords: { "Auditoria operacional": [{ id: "AUD-1" }], Financeiro: [{ id: "F1" }] } };
+  const light = projectOperationalState(state, admin, can);
+  assert.equal(light.moduleRecords["Auditoria operacional"], undefined);
+  assert.equal(light.moduleRecords.Financeiro.length, 1);
+  assert.equal(projectOperationalState(state, admin, can, { includeOnDemand: true }).moduleRecords["Auditoria operacional"].length, 1);
+  const merged = mergeOperationalView(state, light, admin, can);
+  assert.deepEqual(merged.moduleRecords["Auditoria operacional"], [{ id: "AUD-1" }]);
+});
