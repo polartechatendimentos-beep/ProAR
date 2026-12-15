@@ -202,7 +202,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
       <article className={styles.fieldJourneyAction} data-complete={order.checkInAt?"true":"false"}>
         <span className={styles.fieldJourneyIcon}><MapPin size={18} aria-hidden="true"/></span>
         <div><strong>Check-in</strong><p>{order.checkInAt?`Registrado • ${order.checkInAt}`:"Registre sua chegada ao local para iniciar."}</p></div>
-        <button type="button" className={styles.secondaryAction} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Continuar atendimento":"Registrar check-in"}</button>
+        <button id={`field-${order.id}-checkin`} type="button" className={styles.secondaryAction} disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)||Boolean(pendingSubmission)||confirmed} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Continuar atendimento":"Registrar check-in"}</button>
       </article>
       <article className={styles.fieldJourneyAction} data-complete="false">
         <span className={styles.fieldJourneyIcon}><CheckCircle2 size={18} aria-hidden="true"/></span>
@@ -262,7 +262,7 @@ export function FieldOrderEditor({order,requiresJourney,onSaved,scope,canApprove
     <FieldOrderTools scope={scope} order={order} busy={busy||mediaBusy||!draftReady||Boolean(olderDraft)} canApprove={canApprove} send={sendExtra}/>
     </details>}
     {!review&&!pendingSubmission&&!confirmed&&<div className={styles.osActions} role="group" aria-label="Próxima ação da OS">
-      {step==="chegada"?<button id={`field-${order.id}-checkin`} className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>order.checkInAt?changeStep("execucao"):void execute("start")}>{order.checkInAt?"Registrar execução":"Iniciar"}</button>
+      {step==="chegada"?<button className={styles.primaryAction} type="button" disabled={busy||mediaBusy||!draftReady||Boolean(olderDraft)} onClick={()=>order.checkInAt?changeStep("execucao"):jumpTo("checkin")}>{order.checkInAt?"Registrar execução":"Ir para check-in"}</button>
        :step==="execucao"?<><p className={styles.osNextHint}>{!online?"Sem conexão: continue com o rascunho neste aparelho.":report.trim()?"Salva o relatório no servidor sem concluir a OS.":"Informe o serviço executado antes de registrar."}</p><button className={styles.primaryAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(!report.trim()){jumpTo("executedService");return;}if(!online){changeStep("conclusao");return;}void execute("save");}}>Registrar execução</button></>
        :<><p className={styles.osNextHint}>{pendingRequirements.length?`${pendingRequirements.length} pendência(s). O botão leva à primeira.`:"Revise os dados antes de confirmar a conclusão."}</p><button className={styles.finishAction} type="button" disabled={busy||mediaBusy} onClick={()=>{if(pendingRequirements.length)jumpTo(pendingRequirements[0].key);else setReview(true);}}>Concluir</button></>}
     </div>}
