@@ -33,3 +33,14 @@ test("extrato do cliente e lucro por cliente", async () => {
   const ranking = customerProfitRanking([{ id: "1", client: "Ana", status: "Concluída", date: "2026-12-01", total: 500 }, { id: "2", client: "Ana", status: "Concluída", date: "2026-12-02", total: 300, travelCost: 100 }, { id: "3", client: "Bia", status: "Concluída", date: "2026-12-03", total: 100 }], [], "2026-01-01");
   assert.deepEqual(ranking.map(r => [r.client, r.profit, r.orders]), [["Ana", 700, 2], ["Bia", 100, 1]]);
 });
+
+test("afastamento do técnico e documentos vencendo", async () => {
+  const { technicianAbsence, validAbsence } = await import("../lib/employee-absence.ts");
+  const { deriveOperationalActions } = await import("../lib/action-center.ts");
+  const employees = [{ id: "F1", name: "Kaio", employeeAbsences: [{ id: "a", kind: "Férias", from: "2026-12-20", to: "2027-01-05" }], employeeDocuments: [{ id: "d", name: "NR-35", kind: "NR", expiresAt: "2026-12-30" }] }];
+  assert.match(technicianAbsence(employees, "kaio", "2026-12-24"), /férias de 20\/12\/2026 a 05\/01\/2027/);
+  assert.equal(technicianAbsence(employees, "Kaio", "2026-12-19"), null);
+  assert.equal(validAbsence({ from: "2026-12-10", to: "2026-12-01" }), "A data final deve ser igual ou depois do início.");
+  const actions = deriveOperationalActions([], { "Funcionários": employees }, new Date("2026-12-16T12:00:00-03:00"));
+  assert.ok(actions.some(a => a.category === "Equipe" && /NR-35/.test(a.detail)));
+});

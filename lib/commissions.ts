@@ -18,7 +18,7 @@ export function receivableByOrder(financial: R[]) {
 
 export function monthlyCommissions(input: { orders: R[]; sales: R[]; employees: R[]; financial: R[]; month: string }): CommissionRow[] {
   const receivables = receivableByOrder(input.financial);
-  const rateOf = (person: string) => { const employee = input.employees.find(item => plain(item.name) === plain(person) || plain(item.username) === plain(person)); return employee ? n(employee.commission) : 0; };
+  const rateOf = (person: string) => { const employee = input.employees.find(item => plain(item.name) === plain(person) || plain(item.username) === plain(person)); return employee ? n(employee.commissionPercent) : 0; };
   const rows = new Map<string, CommissionRow>();
   const add = (person: string, role: CommissionRow["role"], base: number) => {
     if (!person || /nao definido|^-$/.test(plain(person)) || base <= 0) return;

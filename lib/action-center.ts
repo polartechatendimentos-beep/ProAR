@@ -1,3 +1,4 @@
+import { deriveWorkforceExceptions } from "./workforce-exceptions.ts";
 import { budgetExpiry } from "./budget-insights.ts";
 import { duplicateOrderItems } from "./order-guards.ts";
 import { agendaToday } from "./agenda-calendar.ts";
@@ -12,7 +13,7 @@ export type OperationalAction = {
   module: string;
   tone: OperationalActionTone;
   priority: 1 | 2 | 3;
-  category: "OS" | "Financeiro" | "Estoque" | "PMOC" | "Fiscal" | "Compras" | "Comercial" | "Aprovação" | "Operação";
+  category: "OS" | "Financeiro" | "Estoque" | "PMOC" | "Fiscal" | "Compras" | "Comercial" | "Aprovação" | "Operação" | "Equipe";
   dueDate?: string;
   recordId?: string;
 };
@@ -92,6 +93,11 @@ export function deriveOperationalActions(
   }
 
 
+  // Item 349: NRs, ASO e CNH vencendo em 30 dias ou vencidas.
+  for (const item of deriveWorkforceExceptions(modules["Funcionários"] || [], [], now)) {
+    if (!item.id.startsWith("doc-")) continue;
+    actions.push({ id: item.id, title: `${item.title} • ${item.employee}`, detail: item.detail, module: "Funcionários", tone: item.severity === "critical" ? "red" : "amber", priority: item.severity === "critical" ? 1 : 2, category: "Equipe", recordId: item.id });
+  }
   for (const order of serviceOrders || []) {
     const status = String(order.status || "");
     // Item 1: OS concluída sem serviço e sem valor nunca vira cobrança sozinha.
