@@ -161,3 +161,17 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .order-equipment-prompt small{font-size:12px;opacity:.85}
 .order-equipment-prompt button{min-height:44px;white-space:nowrap}
 @media (max-width:640px){.order-equipment-prompt{flex-wrap:wrap;margin:10px 12px 0}.order-equipment-prompt button{width:100%}}
+
+/* Revisão em massa das atrasadas (Lote E, item 2) */
+.overdue-review{margin:12px 0;padding:12px 14px;border:1px solid rgba(251,113,133,.4);border-radius:12px;background:linear-gradient(135deg,rgba(251,113,133,.1),rgba(251,191,36,.05))}
+.overdue-review summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.overdue-review summary small{opacity:.8}
+.overdue-review-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}
+.overdue-review-actions label{display:grid;gap:4px;font-size:.8rem}
+.overdue-review-actions label:first-child{display:flex;align-items:center;gap:6px;min-height:44px}
+.overdue-review-actions button{min-height:44px}
+.overdue-review-actions .danger{border-color:rgba(251,113,133,.6)}
+.overdue-review-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:360px;overflow:auto}
+.overdue-review-list label{display:grid;grid-template-columns:auto auto 1fr;gap:4px 10px;align-items:center;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04);min-height:44px}
+.overdue-review-list small{grid-column:2/-1;opacity:.8}
+.order-billing-guard{border-color:rgba(251,113,133,.45)!important;background:rgba(251,113,133,.08)!important}

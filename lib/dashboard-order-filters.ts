@@ -1,3 +1,4 @@
+import { isWaitingOnThirdParty } from "./order-guards.ts";
 import { agendaDates, validAgendaDate } from "./agenda-calendar.ts";
 
 type Order = {status:string;date:string;tech:string;checkInAt?:string;checkOutAt?:string};
@@ -22,7 +23,8 @@ export function dashboardOrderPeriodStart(today:string,period:string) {
 export function matchesServiceOrderFilter(order:Order,filter:string,today:string) {
   const stage=serviceOrderStage(order);
   const open=stage==="Programadas" || stage==="Em andamento";
-  if(filter==="Atrasadas") return open && validAgendaDate(order.date) && order.date<today;
+  if(filter==="Atrasadas") return open && !isWaitingOnThirdParty(order.status) && validAgendaDate(order.date) && order.date<today;
+  if(filter==="Aguardando terceiros") return open && isWaitingOnThirdParty(order.status);
   if(filter==="Hoje") return open && order.date===today;
   if(filter==="Em aberto") return open;
   if(filter==="Todas") return true;
@@ -32,6 +34,6 @@ export function matchesServiceOrderFilter(order:Order,filter:string,today:string
 export function matchesDashboardOrderScope(order:Order,scope:DashboardOrderScope) {
   return (scope.technician==="Todos" || order.tech===scope.technician)
     && (scope.status==="Todos" || order.status===scope.status)
-    && (scope.filters==="Atrasadas" || (validAgendaDate(order.date) && order.date>=scope.since && order.date<=scope.today))
+    && (scope.filters==="Atrasadas" ? !isWaitingOnThirdParty(order.status) : true) && (scope.filters==="Atrasadas" || (validAgendaDate(order.date) && order.date>=scope.since && order.date<=scope.today))
     && matchesServiceOrderFilter(order,scope.filters,scope.today);
 }

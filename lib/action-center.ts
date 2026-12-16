@@ -1,3 +1,4 @@
+import { duplicateOrderItems } from "./order-guards.ts";
 import { agendaToday } from "./agenda-calendar.ts";
 import { operationalVisitIssue } from "./operational-follow-through.ts";
 import { certificateHealth, brazilDay, type ProcurementData } from "./procurement-readiness.ts";
@@ -92,6 +93,18 @@ export function deriveOperationalActions(
 
   for (const order of serviceOrders || []) {
     const status = String(order.status || "");
+    // Item 1: OS concluída sem serviço e sem valor nunca vira cobrança sozinha.
+    if (/conclu[ií]da/i.test(status) && !order.certameId && order.noCharge !== true && !/emitid|autorizad/i.test(String(order.nfseStatus || ""))
+      && !(modules.Financeiro || []).some(row => row.serviceOrderId === order.id && Number(row.value || 0) > 0)
+      && !(Array.isArray(order.catalogItems) && order.catalogItems.length) && !(Array.isArray(order.contractItems) && order.contractItems.length)
+      && !(Number(order.total || order.nfseValue || 0) > 0)) {
+      actions.push({ id:`order-no-value-${order.id}`, title:`OS concluída sem serviço nem valor • ${order.id}`, detail:[order.client, order.service, "Lance o serviço ou marque como sem cobrança"].filter(Boolean).join(" • "), module:"Ordens de serviço", tone:"red", priority:1, category:"Financeiro", recordId:String(order.id || "") });
+    }
+    // Item 6: mesmo item lançado duas vezes.
+    const duplicated = duplicateOrderItems(order);
+    if (duplicated.length && !/cancelad/i.test(status)) {
+      actions.push({ id:`order-duplicate-${order.id}`, title:`Item repetido na OS • ${order.id}`, detail:`${duplicated.join(", ")} aparece mais de uma vez. Confira antes de cobrar.`, module:"Ordens de serviço", tone:"amber", priority:2, category:"Financeiro", recordId:String(order.id || "") });
+    }
     const quoteHandoff = order.diagnosticQuoteHandoff && typeof order.diagnosticQuoteHandoff === "object" ? order.diagnosticQuoteHandoff as GenericRecord : null;
     const purchaseHandoff = order.diagnosticPurchaseHandoff && typeof order.diagnosticPurchaseHandoff === "object" ? order.diagnosticPurchaseHandoff as GenericRecord : null;
     if (quoteHandoff && !/conclu[ií]d|convertid|cancelad/i.test(String(quoteHandoff.status || ""))) {

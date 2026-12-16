@@ -12,6 +12,10 @@ export type ServiceLevelSettings = {
   urgentMinutes: number;
   /** Fração da meta a partir da qual a conversa entra em risco (0,5 a 0,95). */
   warnRatio: number;
+  /** Distribui sozinho as conversas que já saíram do robô e estão sem responsável. */
+  autoDistribute?: boolean;
+  /** Encerra conversas em que a última mensagem foi da empresa e o cliente não respondeu por N dias (0 = desligado). */
+  autoCloseDays?: number;
   /** Atendentes que recebem conversas na distribuição automática, com seus setores. */
   agents: ServiceLevelAgent[];
 };
@@ -142,7 +146,9 @@ export function validateServiceLevel(input: unknown): ServiceLevelSettings {
     if (!sectors.length || sectors.some(sector => !chatSectors.includes(sector as ChatSector))) throw new Error(`Escolha ao menos um setor válido para ${username}.`);
     return { username, displayName: String(row.displayName || username).trim().slice(0, 80) || username, sectors: sectors as ChatSector[] };
   });
-  return { targets, urgentMinutes, warnRatio, agents };
+  const autoCloseDays = raw.autoCloseDays === undefined || raw.autoCloseDays === null || raw.autoCloseDays === "" ? 0 : Number(raw.autoCloseDays);
+  if (!Number.isInteger(autoCloseDays) || autoCloseDays < 0 || autoCloseDays > 60) throw new Error("Encerramento automático: use de 0 (desligado) a 60 dias.");
+  return { targets, urgentMinutes, warnRatio, agents, autoDistribute: raw.autoDistribute === true, autoCloseDays };
 }
 
 export const isValidAssigneeUsername = (value: string) => usernamePattern.test(value);
