@@ -33,11 +33,14 @@ export function authenticate(username: string, password: string) {
 
 function sign(payload: string) { return createHmac("sha256", requiredSecret("PROAR_SESSION_SECRET")).update(payload).digest("hex"); }
 export function createSession(username: string) {
-  const user = users().find(item => item.username === username); if (!user) return ""; return createSessionForUser(user);
+  const user = users().find(item => item.active && item.username === username); if (!user) return ""; return createSessionForUser(user);
 }
 export function createSessionForUser(user: Omit<ProARUser, "passwordHash" | "active">) {
   const expiresAt = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
-  const data = Buffer.from(JSON.stringify({ ...user, exp: expiresAt }), "utf8").toString("base64url");
+  // Types do not strip runtime properties; signed tokens are encoded, not encrypted.
+  // Explicitly allowlist claims to keep password hashes and other internal data out.
+  const { username, displayName, role, permissions, companyId, companySlug, trialExpiresAt, legacy, entitledModules } = user;
+  const data = Buffer.from(JSON.stringify({ username, displayName, role, permissions, companyId, companySlug, trialExpiresAt, legacy, entitledModules, exp: expiresAt }), "utf8").toString("base64url");
   return `v2.${data}.${sign(`v2.${data}`)}`;
 }
 export function readSession(token?: string | null): Omit<ProARUser, "passwordHash" | "active"> | null {
