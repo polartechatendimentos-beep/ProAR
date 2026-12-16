@@ -1,11 +1,11 @@
 "use client";
-import { tomorrowVisits, visitConfirmationMessage } from "@/lib/commercial-opportunities";
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {createPortal} from "react-dom";
 import {CalendarDays,ChevronLeft,ChevronRight,Plus,Search,Clock,MapPin,UserRound,AlertCircle,Maximize2,Minimize2,Sparkles,SlidersHorizontal,MessageCircle,Play,Route} from "lucide-react";
 import {agendaToday,agendaDates,validAgendaDate,navigateAgenda,closedAgendaOrder,filterAgendaOrders,type AgendaMode,type AgendaOrder} from "../lib/agenda-calendar";
 import {orderEndTime,orderReadiness,type OrderScheduleSeed} from "../lib/order-workspace-state";
 import {agendaInsights} from "../lib/agenda-insights";
+import {tomorrowVisits,visitConfirmationMessage} from "../lib/commercial-opportunities";
 import {agendaRouteUrl,agendaWhatsAppUrl,agendaFieldUrl} from "../lib/agenda-mobile-actions";
 import styles from "./OperationalAgenda.module.css";
 import {preferredAgendaMode} from "../lib/daily-usability";
