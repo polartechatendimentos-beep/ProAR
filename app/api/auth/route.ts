@@ -1,3 +1,5 @@
+import { recordAuthAudit } from "../../../lib/auth-audit";
+import { enforceAuthRateLimit } from "../../../lib/auth-rate-limit";
 import { AuthRequestError, assertAuthOrigin, readAuthBody, authString } from "../../../lib/auth-request-security";
 import { timingSafeEqual } from "node:crypto";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
@@ -111,6 +113,7 @@ export async function GET(request: NextRequest) {
 
 async function handlePostAuth(request: NextRequest) {
   const body = await readAuthBody(request);
+  await enforceAuthRateLimit(request);
   const username = authString(body, "username");
   const password = authString(body, "password", 1024);
   const tenant = authString(body, "tenant", 80);
@@ -203,11 +206,11 @@ async function handlePostAuth(request: NextRequest) {
   return NextResponse.json({ error: "Utilizador ou senha inválidos." }, { status: 401 });
 }
 
-export async function POST(request: NextRequest) {
+async function postAuthResponse(request: NextRequest) {
   try {
     return await handlePostAuth(request);
   } catch (error) {
-    if (error instanceof AuthRequestError) return NextResponse.json({ error:error.message }, {status:error.status});
+    if (error instanceof AuthRequestError) return NextResponse.json({ error:error.message }, {status:error.status, ...(error.status === 429 ? {headers:{"Retry-After":"60"}} : {})});
     const descriptor=classifyProarError(error);
     console.error("AUTH_POST_FAILED", {
       name:error instanceof Error ? error.name : "Error",
@@ -223,6 +226,12 @@ export async function POST(request: NextRequest) {
       { status:500 },
     );
   }
+}
+
+export async function POST(request: NextRequest) {
+  const response = await postAuthResponse(request);
+  await recordAuthAudit(request, response.status);
+  return response;
 }
 
 export async function DELETE(request: NextRequest) {
