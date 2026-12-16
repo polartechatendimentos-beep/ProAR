@@ -1,3 +1,4 @@
+import { budgetExpiry } from "./budget-insights.ts";
 import { duplicateOrderItems } from "./order-guards.ts";
 import { agendaToday } from "./agenda-calendar.ts";
 import { operationalVisitIssue } from "./operational-follow-through.ts";
@@ -323,7 +324,7 @@ export function deriveOperationalActions(
         if (!created || age >= 2) actions.push({
           id: `commercial-${recordId}`,
           title: `Follow-up de orçamento • ${record.name || recordId}`,
-          detail: [record.client, record.status || "Aguardando retorno", created && `${age} dia(s)`].filter(Boolean).join(" • "),
+          detail: [record.client, record.status || "Aguardando retorno", created && `${age} dia(s)`, budgetExpiry(record, today)?.label].filter(Boolean).join(" • "),
           module: "Orçamentos",
           tone: age >= 7 ? "red" : "amber",
           priority: age >= 7 ? 1 : 3,
