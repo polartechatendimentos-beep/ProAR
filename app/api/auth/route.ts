@@ -1,3 +1,4 @@
+import { recordAuthAudit } from "../../../lib/auth-audit";
 import { enforceAuthRateLimit } from "../../../lib/auth-rate-limit";
 import { AuthRequestError, assertAuthOrigin, readAuthBody, authString } from "../../../lib/auth-request-security";
 import { timingSafeEqual } from "node:crypto";
@@ -205,7 +206,7 @@ async function handlePostAuth(request: NextRequest) {
   return NextResponse.json({ error: "Utilizador ou senha inválidos." }, { status: 401 });
 }
 
-export async function POST(request: NextRequest) {
+async function postAuthResponse(request: NextRequest) {
   try {
     return await handlePostAuth(request);
   } catch (error) {
@@ -225,6 +226,12 @@ export async function POST(request: NextRequest) {
       { status:500 },
     );
   }
+}
+
+export async function POST(request: NextRequest) {
+  const response = await postAuthResponse(request);
+  await recordAuthAudit(request, response.status);
+  return response;
 }
 
 export async function DELETE(request: NextRequest) {
