@@ -1,3 +1,4 @@
+import { closedThrough, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
 import { previewRecurringBilling } from "./automation-recurring-billing-preview.ts";
 import {financeCents} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
@@ -321,8 +322,26 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     // já foi materializada; o recebimento físico não pode criar outro título integral.
     if (receiving && !financial.some(item => item.purchaseId === purchase.id)) financial.push({ id: `FIN-${purchase.id}`, name: `Conta a pagar • ${purchase.name}`, client: purchase.client, purchaseId: purchase.id, transactionType: "Pagar", status: "Em aberto", value: Number(purchase.value || 0), date: purchase.firstDueDate || now.slice(0, 10), createdAt: now });
   }
+  // Item 244: o período fechado não aceita lançamento novo, alteração de valor/datas nem baixa com data nele.
+  {
+    const closed = closedThrough(old.moduleRecords as never);
+    const problem = lockedFinancialChange(list(old.moduleRecords?.Financeiro), list(next.moduleRecords?.Financeiro), closed);
+    if (problem) throw new OperationError(problem);
+    const viaCommand = (next as { _periodCloseCommand?: boolean })._periodCloseCommand === true;
+    delete (next as { _periodCloseCommand?: boolean })._periodCloseCommand;
+    if (!viaCommand && JSON.stringify(next.moduleRecords?.[LOCK_MODULE] ?? null) !== JSON.stringify(old.moduleRecords?.[LOCK_MODULE] ?? null)) throw new OperationError("O fechamento do financeiro só muda pela ação Fechar/Reabrir período.");
+  }
   for (const order of list(next.serviceOrders)) {
     const before = list(old.serviceOrders).find(item => item.id === order.id);
+    // Item 126: o servidor conta cada reagendamento (troca de data de OS em aberto) e guarda de/para, quando e o motivo.
+    if (before) {
+      const history = Array.isArray(before.rescheduleHistory) ? before.rescheduleHistory as ErpRecord[] : [];
+      const moved = /^\d{4}-\d{2}-\d{2}$/.test(String(before.date || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(order.date || "")) && before.date !== order.date && !/conclu|cancel/i.test(String(before.status || ""));
+      order.rescheduleHistory = moved ? [...history, { from: before.date, to: order.date, at: now, by: actor.displayName || actor.username, reason: String(order.changeReason || "").slice(0, 200) }].slice(-20) : history;
+      order.rescheduleCount = (Number(before.rescheduleCount) || 0) + (moved ? 1 : 0);
+      if (!order.rescheduleHistory.length) delete order.rescheduleHistory;
+      if (!order.rescheduleCount) delete order.rescheduleCount;
+    }
     if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
       financial.push({ id: `FIN-OS-${order.id}`, name: `Conta a receber • ${order.id}`, client: order.client, serviceOrderId: order.id, transactionType: "Receber", status: "Em aberto", value: Number(order.total || order.nfseValue || 0), date: now.slice(0, 10), createdAt: now });
     }
@@ -759,7 +778,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   }
   const next = structuredClone(state);
   const modules = next.moduleRecords ||= {};
-  const module = command.action === "merge-customers" ? "Auditoria" : ["settle", "reverse", "cancel", "dates", "recurring"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
+  const module = command.action === "period-close" ? LOCK_MODULE : command.action === "merge-customers" ? "Auditoria" : ["settle", "reverse", "cancel", "dates", "recurring"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
   if (!module) throw new OperationError("Operação desconhecida.");
   const records = modules[module] ||= [];
   const record = records.find(item => item.id === command.recordId);
@@ -891,6 +910,16 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       for (const field of ["phone", "whatsapp", "email", "doc", "address", "zipCode", "city", "street", "addressNumber", "neighborhood"]) if (!String(target[field] || "").trim() && String(source[field] || "").trim()) target[field] = source[field];
       source.status = "Inativo"; source.mergedInto = targetId; source.mergedAt = now; source.mergedBy = actor.username; source.changeReason = `Unido ao cadastro ${targetId}`;
       records.push({ id: operationId, name: `Clientes unidos • ${source.name} → ${target.name}`, sourceId, targetId, moved, createdAt: now, user: actor.username, module: "Clientes", action: "Cadastros unidos" });
+      break;
+    }
+    case "period-close": {
+      requireAction(actor, "financeiro.conciliar");
+      const target = String(data.closedThrough || "");
+      if (target && !/^\d{4}-(0[1-9]|1[0-2])$/.test(target)) throw new OperationError("Mês de fechamento inválido.");
+      if (target && target >= new Date(now).toISOString().slice(0, 7)) throw new OperationError("Só é possível fechar meses já encerrados.");
+      if (!target && String(data.reason || "").trim().length < 5) throw new OperationError("Informe o motivo da reabertura (ao menos 5 letras).");
+      (next as { _periodCloseCommand?: boolean })._periodCloseCommand = true;
+      modules[LOCK_MODULE] = [{ id: "fechamento", name: "Fechamento financeiro", closedThrough: target, updatedAt: now, updatedBy: actor.displayName || actor.username, reason: String(data.reason || "").slice(0, 200), history: [...list(modules[LOCK_MODULE]?.[0]?.history as ErpRecord[] | undefined), { closedThrough: target, at: now, by: actor.displayName || actor.username, reason: String(data.reason || "").slice(0, 200) }].slice(-24) }];
       break;
     }
     case "recurring": {

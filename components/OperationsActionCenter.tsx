@@ -16,7 +16,7 @@ type Props = {
   extraActions?: OperationalAction[];
 };
 
-const categories = ["Todas", "OS", "Financeiro", "Estoque", "PMOC", "Fiscal", "Compras", "Comercial", "Aprovação", "Operação"] as const;
+const categories = ["Todas", "OS", "Financeiro", "Estoque", "PMOC", "Fiscal", "Compras", "Comercial", "Aprovação", "Operação", "Equipe"] as const;
 const priorityLabel: Record<number,string> = {1:"Crítica",2:"Atenção",3:"Follow-up"};
 
 export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onPendingSelect, extraActions }: Props) {

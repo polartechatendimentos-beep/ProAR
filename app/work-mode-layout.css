@@ -194,3 +194,75 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .pmoc-month-batch{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(94,234,212,.4);background:linear-gradient(135deg,rgba(94,234,212,.12),transparent)}
 .pmoc-month-batch button{min-height:44px}
 .owner-summary{margin-bottom:14px}
+
+/* Contatos do cliente (Lote I, item 90) */
+.customer-contacts{margin-bottom:14px}
+.customer-contact-list{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
+.customer-contact-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px solid rgba(134,239,172,.3);background:linear-gradient(135deg,rgba(134,239,172,.08),transparent)}
+.customer-contact-list li>div:first-child{display:grid;gap:2px}
+.customer-contact-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.customer-contact-actions a,.customer-contact-actions button{min-height:40px}
+.customer-contact-billing{display:flex;align-items:center;gap:6px;font-size:.8rem;min-height:40px}
+.customer-contact-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end;margin-top:8px}
+.customer-contact-form label{display:grid;gap:4px;font-size:.8rem}
+.customer-contact-form button{min-height:44px}
+
+/* Indicadores de atendimento e feriados (Lote J) */
+.service-indicators{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0 12px}
+.service-indicators span{display:grid;gap:2px;padding:9px 12px;border-radius:10px;border:1px solid rgba(96,165,250,.3);background:linear-gradient(135deg,rgba(96,165,250,.1),transparent)}
+.service-indicators span:nth-child(2){border-color:rgba(196,181,253,.35);background:linear-gradient(135deg,rgba(196,181,253,.1),transparent)}
+.service-indicators span:nth-child(3){border-color:rgba(74,222,128,.35);background:linear-gradient(135deg,rgba(74,222,128,.1),transparent)}
+.service-indicators span:nth-child(4){border-color:rgba(251,191,36,.35);background:linear-gradient(135deg,rgba(251,191,36,.1),transparent)}
+.service-indicators small{font-size:10.5px;letter-spacing:.06em;opacity:.8}
+.service-indicators b{font-size:1.15rem}
+.holiday-note{display:block;margin-top:4px;color:#fcd34d;font-weight:700}
+.order-reschedule-note{border-color:rgba(251,191,36,.4)!important;background:rgba(251,191,36,.08)!important}
+.finance-late-charges strong{color:#fda4af}
+.finance-late-charges small{color:#fda4af}
+.service-indicators span:nth-child(5){border-color:rgba(251,113,133,.35);background:linear-gradient(135deg,rgba(251,113,133,.1),transparent)}
+.service-indicators em{font-style:normal;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Fechamento do período e extrato do cliente (Lote M) */
+.finance-period-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px}
+.finance-period-grid h3{display:flex;align-items:center;gap:8px}
+.finance-period-close{border-color:rgba(196,181,253,.4)!important}
+.finance-period-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.finance-period-actions label{display:grid;gap:4px;font-size:.8rem;min-width:200px}
+.finance-period-actions button{min-height:44px}
+
+/* Equipe: certificações, afastamentos e comissão (Lote N) */
+.employee-compliance-editor h3{display:flex;align-items:center;gap:8px}
+.employee-doc-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;list-style:none;border-left:4px solid rgba(148,163,184,.5)}
+.employee-doc-row span{display:grid;gap:2px}
+.employee-doc-row[data-status-tone="danger"]{border-left-color:#fb7185;background:rgba(251,113,133,.08)}
+.employee-doc-row[data-status-tone="warning"]{border-left-color:#fbbf24;background:rgba(251,191,36,.08)}
+.employee-doc-row[data-status-tone="success"]{border-left-color:#4ade80}
+.employee-doc-row[data-status-tone="info"]{border-left-color:#60a5fa}
+.employee-inline-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-top:10px}
+.employee-inline-form label{display:grid;gap:4px;font-size:.8rem}
+.employee-inline-form button{min-height:44px}
+.employee-commission-percent{display:grid;gap:4px;max-width:340px;margin:12px 0;font-size:.85rem}
+.employee-commission-percent small{opacity:.8}
+
+/* Sazonalidade e PMOC em dia (Lote O) */
+.order-seasonality{margin:0 0 12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(96,165,250,.25)}
+.order-seasonality summary{cursor:pointer;font-weight:700}
+.order-seasonality-bars{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end;height:150px;margin:12px 0 6px}
+.order-seasonality-bars>div{display:grid;grid-template-rows:1fr auto auto;height:100%;text-align:center;gap:2px}
+.order-seasonality-bars .bar{display:flex;flex-direction:column;justify-content:flex-end;height:100%;border-radius:6px;overflow:hidden;background:rgba(148,163,184,.08)}
+.order-seasonality-bars i{display:block;width:100%}
+.order-seasonality-bars i.done,.order-seasonality .legend.done{background:#22d3ee}
+.order-seasonality-bars i.other,.order-seasonality .legend.other{background:#a78bfa}
+.order-seasonality .legend{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px;vertical-align:middle}
+.order-seasonality-bars b{font-size:12px}.order-seasonality-bars small{font-size:11px;opacity:.75}
+.pmoc-ontime-rate{margin-left:8px;font-size:.8rem;padding:2px 10px;border-radius:999px;vertical-align:middle}
+.pmoc-ontime-rate.ok{background:rgba(74,222,128,.15);color:#86efac}
+.pmoc-ontime-rate.pending{background:rgba(251,191,36,.15);color:#fcd34d}
+
+/* Orçamento: parcelas simuladas (203) e alerta de desconto/margem (205) */
+.budget-installments{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.budget-installments p{margin:0;flex:1 1 220px;font-weight:600}
+.budget-pricing-check{display:grid;gap:4px;padding:8px 12px;border-radius:10px;border:1px solid color-mix(in srgb,#fbbf24 45%,transparent);background:color-mix(in srgb,#fbbf24 8%,transparent)}
+.budget-pricing-check p{margin:0;font-weight:600}
+.budget-pricing-check p[data-tone="red"]{color:#f87171}
+.budget-pricing-check p[data-tone="amber"]{color:#f59e0b}

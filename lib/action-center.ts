@@ -1,3 +1,6 @@
+import { installationsWithoutMaintenance, pmocContractsExpiring } from "./commercial-opportunities.ts";
+import { weeklyRevenueDrop } from "./demand-trends.ts";
+import { deriveWorkforceExceptions } from "./workforce-exceptions.ts";
 import { budgetExpiry } from "./budget-insights.ts";
 import { duplicateOrderItems } from "./order-guards.ts";
 import { agendaToday } from "./agenda-calendar.ts";
@@ -12,7 +15,7 @@ export type OperationalAction = {
   module: string;
   tone: OperationalActionTone;
   priority: 1 | 2 | 3;
-  category: "OS" | "Financeiro" | "Estoque" | "PMOC" | "Fiscal" | "Compras" | "Comercial" | "Aprovação" | "Operação";
+  category: "OS" | "Financeiro" | "Estoque" | "PMOC" | "Fiscal" | "Compras" | "Comercial" | "Aprovação" | "Operação" | "Equipe";
   dueDate?: string;
   recordId?: string;
 };
@@ -92,6 +95,22 @@ export function deriveOperationalActions(
   }
 
 
+  // Item 209: contrato PMOC vencendo em 60 dias (ou vencido há até 15).
+  for (const { plan, days } of pmocContractsExpiring(modules.PMOC || [], today)) {
+    actions.push({ id: `pmoc-contract-${plan.id}`, title: `${days < 0 ? "Contrato PMOC vencido" : `Contrato PMOC vence em ${days} dia${days === 1 ? "" : "s"}`} • ${plan.client || plan.name || plan.id}`, detail: `Fim em ${String(plan.expiresAt).split("-").reverse().join("/")}. Envie a proposta de renovação.`, module: "PMOC e conformidade", tone: days <= 15 ? "red" : "amber", priority: days <= 15 ? 1 : 2, category: "Comercial", dueDate: String(plan.expiresAt), recordId: String(plan.id) });
+  }
+  // Item 213: instalação sem contrato de manutenção.
+  for (const item of installationsWithoutMaintenance(serviceOrders, modules.PMOC || [], today, 5)) {
+    actions.push({ id: `cross-sell-${item.orderId}`, title: `Ofereça manutenção • ${item.client}`, detail: `Instalação concluída em ${item.installedAt.split("-").reverse().join("/")} (${item.days} dias) sem PMOC nem manutenção depois.`, module: "Clientes", tone: "blue", priority: 3, category: "Comercial", recordId: item.customerId || item.orderId });
+  }
+  // Item 382: queda forte da receita lançada na semana.
+  const revenueDrop = weeklyRevenueDrop(modules.Financeiro || [], today);
+  if (revenueDrop) actions.push({ id: "revenue-weekly-drop", title: `Receita da semana ${revenueDrop.drop}% abaixo da média`, detail: `R$ ${revenueDrop.current.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} lançados nesta semana contra média de R$ ${revenueDrop.average.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} nas 8 anteriores. Confira OS concluídas sem cobrança e orçamentos parados.`, module: "Financeiro", tone: "amber", priority: 2, category: "Financeiro", recordId: "revenue-weekly-drop" });
+  // Item 349: NRs, ASO e CNH vencendo em 30 dias ou vencidas.
+  for (const item of deriveWorkforceExceptions(modules["Funcionários"] || [], [], now)) {
+    if (!item.id.startsWith("doc-")) continue;
+    actions.push({ id: item.id, title: `${item.title} • ${item.employee}`, detail: item.detail, module: "Funcionários", tone: item.severity === "critical" ? "red" : "amber", priority: item.severity === "critical" ? 1 : 2, category: "Equipe", recordId: item.id });
+  }
   for (const order of serviceOrders || []) {
     const status = String(order.status || "");
     // Item 1: OS concluída sem serviço e sem valor nunca vira cobrança sozinha.
