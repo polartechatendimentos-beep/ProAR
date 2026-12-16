@@ -266,3 +266,14 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .budget-pricing-check p{margin:0;font-weight:600}
 .budget-pricing-check p[data-tone="red"]{color:#f87171}
 .budget-pricing-check p[data-tone="amber"]{color:#f59e0b}
+
+/* Reajuste em lote (218) e custo da última compra (219) */
+.bulk-price-adjustment{margin:0 0 12px;padding:10px 14px}
+.bulk-price-adjustment summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.bulk-price-fields{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.bulk-price-fields label{display:grid;gap:4px;min-width:140px}
+.bulk-price-fields .wide{flex:1 1 260px}
+.bulk-price-adjustment p{margin:6px 0 10px}
+.last-purchase-cost{display:grid;gap:3px;padding:8px 10px;border-radius:10px;border:1px dashed color-mix(in srgb,#60a5fa 50%,transparent)}
+.last-purchase-cost span{font-size:.85em;opacity:.8}
+.last-purchase-cost button{justify-self:start;margin-top:4px}
