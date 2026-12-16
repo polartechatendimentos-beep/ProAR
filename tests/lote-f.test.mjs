@@ -35,3 +35,17 @@ test("DRE mensal por categoria em regime de caixa, sem estornos", () => {
   assert.deepEqual(dre.revenue, [0, 0, 500]); assert.deepEqual(dre.expense, [0, 0, 120]); assert.deepEqual(dre.result, [0, 0, 380]);
   assert.equal(dre.lines[0].label, "Serviços");
 });
+
+test("comissões do mês e margem usam a conta a receber quando a OS não tem total", async () => {
+  const { monthlyCommissions } = await import("../lib/commissions.ts");
+  const rows = monthlyCommissions({
+    orders: [{ id: "#1", tech: "Kaio", status: "Concluída", date: "2026-12-05" }, { id: "#2", tech: "Kaio", status: "Concluída", date: "2026-12-06", total: 500 }, { id: "#3", tech: "Não definido", status: "Concluída", date: "2026-12-06", total: 900 }],
+    sales: [{ seller: "Bruna", status: "Pedido confirmado", date: "2026-12-07", value: 1000 }],
+    employees: [{ name: "Kaio", commission: 10 }],
+    financial: [{ serviceOrderId: "#1", value: 1349.97, status: "Em aberto" }],
+    month: "2026-12",
+  });
+  assert.deepEqual(rows.map(r => [r.person, r.base, r.commission, r.missingRate]), [["Kaio", 1849.97, 185, false], ["Bruna", 1000, 0, true]]);
+  const report = orderMarginReport([{ id: "#1", status: "Concluída", date: "2026-12-05", catalogItems: [{ id: "SV", price: 0 }] }], [{ id: "SV", kind: "Serviço" }], "2026-12-01", [{ serviceOrderId: "#1", value: 1349.97 }]);
+  assert.equal(report.revenue, 1349.97);
+});

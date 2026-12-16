@@ -365,6 +365,7 @@ type PmocExecution = {
 
 type Customer = {
   changeReason?: string;
+  contacts?: { id: string; name: string; role: string; phone?: string; email?: string; receivesBilling?: boolean }[];
   id: string; name: string; doc: string; contact: string; phone: string; whatsapp?: string;
   address: string; units: number; status: string;
   personType?: "PF" | "PJ";
