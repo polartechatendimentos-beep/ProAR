@@ -9,8 +9,9 @@ const brazilDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sa
 const publicView = (payload: BudgetLinkPayload) => { const { companyId: _c, budgetId: _b, version: _v, ...rest } = payload; void _c; void _b; void _v; return rest; };
 
 async function byToken(url: string, key: string, token: string) {
-  const response = await databaseFetch(`${url}/rest/v1/proar_state?id=like.budgetlink-*&payload->>token=eq.${encodeURIComponent(token)}&select=id,payload`, { headers: headers(key), cache: "no-store" });
-  if (!response.ok) return null;
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
+  const response = await databaseFetch(`${url}/rest/v1/proar_state?id=like.budgetlink-*&payload->>token=eq.${encodeURIComponent(token)}&select=id,payload`, { headers: headers(key), cache: "no-store" }).catch(() => null);
+  if (!response?.ok) return null;
   const rows = await response.json() as { id: string; payload: BudgetLinkPayload }[];
   return rows[0] ?? null;
 }
