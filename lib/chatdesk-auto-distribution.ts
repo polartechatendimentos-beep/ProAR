@@ -1,4 +1,4 @@
-import type { BusinessDay, ChatActor, ChatConversation, ChatSector } from "./chatdesk-local.ts";
+import { chatQueuePriority, type BusinessDay, type ChatActor, type ChatConversation, type ChatSector } from "./chatdesk-local.ts";
 import { planQueueDistribution, type QueueAssignment, type ServiceLevelSettings } from "./chatdesk-service-level.ts";
 
 const sectors: ChatSector[] = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"];
@@ -6,11 +6,17 @@ const sectors: ChatSector[] = ["Geral", "Técnico", "Financeiro", "Comercial", "
 /** Ator interno usado só pela distribuição e pelo encerramento automáticos (aparece no histórico da conversa). */
 export const automationActor: ChatActor = { username: "distribuicao.automatica", displayName: "Distribuição automática", role: "Administrador", sectors, writeSectors: sectors, canWrite: true, admin: true };
 
+export function autoAssignmentEligible(chat: ChatConversation, nowMs: number, botEnabled: boolean) {
+  return !chat.assignee && !chat.optOut && chat.stage !== "Concluído" &&
+    (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt)) &&
+    chatQueuePriority(chat, nowMs).waiting;
+}
+
 /** Conversas que já saíram do robô (ou sem robô), sem responsável e aguardando a empresa. */
 export function autoDistributionPlan(chats: readonly ChatConversation[], nowMs: number, settings: ServiceLevelSettings | undefined, botEnabled: boolean, hours?: readonly BusinessDay[], limit = 10): QueueAssignment[] {
   if (!settings?.autoDistribute) return [];
   // Preserve assigned conversations as workload input; the planner itself excludes them from candidates.
-  const eligible = chats.filter(chat => Boolean(chat.assignee) || (!chat.optOut && chat.stage !== "Concluído" && (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt))));
+  const eligible = chats.filter(chat => Boolean(chat.assignee) || autoAssignmentEligible(chat, nowMs, botEnabled));
   return planQueueDistribution(eligible, nowMs, settings, hours).slice(0, limit);
 }
 
