@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
+import { autoAssignmentEligible, autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
 import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
@@ -48,10 +48,10 @@ export async function GET(request: NextRequest) {
       const nowMs = Date.now(), now = new Date(nowMs).toISOString();
       let changed = false;
       for (const phone of autoClosePlan(queue.items, nowMs, settings.serviceLevel)) {
-        try { const done = await changeChat(access.companyId, phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "stage", stage: "Concluído" }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* conversa mudou: tenta na próxima leitura */ }
+        try { const done = await changeChat(access.companyId, phone, previous => previous && autoClosePlan([previous], nowMs, settings.serviceLevel).includes(phone) ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "stage", stage: "Concluído" }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* conversa mudou: tenta na próxima leitura */ }
       }
       for (const step of autoDistributionPlan(queue.items, nowMs, settings.serviceLevel, settings.botEnabled, settings.businessHours)) {
-        try { const done = await changeChat(access.companyId, step.phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "assign", text: step.username }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* assumida por alguém no meio do caminho */ }
+        try { const done = await changeChat(access.companyId, step.phone, previous => previous && previous.sector === step.sector && autoAssignmentEligible(previous, nowMs, settings.botEnabled) ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "assign", text: step.username }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* assumida por alguém no meio do caminho */ }
       }
       if (changed) queue = await listChats(access.companyId, access.actor, offset);
     }
