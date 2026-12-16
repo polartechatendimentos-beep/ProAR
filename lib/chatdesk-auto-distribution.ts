@@ -9,7 +9,8 @@ export const automationActor: ChatActor = { username: "distribuicao.automatica",
 /** Conversas que já saíram do robô (ou sem robô), sem responsável e aguardando a empresa. */
 export function autoDistributionPlan(chats: readonly ChatConversation[], nowMs: number, settings: ServiceLevelSettings | undefined, botEnabled: boolean, hours?: readonly BusinessDay[], limit = 10): QueueAssignment[] {
   if (!settings?.autoDistribute) return [];
-  const eligible = chats.filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído" && (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt)));
+  // Preserve assigned conversations as workload input; the planner itself excludes them from candidates.
+  const eligible = chats.filter(chat => Boolean(chat.assignee) || (!chat.optOut && chat.stage !== "Concluído" && (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt))));
   return planQueueDistribution(eligible, nowMs, settings, hours).slice(0, limit);
 }
 
