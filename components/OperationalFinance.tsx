@@ -6,6 +6,8 @@ import { useMemo, useRef, useState } from "react";
 import { Plus, X, CheckCircle2, WalletCards, FileText, Search, ArrowDownLeft, ArrowUpRight, TrendingUp, Landmark, ReceiptText, LineChart, ShieldCheck, Clock3, MessageCircle, Repeat, type LucideIcon } from "lucide-react";
 import { defaultFinancialAccounts, financialAccountBalance, type ErpRecord, type OperationalCommand } from "@/lib/operational-ledger";
 import { cashFlowForecast } from "@/lib/cash-flow-forecast";
+import { orderMarginReport } from "@/lib/order-margin";
+import { monthlyDre } from "@/lib/monthly-dre";
 import { profitabilityPortfolio } from "@/lib/profitability-derivation";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { centsToMoney, moneyToCents } from "@/lib/money-input";
@@ -14,7 +16,7 @@ import type { ReportCompanyProfile } from "@/lib/report-company-profile";
 import { notifyFeedback } from "@/lib/ui-feedback";
 import { useOnDemandAudit } from "@/components/useOnDemandAudit";
 
-type Props = { customers?: CadenceCustomer[]; company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
+type Props = { customers?: CadenceCustomer[]; company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; serviceOrders?: ErpRecord[]; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
 const money = (value: number) => centsToMoney(moneyToCents(value)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const financialOriginLabel = (record: ErpRecord) => {
@@ -31,7 +33,7 @@ const financialOriginLabel = (record: ErpRecord) => {
   return record.id ? `Título: ${record.id}` : "Origem não informada";
 };
 
-export function OperationalFinance({ customers = [], company, records, modules, onOpen, onOperation, onIssueInvoice }: Props) {
+export function OperationalFinance({ customers = [], company, records, modules, serviceOrders = [], onOpen, onOperation, onIssueInvoice }: Props) {
   const [view, setView] = useState("Títulos");
   const onDemandAudit = useOnDemandAudit(view === "Auditoria", (modules["Auditoria operacional"] || []) as Record<string, unknown>[]);
   const [filter, setFilter] = useState("Todos");
@@ -79,7 +81,17 @@ export function OperationalFinance({ customers = [], company, records, modules, 
   const cashMax=Math.max(1,...dailyCash.flatMap(item=>[item.receivable,item.payable]));
   const upcomingReceivables=datedTitles.filter(record=>!payable(record)&&String(record.dueDate||record.date).slice(0,10)>=today&&String(record.dueDate||record.date).slice(0,10)<=horizonDate(7)).sort((a,b)=>String(a.dueDate||a.date).localeCompare(String(b.dueDate||b.date)));
 
-  const profitability=useMemo(()=>profitabilityPortfolio([...(modules["Ordens de serviço"]||[]),...(modules.Obras||[]),...(modules.Vendas||[])]),[modules]);
+  const profitability=useMemo(()=>profitabilityPortfolio([...serviceOrders,...(modules.Obras||[]),...(modules.Vendas||[])]),[modules,serviceOrders]);
+  const monthStart=`${today.slice(0,7)}-01`;
+  const marginReport=(()=>{const since=new Date(today+"T12:00:00Z");since.setUTCDate(since.getUTCDate()-90);return orderMarginReport(serviceOrders,modules.Produtos||[],since.toISOString().slice(0,10));})();
+  const dre=monthlyDre(records,new Date(today+"T12:00:00Z"),6);
+  const ownerSummary=(()=>{
+    const settledInMonth=(kind:"in"|"out")=>records.filter(record=>kind==="out"?payable(record):!payable(record)).flatMap(record=>{const reversed=new Set(((record.reversalHistory as ErpRecord[]|undefined)||[]).map(item=>String(item.settlementId||"")));return ((record.settlementHistory as ErpRecord[]|undefined)||[]).filter(entry=>!reversed.has(String(entry.id||""))&&String(entry.paymentDate||"")>=monthStart);}).reduce((sum,entry)=>sum+(Number(entry.value)||0),0);
+    const billed=records.filter(record=>!payable(record)&&!/cancelad/i.test(record.status||"")&&String(record.date||record.createdAt||"").slice(0,10)>=monthStart).reduce((sum,record)=>sum+(Number(record.value)||0),0);
+    const concluded=serviceOrders.filter(order=>/conclu/i.test(String(order.status||""))&&String(order.date||"")>=monthStart);
+    const concludedValue=concluded.reduce((sum,order)=>sum+(Number(order.total)||0),0);
+    return {billed,received:settledInMonth("in"),paid:settledInMonth("out"),receivable:openTotal(false),orders:concluded.length,ticket:concluded.length?concludedValue/concluded.length:0};
+  })();
   const kpis: [string, number, LucideIcon, string][] = [
     ["A RECEBER", openTotal(false), ArrowDownLeft, "receivable"],
     ["VENCE HOJE", dueTodayTotal, Clock3, "due-today"],
@@ -168,6 +180,9 @@ export function OperationalFinance({ customers = [], company, records, modules, 
           {!/cancelad/i.test(record.status || "") && <button type="button" onClick={event=>{open("cancel",record);event.currentTarget.closest("details")?.removeAttribute("open");}}>Cancelar título</button>}
         </div></details></div></td></tr>)}</tbody></table></div>{!visible.length && <p className="linked-empty">Nenhum título neste filtro.</p>}</div></>}
     {view === "Fluxo de caixa" && <div className="panel erp-card"><h3>Previsto e realizado</h3><div className="finance-kpis finance-kpis-remodeled">{forecast.map(item=><article className="finance-kpi balance" key={item.days}><div><small>PROJEÇÃO {item.days} DIAS</small><strong>{money(item.total)}</strong><span>Entradas menos saídas em aberto</span></div></article>)}</div>{[["Receitas previstas",openTotal(false)],["Despesas previstas",openTotal(true)],["Entradas efetivas",incoming],["Saídas efetivas",outgoing],["Saldo realizado",balance]].map(([label,value]) => <div className="erp-balance-row" key={String(label)}><span>{label}</span><strong>{money(Number(value))}</strong></div>)}<p>Estornos aparecem como movimentos compensatórios. Saldos legados permanecem identificados no razão.</p></div>}
+    {view === "Gestão" && <section className="panel erp-card owner-summary" aria-label="Resumo do mês para o dono"><h3>Resumo do mês</h3><div className="finance-kpis finance-kpis-remodeled">{([["Faturado no mês",ownerSummary.billed],["Recebido no mês",ownerSummary.received],["Pago no mês",ownerSummary.paid],["A receber em aberto",ownerSummary.receivable],["Ticket médio das OS",ownerSummary.ticket]] as [string,number][]).map(([label,value])=><article className="finance-kpi" key={label}><div><small>{label.toUpperCase()}</small><strong>{money(value)}</strong></div></article>)}<article className="finance-kpi"><div><small>OS CONCLUÍDAS NO MÊS</small><strong>{ownerSummary.orders}</strong></div></article></div></section>}
+    {view === "Gestão" && <section className="panel erp-card"><h3>DRE mensal (regime de caixa)</h3><div className="w-full overflow-x-auto min-w-0 table-wrap"><table><thead><tr><th>CATEGORIA</th>{dre.months.map(month=><th key={month}>{new Date(`${month}-15T12:00:00Z`).toLocaleDateString("pt-BR",{month:"short",year:"2-digit"})}</th>)}</tr></thead><tbody>{dre.lines.map(line=><tr key={line.kind+line.label}><td>{line.kind==="Despesa"?"(−) ":""}{line.label}</td>{line.values.map((value,index)=><td key={index}>{value?money(value):"—"}</td>)}</tr>)}<tr><td><b>Receitas</b></td>{dre.revenue.map((value,index)=><td key={index}><b>{money(value)}</b></td>)}</tr><tr><td><b>Despesas</b></td>{dre.expense.map((value,index)=><td key={index}><b>{money(value)}</b></td>)}</tr><tr><td><b>Resultado</b></td>{dre.result.map((value,index)=><td key={index} data-status-tone={value<0?"danger":"success"}><b>{money(value)}</b></td>)}</tr></tbody></table></div><p>Soma das baixas efetivas de cada mês, pela data do pagamento; baixas estornadas ficam de fora. A categoria é a do título.</p></section>}
+    {view === "Gestão" && <section className="panel erp-card"><h3>Margem por OS (últimos 90 dias)</h3><div className="erp-balance-row"><span>Receita das OS concluídas</span><strong>{money(marginReport.revenue)}</strong></div><div className="erp-balance-row"><span>Lucro estimado</span><strong>{money(marginReport.profit)}</strong></div><div className="erp-balance-row"><span>Margem média</span><strong>{marginReport.margin===null?"—":`${marginReport.margin.toLocaleString("pt-BR")}%`}</strong></div>{marginReport.rows.length?<div className="w-full overflow-x-auto min-w-0 table-wrap"><table><thead><tr><th>OS</th><th>CLIENTE</th><th>DATA</th><th>COBRADO</th><th>MATERIAL</th><th>OUTROS CUSTOS</th><th>LUCRO</th><th>MARGEM</th></tr></thead><tbody>{marginReport.rows.slice(0,30).map(row=><tr key={row.id}><td>{row.id}</td><td>{row.client}</td><td>{row.date.split("-").reverse().join("/")}</td><td>{money(row.revenue)}</td><td>{money(row.materials)}{row.missingCost&&<small className="table-description">Produto sem custo cadastrado</small>}</td><td>{money(row.otherCosts)}</td><td>{money(row.profit)}</td><td data-status-tone={row.margin!==null&&row.margin<20?"danger":row.margin!==null&&row.margin<40?"warning":"success"}>{row.margin===null?"—":`${row.margin.toLocaleString("pt-BR")}%`}</td></tr>)}</tbody></table></div>:<p>Nenhuma OS concluída com valor nos últimos 90 dias.</p>}<p>Material pelo custo médio do produto; deslocamento, mão de obra e comissão entram quando lançados na OS. As de menor margem aparecem primeiro.</p></section>}
     {view === "Gestão" && <div className="finance-management-grid">
       <article className="panel erp-card"><h3>DRE gerencial simplificada</h3><div className="erp-balance-row"><span>Receitas lançadas</span><strong>{money(expectedRevenue)}</strong></div><div className="erp-balance-row"><span>Despesas lançadas</span><strong>{money(expectedExpense)}</strong></div><div className="erp-balance-row"><span>Resultado previsto</span><strong>{money(expectedRevenue-expectedExpense)}</strong></div><div className="erp-balance-row"><span>Resultado realizado no razão</span><strong>{money(incoming-outgoing)}</strong></div><p>Visão gerencial baseada exclusivamente nos títulos e movimentos registrados no ProAR.</p></article>
       <article className="panel erp-card"><h3>Rentabilidade real</h3><div className="erp-balance-row"><span>Receita operacional</span><strong>{money(profitability.revenue)}</strong></div><div className="erp-balance-row"><span>Custos identificados</span><strong>{money(profitability.totalCost)}</strong></div><div className="erp-balance-row"><span>Resultado operacional</span><strong>{money(profitability.profit)}</strong></div><div className="erp-balance-row"><span>Margem real</span><strong>{profitability.margin.toLocaleString("pt-BR",{maximumFractionDigits:1})}%</strong></div><p>Considera os custos registrados nas OS, obras e vendas. Campos ainda não informados permanecem zerados e não são estimados.</p></article>
