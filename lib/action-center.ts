@@ -1,3 +1,5 @@
+import { budgetExpiry } from "./budget-insights.ts";
+import { duplicateOrderItems } from "./order-guards.ts";
 import { agendaToday } from "./agenda-calendar.ts";
 import { operationalVisitIssue } from "./operational-follow-through.ts";
 import { certificateHealth, brazilDay, type ProcurementData } from "./procurement-readiness.ts";
@@ -92,6 +94,18 @@ export function deriveOperationalActions(
 
   for (const order of serviceOrders || []) {
     const status = String(order.status || "");
+    // Item 1: OS concluída sem serviço e sem valor nunca vira cobrança sozinha.
+    if (/conclu[ií]da/i.test(status) && !order.certameId && order.noCharge !== true && !/emitid|autorizad/i.test(String(order.nfseStatus || ""))
+      && !(modules.Financeiro || []).some(row => row.serviceOrderId === order.id && Number(row.value || 0) > 0)
+      && !(Array.isArray(order.catalogItems) && order.catalogItems.length) && !(Array.isArray(order.contractItems) && order.contractItems.length)
+      && !(Number(order.total || order.nfseValue || 0) > 0)) {
+      actions.push({ id:`order-no-value-${order.id}`, title:`OS concluída sem serviço nem valor • ${order.id}`, detail:[order.client, order.service, "Lance o serviço ou marque como sem cobrança"].filter(Boolean).join(" • "), module:"Ordens de serviço", tone:"red", priority:1, category:"Financeiro", recordId:String(order.id || "") });
+    }
+    // Item 6: mesmo item lançado duas vezes.
+    const duplicated = duplicateOrderItems(order);
+    if (duplicated.length && !/cancelad/i.test(status)) {
+      actions.push({ id:`order-duplicate-${order.id}`, title:`Item repetido na OS • ${order.id}`, detail:`${duplicated.join(", ")} aparece mais de uma vez. Confira antes de cobrar.`, module:"Ordens de serviço", tone:"amber", priority:2, category:"Financeiro", recordId:String(order.id || "") });
+    }
     const quoteHandoff = order.diagnosticQuoteHandoff && typeof order.diagnosticQuoteHandoff === "object" ? order.diagnosticQuoteHandoff as GenericRecord : null;
     const purchaseHandoff = order.diagnosticPurchaseHandoff && typeof order.diagnosticPurchaseHandoff === "object" ? order.diagnosticPurchaseHandoff as GenericRecord : null;
     if (quoteHandoff && !/conclu[ií]d|convertid|cancelad/i.test(String(quoteHandoff.status || ""))) {
@@ -234,6 +248,16 @@ export function deriveOperationalActions(
         });
       }
 
+      // Item 82: garantia da instalação perto de acabar — momento de oferecer contrato de manutenção.
+      if (module === "Equipamentos" && record.installationDate && Number(record.warrantyMonths) > 0 && !/inativ|baixad|descart/i.test(String(record.status || ""))) {
+        const start = new Date(`${String(record.installationDate).slice(0, 10)}T12:00:00Z`);
+        if (Number.isFinite(start.getTime())) {
+          start.setUTCMonth(start.getUTCMonth() + Number(record.warrantyMonths));
+          const end = start.toISOString().slice(0, 10);
+          const days = daysBetween(today, end);
+          if (days <= 30 && days >= -15) actions.push({ id: `warranty-${recordId}`, title: `${days < 0 ? "Garantia encerrada" : `Garantia termina em ${days} dia${days === 1 ? "" : "s"}`} • ${record.name || record.serialNumber || recordId}`, detail: [record.client, `Fim: ${end.split("-").reverse().join("/")}`, "Ofereça contrato de manutenção"].filter(Boolean).join(" • "), module: "Equipamentos", tone: "amber", priority: 3, category: "Comercial", dueDate: end, recordId });
+        }
+      }
       if ((module === "Equipamentos" || module === "PMOC") && maintenanceDate) {
         const days = daysBetween(today, maintenanceDate);
         if (days < 0) {
@@ -300,7 +324,7 @@ export function deriveOperationalActions(
         if (!created || age >= 2) actions.push({
           id: `commercial-${recordId}`,
           title: `Follow-up de orçamento • ${record.name || recordId}`,
-          detail: [record.client, record.status || "Aguardando retorno", created && `${age} dia(s)`].filter(Boolean).join(" • "),
+          detail: [record.client, record.status || "Aguardando retorno", created && `${age} dia(s)`, budgetExpiry(record, today)?.label].filter(Boolean).join(" • "),
           module: "Orçamentos",
           tone: age >= 7 ? "red" : "amber",
           priority: age >= 7 ? 1 : 3,

@@ -164,9 +164,11 @@ function buildWhere(paramsUrl: URLSearchParams, values: unknown[]) {
     const match = raw.match(/^(eq|gte|lte|gt|lt|neq|like|is)\.(.*)$/);
     if (!match) throw new Error("Filtro SQL inválido");
     const [, operator, value] = match;
-    if (key === "payload->>_revision" || key === "payload->>revision") {
-      if (operator !== "eq" && !(operator === "is" && value === "null")) throw new Error("Filtro de revisão inválido");
-      const expression = `(payload->>'${key === "payload->>revision" ? "revision" : "_revision"}')`;
+    // Campos JSON consultáveis: lista fechada, valor sempre parametrizado.
+    const jsonField = ({ "payload->>_revision": "_revision", "payload->>revision": "revision", "payload->>token": "token" } as Record<string, string>)[key];
+    if (jsonField) {
+      if (operator !== "eq" && !(operator === "is" && value === "null")) throw new Error("Filtro de campo JSON inválido");
+      const expression = `(payload->>'${jsonField}')`;
       clauses.push(operator === "is" && value === "null" ? `${expression} IS NULL` : `${expression} = ${addParam(values, value)}`);
       continue;
     }

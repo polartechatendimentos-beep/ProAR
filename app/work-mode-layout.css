@@ -161,3 +161,36 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .order-equipment-prompt small{font-size:12px;opacity:.85}
 .order-equipment-prompt button{min-height:44px;white-space:nowrap}
 @media (max-width:640px){.order-equipment-prompt{flex-wrap:wrap;margin:10px 12px 0}.order-equipment-prompt button{width:100%}}
+
+/* Revisão em massa das atrasadas (Lote E, item 2) */
+.overdue-review{margin:12px 0;padding:12px 14px;border:1px solid rgba(251,113,133,.4);border-radius:12px;background:linear-gradient(135deg,rgba(251,113,133,.1),rgba(251,191,36,.05))}
+.overdue-review summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.overdue-review summary small{opacity:.8}
+.overdue-review-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}
+.overdue-review-actions label{display:grid;gap:4px;font-size:.8rem}
+.overdue-review-actions label:first-child{display:flex;align-items:center;gap:6px;min-height:44px}
+.overdue-review-actions button{min-height:44px}
+.overdue-review-actions .danger{border-color:rgba(251,113,133,.6)}
+.overdue-review-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:360px;overflow:auto}
+.overdue-review-list label{display:grid;grid-template-columns:auto auto 1fr;gap:4px 10px;align-items:center;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04);min-height:44px}
+.overdue-review-list small{grid-column:2/-1;opacity:.8}
+.order-billing-guard{border-color:rgba(251,113,133,.45)!important;background:rgba(251,113,133,.08)!important}
+
+/* Orçamentos: conversão do mês, validade, perdas e respostas do cliente (Lote H) */
+.budget-funnel{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0 14px}
+.budget-funnel>div{display:grid;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid rgba(125,170,214,.25);background:linear-gradient(135deg,rgba(34,211,238,.1),rgba(167,139,250,.05))}
+.budget-funnel>div:nth-child(2){border-color:rgba(74,222,128,.4);background:linear-gradient(135deg,rgba(74,222,128,.14),transparent)}
+.budget-funnel>div:nth-child(3){border-color:rgba(251,113,133,.4);background:linear-gradient(135deg,rgba(251,113,133,.12),transparent)}
+.budget-funnel>div:nth-child(4){border-color:rgba(251,191,36,.4);background:linear-gradient(135deg,rgba(251,191,36,.12),transparent)}
+.budget-funnel small{font-size:11px;letter-spacing:.06em;opacity:.8}
+.budget-funnel b{font-size:1.4rem}
+.budget-funnel span{font-size:12px;opacity:.85}
+.budget-saved-flags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;grid-column:1/-1}
+.budget-flag{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;border:1px solid currentColor}
+.budget-flag[data-status-tone="danger"]{color:#fda4af;background:rgba(251,113,133,.12)}
+.budget-flag[data-status-tone="warning"]{color:#fcd34d;background:rgba(251,191,36,.12)}
+.budget-flag[data-status-tone="success"]{color:#86efac;background:rgba(74,222,128,.12)}
+.budget-flag[data-status-tone="info"]{color:#7dd3fc;background:rgba(56,189,248,.12)}
+.pmoc-month-batch{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(94,234,212,.4);background:linear-gradient(135deg,rgba(94,234,212,.12),transparent)}
+.pmoc-month-batch button{min-height:44px}
+.owner-summary{margin-bottom:14px}

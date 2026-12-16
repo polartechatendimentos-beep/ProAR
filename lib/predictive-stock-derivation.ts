@@ -1,5 +1,20 @@
 import {consolidatePurchaseSuggestions,type StockDemand} from "./predictive-stock.ts";type R=Record<string,unknown>;const n=(v:unknown)=>Number(v)||0;
-export function deriveStockDemand(products:R[],serviceOrders:R[]=[],works:R[]=[]):StockDemand[]{
- return products.map(p=>{const productId=String(p.id??p.code??"");const scheduledDemand=[...serviceOrders,...works].reduce((sum,r)=>{const items=Array.isArray(r.catalogItems)?r.catalogItems:Array.isArray(r.items)?r.items:[];return sum+(items as R[]).filter(i=>String(i.id??i.productId)===productId).reduce((s,i)=>s+n(i.quantity),0)},0);return{productId,name:String(p.name??p.description??productId),available:n(p.stockCurrent??p.stock),reserved:n(p.reservedStock??p.reserved),minimum:n(p.minimumStock??p.minimum),scheduledDemand,horizonDays:30}}).filter(x=>x.productId);
+const openRecord=(r:R)=>!/conclu|cancel|finaliz|entregue/i.test(String(r.status??""));
+
+/** Saída média diária de cada produto no livro de estoque nos últimos `days` dias (item 69). */
+export function stockConsumption(book:R[]=[],now=new Date(),days=90){
+ const since=now.getTime()-days*86_400_000;const out=new Map<string,number>();
+ for(const m of book){const q=n(m.quantity);const at=Date.parse(String(m.createdAt??m.date??""));if(!(q<0)||!Number.isFinite(at)||at<since||/transfer/i.test(String(m.movementType??m.kind??"")))continue;const id=String(m.productId??"");if(id)out.set(id,(out.get(id)||0)-q);}
+ return new Map([...out].map(([id,total])=>[id,total/days]));
 }
-export function predictivePurchaseList(products:R[],serviceOrders:R[]=[],works:R[]=[]){return consolidatePurchaseSuggestions(deriveStockDemand(products,serviceOrders,works));}
+
+export function deriveStockDemand(products:R[],serviceOrders:R[]=[],works:R[]=[],book:R[]=[],now=new Date()):StockDemand[]{
+ const daily=stockConsumption(book,now);
+ return products.filter(p=>String(p.kind??"Produto")!=="Serviço"&&!/inativ/i.test(String(p.status??""))).map(p=>{const productId=String(p.id??p.code??"");
+  // Demanda agendada: só OS e obras em aberto (concluídas já baixaram o estoque).
+  const scheduledDemand=[...serviceOrders,...works].filter(openRecord).reduce((sum,r)=>{const items=Array.isArray(r.catalogItems)?r.catalogItems:Array.isArray(r.items)?r.items:[];return sum+(items as R[]).filter(i=>String(i.id??i.productId)===productId).reduce((s,i)=>s+n(i.quantity),0)},0);
+  // Consumo previsto dos próximos 30 dias pelo ritmo dos últimos 90.
+  const consumption=Math.round((daily.get(productId)||0)*30*100)/100;
+  return{productId,name:String(p.name??p.description??productId),available:n(p.stockCurrent??p.stock),reserved:n(p.stockReserved??p.reservedStock??p.reserved),minimum:n(p.stockMin??p.minimumStock??p.minimum),scheduledDemand:scheduledDemand+consumption,horizonDays:30}}).filter(x=>x.productId);
+}
+export function predictivePurchaseList(products:R[],serviceOrders:R[]=[],works:R[]=[],book:R[]=[],now=new Date()){return consolidatePurchaseSuggestions(deriveStockDemand(products,serviceOrders,works,book,now));}

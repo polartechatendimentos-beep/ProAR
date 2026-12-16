@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
 import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
@@ -40,7 +41,20 @@ export async function GET(request: NextRequest) {
     }
     const offset = Number(request.nextUrl.searchParams.get("offset") || 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return reply({ error: "Página inválida." }, 400);
-    const [queue, settings] = await Promise.all([listChats(access.companyId, access.actor, offset), chatSettings(access.companyId)]);
+    const [initialQueue, settings] = await Promise.all([listChats(access.companyId, access.actor, offset), chatSettings(access.companyId)]);
+    let queue = initialQueue;
+    if (offset === 0 && access.actor.admin && (settings.serviceLevel?.autoDistribute || settings.serviceLevel?.autoCloseDays)) {
+      // Automação da fila: roda quando a supervisão abre ou atualiza a Central; cada mudança passa pelas mesmas regras do comando manual.
+      const nowMs = Date.now(), now = new Date(nowMs).toISOString();
+      let changed = false;
+      for (const phone of autoClosePlan(queue.items, nowMs, settings.serviceLevel)) {
+        try { const done = await changeChat(access.companyId, phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "stage", stage: "Concluído" }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* conversa mudou: tenta na próxima leitura */ }
+      }
+      for (const step of autoDistributionPlan(queue.items, nowMs, settings.serviceLevel, settings.botEnabled, settings.businessHours)) {
+        try { const done = await changeChat(access.companyId, step.phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "assign", text: step.username }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* assumida por alguém no meio do caminho */ }
+      }
+      if (changed) queue = await listChats(access.companyId, access.actor, offset);
+    }
     const history = access.actor.admin ? await evolutionSendHistory(access.companyId) : [];
     return reply({ ...queue, actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
   } catch { return reply({ error: "Não foi possível carregar a central. Confira a sessão e a base da empresa." }, 503); }

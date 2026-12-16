@@ -3,8 +3,8 @@ import { PackageCheck, Truck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { predictivePurchaseList } from "@/lib/predictive-stock-derivation";
 import type { ErpRecord, OperationalCommand } from "@/lib/operational-ledger";
-type Props = { mode: "Compras" | "Estoque"; modules: Record<string, ErpRecord[]>; onOperation: (command: OperationalCommand) => Promise<void> };
-export function InventoryOperations({ mode, modules, onOperation }: Props) {
+type Props = { mode: "Compras" | "Estoque"; modules: Record<string, ErpRecord[]>; serviceOrders?: ErpRecord[]; onOperation: (command: OperationalCommand) => Promise<void> };
+export function InventoryOperations({ mode, modules, serviceOrders = [], onOperation }: Props) {
   const [selected, setSelected] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [productIds, setProductIds] = useState<Record<string, string>>({});
@@ -23,7 +23,7 @@ export function InventoryOperations({ mode, modules, onOperation }: Props) {
   const [toolCondition,setToolCondition]=useState("Em uso");
   const products = modules.Produtos || [];
   const vehicles = modules.Frota || modules.Veículos || modules.Veiculos || [];
-  const purchaseSuggestions=useMemo(()=>predictivePurchaseList(products,modules["Ordens de serviço"]||[],modules.Obras||[]),[products,modules]);
+  const purchaseSuggestions=useMemo(()=>predictivePurchaseList(products,serviceOrders,modules.Obras||[],modules["Livro de estoque"]||[]),[products,modules,serviceOrders]);
   const purchase = (modules.Compras || []).find(item => item.id === selected);
   const locationBalances = (() => {
     const balances = new Map<string,{type:string;id:string;name:string;quantity:number}>();
