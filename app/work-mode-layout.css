@@ -286,3 +286,18 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .customer-service-notes-grid textarea{min-height:70px}
 .customer-tag-list{display:inline-flex;flex-wrap:wrap;gap:4px}
 .customer-tag-list em{font-style:normal;font-size:.78em;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#a78bfa 22%,transparent);border:1px solid color-mix(in srgb,#a78bfa 45%,transparent)}
+
+/* Estoque: curva ABC e itens parados (280/281); compras: histórico e alerta de preço (283/292) */
+.stock-analytics{display:grid;gap:8px;margin:0 0 12px}
+.stock-analytics details{border:1px solid color-mix(in srgb,#60a5fa 35%,transparent);border-radius:12px;padding:8px 12px}
+.stock-analytics summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.stock-analytics table{width:100%;margin:8px 0;border-collapse:collapse}
+.stock-analytics th,.stock-analytics td{text-align:left;padding:4px 6px;border-bottom:1px solid rgba(148,163,184,.18)}
+.abc-badge{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;font-weight:800}
+.abc-badge[data-cls="A"]{background:#34d39933;color:#34d399}
+.abc-badge[data-cls="B"]{background:#fbbf2433;color:#f59e0b}
+.abc-badge[data-cls="C"]{background:#94a3b833;color:#94a3b8}
+.purchase-price-alert{display:grid;gap:3px;margin:8px 0;padding:8px 12px;border-radius:10px;border:1px solid color-mix(in srgb,#f87171 50%,transparent);background:rgba(248,113,113,.08)}
+.purchase-price-history{grid-column:1/-1}
+.purchase-price-history summary{cursor:pointer;font-size:.85em}
+.purchase-price-history small{display:block}
