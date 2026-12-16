@@ -217,3 +217,5 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .service-indicators b{font-size:1.15rem}
 .holiday-note{display:block;margin-top:4px;color:#fcd34d;font-weight:700}
 .order-reschedule-note{border-color:rgba(251,191,36,.4)!important;background:rgba(251,191,36,.08)!important}
+.finance-late-charges strong{color:#fda4af}
+.finance-late-charges small{color:#fda4af}

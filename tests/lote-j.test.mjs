@@ -27,3 +27,18 @@ test("indicadores de atendimento e feriados", () => {
   assert.equal(holidayName("2026-04-03"), "Sexta-feira Santa");
   assert.equal(holidayName("2026-12-16"), null);
 });
+
+test("juros e multa do atraso e recibo por extenso", async () => {
+  const { lateCharges } = await import("../lib/late-charges.ts");
+  const { amountInWords, receiptHtml } = await import("../lib/receipt-document.ts");
+  assert.equal(lateCharges(1000, "2026-12-20", "2026-12-16"), null);
+  assert.deepEqual(lateCharges(1000, "2026-11-16", "2026-12-16"), { days: 30, fine: 20, interest: 10, updated: 1030 });
+  assert.equal(amountInWords(1349.97), "mil trezentos e quarenta e nove reais e noventa e sete centavos");
+  assert.equal(amountInWords(1200000), "um milhão e duzentos mil reais");
+  assert.equal(amountInWords(1000000), "um milhão de reais");
+  assert.equal(amountInWords(1), "um real");
+  assert.equal(amountInWords(100), "cem reais");
+  assert.equal(amountInWords(2500.5), "dois mil e quinhentos reais e cinquenta centavos");
+  const html = receiptHtml({ company: { name: "PolarTech" }, record: { client: "<b>Ana</b>", name: "OS 1" }, settlement: { id: "abc", value: 10, paymentDate: "2026-12-16" } });
+  assert.ok(html.includes("&lt;b&gt;Ana&lt;/b&gt;")); assert.ok(html.includes("16/12/2026"));
+});
