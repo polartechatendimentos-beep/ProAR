@@ -1,4 +1,5 @@
 "use client";
+import { pmocOnTimeRate } from "@/lib/demand-trends";
 import { useState } from "react";
 import { AlertTriangle, CalendarClock, CheckCircle2 } from "lucide-react";
 import { pmocVisitOrderSeed, pmocVisitQueue, type PmocVisitOrder, type PmocVisitPlan, type PmocVisitStatus } from "@/lib/pmoc-visit-monitor";
@@ -13,7 +14,7 @@ export function PmocVisitMonitor({plans,orders,onEdit,onOpenOrder,onScheduleVisi
   const visits=pmocVisitQueue(plans,orders,today);
   const rows=visits.filter(item=>filter==="Todas"||item.status===filter);
   return <section className="pmoc-table-card" aria-labelledby="pmoc-visit-monitor-title">
-    <header className="pmoc-table-head"><div><h3 id="pmoc-visit-monitor-title">Visitas preventivas</h3><p>Compare a data prevista, a OS vinculada e o último registro de execução. Remarcada indica uma OS futura após a data prevista, sem execução confirmada.</p></div></header>
+    <header className="pmoc-table-head"><div><h3 id="pmoc-visit-monitor-title">Visitas preventivas {visits.length>0&&<span className={`pmoc-ontime-rate ${(pmocOnTimeRate(visits.map(item=>item.status))??0)>=80?"ok":"pending"}`} title="Planos com a visita em dia">{pmocOnTimeRate(visits.map(item=>item.status))}% em dia</span>}</h3><p>Compare a data prevista, a OS vinculada e o último registro de execução. Remarcada indica uma OS futura após a data prevista, sem execução confirmada.</p></div></header>
     <div className="tabs pmoc-tabs" aria-label="Filtrar situação das visitas">
       {(["Todas",...filters] as const).map(label=><button key={label} type="button" className={filter===label?"active":""} aria-pressed={filter===label} onClick={()=>setFilter(label)}>{label} ({label==="Todas"?visits.length:visits.filter(item=>item.status===label).length})</button>)}
     </div>
