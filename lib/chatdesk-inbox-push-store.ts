@@ -38,14 +38,21 @@ async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null)
  const result=await commitJsonState(databaseFetch,data.db.url,data.headers,data.id,data.previous,{companyId:data.previous?.companyId||lease?.companyId||pushCompany(),revision:(data.previous?.revision||0)+1,encrypted:lease?encryptTenantSecret(JSON.stringify(lease)):null});
  if(!result.ok)throw Error("Inscrição alterada. Atualize e tente novamente.");
 }
-async function snapshot(lease:PushLease,mailOnly=false):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview;whatsappTarget?:string}>{
+async function snapshot(lease:PushLease,mailOnly=false):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview;whatsappTarget?:string;sourceDegraded:boolean}>{
  const actor:ChatActor={username:lease.actor,displayName:"",role:"Administrador",sectors:[...chatSectors],writeSectors:[],canWrite:false,admin:true};
- const chats=mailOnly?[]:(await listFullVisibleChats(lease.companyId,actor,0,100)).items;
+ let wa:string[]=[],whatsapp:InboxPreview|undefined,whatsappTarget:string|undefined;
+ let whatsappChecked=mailOnly;
+ if(!mailOnly){
+  try{
+ const chats=(await listFullVisibleChats(lease.companyId,actor,0,100)).items;
  const incoming=chats.flatMap(c=>{const m=latestChatInbound(c),at=Date.parse(m?.at||"");return m?.direction==="in"&&m.id&&at>=lease.started&&at<=Date.now()+300000?[{key:inboxInboundKey(c.phone,m.id),at,phone:c.phone,preview:{sender:previewText(c.name||c.phone,80),excerpt:m.mediaKind?({foto:"Foto recebida", "áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[m.mediaKind]||"Anexo recebido"):previewText(m.text,160)}}]:[];});
- const wa=incoming.map(m=>m.key),seen=new Set(lease.cursor.wa);
+ const seen=new Set(lease.cursor.wa);
  const newest=incoming.filter(m=>!seen.has(m.key)).sort((a,b)=>b.at-a.at)[0];
- const whatsapp=lease.showDetails?newest?.preview:undefined;
- const whatsappTarget=newest?inboxConversationTarget(lease.companyId,newest.phone,requiredSecret("PROAR_TENANT_MASTER_KEY")):undefined;
+ const preview=lease.showDetails?newest?.preview:undefined;
+ const target=newest?inboxConversationTarget(lease.companyId,newest.phone,requiredSecret("PROAR_TENANT_MASTER_KEY")):undefined;
+   wa=incoming.map(m=>m.key);whatsapp=preview;whatsappTarget=target;whatsappChecked=true;
+  }catch{/* The email source remains independent; previous WhatsApp cursor is preserved. */}
+ }
  const mailPreviews:{at:number;preview:InboxPreview}[]=[];
  const accounts=readWebmailAccounts(lease.cookies,{company:lease.companyId,actor:lease.actor},decryptTenantSecret);
  const mail:Record<string,string>={};
@@ -53,7 +60,9 @@ async function snapshot(lease:PushLease,mailOnly=false):Promise<{cursor:InboxCur
   const client=new ImapFlow({host:"email-ssl.com.br",port:993,secure:true,auth:login,logger:false,connectionTimeout:5000,greetingTimeout:5000,socketTimeout:8000});
   client.on("error",()=>{});
   try{await client.connect();await client.mailboxOpen("INBOX",{readOnly:true});if(client.mailbox){
-   const validity=String(client.mailbox.uidValidity),next=Number(client.mailbox.uidNext);mail[id]=validity+":"+next;
+   const validity=String(client.mailbox.uidValidity),next=Number(client.mailbox.uidNext);
+   if(!/^\d+$/.test(validity)||!Number.isSafeInteger(next)||next<1)return;
+   mail[id]=validity+":"+next;
    const old=lease.cursor.mail[id]?.match(/^(\d+):(\d+)$/);
    if(lease.showDetails&&old&&old[1]===validity&&Number.isSafeInteger(next)&&next>Number(old[2])){
     const uid=next-1;
@@ -62,7 +71,7 @@ async function snapshot(lease:PushLease,mailOnly=false):Promise<{cursor:InboxCur
   }}
   catch{/* Keep previous markers on temporary failure. */}finally{client.close();}
  }));
- return {cursor:{wa,mail},whatsapp,whatsappTarget,email:mailPreviews.sort((a,b)=>b.at-a.at)[0]?.preview};
+ return {cursor:{wa,mail},whatsapp,whatsappTarget,email:mailPreviews.sort((a,b)=>b.at-a.at)[0]?.preview,sourceDegraded:!whatsappChecked||Object.keys(mail).length!==lease.cookies.length};
 }
 export async function inboxPushStatus(companyId:string,actor:string){
  const data=await read(companyId),l=data.lease;
@@ -110,7 +119,8 @@ export async function runInboxPush(){
  if(!lease)return {enabled:true,active:false};
  if(lease.until<=Date.now()||!pushOperatorAllowed(lease.actor)){await write(data,null);return {enabled:true,active:false};}
  const current=await snapshot(lease),change=changedInbox(lease.cursor,current.cursor);
- if(!change.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false};}
+ if(current.sourceDegraded)console.warn("INBOX_PUSH_SOURCE_PARTIAL");
+ if(!change.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false,sourceDegraded:current.sourceDegraded};}
  // Claim the cursor first to prevent concurrent cron runs from sending the same alert.
  // A failed delivery is not retried blindly; the next new message may wake the device.
  await write(data,{...lease,cursor:change.cursor});
@@ -120,7 +130,7 @@ export async function runInboxPush(){
  const results=await Promise.allSettled(lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:{...notificationPayload(channel,lease.showDetails===true,current[channel]),...(channel==="whatsapp"&&current.whatsappTarget?{target:current.whatsappTarget}:{})}})): [sendInboxPush(lease.endpoint,config.key,config.subject)]);
  const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
  if(result==="expired"){try{const stale=await read(lease.companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
- return {enabled:true,active:result!=="expired",newMessage:true,result};
+ return {enabled:true,active:result!=="expired",newMessage:true,result,sourceDegraded:current.sourceDegraded};
 }
 
 export async function testInboxPush(companyId:string,actor:string,endpoint:unknown){
