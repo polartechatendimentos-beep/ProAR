@@ -22,7 +22,8 @@ test("indicadores de atendimento e feriados", () => {
     { status: "Concluída", date: "2026-12-12", createdAt: "2026-12-11T10:00:00Z", rescheduleCount: 1 },
     { status: "Agendada", date: "2026-12-20", rescheduleCount: 2 },
   ], "2026-12");
-  assert.deepEqual(result, { concluded: 2, averageLeadDays: 3, firstVisitRate: 50, rescheduled: 2 });
+  assert.deepEqual(result, { cancelled: 0, cancelReasons: [], concluded: 2, averageLeadDays: 3, firstVisitRate: 50, rescheduled: 2 });
+  assert.deepEqual(serviceIndicators([{ status: "Cancelada", date: "2026-12-01", cancellationReason: "Cliente desistiu" }, { status: "Cancelada", date: "2026-12-02", cancellationReason: "Cliente desistiu" }], "2026-12").cancelReasons, [["Cliente desistiu", 2]]);
   assert.equal(holidayName("2026-12-25"), "Natal");
   assert.equal(holidayName("2026-04-03"), "Sexta-feira Santa");
   assert.equal(holidayName("2026-12-16"), null);
