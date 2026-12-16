@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { orderCreateDraftKey, parseOrderCreateDraft, writeOrderCreateDraft, clearOrderCreateDraft, orderCreationIdentityProblem } from "../lib/order-create-draft.ts";
+import { orderCreateDraftKey, orderCreateDraftStorage, orderDraftFailureMessage, parseOrderCreateDraft, writeOrderCreateDraft, clearOrderCreateDraft, orderCreationIdentityProblem } from "../lib/order-create-draft.ts";
 import { prepareOperationalState } from "../lib/operational-ledger.ts";
 
 const fields = {
@@ -53,4 +53,45 @@ test("servidor mantém identidade em edições e rejeita repetir o token em outr
   const previous={customers:[],serviceOrders:[old],moduleRecords:{}};
   assert.throws(()=>prepareOperationalState(previous,{...previous,serviceOrders:[old,another]},{username:"teste",can:()=>true}),
     e=>e.status===409&&e.code==="OS_CREATION_IDENTITY");
+});
+
+
+test("quota no armazenamento compartilhado guarda formulário na aba e recupera a mesma identidade de envio",()=>{
+  const shared=memory(),temporary=memory();
+  const store=orderCreateDraftStorage(()=>({...shared,setItem:()=>{throw new DOMException("full","QuotaExceededError");}}),()=>temporary);
+  const first=writeOrderCreateDraft(store,tokenKey,null,id,fields);
+  assert.equal(store.isTemporary(),true);
+  assert.equal(shared.getItem(tokenKey),null);
+  const reopened=orderCreateDraftStorage(()=>shared,()=>temporary);
+  assert.equal(reopened.getItem(tokenKey),first);
+  assert.equal(parseOrderCreateDraft(reopened.getItem(tokenKey)).id,id);
+  const next=writeOrderCreateDraft(reopened,tokenKey,first,id,{...fields,description:"Revisão"});
+  assert.equal(parseOrderCreateDraft(next).id,id);
+  assert.equal(clearOrderCreateDraft(reopened,tokenKey,next),true);
+  assert.equal(reopened.getItem(tokenKey),null);
+});
+
+test("fallback preserva revisão compartilhada e não sobrescreve outra aba",()=>{
+  const shared=memory(),temporary=memory();
+  const initial=writeOrderCreateDraft(shared,tokenKey,null,id,fields);
+  const fallback=orderCreateDraftStorage(()=>({...shared,setItem:()=>{throw new DOMException("full","QuotaExceededError");}}),()=>temporary);
+  const saved=writeOrderCreateDraft(fallback,tokenKey,initial,id,{...fields,description:"Aba atual"});
+  assert.equal(shared.getItem(tokenKey),initial);
+  assert.equal(parseOrderCreateDraft(saved).id,id);
+  const other=writeOrderCreateDraft(shared,tokenKey,initial,id,{...fields,description:"Outra aba"});
+  assert.throws(()=>fallback.getItem(tokenKey),/mudou em outra aba/);
+  assert.throws(()=>clearOrderCreateDraft(fallback,tokenKey,saved),/mudou em outra aba/);
+  assert.equal(shared.getItem(tokenKey),other);
+});
+
+test("falha nos dois armazenamentos ou acesso negado não confirma rascunho",()=>{
+  const shared=memory(),temporary=memory();
+  const quota=()=>{throw new DOMException("full","QuotaExceededError");};
+  const full=orderCreateDraftStorage(()=>({...shared,setItem:quota}),()=>({...temporary,setItem:quota}));
+  assert.throws(()=>writeOrderCreateDraft(full,tokenKey,null,id,fields),/cheio ou indisponível/);
+  assert.equal(shared.getItem(tokenKey),null);
+  const denied=orderCreateDraftStorage(()=>({...shared,getItem:()=>{throw new DOMException("blocked","SecurityError");}}),()=>temporary);
+  assert.throws(()=>writeOrderCreateDraft(denied,tokenKey,null,id,fields),{name:"SecurityError"});
+  assert.match(orderDraftFailureMessage(new DOMException("blocked","SecurityError")),/bloqueou/);
+  assert.match(orderDraftFailureMessage(new DOMException("full","QuotaExceededError")),/cheio/);
 });
