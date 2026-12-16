@@ -3,8 +3,10 @@ const openRecord=(r:R)=>!/conclu|cancel|finaliz|entregue/i.test(String(r.status?
 
 /** Saída média diária de cada produto no livro de estoque nos últimos `days` dias (item 69). */
 export function stockConsumption(book:R[]=[],now=new Date(),days=90){
- const since=now.getTime()-days*86_400_000;const out=new Map<string,number>();
- for(const m of book){const q=n(m.quantity);const at=Date.parse(String(m.createdAt??m.date??""));if(!(q<0)||!Number.isFinite(at)||at<since||/transfer/i.test(String(m.movementType??m.kind??"")))continue;const id=String(m.productId??"");if(id)out.set(id,(out.get(id)||0)-q);}
+ const end=now.getTime();const out=new Map<string,number>();
+ if(!Number.isFinite(end)||!Number.isFinite(days)||days<=0)return out;
+ const since=end-days*86_400_000;
+ for(const m of book){const q=n(m.quantity);const at=Date.parse(String(m.createdAt??m.date??""));if(!Number.isFinite(q)||!(q<0)||!Number.isFinite(at)||at<since||at>end||/transfer/i.test(String(m.movementType??m.kind??"")))continue;const id=String(m.productId??"");if(id)out.set(id,(out.get(id)||0)-q);}
  return new Map([...out].map(([id,total])=>[id,total/days]));
 }
 

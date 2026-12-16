@@ -18,7 +18,7 @@ import { useOnDemandAudit } from "@/components/useOnDemandAudit";
 
 type Props = { customers?: CadenceCustomer[]; company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; serviceOrders?: ErpRecord[]; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
 const money = (value: number) => centsToMoney(moneyToCents(value)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
+const payable = (record: ErpRecord) => record.transactionType === "Pagar" || (record.transactionType !== "Receber" && /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`));
 const financialOriginLabel = (record: ErpRecord) => {
   if (record.purchaseId) return `Origem: Compra ${record.purchaseId}`;
   if (record.serviceOrderId) return `Origem: OS ${record.serviceOrderId}`;

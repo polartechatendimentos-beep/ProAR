@@ -1,7 +1,8 @@
 // Item 49: DRE gerencial mês a mês por categoria, em regime de caixa (baixas efetivas, menos estornos).
 type R = Record<string, unknown>;
 const n = (v: unknown) => Number(v) || 0;
-const payable = (r: R) => r.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${r.name ?? ""} ${r.category ?? ""}`);
+// Explicit direction overrides legacy free-text classification.
+const payable = (r: R) => r.transactionType === "Pagar" || (r.transactionType !== "Receber" && /pagar|compra|fornecedor/i.test(`${r.name ?? ""} ${r.category ?? ""}`));
 
 export function monthlyDre(records: R[], now = new Date(), months = 6) {
   const keys: string[] = [];
