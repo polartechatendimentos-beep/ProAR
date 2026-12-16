@@ -1,3 +1,4 @@
+import { installationsWithoutMaintenance, pmocContractsExpiring } from "./commercial-opportunities.ts";
 import { weeklyRevenueDrop } from "./demand-trends.ts";
 import { deriveWorkforceExceptions } from "./workforce-exceptions.ts";
 import { budgetExpiry } from "./budget-insights.ts";
@@ -94,6 +95,14 @@ export function deriveOperationalActions(
   }
 
 
+  // Item 209: contrato PMOC vencendo em 60 dias (ou vencido há até 15).
+  for (const { plan, days } of pmocContractsExpiring(modules.PMOC || [], today)) {
+    actions.push({ id: `pmoc-contract-${plan.id}`, title: `${days < 0 ? "Contrato PMOC vencido" : `Contrato PMOC vence em ${days} dia${days === 1 ? "" : "s"}`} • ${plan.client || plan.name || plan.id}`, detail: `Fim em ${String(plan.expiresAt).split("-").reverse().join("/")}. Envie a proposta de renovação.`, module: "PMOC e conformidade", tone: days <= 15 ? "red" : "amber", priority: days <= 15 ? 1 : 2, category: "Comercial", dueDate: String(plan.expiresAt), recordId: String(plan.id) });
+  }
+  // Item 213: instalação sem contrato de manutenção.
+  for (const item of installationsWithoutMaintenance(serviceOrders, modules.PMOC || [], today, 5)) {
+    actions.push({ id: `cross-sell-${item.orderId}`, title: `Ofereça manutenção • ${item.client}`, detail: `Instalação concluída em ${item.installedAt.split("-").reverse().join("/")} (${item.days} dias) sem PMOC nem manutenção depois.`, module: "Clientes", tone: "blue", priority: 3, category: "Comercial", recordId: item.customerId || item.orderId });
+  }
   // Item 382: queda forte da receita lançada na semana.
   const revenueDrop = weeklyRevenueDrop(modules.Financeiro || [], today);
   if (revenueDrop) actions.push({ id: "revenue-weekly-drop", title: `Receita da semana ${revenueDrop.drop}% abaixo da média`, detail: `R$ ${revenueDrop.current.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} lançados nesta semana contra média de R$ ${revenueDrop.average.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} nas 8 anteriores. Confira OS concluídas sem cobrança e orçamentos parados.`, module: "Financeiro", tone: "amber", priority: 2, category: "Financeiro", recordId: "revenue-weekly-drop" });
