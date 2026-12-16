@@ -32,6 +32,7 @@ import { isOpenMobileOrder,type MobileFieldOrder } from "@/lib/mobile-field";
 import styles from "./ProARFieldMobile.module.css";
 import {MobileThemeControl,useMobileTheme} from "./MobileThemeControl";
 import {mobileSupervision} from "@/lib/mobile-experience";
+import {customerHistory,dayClosingSummary} from "@/lib/field-day-summary";
 
 type FieldOrder = MobileFieldOrder;
 type FieldData = MobileDayData;
@@ -327,6 +328,7 @@ export function ProARFieldMobile() {
                 </dl>
                 {currentAddress&&<label className={styles.formLabel}>Aplicativo de navegação<select value={mapApp} onChange={event=>setMapApp(event.target.value)}><option value="google">Google Maps</option><option value="waze">Waze</option></select></label>}
               </details>
+              {(()=>{const history=customerHistory(orders,current);return history.length?<details className={styles.osDisclosure}><summary>Últimos atendimentos deste cliente ({history.length})</summary><ul className={styles.historyList}>{history.map(item=><li key={item.id}><button type="button" onClick={()=>setSelected(item.id)}><strong>{formatDate(item.date)} • {item.service||"Atendimento"}</strong><span>{item.id}{item.tech?` • ${item.tech}`:""} • {item.status||"Sem status"}</span>{(item.diagnosis||item.executedService)&&<small>{item.executedService||item.diagnosis}</small>}</button></li>)}</ul></details>:null;})()}
             </div>
             {pendingOrders.some(order=>order.id===current.id)&&<p role="status" className={styles.syncBanner}><CloudOff size={16}/> Envio pendente nesta OS. A conclusão ainda não foi confirmada no servidor.</p>}
             {!isOpenMobileOrder(current.status)&&<p className={styles.disclaimer}>OS encerrada: consulta do histórico. Os dados de execução permanecem preservados.</p>}
@@ -359,6 +361,7 @@ export function ProARFieldMobile() {
               <p className={styles.subtitle}>Em andamento primeiro, depois atrasados e demais atendimentos.{openOrders.length>8?` Mostrando 8 de ${openOrders.length}.`:""}</p>
               {openOrders.length ? openOrders.slice(0, 8).map(order=><OrderCard key={order.id} order={order} onOpen={()=>setSelected(order.id)}/>) : <div className={styles.empty}>Nenhuma OS em aberto disponível para o seu perfil.</div>}
               <button type="button" className={styles.secondaryAction} onClick={()=>openFieldOrderFilter("open")}>Consultar todas as ordens em aberto <ArrowRight size={17}/></button>
+              {(()=>{const day=dayClosingSummary(orders,fieldKpiToday);return day.total?<details className={`${styles.osDisclosure} ${styles.dayClosing}`}><summary>Resumo do dia • {day.concluded} de {day.total} concluída{day.total===1?"":"s"}</summary>{day.pending.length>0&&<p>Ainda em aberto hoje: {day.pending.join(", ")}</p>}{day.services.length>0&&<p><strong>Serviços:</strong> {day.services.map(item=>`${item.name} (${item.quantity})`).join(" • ")}</p>}{day.materials.length>0&&<p><strong>Materiais usados:</strong> {day.materials.map(item=>`${item.name} (${item.quantity})`).join(" • ")}</p>}{!day.services.length&&!day.materials.length&&<p>Nenhum serviço ou material lançado nas OS concluídas hoje.</p>}<p className={styles.subtitle}>Os km rodados ficam em Ponto e jornada › Acompanhamento de rota.</p></details>:null;})()}
               <MobileWorkQueueInsights key={data.user.scope} orders={orders} scope={data.user.scope} manager={data.user.manager} today={todayISO()} onOpen={id=>setSelected(id)} onFilter={openFieldOrderFilter}/>
             </section>}
             {tab === "agenda" && <section className={styles.screen}>
