@@ -1,6 +1,7 @@
 "use client";
 import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import AutomationHealth from "./AutomationHealth";
+import AuthAuditHealth from "./AuthAuditHealth";
 import OperationalPriorities from "./OperationalPriorities";
 import LifecycleReminders from "./relacionamento/LifecycleReminders";
 import PmocAutomationPanel from "./PmocAutomationPanel";
@@ -92,6 +93,7 @@ export default function AutomationPage(){
       <section className={styles.panel}><h2>Indicadores e processos</h2><p>{summary.completed} etapas concluídas • {summary.overdue} etapas atrasadas</p>{processes.map(p=><article className={styles.run} key={p.id}><div><strong>{flows.find(f=>f.id===p.flowId)?.name??"Fluxo"} — etapa {p.stepNo}/{p.stepCount}</strong><p>Caminho {p.branch==="true"?"principal":"alternativo"} {p.sourceId?" • Registro "+p.sourceId:""}</p><small>{p.finishedAt?(p.outcome==="rejected"?"Rejeitado":"Concluído"):p.nextAt?"Próxima etapa "+new Date(p.nextAt).toLocaleString("pt-BR"):"Aguardando decisão ou conclusão"}</small></div></article>)}</section>
       <OperationalPriorities/>
       <AutomationHealth/>
+      <AuthAuditHealth/>
       <LifecycleReminders compact/>
       <PmocAutomationPanel/>
       <OperationalReport runs={runs} flows={flows}/>
