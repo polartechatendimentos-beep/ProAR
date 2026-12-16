@@ -80,3 +80,15 @@ export function pmocVisitOrderSeed(plan:PmocVisitPlan,due:string|undefined,today
     description:`Visita PMOC — ${plan.name||"plano de manutenção"} (${plan.periodicity}).${dueText}${place?` Local: ${place}.`:""}${equipment} Registrar a execução no PMOC ao concluir e vincular esta OS ao plano.`,
   };
 }
+
+/** Item 79: visitas sem OS vinculada que vencem até o fim do mês (ou já venceram). */
+export function pmocMonthlyBatch(plans:readonly PmocVisitPlan[],orders:readonly PmocVisitOrder[],today:string){
+  if(!validAgendaDate(today))return [];
+  const [year,month]=today.split("-").map(Number);
+  const monthEnd=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+  return pmocVisitQueue(plans,orders,today)
+    // Uma OS vinculada ainda aberta já cobre a visita; a concluída fecha o ciclo anterior e libera o próximo.
+    .filter(item=>(!item.linked||/conclu|finaliz|faturad|encerrad/.test(norm(item.linked.status)))&&(item.due?item.due<=monthEnd:item.status!=="Em dia"))
+    .map(item=>({plan:item.plan,seed:pmocVisitOrderSeed(item.plan,item.due,today)}))
+    .filter((item):item is {plan:PmocVisitPlan;seed:NonNullable<ReturnType<typeof pmocVisitOrderSeed>>}=>Boolean(item.seed));
+}

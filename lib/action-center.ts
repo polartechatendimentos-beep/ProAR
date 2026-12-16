@@ -247,6 +247,16 @@ export function deriveOperationalActions(
         });
       }
 
+      // Item 82: garantia da instalação perto de acabar — momento de oferecer contrato de manutenção.
+      if (module === "Equipamentos" && record.installationDate && Number(record.warrantyMonths) > 0 && !/inativ|baixad|descart/i.test(String(record.status || ""))) {
+        const start = new Date(`${String(record.installationDate).slice(0, 10)}T12:00:00Z`);
+        if (Number.isFinite(start.getTime())) {
+          start.setUTCMonth(start.getUTCMonth() + Number(record.warrantyMonths));
+          const end = start.toISOString().slice(0, 10);
+          const days = daysBetween(today, end);
+          if (days <= 30 && days >= -15) actions.push({ id: `warranty-${recordId}`, title: `${days < 0 ? "Garantia encerrada" : `Garantia termina em ${days} dia${days === 1 ? "" : "s"}`} • ${record.name || record.serialNumber || recordId}`, detail: [record.client, `Fim: ${end.split("-").reverse().join("/")}`, "Ofereça contrato de manutenção"].filter(Boolean).join(" • "), module: "Equipamentos", tone: "amber", priority: 3, category: "Comercial", dueDate: end, recordId });
+        }
+      }
       if ((module === "Equipamentos" || module === "PMOC") && maintenanceDate) {
         const days = daysBetween(today, maintenanceDate);
         if (days < 0) {
