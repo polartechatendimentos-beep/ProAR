@@ -277,3 +277,12 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .last-purchase-cost{display:grid;gap:3px;padding:8px 10px;border-radius:10px;border:1px dashed color-mix(in srgb,#60a5fa 50%,transparent)}
 .last-purchase-cost span{font-size:.85em;opacity:.8}
 .last-purchase-cost button{justify-self:start;margin-top:4px}
+
+/* Cliente: acesso ao local, preferências e tags (335, 336, 339) */
+.customer-service-notes summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.customer-service-notes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.customer-service-notes-grid .wide{grid-column:1/-1}
+.customer-service-notes-grid label{display:grid;gap:4px}
+.customer-service-notes-grid textarea{min-height:70px}
+.customer-tag-list{display:inline-flex;flex-wrap:wrap;gap:4px}
+.customer-tag-list em{font-style:normal;font-size:.78em;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#a78bfa 22%,transparent);border:1px solid color-mix(in srgb,#a78bfa 45%,transparent)}

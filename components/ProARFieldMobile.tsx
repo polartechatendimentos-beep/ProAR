@@ -328,6 +328,7 @@ export function ProARFieldMobile() {
                 </dl>
                 {currentAddress&&<label className={styles.formLabel}>Aplicativo de navegação<select value={mapApp} onChange={event=>setMapApp(event.target.value)}><option value="google">Google Maps</option><option value="waze">Waze</option></select></label>}
               </details>
+              {current.customerNotes&&<div className={styles.customerAccessNote} role="note"><strong>Antes de chegar</strong>{current.customerNotes.accessNotes&&<p>{current.customerNotes.accessNotes}</p>}{current.customerNotes.contact&&<small>Contato preferido: {current.customerNotes.contact}</small>}</div>}
               {(()=>{const history=customerHistory(orders,current);return history.length?<details className={styles.osDisclosure}><summary>Últimos atendimentos deste cliente ({history.length})</summary><ul className={styles.historyList}>{history.map(item=><li key={item.id}><button type="button" onClick={()=>setSelected(item.id)}><strong>{formatDate(item.date)} • {item.service||"Atendimento"}</strong><span>{item.id}{item.tech?` • ${item.tech}`:""} • {item.status||"Sem status"}</span>{(item.diagnosis||item.executedService)&&<small>{item.executedService||item.diagnosis}</small>}</button></li>)}</ul></details>:null;})()}
             </div>
             {pendingOrders.some(order=>order.id===current.id)&&<p role="status" className={styles.syncBanner}><CloudOff size={16}/> Envio pendente nesta OS. A conclusão ainda não foi confirmada no servidor.</p>}
