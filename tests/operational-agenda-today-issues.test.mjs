@@ -11,6 +11,7 @@ import * as usability from '../lib/daily-usability.ts';
 import * as suggestions from '../lib/agenda-scheduling-suggestions.ts';
 import * as competencies from '../lib/field-service-competencies.ts';
 import * as visualStatus from '../lib/proar-visual-status.ts';
+import * as commercial from '../lib/commercial-opportunities.ts';
 
 const require=createRequire(import.meta.url);
 const ts=require('typescript');
@@ -29,6 +30,7 @@ const modules={
  '../lib/field-service-competencies':competencies,
  './FieldManagementPanel':{FieldManagementPanel:()=>null},
  '../lib/proar-visual-status':visualStatus,
+ '../lib/commercial-opportunities':commercial,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
