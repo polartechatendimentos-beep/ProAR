@@ -41,7 +41,7 @@ test("comissões do mês e margem usam a conta a receber quando a OS não tem to
   const rows = monthlyCommissions({
     orders: [{ id: "#1", tech: "Kaio", status: "Concluída", date: "2026-12-05" }, { id: "#2", tech: "Kaio", status: "Concluída", date: "2026-12-06", total: 500 }, { id: "#3", tech: "Não definido", status: "Concluída", date: "2026-12-06", total: 900 }],
     sales: [{ seller: "Bruna", status: "Pedido confirmado", date: "2026-12-07", value: 1000 }],
-    employees: [{ name: "Kaio", commission: 10 }],
+    employees: [{ name: "Kaio", commissionPercent: 10, commission: 1500 }],
     financial: [{ serviceOrderId: "#1", value: 1349.97, status: "Em aberto" }],
     month: "2026-12",
   });

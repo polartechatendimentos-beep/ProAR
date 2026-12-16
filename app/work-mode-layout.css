@@ -229,3 +229,17 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .finance-period-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .finance-period-actions label{display:grid;gap:4px;font-size:.8rem;min-width:200px}
 .finance-period-actions button{min-height:44px}
+
+/* Equipe: certificações, afastamentos e comissão (Lote N) */
+.employee-compliance-editor h3{display:flex;align-items:center;gap:8px}
+.employee-doc-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;list-style:none;border-left:4px solid rgba(148,163,184,.5)}
+.employee-doc-row span{display:grid;gap:2px}
+.employee-doc-row[data-status-tone="danger"]{border-left-color:#fb7185;background:rgba(251,113,133,.08)}
+.employee-doc-row[data-status-tone="warning"]{border-left-color:#fbbf24;background:rgba(251,191,36,.08)}
+.employee-doc-row[data-status-tone="success"]{border-left-color:#4ade80}
+.employee-doc-row[data-status-tone="info"]{border-left-color:#60a5fa}
+.employee-inline-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin-top:10px}
+.employee-inline-form label{display:grid;gap:4px;font-size:.8rem}
+.employee-inline-form button{min-height:44px}
+.employee-commission-percent{display:grid;gap:4px;max-width:340px;margin:12px 0;font-size:.85rem}
+.employee-commission-percent small{opacity:.8}
