@@ -1,3 +1,4 @@
+import { weeklyRevenueDrop } from "./demand-trends.ts";
 import { deriveWorkforceExceptions } from "./workforce-exceptions.ts";
 import { budgetExpiry } from "./budget-insights.ts";
 import { duplicateOrderItems } from "./order-guards.ts";
@@ -93,6 +94,9 @@ export function deriveOperationalActions(
   }
 
 
+  // Item 382: queda forte da receita lançada na semana.
+  const revenueDrop = weeklyRevenueDrop(modules.Financeiro || [], today);
+  if (revenueDrop) actions.push({ id: "revenue-weekly-drop", title: `Receita da semana ${revenueDrop.drop}% abaixo da média`, detail: `R$ ${revenueDrop.current.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} lançados nesta semana contra média de R$ ${revenueDrop.average.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} nas 8 anteriores. Confira OS concluídas sem cobrança e orçamentos parados.`, module: "Financeiro", tone: "amber", priority: 2, category: "Financeiro", recordId: "revenue-weekly-drop" });
   // Item 349: NRs, ASO e CNH vencendo em 30 dias ou vencidas.
   for (const item of deriveWorkforceExceptions(modules["Funcionários"] || [], [], now)) {
     if (!item.id.startsWith("doc-")) continue;

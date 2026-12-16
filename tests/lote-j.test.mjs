@@ -43,3 +43,14 @@ test("juros e multa do atraso e recibo por extenso", async () => {
   const html = receiptHtml({ company: { name: "PolarTech" }, record: { client: "<b>Ana</b>", name: "OS 1" }, settlement: { id: "abc", value: 10, paymentDate: "2026-12-16" } });
   assert.ok(html.includes("&lt;b&gt;Ana&lt;/b&gt;")); assert.ok(html.includes("16/12/2026"));
 });
+
+test("sazonalidade, queda de receita e PMOC em dia", async () => {
+  const { monthlyOrderSeries, weeklyRevenueDrop, pmocOnTimeRate } = await import("../lib/demand-trends.ts");
+  const series = monthlyOrderSeries([{ status: "Concluída", date: "2026-12-01" }, { status: "Agendada", date: "2026-12-20" }, { status: "Cancelada", date: "2026-12-02" }, { status: "Concluída", date: "2026-01-05" }], "2026-12-16", 12);
+  assert.equal(series.rows.length, 12); assert.deepEqual(series.rows.at(-1), { month: "2026-12", concluded: 1, other: 1 }); assert.equal(series.peakMonth, "2026-12");
+  const weekly = []; for (let w = 1; w <= 8; w++) weekly.push({ value: 1000, date: new Date(Date.parse("2026-12-16T12:00:00Z") - w * 7 * 86400000).toISOString().slice(0, 10) });
+  assert.equal(weeklyRevenueDrop([...weekly, { value: 200, date: "2026-12-15" }], "2026-12-16").drop, 80);
+  assert.equal(weeklyRevenueDrop([...weekly, { value: 900, date: "2026-12-15" }], "2026-12-16"), null);
+  assert.equal(weeklyRevenueDrop([{ value: 0, date: "2026-12-15" }], "2026-12-16"), null);
+  assert.equal(pmocOnTimeRate(["Em dia", "Vencida", "Em dia", "Em dia"]), 75);
+});
