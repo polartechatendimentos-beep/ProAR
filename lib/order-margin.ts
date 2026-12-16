@@ -29,3 +29,15 @@ export function orderMarginReport(orders: R[], products: R[], sinceIso: string, 
   const revenue = rows.reduce((s, r) => s + r.revenue, 0), profit = rows.reduce((s, r) => s + r.profit, 0);
   return { rows: rows.sort((a, b) => (a.margin ?? 0) - (b.margin ?? 0)), revenue, profit, margin: revenue > 0 ? Math.round(profit / revenue * 1000) / 10 : null };
 }
+
+/** Item 374: lucro por cliente no período (soma das OS concluídas). */
+export function customerProfitRanking(orders: R[], products: R[], sinceIso: string, financial: R[] = [], limit = 10) {
+  const report = orderMarginReport(orders, products, sinceIso, financial);
+  const byClient = new Map<string, { client: string; revenue: number; profit: number; orders: number }>();
+  for (const row of report.rows) {
+    const item = byClient.get(row.client) ?? { client: row.client, revenue: 0, profit: 0, orders: 0 };
+    item.revenue += row.revenue; item.profit += row.profit; item.orders += 1;
+    byClient.set(row.client, item);
+  }
+  return [...byClient.values()].map(item => ({ ...item, margin: item.revenue > 0 ? Math.round(item.profit / item.revenue * 1000) / 10 : null })).sort((a, b) => b.profit - a.profit).slice(0, limit);
+}
