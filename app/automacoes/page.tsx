@@ -2,6 +2,7 @@
 import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import AutomationHealth from "./AutomationHealth";
 import AuthAuditHealth from "./AuthAuditHealth";
+import OperationalIntegrityAudit from "./OperationalIntegrityAudit";
 import OperationalPriorities from "./OperationalPriorities";
 import LifecycleReminders from "./relacionamento/LifecycleReminders";
 import PmocAutomationPanel from "./PmocAutomationPanel";
@@ -94,6 +95,7 @@ export default function AutomationPage(){
       <OperationalPriorities/>
       <AutomationHealth/>
       <AuthAuditHealth/>
+      <OperationalIntegrityAudit/>
       <LifecycleReminders compact/>
       <PmocAutomationPanel/>
       <OperationalReport runs={runs} flows={flows}/>
