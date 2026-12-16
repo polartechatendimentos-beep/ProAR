@@ -206,3 +206,14 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .customer-contact-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end;margin-top:8px}
 .customer-contact-form label{display:grid;gap:4px;font-size:.8rem}
 .customer-contact-form button{min-height:44px}
+
+/* Indicadores de atendimento e feriados (Lote J) */
+.service-indicators{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0 12px}
+.service-indicators span{display:grid;gap:2px;padding:9px 12px;border-radius:10px;border:1px solid rgba(96,165,250,.3);background:linear-gradient(135deg,rgba(96,165,250,.1),transparent)}
+.service-indicators span:nth-child(2){border-color:rgba(196,181,253,.35);background:linear-gradient(135deg,rgba(196,181,253,.1),transparent)}
+.service-indicators span:nth-child(3){border-color:rgba(74,222,128,.35);background:linear-gradient(135deg,rgba(74,222,128,.1),transparent)}
+.service-indicators span:nth-child(4){border-color:rgba(251,191,36,.35);background:linear-gradient(135deg,rgba(251,191,36,.1),transparent)}
+.service-indicators small{font-size:10.5px;letter-spacing:.06em;opacity:.8}
+.service-indicators b{font-size:1.15rem}
+.holiday-note{display:block;margin-top:4px;color:#fcd34d;font-weight:700}
+.order-reschedule-note{border-color:rgba(251,191,36,.4)!important;background:rgba(251,191,36,.08)!important}
