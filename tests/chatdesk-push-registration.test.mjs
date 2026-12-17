@@ -6,7 +6,8 @@ import {createHash,createECDH,randomBytes} from "node:crypto";
 import {safePushEndpoint,pushKeys,changedInbox,validatePushSubscriptionKeys,allowedPushOperator,inboxInboundKey,selectImmediateInbound,inboxConversationTarget} from "../lib/chatdesk-inbox-push.ts";
 const source=stripTypeScriptTypes(await readFile(new URL("../lib/chatdesk-inbox-push-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const company="fixture-company",actor="admin",endpoint="https://fcm.googleapis.com/fcm/send/test-device-123";
-const key=createECDH("prime256v1");key.generateKeys();
+// getPrivateKey() drops a leading zero byte about once in 300 keys; pushKeys needs 32.
+const key=createECDH("prime256v1");do key.generateKeys();while(key.getPrivateKey().length!==32);
 const client=createECDH("prime256v1");client.generateKeys();
 const subscription={p256dh:client.getPublicKey().toString("base64url"),auth:randomBytes(16).toString("base64url")};
 let stored=null,failSave=false,failRead=false,failReadAfterWrite=false,failMail=false,queueReads=0;

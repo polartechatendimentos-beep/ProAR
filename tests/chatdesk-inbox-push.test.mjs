@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
 import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility,inboxConversationTarget,resolveInboxConversationTarget,inboxInboundKey,selectImmediateInbound} from "../lib/chatdesk-inbox-push.ts";
-const ecdh=createECDH("prime256v1");ecdh.generateKeys();
+// getPrivateKey() drops a leading zero byte about once in 300 keys, and
+// pushKeys requires 32 bytes, so regenerate until the fixture key is full size.
+const ecdh=createECDH("prime256v1");do ecdh.generateKeys();while(ecdh.getPrivateKey().length!==32);
 const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
 assert.equal(safePushEndpoint(endpoint),endpoint);
 for(const bad of ["http://fcm.googleapis.com/fcm/send/example","https://fcm.googleapis.com.evil.example/fcm/send/example","https://fcm.googleapis.com@evil.example/fcm/send/example","https://127.0.0.1/test/example","https://fcm.googleapis.com:444/fcm/send/example"])assert.throws(()=>safePushEndpoint(bad));
