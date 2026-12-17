@@ -15,9 +15,10 @@ export function npsCategory(score: number): NpsCategory {
 }
 
 /** A pesquisa abre somente com a OS concluída (após a assinatura) e com a pesquisa ativa na OS. */
-export function npsSurveyOpen(order: { status?: unknown; npsEnabled?: unknown } | null | undefined) {
-  if (!order || order.npsEnabled !== true) return false;
-  return CONCLUDED_STATUSES.has(String(order.status || "").trim().toLocaleLowerCase("pt-BR"));
+export function npsSurveyOpen(order: object | null | undefined) {
+  const fields = order as { status?: unknown; npsEnabled?: unknown } | null | undefined;
+  if (!fields || fields.npsEnabled !== true) return false;
+  return CONCLUDED_STATUSES.has(String(fields.status || "").trim().toLocaleLowerCase("pt-BR"));
 }
 
 export function validateNpsAnswer(input: unknown): { score: number; comment: string } {
