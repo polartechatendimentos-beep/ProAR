@@ -1,0 +1,15 @@
+.editor {display:grid;gap:8px;margin:10px 0;padding:10px 12px;border:1px solid var(--line, #c9d6dc);border-radius:12px;background:var(--surface, transparent)}
+.title {display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:700;color:var(--ink, inherit)}
+.chips {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.chip {display:inline-flex;align-items:center;gap:2px;max-width:100%;min-height:28px;padding:0 2px 0 10px;border:1px solid var(--blue, #0e7490);border-radius:999px;background:var(--blue-soft, rgba(14,116,144,.12));color:var(--ink, inherit);font-size:12px;font-weight:600}
+.chip span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button {display:grid;place-items:center;width:24px;height:24px;min-height:24px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer}
+.chip button:hover:not(:disabled) {background:rgba(127,127,127,.18)}
+.chip button:disabled {cursor:not-allowed;opacity:.5}
+.empty {margin:0;font-size:12px;color:var(--muted, #5b7280)}
+.add {display:flex;gap:6px}
+.add input {flex:1;min-width:0;min-height:36px;padding:0 10px;border:1px solid var(--line, #c9d6dc);border-radius:9px;background:var(--surface-soft, transparent);color:var(--ink, inherit);font:inherit;font-size:13px}
+.add button {display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;border:1px solid var(--line, #c9d6dc);border-radius:9px;background:var(--surface, transparent);color:var(--ink, inherit);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.add button:disabled {cursor:not-allowed;opacity:.55}
+.error {margin:0;font-size:12px;color:var(--proar-rose, #be123c)}
+.srOnly {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
