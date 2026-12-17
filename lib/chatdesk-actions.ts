@@ -1,4 +1,5 @@
 import { uppercaseRegistrationText } from "./registration-uppercase.ts";
+import { isWaitingOnThirdParty } from "./order-guards.ts";
 
 /** Deliberately bounded local commands. Incoming WhatsApp text is never executed. */
 export type ActionRow = Record<string, unknown>;
@@ -131,9 +132,9 @@ export function appointmentReplyAllowed(order: ActionRow, customer: ActionRow | 
   return Boolean(customer && customer.id === order.customerId && !/inativ/i.test(String(customer.status)) && actionPhoneSafe(customer.whatsapp || customer.phone) === phone && confirmableStatus(order) && job?.status === "accepted" && job.sourceId === appointmentSource(order) && Number.isFinite(event) && Number.isFinite(sent) && event >= sent && event <= now.getTime()+300000 && now.getTime()-event < 86400000 && futureSlot(order, now));
 }
 
-export function chatCustomerContext(state: ActionState, rawPhone: string, filters: {unit?: string; equipmentId?: string} = {}, now = new Date()) {
+export function chatCustomerContext(state: ActionState, rawPhone: string, filters: {unit?: string; equipmentId?: string; linkedOrderId?: string} = {}, now = new Date()) {
   const matches = customersByPhone(state.customers, actionPhone(rawPhone));
-  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
+  if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0, lateCount:0, linkedOrder:null};
   const customer = matches[0];
   const uniqueName = state.customers.filter(row=>row.name===customer.name).length===1;
   const belongs = (row: ActionRow) => row.customerId ? row.customerId===customer.id : uniqueName && row.client===customer.name;
@@ -147,12 +148,15 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     (!filters.equipmentId || (Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
   const orderSlot = (row: ActionRow) => `${row.date || ""} ${row.time || ""}`;
   filteredOrders.sort((a,b) => orderSlot(b).localeCompare(orderSlot(a)));
-  const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room});
+  const today = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  const lateOrder = (row: ActionRow) => !closedOrder(row) && !isWaitingOnThirdParty(row.status) && /^\d{4}-\d{2}-\d{2}$/.test(String(row.date || "")) && String(row.date) < today;
+  const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,tech:row.tech,late:lateOrder(row)});
+  const linked = filters.linkedOrderId ? orders.find(row => row.id === filters.linkedOrderId) : undefined;
   const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder), lateCount:orders.filter(lateOrder).length, linkedOrder:linked?projectOrder(linked):null,
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }

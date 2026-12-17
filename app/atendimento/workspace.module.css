@@ -1780,3 +1780,13 @@
  }
  .workspace.workspace .feedback[data-status-tone]>span {color:var(--status-accent,var(--ink))!important}
 }
+.contextLate {display:flex;align-items:center;gap:6px;margin:10px 0 0;padding:8px 10px;border-radius:9px;background:light-dark(#fff1f2,#3a1820);color:light-dark(#b42335,#ff9aa6);font-size:12px;font-weight:650}
+.contextLateTag,.contextLinkedTag {font-style:normal;font-size:10px;font-weight:750;border-radius:99px;padding:2px 7px;margin-left:6px;vertical-align:1px}
+.contextLateTag {background:light-dark(#fde2e5,#4a1d26);color:light-dark(#b42335,#ff9aa6)}
+.contextLinkedTag {background:light-dark(#e1efff,#132f52);color:light-dark(#1460c4,#8cc2ff)}
+.contextLinkButton {display:inline-flex;align-items:center;gap:5px;margin-top:6px;border:1px solid var(--line);border-radius:8px;background:transparent;padding:5px 9px;font-size:12px;font-weight:650;color:inherit;cursor:pointer}
+.contextLinkButton:disabled {opacity:.55;cursor:wait}
+.linkedOrderCard {margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.linkedOrderCard strong,.linkedOrderCard small {display:block}
+.linkedOrderCard small {margin-top:3px;font-size:12px;opacity:.8}
+.linkedOrderCard[data-late="true"] {border-color:light-dark(#f3b4bc,#7a2d3a)}

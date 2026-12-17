@@ -41,3 +41,18 @@ test('customer context matches canonical phone, excludes other customers and ref
  state.customers.push({id:'C3',name:'Outra pessoa',phone:'5517999990000'});
  const ambiguous=chatCustomerContext(state,'5517999990000');assert.equal(ambiguous.ambiguous,true);assert.deepEqual(ambiguous.orders,[]);assert.deepEqual(ambiguous.equipment,[]);
 });
+test('customer context flags late OS, shows the technician and returns the linked OS only when it is this customer\'s',()=>{
+ const now=new Date('2026-12-17T15:00:00Z');
+ const state={customers:[{id:'C1',name:'Maria',phone:'17999990000'},{id:'C2',name:'José',phone:'17988880000'}],serviceOrders:[
+  {id:'OS-LATE',customerId:'C1',date:'2026-12-10',time:'09:00',status:'Agendada',service:'Limpeza',tech:'Ana'},
+  {id:'OS-WAIT',customerId:'C1',date:'2026-12-01',status:'Aguardando peça',service:'Troca'},
+  {id:'OS-DONE',customerId:'C1',date:'2026-12-02',status:'Concluída',service:'Carga'},
+  {id:'OS-NEXT',customerId:'C1',date:'2026-12-20',time:'10:00',status:'Agendada',service:'Preventiva'},
+  {id:'OS-OTHER',customerId:'C2',date:'2026-12-01',status:'Agendada',service:'Privado'}],moduleRecords:{}};
+ const context=chatCustomerContext(state,'5517999990000',{linkedOrderId:'OS-LATE'},now);
+ assert.equal(context.lateCount,1);
+ assert.deepEqual(context.orders.filter(order=>order.late).map(order=>order.id),['OS-LATE']);
+ assert.equal(context.linkedOrder.id,'OS-LATE');assert.equal(context.linkedOrder.tech,'Ana');assert.equal(context.linkedOrder.late,true);
+ assert.equal(chatCustomerContext(state,'5517999990000',{linkedOrderId:'OS-OTHER'},now).linkedOrder,null);
+ assert.equal(JSON.stringify(chatCustomerContext(state,'5517999990000',{linkedOrderId:'OS-OTHER'},now)).includes('Privado'),false);
+});
