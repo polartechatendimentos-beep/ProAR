@@ -4,7 +4,7 @@ import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointme
 import { NextRequest, NextResponse, after } from "next/server";
 import {notifyInboxInbound} from "../../../../../../lib/chatdesk-inbox-push-store";
 import type {PushInbound} from "../../../../../../lib/chatdesk-inbox-push";
-import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound } from "../../../../../../lib/chatdesk-events";
+import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound, evolutionInboundSkips } from "../../../../../../lib/chatdesk-events";
 import { requiredSecret } from "../../../../../../lib/security-env";
 import { assertActiveWhatsAppCompany, evolutionConnection, tenantEvolutionAutomationEnabled } from "../../../../../../lib/evolution-tenant";
 import { isMarketingRefusal,revokeMarketingConsent } from "../../../../../../lib/chatdesk-marketing-consent";
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       next.updatedAt = new Date().toISOString();
       return next;
     });
-    if (!events.length) {if(!outgoingEvents.length&&!receipts.length)console.info("chatdesk-webhook: no_supported_events");return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });}
+    if (!events.length) {if(!outgoingEvents.length&&!receipts.length)console.info("chatdesk-webhook: no_supported_events",{skipped:evolutionInboundSkips(body)});return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });}
     const settings = await chatSettings(companyId);
     const pushEvents:PushInbound[]=[];
     let pushScheduled=false;

@@ -10,6 +10,29 @@ export function validChatWebhookToken(companyId: string, secret: string, provide
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const phoneJid = /^[1-9]\d{9,14}@s\.whatsapp\.net$/;
+// WhatsApp now addresses many chats by a private id ("...@lid"). Evolution
+// sends the phone address beside it, under a name that depends on its
+// version (remoteJidAlt, senderPn, participantAlt). Read every known spot
+// before the raw remoteJid, so LID chats are not dropped in silence.
+function evolutionPhoneJid(row: Record<string, unknown>, key: Record<string, unknown>) {
+  return [key.remoteJidAlt, row.remoteJidAlt, key.senderPn, row.senderPn, key.participantAlt, key.participantPn, key.remoteJid, row.remoteJid]
+    .find((value): value is string => typeof value === "string" && phoneJid.test(value));
+}
+// Counts why MESSAGES_UPSERT records were skipped, so the webhook log shows
+// a LID chat without a phone address instead of a bare "no events".
+export function evolutionInboundSkips(value: unknown) {
+  const body = object(value), counts: Record<string, number> = {};
+  if (String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return counts;
+  const data = Array.isArray(body.data) ? body.data : [body.data];
+  for (const item of data.slice(0, 50)) {
+    const row = object(item), key = object(row.key), remote = String(key.remoteJid ?? row.remoteJid ?? "");
+    const reason = evolutionPhoneJid(row, key) ? null : remote.endsWith("@lid") ? "lid_without_phone"
+      : remote.endsWith("@g.us") ? "group" : remote.endsWith("@broadcast") ? "broadcast" : remote.endsWith("@newsletter") ? "newsletter" : "unknown_address";
+    if (reason) counts[reason] = (counts[reason] ?? 0) + 1;
+  }
+  return counts;
+}
 export function parseEvolutionInbound(value: unknown, expectedInstance: string) {
   const body = object(value);
   if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
@@ -17,7 +40,7 @@ export function parseEvolutionInbound(value: unknown, expectedInstance: string) 
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key);
     if (key.fromMe !== false || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
-    const jid = [key.remoteJidAlt, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
+    const jid = evolutionPhoneJid(row, key);
     if (typeof jid !== "string") return [];
     let message = object(row.message);
     if (message.ephemeralMessage) message = object(object(message.ephemeralMessage).message);
@@ -58,7 +81,7 @@ export function parseEvolutionDelivery(value: unknown, expectedInstance: string)
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key), providerMessageId = row.keyId || key.id;
     if ((row.fromMe ?? key.fromMe) !== true || typeof providerMessageId !== "string" || !providerMessageId || providerMessageId.length > 512) return [];
-    const jid = [row.remoteJidAlt, key.remoteJidAlt, row.remoteJid, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
+    const jid = evolutionPhoneJid(row, key);
     if (typeof jid !== "string") return [];
     const status = row.status ?? object(row.update).status;
     const deliveryStatus: DeliveryStatus | null = status === "DELIVERY_ACK" || status === 3 ? "delivered"
@@ -75,7 +98,7 @@ export function parseEvolutionOutbound(value: unknown, expectedInstance: string)
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key);
     if (key.fromMe !== true || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
-    const jid = [key.remoteJidAlt, key.remoteJid].find(value => typeof value === "string" && /^[1-9]\d{9,14}@s\.whatsapp\.net$/.test(value));
+    const jid = evolutionPhoneJid(row, key);
     if (typeof jid !== "string") return [];
     let message = object(row.message);
     if (message.ephemeralMessage) message = object(object(message.ephemeralMessage).message);
