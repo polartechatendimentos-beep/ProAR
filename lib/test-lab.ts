@@ -1,3 +1,5 @@
+import { purchaseHasStockLink, saleHasFinanceLink } from "./operational-links.ts";
+
 export type TestLabState={
   customers?:Record<string,unknown>[];
   serviceOrders?:Record<string,unknown>[];
@@ -28,8 +30,8 @@ export function runProarTestLab(state:TestLabState):TestLabScenario[]{
   const invalidOrderLinks=orders.filter(item=>item.customerId&&!customerIds.has(String(item.customerId)));
   const completedWithoutFiscal=orders.filter(item=>/conclu[ií]d/i.test(String(item.status||""))&&!/autorizada|emitida|cancelada/i.test(String(item.nfseStatus||"")));
   const approvedBudgets=budgets.filter(item=>/aprovad/i.test(String(item.status||""))&&!/convertid/i.test(String(item.status||"")));
-  const receivedWithoutStock=purchases.filter(item=>/recebid|conclu[ií]d/i.test(String(item.status||""))&&!item.stockMovementId);
-  const confirmedSalesWithoutFinance=sales.filter(item=>/confirmad|conclu[ií]d/i.test(String(item.status||""))&&!item.financialRecordId);
+  const receivedWithoutStock=purchases.filter(item=>/recebid|conclu[ií]d/i.test(String(item.status||""))&&!purchaseHasStockLink(item,modules));
+  const confirmedSalesWithoutFinance=sales.filter(item=>/confirmad|conclu[ií]d/i.test(String(item.status||""))&&!saleHasFinanceLink(item,modules));
   const negativeStock=products.filter(item=>Number(item.stockCurrent||0)<0);
   const orphanEquipment=equipment.filter(item=>item.customerId&&!customerIds.has(String(item.customerId)));
   const duplicateFinanceIds=finance.length-new Set(finance.map(item=>String(item.id||""))).size;
