@@ -2,6 +2,7 @@ import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
+import { chatTagChanges, validateChatTags } from "./chatdesk-tags.ts";
 import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
 
@@ -708,7 +709,7 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
     && (!chat.assignee || actor.admin || chat.assignee === actor.username)
     && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
 }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; tags?: unknown }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -771,6 +772,16 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       if (command.action === "send" && next.optOut) throw new Error("O cliente solicitou a interrupção das mensagens. Confira a solicitação antes de responder.");
       next.messages.push({ id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : `${chatSignature(actor)}\n${text}`, at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
       if (command.action === "send") { next.assignee ||= actor.username; next.botPaused = true; }
+      break;
+    }
+    case "tags": {
+      // Etiquetas editáveis pelo atendente: a lista enviada substitui a atual e a diferença vai para o histórico.
+      const tags = validateChatTags(command.tags);
+      const { added, removed } = chatTagChanges(next.tags, tags);
+      if (!added.length && !removed.length) throw new Error("As etiquetas não mudaram.");
+      if (tags.length) next.tags = tags; else delete next.tags;
+      const changes = [...added.map(tag => `+ ${tag}`), ...removed.map(tag => `− ${tag}`)].join(", ");
+      event(`Etiquetas alteradas por ${actor.displayName}: ${changes}.`);
       break;
     }
     case "linkOrder": if (!command.orderId) throw new Error("Informe uma OS existente desta empresa."); next.orderId = command.orderId; event(`OS ${command.orderId} vinculada por ${actor.displayName}.`); break;

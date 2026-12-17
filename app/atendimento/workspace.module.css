@@ -1780,3 +1780,10 @@
  }
  .workspace.workspace .feedback[data-status-tone]>span {color:var(--status-accent,var(--ink))!important}
 }
+/* Respostas rápidas com "/" no campo de mensagem */
+.slashMenu {display:grid;gap:2px;max-height:260px;overflow:auto;margin:0 0 6px;padding:4px;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.slashMenu li[role="option"] button {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;width:100%;min-height:40px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.slashMenu li[role="option"] button b {color:var(--blue);font-weight:700;white-space:nowrap}
+.slashMenu li[role="option"] button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.slashMenu li[aria-selected="true"] button,.slashMenu li[role="option"] button:hover {background:var(--blue-soft)}
+.slashHint {padding:4px 10px 2px;font-size:11px;color:var(--muted)}
