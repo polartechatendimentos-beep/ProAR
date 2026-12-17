@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
     if (contextPhone) {
       const unit = request.nextUrl.searchParams.get("unit") || undefined;
       const equipmentId = request.nextUrl.searchParams.get("equipmentId") || undefined;
-      return reply({context:chatCustomerContext(state,contextPhone,{unit,equipmentId})});
+      const linkedOrderId = request.nextUrl.searchParams.get("linkedOrderId") || undefined;
+      return reply({context:chatCustomerContext(state,contextPhone,{unit,equipmentId,linkedOrderId})});
     }
     const query = String(request.nextUrl.searchParams.get("q") || "").trim().toLocaleLowerCase("pt-BR").slice(0,100);
     const modules = Object.entries(state.moduleRecords || {}).map(([module, rows]) => ({ module, count: rows.length }));

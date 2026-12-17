@@ -10,7 +10,7 @@ type Context = { records: Row[]; customers: Row[]; orders: Row[]; technicians: R
 type VoiceRecognition = { lang:string; continuous:boolean; interimResults:boolean; maxAlternatives:number; onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null; onerror:((event:{error?:string})=>void)|null; onend:(()=>void)|null; start:()=>void; stop:()=>void };
 type VoiceConstructor = new()=>VoiceRecognition;
 type CepMatch = {zipCode:string;street:string;complement:string;neighborhood:string;city:string;state:string};
-export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake, visitDraft }: {companyId:string;phone?:string;name?:string;intake?:ServiceIntake;visitDraft?:VisitDraft}) {
+export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake, visitDraft, onOrderScheduled }: {companyId:string;phone?:string;name?:string;intake?:ServiceIntake;visitDraft?:VisitDraft;onOrderScheduled?:(orderId:string)=>void}) {
   const [context,setContext] = useState<Context|null>(null);
   const [query,setQuery] = useState(visitDraft?.phone||phone);
   const [module,setModule] = useState("");
@@ -96,7 +96,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
       const response = await fetch("/api/atendimento/acoes",{method:"POST",headers,body:JSON.stringify({command,...(execute?{review:review!.review}:{})})});
       const data = await response.json();if(!response.ok)throw new Error(data.error);
       if(execute){const completedKind=review?.kind;setLog(previous=>[`${data.message}${data.recordId?` Registro: ${data.recordId}`:""}`,...previous].slice(0,10));setReview(null);
-      if(completedKind==="schedule"&&data.saved){setFields(previous=>({...previous,date:"",time:"",service:""}));setVoiceDraft(null);setVoiceTranscript("");setFeedback("OS salva. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.");}
+      if(completedKind==="schedule"&&data.saved){setFields(previous=>({...previous,date:"",time:"",service:""}));setVoiceDraft(null);setVoiceTranscript("");setFeedback(onOrderScheduled&&data.recordId?"OS salva e vinculada a esta conversa. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.":"OS salva. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.");if(onOrderScheduled&&data.recordId)onOrderScheduled(String(data.recordId));}
       if(completedKind==="reschedule"&&data.saved){setFields(previous=>({...previous,order:"",date:"",time:"",tech:""}));setContext(previous=>previous?({...previous,orders:previous.orders.filter(row=>row.id!==data.recordId)}):previous);}
       if(completedKind==="customer"&&voiceDraft?.name&&data.recordId){setKind("schedule");setFields(previous=>({...previous,customer:data.recordId,voiceName:voiceDraft.name,address:voiceDraft.address||previous.address,service:voiceDraft.service||previous.service,date:voiceDraft.date||previous.date,time:voiceDraft.time||previous.time}));setFeedback("Cliente cadastrado. Complete data, horário e técnico para preparar o agendamento.");}}
       else setReview({...data,command});
