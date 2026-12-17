@@ -8,11 +8,12 @@ import { orderVisualTone } from "@/lib/proar-visual-status";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
 import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
+import { OverduePanel } from "./OverduePanel";
 
 type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
 type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
 
-export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void }) {
+export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate, onRescheduleOrder }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void; onRescheduleOrder?: (order:Record<string,unknown>,date:string)=>Promise<unknown> }) {
   const [period, setPeriod] = useState("Este mês");
   const [periodRestored, setPeriodRestored] = useState(false);
   useEffect(() => {
@@ -138,6 +139,7 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
       const className=`stat-card dashboard-order-card ${tone}`;
       return onOrderFilter ? <button type="button" className={className} data-dashboard-accent={accent} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} data-dashboard-accent={accent} key={filter}>{content}</article>;
     })}</section>
+    <OverduePanel serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} modules={modules as unknown as Record<string,Record<string,unknown>[]>} onOpen={onPendingSelect} onReschedule={onRescheduleOrder} onShowAllOrders={onOrderFilter?()=>onOrderFilter(scopeFor("Atrasadas")):undefined} onShowAllTitles={canNavigate("Financeiro")?()=>onNavigate("Financeiro"):undefined}/>
     <section className="content-grid">
       <div className="panel orders-panel dashboard-today-orders" data-dashboard-accent="cyan">
         <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button type="button" className="dashboard-today-agenda" onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>

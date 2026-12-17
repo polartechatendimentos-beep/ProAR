@@ -1,0 +1,35 @@
+.overdue-panel{margin:0 0 17px}
+.overdue-panel .overdue-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 20px 12px}
+.overdue-panel .overdue-totals>div{border:1px solid #edf1f5;border-radius:11px;padding:10px 12px;background:#fbfcfe}
+.overdue-panel .overdue-totals small{display:block;font-size:11px;color:#52657a}
+.overdue-panel .overdue-totals strong{display:block;font-size:18px;margin-top:3px;color:#26364d}
+.overdue-panel .receivable{color:#0b8a54}
+.overdue-panel .payable{color:#c8394b}
+.overdue-panel .overdue-notice{margin:0 20px 10px;font-size:12px;color:#1764d9}
+.overdue-panel .overdue-columns{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid #eef2f6}
+.overdue-panel .overdue-columns>div+div{border-left:1px solid #eef2f6}
+.overdue-panel .overdue-columns header{display:flex;align-items:center;gap:6px;padding:12px 20px 6px;font-size:12px;color:#35445a}
+.overdue-panel .overdue-columns header button{margin-left:auto;border:0;background:transparent;color:#1769df;font-size:12px;font-weight:700;display:flex;align-items:center;gap:3px}
+.overdue-panel ul{list-style:none;margin:0;padding:0 0 8px}
+.overdue-panel li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 20px;border-top:1px solid #f1f4f8}
+.overdue-panel li>span:first-child{min-width:0}
+.overdue-panel li b,.overdue-panel li small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.overdue-panel li b{font-size:13px;color:#26364d}
+.overdue-panel li small{font-size:12px;color:#52657a;margin-top:2px}
+.overdue-panel .overdue-actions,.overdue-panel .overdue-reschedule{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.overdue-panel .overdue-actions strong{font-size:13px}
+.overdue-panel .overdue-reschedule input{height:32px;border:1px solid #cfdbe8;border-radius:8px;padding:0 8px;font-size:12px}
+.overdue-panel .overdue-empty{display:flex;align-items:center;gap:6px;margin:0;padding:10px 20px 14px;font-size:12px;color:#0b8a54}
+@media (max-width:840px){
+  .overdue-panel .overdue-totals{grid-template-columns:1fr 1fr 1fr;gap:6px;padding:0 14px 10px}
+  .overdue-panel .overdue-totals strong{font-size:15px}
+  .overdue-panel .overdue-columns{grid-template-columns:1fr}
+  .overdue-panel .overdue-columns>div+div{border-left:0;border-top:1px solid #eef2f6}
+  .overdue-panel li{flex-wrap:wrap;padding:9px 14px}
+}
+html[data-proar-system-theme="dark"] .app-shell .overdue-panel .overdue-totals>div{background:#0f1f2e;border-color:#1f3347}
+html[data-proar-system-theme="dark"] .app-shell .overdue-panel li{border-color:#1f3347}
+html[data-proar-system-theme="dark"] .app-shell .overdue-panel li b,html[data-proar-system-theme="dark"] .app-shell .overdue-panel .overdue-totals strong,html[data-proar-system-theme="dark"] .app-shell .overdue-panel .overdue-columns header{color:#e2e8f0}
+html[data-proar-system-theme="dark"] .app-shell .overdue-panel li small,html[data-proar-system-theme="dark"] .app-shell .overdue-panel .overdue-totals small{color:#b6c8dd}
+html[data-proar-system-theme="dark"] .app-shell .overdue-panel .receivable{color:#5fd6a0}
+html[data-proar-system-theme="dark"] .app-shell .overdue-panel .payable{color:#ff8a98}
