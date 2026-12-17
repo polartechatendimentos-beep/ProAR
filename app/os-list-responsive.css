@@ -236,3 +236,16 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell .os-premium-directory .os-desktop-list tbody tr:hover td{background:#103c4b!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell .os-premium-directory .os-mobile-card{background:var(--proar-premium-panel)!important}
 }
+
+/* Tabela de OS em notebook (até 1500 px): antes passava de 1.270 px numa área de 1.066 px,
+   cortava a Situação e escondia as Ações rápidas fora da tela. A coluna Revisão sai nessa largura
+   (a data continua na OS) e as ações ficam fixas à direita quando houver rolagem. */
+@media (min-width:901px) and (max-width:1500px){
+  .os-premium-directory .os-desktop-list table{min-width:0}
+  .os-premium-directory .os-desktop-list :is(th,td):nth-child(6){display:none}
+  .os-premium-directory .os-desktop-list td:nth-child(3){min-width:150px;max-width:172px}
+  .os-premium-directory .os-desktop-list td:nth-child(7){max-width:130px;white-space:normal;overflow-wrap:anywhere}
+  .os-premium-directory .os-desktop-list td:nth-child(8){white-space:nowrap}
+}
+.os-premium-directory .os-desktop-list :is(th,td):last-child{position:sticky;right:0;z-index:2}
+.os-premium-directory .os-desktop-list td:last-child{box-shadow:-10px 0 12px -10px rgba(0,0,0,.45)}
