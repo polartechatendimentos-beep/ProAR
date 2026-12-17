@@ -1,5 +1,6 @@
 export const PDV_TERM_METHOD = "A prazo";
 export const PDV_TERM_TITLE_PREFIX = "FIN-PDV-TERM-";
+export const PDV_CASH_TITLE_PREFIX = "FIN-PDV-CASH-";
 export const PDV_TERM_MAX_INSTALLMENTS = 36;
 export const PDV_TERM_MAX_DAYS = 365;
 export type PdvTerms = { installments: number; firstDueInDays: number; intervalDays: number };

@@ -74,7 +74,7 @@ test("online lost receipt requires the same reason; historical adjustments with 
   const changed={...request,data:{...request.data,items:request.data.items.map(item=>({...item,priceOverrideReason:"Outra justificativa"}))}};
   assert.throws(()=>applyOperationalCommand(saved,changed,actor(true)),error=>error.status===409);
   assert.equal(applyOperationalCommand(saved,request,actor(true)).replay,true);
-  assert.equal((saved.moduleRecords.Financeiro??[]).length,0);
+  assert.deepEqual((saved.moduleRecords.Financeiro??[]).map(record=>record.sourceType),["PDV à vista"]);
 
   const historical=structuredClone(saved);
   delete historical.moduleRecords.Vendas[0].purchaseItems[0].priceOverrideReason;

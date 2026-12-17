@@ -7,7 +7,7 @@ import {PDV_SETTLEMENT_METHODS,isPdvTermTitle,openReceivableCents,validPdvDate,t
 import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables.ts";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
-import {PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
+import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -116,6 +116,7 @@ function validateRecords(previous: ErpRecord[], next: ErpRecord[], module: strin
   }
 }
 function sourceKey(record: ErpRecord) {
+  if (record.sourceType === "PDV à vista" && record.saleId) return `R:sale-cash:${record.saleId}:1`;
   const origin = record.purchaseId ? `purchase:${record.purchaseId}` : record.serviceOrderId ? `os:${record.serviceOrderId}` : record.saleId ? `sale:${record.saleId}` : record.empenhoId ? `empenho:${record.empenhoId}` : record.sourceId ? `${record.sourceType || "source"}:${record.sourceId}` : "";
   return origin ? `${payable(record) ? "P" : "R"}:${origin}:${Number(record.installmentNumber || 1)}` : "";
 }
@@ -470,6 +471,50 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (!account || (!legacy && account.status !== "Ativo")) throw new OperationError("Selecione uma conta financeira ativa.");
     return account;
   };
+  // Vendas do PDV pagas na hora (dinheiro, PIX, cartão, outros) também entram no Financeiro,
+  // com a baixa registrada na conta do meio de pagamento. Boleto fica em aberto; "A prazo" segue nas parcelas acima.
+  const cashOrigin = "PDV à vista";
+  const accountFor = (method: string) => {
+    const type = method === "Dinheiro" ? "Caixa" : method === "PIX" ? "Pix" : /^Cartão/.test(method) ? "Cartão" : "Banco";
+    const active = accounts.filter(item => item.status === "Ativo");
+    return active.find(item => item.type === type) ?? active.find(item => item.type === "Banco") ?? active[0];
+  };
+  for (const sale of sales) {
+    const previousSale = list(oldModules.Vendas).find(row => row.id === sale.id);
+    const titleId = `${PDV_CASH_TITLE_PREFIX}${sale.id}`;
+    const title = financial.find(row => row.id === titleId);
+    const oldTitle = list(oldModules.Financeiro).find(row => row.id === titleId);
+    if (oldTitle && title) {
+      if (["saleId","sourceType","category","customerId","transactionType","value","competenceDate","installmentNumber"].some(key => !same(oldTitle[key], title[key]))) throw new OperationError("O lançamento da venda à vista é gerado pelo PDV. Cancele e refaça a venda para alterar seus dados.");
+      if (canceled(title) && !canceled(oldTitle) && !canceled(sale)) throw new OperationError("Cancele a venda no PDV para cancelar o lançamento da venda à vista.");
+      if (!canceled(sale) && (cents(sale.value) !== cents(previousSale?.value) || !same(sale.pdvPayments, previousSale?.pdvPayments))) throw new OperationError("Venda confirmada não pode mudar valor ou pagamento. Cancele e refaça a venda.");
+      if (canceled(sale) && !canceled(previousSale || {}) && !canceled(title)) {
+        const reason = String(sale.changeReason || sale.cancellationReason || "Venda cancelada no PDV");
+        const reversals = list(title.reversalHistory);
+        for (const entry of list(title.settlementHistory)) {
+          if (!reversals.some(item => item.settlementId === entry.id)) reversals.push({ id: `CANCEL-${entry.id}`, settlementId: entry.id, reason });
+        }
+        Object.assign(title, { reversalHistory: reversals, status: "Cancelado", changeReason: reason });
+      }
+      continue;
+    }
+    if (oldTitle && !title) throw new OperationError("O lançamento da venda à vista não pode ser excluído. Cancele a venda no PDV.");
+    if (title || sale.category !== "Venda PDV" || sale.status !== "Pedido confirmado" || canceled(sale)) continue;
+    if (previousSale && !pdvNeedsReview(previousSale.status)) continue; // vendas antigas não são lançadas retroativamente aqui
+    const breakdown = summarizePdvPayments(sale.pdvPayments, Number(sale.value));
+    const paidNow = breakdown.complete ? breakdown.net.filter(row => row.method !== PDV_TERM_METHOD) : [];
+    const total = paidNow.reduce((sum, row) => sum + cents(row.amount), 0);
+    if (total <= 0) continue;
+    const settlements = paidNow.filter(row => row.method !== "Boleto").map(row => ({ row, account: accountFor(row.method) }));
+    if (settlements.some(item => !item.account)) continue;
+    const competenceDate = brazilDay(new Date(now));
+    financial.push({
+      id: titleId, name: `Venda à vista • ${sale.id}`, client: sale.client, customerId: sale.customerId, saleId: sale.id, sourceType: cashOrigin,
+      category: "Venda PDV", transactionType: "Receber", status: "Em aberto", installmentNumber: 1, installmentCount: 1, value: cash(total),
+      date: competenceDate, dueDate: competenceDate, competenceDate, paymentMethod: paidNow.map(row => row.method).join(" + "),
+      settlementHistory: settlements.map(({ row, account }) => ({ id: `PDV-${row.method.normalize("NFD").replace(/[^A-Za-z0-9]/g, "")}`, value: row.amount, principal: row.amount, method: row.method, accountId: account!.id, paymentDate: competenceDate })),
+    });
+  }
   for (const record of financial) {
     const before = list(oldModules.Financeiro).find(item => item.id === record.id);
     const history = list(record.settlementHistory);
