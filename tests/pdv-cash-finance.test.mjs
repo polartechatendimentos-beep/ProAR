@@ -59,3 +59,32 @@ test("sales confirmed before this change are not booked retroactively",()=>{
   const after=prepareOperationalState(old,structuredClone(old),actor,now);
   assert.equal((after.moduleRecords.Financeiro??[]).length,0);
 });
+
+const legacyState=(extra={})=>{
+  const old=prepareOperationalState(null,base(),actor,now);
+  const legacy=sale([{method:"Dinheiro",amount:300}],{date:"2026-08-13",...extra});
+  delete legacy.pdvPayments;
+  old.moduleRecords.Vendas=[legacy];
+  return old;
+};
+
+test("recording the missing payment of an old sale books it once, dated on the sale day",()=>{
+  const old=legacyState();
+  const next=structuredClone(old);
+  next.moduleRecords.Vendas[0].pdvPayments=[{method:"Dinheiro",amount:300}];
+  const saved=prepareOperationalState(old,next,actor,now);
+  const title=cashTitle(saved);
+  assert.deepEqual([title.value,title.settledValue,title.status,title.competenceDate],[300,300,"Recebida","2026-08-13"]);
+  assert.deepEqual(saved.moduleRecords["Razão financeiro"].filter(row=>row.titleId===title.id).map(row=>[row.accountId,row.signedValue]),[["CASH",300]]);
+  const again=prepareOperationalState(saved,structuredClone(saved),actor,now);
+  assert.equal(again.moduleRecords.Financeiro.filter(row=>row.saleId==="VEN-CASH-1").length,1);
+});
+
+test("an old sale that already has a finance title is not booked again",()=>{
+  const old=legacyState();
+  old.moduleRecords.Financeiro=[{id:"FIN-MANUAL-1",name:"Venda VEN-CASH-1",saleId:"VEN-CASH-1",transactionType:"Receber",status:"Em aberto",value:300,date:"2026-08-13",dueDate:"2026-08-13",competenceDate:"2026-08-13"}];
+  const next=structuredClone(old);
+  next.moduleRecords.Vendas[0].pdvPayments=[{method:"Dinheiro",amount:300}];
+  const saved=prepareOperationalState(old,next,actor,now);
+  assert.equal(cashTitle(saved),undefined);
+});
