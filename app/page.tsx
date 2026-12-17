@@ -6871,7 +6871,7 @@ export default function Home() {
         {online && <button type="button" onClick={()=>void pullFromDatabase()} disabled={syncing}><RefreshCw size={14}/> Testar novamente</button>}
       </div>}
 
-      {(current==="Vendas"||current==="Ordens de serviço"||current==="Painel inicial"||!online)&&<DesktopOfflineReadiness key={localScope} company={desktopCompany} user={authenticatedUser} online={online} preparing={systemShellStatus==="preparing"} updatedAt={lastSuccessfulSyncAt} catalog={desktopQueueError?null:desktopPending.length} orders={osLocal.error?null:osLocal.scope===osDraftScope?osLocal.drafts.length:0} showSales={hasAction("Vendas","Visualizar")} onPrepare={()=>{void Promise.all([prepareOfflineSystem(),pullFromDatabase()]);}}/>}
+      {(current==="Vendas"||current==="Ordens de serviço"||current==="Painel inicial"||!online)&&<DesktopOfflineReadiness key={localScope} company={desktopCompany} user={authenticatedUser} online={online} preparing={systemShellStatus==="preparing"} updatedAt={lastSuccessfulSyncAt} catalog={desktopQueueError?null:desktopPending.length} orders={osLocal.error?null:osLocal.scope===osDraftScope?osLocal.drafts.length:0} showSales={hasAction("Vendas","Visualizar")} quietWhenReady={current==="Painel inicial"} onPrepare={()=>{void Promise.all([prepareOfflineSystem(),pullFromDatabase()]);}}/>}
       {(desktopPending.length>0 || legacyDesktopPending>0 || desktopQueueError)&&<details className="panel" style={{padding:12,marginBlock:8}}>
         <summary><strong>Alterações neste aparelho</strong> • {desktopPending.length} sem confirmação</summary>
         {desktopQueueError&&<p role="alert">{desktopQueueError}</p>}
