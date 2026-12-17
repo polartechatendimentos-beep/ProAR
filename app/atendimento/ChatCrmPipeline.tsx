@@ -30,7 +30,11 @@ function displayStage(item:Item){
 }
 
 
+// Seções do funil: antes ficavam todas empilhadas numa página muito longa; agora uma por vez.
+const crmViews=[{key:"triagem",label:"Triagem e prospecção"},{key:"oportunidades",label:"Oportunidades"},{key:"jornadas",label:"Jornadas e recuperação"},{key:"indicadores",label:"Indicadores"}] as const;
+type CrmView=typeof crmViews[number]["key"];
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
+ const [view,setView]=useState<CrmView>("triagem");
  const [board,setBoard]=useState<Board|null>(null);
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
@@ -148,13 +152,19 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Atualizar funil</button></header>
   {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+  <nav className={styles.crmViewTabs} role="tablist" aria-label="Seções do funil">{crmViews.map(item=><button key={item.key} type="button" role="tab" aria-selected={view===item.key} onClick={()=>setView(item.key)}>{item.label}</button>)}</nav>
+  {view==="triagem"&&<>
   {!denied&&children}
+  </>}
+  {view==="oportunidades"&&<>
   {board&&<div className={styles.crmInsights} aria-label="Indicadores desta página do funil">
    <article><small>OPORTUNIDADES</small><strong>{visibleItems.length}</strong><span>{activeCount} em andamento</span></article>
    <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{sentCount}</strong><span>enviados ou aprovados</span></article>
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
+  </>}
+  {view==="jornadas"&&<>
   {board&&<section className={styles.crmRecoveryPanel} aria-label="Jornadas de relacionamento">
    <h3>Jornadas de relacionamento</h3>
    <small>Selecione uma jornada para revisar oportunidades nesta página. Nenhuma mensagem é disparada.</small>
@@ -219,11 +229,15 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar relacionamento</button>}
    </article>)}
   </details>}
+  </>}
+  {view==="indicadores"&&<>
   {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
   </section>}
+  </>}
+  {view==="oportunidades"&&<>
   {board&&<div className={styles.crmFilters}>
    <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
@@ -264,6 +278,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     </article>)}
    </section>)}
   </div>}
+  </>}
   {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
    <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
    <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
