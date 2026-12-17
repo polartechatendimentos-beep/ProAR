@@ -3,6 +3,7 @@ import { weeklyRevenueDrop } from "./demand-trends.ts";
 import { deriveWorkforceExceptions } from "./workforce-exceptions.ts";
 import { budgetExpiry } from "./budget-insights.ts";
 import { duplicateOrderItems } from "./order-guards.ts";
+import { purchaseHasStockLink, saleHasFinanceLink } from "./operational-links.ts";
 import { agendaToday } from "./agenda-calendar.ts";
 import { operationalVisitIssue } from "./operational-follow-through.ts";
 import { certificateHealth, brazilDay, type ProcurementData } from "./procurement-readiness.ts";
@@ -35,10 +36,10 @@ function deriveWorkflowSuggestions(serviceOrders: GenericRecord[], modules: Reco
     if(/conclu[ií]d/i.test(String(order.status||""))&&!/^(autorizada|emitida|cancelada)$/i.test(String(order.nfseStatus||"").trim())) items.push({id:`wf-os-fiscal-${order.id}`,title:`OS concluída aguardando faturamento • ${order.id}`,detail:[order.client,"Preparar documento fiscal e financeiro"].filter(Boolean).join(" • "),module:"Fiscal",priority:2,sourceId:String(order.id||"")});
   }
   for(const purchase of modules.Compras||[]){
-    if(/recebid|conclu[ií]d/i.test(String(purchase.status||""))&&!purchase.stockMovementId) items.push({id:`wf-purchase-stock-${purchase.id}`,title:`Compra recebida sem entrada de estoque • ${purchase.name||purchase.id}`,detail:"Confirme a entrada física para atualizar estoque e rastreabilidade.",module:"Estoque",priority:1,sourceId:String(purchase.id||"")});
+    if(/recebid|conclu[ií]d/i.test(String(purchase.status||""))&&!purchaseHasStockLink(purchase,modules)) items.push({id:`wf-purchase-stock-${purchase.id}`,title:`Compra recebida sem entrada de estoque • ${purchase.name||purchase.id}`,detail:"Confirme a entrada física para atualizar estoque e rastreabilidade.",module:"Estoque",priority:1,sourceId:String(purchase.id||"")});
   }
   for(const sale of modules.Vendas||[]){
-    if(/confirmad|conclu[ií]d/i.test(String(sale.status||""))&&!sale.financialRecordId) items.push({id:`wf-sale-finance-${sale.id}`,title:`Venda sem vínculo financeiro • ${sale.name||sale.id}`,detail:"Gerar ou vincular o título financeiro da venda.",module:"Financeiro",priority:1,sourceId:String(sale.id||"")});
+    if(/confirmad|conclu[ií]d/i.test(String(sale.status||""))&&!saleHasFinanceLink(sale,modules)) items.push({id:`wf-sale-finance-${sale.id}`,title:`Venda sem vínculo financeiro • ${sale.name||sale.id}`,detail:"Gerar ou vincular o título financeiro da venda.",module:"Financeiro",priority:1,sourceId:String(sale.id||"")});
   }
   return items;
 }

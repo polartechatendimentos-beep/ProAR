@@ -1,3 +1,5 @@
+import { purchaseHasStockLink, saleHasFinanceLink } from "./operational-links.ts";
+
 export type WorkflowSuggestion={
   id:string;
   title:string;
@@ -25,12 +27,12 @@ export function deriveWorkflowSuggestions(serviceOrders:RecordLike[],modules:Rec
   }
   for(const purchase of modules.Compras||[]){
     const status=String(purchase.status||"");
-    if(/recebid|conclu[ií]d/i.test(status)&&!purchase.stockMovementId){
+    if(/recebid|conclu[ií]d/i.test(status)&&!purchaseHasStockLink(purchase,modules)){
       items.push({id:`wf-purchase-stock-${purchase.id}`,title:`Compra recebida sem entrada de estoque • ${purchase.name||purchase.id}`,detail:"Confirme a entrada física para atualizar estoque e rastreabilidade.",module:"Estoque",priority:1,sourceModule:"Compras",sourceId:String(purchase.id||""),nextAction:"Registrar entrada de estoque"});
     }
   }
   for(const sale of modules.Vendas||[]){
-    if(/confirmad|conclu[ií]d/i.test(String(sale.status||""))&&!sale.financialRecordId){
+    if(/confirmad|conclu[ií]d/i.test(String(sale.status||""))&&!saleHasFinanceLink(sale,modules)){
       items.push({id:`wf-sale-finance-${sale.id}`,title:`Venda sem vínculo financeiro • ${sale.name||sale.id}`,detail:"Gerar ou vincular o título financeiro da venda.",module:"Financeiro",priority:1,sourceModule:"Vendas",sourceId:String(sale.id||""),nextAction:"Gerar financeiro"});
     }
   }
