@@ -466,15 +466,6 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     }
   }
   if (inaccessibleLabel.test(clue)) facts.labelInaccessible = true;
-  if (!value.includes("?") && !aside) {
-    const noPermissionNeeded = /^(?:nao precisa|nao e (?:necessaria|preciso)|dispensa)(?: de)? autorizacao (?:para|pra) (?:entrar|entrada)/u;
-    const permissionNeeded = /^(?:(?:a entrada|o acesso) (?:exige|requer) autorizacao|(?:precisa|precisam|e preciso)(?: de)? autorizacao (?:para|pra) entrar)/u;
-    if (noPermissionNeeded.test(clue)) facts.entryPermission = "Dispensada segundo o cliente";
-    else if (permissionNeeded.test(clue)) facts.entryPermission = "Necessária segundo o cliente";
-    if (/^(?:(?:a escola|a ubs|a loja|o comercio|a unidade)\s+)?(?:so (?:recebe|atende|permite (?:entrada|visitas))|horario (?:permitido|de acesso)\s*:)/u.test(clue)) {
-      facts.siteHours = compact(value);
-    }
-  }
   const applianceCount = reportedApplianceCount(clue);
   if (applianceCount !== undefined) facts.applianceCount = applianceCount;
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
@@ -496,10 +487,12 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   const namedCity = value.match(/(?:sou de|moro em|cidade de)\s+([\p{L}][\p{L} '’-]{1,55}?)(?=\s*(?:,|\bbairro\b|\/|[.!?]|$))/iu)?.[1];
   const bareDistrict = value.replace(intakeLocalCities, "").trim();
   const namedDistrict = bareDistrict.match(/\bbairro\s+([\p{L}][\p{L} '’-]{1,55})(?=[,.!?/]|$)/iu)?.[1];
-  const namedSite = value.match(/\b(?:escola|creche|emei|emef|colégio|clínica|ubs|prefeitura)\b[^,;!?\n]{0,90}/iu)?.[0];
+  const describesSiteHours = /^(?:(?:a escola|a ubs|a loja|o comercio|a unidade)\s+)?(?:so (?:recebe|atende|permite (?:entrada|visitas))|horario (?:permitido|de acesso)\s*:)/u.test(clue);
+  const namedSite = describesSiteHours ? undefined : value.match(/\b(?:escola|creche|emei|emef|colégio|clínica|ubs|prefeitura)\b[^,;!?\n]{0,90}/iu)?.[0];
   const knownCity = !namedSite || namedCity ? value.match(intakeLocalCities)?.[0] : undefined;
   const namedRoom = value.match(/\b(?:sala\s+(?:de aula|(?:infantil\s+)?[0-9]{1,3}[a-z]?|d[ao]s?\s+[\p{L}]+)|secretaria|recepção|diretoria|biblioteca|cozinha|refeitório|laboratório)\b/iu)?.[0];
   const address = value.match(/\b(?:rua|avenida|av\.|estrada|travessa|alameda)\s+[^\n!?;]{3,125}/iu)?.[0];
+  const priorLocation = [facts.city, facts.district, facts.site, facts.address];
   if (knownCity || namedCity) {
     const city = compact(knownCity || namedCity);
     if (facts.city && city && normalized(facts.city) !== normalized(city)) {
@@ -515,7 +508,7 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     facts.district = district;
   }
   if (namedSite && (!facts.site || genericSite(facts.site) || !genericSite(namedSite))) facts.site = compact(namedSite);
-  else if (!namedSite && recentPrompt && schoolQuestion(prompt) && standalone && !mediaPlaceholder(event)
+  else if (!describesSiteHours && !namedSite && recentPrompt && schoolQuestion(prompt) && standalone && !mediaPlaceholder(event)
     && !namedRoom && !knownCity && !namedDistrict && !address && !equipmentDetail.test(clue) && !customerFollowUp.test(clue)) facts.site = compact(value);
   if (address) {
     const nextAddress = compact(address);
@@ -525,6 +518,20 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     facts.address = nextAddress;
   }
   if (namedRoom || (recentPrompt && prompt === "leak:site-room" && standalone && !mediaPlaceholder(event) && !namedSite)) facts.room = compact(namedRoom || value);
+  const currentLocation = [facts.city, facts.district, facts.site, facts.address];
+  if (priorLocation.some((old, index) => old && normalized(old) !== normalized(currentLocation[index] || ""))) {
+    delete facts.entryPermission;
+    delete facts.siteHours;
+  }
+  if (!value.includes("?") && !aside) {
+    const noPermissionNeeded = /^(?:nao precisa|nao e (?:necessaria|preciso)|dispensa)(?: de)? autorizacao (?:para|pra) (?:entrar|entrada)/u;
+    const permissionNeeded = /^(?:(?:a entrada|o acesso) (?:exige|requer) autorizacao|(?:precisa|precisam|e preciso)(?: de)? autorizacao (?:para|pra) entrar)/u;
+    if (noPermissionNeeded.test(clue)) facts.entryPermission = "Dispensada segundo o cliente";
+    else if (permissionNeeded.test(clue)) facts.entryPermission = "Necessária segundo o cliente";
+    if (describesSiteHours) {
+      facts.siteHours = compact(value);
+    }
+  }
   const appliance = clue.match(applianceIdentity)?.[0] || clue.match(capacityDetail)?.[0];
   if (appliance) facts.appliance = compact(appliance);
   const capacity = clue.match(capacityDetail)?.[0];

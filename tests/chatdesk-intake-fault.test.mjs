@@ -116,3 +116,19 @@ test("acesso à unidade conserva restrições e admite dispensa posterior", () =
   assert.match(replies.find(row => row.shortcut === "/acesso").text, /autorização/);
   assert.match(replies.find(row => row.shortcut === "/ambiente").text, /equipamento fechado/);
 });
+
+test("restrições da primeira unidade não acompanham a correção do local", () => {
+  const messages = [];
+  let intake;
+  for (const text of ["UBS Central", "A entrada exige autorização.", "A UBS só recebe visitas depois das 16h."]) {
+    messages.push({id:String(messages.length), direction:"in", text, at:"2026-12-17T12:00:00Z"});
+    intake = updateServiceIntake(intake, messages, messages.at(-1).id);
+  }
+  assert.equal(intake.site, "UBS Central");
+  assert.ok(intake.entryPermission && intake.siteHours);
+  messages.push({id:"corrigido", direction:"in", text:"Corrigindo, UBS Norte.", at:"2026-12-17T12:01:00Z"});
+  const corrected = updateServiceIntake(intake, messages, "corrigido");
+  assert.match(corrected.site, /UBS Norte/);
+  assert.equal(corrected.entryPermission, undefined);
+  assert.equal(corrected.siteHours, undefined);
+});
