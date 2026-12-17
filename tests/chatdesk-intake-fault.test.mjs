@@ -132,3 +132,29 @@ test("restrições da primeira unidade não acompanham a correção do local", (
   assert.equal(corrected.entryPermission, undefined);
   assert.equal(corrected.siteHours, undefined);
 });
+
+test("retorno técnico conserva o relato original e aceita a correção", () => {
+  let intake;
+  const messages = [];
+  function receive(text) {
+    const id = String(messages.length);
+    messages.push({id, text, direction:"in", at:new Date(1797100000000 + messages.length * 1000).toISOString()});
+    intake = updateServiceIntake(intake, messages, id);
+    return intake.serviceReturn;
+  }
+  assert.equal(receive("Preciso de retorno da instalação de ontem."), "Preciso de retorno da instalação de ontem");
+  assert.equal(receive("Aguardo retorno do orçamento."), "Preciso de retorno da instalação de ontem");
+  assert.equal(receive("Corrigindo, não é retorno."), undefined);
+});
+
+test("fumaça e odor de queimado acionam encaminhamento prioritário", () => {
+  const at = Date.UTC(2026, 11, 17, 14);
+  for (const text of ["O ar está fumegando", "Tem odor de queimado", "Saiu fumaça do aparelho"]) {
+    const messages = [{id:"m", direction:"in", at:new Date(at).toISOString(), text}];
+    const intake = updateServiceIntake(undefined, messages, "m");
+    assert.equal(intake.urgent, true);
+    const plan = pilotReplyPlan(messages, "m", new Date(at - 1000).toISOString(), at, false, false, intake);
+    assert.equal(plan.key, "urgent");
+    assert.equal(plan.handoff, true);
+  }
+});

@@ -21,6 +21,7 @@ export type ServiceIntake = {
   labelInaccessible?: boolean;
   entryPermission?: string;
   siteHours?: string;
+  serviceReturn?: string;
   faultFrequency?: string;
   operatingSymptom?: string;
   applianceCount?: number;
@@ -177,7 +178,7 @@ const waterLeak = /\b(?:vazamento de agua|(?:pingando|vazando|escorrendo) agua|a
 const leakIntent = /\b(?:ping(?:a|ando|ano|andu|ou)|gotej(?:a|ando|ou)|vazando(?!\s+(?:(?:o|do)\s+)?(?:gas|fluido|refrigerante)\b)(?: agua)?|vazamento de agua|(?:cai|caindo|escorre|escorrendo) agua)\b/;
 export function localTriage(text: string) {
   const value = normalized(text);
-  const urgent = /(?:agua\s+(?:perto|proxima|caindo)\s+(?:d[oa]s?\s+|n[ao]s?\s+)?(?:tomada|fiacao|componentes? eletricos?|partes? eletricas?)|cheiro de queimad|fumaca|faisca|choque eletric|curto.circuito|fio(?:s)? (?:esta(?:o)? )?derretend|disjuntor (?:esta )?(?:desarmand|caind)|tomada (?:esta )?(?:esquentand|derretend))/.test(value);
+  const urgent = /(?:agua\s+(?:perto|proxima|caindo)\s+(?:d[oa]s?\s+|n[ao]s?\s+)?(?:tomada|fiacao|componentes? eletricos?|partes? eletricas?)|(?:cheiro|odor) de queimad|fumegando|fumaca|faisca|choque eletric|curto.circuito|fio(?:s)? (?:esta(?:o)? )?derretend|disjuntor (?:esta )?(?:desarmand|caind)|tomada (?:esta )?(?:esquentand|derretend))/.test(value);
   const optOut = /(?:nao (?:quero|desejo) (?:mais )?receber|nao (?:me )?(?:mande|envie) mais mensagens|pare de (?:me )?enviar|pare de mandar mensagens|retire meu (?:numero|contato)|cancelar (?:as )?mensagens|remover meu (?:numero|contato))/.test(value) || /^(?:sair|parar|stop|cancelar)[.!\s]*$/.test(value.trim());
   const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
   const found = matches.filter(([, expression]) => expression.test(value)).map(([sector]) => sector);
@@ -466,6 +467,11 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     }
   }
   if (inaccessibleLabel.test(clue)) facts.labelInaccessible = true;
+  if (!aside && !clue.includes("?")) {
+    const returnReport = /^(?:(?:corrigindo|na verdade)[, ]+)?(?:e (?:um )?|preciso (?:de |do )?)?retorno (?:da|do|de uma?|de um) (?:instalacao|manutencao|higienizacao|visita|servico)\b/u;
+    if (returnReport.test(clue)) facts.serviceReturn = compact(value);
+    else if (/^(?:(?:corrigindo|na verdade)[, ]+)?nao e (?:um )?retorno\b/u.test(clue)) delete facts.serviceReturn;
+  }
   const applianceCount = reportedApplianceCount(clue);
   if (applianceCount !== undefined) facts.applianceCount = applianceCount;
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
