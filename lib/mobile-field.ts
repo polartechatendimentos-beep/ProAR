@@ -30,6 +30,7 @@ export type MobileFieldOrder = {
   delay?:{minutes:number;note:string};
   warranty?:{days:number;terms:string};
   observations?:string;
+  customerNotes?:{accessNotes:string;contact:string};
   measurements?:Record<string,string>;
   photoCounts?:{before:number;after:number;equipmentLabel?:number};
   appliedServices?:{id:string;name:string;quantity:number}[];

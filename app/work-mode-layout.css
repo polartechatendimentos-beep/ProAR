@@ -266,3 +266,56 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .budget-pricing-check p{margin:0;font-weight:600}
 .budget-pricing-check p[data-tone="red"]{color:#f87171}
 .budget-pricing-check p[data-tone="amber"]{color:#f59e0b}
+
+/* Reajuste em lote (218) e custo da última compra (219) */
+.bulk-price-adjustment{margin:0 0 12px;padding:10px 14px}
+.bulk-price-adjustment summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.bulk-price-fields{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.bulk-price-fields label{display:grid;gap:4px;min-width:140px}
+.bulk-price-fields .wide{flex:1 1 260px}
+.bulk-price-adjustment p{margin:6px 0 10px}
+.last-purchase-cost{display:grid;gap:3px;padding:8px 10px;border-radius:10px;border:1px dashed color-mix(in srgb,#60a5fa 50%,transparent)}
+.last-purchase-cost span{font-size:.85em;opacity:.8}
+.last-purchase-cost button{justify-self:start;margin-top:4px}
+
+/* Cliente: acesso ao local, preferências e tags (335, 336, 339) */
+.customer-service-notes summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.customer-service-notes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}
+.customer-service-notes-grid .wide{grid-column:1/-1}
+.customer-service-notes-grid label{display:grid;gap:4px}
+.customer-service-notes-grid textarea{min-height:70px}
+.customer-tag-list{display:inline-flex;flex-wrap:wrap;gap:4px}
+.customer-tag-list em{font-style:normal;font-size:.78em;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#a78bfa 22%,transparent);border:1px solid color-mix(in srgb,#a78bfa 45%,transparent)}
+
+/* Estoque: curva ABC e itens parados (280/281); compras: histórico e alerta de preço (283/292) */
+.stock-analytics{display:grid;gap:8px;margin:0 0 12px}
+.stock-analytics details{border:1px solid color-mix(in srgb,#60a5fa 35%,transparent);border-radius:12px;padding:8px 12px}
+.stock-analytics summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.stock-analytics table{width:100%;margin:8px 0;border-collapse:collapse}
+.stock-analytics th,.stock-analytics td{text-align:left;padding:4px 6px;border-bottom:1px solid rgba(148,163,184,.18)}
+.abc-badge{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;font-weight:800}
+.abc-badge[data-cls="A"]{background:#34d39933;color:#34d399}
+.abc-badge[data-cls="B"]{background:#fbbf2433;color:#f59e0b}
+.abc-badge[data-cls="C"]{background:#94a3b833;color:#94a3b8}
+.purchase-price-alert{display:grid;gap:3px;margin:8px 0;padding:8px 12px;border-radius:10px;border:1px solid color-mix(in srgb,#f87171 50%,transparent);background:rgba(248,113,113,.08)}
+.purchase-price-history{grid-column:1/-1}
+.purchase-price-history summary{cursor:pointer;font-size:.85em}
+.purchase-price-history small{display:block}
+
+/* Financeiro: prazos médios (237) e ponto de equilíbrio (236) */
+.finance-indicators{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 12px}
+.finance-indicators article{display:grid;gap:3px;padding:10px 12px;border-radius:12px;border:1px solid color-mix(in srgb,#60a5fa 35%,transparent);background:color-mix(in srgb,#60a5fa 6%,transparent)}
+.finance-indicators article[data-tone="amber"]{border-color:color-mix(in srgb,#f59e0b 50%,transparent)}
+.finance-indicators b{font-size:1.25em}
+.finance-indicators span,.finance-indicators em{font-size:.8em;opacity:.8;font-style:normal}
+
+/* OS: retrabalho, gás e mapa de calor (378, 393, 394) */
+.service-quality{margin:0 0 12px;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,#a78bfa 35%,transparent)}
+.service-quality summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.service-quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:10px}
+.service-quality h4{margin:0 0 4px}
+.service-quality table{width:100%;border-collapse:collapse;font-size:.88em}
+.service-quality th,.service-quality td{text-align:left;padding:3px 6px;border-bottom:1px solid rgba(148,163,184,.15)}
+.service-quality .heatmap td{text-align:center;min-width:32px;border-radius:4px}
+.service-quality .hint{font-size:.78em;opacity:.75;margin:2px 0 6px}
+.service-quality ul{margin:0;padding-left:16px}
