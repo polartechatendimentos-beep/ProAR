@@ -7,6 +7,12 @@ import { purchaseHasStockLink, saleHasFinanceLink } from "./operational-links.ts
 import { agendaToday } from "./agenda-calendar.ts";
 import { operationalVisitIssue } from "./operational-follow-through.ts";
 import { certificateHealth, brazilDay, type ProcurementData } from "./procurement-readiness.ts";
+
+/** Datas ISO (aaaa-mm-dd) aparecem para o usuário como dd/mm/aaaa. */
+const brDate = (value?: string | null) => {
+  const raw = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw.split("-").reverse().join("/") : String(value || "");
+};
 export type OperationalActionTone = "blue" | "amber" | "red";
 
 export type OperationalAction = {
@@ -170,7 +176,7 @@ export function deriveOperationalActions(
       actions.push({
         id: `os-overdue-${order.id}`,
         title: `OS atrasada • ${order.id}`,
-        detail: [order.client, order.service, orderDate].filter(Boolean).join(" • "),
+        detail: [order.client, order.service, brDate(orderDate)].filter(Boolean).join(" • "),
         module: "Ordens de serviço",
         tone: "red",
         priority: 1,
@@ -232,7 +238,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `finance-overdue-${recordId}`,
             title: `Título vencido • ${record.name || recordId}`,
-            detail: [record.client, dueDate, `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(dueDate), `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
             module: "Financeiro",
             tone: "red",
             priority: 1,
@@ -244,7 +250,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `finance-due-${recordId}`,
             title: `Título vence em breve • ${record.name || recordId}`,
-            detail: [record.client, dueDate, `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(dueDate), `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
             module: "Financeiro",
             tone: "amber",
             priority: 2,
@@ -284,7 +290,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `pmoc-overdue-${recordId}`,
             title: `Manutenção vencida • ${record.name || record.serialNumber || recordId}`,
-            detail: [record.client, maintenanceDate].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(maintenanceDate)].filter(Boolean).join(" • "),
             module: "PMOC e conformidade",
             tone: "red",
             priority: 1,
@@ -296,7 +302,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `pmoc-upcoming-${recordId}`,
             title: `Manutenção próxima • ${record.name || record.serialNumber || recordId}`,
-            detail: [record.client, maintenanceDate, `${days} dia(s)`].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(maintenanceDate), `${days} dia(s)`].filter(Boolean).join(" • "),
             module: "PMOC e conformidade",
             tone: "amber",
             priority: 2,
