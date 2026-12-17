@@ -73,3 +73,15 @@
 @media (max-width: 767px) {
   .proar-quick-guide { display: none !important; }
 }
+
+/* Botão compacto: fechado mostra só o ícone, para não cobrir o conteúdo; o texto aparece ao passar o mouse ou com o teclado. */
+.proar-quick-guide__trigger[aria-expanded="false"] { width: 46px; padding: 0; gap: 0; }
+.proar-quick-guide__trigger[aria-expanded="false"] > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.proar-quick-guide__trigger[aria-expanded="false"] > svg:last-child { display: none; }
+.proar-quick-guide__trigger[aria-expanded="false"]:is(:hover, :focus-visible) { width: auto; padding: 0 15px; gap: 9px; }
+.proar-quick-guide__trigger[aria-expanded="false"]:is(:hover, :focus-visible) > span {
+  position: static; width: auto; height: auto; overflow: visible; clip: auto;
+}
+.proar-quick-guide__trigger[aria-expanded="false"]:is(:hover, :focus-visible) > svg:last-child { display: inline-block; }
