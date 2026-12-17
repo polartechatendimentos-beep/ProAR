@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 64–66, 68, 70, 72–73, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 133 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–63, 67, 69, 71, 74–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 147 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 64–66, 68, 70, 72–73, 75–76, 78, 82–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 182–184, 221–225, 227–231, 233–234, 238–240, 282, 284, 288, 293–294, 296–297, 300 | 136 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–63, 67, 69, 71, 74, 77, 79–81, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 181, 185–220, 226, 232, 235–237, 241–281, 283, 285–287, 289–292, 298–299 | 144 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -751,3 +751,5 @@ No item 173, o botão da própria OS em espera abre o formulário com a OS, a du
 **70 — etiqueta inacessível (parcialmente validado).** O cliente pode responder “Etiqueta inacessível” à solicitação de foto. A ficha registra o impedimento, preserva o sintoma e o fluxo encaminha para atendimento humano. Passaram 63 testes locais. O teste simulado confirma encaminhamento e ausência de modelo presumido. Pendente verificar a ficha em sessão autenticada.
 
 **Reconciliação em 13/12.** Os commits de merge de #415, #416 e #417 são ancestrais tanto de `production` em `2b4b615` como da branch do pacote em `a4b8055`. Pendente conferir comportamento atual dos recursos da Central após alterações posteriores. #387 e #399 têm destino `production` e não registram merge no GitHub. A equivalência funcional de eventuais implementações paralelas continua em aberto.
+
+**75, 76 e 78 — acesso à unidade e foto do ambiente (parcialmente validados).** As respostas rápidas padrão incluem perguntas sobre autorização, horário e foto geral com o equipamento fechado. A ficha reconhece declarações explícitas sobre autorização, dispensa e horários de acesso. O teste de UBS fictícia preserva o horário informado após uma sugestão de agendamento e aceita a dispensa posterior da autorização. Pendentes o teste autenticado de ponta a ponta, a conferência em empresas com respostas personalizadas e o recebimento da foto na prévia.

@@ -19,6 +19,8 @@ export type ServiceIntake = {
   errorCode?: string;
   leakReport?: string;
   labelInaccessible?: boolean;
+  entryPermission?: string;
+  siteHours?: string;
   faultFrequency?: string;
   operatingSymptom?: string;
   applianceCount?: number;
@@ -464,6 +466,15 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     }
   }
   if (inaccessibleLabel.test(clue)) facts.labelInaccessible = true;
+  if (!value.includes("?") && !aside) {
+    const noPermissionNeeded = /^(?:nao precisa|nao e (?:necessaria|preciso)|dispensa)(?: de)? autorizacao (?:para|pra) (?:entrar|entrada)/u;
+    const permissionNeeded = /^(?:(?:a entrada|o acesso) (?:exige|requer) autorizacao|(?:precisa|precisam|e preciso)(?: de)? autorizacao (?:para|pra) entrar)/u;
+    if (noPermissionNeeded.test(clue)) facts.entryPermission = "Dispensada segundo o cliente";
+    else if (permissionNeeded.test(clue)) facts.entryPermission = "Necessária segundo o cliente";
+    if (/^(?:(?:a escola|a ubs|a loja|o comercio|a unidade)\s+)?(?:so (?:recebe|atende|permite (?:entrada|visitas))|horario (?:permitido|de acesso)\s*:)/u.test(clue)) {
+      facts.siteHours = compact(value);
+    }
+  }
   const applianceCount = reportedApplianceCount(clue);
   if (applianceCount !== undefined) facts.applianceCount = applianceCount;
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
@@ -1035,6 +1046,8 @@ export type ChatQuickReply = { shortcut: string; sector: ChatSector | "Todos"; t
 export const defaultChatQuickReplies: ChatQuickReply[] = [
   {shortcut:"/endereco",sector:"Todos",text:"Pode informar o endereço completo e um ponto de referência para o atendimento?"},
   {shortcut:"/etiqueta",sector:"Técnico",text:"Pode enviar uma foto legível da etiqueta do equipamento e informar o sintoma observado?"},
+  {shortcut:"/acesso",sector:"Todos",text:"É preciso autorização para entrar no local? Se houver alguma restrição de horário para a visita, pode informar também?"},
+  {shortcut:"/ambiente",sector:"Técnico",text:"Se puder, envie uma foto geral do ambiente mostrando onde o aparelho está instalado. Pode tirar de onde você está, com o equipamento fechado."},
   {shortcut:"/agenda",sector:"Todos",text:"Quais dias e períodos são melhores para você? Vou conferir a disponibilidade na nossa agenda."},
   {shortcut:"/pmoc",sector:"PMOC",text:"Informe a unidade e a quantidade de equipamentos para conferirmos seu atendimento de manutenção e PMOC."},
 ];

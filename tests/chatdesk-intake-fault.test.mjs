@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
+import {defaultChatQuickReplies,pilotReplyPlan,updateServiceIntake,validateChatQuickReplies} from "../lib/chatdesk-local.ts";
 
 test("triagem conserva o código informado e admite correção explícita da frequência", () => {
   let intake;
@@ -94,4 +94,25 @@ test("etiqueta inacessível permite continuar sem inventar marca ou modelo", () 
   assert.equal(plan.handoff, true);
   assert.match(plan.reply, /etiqueta está inacessível/);
   assert.equal(intake.operatingSymptom, "Não liga");
+});
+
+test("acesso à unidade conserva restrições e admite dispensa posterior", () => {
+  const messages = [];
+  let intake;
+  function receive(text) {
+    const id = String(messages.length);
+    messages.push({id, text, direction:"in", at:new Date(1797100000000 + 1000 * messages.length).toISOString()});
+    intake = updateServiceIntake(intake, messages, id);
+  }
+  receive("A entrada exige autorização da direção.");
+  assert.equal(intake.entryPermission, "Necessária segundo o cliente");
+  receive("A UBS só recebe visitas depois das 16h.");
+  assert.equal(intake.siteHours, "A UBS só recebe visitas depois das 16h");
+  receive("Pode ser amanhã às 10h?");
+  assert.equal(intake.siteHours, "A UBS só recebe visitas depois das 16h");
+  receive("Não precisa de autorização para entrar.");
+  assert.equal(intake.entryPermission, "Dispensada segundo o cliente");
+  const replies = validateChatQuickReplies(defaultChatQuickReplies);
+  assert.match(replies.find(row => row.shortcut === "/acesso").text, /autorização/);
+  assert.match(replies.find(row => row.shortcut === "/ambiente").text, /equipamento fechado/);
 });
