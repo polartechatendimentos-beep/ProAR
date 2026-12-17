@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 import { EMPLOYEE_ACCESS_MODULES, EMPLOYEE_ACCESS_PROFILES, employeeAccessPreset, employeeAccessRole } from "@/lib/employee-access-presets";
 import { employeePasswordIssue } from "@/lib/employee-password-validation";
 import { orderCreationProblem, orderContactProblem, orderScheduleProblem, shortOrderSchedule, type OrderCreateProblem, type OrderCreateField } from "@/lib/order-create-validation";
-import { clearOrderCreateDraft, orderCreateDraftKey, parseOrderCreateDraft, writeOrderCreateDraft, type OrderCreateFields } from "@/lib/order-create-draft";
+import { clearOrderCreateDraft, orderCreateDraftKey, orderCreateDraftStorage, orderDraftFailureMessage, parseOrderCreateDraft, writeOrderCreateDraft, type OrderCreateFields } from "@/lib/order-create-draft";
 import { exploreOrderSchedule } from "@/lib/order-schedule-validation";
 import { orderSectorLocationOptions, orderSectorUnitSelection } from "@/lib/order-location-options";
 import { isQuoteApproved, validOperationalRecordId } from "@/lib/operational-follow-through";
@@ -4789,38 +4789,45 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const orderFormSnapshot=isNewOrder?JSON.stringify(orderFormDraft):"";
   const orderInitialSnapshot=useRef(orderFormSnapshot);
   const orderDraftKey=orderCreateDraftKey(isNewOrder?orderDraftScope:"");
+  const orderDraftStore=useMemo(()=>orderCreateDraftStorage(()=>window.localStorage,()=>window.sessionStorage),[orderDraftKey]);
   const [initialDraft]=useState(()=>{
     if(!orderDraftKey||typeof window==="undefined")return {raw:null,draft:null,error:false};
     let raw:string|null=null;
-    try{raw=localStorage.getItem(orderDraftKey);return {raw,draft:raw?parseOrderCreateDraft(raw):null,error:false};}
+    try{raw=orderDraftStore.getItem(orderDraftKey);return {raw,draft:raw?parseOrderCreateDraft(raw):null,error:false};}
     catch{return {raw,draft:null,error:true};}
   });
   const orderDraftRaw=useRef(initialDraft.raw);
   const orderDraftLastSnapshot=useRef("");
   const [awaitingDraftChoice,setAwaitingDraftChoice]=useState(Boolean(initialDraft.draft||initialDraft.raw));
   const [draftNotice,setDraftNotice]=useState<"saved"|"error"|null>(initialDraft.error?"error":null);
+  const [draftTemporary,setDraftTemporary]=useState(()=>orderDraftStore.isTemporary());
+  const [draftFailure,setDraftFailure]=useState(initialDraft.error?"Não foi possível recuperar o rascunho neste aparelho.":"");
+  const draftFailureRef=useRef(draftFailure);
   const keepOrderDraft=useCallback((force=false)=>{
     if(!isNewOrder||awaitingDraftChoice||!orderDraftKey)return false;
     if(!force&&orderDraftLastSnapshot.current===orderFormSnapshot)return Boolean(orderDraftRaw.current);
     if(!force&&!orderDraftRaw.current&&orderFormSnapshot===orderInitialSnapshot.current)return false;
     try{
       const id=(newOrderRequestId.current ??= crypto.randomUUID());
-      orderDraftRaw.current=writeOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current,id,JSON.parse(orderFormSnapshot) as OrderCreateFields);
+      orderDraftRaw.current=writeOrderCreateDraft(orderDraftStore,orderDraftKey,orderDraftRaw.current,id,JSON.parse(orderFormSnapshot) as OrderCreateFields);
+      setDraftTemporary(orderDraftStore.isTemporary());
+      draftFailureRef.current="";setDraftFailure("");
       orderDraftLastSnapshot.current=orderFormSnapshot;
       setDraftNotice("saved");
       return true;
-    }catch{
+    }catch(error){
+      const message=orderDraftFailureMessage(error);draftFailureRef.current=message;setDraftFailure(message);
       setDraftNotice("error");
       return false;
     }
-  },[isNewOrder,awaitingDraftChoice,orderDraftKey,orderFormSnapshot]);
+  },[isNewOrder,awaitingDraftChoice,orderDraftKey,orderDraftStore,orderFormSnapshot]);
   useEffect(()=>{keepOrderDraft();},[keepOrderDraft]);
   const restoreOrderDraft=()=>{
     const draft=initialDraft.draft;
     if(!draft)return;
     if(serviceOrders.some(order=>order.creationRequestId===draft.id)){
       // The response to a previous submission may have been lost.
-      if(orderDraftRaw.current)try{clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current);}catch{}
+      if(orderDraftRaw.current)try{clearOrderCreateDraft(orderDraftStore,orderDraftKey,orderDraftRaw.current);}catch{}
       close();
       return;
     }
@@ -4865,7 +4872,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     try{pending=Boolean(initialDraft.draft&&localStorage.getItem(desktopOsQueuePrefix(orderDraftScope)+initialDraft.draft.id));}catch{}
     if(!window.confirm(pending?"Descartar este formulário? O pedido em Ordens guardadas neste aparelho continua na fila. Confira antes de criar outra OS.":"Descartar o rascunho não enviado neste aparelho?"))return;
     try{
-      if(!orderDraftRaw.current||!clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current))throw new Error();
+      if(!orderDraftRaw.current||!clearOrderCreateDraft(orderDraftStore,orderDraftKey,orderDraftRaw.current))throw new Error();
       orderDraftRaw.current=null;setDraftNotice(null);setAwaitingDraftChoice(false);
     }catch{setDraftNotice("error");}
   };
@@ -4897,7 +4904,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     if(!confirmed){setReviewStatus(status);return;}
     if(status==="Agendada"&&getScheduleWarnings().overlaps.length){setReviewStatus(status);return;}
     if(orderDraftKey&&!keepOrderDraft(true)){
-      setOrderSaveError("Não foi possível guardar a identificação do envio neste aparelho. Confira o armazenamento ou feche e reabra a Nova OS se houver outra aba aberta.");
+      setOrderSaveError(draftFailureRef.current||"Não foi possível guardar a identificação do envio neste aparelho. Os campos foram mantidos.");
       return;
     }
     orderSaveLock.current=true;setOrderSaveBusy(true);setOrderSaveError("");
@@ -4925,7 +4932,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       address:orderAddress,
       copyVisitAddressToCustomer:canCopyVisitAddress&&copyVisitAddressToCustomer,
     });
-    if(orderDraftRaw.current)try{clearOrderCreateDraft(localStorage,orderDraftKey,orderDraftRaw.current);}catch{/* Reopening checks the creation token. */}
+    if(orderDraftRaw.current)try{clearOrderCreateDraft(orderDraftStore,orderDraftKey,orderDraftRaw.current);}catch{/* Reopening checks the creation token. */}
     }catch(error){setOrderSaveError(error instanceof Error?error.message:"Não foi possível salvar. Os campos preenchidos foram mantidos.");}
     finally{orderSaveLock.current=false;setOrderSaveBusy(false);}
   };
@@ -5004,11 +5011,11 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     try{await onSave(isNewCustomer ? normalizeRegistration(payload, CUSTOMER_NAME_FIELDS) : isCatalogRegistration && payload.kind === "Produto" ? normalizeRegistration(payload, PRODUCT_TEXT_FIELDS) : payload);}finally{setFormSaving(false);}
   };
   useEffect(()=>{
-    if(!formDirty||(isNewOrder&&draftNotice==="saved"&&!quickCustomerOpen&&!quickSectorOpen))return;
+    if(!formDirty||(isNewOrder&&draftNotice==="saved"&&!draftTemporary&&!quickCustomerOpen&&!quickSectorOpen))return;
     const beforeUnload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
     window.addEventListener("beforeunload",beforeUnload);
     return()=>window.removeEventListener("beforeunload",beforeUnload);
-  },[formDirty,isNewOrder,draftNotice,quickCustomerOpen,quickSectorOpen]);
+  },[formDirty,isNewOrder,draftNotice,draftTemporary,quickCustomerOpen,quickSectorOpen]);
   const savedDraftOrder=awaitingDraftChoice&&initialDraft.draft?serviceOrders.find(order=>order.creationRequestId===initialDraft.draft?.id):undefined;
   if(isNewOrder&&awaitingDraftChoice&&typeof document!=="undefined")return createPortal(
     <div className="modal-layer os-create-layer" role="dialog" aria-modal="true" aria-labelledby="os-create-resume-title">
@@ -5196,7 +5203,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
           </div>}
         </div>
 
-        {draftNotice&&<p role="status" className={draftNotice==="error"?"os-create-local-state os-create-inline-error":"os-create-local-state"}>{draftNotice==="saved"?"Rascunho neste aparelho • OS ainda não confirmada":"Rascunho não atualizado. Confira o armazenamento ou se a Nova OS está aberta em outra aba."}</p>}
+        {draftNotice&&<p role="status" className={draftNotice==="error"?"os-create-local-state os-create-inline-error":"os-create-local-state"}>{draftNotice==="saved"?(draftTemporary?"Rascunho temporário nesta aba • não feche a aba antes de confirmar a OS":"Rascunho neste aparelho • OS ainda não confirmada"):(draftFailure||"Rascunho não atualizado. Confira o armazenamento.")}</p>}
         {orderProblem&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>OS ainda não agendada.</strong> {orderProblem.message}</p>}
         {orderSaveError&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>Envio sem confirmação.</strong> {orderSaveError}</p>}
         <footer className="os-create-footer">
