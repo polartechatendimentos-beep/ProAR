@@ -46,7 +46,11 @@ export type ChatTransfer = { from: ChatSector; to: ChatSector; reason: string; s
 export type PendingChatTransfer = ChatTransfer & { id: string; requestedAt: string };
 export type ChatShiftHandoff = { pending: string; commitment: string; dueAt?: string };
 export const complaintCategories = ["Execução", "Atraso", "Cobrança", "Comunicação"] as const;
+export const returnDependencies = ["Peça", "Fabricante", "Cliente"] as const;
 export type ComplaintRecord = {
+  dependency?: typeof returnDependencies[number];
+  manufacturerProtocol?: string;
+  updateDate?: string;
   category: typeof complaintCategories[number];
   report: string;
   previousFault?: string;
@@ -68,13 +72,24 @@ export function validateComplaintRecord(raw: unknown): ComplaintRecord {
   }
   const report = field("report", 700);
   if (!report) throw new Error("Descreva o ocorrido.");
+  const dependencyText = field("dependency", 25);
+  const dependency = returnDependencies.find(option => option === dependencyText);
+  if (dependencyText && !dependency) throw new Error("Selecione uma dependência de retorno válida.");
+  const manufacturerProtocol = field("manufacturerProtocol", 80);
+  const updateDate = field("updateDate", 10);
+  if (updateDate) {
+    const date = new Date(updateDate + "T00:00:00Z");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(updateDate) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== updateDate) {
+      throw new Error("Informe uma data de atualização válida.");
+    }
+  }
   const previousFault = field("previousFault", 350);
   const currentSymptom = field("currentSymptom", 350);
   const solution = field("solution", 500);
   const acceptance = fields.acceptance;
   if (solution && acceptance !== "Aguardando resposta" && acceptance !== "Aceita pelo cliente" && acceptance !== "Recusada pelo cliente") throw new Error("Indique a resposta do cliente à solução.");
   if (!solution && acceptance) throw new Error("Registre a solução antes do aceite.");
-  return { category, report, ...(previousFault && {previousFault}), ...(currentSymptom && {currentSymptom}),
+  return { category, report, ...(dependency && {dependency}), ...(manufacturerProtocol && {manufacturerProtocol}), ...(updateDate && {updateDate}), ...(previousFault && {previousFault}), ...(currentSymptom && {currentSymptom}),
     ...(solution && {solution, acceptance: acceptance as ComplaintRecord["acceptance"]}) };
 }
 
@@ -82,6 +97,9 @@ export function complaintSummary(record: ComplaintRecord) {
   return ["Reclamação · " + record.category, record.report,
     record.previousFault && "Defeito anterior: " + record.previousFault,
     record.currentSymptom && "Sintoma atual: " + record.currentSymptom,
+    record.dependency && "Retorno depende de: " + record.dependency,
+    record.manufacturerProtocol && "Protocolo do fabricante: " + record.manufacturerProtocol,
+    record.updateDate && "Atualização prometida: " + record.updateDate.split("-").reverse().join("/"),
     record.solution && "Solução oferecida: " + record.solution,
     record.acceptance && "Resposta do cliente: " + record.acceptance].filter(Boolean).join("\n");
 }
