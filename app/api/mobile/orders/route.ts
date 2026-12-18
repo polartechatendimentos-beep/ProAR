@@ -58,7 +58,7 @@ export async function POST(request:NextRequest) {
       const nextOrder=improvement?.order || applyFieldOrder(order,command as FieldOrderCommand,{...session,employeeId:c.actor?.employeeId},new Date().toISOString(),state.moduleRecords?.Equipamentos || []);
       const incoming={...state,serviceOrders:state.serviceOrders!.map(item=>item.id===command.orderId?nextOrder:item),...(improvement?{moduleRecords:{...state.moduleRecords,Equipamentos:improvement.equipment}}:{})};
       // Only the server-built, customer/location-scoped equipment record gets this permission.
-      const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")});
+      const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")},undefined,undefined,command.action==="apply-sla-policy"?command.orderId:undefined);
       const withMedia=orderMediaStorageReady()?(await externalizeOrderMedia(validated,c.company,blobMediaPut)).state:validated;
       const revision=Number(state._revision||0),payload={...withMedia,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
       const id=c.db.dedicated?"main":c.company;

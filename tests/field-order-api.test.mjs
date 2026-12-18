@@ -141,3 +141,32 @@ test("mobile API adds catalog service and product and returns only the confirmat
    assert.equal(api.saved.serviceOrders[0].catalogItems.length,index+1);
  }
 });
+
+test("prazo contratual: valida autoridade, grava com histórico e rejeita edição com token antigo",async()=>{
+ const cmd={...command(),action:"apply-sla-policy",date:"2026-09-10",time:"08:00",
+  policy:{hours:2,calendar:"business",localHolidays:["2026-09-10"],pause:{startAt:"2026-09-11T11:00:00.000Z",endAt:"2026-09-11T12:00:00.000Z"}},
+  reason:"Cláusula 7 e pausa autorizada"};
+ const technician=setup();
+ assert.equal((await technician.fn(request(cmd))).status,403);
+ assert.equal(technician.saved,undefined);
+ const api=setup({session:{username:"gestor",role:"Administrador"}});
+ const first=await api.fn(request(cmd));
+ assert.equal(first.status,200,JSON.stringify(first.body));
+ const saved=api.saved.serviceOrders[0];
+ assert.equal(saved.fieldContractSla.dueAt,"2026-09-11T14:00:00.000Z");
+ assert.equal(saved.fieldContractSla.recordedBy,"gestor");
+ assert.equal(saved.fieldVersion,1);
+ assert.equal((await api.fn(request(cmd))).body.replay,true);
+ assert.equal((await api.fn(request({...cmd,requestId:"sla-exemplo-stale"}))).status,409);
+ const second=await api.fn(request({...cmd,requestId:"sla-exemplo-segundo",expectedVersion:1,expectedToken:fieldOrderFingerprint(saved),policy:{hours:4,calendar:"continuous"}}));
+ assert.equal(second.status,200,JSON.stringify(second.body));
+ assert.deepEqual(api.saved.serviceOrders[0].fieldSlaHistory,[saved.fieldContractSla]);
+});
+
+test("o salvamento genérico não pode inserir ou apagar prazo contratual",()=>{
+ const previous=state(),actor={username:"gestor",can:()=>true};
+ const copy=structuredClone(previous);
+ copy.serviceOrders[0].fieldContractSla={dueAt:"2026-09-11T14:00:00.000Z"};
+ assert.throws(()=>prepareOperationalState(previous,copy,actor),e=>e.status===409&&e.code==="OS_CONTRACT_SLA");
+ assert.throws(()=>prepareOperationalState(copy,previous,actor),e=>e.status===409&&e.code==="OS_CONTRACT_SLA");
+});
