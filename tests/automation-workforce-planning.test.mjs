@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {workforceReview,routeSequence,expiryState} from "../lib/automation-workforce-planning.ts";
 const today="2026-12-13",day="2026-12-14",e={id:"E",name:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"17:00",serviceCompetencies:["Higienização"],employeeDocuments:[{id:"D",name:"NR",kind:"NR",expiresAt:"2026-12-20"}]};
-const o={id:"O",status:"Agendada",date:day,time:"09:00",estimatedDurationMinutes:60,employeeId:"E",address:"Local cadastrado"};
+const o={id:"O",status:"Agendada",date:day,time:"09:00",estimatedDurationMinutes:60,employeeId:"E",address:"Rua das Flores, 100, Mirassol/SP"};
 test("competências, vencimentos e capacidade calculada sem duplicar sobreposição",()=>{
  const orders=[o,{...o,id:"P",time:"09:30"},{...o,id:"Q",time:"16:30"},{...o,id:"U",employeeId:"X"}];
  const result=workforceReview([e],orders,day,today),r=result.rows[0];
