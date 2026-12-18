@@ -53,7 +53,7 @@ test("amostra de qualidade é limitada, estável ao reordenar a fila e exclui re
 });
 
 import {chatTraffic, trafficIndicators, trafficRows, trafficContributors} from "../lib/chatdesk-traffic.ts";
-import {chatQueueSummary} from "../lib/chatdesk-local.ts";
+import {applyChatCommand,chatQueueSummary} from "../lib/chatdesk-local.ts";
 test("fila projeta picos no dia local e espera pela primeira resposta humana da sequência", () => {
   const msg = (direction,at,extra={}) => ({direction,at,text:"simulado",...extra});
   const messages = [msg("out","2026-12-19T02:14:00Z",{status:"observed"}),msg("in","2026-12-19T02:00:00Z"),
@@ -78,4 +78,20 @@ test("detalhe de cada faixa recompõe o pico sem misturar conversas de outra fai
   assert.deepEqual(detail("wait"),[["C",2],["A",1]]);
   assert.deepEqual(detail(12),[]);
   assert.equal(trafficIndicators(rows.map(row => row.summary)).answered,3);
+});
+
+test("reabertura por assunto usa o serviço do encerramento e aceita retomada pelo atendente", () => {
+  const actor={username:"ana",displayName:"Ana",sectors:["Geral"],writeSectors:["Geral"]};
+  const initial={...chat(1,1),sector:"Geral",companyId:"teste",requests:[],revision:0,intake:{service:"Instalação"}};
+  const change=(state,n,action,stage) => applyChatCommand(state,actor,{action,stage,requestId:"00000000-0000-4000-8000-"+String(n).padStart(12,"0")},new Date(now+n*1000).toISOString()).chat;
+  let state=change(initial,1,"stage","Concluído");
+  state=change(state,2,"stage","Concluído");
+  state=change({...state,intake:{service:"Manutenção"}},3,"claim");
+  state=change(state,4,"stage","Concluído");
+  const queue=chatQueueSummary(state);
+  assert.deepEqual(queue.queueActivity.resolutionSubjects,[
+    {subject:"Instalação",closed:1,reopened:1},{subject:"Manutenção",closed:1,reopened:0}]);
+  const groups=supervisionIndicators([queue],now).reopenings;
+  assert.deepEqual(groups.map(g=>[g.subject,g.chats[0].phone]),[["Instalação","1"],["Manutenção","1"]]);
+  assert.deepEqual(supervisionIndicators([initial],now).reopenings,[]);
 });

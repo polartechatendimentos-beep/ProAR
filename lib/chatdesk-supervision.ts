@@ -1,4 +1,4 @@
-import { lastHumanReplyAt, openComplaintUpdates, type ChatConversation } from "./chatdesk-local.ts";
+import { resolutionSubjects, lastHumanReplyAt, openComplaintUpdates, type ChatConversation } from "./chatdesk-local.ts";
 import { unansweredChats } from "./chatdesk-next-action.ts";
 
 const localDay = new Intl.DateTimeFormat("en-CA", {
@@ -44,5 +44,18 @@ export function supervisionIndicators(conversations: ChatConversation[], now: nu
     if (waitingForOwner.has(chat)) reasons.push("Atribuir responsável pela resposta");
     return reasons.length ? [{chat, reasons}] : [];
   });
-  return {reviewSample, decisions, today, longest, transferred, meanMinutes, waitingCount:waiting.length};
+  const subjects = new Map<string,{subject:string;closed:number;reopened:number;chats:ChatConversation[]}>();
+  for (const chat of conversations) {
+    for (const entry of chat.queueActivity?.resolutionSubjects ?? resolutionSubjects(chat.messages)) {
+      const key = entry.subject.toLocaleLowerCase("pt-BR");
+      const group = subjects.get(key) ?? {subject:entry.subject,closed:0,reopened:0,chats:[]};
+      group.closed += entry.closed;
+      group.reopened += entry.reopened;
+      group.chats.push(chat);
+      subjects.set(key,group);
+    }
+  }
+  const reopenings = [...subjects.values()].sort((a,b) => b.reopened/b.closed - a.reopened/a.closed ||
+    b.closed - a.closed || a.subject.localeCompare(b.subject,"pt-BR"));
+  return {reopenings, reviewSample, decisions, today, longest, transferred, meanMinutes, waitingCount:waiting.length};
 }

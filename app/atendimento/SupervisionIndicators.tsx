@@ -31,6 +31,14 @@ export function SupervisionIndicators({items, now, open}: {
         <button type="button" onClick={() => setSlot(null)}>Fechar detalhamento</button>
       </section>}
     </details>
+    <details><summary>Reaberturas por assunto</summary>
+      {result.reopenings.length ? <>
+        <p>Percentual de encerramentos seguidos de reabertura, agrupados pelo serviço informado ao encerrar.</p>
+        {result.reopenings.map(group => <details key={group.subject}><summary>{group.subject} · {Math.round(100*group.reopened/group.closed)}% ({group.reopened} de {group.closed})</summary>
+          <ul>{group.chats.map(chat => <li key={chat.phone}><button type="button" onClick={() => open(chat.phone)}>{chat.name || chat.phone}</button></li>)}</ul>
+        </details>)}
+      </> : <p>A fila carregada ainda não tem encerramentos com assunto registrado pelo indicador.</p>}
+    </details>
     <details><summary>Amostra diária para revisão de qualidade · {result.reviewSample.length}</summary>
       <p>Até cinco conversas da fila carregada com resposta da equipe após a última mensagem recebida.</p>
       {result.reviewSample.length ? <ul>{result.reviewSample.map(chat => <li key={chat.phone}>
