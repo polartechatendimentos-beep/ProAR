@@ -1,4 +1,4 @@
-import { closedThrough, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
+import { closedThrough, isLockedDate, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
 import { previewRecurringBilling } from "./automation-recurring-billing-preview.ts";
 import {financeCents} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
@@ -500,14 +500,20 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     }
     if (oldTitle && !title) throw new OperationError("O lançamento da venda à vista não pode ser excluído. Cancele a venda no PDV.");
     if (title || sale.category !== "Venda PDV" || sale.status !== "Pedido confirmado" || canceled(sale)) continue;
-    if (previousSale && !pdvNeedsReview(previousSale.status)) continue; // vendas antigas não são lançadas retroativamente aqui
+    // Venda confirmada antes, sem forma de pagamento registrada: ao informar o pagamento agora (sem mudar o valor),
+    // o título é lançado com a data da venda. Vendas antigas que já tinham pagamento continuam sem lançamento retroativo.
+    const lateRecord = Boolean(previousSale) && !pdvNeedsReview(previousSale!.status) && !list(previousSale!.pdvPayments).length && list(sale.pdvPayments).length > 0 && cents(previousSale!.value) === cents(sale.value);
+    if (previousSale && !pdvNeedsReview(previousSale.status) && !lateRecord) continue; // vendas antigas não são lançadas retroativamente aqui
+    if (lateRecord && financial.some(row => row.id !== titleId && !canceled(row) && [row.saleId, row.sourceId, row.originKey].some(value => String(value || "") === String(sale.id)))) continue;
     const breakdown = summarizePdvPayments(sale.pdvPayments, Number(sale.value));
     const paidNow = breakdown.complete ? breakdown.net.filter(row => row.method !== PDV_TERM_METHOD) : [];
     const total = paidNow.reduce((sum, row) => sum + cents(row.amount), 0);
     if (total <= 0) continue;
     const settlements = paidNow.filter(row => row.method !== "Boleto").map(row => ({ row, account: accountFor(row.method) }));
     if (settlements.some(item => !item.account)) continue;
-    const competenceDate = brazilDay(new Date(now));
+    const today = brazilDay(new Date(now));
+    const saleDay = String(sale.date || "");
+    const competenceDate = lateRecord && validPdvDate(saleDay) && saleDay <= today && !isLockedDate(saleDay, closedThrough(oldModules as never)) ? saleDay : today;
     financial.push({
       id: titleId, name: `Venda à vista • ${sale.id}`, client: sale.client, customerId: sale.customerId, saleId: sale.id, sourceType: cashOrigin,
       category: "Venda PDV", transactionType: "Receber", status: "Em aberto", installmentNumber: 1, installmentCount: 1, value: cash(total),
