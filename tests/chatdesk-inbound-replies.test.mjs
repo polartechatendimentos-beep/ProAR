@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {stripTypeScriptTypes} from 'node:module';
 import {runInNewContext} from 'node:vm';
-import {canReplyToNewInbound, chatWebhookToken, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery} from '../lib/chatdesk-events.ts';
+import {canReplyToNewInbound, chatWebhookToken, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips} from '../lib/chatdesk-events.ts';
 import {applyChatDeliveryReceipt, completeChatSend} from "../lib/chatdesk-delivery.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
 import {applyChatCommand, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
@@ -43,7 +43,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
     after:callback=>pushCallbacks.push(callback),
     notifyInboxInbound:async(id,events)=>{assert.equal(id,tenant);for(const event of events)assert.ok(chats.get(event.phone)?.messages.some(m=>m.direction==="in"&&m.id===event.id));pushBatches.push(events.map(e=>e.id));if(failPush)throw Error("Push unavailable");return "accepted";},
-    process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
+    process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
