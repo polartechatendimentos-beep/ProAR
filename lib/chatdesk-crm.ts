@@ -19,7 +19,7 @@ export type CrmItem={
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean; followUpPausedUntil?:string; proposalResponseAt?:string; proposalReview?:{version:string;candidates:ProposalReplyCandidate[];acceptanceCandidates:ProposalReplyCandidate[]}; stageReason?:string;
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  businessKind?:CrmBusinessKind; draftContext?:ReturnType<typeof crmBudgetContext>; draftContextVersion?:string;
- acceptanceEvidenceAt?:string;
+ approvalVisitDays?:number; acceptanceEvidenceAt?:string;
  sentVersionCount?:number;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
 type LossOrReopen = {action:"loss";phone:string;key:string;budgetId:string;reason:CrmLossReason;comment:string}
@@ -233,6 +233,14 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const proposalDueThisWeek=stage==="sent" && !!proposalValidity && proposalValidity>=today && proposalValidity<=weekEnd;
   const visitDate=typeof order?.date==="string" && validAgendaDate(order.date)
     && !/conclu|cancel|finaliz|encerr/.test(normal(order.status)) && order.date>=today ? order.date : undefined;
+  const acceptedAt=Date.parse(String(order?.crmAcceptedMessageAt || ""));
+  const scheduledDay=order?.date;
+  const scheduledTime=order?.time;
+  const hasVisit=typeof scheduledDay==="string" && validAgendaDate(scheduledDay) &&
+    typeof scheduledTime==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(scheduledTime) &&
+    !/cancel/.test(normal(order?.status));
+  const elapsedDays=hasVisit && Number.isFinite(acceptedAt) && acceptedAt<=now.getTime()
+    ? (Date.parse(scheduledDay+"T00:00:00Z")-Date.parse(agendaToday(new Date(acceptedAt))+"T00:00:00Z"))/86400000 : undefined;
   const nextActionDate=visitDate || (stage==="sent" || stage==="approved" ? proposalValidity : undefined);
   const nextActionDateLabel=visitDate ? "Visita agendada" : nextActionDate ? "Validade da proposta" : undefined;
   const stageReason=order ? "OS registrada e vinculada ao orçamento."
@@ -240,7 +248,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const canManage=caps.draft&&!hasConversion(state,quote.id);
   const canLose=canManage&&stage==="sent";
   const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
-  return {...base,sentVersionCount:sentVersions.get(String(quote.id))?.size ?? 0,acceptanceEvidenceAt:acceptance?.version===version?acceptance?.messageAt:undefined,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
+  return {...base,approvalVisitDays:elapsedDays!==undefined && elapsedDays>=0 ? elapsedDays : undefined,sentVersionCount:sentVersions.get(String(quote.id))?.size ?? 0,acceptanceEvidenceAt:acceptance?.version===version?acceptance?.messageAt:undefined,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
    lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,proposalReview,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
@@ -359,7 +367,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  },15499)+1;
  if(!Number.isSafeInteger(sequence))throw new CrmError("Confira a sequência de OS da empresa.");
  const orderId=`#OS-${String(sequence).padStart(5,"0")}`;
- const order={id:orderId,sourceBudgetId:budgetId,customerId:customer.id,client:bounded(customer.name),
+ const order={id:orderId,sourceBudgetId:budgetId,...(acceptance?{crmAcceptedMessageAt:acceptance.messageAt}:{}),customerId:customer.id,client:bounded(customer.name),
   service:items.filter(item=>item.kind==="Serviço").map(item=>bounded(item.description,120)).join(", ").slice(0,250),status:"Aberta",tone:"blue",
   unit:bounded(quote.unit)||bounded(location?.name)||"Unidade principal",structureId:quote.structureId,unitId:quote.unitId,sector:quote.sector,sectorId:quote.sectorId,room:quote.room,roomId:quote.roomId,
   address:location?bounded(location.address,240):bounded(customer.address,240),date:"",time:"",tech:"",
