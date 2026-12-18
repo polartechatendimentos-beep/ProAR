@@ -1055,15 +1055,27 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
   return { chat: next, replay: false };
 }
 
-export type ChatQuickReply = { shortcut: string; sector: ChatSector | "Todos"; text: string };
+export type ChatQuickReply = { shortcut: string; sector: ChatSector | "Todos"; service?: string; text: string };
 export const defaultChatQuickReplies: ChatQuickReply[] = [
   {shortcut:"/endereco",sector:"Todos",text:"Pode informar o endereço completo e um ponto de referência para o atendimento?"},
-  {shortcut:"/etiqueta",sector:"Técnico",text:"Pode enviar uma foto legível da etiqueta do equipamento e informar o sintoma observado?"},
+  {shortcut:"/etiqueta",service:"Diagnóstico",sector:"Técnico",text:"Pode enviar uma foto legível da etiqueta do equipamento e informar o sintoma observado?"},
   {shortcut:"/acesso",sector:"Todos",text:"É preciso autorização para entrar no local? Se houver alguma restrição de horário para a visita, pode informar também?"},
-  {shortcut:"/ambiente",sector:"Técnico",text:"Se puder, envie uma foto geral do ambiente mostrando onde o aparelho está instalado. Pode tirar de onde você está, com o equipamento fechado."},
+  {shortcut:"/ambiente",service:"Diagnóstico",sector:"Técnico",text:"Se puder, envie uma foto geral do ambiente mostrando onde o aparelho está instalado. Pode tirar de onde você está, com o equipamento fechado."},
   {shortcut:"/agenda",sector:"Todos",text:"Quais dias e períodos são melhores para você? Vou conferir a disponibilidade na nossa agenda."},
-  {shortcut:"/pmoc",sector:"PMOC",text:"Informe a unidade e a quantidade de equipamentos para conferirmos seu atendimento de manutenção e PMOC."},
+  {shortcut:"/pmoc",service:"PMOC",sector:"PMOC",text:"Informe a unidade e a quantidade de equipamentos para conferirmos seu atendimento de manutenção e PMOC."},
 ];
+export function groupQuickRepliesByService(replies: ChatQuickReply[]) {
+  const groups = new Map<string, { service: string; replies: ChatQuickReply[] }>();
+  for (const reply of replies) {
+    const service = reply.service?.trim() || "Geral";
+    const key = service.toLocaleLowerCase("pt-BR");
+    const group = groups.get(key) ?? { service, replies: [] as ChatQuickReply[] };
+    group.replies.push(reply);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => a.service.localeCompare(b.service, "pt-BR"));
+}
+
 export function validateChatQuickReplies(value: unknown): ChatQuickReply[] {
   if (!Array.isArray(value) || value.length > 30) throw new Error("Cadastre até 30 respostas rápidas.");
   const seen = new Set<string>();
@@ -1074,8 +1086,10 @@ export function validateChatQuickReplies(value: unknown): ChatQuickReply[] {
     const sector = String(item.sector || "");
     if (!/^\/[a-z0-9_-]{2,24}$/.test(shortcut) || seen.has(shortcut)) throw new Error("Use atalhos únicos como /agenda ou /etiqueta.");
     if (text.length < 3 || text.length > 1200 || !["Todos",...chatSectors].includes(sector)) throw new Error("Informe o setor e um texto de 3 a 1200 caracteres.");
+    if (item.service != null && (typeof item.service !== "string" || item.service.trim().length > 48)) throw new Error("Informe um serviço de até 48 caracteres.");
+    const service = item.service?.trim();
     seen.add(shortcut);
-    return {shortcut,text,sector:sector as ChatQuickReply["sector"]};
+    return {shortcut,text,...(service ? {service} : {}),sector:sector as ChatQuickReply["sector"]};
   });
 }
 const customerFollowUp = /\b(?:no aguardo|aguardando (?:um |o )?(?:retorno|resposta)|(?:sem|nenhum) retorno|(?:nao|ainda nao) (?:respondeu|responderam|retornou|retornaram)|nao esqueca (?:de mim|do meu)|algum(?:a)? (?:retorno|novidade|posicao)|(?:ninguem|nada) (?:ainda|apareceu|retornou)|(?:faz|tem) .{1,24}que (?:estou esperando|estou aguardando))\b/;
