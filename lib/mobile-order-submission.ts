@@ -13,8 +13,8 @@ export function queueOrderSubmission(command: FieldOrderCommand, now = Date.now(
 export function orderSubmissionFailure(pending: PendingOrderSubmission, message: string, status?: number): PendingOrderSubmission {
   return {...pending, error: message, blocked: status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429};
 }
-export function orderSubmissionConfirmed(pending: PendingOrderSubmission, result: {saved?:boolean; orderId?:string; completedAt?:string|null; status?:string}) {
-  return result.saved === true && result.orderId === pending.command.orderId && (pending.command.action !== "finish" || Boolean(result.completedAt && /conclu[ií]d|finalizad|encerrad/i.test(result.status || "")));
+export function orderSubmissionConfirmed(pending: PendingOrderSubmission, result: {saved?:boolean; orderId?:string; completedAt?:string|null; status?:string;reviewStatus?:string}) {
+  return result.saved === true && result.orderId === pending.command.orderId && (pending.command.action !== "request-review" || result.reviewStatus === "pending") && (pending.command.action !== "finish" || Boolean(result.completedAt && /conclu[ií]d|finalizad|encerrad/i.test(result.status || "")));
 }
 
 /** Cleanup and refresh may fail without invalidating a receipt already verified by the caller. */
