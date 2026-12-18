@@ -1,7 +1,7 @@
 import './mercadopago.css';
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
-import { Inter, Geist_Mono } from "next/font/google";
+import { Inter, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import "./proar-keyboard-palette.css";
 import "./proar-unified-layout.css";
@@ -17,6 +17,7 @@ import "./dashboard-accents.css";
 import "./visual-priority-system.css";
 import "./proar-brand-palette.css";
 import "./proar-quick-guide.css";
+import "./proar-typography.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 import { ProarQuickGuide } from "@/components/ProarQuickGuide";
@@ -24,6 +25,13 @@ import { ProarQuickGuide } from "@/components/ProarQuickGuide";
 const geistSans = Inter({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+});
+
+// Fonte da interface: Plus Jakarta Sans (gratuita, Google Fonts), com acentos do português.
+const uiFont = Plus_Jakarta_Sans({
+  variable: "--font-ui",
+  subsets: ["latin", "latin-ext"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -52,7 +60,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${uiFont.variable} antialiased`}
       >
         {children}
         <Suspense fallback={null}>
