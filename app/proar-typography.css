@@ -1,0 +1,5 @@
+/* Tipografia do sistema: Plus Jakarta Sans em toda a interface (impressão e relatórios seguem com Arial). */
+:root{--font-ui-stack:var(--font-ui),Inter,var(--font-geist-sans),ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+html,body{font-family:var(--font-ui-stack)!important;font-optical-sizing:auto;letter-spacing:-.003em}
+button,input,select,textarea{font-family:inherit}
+h1,h2,h3,h4{letter-spacing:-.015em}

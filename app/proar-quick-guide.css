@@ -5,7 +5,7 @@
   bottom: calc(18px + env(safe-area-inset-bottom));
   z-index: 120;
   color: var(--ux-text, #eaf3ff);
-  font-family: Inter, var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-ui), Inter, var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 .proar-quick-guide__trigger {
   display: inline-flex;
