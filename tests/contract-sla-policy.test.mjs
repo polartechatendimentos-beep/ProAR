@@ -53,3 +53,42 @@ test("gestão registra prazo calculado com histórico; técnico não",()=>{
  assert.throws(()=>applyOperationalReview(order,{...cmd,policy:{hours:9999,calendar:"business"}},"gestor",true,"2026-12-14T18:00:00.000Z"),/2160/);
  assert.throws(()=>applyOperationalReview(order,{...cmd,date:"2026-12-30"},"gestor",true,"2026-12-14T18:00:00.000Z"),/futuro/);
 });
+
+test("o feriado local explícito adia o prazo útil sem mudar outros contratos",()=>{
+ const start="2026-12-18T20:00:00.000Z";
+ const base={hours:3,calendar:"business"};
+ assert.equal(computeSlaDue(start,base),"2026-12-21T13:00:00.000Z");
+ assert.equal(computeSlaDue(start,{...base,localHolidays:["2026-12-21"]}),"2026-12-22T13:00:00.000Z");
+ assert.equal(computeSlaDue(start,base),"2026-12-21T13:00:00.000Z");
+ assert.throws(()=>computeSlaDue(start,{...base,localHolidays:["2026-02-30"]}));
+ assert.throws(()=>computeSlaDue(start,{...base,localHolidays:["2026-12-21","2026-12-21"]}));
+ assert.throws(()=>computeSlaDue(start,{...base,calendar:"continuous",localHolidays:["2026-12-21"]}));
+});
+
+test("a pausa só suspende a contagem dentro do relógio aplicável",()=>{
+ const start="2026-12-18T19:00:00.000Z";
+ const pause={startAt:"2026-12-18T20:00:00.000Z",endAt:"2026-12-21T12:00:00.000Z"};
+ assert.equal(computeSlaDue(start,{hours:4,calendar:"business",pause}),"2026-12-21T15:00:00.000Z");
+ assert.equal(computeSlaDue(start,{hours:1,calendar:"business",pause}),"2026-12-18T20:00:00.000Z");
+ assert.equal(computeSlaDue(start,{hours:4,calendar:"continuous",pause}),"2026-12-21T15:00:00.000Z");
+ const nonWorking={startAt:"2026-12-20T11:00:00.000Z",endAt:"2026-12-20T13:00:00.000Z"};
+ assert.equal(computeSlaDue(start,{hours:4,calendar:"business",pause:nonWorking}),"2026-12-21T13:00:00.000Z");
+ assert.throws(()=>computeSlaDue(start,{hours:4,calendar:"business",pause:{...pause,endAt:pause.startAt}}));
+});
+
+test("gestor registra calendário e pausa encerrada sem perder o SLA anterior",()=>{
+ const now="2026-12-21T14:00:00.000Z", order={id:"A",status:"Aberta",fieldVersion:2};
+ const prior=applyOperationalReview(order,{action:"record-contract-sla",requestId:"R0",date:"2026-12-21",time:"11:00",reason:"Contrato 12/2026, versão inicial"},"supervisor",true,now);
+ const pause={startAt:"2026-12-18T20:00:00.000Z",endAt:"2026-12-21T12:00:00.000Z"};
+ const cmd={action:"apply-sla-policy",requestId:"R1",date:"2026-12-18",time:"16:00",reason:"Contrato 12/2026, pausa autorizada",policy:{hours:4,calendar:"business",localHolidays:["2026-12-21"],pause}};
+ assert.throws(()=>applyOperationalReview(prior,cmd,"tecnico",false,now),/gestão/);
+ assert.throws(()=>applyOperationalReview(prior,{...cmd,policy:{...cmd.policy,pause:{...pause,endAt:"2026-12-21T15:00:00.000Z"}}},"supervisor",true,now),/encerrada/);
+ assert.throws(()=>applyOperationalReview(prior,{...cmd,policy:{...cmd.policy,pause:{...pause,startAt:"2026-12-18T18:00:00.000Z"}}},"supervisor",true,now),/abertura/);
+ const result=applyOperationalReview(prior,cmd,"supervisor",true,now);
+ assert.equal(result.fieldContractSla.dueAt,"2026-12-22T14:00:00.000Z");
+ assert.equal(contractualSlaState(result,"2026-12-22T14:00:00.000Z").state,"due");
+ assert.equal(contractualSlaState(result,"2026-12-22T14:00:00.001Z").state,"overdue");
+ assert.deepEqual(result.fieldContractSla.policy,{...cmd.policy,startAt:"2026-12-18T19:00:00.000Z"});
+ assert.deepEqual(result.fieldSlaHistory,[prior.fieldContractSla]);
+ assert.equal(result.fieldVersion,4);
+});

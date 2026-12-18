@@ -39,17 +39,24 @@ export function applyOperationalReview(order:Row,command:Command,actor:string,ma
   next.fieldContractSla={dueAt:new Date(command.date+"T"+command.time+":00-03:00").toISOString(),reference:reason,recordedBy:who(actor),recordedAt:now};next.fieldSlaHistory=history;
  }else if(command.action==="apply-sla-policy"){
   if(!manager)throw new FieldSupportError("Prazo contratual exige gestão autorizada.",403);
-  if(!validSlaPolicy(command.policy))throw new FieldSupportError("Informe de 1 a 2160 horas e o tipo de contagem (corrida ou horário útil).");
+  if(!validSlaPolicy(command.policy))throw new FieldSupportError("Confira o prazo (1 a 2160 horas), a contagem, os feriados locais e as datas da pausa.");
   let startAt=now;
   if(command.date!==undefined||command.time!==undefined){
    if(!financeDay(command.date)||typeof command.time!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(command.time))throw new FieldSupportError("Informe data e hora de abertura em UTC−03:00.");
    startAt=new Date(command.date+"T"+command.time+":00-03:00").toISOString();
    if(Date.parse(startAt)>Date.parse(now)+300000)throw new FieldSupportError("A abertura não pode estar no futuro.");
   }
-  const policy={hours:command.policy.hours,calendar:command.policy.calendar};
+  const {hours,calendar,localHolidays,pause}=command.policy;
+  if(pause&&(Date.parse(pause.startAt)<Date.parse(startAt)||Date.parse(pause.endAt)>Date.parse(now))){
+   throw new FieldSupportError("A pausa precisa começar após a abertura do chamado e já deve estar encerrada.");
+  }
+  const policy:SlaPolicy={hours,calendar,...(localHolidays?.length?{localHolidays:[...localHolidays].sort()}:{}),
+   ...(pause?{pause:{startAt:pause.startAt,endAt:pause.endAt}}:{})};
   const prior=readContractSla(order.fieldContractSla),history=Array.isArray(order.fieldSlaHistory)?[...order.fieldSlaHistory]:[];
   if(prior){if(history.length>=30)throw new FieldSupportError("Limite de revisões de SLA atingido.",409);history.push(prior);}
-  next.fieldContractSla={dueAt:computeSlaDue(startAt,policy),reference:reason,recordedBy:who(actor),recordedAt:now,policy:{...policy,startAt}};next.fieldSlaHistory=history;
+  let dueAt:string;
+  try{dueAt=computeSlaDue(startAt,policy);}catch{throw new FieldSupportError("Não foi possível calcular o prazo com o calendário e a pausa informados.");}
+  next.fieldContractSla={dueAt,reference:reason,recordedBy:who(actor),recordedAt:now,policy:{...policy,startAt}};next.fieldSlaHistory=history;
  }else if(command.action==="report-incident"||command.action==="resolve-incident"){
   const raw=order.fieldIncidents,incidents=incidentRows(raw).map(i=>({...i}));
   if(raw!==undefined&&(!Array.isArray(raw)||raw.length!==incidents.length)||new Set(incidents.map(i=>i.id)).size!==incidents.length)throw new FieldSupportError("Histórico de incidentes inválido. Solicite conferência.",409);
