@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {ChatdeskCommercialLookup} from "./ChatdeskCommercialLookup";
+import type {VisitDraft} from "../app/atendimento/ProspectVisitReview";
 import type {ServiceIntake} from "../lib/chatdesk-local";
 import { mentionsMultipleVisitSlots, parseAppointmentVoice, type AppointmentVoiceDraft } from "../lib/chatdesk-voice";
 import styles from "../app/atendimento/workspace.module.css";
@@ -9,12 +10,12 @@ type Context = { records: Row[]; customers: Row[]; orders: Row[]; technicians: R
 type VoiceRecognition = { lang:string; continuous:boolean; interimResults:boolean; maxAlternatives:number; onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null; onerror:((event:{error?:string})=>void)|null; onend:(()=>void)|null; start:()=>void; stop:()=>void };
 type VoiceConstructor = new()=>VoiceRecognition;
 type CepMatch = {zipCode:string;street:string;complement:string;neighborhood:string;city:string;state:string};
-export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake }: {companyId:string;phone?:string;name?:string;intake?:ServiceIntake}) {
+export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake, visitDraft, onOrderScheduled }: {companyId:string;phone?:string;name?:string;intake?:ServiceIntake;visitDraft?:VisitDraft;onOrderScheduled?:(orderId:string)=>void}) {
   const [context,setContext] = useState<Context|null>(null);
-  const [query,setQuery] = useState(phone);
+  const [query,setQuery] = useState(visitDraft?.phone||phone);
   const [module,setModule] = useState("");
-  const [kind,setKind] = useState("customer");
-  const [fields,setFields] = useState<Record<string,string>>({name,phone});
+  const [kind,setKind] = useState(visitDraft?"schedule":"customer");
+  const [fields,setFields] = useState<Record<string,string>>(visitDraft?{name:visitDraft.customerName,phone:visitDraft.phone,customer:visitDraft.customerId,date:visitDraft.date,time:visitDraft.time,duration:String(visitDraft.duration),tech:visitDraft.tech,service:visitDraft.service,address:visitDraft.address}:{name,phone});
   const [review,setReview] = useState<{command:string;review:string;summary:string;kind:string}|null>(null);
   const [feedback,setFeedback] = useState("");
   const [slotCheck,setSlotCheck]=useState<{command:string;text:string}|null>(null);
@@ -95,7 +96,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
       const response = await fetch("/api/atendimento/acoes",{method:"POST",headers,body:JSON.stringify({command,...(execute?{review:review!.review}:{})})});
       const data = await response.json();if(!response.ok)throw new Error(data.error);
       if(execute){const completedKind=review?.kind;setLog(previous=>[`${data.message}${data.recordId?` Registro: ${data.recordId}`:""}`,...previous].slice(0,10));setReview(null);
-      if(completedKind==="schedule"&&data.saved){setFields(previous=>({...previous,date:"",time:"",service:""}));setVoiceDraft(null);setVoiceTranscript("");setFeedback("OS salva. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.");}
+      if(completedKind==="schedule"&&data.saved){setFields(previous=>({...previous,date:"",time:"",service:""}));setVoiceDraft(null);setVoiceTranscript("");setFeedback(onOrderScheduled&&data.recordId?"OS salva e vinculada a esta conversa. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.":"OS salva. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.");if(onOrderScheduled&&data.recordId)onOrderScheduled(String(data.recordId));}
       if(completedKind==="reschedule"&&data.saved){setFields(previous=>({...previous,order:"",date:"",time:"",tech:""}));setContext(previous=>previous?({...previous,orders:previous.orders.filter(row=>row.id!==data.recordId)}):previous);}
       if(completedKind==="customer"&&voiceDraft?.name&&data.recordId){setKind("schedule");setFields(previous=>({...previous,customer:data.recordId,voiceName:voiceDraft.name,address:voiceDraft.address||previous.address,service:voiceDraft.service||previous.service,date:voiceDraft.date||previous.date,time:voiceDraft.time||previous.time}));setFeedback("Cliente cadastrado. Complete data, horário e técnico para preparar o agendamento.");}}
       else setReview({...data,command});
@@ -175,6 +176,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
   }
   return <section className={`${styles.panel} ${styles.systemActions}`} aria-label="Assistente operacional do sistema">
     <span className={styles.badge}>AÇÕES REAIS NO PROAR</span><h2>Assistente operacional</h2>
+    {visitDraft&&<p role="status">Rascunho de visita comercial: {visitDraft.customerName}. Consulte o cadastro e os técnicos, confirme os campos e faça a revisão operacional. Nenhum horário reservado.</p>}
     <p>Consulte os dados da empresa, cadastre clientes e agende ou reagende atendimentos. Comandos guiados locais, sem serviço externo de IA. Cada ação respeita seu perfil e fica registrada no sistema.</p>
     <form className={styles.actions} onSubmit={event=>{event.preventDefault();void consult();}}><label>Buscar cliente ou agendamento<input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome, telefone, OS ou data" maxLength={100}/></label><label>Módulo<select value={module} onChange={event=>setModule(event.target.value)}><option value="">Clientes e agenda</option>{context?.modules.map(item=><option key={item.module} value={item.module}>{item.module}</option>)}</select></label><button disabled={busy}>Consultar sistema</button></form>
     {context && <><p>Consulta limitada a 30 clientes e 50 OS por busca. Refine o termo para localizar outros registros.</p><details><summary>Módulos disponíveis ao seu perfil</summary><p>{context.modules.map(module=>`${module.module}: ${module.count}`).join(" • ") || "Nenhum módulo adicional disponível."}</p></details>

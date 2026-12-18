@@ -1,0 +1,140 @@
+"use client";
+import {useCallback,useEffect,useRef,useState} from "react";
+import {MessageSquare,Plug,RefreshCw,Send,Search,Settings2,Clock3,Inbox,ArrowLeft,ShieldCheck} from "lucide-react";
+import {chatQueuePriority,type ChatConversation} from "@/lib/chatdesk-local";
+import type {ChannelProfile} from "@/lib/whatsapp-channel-profile";
+import type {AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
+import styles from "./additional-whatsapp.module.css";
+import {UnifiedWhatsAppQueue} from "./UnifiedWhatsAppQueue";
+import type {MultiWhatsAppRow} from "@/lib/whatsapp-multi-inbox";
+
+const channels=["2","3","4"] as const;
+const contactInitials=(name:string)=>name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]?.toUpperCase()).join("")||"?";
+const shortTime=(value:string)=>{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";};
+type Connection={configured:boolean;state:"open"|"connecting"|"close";exists?:boolean;qr?:string};
+type Page={items:ChatConversation[];hasMore:boolean;nextOffset:number};
+type Thread={chat:ChatConversation;canReply:boolean;canManage:boolean;canMarkAnswered:boolean};
+type Props={companyId:string;admin:boolean;onMain:(phone?:string)=>void};
+function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyId:string;admin:boolean;channel:AdditionalWhatsAppChannel;onProfile:(profile:ChannelProfile)=>void;initialPhone:string}){
+  const [profile,setProfile]=useState<ChannelProfile|null>(null);
+  const [editProfile,setEditProfile]=useState<ChannelProfile|null>(null);
+  const [waitingOnly,setWaitingOnly]=useState(false);
+  const [connection,setConnection]=useState<Connection|null>(null);
+  const [items,setItems]=useState<ChatConversation[]>([]);
+  const [nextOffset,setNextOffset]=useState<number|null>(null);
+  const [selected,setSelected]=useState(initialPhone);
+  const [thread,setThread]=useState<Thread|null>(null);
+  const [draft,setDraft]=useState("");
+  const [search,setSearch]=useState("");
+  const [notice,setNotice]=useState("");
+  const [busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  const requestId=useRef<string|null>(null);
+  const endpoint="/api/whatsapp/channels/"+channel;
+  const request=useCallback(async <T,>(query="",body?:object,signal?:AbortSignal):Promise<T>=>{
+    const response=await fetch(endpoint+query,{method:body?"POST":"GET",cache:"no-store",signal,headers:{"X-Proar-Company-ID":companyId,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Canal indisponível.");
+    return data as T;
+  },[endpoint,companyId]);
+  const refresh=useCallback(async(signal?:AbortSignal)=>{
+    const [page,status]=await Promise.all([request<Page>("",undefined,signal),request<Connection>("?connection=1",undefined,signal)]);
+    if(signal?.aborted)return;
+    setItems(page.items);setNextOffset(page.hasMore?page.nextOffset:null);
+    setConnection(previous=>({...status,qr:status.state==="connecting"?previous?.qr:undefined}));
+  },[request]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const update=()=>void refresh(controller.signal).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível atualizar o canal. Confira a conexão.");});
+    update();
+    void request<{profile:ChannelProfile}>("?profile=1",undefined,controller.signal).then(data=>{if(!controller.signal.aborted){setProfile(data.profile);onProfile(data.profile);}}).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível consultar a configuração do canal.");});
+    const timer=window.setInterval(update,15000);
+    return()=>{controller.abort();window.clearInterval(timer);};
+  },[refresh,request,onProfile]);
+  const loadThread=useCallback(async(phone:string,signal?:AbortSignal)=>{
+    if(!phone)return;
+    const result=await request<Thread>("?phone="+encodeURIComponent(phone),undefined,signal);
+    if(!signal?.aborted)setThread(result);
+  },[request]);
+  useEffect(()=>{
+    if(!selected)return;
+    const controller=new AbortController();
+    const update=()=>void loadThread(selected,controller.signal).catch(()=>{if(!controller.signal.aborted){setThread(null);setNotice("Conversa indisponível. Atualize a fila.");}});
+    update();
+    const timer=window.setInterval(update,10000);
+    return()=>{controller.abort();window.clearInterval(timer);};
+  },[selected,loadThread]);
+  useEffect(()=>{
+    if(!connection?.qr)return;
+    const timer=window.setTimeout(()=>setConnection(previous=>previous?{...previous,qr:undefined}:null),45000);
+    return()=>window.clearTimeout(timer);
+  },[connection?.qr]);
+  const pair=async()=>{
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{const status=await request<Connection>("",{action:"pair"});setConnection(status);setNotice(status.state==="open"?"Recebimento configurado.":"Leia o QR Code com um número empresarial diferente do principal.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Falha ao preparar o canal.");}
+    finally{lock.current=false;setBusy(false);}
+  };
+  const send=async()=>{
+    if(lock.current||!draft.trim()||!selected||thread?.chat.phone!==selected||!thread.canReply||connection?.state!=="open")return;
+    lock.current=true;setBusy(true);setNotice("");requestId.current||=crypto.randomUUID();
+    try{
+      const result=await request<{status:string;message:string}>("",{action:"send",phone:selected,text:draft,requestId:requestId.current});
+      setNotice(result.message);setDraft("");requestId.current=null;
+      await loadThread(selected);await refresh();
+    }catch(error){setNotice((error instanceof Error?error.message:"Envio sem confirmação.")+" Confira o histórico antes de repetir.");}
+    finally{lock.current=false;setBusy(false);}
+  };
+  const more=async()=>{
+    if(nextOffset===null||busy)return;
+    setBusy(true);
+    try{const page=await request<Page>("?offset="+nextOffset);setItems(previous=>[...new Map([...previous,...page.items].map(item=>[item.phone,item])).values()]);setNextOffset(page.hasMore?page.nextOffset:null);}
+    catch{setNotice("Não foi possível carregar mais conversas.");}finally{setBusy(false);}
+  };
+  const saveProfile=async()=>{
+    if(!editProfile||lock.current)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{const result=await request<{profile:ChannelProfile}>("",{action:"profile",profile:editProfile});setProfile(result.profile);onProfile(result.profile);setEditProfile(null);setNotice("Configuração salva. O departamento vale para novas conversas.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Falha ao salvar.");}finally{lock.current=false;setBusy(false);}
+  };
+  const workflow=async(action:string,extra:Record<string,unknown>={})=>{
+    if(lock.current||!selected||thread?.chat.phone!==selected||!thread.canManage)return;
+    lock.current=true;setBusy(true);setNotice("");
+    try{await request("",{action,phone:selected,requestId:crypto.randomUUID(),...extra});await loadThread(selected);await refresh();setNotice("Atendimento atualizado.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Não foi possível atualizar.");}finally{lock.current=false;setBusy(false);}
+  };
+  const channelName=profile?.name||"WhatsApp "+channel;
+  const waiting=items.filter(item=>chatQueuePriority(item,Date.now()).waiting).length;
+  const visible=items.filter(item=>(!waitingOnly||chatQueuePriority(item,Date.now()).waiting)&&[item.name,item.phone,item.messages.at(-1)?.text].some(value=>value?.toLowerCase().includes(search.toLowerCase())));
+  return <section className={styles.channel} aria-label={"WhatsApp "+channel}>
+    <header className={styles.header}><div className={styles.channelIdentity}><span className={styles.channelIcon}><MessageSquare size={22}/></span><div><h3>{channelName}</h3><p>Canal {channel} · {profile?.department||"Geral"}</p></div></div><span className={styles.status} data-open={connection?.state==="open"}>{connection?.state==="open"?"Conectado":connection?.state==="connecting"?"Aguardando pareamento":connection?.configured===false?"Servidor indisponível":connection?"Desconectado":"Consultando"}</span><div className={styles.headerActions}><button type="button" disabled={busy} onClick={()=>void refresh().catch(()=>setNotice("Não foi possível atualizar."))}><RefreshCw size={15}/> Atualizar</button>{admin&&profile&&<button type="button" disabled={busy} onClick={()=>setEditProfile(profile)}><Settings2 size={15}/> Configurar</button>}{admin&&<button className={styles.primaryAction} type="button" disabled={busy||connection?.configured===false} onClick={()=>void pair()}><Plug size={15}/> {connection?.state==="open"?"Verificar recebimento":"Conectar número"}</button>}</div></header>
+    {editProfile&&<div className={styles.pair}><label>Nome do canal<input value={editProfile.name} maxLength={60} onChange={event=>setEditProfile({...editProfile,name:event.target.value})}/></label><label>Departamento para novas conversas<select value={editProfile.department} onChange={event=>setEditProfile({...editProfile,department:event.target.value as ChannelProfile["department"]})}>{["Geral","Comercial","Financeiro","Técnico","PMOC"].map(value=><option key={value}>{value}</option>)}</select></label><button type="button" disabled={busy} onClick={()=>void saveProfile()}>Salvar configuração</button><button type="button" disabled={busy} onClick={()=>setEditProfile(null)}>Cancelar</button></div>}
+    <div className={styles.metrics}><button type="button" aria-pressed={!waitingOnly} onClick={()=>setWaitingOnly(false)}><span className={styles.metricIcon}><Inbox size={19}/></span><span><small>Conversas</small><strong>{items.length}</strong></span></button><button type="button" aria-pressed={waitingOnly} onClick={()=>setWaitingOnly(true)}><span className={styles.metricIcon} data-tone="waiting"><Clock3 size={19}/></span><span><small>Aguardando</small><strong>{waiting}</strong></span></button><small>{nextOffset!==null?"Fila parcial · carregue mais conversas":"Indicadores dos registros carregados"}</small></div>
+    {connection?.qr&&<div className={styles.pair}><p>Abra WhatsApp → Aparelhos conectados → Conectar aparelho.</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={connection.qr} width={240} height={240} alt={"QR Code do WhatsApp "+channel}/></div>}
+    {notice&&<p className={styles.notice} role="status">{notice}</p>}
+    <div className={styles.workspace} data-selected={Boolean(selected)}>
+      <aside className={styles.queue}><div className={styles.queueHeading}><strong>Conversas</strong><small>{visible.length} nesta visão</small></div><label className={styles.search}><Search size={16}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar conversa" aria-label="Buscar conversa neste número"/></label>
+        {visible.map(item=>{const pending=chatQueuePriority(item,Date.now()).waiting;return <button className={styles.contactCard} type="button" key={item.phone} disabled={busy} data-pending={pending} aria-current={selected===item.phone?"true":undefined} onClick={()=>{if(selected===item.phone)return;setThread(null);setSelected(item.phone);setDraft("");requestId.current=null;setNotice("");}}><span className={styles.contactAvatar}>{contactInitials(item.name||item.phone)}</span><span className={styles.contactContent}><span className={styles.contactTitle}><strong>{item.name||item.phone}</strong><time>{shortTime(item.updatedAt)}</time></span><small>{item.phone}</small><span className={styles.preview}>{item.messages.at(-1)?.text||"Sem mensagens"}</span><span className={styles.contactMeta}>{pending?<span className={styles.pending}><Clock3 size={11}/> Aguardando</span>:<small>{item.stage}</small>}</span></span></button>;})}
+        {!visible.length&&<p>Nenhuma conversa neste canal. Novas mensagens recebidas aparecerão aqui.</p>}{nextOffset!==null&&<button type="button" disabled={busy} onClick={()=>void more()}>Carregar mais</button>}
+      </aside>
+      <main className={styles.thread}>
+        {thread?.chat.phone===selected&&selected?<><header><div className={styles.threadIdentity}><button className={styles.backButton} type="button" disabled={busy} onClick={()=>{setSelected("");setThread(null);setDraft("");requestId.current=null;}} aria-label="Voltar à lista"><ArrowLeft size={17}/></button><span className={styles.contactAvatar}>{contactInitials(thread.chat.name||thread.chat.phone)}</span><div><strong>{thread.chat.name||thread.chat.phone}</strong><small>{thread.chat.phone} · {thread.chat.sector}</small></div><span className={styles.channelTag}><MessageSquare size={12}/> {channelName}</span></div><div className={styles.threadActions}><button type="button" disabled={busy||!thread.canManage} onClick={()=>void workflow("claim")}>Assumir</button><select aria-label="Etapa" value={thread.chat.stage} disabled={busy||!thread.canManage} onChange={event=>void workflow("stage",{stage:event.target.value})}>{["Novo contato","Em atendimento","Orçamento","Aguardando cliente","Concluído"].map(value=><option key={value}>{value}</option>)}</select><select aria-label="Transferir setor" value="" disabled={busy||!thread.canManage} onChange={event=>{if(event.target.value)void workflow("transfer",{sector:event.target.value});}}><option value="">Transferir setor</option>{["Geral","Comercial","Financeiro","Técnico","PMOC"].map(value=><option key={value}>{value}</option>)}</select>{thread.canMarkAnswered&&<button type="button" disabled={busy} onClick={()=>void workflow("markAnswered",{inboundId:thread.chat.messages.findLast(message=>message.direction==="in")?.id})}>Marcar respondida</button>}</div></header><div className={styles.messages} role="log">{thread.chat.messages.filter(message=>message.direction==="in"||message.direction==="out"||message.direction==="note"||message.direction==="event").map(message=><article key={message.direction+":"+message.id} data-direction={message.direction}><p>{message.text}</p>{message.mediaKind&&<small>{message.mediaKind} — consulte no aparelho</small>}<small>{new Date(message.at).toLocaleString("pt-BR")} {message.direction==="out"&&(message.deliveryStatus||message.status||"")}{message.direction==="note"?" • Nota interna":message.direction==="event"?" • Registro interno":""}</small></article>)}</div>
+        <div className={styles.composer}><textarea aria-label={"Mensagem pelo WhatsApp "+channel} value={draft} maxLength={3000} disabled={busy||!thread.canReply||connection?.state!=="open"} onChange={event=>{setDraft(event.target.value);requestId.current=null;}} placeholder={thread.canReply?"Responder pelo mesmo número…":"Resposta indisponível"}/><button type="button" disabled={busy||!draft.trim()||!thread.canReply||connection?.state!=="open"} onClick={()=>void send()}><Send size={16}/> Enviar</button></div></>:<div className={styles.empty}>{selected&&<button className={styles.backButton} type="button" onClick={()=>{setSelected("");setThread(null);}}><ArrowLeft size={16}/> Voltar à lista</button>}<span className={styles.emptyIcon}><MessageSquare size={32}/></span><h3>{selected?"Carregando conversa…":"Selecione uma conversa"}</h3><p>{selected?"Consultando o histórico deste atendimento.":"Escolha um atendimento na coluna ao lado para visualizar o histórico e responder pelo número correto."}</p><span className={styles.emptyHint}><ShieldCheck size={15}/> Histórico exclusivo de {channelName}</span></div>}
+      </main>
+    </div><small className={styles.footnote}><ShieldCheck size={13}/> Atendimento manual · Automações, campanhas e download de anexos não disponíveis nos canais adicionais.</small>
+  </section>;
+}
+export function AdditionalWhatsAppInbox({companyId,admin,onMain}:Props){
+  const [channel,setChannel]=useState<AdditionalWhatsAppChannel|"all">("all");
+  const [initialPhone,setInitialPhone]=useState("");
+  const [profiles,setProfiles]=useState<Partial<Record<AdditionalWhatsAppChannel,ChannelProfile>>>({});
+  const updateProfile=useCallback((profile:ChannelProfile)=>setProfiles(previous=>({...previous,[profile.channelId]:profile})),[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    for(const item of channels)void fetch("/api/whatsapp/channels/"+item+"?profile=1",{cache:"no-store",signal:controller.signal,headers:{"X-Proar-Company-ID":companyId}}).then(async response=>{if(!response.ok)return;const data=await response.json() as {profile:ChannelProfile};if(!controller.signal.aborted)updateProfile(data.profile);}).catch(()=>{});
+    return()=>controller.abort();
+  },[companyId,updateProfile]);
+  const open=(row:MultiWhatsAppRow)=>{if(row.channel==="principal"){onMain(row.chat.phone);return;}setInitialPhone(row.chat.phone);setChannel(row.channel);};
+  return <div className={styles.root}><div className={styles.channelNav} role="group" aria-label="Selecionar número de WhatsApp"><button type="button" aria-pressed={channel==="all"} onClick={()=>{setInitialPhone("");setChannel("all");}}><Inbox size={16}/> Todos os números</button><button type="button" onClick={()=>onMain()}><MessageSquare size={15}/> Principal</button>{channels.map(item=><button type="button" key={item} aria-pressed={item===channel} onClick={()=>{setInitialPhone("");setChannel(item);}}><MessageSquare size={15}/>{profiles[item]?.name||"WhatsApp "+item}</button>)}</div>{channel==="all"?<UnifiedWhatsAppQueue companyId={companyId} labels={{principal:"WhatsApp principal","2":profiles["2"]?.name||"WhatsApp 2","3":profiles["3"]?.name||"WhatsApp 3","4":profiles["4"]?.name||"WhatsApp 4"}} onOpen={open}/>:<ChannelInbox key={companyId+":"+channel+":"+initialPhone} companyId={companyId} admin={admin} channel={channel} initialPhone={initialPhone} onProfile={updateProfile}/>}</div>;
+}

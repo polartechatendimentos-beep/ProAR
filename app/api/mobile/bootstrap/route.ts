@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { fieldCustomerNotes } from "@/lib/customer-service-notes";
 import {expiryOfValidatedSession} from "@/lib/mobile-session-expiry";
 import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, hasPermission, sessionCompany } from "../../../../lib/permissions";
@@ -35,10 +36,12 @@ export async function GET(request: NextRequest) {
     }
 
     const customerNames = new Map<string, string>();
+    const customerNotes = new Map<string, ReturnType<typeof fieldCustomerNotes>>();
     for (const customer of Array.isArray(state.customers) ? state.customers : []) {
       const id = String(customer.id ?? "").trim();
       const name = typeof customer.name === "string" ? customer.name.trim() : "";
       if (id && name && !customerNames.has(id)) customerNames.set(id, name);
+      if (id && !customerNotes.has(id)) { const notes = fieldCustomerNotes(customer as Record<string, unknown>); if (notes) customerNotes.set(id, notes); }
     }
     for (const key of keys) {
       const response = await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(key)}&select=payload`, {
@@ -65,6 +68,7 @@ export async function GET(request: NextRequest) {
       return {
         ...order,
         client: customerNames.get(customerId)?.slice(0, 150) || order.client,
+        ...(customerNotes.get(customerId) ? { customerNotes: customerNotes.get(customerId) } : {}),
         editToken: fieldOrderFingerprint(source),
         technicianSignaturePreview: safeSignatureImage(assignedSignatureEmployee(source, state.moduleRecords?.Funcionários || [])?.employeeSignature),
         equipmentOptions: eligibleFieldEquipment(source, state.moduleRecords?.Equipamentos || []).map(item => ({

@@ -42,7 +42,9 @@ test("offline split remains unverified; online confirmation records portions on 
   assert.deepEqual(saved.moduleRecords.Vendas[0].pdvPayments,split);
   assert.equal(saved.moduleRecords.Vendas.length,1);
   assert.equal(saved.moduleRecords.Produtos[0].stockCurrent,3);
-  assert.equal((saved.moduleRecords.Financeiro??[]).length,0);
+  const cashTitles=(saved.moduleRecords.Financeiro??[]).filter(row=>row.sourceType==="PDV à vista");
+  assert.equal(cashTitles.length,1);
+  assert.deepEqual([cashTitles[0].value,cashTitles[0].settledValue,cashTitles[0].status],[300,300,"Recebida"]);
   assert.equal(restore(saved,cmd).replay,true);
   const changed={...cmd,data:{...cmd.data,plannedPayments:[{method:"PIX",amount:300}]}};
   assert.throws(()=>restore(saved,changed),/outra operação|dados diferentes/);
@@ -102,7 +104,7 @@ test("lost online receipt matches net split and cash change, without rebooking i
   assert.equal(recovered.replay,true);
   assert.deepEqual(recovered.state.moduleRecords.Vendas[0].pdvPayments,[{method:"PIX",amount:120},{method:"Dinheiro",amount:180}]);
   assert.equal(recovered.state.moduleRecords.Produtos[0].stockCurrent,3);
-  assert.equal((recovered.state.moduleRecords.Financeiro??[]).length,0);
+  assert.equal((recovered.state.moduleRecords.Financeiro??[]).filter(row=>row.sourceType==="PDV à vista").length,1);
   const changed={...cmd,data:{...cmd.data,plannedPayments:[{method:"PIX",amount:130},{method:"Dinheiro",amount:190}]}};
   assert.throws(()=>restore(saved,changed),error=>error.status===409);
 });
@@ -131,17 +133,20 @@ test("term checkout covers the total without treating the deferred portion as ca
   assert.equal(pdvTermSchedule(200,DEFAULT_PDV_TERMS,pdvSaleDay(new Date("2026-12-01T03:00:00Z")))[0].dueDate,"2026-12-31");
 });
 
-test("term sale derives one receivable on the server without setor Financeiro or false cash entry",()=>{
+test("term sale derives one receivable on the server and books only the paid-now portion as cash",()=>{
   const old=termState();
   const seller={username:"vendedor",can:rule=>rule==="comercial.editar"};
   const saved=prepareOperationalState(old,addTermSale(old),seller,termTime);
   const [title]=saved.moduleRecords.Financeiro;
+  const paidNow=saved.moduleRecords.Financeiro.find(row=>row.sourceType==="PDV à vista");
+  assert.deepEqual([paidNow.value,paidNow.settledValue,paidNow.status],[100,100,"Recebida"]);
   assert.deepEqual([title.saleId,title.customerId,title.transactionType,title.value,title.settledValue,title.status,title.competenceDate,title.dueDate],
     [termId,"C-1","Receber",200,0,"Em aberto","2026-11-30","2026-12-30"]);
   assert.equal(saved.moduleRecords.Vendas[0].pdvTermStartDate,title.competenceDate);
   assert.equal(saved.moduleRecords.Produtos[0].stockCurrent,3);
-  assert.equal(saved.moduleRecords["Razão financeiro"].filter(row=>row.kind==="Baixa").length,0);
-  assert.equal(prepareOperationalState(saved,saved,seller,"2026-12-15T12:00:00Z").moduleRecords.Financeiro.length,1);
+  assert.equal(saved.moduleRecords["Razão financeiro"].filter(row=>row.kind==="Baixa"&&row.titleId===title.id).length,0);
+  assert.equal(saved.moduleRecords["Razão financeiro"].filter(row=>row.kind==="Baixa").reduce((sum,row)=>sum+row.signedValue,0),100);
+  assert.equal(prepareOperationalState(saved,saved,seller,"2026-12-15T12:00:00Z").moduleRecords.Financeiro.length,2);
   const draft=pdvDraftCommand({id:newPdvDraftId(),proposal:{items:[{id:"P-1",quantity:1,unitPrice:300}],customerId:"C-1",discount:0,paymentMethod:"PIX",plannedPayments:termMix}});
   const pending=applyOperationalCommand(old,draft,seller,termTime).state;
   assert.equal(pending.moduleRecords.Financeiro.length,0);
@@ -150,7 +155,7 @@ test("term sale derives one receivable on the server without setor Financeiro or
   const confirmed=prepareOperationalState(pending,next,seller,termTime);
   const replay=applyOperationalCommand(confirmed,draft,seller,termTime);
   assert.equal(replay.replay,true);
-  assert.equal(replay.state.moduleRecords.Financeiro.length,1);
+  assert.equal(replay.state.moduleRecords.Financeiro.length,2);
 });
 
 test("term requires a valid customer and enforces the credit limit across open title balances",()=>{
@@ -180,7 +185,9 @@ test("receivable settles only by an explicit Finance action, and cancellation pr
   const canceled=cancel(saved);
   assert.equal(canceled.moduleRecords.Financeiro[0].status,"Cancelado");
   assert.equal(canceled.moduleRecords.Produtos[0].stockCurrent,4);
-  assert.equal(canceled.moduleRecords["Razão financeiro"].filter(row=>row.kind==="Baixa").length,0);
+  assert.equal(canceled.moduleRecords.Financeiro.find(row=>row.sourceType==="PDV à vista").status,"Cancelado");
+  assert.equal(canceled.moduleRecords["Razão financeiro"].filter(row=>row.kind==="Baixa"&&row.titleId===title.id).length,0);
+  assert.equal(canceled.moduleRecords["Razão financeiro"].filter(row=>["Baixa","Estorno"].includes(row.kind)).reduce((sum,row)=>sum+row.signedValue,0),0);
   assert.throws(()=>applyOperationalCommand(saved,{action:"cancel",recordId:title.id,idempotencyKey:"CANCEL_TERM_DIRECT",data:{reason:"Duplicidade alegada."}},actor,termTime),/Cancele a venda no PDV/);
   const forged=structuredClone(saved);forged.moduleRecords.Financeiro[0].value=201;
   assert.throws(()=>prepareOperationalState(saved,forged,actor,termTime),/gerado pela venda/);
@@ -192,7 +199,7 @@ test("custom terms generate one open receivable per installment without losing a
   const terms={installments:3,firstDueInDays:15,intervalDays:30};
   incoming.moduleRecords.Vendas[0].pdvTerms=terms;
   const saved=prepareOperationalState(old,incoming,actor,termTime);
-  assert.deepEqual(saved.moduleRecords.Financeiro.map(({installmentNumber,value,dueDate,status})=>({installmentNumber,value,dueDate,status})),[
+  assert.deepEqual(saved.moduleRecords.Financeiro.filter(row=>row.sourceType==="PDV a prazo").map(({installmentNumber,value,dueDate,status})=>({installmentNumber,value,dueDate,status})),[
     {installmentNumber:1,value:66.67,dueDate:"2026-12-15",status:"Em aberto"},
     {installmentNumber:2,value:66.67,dueDate:"2027-01-14",status:"Em aberto"},
     {installmentNumber:3,value:66.66,dueDate:"2027-02-13",status:"Em aberto"},

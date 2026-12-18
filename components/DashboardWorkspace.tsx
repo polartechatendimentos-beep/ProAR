@@ -8,11 +8,12 @@ import { orderVisualTone } from "@/lib/proar-visual-status";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
 import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
+import { OverduePanel } from "./OverduePanel";
 
 type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
 type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
 
-export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void }) {
+export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate, onRescheduleOrder }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void; onRescheduleOrder?: (order:Record<string,unknown>,date:string)=>Promise<unknown> }) {
   const [period, setPeriod] = useState("Este mês");
   const [periodRestored, setPeriodRestored] = useState(false);
   useEffect(() => {
@@ -138,12 +139,13 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
       const className=`stat-card dashboard-order-card ${tone}`;
       return onOrderFilter ? <button type="button" className={className} data-dashboard-accent={accent} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} data-dashboard-accent={accent} key={filter}>{content}</article>;
     })}</section>
+    <OverduePanel serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} modules={modules as unknown as Record<string,Record<string,unknown>[]>} onOpen={onPendingSelect} onReschedule={onRescheduleOrder} onShowAllOrders={onOrderFilter?()=>onOrderFilter(scopeFor("Atrasadas")):undefined} onShowAllTitles={canNavigate("Financeiro")?()=>onNavigate("Financeiro"):undefined}/>
     <section className="content-grid">
       <div className="panel orders-panel dashboard-today-orders" data-dashboard-accent="cyan">
         <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button type="button" className="dashboard-today-agenda" onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>
         {todayOrders.length > 0 && <>
-          <div className="table-wrap dashboard-today-table"><table><thead><tr><th>ORDEM</th><th>CLIENTE / UNIDADE</th><th>SERVIÇO</th><th>TÉCNICO</th><th>HORÁRIO</th><th>SITUAÇÃO</th><th /></tr></thead><tbody>
-          {todayOrders.map(o => <tr key={o.id}><td><b className="order-id">{o.id}</b></td><td><div className="client-cell"><span>{o.avatar}</span><div><strong>{o.client}</strong><small>{o.unit}</small></div></div></td><td>{o.service}</td><td><div className="tech"><span>{o.tech.split(" ").map(x => x[0]).slice(0,2).join("")}</span>{o.tech}</div></td><td><div className="time"><Clock3 size={12}/><b>{o.time}</b></div></td><td><span className={`status ${o.tone}`} data-proar-tone={orderVisualTone(o.status)}><i aria-hidden="true"/> {o.status}</span></td><td><button className="more" aria-label={`Abrir ${o.id}`} type="button" onClick={() => openTodayOrder(o)}><ChevronRight size={16}/></button></td></tr>)}
+          <div className="table-wrap dashboard-today-table"><table><thead><tr><th>ORDEM</th><th>CLIENTE / SERVIÇO</th><th>TÉCNICO</th><th>HORÁRIO</th><th>SITUAÇÃO</th><th /></tr></thead><tbody>
+          {todayOrders.map(o => <tr key={o.id}><td><b className="order-id">{o.id}</b></td><td><div className="client-cell" title={`${o.client} • ${o.service} • ${o.unit}`}><span>{o.avatar}</span><div><strong>{o.client}</strong><small>{o.service} • {o.unit}</small></div></div></td><td><div className="tech" title={o.tech}><span>{o.tech.split(" ").map(x => x[0]).slice(0,2).join("")}</span>{o.tech}</div></td><td><div className="time"><Clock3 size={12}/><b>{o.time}</b></div></td><td><span className={`status ${o.tone}`} data-proar-tone={orderVisualTone(o.status)}><i aria-hidden="true"/> {o.status}</span></td><td><button className="more" aria-label={`Abrir ${o.id}`} type="button" onClick={() => openTodayOrder(o)}><ChevronRight size={16}/></button></td></tr>)}
         </tbody></table></div>
           <ul className="dashboard-today-list" aria-label="Ordens de serviço de hoje">
             {todayOrders.map(order => (

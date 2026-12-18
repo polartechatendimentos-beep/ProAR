@@ -5,7 +5,7 @@ import {equipmentWorkRows,usesEquipmentWork,workPhotoKey} from "./order-equipmen
 import {equipmentLabelCategory} from "./order-equipment-label-evidence.ts";
 type Item=Record<string,unknown>;
 const text=(value:unknown,max:number)=>String(value??"").trim().slice(0,max);
-const safeImage=(value:unknown):value is string=>typeof value==="string"&&value.length<=350000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
+const safeImage=(value:unknown):value is string=>typeof value==="string"&&(/^\/api\/os-media\/[a-f0-9]{64}\.(jpg|png|webp)$/.test(value)||(value.length<=350000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)));
 /** Called only after the route authorizes the current order in the tenant state. */
 export function fieldCustomerHistory(order:Item,orders:Item[]) {
   if(typeof order.customerId!=="string"||!order.customerId.trim())return [];

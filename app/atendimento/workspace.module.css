@@ -1231,23 +1231,30 @@
   }
 }
 
-/* Four mailbox accents drawn from the aqua-to-indigo reference. */
+/* Accent per mailbox; keep the base ProAR surfaces and channel semantics. */
 @media (forced-colors: none) {
   .workspace[data-proar-appearance="light"] {
-    --mail-turquesa:#00685a;--mail-petroleo:#086373;--mail-oceano:#185b99;--mail-indigo:#44468b;
+    --mail-roxo:#6b28ad;--mail-verde:#137044;--mail-amarelo:#725400;--mail-laranja:#9c410c;--mail-oceano:#185b99;
+    --mail-roxo-dot:#8c39d3;--mail-verde-dot:#20905d;--mail-amarelo-dot:#edba28;--mail-laranja-dot:#ef7b2e;
   }
   .workspace[data-proar-appearance="dark"] {
-    --mail-turquesa:#70e3cc;--mail-petroleo:#37c9d9;--mail-oceano:#70b8ff;--mail-indigo:#a1a7f6;
+    --mail-roxo:#c59aff;--mail-verde:#6ee7a7;--mail-amarelo:#ffdb65;--mail-laranja:#ff9e61;--mail-oceano:#70b8ff;
+    --mail-roxo-dot:var(--mail-roxo);--mail-verde-dot:var(--mail-verde);--mail-amarelo-dot:var(--mail-amarelo);--mail-laranja-dot:var(--mail-laranja);
   }
-  .workspace [data-mail-tone="turquesa"] {--mailbox-accent:var(--mail-turquesa)}
-  .workspace [data-mail-tone="petroleo"] {--mailbox-accent:var(--mail-petroleo)}
-  .workspace [data-mail-tone="oceano"] {--mailbox-accent:var(--mail-oceano)}
-  .workspace [data-mail-tone="indigo"] {--mailbox-accent:var(--mail-indigo)}
+  .workspace [data-mail-tone="roxo"] {--mailbox-accent:var(--mail-roxo);--mailbox-dot:var(--mail-roxo-dot)}
+  .workspace [data-mail-tone="verde"] {--mailbox-accent:var(--mail-verde);--mailbox-dot:var(--mail-verde-dot)}
+  .workspace [data-mail-tone="amarelo"] {--mailbox-accent:var(--mail-amarelo);--mailbox-dot:var(--mail-amarelo-dot)}
+  .workspace [data-mail-tone="laranja"] {--mailbox-accent:var(--mail-laranja);--mailbox-dot:var(--mail-laranja-dot)}
   .workspace .queueList .queueCard[data-channel=email] {
     --channel-mail:var(--mailbox-accent,var(--mail-oceano));
   }
   .workspace[data-proar-appearance] {--channel-mail:var(--mail-oceano)}
   .workspace .queueControls .channelFilters [data-channel=email] svg {color:var(--mail-oceano)}
+  .workspace .timelineMailCard[data-mail-tone] {
+    border-inline-start:4px solid var(--mailbox-dot);
+    background:color-mix(in srgb,var(--mailbox-dot) 12%,var(--surface));
+  }
+  .workspace .timelineMailCard[data-mail-tone] small {color:var(--mailbox-accent)}
 }
 
 /* Central premium — hierarchy and compact desktop triage; existing channel/priority semantics remain. */
@@ -1532,3 +1539,254 @@
 
 .crmRecoveryPanel {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:12px;background:var(--surface-soft);color:var(--ink)}
 .crmRecoveryPanel h3 {margin:0 0 3px;font-size:16px}.crmRecoveryPanel small {color:var(--muted)}.crmRecoveryMetrics {display:flex;gap:12px;flex-wrap:wrap}.crmRecoveryMetrics span {display:grid;gap:2px;font-size:11px;color:var(--muted)}.crmRecoveryMetrics strong {font-size:19px;color:var(--ink);font-variant-numeric:tabular-nums}.workspace .crmRecoveryPanel button {justify-self:start;min-height:36px}.workspace .crmRecoveryPanel button[aria-pressed=true] {background:var(--blue-soft);color:var(--ink)}
+
+/* Three-panel workbench for the Central. Existing controls keep their handlers. */
+.supervisionDisclosure {margin:0 0 8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);min-width:0}
+.supervisionDisclosure>summary {display:flex;align-items:center;gap:7px;padding:5px 11px;min-height:34px;color:var(--ink);cursor:pointer;font-weight:650;font-size:12px}
+.supervisionDisclosure>summary span {color:var(--muted);font-size:11px;margin-inline-start:auto}
+.supervisionDisclosure>summary::after {content:"›";font-size:16px;rotate:90deg}
+.supervisionDisclosure[open]>summary::after {rotate:-90deg}
+.supervisionDisclosure[open] {padding-bottom:5px}
+.supervisionDisclosure>.deskOverview,.supervisionDisclosure>.nextChat {margin-inline:8px}
+.chatIdentityMeta {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.workspace .chatIdentityMeta .channelBadge {color:var(--green)!important}
+.clientSnapshot {display:grid;gap:10px;margin:0 0 10px;min-width:0}
+.clientSnapshot .chatIdentity {margin:0;padding:3px 0;min-width:0}
+.clientSnapshot .chatIdentity strong,.clientSnapshot .chatIdentity small {display:block;overflow-wrap:anywhere}
+.clientSnapshot .chatIdentity strong {font-size:15px}
+.workspace .clientSnapshot .respondToClient {width:100%;min-height:40px;background:var(--desk-action,var(--blue));color:var(--kbd-on-action,#fff);border-color:var(--desk-control,var(--blue));font-weight:750}
+.clientErpLinks {display:grid;gap:5px;padding-block:9px 7px;border-block:1px solid var(--line)}
+.clientErpLinks h3 {margin:0 0 3px;font-size:13px}
+.workspace .clientErpLinks :is(button,a) {display:flex;align-items:center;justify-content:flex-start;gap:7px;padding:7px 9px;min-height:37px;background:var(--surface-soft);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:12px;font-weight:650;text-align:left}
+.clientErpLinks :is(button,a) svg:first-child {color:var(--blue)}
+.clientErpLinks a svg:last-child {margin-inline-start:auto}
+.workspace .clientErpLinks :is(button,a):hover {border-color:var(--blue)}
+.workspace .assistant .clientMore {margin:6px 0 9px}
+.workspace .clientMore>summary {min-height:34px;align-content:center;color:var(--muted)}
+.workspace .threadTools>summary {display:flex;align-items:center;gap:6px}
+.workspace .conversation .composer textarea {min-height:60px}
+@media(min-width:1101px) {
+ .workspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(255px,27%,420px) minmax(0,1fr) clamp(235px,24%,360px)}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk {height:max(510px,calc(100dvh - 218px));gap:12px}
+ .workspace .assistant:not(.assistantCollapsed) {padding:12px 14px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle {position:static;justify-content:space-between;flex-direction:row-reverse;margin:0 0 9px}
+ .workspace .assistant:not(.assistantCollapsed) .assistantTitle>div {display:block}
+ .workspace .assistantTitle h2 {font-size:17px}
+ .workspace .assistant:not(.assistantCollapsed) .detailTabs {margin-right:0}
+}
+@media(max-width:700px) {
+ .supervisionDisclosure>summary {min-height:40px}
+ .workspace .clientErpLinks :is(button,a) {min-height:44px}
+}
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .conversation .chatHeader {background:var(--surface)!important;box-shadow:none}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .chatIdentityMeta .channelBadge {background:#103d35;color:#98efba!important}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .messages .note {align-self:flex-end;max-width:min(100%,600px)!important;background:#463414!important;border-color:#ac7921!important;color:#fff1d0!important}
+}
+.chatStatusPills {display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.chatStatusPills:empty {display:none}
+.chatStatusPills small {display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:var(--surface-soft);border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px}
+
+/* Atendimento: uma navegação e mais espaço para a leitura. */
+.workspace .content.clearWorkspace {margin-inline:0;max-width:none}
+.clearWorkspace .breadcrumb a {display:inline-flex;gap:5px;align-items:center}
+.clearWorkspace .quickQueuePills {display:grid;grid-template-columns:.85fr 1fr 1.3fr;gap:5px;margin-top:2px}
+.workspace .quickQueuePills button {display:flex;align-items:center;justify-content:center;gap:4px;padding:4px;min-width:0;min-height:34px;font-size:11px;font-weight:700;background:var(--surface);border:1px solid var(--line);color:var(--ink);border-radius:8px}
+.workspace .quickQueuePills button[aria-pressed=true] {border-color:var(--blue);background:var(--blue-soft);box-shadow:inset 0 -2px var(--blue)}
+.workspace .quickQueuePills button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.workspace .queueList .whatsAppFilters summary {min-height:34px;display:flex;align-items:center;gap:6px}
+.workspace .queueList .whatsAppFilters summary span {color:var(--muted);font-size:10px;margin-inline-start:auto;text-align:end}
+.workspace .queueList .priorityBar {justify-content:space-between;border:0;background:transparent;margin:4px 0;padding:2px 1px}
+.workspace .queueList .contact strong {font-size:14px;letter-spacing:-.012em}
+.workspace .conversation .chatHeader h2 {font-size:clamp(17px,1.4vw,22px);letter-spacing:-.018em}
+.workspace .conversation .messages {scroll-padding-block:12px}
+.workspace .conversation .composer {border-top:1px solid var(--line)}
+.workspace .conversation .composer textarea {font-size:14px;line-height:1.5}
+.workspace .conversation .composer [data-compose-mode=note][aria-pressed=true] {outline:2px solid var(--kbd-alert,#b37b23);outline-offset:-2px}
+@media(min-width:1101px) {
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(.deskCollapsed) {grid-template-columns:clamp(255px,24%,355px) minmax(0,1fr) clamp(231px,21%,300px);gap:12px}
+ .workspace .content.clearWorkspace {padding:10px clamp(12px,1.5vw,25px)}
+ .workspace .clearWorkspace .header {margin-bottom:7px;min-height:64px}
+}
+@media(max-width:700px) {
+ .workspace .quickQueuePills button {min-height:44px}
+ .workspace[data-phone-view=conversa] .clearWorkspace .areaBar,
+ .workspace[data-phone-view=ficha] .clearWorkspace .areaBar,
+ .workspace[data-phone-view=conversa] .clearWorkspace .supervisionDisclosure,
+ .workspace[data-phone-view=ficha] .clearWorkspace .supervisionDisclosure {display:none}
+ .workspace[data-phone-view=conversa] .clearWorkspace .header,
+ .workspace[data-phone-view=ficha] .clearWorkspace .header {min-height:0;margin-bottom:5px;padding-block:5px}
+ .workspace[data-phone-view=conversa] .clearWorkspace .headerActions,
+ .workspace[data-phone-view=ficha] .clearWorkspace .headerActions {display:none}
+ .workspace .conversation .composer textarea {font-size:16px}
+}
+
+/* Caixa unificada: a navegação vive na lateral, independente da fila e do chat. */
+.workspace {--inbox-rail-width:66px}
+.workspace .content.clearWorkspace.withInboxRail {margin-inline-start:var(--inbox-rail-width)}
+.inboxRail {box-sizing:border-box;display:flex;position:fixed;inset-block:0;inset-inline-start:0;z-index:25;flex-direction:column;align-items:center;gap:10px;width:var(--inbox-rail-width);padding:12px 5px max(12px,env(safe-area-inset-bottom));border-inline-end:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.inboxRailLinks {display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.workspace .inboxRail :is(.inboxRailLogo,.inboxRailLinks button,.inboxRailMenu summary) {position:relative;box-sizing:border-box;display:grid;place-items:center;padding:0;inline-size:44px;block-size:44px;min-inline-size:44px;min-block-size:44px;margin:0;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--muted);text-decoration:none;cursor:pointer}
+.workspace .inboxRail .inboxRailLogo,.workspace .inboxRailLinks button[aria-current="page"],.workspace .inboxRailMenu[open] summary {color:var(--ink);background:var(--blue-soft);border-color:var(--blue)}
+.workspace .inboxRail :is(button,summary,a):focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+.workspace .inboxRailLinks button:hover {background:var(--surface-soft);color:var(--ink)}
+.inboxRailBadge {position:absolute;inset-block-start:1px;inset-inline-end:1px;min-inline-size:14px;border-radius:99px;padding:1px 2px;text-align:center;background:var(--blue);color:var(--kbd-on-action,#fff);font-size:9px;line-height:1.2}
+.inboxRailMenu {position:relative;margin:0}
+.inboxRailMenu summary::-webkit-details-marker {display:none}
+.inboxRailMenuPanel {position:absolute;inset-inline-start:calc(100% + 7px);inset-block-start:0;z-index:27;display:grid;gap:5px;min-width:178px;max-width:calc(100vw - 70px);padding:9px;border:1px solid var(--line);border-radius:11px;background:var(--surface);box-shadow:0 12px 28px #0003;color:var(--ink)}
+.inboxRailMenu:not([open]) .inboxRailMenuPanel {display:none}
+.inboxRailMenuPanel strong {font-size:12px;padding:4px}
+.workspace .inboxRailMenuPanel :is(a,button) {display:flex;align-items:center;gap:7px;padding:6px;min-height:40px;text-align:start;font-size:12px;background:var(--surface-soft);color:var(--ink);text-decoration:none;border-radius:7px}
+.inboxRailOperator {display:grid;place-items:center;inline-size:34px;block-size:34px;margin-top:auto;border:1px solid var(--line);border-radius:50%;background:var(--blue-soft);font-size:11px;font-weight:700;color:var(--ink)}
+.workspace .withInboxRail .queueList {padding:0}
+.workspace .withInboxRail .queueList .queueCard {margin:0;border:0;border-block-end:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:none}
+.workspace .withInboxRail .queueList .queueCard:hover,.workspace .withInboxRail .queueList .queueCard:has(.contact[aria-current="true"]) {background:var(--blue-soft)}
+.workspace .withInboxRail .queueList .queueCard[data-unread=true] .inboxCardHeader strong {font-weight:800}
+.workspace .withInboxRail .queueList .contact {padding:10px 9px!important;min-inline-size:0;border:0;border-radius:0;box-shadow:none;background:transparent;text-align:start;align-items:flex-start}
+.workspace .withInboxRail .queueList .queueCard:has(.queueDismiss) .contact {padding-inline-end:42px!important}
+.workspace .withInboxRail .queueList .queueCard .queueDismiss {inset-inline-end:4px;inset-block-start:8px;min-height:34px;width:34px}
+.inboxAvatar {position:relative;align-self:flex-start;display:inline-flex;flex:none;padding-inline-end:2px}
+.inboxAvatar i {position:absolute;display:grid;place-items:center;inset-inline-end:0;inset-block-end:-2px;width:17px;height:17px;border:2px solid var(--surface);border-radius:50%;background:var(--blue);color:#fff}
+.inboxAvatar[data-channel=whatsapp] i {background:#128265}
+.inboxCardHeader {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px;width:100%;min-width:0}
+.workspace .inboxCardHeader strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-inline-size:0;font-weight:750}
+.inboxCardHeader time {color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;font-size:10px;text-align:end;white-space:nowrap}
+.inboxStatus {color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;font-size:10px}
+.workspace .withInboxRail .queueList .whatsAppFilters {margin:3px 8px}
+.workspace .withInboxRail .queueList .whatsAppFilters .quickQueuePills {margin-bottom:6px}
+.workspace .withInboxRail .channelFilters {padding:3px;gap:3px;border-radius:10px;background:var(--surface-soft)}
+.workspace .withInboxRail .channelFilters button {min-width:0;padding-inline:4px;gap:3px}
+.workspace .withInboxRail .eligibleQueueAction {border-bottom:0;margin-inline:8px}
+@media(max-width:700px) {
+ .workspace {--inbox-rail-width:52px}
+ .workspace .content.clearWorkspace.withInboxRail {padding:6px 5px 0}
+ .workspace .inboxRail {padding-inline:3px;gap:6px}
+ .workspace .withInboxRail .header {padding:5px 6px;min-width:0;min-height:46px;gap:4px}
+ .workspace .withInboxRail .header h1 {font-size:15px;line-height:1.2}
+ .workspace .withInboxRail .header .breadcrumb,.workspace .withInboxRail .header .operator,.workspace .withInboxRail .header .company,.workspace .withInboxRail .header .focusToggle {display:none}
+ .workspace .withInboxRail .header .headerActions {gap:3px}
+ .workspace .withInboxRail .header :is(.themeToggle,.refresh) span {display:none}
+ .workspace .withInboxRail .header :is(.themeToggle,.refresh) {min-width:33px;min-height:34px;padding:4px}
+ .workspace .withInboxRail .channelFilters .channelCount {display:none}
+ .workspace .withInboxRail .channelFilters button {min-height:40px;font-size:11px}
+ .workspace .withInboxRail .channelFilters button svg {width:11px;flex:none}
+ .workspace .withInboxRail .queueControls {padding:7px;gap:7px}
+ .workspace .withInboxRail .queueTitle h2 {font-size:14px}
+ .workspace .withInboxRail .queueTitle button {min-height:40px}
+ .workspace .withInboxRail .queueList .contact {gap:7px}
+ .workspace .withInboxRail .queueList .contact .contactAvatar {width:34px;height:34px;flex-basis:34px}
+ .workspace .withInboxRail .conversation .chatHeader h2 {font-size:16px}
+ .workspace .withInboxRail .supervisionDisclosure {margin-bottom:6px}
+}
+@media(max-height:500px) {
+ .inboxRail {gap:3px}
+ .inboxRailLinks {gap:0}
+ .inboxRailOperator {display:none}
+}
+
+/* Only linked email metadata is displayed in the mixed history. */
+.timelineMailCard {display:grid;align-self:flex-start;gap:5px;max-width:min(92%,560px);overflow-wrap:anywhere;margin:4px 0;padding:10px;border:1px solid var(--line);border-inline-start:3px solid var(--blue);border-radius:10px;background:var(--surface-soft);color:var(--ink)}
+.timelineMailCard small {display:flex;align-items:center;gap:5px}
+.timelineMailCard span,.timelineEmailCompose small {font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.workspace .timelineMailCard button {justify-self:start;font-size:12px;min-height:34px}
+.timelineChannelSwitch {display:flex;gap:6px;flex-wrap:wrap;padding:6px 9px;border-block-start:1px solid var(--line)}
+.workspace .timelineChannelSwitch button {display:flex;align-items:center;gap:5px;min-height:32px;padding:4px 8px;font-size:12px;background:var(--surface-soft);color:var(--ink)}
+.workspace .timelineChannelSwitch button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
+.timelineEmailCompose {display:grid;gap:6px;min-width:0;padding:8px 10px;background:var(--surface)}
+.timelineEmailCompose div:first-child,.timelineEmailCompose label {display:grid;gap:3px}
+.timelineEmailCompose textarea {min-height:74px;min-width:0;font:inherit;resize:vertical}
+.timelineEmailActions {display:flex;flex-wrap:wrap;gap:6px}
+.workspace .conversation .composer[hidden],.workspace .timelineEmailPane[hidden] {display:none}
+@media(max-width:700px){
+ .workspace .timelineChannelSwitch button,.workspace .timelineMailCard button {min-height:40px}
+}
+/* Preserve name/time hierarchy even with older global contact selectors. */
+.workspace .withInboxRail .queueList .contact .inboxCardHeader {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px;margin:0;max-height:none}
+.workspace .withInboxRail .queueList .contact .inboxAvatar {display:inline-flex;margin:0;max-height:none;overflow:visible}
+@media(max-width:700px) {
+ .workspace[data-phone-view="fila"][data-contact-open="false"] .withInboxRail .mobileNav {display:none}
+}
+
+/* Menu lateral colorido: cada área usa uma cor da paleta ProAR (data-proar-brand). */
+.inboxRailGroup {display:none}
+.inboxRailLabel {display:none}
+.inboxRailIcon {display:grid;place-items:center;inline-size:30px;block-size:30px;border-radius:9px;background:color-mix(in srgb,var(--brand-swatch,var(--blue)) 22%,transparent);color:var(--brand-ink-light,var(--blue))}
+.workspaceDark .inboxRailIcon {background:color-mix(in srgb,var(--brand-swatch,var(--blue)) 34%,transparent);color:var(--brand-ink-dark,var(--blue))}
+.workspace .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary)[data-proar-brand][aria-current="page"],.workspace .inboxRailMenu[open] summary[data-proar-brand] {background:color-mix(in srgb,var(--brand-swatch) 16%,transparent);border-color:color-mix(in srgb,var(--brand-swatch) 70%,transparent);color:var(--ink)}
+.workspace .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary)[aria-current="page"] .inboxRailIcon,.workspace .inboxRailMenu[open] summary .inboxRailIcon {background:var(--brand-swatch,var(--blue));color:#fff}
+.workspace .inboxRailLinks button[data-proar-brand] .inboxRailBadge {background:var(--brand-swatch);color:#fff}
+@media(min-width:1100px) {
+ .workspace {--inbox-rail-width:220px}
+ .workspace .inboxRail {align-items:stretch;padding-inline:12px;gap:6px}
+ .workspace .inboxRailLinks {align-items:stretch;gap:3px}
+ .workspace .inboxRail .inboxRailLogo {inline-size:44px}
+ .inboxRailGroup {display:block;margin:12px 8px 3px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ .inboxRailLabel {display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;font-size:14px;font-weight:600}
+ .workspace.workspace .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary) {display:flex;align-items:center;justify-content:flex-start;gap:10px;inline-size:100%;block-size:42px;padding:0 8px;color:var(--ink)}
+ .workspace .inboxRailLinks button .inboxRailBadge {position:static;min-inline-size:22px;padding:2px 6px;font-size:11px;font-weight:700}
+ .workspace .inboxRailMenu {margin-top:10px}
+ .workspace .inboxRailOperator {align-self:center}
+}
+/* Indicadores da supervisão com cor por tipo. */
+.workspace .deskOverview article[data-overview="mail"] {--accent:var(--brand-swatch-azul-turquesa)}
+.workspace .deskOverview article[data-overview="waiting"] {--accent:var(--brand-swatch-ambar)}
+.workspace .deskOverview article[data-overview="sla"] {--accent:var(--brand-swatch-rosa)}
+.workspace .deskOverview article[data-overview="unread"] {--accent:var(--brand-swatch-azul-oceano)}
+.workspace .deskOverview article[data-overview] {border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.workspace .deskOverview article[data-overview] .overviewIcon {background:color-mix(in srgb,var(--accent) 28%,transparent);color:var(--ink)}
+.workspace .deskOverview article[data-overview] strong {color:var(--accent)}
+
+/* Parte 2: nome completo no menu, Administração colorida, aviso de e-mail só na caixa e abas de Automações. */
+@media(min-width:1100px) {
+ .workspace {--inbox-rail-width:232px}
+ .inboxRailLabel {font-size:13px}
+}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand] {justify-content:flex-start;gap:9px;padding:5px 8px;font-size:13px;font-weight:600}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand] .inboxRailIcon {inline-size:26px;block-size:26px;border-radius:8px;flex:none}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand][aria-current="page"] {background:color-mix(in srgb,var(--brand-swatch) 16%,transparent);outline:1px solid color-mix(in srgb,var(--brand-swatch) 70%,transparent)}
+.workspace .webmailPane[data-dock-hidden="true"] {display:none!important}
+.automationViews {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.workspace .automationViews button {display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);font-size:14px;font-weight:600}
+.workspace .automationViews button[aria-pressed="true"] {background:color-mix(in srgb,var(--brand-swatch-rosa) 22%,transparent);border-color:color-mix(in srgb,var(--brand-swatch-rosa) 70%,transparent);color:var(--ink)}
+.workspace .automationViews button:last-child {margin-inline-start:auto;border-color:var(--line);color:var(--ink)}
+/* Status colors describe the action or condition, never the mailbox identity. */
+@media (forced-colors: none) {
+ .workspace[data-proar-appearance="light"] {
+   --status-success:#096540;--status-info:#1456a5;--status-warning:#795100;
+   --status-error:#aa2626;--status-automation:#6637a8;--status-neutral:#45566d;
+ }
+ .workspace[data-proar-appearance="dark"] {
+   --status-success:#6ee7a7;--status-info:#87bfff;--status-warning:#ffcf65;
+   --status-error:#ff8e8e;--status-automation:#c9abff;--status-neutral:#b1bed1;
+ }
+ .workspace [data-status-tone="success"] {--status-accent:var(--status-success)}
+ .workspace [data-status-tone="info"] {--status-accent:var(--status-info)}
+ .workspace [data-status-tone="warning"] {--status-accent:var(--status-warning)}
+ .workspace [data-status-tone="error"] {--status-accent:var(--status-error)}
+ .workspace [data-status-tone="automation"] {--status-accent:var(--status-automation)}
+ .workspace [data-status-tone="neutral"] {--status-accent:var(--status-neutral)}
+ .workspace.workspace .inboxStatus[data-status-tone] {
+   color:var(--status-accent)!important;
+   background:color-mix(in srgb,var(--status-accent) 10%,var(--surface))!important;
+   border:1px solid color-mix(in srgb,var(--status-accent) 35%,var(--line));
+ }
+}
+
+@media (forced-colors: none) {
+ .workspace.workspace .feedback[data-status-tone] {
+   color:var(--status-accent,var(--ink))!important;
+   border-color:color-mix(in srgb,var(--status-accent) 50%,var(--line))!important;
+   background:color-mix(in srgb,var(--status-accent) 12%,var(--surface))!important;
+ }
+ .workspace.workspace .feedback[data-status-tone]>span {color:var(--status-accent,var(--ink))!important}
+}
+.contextLate {display:flex;align-items:center;gap:6px;margin:10px 0 0;padding:8px 10px;border-radius:9px;background:light-dark(#fff1f2,#3a1820);color:light-dark(#b42335,#ff9aa6);font-size:12px;font-weight:650}
+.contextLateTag,.contextLinkedTag {font-style:normal;font-size:10px;font-weight:750;border-radius:99px;padding:2px 7px;margin-left:6px;vertical-align:1px}
+.contextLateTag {background:light-dark(#fde2e5,#4a1d26);color:light-dark(#b42335,#ff9aa6)}
+.contextLinkedTag {background:light-dark(#e1efff,#132f52);color:light-dark(#1460c4,#8cc2ff)}
+.contextLinkButton {display:inline-flex;align-items:center;gap:5px;margin-top:6px;border:1px solid var(--line);border-radius:8px;background:transparent;padding:5px 9px;font-size:12px;font-weight:650;color:inherit;cursor:pointer}
+.contextLinkButton:disabled {opacity:.55;cursor:wait}
+.linkedOrderCard {margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.linkedOrderCard strong,.linkedOrderCard small {display:block}
+.linkedOrderCard small {margin-top:3px;font-size:12px;opacity:.8}
+.linkedOrderCard[data-late="true"] {border-color:light-dark(#f3b4bc,#7a2d3a)}

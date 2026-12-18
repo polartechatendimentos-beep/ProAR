@@ -55,8 +55,8 @@ test('request access checks selected company and computes write sectors independ
  session=null;assert.equal(access({headers:new Headers()}),null);
 });
 test('a customer opt-out blocks even scheduled outbox sends before any provider call',async()=>{
- const code=await source('../lib/evolution-jobs.ts');let recorded;
- const dispatch=runInNewContext(code+'\ndispatchEvolutionJob',{createHash,Date,JSON,readChat:async()=>({optOut:true}),resolveTenantDb:async()=>({url:'https://db.test',key:'test'}),tenantHeaders:()=>({}),databaseFetch:async(url,options)=>{recorded=JSON.parse(options.body);return Response.json([]);},evolutionConnection:()=>{throw Error('must not call provider');}});
+ const code=(await source('../lib/whatsapp-channel-optout.ts'))+'\n'+(await source('../lib/evolution-jobs.ts'));let recorded;
+ const dispatch=runInNewContext(code+'\ndispatchEvolutionJob',{createHash,Date,JSON,additionalWhatsAppChannels:['2','3','4'],readChat:async(company,phone,channel)=>{assert.equal(company,'a');assert.equal(phone,'5517999990000');return channel==='3'?{optOut:true}:null;},resolveTenantDb:async()=>({url:'https://db.test',key:'test'}),tenantHeaders:()=>({}),databaseFetch:async(url,options)=>{recorded=JSON.parse(options.body);return Response.json([]);},evolutionConnection:()=>{throw Error('must not call provider');}});
  assert.equal((await dispatch('a','reminder:R1','5517999990000','test')).status,'blocked-optout');assert.equal(recorded.payload.status,'blocked-optout');assert.equal(recorded.payload.companyId,'a');
 });
 test('anonymous central and forged webhook requests stop before database or parsing',async()=>{

@@ -1,0 +1,7 @@
+# AUD04 / AUD06 / AUD07 / AUD08 — autenticação
+- O PR 582 inclui a proteção opt-in de login e os indicadores agregados, sobre a correção de sessões já publicada.
+- Antes de habilitar PROAR_AUTH_RATE_LIMIT_ENABLED e PROAR_AUTH_AUDIT_ENABLED, aplicar as migrações proar-aud06-auth-rate-limit.sql e proar-aud07-auth-audit-hourly.sql no banco correto, confirmar conexão e cabeçalho de IP confiável no ambiente Vercel, testar contas válidas e inválidas, redes compartilhadas e resposta 429 em homologação.
+- O painel em Automação 360 consulta somente o domínio canônico da empresa principal, exige administrador, permissão de auditoria, sessão vinculada à empresa e slug e validação de acesso. Não aceita seletor de tenant, não retorna identificadores de host ou IP e não escreve dados.
+- A consulta soma as 24 horas de calendário UTC incluindo hora atual parcial. Coleta opcional e melhor esforço: zero registros não comprova ausência de falhas. Alias, domínios de preview e outros tenants não são incluídos no painel.
+- Não é auditoria individual, detector de ataques, MFA ou revogação de sessões. Limite por IP pode afetar usuários de redes compartilhadas. O guard retorna 503 quando ativo e o contador não pode ser verificado. Definir retenção dos agregados e monitoramento de capacidade antes de uso continuado.
+- Testar autorização HTTP com sessões reais de administrador, funcionário e empresa diferente antes de publicação/ativação. Nenhuma alteração global de RLS ou privilégios de banco nesta entrega.

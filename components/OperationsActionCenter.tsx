@@ -13,17 +13,18 @@ type Props = {
   modules: Record<string, Record<string, unknown>[]>;
   onNavigate: (module: string) => void;
   onPendingSelect?: (item:OperationalAction)=>void;
+  extraActions?: OperationalAction[];
 };
 
-const categories = ["Todas", "OS", "Financeiro", "Estoque", "PMOC", "Fiscal", "Compras", "Comercial", "Aprovação", "Operação"] as const;
+const categories = ["Todas", "OS", "Financeiro", "Estoque", "PMOC", "Fiscal", "Compras", "Comercial", "Aprovação", "Operação", "Equipe"] as const;
 const priorityLabel: Record<number,string> = {1:"Crítica",2:"Atenção",3:"Follow-up"};
 
-export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onPendingSelect }: Props) {
+export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onPendingSelect, extraActions }: Props) {
   const [category,setCategory]=useState<(typeof categories)[number]>("Todas");
   const [priority,setPriority]=useState("Todas");
   const [query,setQuery]=useState("");
   const [groupByModule,setGroupByModule]=useState(false);
-  const actions=useMemo(()=>deriveOperationalActions(serviceOrders,modules),[serviceOrders,modules]);
+  const actions=useMemo(()=>[...(extraActions||[]),...deriveOperationalActions(serviceOrders,modules)],[serviceOrders,modules,extraActions]);
   const summary=useMemo(()=>summarizeOperationalActions(actions),[actions]);
   const command=useMemo(()=>buildCommandCenter(serviceOrders,modules),[serviceOrders,modules]);
   const exceptions=useMemo(()=>deriveExceptionCenter(serviceOrders,modules),[serviceOrders,modules]);

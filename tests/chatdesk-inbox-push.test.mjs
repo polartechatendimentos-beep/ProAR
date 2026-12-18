@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import {createECDH,createPublicKey,verify,randomBytes,hkdfSync,createDecipheriv} from "node:crypto";
+import {safePushEndpoint,pushKeys,vapidHeader,changedInbox,sendInboxPush,encryptPushPayload,notificationPayload,validatePushSubscriptionKeys,allowedPushOperator,pushTestEligibility,inboxConversationTarget,resolveInboxConversationTarget,inboxInboundKey,selectImmediateInbound} from "../lib/chatdesk-inbox-push.ts";
+// getPrivateKey() drops a leading zero byte about once in 300 keys, and
+// pushKeys requires 32 bytes, so regenerate until the fixture key is full size.
+const ecdh=createECDH("prime256v1");do ecdh.generateKeys();while(ecdh.getPrivateKey().length!==32);
+const key=ecdh.getPrivateKey().toString("base64url"),endpoint="https://fcm.googleapis.com/fcm/send/example-test-only";
+assert.equal(safePushEndpoint(endpoint),endpoint);
+for(const bad of ["http://fcm.googleapis.com/fcm/send/example","https://fcm.googleapis.com.evil.example/fcm/send/example","https://fcm.googleapis.com@evil.example/fcm/send/example","https://127.0.0.1/test/example","https://fcm.googleapis.com:444/fcm/send/example"])assert.throws(()=>safePushEndpoint(bad));
+const keys=pushKeys(key);
+assert.equal(keys.publicKey,ecdh.getPublicKey().toString("base64url"));
+const auth=vapidHeader(endpoint,key,"mailto:push@example.com",1000000);
+const jwt=auth.match(/^vapid t=([^,]+), k=/)[1],parts=jwt.split(".");
+assert.equal(JSON.parse(Buffer.from(parts[1],"base64url").toString()).aud,"https://fcm.googleapis.com");
+assert.equal(verify("sha256",Buffer.from(parts.slice(0,2).join(".")),{key:createPublicKey(keys.privateKey),dsaEncoding:"ieee-p1363"},Buffer.from(parts[2],"base64url")),true);
+let invoked=false;
+const result=await sendInboxPush(endpoint,key,"mailto:push@example.com",async(url,options)=>{invoked=true;assert.equal(url,endpoint);assert.equal(options.method,"POST");assert.equal(options.redirect,"error");assert.equal(options.body,undefined);assert.equal(options.headers.TTL,"120");return new Response(null,{status:201});});
+assert.equal(invoked,true);assert.equal(result,"accepted");
+assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async()=>new Response(null,{status:410})),"expired");
+const old={wa:["a"],mail:{one:"1:12",two:"2:2"}};
+assert.equal(changedInbox(old,{wa:["a"],mail:{one:"1:12"}}).changed,false);
+const changed=changedInbox(old,{wa:["a","b"],mail:{one:"1:13"}});
+assert.equal(changed.whatsapp,true);assert.equal(changed.email,true);assert.equal(changed.cursor.mail.two,"2:2");
+assert.equal(changedInbox(changed.cursor,{wa:["b"],mail:{one:"1:13"}}).changed,false);
+const reset=changedInbox(old,{wa:[],mail:{one:"3:1"}});
+assert.equal(reset.email,false);assert.equal(reset.cursor.mail.one,"3:1");
+console.log("Web Push: endpoints, assinatura VAPID, entrega simulada, deduplicação e marcadores IMAP.");
+
+const client=createECDH("prime256v1");client.generateKeys();
+const clientAuth=randomBytes(16);
+const subscription={p256dh:client.getPublicKey().toString("base64url"),auth:clientAuth.toString("base64url")};
+assert.deepEqual(validatePushSubscriptionKeys(subscription),subscription);
+assert.throws(()=>validatePushSubscriptionKeys({...subscription,auth:"bad"}));
+assert.deepEqual(notificationPayload("email",false,{sender:"Cliente",subject:"Orçamento"}),{channel:"email"});
+const payload=notificationPayload("whatsapp",true,{sender:"Cliente",excerpt:"Solicito uma instalação"});
+assert.deepEqual(payload,{channel:"whatsapp",preview:{sender:"Cliente",excerpt:"Solicito uma instalação"}});
+assert.deepEqual(notificationPayload("email",true,{sender:"Empresa",subject:"Solicitação",excerpt:"Não incluir corpo"}),{channel:"email",preview:{sender:"Empresa",subject:"Solicitação"}});
+const encrypted=encryptPushPayload(subscription,payload);
+assert.equal(encrypted.includes(Buffer.from("Solicito uma instalação")),false);
+const salt=encrypted.subarray(0,16),pub=encrypted.subarray(21,86),ciphertext=encrypted.subarray(86);
+assert.equal(encrypted.readUInt32BE(16),4096);
+assert.equal(encrypted[20],65);
+const hk=(ikm,s,info,len)=>Buffer.from(hkdfSync("sha256",ikm,s,info,len));
+const ikm=hk(client.computeSecret(pub),clientAuth,Buffer.concat([Buffer.from("WebPush: info\0"),client.getPublicKey(),pub]),32);
+const decipher=createDecipheriv("aes-128-gcm",hk(ikm,salt,Buffer.from("Content-Encoding: aes128gcm\0"),16),hk(ikm,salt,Buffer.from("Content-Encoding: nonce\0"),12));
+decipher.setAuthTag(ciphertext.subarray(-16));
+const decoded=Buffer.concat([decipher.update(ciphertext.subarray(0,-16)),decipher.final()]);
+assert.equal(decoded.at(-1),2);
+assert.deepEqual(JSON.parse(decoded.subarray(0,-1).toString()),payload);
+assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async(url,options)=>{assert.equal(options.headers["Content-Encoding"],"aes128gcm");assert.equal(options.headers.Topic,"proar-whatsapp");assert.ok(options.body instanceof Uint8Array);return new Response(null,{status:201});},{keys:subscription,payload}),"accepted");
+
+assert.equal(allowedPushOperator("tiago.viana","tiago.viana","admin"),true);
+assert.equal(allowedPushOperator("Tiago.Viana","tiago.viana","admin"),true);
+assert.equal(allowedPushOperator("admin","tiago.viana","admin"),true);
+assert.equal(allowedPushOperator("Tiago Viana","tiago.viana","admin"),false);
+assert.equal(allowedPushOperator("outro","tiago.viana","admin"),false);
+assert.equal(allowedPushOperator("admin","","admin"),false);
+assert.equal(allowedPushOperator("admin","tiago.viana","gestor-configurado"),false);
+
+const lease={actor:"admin",endpoint,until:120000};
+assert.equal(pushTestEligibility(lease,"admin",endpoint,10000),"ready");
+assert.equal(pushTestEligibility(lease,"other",endpoint,10000),"inactive");
+assert.equal(pushTestEligibility(lease,"admin","https://fcm.googleapis.com/other",10000),"inactive");
+assert.equal(pushTestEligibility(lease,"admin",endpoint,120000),"inactive");
+assert.equal(pushTestEligibility({...lease,lastTestAt:10000},"admin",endpoint,69999),"rate_limited");
+assert.equal(pushTestEligibility({...lease,lastTestAt:10000},"admin",endpoint,70000),"ready");
+assert.equal(await sendInboxPush(endpoint,key,"mailto:push@example.com",async(url,options)=>{
+ assert.equal(options.headers.Topic,"proar-test");assert.equal(options.headers["Content-Encoding"],"aes128gcm");
+ return new Response(null,{status:201});
+},{keys:subscription,payload:{channel:"test"}}),"accepted");
+
+const targetSecret="fixture-secret-for-notification-routing-2026";
+const targetPhone="5517999991234";
+const target=inboxConversationTarget("empresa-a",targetPhone,targetSecret);
+assert.match(target,/^[a-f0-9]{64}$/);
+assert.equal(target.includes(targetPhone),false);
+assert.notEqual(target,inboxConversationTarget("empresa-b",targetPhone,targetSecret));
+assert.notEqual(target,inboxConversationTarget("empresa-a",targetPhone,targetSecret+"other"));
+assert.equal(resolveInboxConversationTarget(target,"empresa-a",["5517999999999",targetPhone],targetSecret),targetPhone);
+assert.equal(resolveInboxConversationTarget(target,"empresa-b",[targetPhone],targetSecret),null);
+assert.equal(resolveInboxConversationTarget(target,"empresa-a",["5517999999999"],targetSecret),null);
+assert.equal(resolveInboxConversationTarget("https://example.com","empresa-a",[targetPhone],targetSecret),null);
+assert.throws(()=>inboxConversationTarget("empresa-a","abc",targetSecret));
+assert.throws(()=>inboxConversationTarget("empresa-a",targetPhone,"short"));
+
+const eventTime=Date.parse("2026-12-13T18:00:00Z");
+const immediateEvent={phone:"5517999991234",id:"message-new",at:new Date(eventTime-1000).toISOString(),name:"Cliente teste",text:"Teste"};
+const immediateLease={started:eventTime-60000,until:eventTime+60000,cursor:{wa:[],mail:{}}};
+const candidate=selectImmediateInbound([immediateEvent],immediateLease,eventTime);
+assert.equal(candidate.key,inboxInboundKey(immediateEvent.phone,immediateEvent.id));
+assert.equal(selectImmediateInbound([immediateEvent],{...immediateLease,cursor:{wa:[candidate.key],mail:{}}},eventTime),null);
+assert.equal(selectImmediateInbound([immediateEvent],{...immediateLease,until:eventTime},eventTime),null);
+assert.equal(selectImmediateInbound([{...immediateEvent,at:new Date(eventTime-60001).toISOString()}],immediateLease,eventTime),null);
+assert.equal(selectImmediateInbound([{...immediateEvent,phone:"invalid"}],immediateLease,eventTime),null);
+assert.equal(selectImmediateInbound([{...immediateEvent,at:new Date(eventTime+300001).toISOString()}],immediateLease,eventTime),null);
+assert.equal(selectImmediateInbound([immediateEvent,{...immediateEvent,id:"newest",at:new Date(eventTime).toISOString()}],immediateLease,eventTime).event.id,"newest");
+assert.equal(changedInbox({wa:[candidate.key],mail:{}},{wa:[candidate.key],mail:{}}).whatsapp,false);

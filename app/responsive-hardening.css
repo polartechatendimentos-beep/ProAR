@@ -227,7 +227,8 @@ html[data-proar-experience="mobile"] .mobile-dedicated-experience .page-content{
  width:100%!important;
  max-width:720px!important;
  margin:0 auto!important;
- padding:10px 10px calc(var(--proar-mobile-nav-space) + 16px + env(safe-area-inset-bottom))!important;
+ /* espaço extra para o botão do assistente não cobrir o último card */
+ padding:10px 10px calc(var(--proar-mobile-nav-space) + 72px + env(safe-area-inset-bottom))!important;
 }
 html[data-proar-experience="mobile"] .mobile-dedicated-experience footer{
  display:none!important;

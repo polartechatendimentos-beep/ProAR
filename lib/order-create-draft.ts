@@ -1,7 +1,7 @@
 import type { HierarchySelection } from "./customer-hierarchy";
 
 export type OrderCreateFields = {
-  selectedClient: string; selectedClientId: string; unit: string; sector: string; room: string;
+  selectedClient: string; selectedClientId: string; unit: string; sector: string; room: string; orderObservations?: string;
   hierarchyLocation: HierarchySelection | null; orderAddressOverride: string | null;
   tech: string; date: string; time: string; description: string;
   orderPriority: "Baixa" | "Normal" | "Alta" | "Urgente"; orderServiceType: string;
@@ -14,6 +14,62 @@ export type OrderCreateFields = {
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 type Draft = { version: 1; id: string; fields: OrderCreateFields };
+
+// Keep the primary shared draft authoritative. A quota failure may use a tab-local
+// copy, bound to the exact primary version observed before the failed write.
+type TemporaryDraft = { base: string | null; value: string };
+const isQuotaError = (e: unknown) => e instanceof Error && (e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
+export function orderCreateDraftStorage(primary: () => Store, temporary: () => Store) {
+  const fallbackKey = (key: string) => key + ":temporary-v1";
+  let tabLocal = false;
+  function readFallback(key: string): TemporaryDraft | null {
+    let raw: string | null;
+    try { raw = temporary().getItem(fallbackKey(key)); } catch { return null; }
+    if (raw === null) return null;
+    const entry: unknown = JSON.parse(raw);
+    if (!object(entry) || !(entry.base === null || typeof entry.base === "string") || typeof entry.value !== "string") throw new Error("Rascunho temporário incompatível.");
+    return {base:entry.base,value:entry.value};
+  }
+  function inspect(key: string) {
+    const shared = primary().getItem(key), fallback = readFallback(key);
+    if (fallback && fallback.base !== shared && fallback.value !== shared) throw new Error("O rascunho mudou em outra aba. Confira a versão antes de enviar.");
+    tabLocal = Boolean(fallback);
+    return {shared,fallback};
+  }
+  return {
+    getItem(key: string) { const {shared,fallback}=inspect(key); return fallback?.value ?? shared; },
+    setItem(key: string,value: string) {
+      const {shared,fallback}=inspect(key);
+      if (!fallback) {
+        try { primary().setItem(key,value); tabLocal=false; return; }
+        catch (error) { if (!isQuotaError(error)) throw error; }
+      }
+      if (primary().getItem(key)!==shared) throw new Error("O rascunho mudou em outra aba. Confira a versão antes de enviar.");
+      try { temporary().setItem(fallbackKey(key),JSON.stringify({base:shared,value})); }
+      catch { throw new Error("O armazenamento do navegador está cheio ou indisponível, inclusive nesta aba."); }
+      tabLocal=true;
+    },
+    removeItem(key: string) {
+      const {shared,fallback}=inspect(key);
+      // Never erase a different tab's newer primary copy.
+      if (fallback) {
+        if (shared!==null) primary().removeItem(key);
+        temporary().removeItem(fallbackKey(key));
+      } else primary().removeItem(key);
+      tabLocal=false;
+    },
+    isTemporary() { return tabLocal; }
+  };
+}
+
+export function orderDraftFailureMessage(error: unknown) {
+  if (isQuotaError(error)) return "Armazenamento do navegador cheio. Libere espaço sem apagar rascunhos pendentes.";
+  if (error instanceof Error && error.name==="SecurityError") return "O navegador bloqueou o armazenamento local. Confira as permissões deste site.";
+  const message=error instanceof Error?error.message:"";
+  if (/^O rascunho mudou em outra aba|^Rascunho (temporário incompatível|incompatível|muito grande)|^O armazenamento do navegador/.test(message)) return message;
+  return "Não foi possível guardar o rascunho neste aparelho. Os campos preenchidos foram mantidos.";
+}
+
 export const orderCreateDraftKey = (scope: string) => scope ? `os-create-form:${scope}` : "";
 export const validOrderCreationToken = (value: unknown): value is string =>
   typeof value === "string" && /^[a-zA-Z0-9-]{12,100}$/.test(value);
@@ -26,7 +82,7 @@ const flagFields = "orderPmocRepeat orderNpsEnabled orderWhatsappEnabled orderWh
 const maxLength = 80_000;
 
 function validFields(v: unknown): v is OrderCreateFields {
-  if (!object(v) || !textFields.every(k => typeof v[k] === "string") || !flagFields.every(k => typeof v[k] === "boolean") ||
+  if (!object(v) || !textFields.every(k => typeof v[k] === "string") || (v.orderObservations !== undefined && typeof v.orderObservations !== "string") || !flagFields.every(k => typeof v[k] === "boolean") ||
     !["Baixa","Normal","Alta","Urgente"].includes(String(v.orderPriority)) ||
     !nonNegative(v.orderDiscount) || !nonNegative(v.orderReminderHours) ||
     !strings(v.selectedEquipmentIds) || !strings(v.selectedCatalogIds) || !object(v.catalogQuantities) ||

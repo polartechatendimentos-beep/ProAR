@@ -31,7 +31,7 @@ test("editor mantém um botão de check-in, etapas ocultáveis e a confirmação
  assert.equal((source.match(/execute\("finish"\)/g)||[]).length,1);
  assert.equal((source.match(/execute\("save"\)/g)||[]).length,1);
  assert.match(source,/if\(action!=="start"&&!order\.checkInAt\)/);
- assert.match(source,/if\(!report\.trim\(\)\)\{jumpTo\("executedService"\);return;\}if\(!online\)\{changeStep\("conclusao"\);return;\}void execute\("save"\)/);
+ assert.match(source,/if\(!report\.trim\(\)\)\{setNotice\("Informe o serviço executado antes de registrar\."\);jumpTo\("executedService"\);return;\}if\(!online\)\{setNotice\("Sem internet\. O relatório continua no rascunho deste aparelho\."\);changeStep\("conclusao"\);return;\}void execute\("save"\)/);
  assert.match(source,/sent\.command\.action==="save"\?"conclusao":undefined/);
  const shell=readFileSync(new URL("../components/ProARFieldMobile.tsx",import.meta.url),"utf8");
  assert.match(shell,/initialStep=\{executionSavedFor===current.id\?"conclusao":undefined\}/);

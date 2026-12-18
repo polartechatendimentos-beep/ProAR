@@ -24,6 +24,8 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
       onChange({...profile,catalog:event.target.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)});
     }}/></label>
     <small>Até 20 serviços. Não inclua preços, garantias ou promessas de prazo nesses nomes.</small>
+    <label>Link de avaliação no Google (opcional)<input type="url" inputMode="url" value={profile.googleReviewUrl??""} maxLength={300} placeholder="https://g.page/r/..." onChange={event=>onChange({...profile,googleReviewUrl:event.target.value})}/></label>
+    <small>Depois de responder à pesquisa da OS, todo cliente vê um convite opcional para avaliar no Google, qualquer que seja a nota. Copie o link em Perfil da Empresa no Google → Pedir avaliações.</small>
     <div role="group" aria-label="Setores para triagem automática">
       <strong>Setores para triagem automática</strong>
       {profileDepartments.map(sector=><label key={sector}><input type="checkbox" checked={profile.departments.includes(sector)} disabled={sector==="Geral"} onChange={event=>onChange({...profile,departments:event.target.checked?[...profile.departments,sector]:profile.departments.filter(item=>item!==sector)})}/>{sector}</label>)}

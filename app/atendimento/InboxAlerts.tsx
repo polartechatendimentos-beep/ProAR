@@ -5,10 +5,11 @@ import {observeInbox,type InboxSignal,type AlertCursor} from "@/lib/operational-
 import {latestChatInbound} from "@/lib/chatdesk-next-action";
 import type {ChatConversation} from "@/lib/chatdesk-local";
 import type {MailInbox,MailPreview} from "@/lib/chatdesk-inbox";
+import {InboxPushSettings} from "./InboxPushSettings";
 import styles from "./inbox-alerts.module.css";
 
 type Entry={channel:"whatsapp"|"email";key:string;target:string};
-export function InboxAlerts({chats,inbox,onOpenChat,onOpenMail,onOpenBox}:{chats:ChatConversation[];inbox:MailInbox;onOpenChat:(phone:string)=>void;onOpenMail:(message:MailPreview)=>void;onOpenBox:()=>void}) {
+export function InboxAlerts({companyId,chats,inbox,onOpenChat,onOpenMail,onOpenBox}:{companyId:string;chats:ChatConversation[];inbox:MailInbox;onOpenChat:(phone:string)=>void;onOpenMail:(message:MailPreview)=>void;onOpenBox:()=>void}) {
   const mail=inbox.items;
   const [alerts,setAlerts]=useState<Entry[]>([]);
   const [open,setOpen]=useState(false);
@@ -63,7 +64,8 @@ export function InboxAlerts({chats,inbox,onOpenChat,onOpenMail,onOpenBox}:{chats
         }
         setAlerts(previous=>previous.filter(row=>row.key!==entry.key||row.channel!==entry.channel));setOpen(false);
       }}>{entry.channel==="email"?<Mail size={16} aria-hidden="true"/>:<MessageSquare size={16} aria-hidden="true"/>}{entry.channel==="email"?"Novo e-mail":"Nova mensagem no WhatsApp"}</button></li>)}</ul>:<p>Nenhum aviso novo nesta sessão.</p>}
-      <small>Atualiza enquanto a Central está aberta e visível.</small>
+      <small>A lista de avisos internos atualiza enquanto a Central está visível.</small>
+      <InboxPushSettings companyId={companyId}/>
     </section>}
   </div>;
 }

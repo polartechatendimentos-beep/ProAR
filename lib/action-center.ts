@@ -1,6 +1,18 @@
+import { installationsWithoutMaintenance, pmocContractsExpiring } from "./commercial-opportunities.ts";
+import { weeklyRevenueDrop } from "./demand-trends.ts";
+import { deriveWorkforceExceptions } from "./workforce-exceptions.ts";
+import { budgetExpiry } from "./budget-insights.ts";
+import { duplicateOrderItems } from "./order-guards.ts";
+import { purchaseHasStockLink, saleHasFinanceLink } from "./operational-links.ts";
 import { agendaToday } from "./agenda-calendar.ts";
 import { operationalVisitIssue } from "./operational-follow-through.ts";
 import { certificateHealth, brazilDay, type ProcurementData } from "./procurement-readiness.ts";
+
+/** Datas ISO (aaaa-mm-dd) aparecem para o usuário como dd/mm/aaaa. */
+const brDate = (value?: string | null) => {
+  const raw = String(value || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw.split("-").reverse().join("/") : String(value || "");
+};
 export type OperationalActionTone = "blue" | "amber" | "red";
 
 export type OperationalAction = {
@@ -10,7 +22,7 @@ export type OperationalAction = {
   module: string;
   tone: OperationalActionTone;
   priority: 1 | 2 | 3;
-  category: "OS" | "Financeiro" | "Estoque" | "PMOC" | "Fiscal" | "Compras" | "Comercial" | "Aprovação" | "Operação";
+  category: "OS" | "Financeiro" | "Estoque" | "PMOC" | "Fiscal" | "Compras" | "Comercial" | "Aprovação" | "Operação" | "Equipe";
   dueDate?: string;
   recordId?: string;
 };
@@ -30,10 +42,10 @@ function deriveWorkflowSuggestions(serviceOrders: GenericRecord[], modules: Reco
     if(/conclu[ií]d/i.test(String(order.status||""))&&!/^(autorizada|emitida|cancelada)$/i.test(String(order.nfseStatus||"").trim())) items.push({id:`wf-os-fiscal-${order.id}`,title:`OS concluída aguardando faturamento • ${order.id}`,detail:[order.client,"Preparar documento fiscal e financeiro"].filter(Boolean).join(" • "),module:"Fiscal",priority:2,sourceId:String(order.id||"")});
   }
   for(const purchase of modules.Compras||[]){
-    if(/recebid|conclu[ií]d/i.test(String(purchase.status||""))&&!purchase.stockMovementId) items.push({id:`wf-purchase-stock-${purchase.id}`,title:`Compra recebida sem entrada de estoque • ${purchase.name||purchase.id}`,detail:"Confirme a entrada física para atualizar estoque e rastreabilidade.",module:"Estoque",priority:1,sourceId:String(purchase.id||"")});
+    if(/recebid|conclu[ií]d/i.test(String(purchase.status||""))&&!purchaseHasStockLink(purchase,modules)) items.push({id:`wf-purchase-stock-${purchase.id}`,title:`Compra recebida sem entrada de estoque • ${purchase.name||purchase.id}`,detail:"Confirme a entrada física para atualizar estoque e rastreabilidade.",module:"Estoque",priority:1,sourceId:String(purchase.id||"")});
   }
   for(const sale of modules.Vendas||[]){
-    if(/confirmad|conclu[ií]d/i.test(String(sale.status||""))&&!sale.financialRecordId) items.push({id:`wf-sale-finance-${sale.id}`,title:`Venda sem vínculo financeiro • ${sale.name||sale.id}`,detail:"Gerar ou vincular o título financeiro da venda.",module:"Financeiro",priority:1,sourceId:String(sale.id||"")});
+    if(/confirmad|conclu[ií]d/i.test(String(sale.status||""))&&!saleHasFinanceLink(sale,modules)) items.push({id:`wf-sale-finance-${sale.id}`,title:`Venda sem vínculo financeiro • ${sale.name||sale.id}`,detail:"Gerar ou vincular o título financeiro da venda.",module:"Financeiro",priority:1,sourceId:String(sale.id||"")});
   }
   return items;
 }
@@ -90,8 +102,36 @@ export function deriveOperationalActions(
   }
 
 
+  // Item 209: contrato PMOC vencendo em 60 dias (ou vencido há até 15).
+  for (const { plan, days } of pmocContractsExpiring(modules.PMOC || [], today)) {
+    actions.push({ id: `pmoc-contract-${plan.id}`, title: `${days < 0 ? "Contrato PMOC vencido" : `Contrato PMOC vence em ${days} dia${days === 1 ? "" : "s"}`} • ${plan.client || plan.name || plan.id}`, detail: `Fim em ${String(plan.expiresAt).split("-").reverse().join("/")}. Envie a proposta de renovação.`, module: "PMOC e conformidade", tone: days <= 15 ? "red" : "amber", priority: days <= 15 ? 1 : 2, category: "Comercial", dueDate: String(plan.expiresAt), recordId: String(plan.id) });
+  }
+  // Item 213: instalação sem contrato de manutenção.
+  for (const item of installationsWithoutMaintenance(serviceOrders, modules.PMOC || [], today, 5)) {
+    actions.push({ id: `cross-sell-${item.orderId}`, title: `Ofereça manutenção • ${item.client}`, detail: `Instalação concluída em ${item.installedAt.split("-").reverse().join("/")} (${item.days} dias) sem PMOC nem manutenção depois.`, module: "Clientes", tone: "blue", priority: 3, category: "Comercial", recordId: item.customerId || item.orderId });
+  }
+  // Item 382: queda forte da receita lançada na semana.
+  const revenueDrop = weeklyRevenueDrop(modules.Financeiro || [], today);
+  if (revenueDrop) actions.push({ id: "revenue-weekly-drop", title: `Receita da semana ${revenueDrop.drop}% abaixo da média`, detail: `R$ ${revenueDrop.current.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} lançados nesta semana contra média de R$ ${revenueDrop.average.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} nas 8 anteriores. Confira OS concluídas sem cobrança e orçamentos parados.`, module: "Financeiro", tone: "amber", priority: 2, category: "Financeiro", recordId: "revenue-weekly-drop" });
+  // Item 349: NRs, ASO e CNH vencendo em 30 dias ou vencidas.
+  for (const item of deriveWorkforceExceptions(modules["Funcionários"] || [], [], now)) {
+    if (!item.id.startsWith("doc-")) continue;
+    actions.push({ id: item.id, title: `${item.title} • ${item.employee}`, detail: item.detail, module: "Funcionários", tone: item.severity === "critical" ? "red" : "amber", priority: item.severity === "critical" ? 1 : 2, category: "Equipe", recordId: item.id });
+  }
   for (const order of serviceOrders || []) {
     const status = String(order.status || "");
+    // Item 1: OS concluída sem serviço e sem valor nunca vira cobrança sozinha.
+    if (/conclu[ií]da/i.test(status) && !order.certameId && order.noCharge !== true && !/emitid|autorizad/i.test(String(order.nfseStatus || ""))
+      && !(modules.Financeiro || []).some(row => row.serviceOrderId === order.id && Number(row.value || 0) > 0)
+      && !(Array.isArray(order.catalogItems) && order.catalogItems.length) && !(Array.isArray(order.contractItems) && order.contractItems.length)
+      && !(Number(order.total || order.nfseValue || 0) > 0)) {
+      actions.push({ id:`order-no-value-${order.id}`, title:`OS concluída sem serviço nem valor • ${order.id}`, detail:[order.client, order.service, "Lance o serviço ou marque como sem cobrança"].filter(Boolean).join(" • "), module:"Ordens de serviço", tone:"red", priority:1, category:"Financeiro", recordId:String(order.id || "") });
+    }
+    // Item 6: mesmo item lançado duas vezes.
+    const duplicated = duplicateOrderItems(order);
+    if (duplicated.length && !/cancelad/i.test(status)) {
+      actions.push({ id:`order-duplicate-${order.id}`, title:`Item repetido na OS • ${order.id}`, detail:`${duplicated.join(", ")} aparece mais de uma vez. Confira antes de cobrar.`, module:"Ordens de serviço", tone:"amber", priority:2, category:"Financeiro", recordId:String(order.id || "") });
+    }
     const quoteHandoff = order.diagnosticQuoteHandoff && typeof order.diagnosticQuoteHandoff === "object" ? order.diagnosticQuoteHandoff as GenericRecord : null;
     const purchaseHandoff = order.diagnosticPurchaseHandoff && typeof order.diagnosticPurchaseHandoff === "object" ? order.diagnosticPurchaseHandoff as GenericRecord : null;
     if (quoteHandoff && !/conclu[ií]d|convertid|cancelad/i.test(String(quoteHandoff.status || ""))) {
@@ -136,7 +176,7 @@ export function deriveOperationalActions(
       actions.push({
         id: `os-overdue-${order.id}`,
         title: `OS atrasada • ${order.id}`,
-        detail: [order.client, order.service, orderDate].filter(Boolean).join(" • "),
+        detail: [order.client, order.service, brDate(orderDate)].filter(Boolean).join(" • "),
         module: "Ordens de serviço",
         tone: "red",
         priority: 1,
@@ -198,7 +238,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `finance-overdue-${recordId}`,
             title: `Título vencido • ${record.name || recordId}`,
-            detail: [record.client, dueDate, `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(dueDate), `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
             module: "Financeiro",
             tone: "red",
             priority: 1,
@@ -210,7 +250,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `finance-due-${recordId}`,
             title: `Título vence em breve • ${record.name || recordId}`,
-            detail: [record.client, dueDate, `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(dueDate), `Saldo R$ ${outstanding(record).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`].filter(Boolean).join(" • "),
             module: "Financeiro",
             tone: "amber",
             priority: 2,
@@ -234,13 +274,23 @@ export function deriveOperationalActions(
         });
       }
 
+      // Item 82: garantia da instalação perto de acabar — momento de oferecer contrato de manutenção.
+      if (module === "Equipamentos" && record.installationDate && Number(record.warrantyMonths) > 0 && !/inativ|baixad|descart/i.test(String(record.status || ""))) {
+        const start = new Date(`${String(record.installationDate).slice(0, 10)}T12:00:00Z`);
+        if (Number.isFinite(start.getTime())) {
+          start.setUTCMonth(start.getUTCMonth() + Number(record.warrantyMonths));
+          const end = start.toISOString().slice(0, 10);
+          const days = daysBetween(today, end);
+          if (days <= 30 && days >= -15) actions.push({ id: `warranty-${recordId}`, title: `${days < 0 ? "Garantia encerrada" : `Garantia termina em ${days} dia${days === 1 ? "" : "s"}`} • ${record.name || record.serialNumber || recordId}`, detail: [record.client, `Fim: ${end.split("-").reverse().join("/")}`, "Ofereça contrato de manutenção"].filter(Boolean).join(" • "), module: "Equipamentos", tone: "amber", priority: 3, category: "Comercial", dueDate: end, recordId });
+        }
+      }
       if ((module === "Equipamentos" || module === "PMOC") && maintenanceDate) {
         const days = daysBetween(today, maintenanceDate);
         if (days < 0) {
           actions.push({
             id: `pmoc-overdue-${recordId}`,
             title: `Manutenção vencida • ${record.name || record.serialNumber || recordId}`,
-            detail: [record.client, maintenanceDate].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(maintenanceDate)].filter(Boolean).join(" • "),
             module: "PMOC e conformidade",
             tone: "red",
             priority: 1,
@@ -252,7 +302,7 @@ export function deriveOperationalActions(
           actions.push({
             id: `pmoc-upcoming-${recordId}`,
             title: `Manutenção próxima • ${record.name || record.serialNumber || recordId}`,
-            detail: [record.client, maintenanceDate, `${days} dia(s)`].filter(Boolean).join(" • "),
+            detail: [record.client, brDate(maintenanceDate), `${days} dia(s)`].filter(Boolean).join(" • "),
             module: "PMOC e conformidade",
             tone: "amber",
             priority: 2,
@@ -277,13 +327,17 @@ export function deriveOperationalActions(
       }
 
       if (module === "Compras" && /aguardando|pendente|atras|parcial/i.test(recordText)) {
+        // Compra parada há mais de 7 dias sobe para crítica (a NF-e 22147 ficou de maio a dezembro aguardando).
+        const purchaseDate = dateOnly(record.updatedAt || record.createdAt || record.date);
+        const purchaseAge = purchaseDate ? daysBetween(purchaseDate, today) : 0;
+        const stalled = purchaseAge > 7;
         actions.push({
           id: `purchase-${recordId}`,
           title: record.name ? String(record.name) : `Compra ${recordId}`,
-          detail: [record.client, record.status || "Compra pendente"].filter(Boolean).join(" • "),
+          detail: [record.client, record.status || "Compra pendente", stalled && `parada há ${purchaseAge} dias`].filter(Boolean).join(" • "),
           module: "Compras",
-          tone: /atras|venc/i.test(recordText) ? "red" : "amber",
-          priority: /atras|venc/i.test(recordText) ? 1 : 2,
+          tone: /atras|venc/i.test(recordText) || stalled ? "red" : "amber",
+          priority: /atras|venc/i.test(recordText) || stalled ? 1 : 2,
           category: "Compras",
           dueDate: dueDate || undefined,
           recordId,
@@ -296,7 +350,7 @@ export function deriveOperationalActions(
         if (!created || age >= 2) actions.push({
           id: `commercial-${recordId}`,
           title: `Follow-up de orçamento • ${record.name || recordId}`,
-          detail: [record.client, record.status || "Aguardando retorno", created && `${age} dia(s)`].filter(Boolean).join(" • "),
+          detail: [record.client, record.status || "Aguardando retorno", created && `${age} dia(s)`, budgetExpiry(record, today)?.label].filter(Boolean).join(" • "),
           module: "Orçamentos",
           tone: age >= 7 ? "red" : "amber",
           priority: age >= 7 ? 1 : 3,
@@ -371,4 +425,27 @@ export function summarizeOperationalActions(actions: OperationalAction[]) {
     summary.byCategory[item.category] = (summary.byCategory[item.category] || 0) + 1;
     return summary;
   }, { total: 0, critical: 0, attention: 0, followUp: 0, byCategory: {} as Record<string, number> });
+}
+
+/** Alerta do certificado digital A1: aparece 30 dias antes do vencimento (crítico nos últimos 7 dias). */
+export function fiscalCertificateAction(certificate: { validTo?: string; fileName?: string } | null | undefined, now = new Date()): OperationalAction | null {
+  const validTo = certificate?.validTo ? new Date(certificate.validTo) : null;
+  if (!validTo || Number.isNaN(validTo.getTime())) return null;
+  const days = Math.ceil((validTo.getTime() - now.getTime()) / 86400000);
+  if (days > 30) return null;
+  const dueDate = validTo.toISOString().slice(0, 10);
+  const when = validTo.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  return {
+    id: "fiscal-certificate-a1",
+    title: days <= 0 ? "Certificado digital A1 vencido" : `Certificado digital A1 vence em ${days} dia${days === 1 ? "" : "s"}`,
+    detail: days <= 0
+      ? `Venceu em ${when}. A emissão de notas fica bloqueada até importar o novo certificado em Configurações > Fiscal.`
+      : `Vence em ${when}. Renove com a certificadora e importe o novo arquivo em Configurações > Fiscal para não parar a emissão de notas.`,
+    module: "Configurações",
+    tone: days <= 7 ? "red" : "amber",
+    priority: days <= 7 ? 1 : 2,
+    category: "Fiscal",
+    dueDate,
+    recordId: "fiscal-certificate-a1",
+  };
 }

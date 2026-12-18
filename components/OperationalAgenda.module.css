@@ -448,3 +448,11 @@
 .fieldManagement .insights a{display:inline-flex;align-items:center;padding:8px;min-height:36px;color:var(--proar-accent,var(--ux-cyan,#1767d5));font-weight:600}
 .fieldManagement .insights :is(a,summary):focus-visible{outline:2px solid var(--proar-accent,#1767d5);outline-offset:3px}
 @media(max-width:700px){.fieldKpis{grid-template-columns:repeat(2,minmax(0,1fr))}.fieldManagement .insights{grid-template-columns:minmax(0,1fr)}.fieldManagement .insights button{max-width:100%;white-space:normal;text-align:left}}
+
+/* Confirmar visitas de amanhã (item 35) */
+.tomorrowConfirm{margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,#c4b5fd 45%,transparent);background:linear-gradient(135deg,rgba(196,181,253,.12),transparent)}
+.tomorrowConfirm summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tomorrowConfirm ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.tomorrowConfirm li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.04)}
+.tomorrowConfirm li span{display:grid;gap:2px}
+.tomorrowConfirm li a{min-height:40px;display:inline-flex;align-items:center}

@@ -1,0 +1,27 @@
+.board {min-width:0;margin:12px 0;color:var(--ink)}
+.intro h3 {font-size:16px;margin:0 0 4px}
+.intro p {color:var(--muted);font-size:12px;margin:0 0 10px}
+.columns {display:grid;grid-auto-columns:minmax(216px,1fr);grid-auto-flow:column;gap:8px;overflow-x:auto;padding:2px 2px 8px}
+.columns:focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+.column {min-width:0;min-height:112px;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px;padding:8px}
+.column[data-target=true] {background:var(--blue-soft);outline:2px solid var(--blue);outline-offset:-2px}
+.column h4 {display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:12px;margin:2px 0 9px}
+.column h4 small {border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:1px 5px;color:var(--muted);font-size:10px}
+.empty {font-size:11px;color:var(--muted);margin:4px}
+.card {display:grid;gap:6px;min-width:0;padding:7px;margin:0 0 7px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.board .openCard {display:grid;gap:4px;min-width:0;text-align:start;justify-items:start;place-content:stretch;padding:3px;background:none;border:0;box-shadow:none;color:var(--ink)}
+.openCard[draggable=true] {cursor:grab}
+.cardTitle {display:flex;justify-content:space-between;align-items:center;gap:4px;width:100%;min-width:0}
+.cardTitle strong,.preview {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cardTitle svg {flex:none;color:var(--muted)}
+.preview {width:100%;font-size:11px}
+.openCard small {color:var(--muted);font-size:10px}
+.channel {display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:10px}
+.channel[data-confirmed=true] {color:var(--green,var(--ink))}
+.moveControl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+.moveControl select,.moveControl button {min-width:0;min-height:40px;font-size:11px}
+@media(max-width:700px) {.columns {grid-auto-columns:minmax(176px,86%)}.moveControl :is(select,button) {min-height:44px}}
+@media (forced-colors: none) {
+ .column[data-status-tone] {border-block-start:3px solid var(--status-accent,var(--line))}
+ .column[data-status-tone] h4 {color:var(--status-accent,var(--ink))}
+}

@@ -1,8 +1,10 @@
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
-import { NextRequest, NextResponse } from "next/server";
-import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound } from "../../../../../../lib/chatdesk-events";
+import { NextRequest, NextResponse, after } from "next/server";
+import {notifyInboxInbound} from "../../../../../../lib/chatdesk-inbox-push-store";
+import type {PushInbound} from "../../../../../../lib/chatdesk-inbox-push";
+import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound, evolutionInboundSkips } from "../../../../../../lib/chatdesk-events";
 import { requiredSecret } from "../../../../../../lib/security-env";
 import { assertActiveWhatsAppCompany, evolutionConnection, tenantEvolutionAutomationEnabled } from "../../../../../../lib/evolution-tenant";
 import { isMarketingRefusal,revokeMarketingConsent } from "../../../../../../lib/chatdesk-marketing-consent";
@@ -15,7 +17,7 @@ export const maxDuration = 60;
 export async function POST(request: NextRequest, context: { params: Promise<{ companyId: string }> }) {
   const { companyId } = await context.params;
   try {
-    if (!validChatWebhookToken(companyId, requiredSecret("PROAR_TENANT_MASTER_KEY"), request.headers.get("x-proar-webhook-secret") || "")) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+    if (!validChatWebhookToken(companyId, requiredSecret("PROAR_TENANT_MASTER_KEY"), request.headers.get("x-proar-webhook-secret") || "")) {console.warn("chatdesk-webhook: unauthorized");return NextResponse.json({ error: "Não autorizado." }, { status: 401 });}
     if (Number(request.headers.get("content-length") || 0) > 300000) return NextResponse.json({ error: "Evento muito grande." }, { status: 413 });
     const raw = await request.text();
     if (raw.length > 300000) return NextResponse.json({ error: "Evento muito grande." }, { status: 413 });
@@ -23,7 +25,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     await assertActiveWhatsAppCompany(companyId);
     const connection = await evolutionConnection(companyId);
     if (!connection) return NextResponse.json({ error: "Instância indisponível." }, { status: 403 });
-    if (body.instance !== connection.config.instance) return NextResponse.json({ error: "Instância inválida." }, { status: 403 });
+    if (body.instance !== connection.config.instance) {console.warn("chatdesk-webhook: instance_mismatch");return NextResponse.json({ error: "Instância inválida." }, { status: 403 });}
     const events = parseEvolutionInbound(body, connection.config.instance);
     const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
@@ -35,8 +37,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       next.updatedAt = new Date().toISOString();
       return next;
     });
-    if (!events.length) return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });
+    if (!events.length) {if(!outgoingEvents.length&&!receipts.length)console.info("chatdesk-webhook: no_supported_events",{skipped:evolutionInboundSkips(body)});return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });}
     const settings = await chatSettings(companyId);
+    const pushEvents:PushInbound[]=[];
+    let pushScheduled=false;
     for (const event of events) {
       const triage = localTriage(event.text);
       const sector = configuredChatDepartment(settings.profile, triage.sector);
@@ -66,6 +70,17 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       });
       // Runs on redelivery too: if the chat write succeeded but the agenda failed, retry safely.
       const chat = result.chat;
+      if(result.changed&&chat&&chat.companyId===companyId&&chat.phone===event.phone){
+        const persisted=chat.messages.find(message=>message.direction==="in"&&message.id===event.id);
+        if(persisted){
+          pushEvents.push({phone:chat.phone,id:persisted.id,at:persisted.at,name:chat.name,text:persisted.text,mediaKind:persisted.mediaKind});
+          if(!pushScheduled){
+            pushScheduled=true;
+            // The response and automation remain independent of push availability.
+            try{after(async()=>{try{const outcome=await notifyInboxInbound(companyId,pushEvents);if(outcome==="not_confirmed")console.warn("chatdesk-push: fast_path_not_confirmed");}catch{console.warn("chatdesk-push: fast_path_failed");}});}catch{console.warn("chatdesk-push: fast_path_not_scheduled");}
+          }
+        }
+      }
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
       const newest = chat?.messages.findLast(message => message.direction === "in");
@@ -155,6 +170,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         return next;
       });
     }
+    console.info("chatdesk-webhook: processed", {inbound:events.length});
     return NextResponse.json({ received: events.length });
-  } catch { return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
+  } catch {console.error("chatdesk-webhook: processing_failed");return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
 }

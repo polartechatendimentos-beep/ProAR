@@ -1,3 +1,6 @@
+import { createHash, randomUUID } from "node:crypto";
+import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
+import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
@@ -17,6 +20,18 @@ export async function GET(request: NextRequest) {
     : reply({ error: "Entre no ProAR para acessar a Central de Atendimento." }, 401);
   try {
     await assertActiveWhatsAppCompany(access.companyId);
+    if (request.nextUrl.searchParams.has("avisos")) {
+      const checkedAt=Date.now();
+      const queue=await listChats(access.companyId,access.actor,0);
+      const signals=queue.items.flatMap(chat=>{
+        const incoming=latestChatInbound(chat);
+        if(incoming?.direction!=="in"||!incoming.id)return [];
+        const value=Date.parse(incoming.at);
+        if(!Number.isFinite(value)||value>checkedAt+60_000)return [];
+        return [{key:createHash("sha256").update(JSON.stringify([chat.phone,incoming.id])).digest("hex"),target:"",value}];
+      });
+      return reply({signals,checkedAt});
+    }
     const phone = request.nextUrl.searchParams.get("phone");
     if (phone) {
       const chat = await readChat(access.companyId, phone);
@@ -26,7 +41,20 @@ export async function GET(request: NextRequest) {
     }
     const offset = Number(request.nextUrl.searchParams.get("offset") || 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return reply({ error: "Página inválida." }, 400);
-    const [queue, settings] = await Promise.all([listChats(access.companyId, access.actor, offset), chatSettings(access.companyId)]);
+    const [initialQueue, settings] = await Promise.all([listChats(access.companyId, access.actor, offset), chatSettings(access.companyId)]);
+    let queue = initialQueue;
+    if (offset === 0 && access.actor.admin && (settings.serviceLevel?.autoDistribute || settings.serviceLevel?.autoCloseDays)) {
+      // Automação da fila: roda quando a supervisão abre ou atualiza a Central; cada mudança passa pelas mesmas regras do comando manual.
+      const nowMs = Date.now(), now = new Date(nowMs).toISOString();
+      let changed = false;
+      for (const phone of autoClosePlan(queue.items, nowMs, settings.serviceLevel)) {
+        try { const done = await changeChat(access.companyId, phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "stage", stage: "Concluído" }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* conversa mudou: tenta na próxima leitura */ }
+      }
+      for (const step of autoDistributionPlan(queue.items, nowMs, settings.serviceLevel, settings.botEnabled, settings.businessHours)) {
+        try { const done = await changeChat(access.companyId, step.phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "assign", text: step.username }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* assumida por alguém no meio do caminho */ }
+      }
+      if (changed) queue = await listChats(access.companyId, access.actor, offset);
+    }
     const history = access.actor.admin ? await evolutionSendHistory(access.companyId) : [];
     return reply({ ...queue, actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
   } catch { return reply({ error: "Não foi possível carregar a central. Confira a sessão e a base da empresa." }, 503); }
@@ -43,7 +71,7 @@ export async function POST(request: NextRequest) {
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply({ error: "Solicitação inválida." }, 400);
     if (body.action === "settings") {
       if (!access.actor.admin) return reply({ error: "Somente o administrador configura o assistente." }, 403);
-      const settings = await saveChatSettings(access.companyId, { revision: Number(body.revision), botEnabled: body.botEnabled === true, botTestPhone: body.botTestPhone, companyName: String(body.companyName || ""), greeting: String(body.greeting || ""), quickReplies: body.quickReplies, flows: body.flows, businessHours:body.businessHours, followUp:body.followUp, profile:body.profile });
+      const settings = await saveChatSettings(access.companyId, { revision: Number(body.revision), botEnabled: body.botEnabled === true, botTestPhone: body.botTestPhone, companyName: String(body.companyName || ""), greeting: String(body.greeting || ""), quickReplies: body.quickReplies, flows: body.flows, businessHours:body.businessHours, followUp:body.followUp, profile:body.profile, serviceLevel:body.serviceLevel });
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");

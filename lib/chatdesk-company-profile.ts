@@ -1,3 +1,5 @@
+import {safeGoogleReviewUrl} from "./service-order-nps.ts";
+
 export const profileTones=["direto","acolhedor","formal"] as const;
 export const profileDepartments=["Geral","Técnico","Financeiro","Comercial","PMOC"] as const;
 export type ChatCompanyProfile={
@@ -6,6 +8,8 @@ export type ChatCompanyProfile={
   serviceArea:string;
   catalog:string[];
   departments:(typeof profileDepartments[number])[];
+  /** Endereço https do Google para o convite opcional de avaliação pública, mostrado após a pesquisa da OS. */
+  googleReviewUrl?:string;
 };
 
 export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|undefined{
@@ -17,8 +21,12 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   if(!Array.isArray(p.catalog)||p.catalog.length>20||p.catalog.some(row=>typeof row!=="string"||!row.trim()||row.trim().length>90||/[\u0000-\u001f\u007f]/.test(row.trim())))throw new Error("Cadastre até 20 serviços, com até 90 caracteres por nome.");
   if(!Array.isArray(p.departments)||p.departments.length>profileDepartments.length||p.departments.some(row=>!profileDepartments.some(sector=>sector===row)))throw new Error("Selecione setores de atendimento válidos.");
   if(p.welcomeMenu!==undefined&&typeof p.welcomeMenu!=="boolean")throw new Error("Configuração do menu inválida.");
+  const reviewText=typeof p.googleReviewUrl==="string"?p.googleReviewUrl.trim():"";
+  if(p.googleReviewUrl!==undefined&&typeof p.googleReviewUrl!=="string")throw new Error("Link de avaliação inválido.");
+  const googleReviewUrl=safeGoogleReviewUrl(reviewText);
+  if(reviewText&&!googleReviewUrl)throw new Error("Informe o link de avaliação do Google começando com https:// (ex.: https://g.page/r/...).");
   const catalog=[...new Map(p.catalog.map((row:string)=>[row.trim().normalize("NFC").toLocaleLowerCase("pt-BR"),row.trim()])).values()];
-  return {tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  return {tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{

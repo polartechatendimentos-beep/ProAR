@@ -1,3 +1,5 @@
+import { validateServiceLevel } from "./chatdesk-service-level";
+import { channelChatPrefix, type AdditionalWhatsAppChannel } from "./whatsapp-channel-identity";
 import { validateChatCompanyProfile } from "./chatdesk-company-profile";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -30,44 +32,44 @@ export function chatAccess(request: NextRequest) {
   return { companyId: session.companyId, actor, session };
 }
 export const chatPrefix = (companyId: string) => `chatdesk:${createHash("sha256").update(companyId).digest("hex")}:`;
-export const chatRecordId = (companyId: string, phone: string) => {
+export const chatRecordId = (companyId: string, phone: string, channel?: AdditionalWhatsAppChannel) => {
   if (!/^[1-9]\d{9,14}$/.test(phone)) throw new Error("Telefone inválido.");
-  return chatPrefix(companyId) + phone;
+  return (channel?channelChatPrefix(companyId,channel):chatPrefix(companyId)) + phone;
 };
 export async function chatDb(companyId: string) {
   const db = await resolveTenantDb(companyId);
   if (!db.url || !db.key) throw new Error("Base da empresa indisponível.");
   return db;
 }
-export async function readChat(companyId: string, phone: string) {
+export async function readChat(companyId: string, phone: string, channel?: AdditionalWhatsAppChannel) {
   const db = await chatDb(companyId);
-  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=eq.${encodeURIComponent(chatRecordId(companyId, phone))}&limit=1`, { headers: tenantHeaders(db.key), cache: "no-store" });
+  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=eq.${encodeURIComponent(chatRecordId(companyId, phone, channel))}&limit=1`, { headers: tenantHeaders(db.key), cache: "no-store" });
   if (!response.ok) throw new Error("Não foi possível consultar o atendimento.");
   const rows = await response.json() as { payload: ChatConversation }[];
   const chat = rows[0]?.payload;
-  if (chat && (chat.companyId !== companyId || chat.phone !== phone)) throw new Error("Registro de outra empresa recusado.");
+  if (chat && (chat.companyId !== companyId || chat.phone !== phone || chat.channelId !== channel)) throw new Error("Registro de outra empresa recusado.");
   return chat || null;
 }
-export async function changeChat(companyId: string, phone: string, transform: (chat: ChatConversation | null) => ChatConversation | null) {
+export async function changeChat(companyId: string, phone: string, transform: (chat: ChatConversation | null) => ChatConversation | null, channel?: AdditionalWhatsAppChannel) {
   const db = await chatDb(companyId);
   for (let attempt = 0; attempt < 4; attempt++) {
-    const previous = await readChat(companyId, phone);
+    const previous = await readChat(companyId, phone, channel);
     const next = transform(previous);
     if (!next) return { chat: previous, changed: false };
-    if (next.companyId !== companyId || next.phone !== phone) throw new Error("Atendimento inválido.");
+    if (next.companyId !== companyId || next.phone !== phone || next.channelId !== channel) throw new Error("Atendimento inválido.");
     next.revision = (previous?.revision || 0) + 1;
-    const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), chatRecordId(companyId, phone), previous as unknown as Record<string, unknown> | null, next as unknown as Record<string, unknown>);
+    const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), chatRecordId(companyId, phone, channel), previous as unknown as Record<string, unknown> | null, next as unknown as Record<string, unknown>);
     if (result.ok) return { chat: next, changed: true };
     if (!result.conflict) throw new Error("Não foi possível salvar o atendimento.");
   }
   throw new Error("Outro colaborador atualizou este atendimento. Atualize e tente novamente.");
 }
-export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
+export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100, channel?: AdditionalWhatsAppChannel) {
   const db = await chatDb(companyId);
-  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
+  const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${channel?channelChatPrefix(companyId,channel):chatPrefix(companyId)}*&order=updated_at.desc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
   if (!response.ok) throw new Error("Fila indisponível.");
   const rows = await response.json() as { payload: ChatConversation }[];
-  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId && canReadChat(actor, chat)).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
+  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId && chat.channelId === channel && canReadChat(actor, chat)).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
 }
 export async function listChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
   const page = await listFullVisibleChats(companyId, actor, offset, pageSize);
@@ -88,7 +90,7 @@ export async function chatSettings(companyId: string): Promise<LocalChatSettings
   if (companies[0]?.id !== companyId) throw new Error("Empresa não identificada.");
   return { companyId, revision: 0, botEnabled: false, companyName: String(companies[0].trade_name || companies[0].legal_name || "").slice(0, 100), greeting: "", quickReplies: defaultChatQuickReplies, flows: [] };
 }
-export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown }) {
+export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown; serviceLevel?: unknown }) {
   await assertActiveWhatsAppCompany(companyId);
   const db = await chatDb(companyId);
   const previous = await chatSettings(companyId);
@@ -112,7 +114,8 @@ export async function saveChatSettings(companyId: string, input: { revision: num
   const followUp={enabled:followUpEnabled,delayMinutes,enabledAt:followUpEnabled
     ? (previous.followUp?.enabled && previous.followUp.enabledAt && previous.botTestPhone===botTestPhone ? previous.followUp.enabledAt : new Date().toISOString()) : ""};
   const profile = input.profile===undefined ? previous.profile : validateChatCompanyProfile(input.profile);
-  const payload = { companyId, ...(profile ? {profile} : {}), revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };
+  const serviceLevel = input.serviceLevel===undefined ? previous.serviceLevel : validateServiceLevel(input.serviceLevel);
+  const payload = { companyId, ...(profile ? {profile} : {}), ...(serviceLevel ? {serviceLevel} : {}), revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };
   const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), settingsId(companyId), previous.revision ? previous as unknown as Record<string, unknown> : null, payload);
   if (!result.ok) throw new Error("Não foi possível salvar. Atualize a configuração e tente novamente.");
   return payload;

@@ -87,3 +87,8 @@ html[data-proar-system-theme="light"] .proar-side-drawer :is(input,select,textar
   .proar-appearance-toolbar .appearance-toolbar-trigger{display:inline-flex!important}
   .appearance-toolbar-controls{max-width:calc(100vw - 16px);align-items:stretch;flex-direction:column}
 }
+/* Menu lateral mais compacto no computador: cabem mais módulos sem rolar. Não muda o celular nem o menu recolhido. */
+@media (min-width:841px){
+html:not([data-proar-high-contrast="true"]):not([data-proar-sidebar-compact="true"]):not([data-proar-experience="mobile"]) .app-shell .sidebar .nav-group button{min-height:34px!important;height:34px!important;margin-block:1px!important}
+html:not([data-proar-high-contrast="true"]):not([data-proar-sidebar-compact="true"]):not([data-proar-experience="mobile"]) .app-shell .sidebar .nav-group{padding-block:2px!important}
+}

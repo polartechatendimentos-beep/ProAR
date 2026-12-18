@@ -1,0 +1,38 @@
+.board {display:grid;grid-template-columns:minmax(180px,.36fr) minmax(0,1fr);gap:16px}
+.list,.builder {min-width:0;display:grid;align-content:start;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.listHeading,.toolbar {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.listHeading button,.toolbar button,.add {display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.cadenceCard {text-align:start;display:grid;gap:3px;justify-items:start;max-width:100%;overflow-wrap:anywhere}
+.cadenceCard[aria-pressed=true] {outline:2px solid var(--blue);background:var(--blue-soft)}
+.metrics {display:grid;gap:6px;margin:4px 0 0}
+.metrics div {display:grid;grid-template-columns:1fr auto;gap:5px;border-block-start:1px solid var(--line);padding-block:6px;font-size:12px}
+.metrics dd {margin:0;color:var(--muted)}
+.metrics dt,.metrics dd {overflow-wrap:anywhere}
+.flow {margin:0;padding:0;list-style:none}
+.flow:empty {display:none}
+.step {display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;align-items:center;position:relative;isolation:isolate;padding:8px 6px;background:var(--surface);border:1px solid var(--line);border-radius:9px;margin:0 0 12px}
+.step:not(:last-child)::after {content:"";position:absolute;inset-inline-start:20px;inset-block-start:100%;height:14px;width:2px;background:var(--blue)}
+.dot {display:grid;place-items:center;width:28px;height:28px;border-radius:50%;color:var(--ink);background:var(--blue-soft)}
+.stepText {min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.stepActions {display:flex;gap:3px;flex-wrap:wrap}
+.stepActions button {padding-inline:6px;min-width:32px}
+.add {justify-self:start}
+.notice {display:flex;align-items:flex-start;gap:6px;color:var(--muted);font-size:12px}
+.notice svg {flex:none}
+.dialog {max-width:min(460px,calc(100% - 24px));width:100%;max-height:calc(100dvh - 30px);overflow:auto;border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--surface);color:var(--ink)}
+.dialog::backdrop {background:#0008}
+.dialog form {display:grid;gap:10px;margin:0;min-width:0}
+.dialog h3 {display:flex;align-items:center;gap:6px;margin:0 0 4px}
+@media (max-width:760px) {
+ .board {grid-template-columns:minmax(0,1fr)}
+ .step {grid-template-columns:26px minmax(0,1fr)}
+ .stepActions {grid-column:2}
+ .step:not(:last-child)::after {inset-inline-start:19px}
+ .stepActions button {min-width:36px;min-height:36px}
+}
+@media (forced-colors: none) {
+ .cadenceCard[data-status-tone] {border-inline-start:4px solid var(--status-accent,var(--line))}
+ .cadenceCard[data-status-tone] small,.toolbar [data-status-tone] {color:var(--status-accent,var(--muted))}
+ .step[data-status-tone] .dot {color:var(--status-accent,var(--ink));background:color-mix(in srgb,var(--status-accent) 14%,var(--surface))}
+ .step:not(:last-child)::after {background:var(--status-automation,var(--blue))}
+}

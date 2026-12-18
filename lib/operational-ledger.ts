@@ -1,3 +1,5 @@
+import { closedThrough, isLockedDate, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
+import { previewRecurringBilling } from "./automation-recurring-billing-preview.ts";
 import {financeCents} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
 import {bankEvidenceMatches,bankReference} from "./automation-bank-preview.ts";
@@ -5,7 +7,7 @@ import {PDV_SETTLEMENT_METHODS,isPdvTermTitle,openReceivableCents,validPdvDate,t
 import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables.ts";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
-import {PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
+import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -114,6 +116,7 @@ function validateRecords(previous: ErpRecord[], next: ErpRecord[], module: strin
   }
 }
 function sourceKey(record: ErpRecord) {
+  if (record.sourceType === "PDV à vista" && record.saleId) return `R:sale-cash:${record.saleId}:1`;
   const origin = record.purchaseId ? `purchase:${record.purchaseId}` : record.serviceOrderId ? `os:${record.serviceOrderId}` : record.saleId ? `sale:${record.saleId}` : record.empenhoId ? `empenho:${record.empenhoId}` : record.sourceId ? `${record.sourceType || "source"}:${record.sourceId}` : "";
   return origin ? `${payable(record) ? "P" : "R"}:${origin}:${Number(record.installmentNumber || 1)}` : "";
 }
@@ -247,6 +250,20 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       employee.employeeSignatureUpdatedBy=before?.employeeSignatureUpdatedBy;
     }
   }
+  // OS criada pelo celular ou importada pode trazer só o nome do cliente. Quando existe exatamente um
+  // cliente com esse nome (nome, razão social ou fantasia), o vínculo estável é gravado; com homônimos,
+  // nada é alterado e a Integridade continua apontando para conferência humana.
+  {
+    const normalizeName=(value:unknown)=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ").trim();
+    const customers=list(next.customers);
+    for(const order of list(next.serviceOrders)){
+      if(order.customerId&&customers.some(customer=>customer.id===order.customerId))continue;
+      const name=normalizeName(order.client);
+      if(!name)continue;
+      const matches=customers.filter(customer=>[customer.name,customer.legalName,customer.tradeName].some(value=>normalizeName(value)===name));
+      if(matches.length===1){order.customerId=matches[0].id;order.customerLinkedAt=now;order.customerLinkSource="Nome único no cadastro";}
+    }
+  }
   next.serviceOrders=list(next.serviceOrders).map(order=>prepareOrderSignatures(list(old.serviceOrders).find(item=>item.id===order.id),order,list(modules.Funcionários),now));
   const financial = list(modules.Financeiro);
   modules.Financeiro = financial;
@@ -306,14 +323,68 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     // já foi materializada; o recebimento físico não pode criar outro título integral.
     if (receiving && !financial.some(item => item.purchaseId === purchase.id)) financial.push({ id: `FIN-${purchase.id}`, name: `Conta a pagar • ${purchase.name}`, client: purchase.client, purchaseId: purchase.id, transactionType: "Pagar", status: "Em aberto", value: Number(purchase.value || 0), date: purchase.firstDueDate || now.slice(0, 10), createdAt: now });
   }
+  // Item 244: o período fechado não aceita lançamento novo, alteração de valor/datas nem baixa com data nele.
+  {
+    const closed = closedThrough(old.moduleRecords as never);
+    const problem = lockedFinancialChange(list(old.moduleRecords?.Financeiro), list(next.moduleRecords?.Financeiro), closed);
+    if (problem) throw new OperationError(problem);
+    const viaCommand = (next as { _periodCloseCommand?: boolean })._periodCloseCommand === true;
+    delete (next as { _periodCloseCommand?: boolean })._periodCloseCommand;
+    if (!viaCommand && JSON.stringify(next.moduleRecords?.[LOCK_MODULE] ?? null) !== JSON.stringify(old.moduleRecords?.[LOCK_MODULE] ?? null)) throw new OperationError("O fechamento do financeiro só muda pela ação Fechar/Reabrir período.");
+  }
   for (const order of list(next.serviceOrders)) {
     const before = list(old.serviceOrders).find(item => item.id === order.id);
+    // Item 126: o servidor conta cada reagendamento (troca de data de OS em aberto) e guarda de/para, quando e o motivo.
+    if (before) {
+      const history = Array.isArray(before.rescheduleHistory) ? before.rescheduleHistory as ErpRecord[] : [];
+      const moved = /^\d{4}-\d{2}-\d{2}$/.test(String(before.date || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(order.date || "")) && before.date !== order.date && !/conclu|cancel/i.test(String(before.status || ""));
+      order.rescheduleHistory = moved ? [...history, { from: before.date, to: order.date, at: now, by: actor.displayName || actor.username, reason: String(order.changeReason || "").slice(0, 200) }].slice(-20) : history;
+      order.rescheduleCount = (Number(before.rescheduleCount) || 0) + (moved ? 1 : 0);
+      if (!order.rescheduleHistory.length) delete order.rescheduleHistory;
+      if (!order.rescheduleCount) delete order.rescheduleCount;
+    }
     if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
       financial.push({ id: `FIN-OS-${order.id}`, name: `Conta a receber • ${order.id}`, client: order.client, serviceOrderId: order.id, transactionType: "Receber", status: "Em aberto", value: Number(order.total || order.nfseValue || 0), date: now.slice(0, 10), createdAt: now });
     }
-    if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "")) {
+    // OS concluída antes de os serviços serem lançados gera título de R$ 0,00.
+    // Enquanto o título não tiver baixa nem estiver cancelado, o valor acompanha o total da OS,
+    // e a preparação fiscal nasce quando o total deixa de ser zero.
+    // OS concluída pelo celular pode chegar com os serviços do catálogo e sem total gravado:
+    // nesse caso o valor vem do preço de cadastro de cada item (quantidade 1 quando ausente),
+    // marcado como "Catálogo — conferir" para revisão antes da nota.
+    const catalogValue = (row: ErpRecord | undefined) => {
+      const items = list(row?.catalogItems);
+      if (!items.length) return 0;
+      let totalCents = 0;
+      for (const item of items) {
+        const source = list(item.kind === "Produto" ? modules.Produtos : modules["Serviços"]).find(entry => entry.id === item.id) || list(modules["Serviços"]).concat(list(modules.Produtos)).find(entry => entry.id === item.id);
+        const unit = Number(item.price) > 0 ? Number(item.price) : Number(source?.value ?? source?.price ?? 0); // preço 0 = item incluído em campo sem valor aprovado
+        const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+        if (!(unit > 0)) return 0; // sem preço confiável para algum item: não estima
+        totalCents += Math.round(unit * 100 * quantity);
+      }
+      return cash(totalCents);
+    };
+    const explicitValue = Number(order.total || order.nfseValue || 0);
+    const orderValue = explicitValue > 0 ? explicitValue : catalogValue(order);
+    const valueSource = explicitValue > 0 ? "Total da OS" : "Catálogo — conferir";
+    const previousExplicit = Number(before?.total || before?.nfseValue || 0);
+    const previousOrderValue = previousExplicit > 0 ? previousExplicit : catalogValue(before);
+    const concluded = /conclu[ií]da/i.test(order.status || "");
+    let receivableFilled = false;
+    if (concluded && orderValue > 0) {
+      const receivable = financial.find(item => item.serviceOrderId === order.id && item.transactionType === "Receber" && String(item.id).startsWith("FIN-OS-"));
+      if (receivable && !list(receivable.settlementHistory).length && !/cancelad/i.test(receivable.status || "") && cents(receivable.value) !== cents(orderValue)) {
+        receivableFilled = cents(receivable.value) === 0;
+        receivable.value = orderValue;
+        receivable.valueSyncedAt = now;
+        receivable.valueSyncSource = valueSource;
+      }
+    }
+    const valueArrived = concluded && /conclu[ií]da/i.test(before?.status || "") && ((previousOrderValue <= 0 && orderValue > 0) || receivableFilled);
+    if ((concluded && !/conclu[ií]da/i.test(before?.status || "")) || valueArrived) {
       const fiscalQueue = modules["Central Fiscal"] ||= [];
-      if (Number(order.total || order.nfseValue || 0) > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:Number(order.total || order.nfseValue || 0), createdAt:now, automation:"OS concluída → preparar fiscal" });
+      if (orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:orderValue, valueSource, createdAt:now, automation:"OS concluída → preparar fiscal" });
       const reminders = modules.Lembretes ||= [];
       const reminderDate = String(order.reminderDate || order.nextMaintenanceDate || "").slice(0,10);
       if (reminderDate && !reminders.some(item=>item.serviceOrderId===order.id && item.date===reminderDate)) reminders.push({ id:`REM-OS-${order.id}-${reminderDate}`, name:`Retorno preventivo • ${order.client}`, client:order.client, serviceOrderId:order.id, status:"Pendente", date:reminderDate, description:order.reminderMessage || "Entrar em contato para manutenção preventiva / pós-venda.", createdAt:now, automation:"OS concluída → lembrete futuro" });
@@ -400,6 +471,56 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (!account || (!legacy && account.status !== "Ativo")) throw new OperationError("Selecione uma conta financeira ativa.");
     return account;
   };
+  // Vendas do PDV pagas na hora (dinheiro, PIX, cartão, outros) também entram no Financeiro,
+  // com a baixa registrada na conta do meio de pagamento. Boleto fica em aberto; "A prazo" segue nas parcelas acima.
+  const cashOrigin = "PDV à vista";
+  const accountFor = (method: string) => {
+    const type = method === "Dinheiro" ? "Caixa" : method === "PIX" ? "Pix" : /^Cartão/.test(method) ? "Cartão" : "Banco";
+    const active = accounts.filter(item => item.status === "Ativo");
+    return active.find(item => item.type === type) ?? active.find(item => item.type === "Banco") ?? active[0];
+  };
+  for (const sale of sales) {
+    const previousSale = list(oldModules.Vendas).find(row => row.id === sale.id);
+    const titleId = `${PDV_CASH_TITLE_PREFIX}${sale.id}`;
+    const title = financial.find(row => row.id === titleId);
+    const oldTitle = list(oldModules.Financeiro).find(row => row.id === titleId);
+    if (oldTitle && title) {
+      if (["saleId","sourceType","category","customerId","transactionType","value","competenceDate","installmentNumber"].some(key => !same(oldTitle[key], title[key]))) throw new OperationError("O lançamento da venda à vista é gerado pelo PDV. Cancele e refaça a venda para alterar seus dados.");
+      if (canceled(title) && !canceled(oldTitle) && !canceled(sale)) throw new OperationError("Cancele a venda no PDV para cancelar o lançamento da venda à vista.");
+      if (!canceled(sale) && (cents(sale.value) !== cents(previousSale?.value) || !same(sale.pdvPayments, previousSale?.pdvPayments))) throw new OperationError("Venda confirmada não pode mudar valor ou pagamento. Cancele e refaça a venda.");
+      if (canceled(sale) && !canceled(previousSale || {}) && !canceled(title)) {
+        const reason = String(sale.changeReason || sale.cancellationReason || "Venda cancelada no PDV");
+        const reversals = list(title.reversalHistory);
+        for (const entry of list(title.settlementHistory)) {
+          if (!reversals.some(item => item.settlementId === entry.id)) reversals.push({ id: `CANCEL-${entry.id}`, settlementId: entry.id, reason });
+        }
+        Object.assign(title, { reversalHistory: reversals, status: "Cancelado", changeReason: reason });
+      }
+      continue;
+    }
+    if (oldTitle && !title) throw new OperationError("O lançamento da venda à vista não pode ser excluído. Cancele a venda no PDV.");
+    if (title || sale.category !== "Venda PDV" || sale.status !== "Pedido confirmado" || canceled(sale)) continue;
+    // Venda confirmada antes, sem forma de pagamento registrada: ao informar o pagamento agora (sem mudar o valor),
+    // o título é lançado com a data da venda. Vendas antigas que já tinham pagamento continuam sem lançamento retroativo.
+    const lateRecord = Boolean(previousSale) && !pdvNeedsReview(previousSale!.status) && !list(previousSale!.pdvPayments).length && list(sale.pdvPayments).length > 0 && cents(previousSale!.value) === cents(sale.value);
+    if (previousSale && !pdvNeedsReview(previousSale.status) && !lateRecord) continue; // vendas antigas não são lançadas retroativamente aqui
+    if (lateRecord && financial.some(row => row.id !== titleId && !canceled(row) && [row.saleId, row.sourceId, row.originKey].some(value => String(value || "") === String(sale.id)))) continue;
+    const breakdown = summarizePdvPayments(sale.pdvPayments, Number(sale.value));
+    const paidNow = breakdown.complete ? breakdown.net.filter(row => row.method !== PDV_TERM_METHOD) : [];
+    const total = paidNow.reduce((sum, row) => sum + cents(row.amount), 0);
+    if (total <= 0) continue;
+    const settlements = paidNow.filter(row => row.method !== "Boleto").map(row => ({ row, account: accountFor(row.method) }));
+    if (settlements.some(item => !item.account)) continue;
+    const today = brazilDay(new Date(now));
+    const saleDay = String(sale.date || "");
+    const competenceDate = lateRecord && validPdvDate(saleDay) && saleDay <= today && !isLockedDate(saleDay, closedThrough(oldModules as never)) ? saleDay : today;
+    financial.push({
+      id: titleId, name: `Venda à vista • ${sale.id}`, client: sale.client, customerId: sale.customerId, saleId: sale.id, sourceType: cashOrigin,
+      category: "Venda PDV", transactionType: "Receber", status: "Em aberto", installmentNumber: 1, installmentCount: 1, value: cash(total),
+      date: competenceDate, dueDate: competenceDate, competenceDate, paymentMethod: paidNow.map(row => row.method).join(" + "),
+      settlementHistory: settlements.map(({ row, account }) => ({ id: `PDV-${row.method.normalize("NFD").replace(/[^A-Za-z0-9]/g, "")}`, value: row.amount, principal: row.amount, method: row.method, accountId: account!.id, paymentDate: competenceDate })),
+    });
+  }
   for (const record of financial) {
     const before = list(oldModules.Financeiro).find(item => item.id === record.id);
     const history = list(record.settlementHistory);
@@ -512,6 +633,19 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
         if (!item || !Number.isFinite(quantity) || quantity <= 0 || total > Number(item.quantity) + 0.000001 || !products.some(product => product.id === productId)) throw new OperationError("Recebimento inválido: vincule cada item a um produto e respeite a quantidade pendente.");
         if (isNew && item.productId && productId !== item.productId) throw new OperationError("Produto recebido difere do produto do pedido.");
         totals.set(line.itemId, total);
+        if (isNew) {
+          // Custo médio ponderado: o produto chegava ao cadastro com custo R$ 0,00 mesmo com a NF-e trazendo o valor.
+          const product = products.find(entry => entry.id === productId);
+          const unitCost = Number(item.unitValue ?? item.unitCost ?? item.unitPrice ?? 0);
+          if (product && unitCost > 0) {
+            const currentQuantity = Math.max(0, Number(product.stockCurrent || 0));
+            const currentCost = Number(product.cost || 0);
+            const base = currentCost > 0 ? currentQuantity : 0;
+            product.cost = cash(Math.round(((currentCost * base) + (unitCost * quantity)) / (base + quantity) * 100));
+            product.costUpdatedAt = now;
+            product.costSource = `Média ponderada • compra ${purchase.id}`;
+          }
+        }
         addMovement({ id: `PUR-${purchase.id}-${receipt.id}-${line.itemId}`, productId, quantity, purchaseId: purchase.id, itemId: line.itemId, receiptId: receipt.id, kind: "Entrada", createdAt: receipt.createdAt, user: receipt.user || actor.username, reason: "Recebimento de compra" }, stock);
       }
       const receiptKeys = list(receipt.items).map(line => line.itemId);
@@ -695,7 +829,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   }
   const next = structuredClone(state);
   const modules = next.moduleRecords ||= {};
-  const module = ["settle", "reverse", "cancel", "dates"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
+  const module = command.action === "period-close" ? LOCK_MODULE : command.action === "merge-customers" ? "Auditoria" : ["settle", "reverse", "cancel", "dates", "recurring"].includes(command.action) ? "Financeiro" : command.action === "receive" ? "Compras" : command.action === "account" ? "Contas financeiras" : ["stock","stock-transfer"].includes(command.action) ? "Estoque" : command.action === "tool" ? "Ferramentas" : command.action === "reconcile" ? "Conciliações" : command.action === "approval-decide" ? "Aprovações" : command.action === "pdv-sync-draft" ? "Vendas" : "";
   if (!module) throw new OperationError("Operação desconhecida.");
   const records = modules[module] ||= [];
   const record = records.find(item => item.id === command.recordId);
@@ -802,6 +936,64 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       const sourceModule=String(record!.sourceModule||""); const sourceId=String(record!.sourceId||"");
       const source=list(modules[sourceModule]).find(item=>item.id===sourceId);
       if(source){ source.approvalStatus=decision; source.approvalDecidedAt=now; source.approvalDecidedBy=actor.username; source.approvalDecisionReason=record!.decisionReason; }
+      break;
+    }
+    case "merge-customers": {
+      // Une cadastros duplicados: OS, títulos e registros passam para o cadastro mantido e o duplicado é inativado
+      // com o vínculo "mergedInto" (nada é apagado; a auditoria guarda o antes e o depois).
+      requireAction(actor, "clientes.editar");
+      const sourceId = String(command.recordId || ""), targetId = String(data.targetId || "");
+      const customers = list(next.customers);
+      const source = customers.find(item => item.id === sourceId), target = customers.find(item => item.id === targetId);
+      if (!source || !target) throw new OperationError("Selecione os dois cadastros de cliente.", 404);
+      if (sourceId === targetId) throw new OperationError("Escolha cadastros diferentes para unir.");
+      if (/inativ/i.test(String(target.status || ""))) throw new OperationError("O cadastro mantido não pode estar inativo.");
+      if (source.mergedInto) throw new OperationError("Este cadastro já foi unido a outro.", 409);
+      const sourceNames = new Set([source.name, source.legalName, source.tradeName].map(value => String(value || "").trim()).filter(Boolean));
+      let moved = 0;
+      for (const order of list(next.serviceOrders)) {
+        if (order.customerId === sourceId || (!order.customerId && sourceNames.has(String(order.client || "").trim()))) { order.customerId = targetId; order.client = target.name; moved++; }
+      }
+      for (const [moduleName, rows] of Object.entries(modules)) {
+        if (["Auditoria", "Auditoria operacional", "Razão financeiro", "Livro de estoque"].includes(moduleName)) continue;
+        for (const row of list(rows)) if (row.customerId === sourceId) { row.customerId = targetId; if (row.client) row.client = target.name; moved++; }
+      }
+      for (const field of ["phone", "whatsapp", "email", "doc", "address", "zipCode", "city", "street", "addressNumber", "neighborhood"]) if (!String(target[field] || "").trim() && String(source[field] || "").trim()) target[field] = source[field];
+      source.status = "Inativo"; source.mergedInto = targetId; source.mergedAt = now; source.mergedBy = actor.username; source.changeReason = `Unido ao cadastro ${targetId}`;
+      records.push({ id: operationId, name: `Clientes unidos • ${source.name} → ${target.name}`, sourceId, targetId, moved, createdAt: now, user: actor.username, module: "Clientes", action: "Cadastros unidos" });
+      break;
+    }
+    case "period-close": {
+      requireAction(actor, "financeiro.conciliar");
+      const target = String(data.closedThrough || "");
+      if (target && !/^\d{4}-(0[1-9]|1[0-2])$/.test(target)) throw new OperationError("Mês de fechamento inválido.");
+      if (target && target >= new Date(now).toISOString().slice(0, 7)) throw new OperationError("Só é possível fechar meses já encerrados.");
+      if (!target && String(data.reason || "").trim().length < 5) throw new OperationError("Informe o motivo da reabertura (ao menos 5 letras).");
+      (next as { _periodCloseCommand?: boolean })._periodCloseCommand = true;
+      modules[LOCK_MODULE] = [{ id: "fechamento", name: "Fechamento financeiro", closedThrough: target, updatedAt: now, updatedBy: actor.displayName || actor.username, reason: String(data.reason || "").slice(0, 200), history: [...list(modules[LOCK_MODULE]?.[0]?.history as ErpRecord[] | undefined), { closedThrough: target, at: now, by: actor.displayName || actor.username, reason: String(data.reason || "").slice(0, 200) }].slice(-24) }];
+      break;
+    }
+    case "recurring": {
+      // Contrato recorrente (manutenção, PMOC, locação): gera as parcelas a receber de uma vez,
+      // com IDs estáveis por contrato. Repetir o comando não duplica parcelas já existentes.
+      requireAction(actor, "financeiro.editar");
+      const contractId = String(command.recordId || "").trim();
+      if (!/^[A-Za-z0-9._-]{3,80}$/.test(contractId)) throw new OperationError("Informe o identificador do contrato (3 a 80 caracteres, sem espaços).");
+      const customer = list(next.customers).find(item => item.id === data.customerId);
+      if (!customer) throw new OperationError("Selecione um cliente cadastrado para o contrato.");
+      let plan;
+      try {
+        plan = previewRecurringBilling({ reference: String(data.reference || ""), firstDue: String(data.firstDue || ""), endDate: String(data.endDate || ""), amountCents: Number(data.amountCents), intervalMonths: Number(data.intervalMonths), count: Number(data.count) });
+      } catch (error) { throw new OperationError(error instanceof Error ? error.message : "Confira os dados do contrato."); }
+      if (!plan.rows.length) throw new OperationError("Nenhuma parcela cabe na vigência informada.");
+      const idFor = (number: number) => `FIN-CTR-${contractId}-${String(number).padStart(2, "0")}`;
+      let created = 0;
+      for (const row of plan.rows) {
+        if (records.some(item => item.id === idFor(row.number))) continue;
+        records.push({ id: idFor(row.number), name: `Conta a receber • ${plan.reference} • ${row.number}/${plan.rows.length}`, client: customer.name, customerId: customer.id, contractId, sourceType: "Contrato recorrente", category: String(data.category || "Contrato de manutenção").slice(0, 80), costCenter: data.costCenter ? String(data.costCenter).slice(0, 80) : undefined, transactionType: "Receber", status: "Em aberto", value: cash(row.amountCents), settledValue: 0, date: row.dueDate, dueDate: row.dueDate, competenceDate: row.dueDate, installmentNumber: row.number, installmentCount: plan.rows.length, createdAt: now, createdBy: actor.username });
+        created++;
+      }
+      if (!created) throw new OperationError("As parcelas deste contrato já foram geradas.", 409);
       break;
     }
     case "reconcile": {

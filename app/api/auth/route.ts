@@ -1,3 +1,5 @@
+import { recordAuthAudit } from "../../../lib/auth-audit";
+import { enforceAuthRateLimit } from "../../../lib/auth-rate-limit";
 import { AuthRequestError, assertAuthOrigin, readAuthBody, authString } from "../../../lib/auth-request-security";
 import { timingSafeEqual } from "node:crypto";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
@@ -111,6 +113,7 @@ export async function GET(request: NextRequest) {
 
 async function handlePostAuth(request: NextRequest) {
   const body = await readAuthBody(request);
+  await enforceAuthRateLimit(request);
   const username = authString(body, "username");
   const password = authString(body, "password", 1024);
   const tenant = authString(body, "tenant", 80);
@@ -143,7 +146,8 @@ async function handlePostAuth(request: NextRequest) {
         entitledModules = contractedModules(companyId,companySlug,tenantRows[0].plan_code);
       }
     }
-    const claims = { username: String(username), displayName: "Tiago Viana", role: "Administrador", permissions: ["*"], companyId, companySlug, entitledModules };
+    // O login é aceito sem diferenciar maiúsculas; a sessão e a auditoria usam sempre a forma normalizada.
+    const claims = { username: String(username).trim().toLocaleLowerCase("pt-BR"), displayName: "Tiago Viana", role: "Administrador", permissions: ["*"], companyId, companySlug, entitledModules };
     const response = NextResponse.json({ authenticated: true, ...claims });
     response.cookies.set(COOKIE_NAME, createSessionForUser(claims), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
     return response;
@@ -202,11 +206,11 @@ async function handlePostAuth(request: NextRequest) {
   return NextResponse.json({ error: "Utilizador ou senha inválidos." }, { status: 401 });
 }
 
-export async function POST(request: NextRequest) {
+async function postAuthResponse(request: NextRequest) {
   try {
     return await handlePostAuth(request);
   } catch (error) {
-    if (error instanceof AuthRequestError) return NextResponse.json({ error:error.message }, {status:error.status});
+    if (error instanceof AuthRequestError) return NextResponse.json({ error:error.message }, {status:error.status, ...(error.status === 429 ? {headers:{"Retry-After":"60"}} : {})});
     const descriptor=classifyProarError(error);
     console.error("AUTH_POST_FAILED", {
       name:error instanceof Error ? error.name : "Error",
@@ -224,6 +228,15 @@ export async function POST(request: NextRequest) {
   }
 }
 
+export async function POST(request: NextRequest) {
+  const response = await postAuthResponse(request);
+  await recordAuthAudit(request, response.status);
+  return response;
+}
+
 export async function DELETE(request: NextRequest) {
   try { assertAuthOrigin(request); } catch { return NextResponse.json({error:"Origem da solicitação não autorizada."}, {status:403}); }
- const response = NextResponse.json({ authenticated: false }); response.cookies.set(COOKIE_NAME, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 }); return response; }
+ const user=readSession(request.cookies.get(COOKIE_NAME)?.value);
+ let backgroundRevoked=true;
+ if(user?.companyId&&process.env.PROAR_INBOX_PUSH_OPERATOR){try{const {revokeInboxPush,pushCompany}=await import("@/lib/chatdesk-inbox-push-store");if(user.companyId===pushCompany())await revokeInboxPush(user.companyId,user.username);}catch{backgroundRevoked=false;}}
+ const response = NextResponse.json({ authenticated: false,backgroundRevoked }); response.cookies.set(COOKIE_NAME, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 }); return response; }

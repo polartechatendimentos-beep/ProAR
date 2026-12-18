@@ -12,6 +12,8 @@ import { prepareOperationalState, independentOperationalRows, OperationError, ty
 import { commitNeonOperationalState, PRIMARY_DATABASE_URL, databaseFetch, supabaseRest } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { improveFieldOrder, mobileMutationActions, fieldEquipmentHistory, type ImprovementCommand } from "../../../../lib/mobile-order-improvements";
+import { externalizeOrderMedia } from "../../../../lib/order-media-store";
+import { blobMediaPut, orderMediaStorageReady } from "../../../../lib/order-media-blob";
 import { assignedToSession } from "../../../../lib/mobile-field";
 
 import { fieldCustomerHistory, fieldOrderReceipt } from "../../../../lib/mobile-order-records";
@@ -57,7 +59,8 @@ export async function POST(request:NextRequest) {
       const incoming={...state,serviceOrders:state.serviceOrders!.map(item=>item.id===command.orderId?nextOrder:item),...(improvement?{moduleRecords:{...state.moduleRecords,Equipamentos:improvement.equipment}}:{})};
       // Only the server-built, customer/location-scoped equipment record gets this permission.
       const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")});
-      const revision=Number(state._revision||0),payload={...validated,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
+      const withMedia=orderMediaStorageReady()?(await externalizeOrderMedia(validated,c.company,blobMediaPut)).state:validated;
+      const revision=Number(state._revision||0),payload={...withMedia,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
       const id=c.db.dedicated?"main":c.company;
       const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
       if(c.db.url===PRIMARY_DATABASE_URL){if(await commitNeonOperationalState(id,revision,payload,independentOperationalRows(c.company,payload,state)))return reply(result);}

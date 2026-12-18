@@ -13,6 +13,8 @@ import { createStateSnapshot } from "../../../lib/state-snapshots";
 import { recordSystemIncident } from "../../../lib/system-observability";
 import { classifyProarError } from "../../../lib/system-errors";
 import { guardTechnicianOsChanges } from "../../../lib/journey-gate";
+import { externalizeOrderMedia } from "../../../lib/order-media-store";
+import { blobMediaPut, orderMediaStorageReady } from "../../../lib/order-media-blob";
 import { FieldSupportError } from "../../../lib/field-support";
 import { appendCompletedPmocRepeats } from "../../../lib/pmoc-repeat";
 
@@ -120,8 +122,9 @@ function mergeStates(states: StatePayload[]) {
 async function readState(db: { url: string; key: string }, id: string, expectedCompany?:string) {
   if (!id) return null;
   const response = await stateRest(db, `proar_state?id=eq.${encodeURIComponent(id)}&select=payload`);
-  if (!response.ok) return null;
+  if (!response.ok) throw new Error("Falha ao consultar o estado operacional.");
   const rows = await response.json() as { payload?: StatePayload }[];
+  if (!Array.isArray(rows) || rows.length > 1) throw new Error("Resposta inválida do estado operacional.");
   const payload=rows[0]?.payload;
   if(payload?._companyId&&expectedCompany&&String(payload._companyId)!==expectedCompany)return null;
   return payload ?? null;
@@ -152,6 +155,7 @@ async function consolidateLegacyState(db: { url: string; key: string }, id: stri
 
 export async function GET(request: NextRequest) {
   const session = sessionFor(request); if (!session) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
+  const projection={includeOnDemand:request.nextUrl?.searchParams.get("include")==="audit"};
   try {
     const company = companyKey(request, session); const db = await resolveTenantDb(company); if (!db.url || !db.key) throw new Error("Banco indisponível");
     const id = db.dedicated ? "main" : company;
@@ -166,11 +170,11 @@ export async function GET(request: NextRequest) {
         const state = await readState(db, candidate,company);
         if (state) states.push(state);
       }
-      return NextResponse.json({ state: projectOperationalState(mergeStates(states),session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: states.length });
+      return NextResponse.json({ state: projectOperationalState(mergeStates(states),session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: states.length });
     }
     if (session.companyId || db.dedicated) {
       const state = await readState(db, id,company);
-      return NextResponse.json({ state:projectOperationalState(state,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: db.dedicated, canonicalCompanyId: company });
+      return NextResponse.json({ state:projectOperationalState(state,session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: db.dedicated, canonicalCompanyId: company });
     }
 
     // Recuperação compatível de instalações legadas: alguns aparelhos gravavam em IDs diferentes.
@@ -190,9 +194,9 @@ export async function GET(request: NextRequest) {
       const confirmed=await consolidateLegacyState(db,id,canonical,consolidated);
       const latest=confirmed??await readState(db,id,company);
       if(!latest)throw new Error("A base operacional mudou durante a consolidação.");
-      return NextResponse.json({ state: projectOperationalState(latest,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: confirmed?states.length:0 });
+      return NextResponse.json({ state: projectOperationalState(latest,session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: false, canonicalCompanyId: company, recoveredLegacyStates: confirmed?states.length:0 });
     }
-    return NextResponse.json({ state: projectOperationalState(merged,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: false, canonicalCompanyId: company });
+    return NextResponse.json({ state: projectOperationalState(merged,session,p=>hasPermission(session,p as Permission),projection), dedicatedDatabase: false, canonicalCompanyId: company });
   } catch (error) {
     const descriptor=classifyProarError(error);
     const company=companyKey(request,session);
@@ -221,7 +225,9 @@ export async function PUT(request: NextRequest) {
     beginPhase("database_read");
     const currentResponse = await stateRest(db, `proar_state?id=eq.${encodeURIComponent(id)}&select=payload`);
     if (!currentResponse.ok) throw new Error("Falha ao ler a versão vigente");
-    const currentRows = currentResponse.ok ? await currentResponse.json() as { payload?: StatePayload }[] : []; const current = currentRows[0]?.payload; const currentRevision = Number(current?._revision || 0); const baseRevision = Number(body._baseRevision || 0);
+    const currentRows = await currentResponse.json() as { payload?: StatePayload }[];
+    if (!Array.isArray(currentRows) || currentRows.length > 1 || (currentRows.length===1 && (!currentRows[0]?.payload || typeof currentRows[0].payload!=="object" || Array.isArray(currentRows[0].payload)))) throw new Error("Resposta inválida da versão vigente.");
+    const current = currentRows[0]?.payload; const currentRevision = Number(current?._revision || 0); const baseRevision = Number(body._baseRevision || 0);
     beginPhase("domain_validation");
     if(current?._companyId&&String(current._companyId)!==company)return respond({error:"Base operacional de outra empresa."},{status:403});
     if (current && baseRevision !== currentRevision) return respond({ error: "A base online possui uma versão mais recente.", conflict: true, state: projectOperationalState(current,session,p=>hasPermission(session,p as Permission)) }, { status: 409 });
@@ -244,7 +250,10 @@ export async function PUT(request: NextRequest) {
         }
       }
     }
-    const payload = { ...validated, _revision: currentRevision + 1, _updatedAt: new Date().toISOString(), _companyId: company };
+    beginPhase("media_upload");
+    // Fotos novas (ou antigas ainda em base64) viram arquivos privados; a OS guarda só o link.
+    const withMedia = orderMediaStorageReady() ? (await externalizeOrderMedia(validated as StatePayload, company, blobMediaPut)).state : validated;
+    const payload = { ...withMedia, _revision: currentRevision + 1, _updatedAt: new Date().toISOString(), _companyId: company };
     const updatedAt = new Date().toISOString();
     const previousUpdatedAt=Date.parse(String(current?._updatedAt||""));
     const checkpointDue=Boolean(current)&&(currentRevision%10===0||!Number.isFinite(previousUpdatedAt)||Date.now()-previousUpdatedAt>60*60*1000);
