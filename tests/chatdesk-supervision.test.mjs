@@ -52,7 +52,7 @@ test("amostra de qualidade é limitada, estável ao reordenar a fila e exclui re
   assert.deepEqual(sample([rows[2]]),["2"]);
 });
 
-import {chatTraffic, trafficIndicators} from "../lib/chatdesk-traffic.ts";
+import {chatTraffic, trafficIndicators, trafficRows, trafficContributors} from "../lib/chatdesk-traffic.ts";
 import {chatQueueSummary} from "../lib/chatdesk-local.ts";
 test("fila projeta picos no dia local e espera pela primeira resposta humana da sequência", () => {
   const msg = (direction,at,extra={}) => ({direction,at,text:"simulado",...extra});
@@ -67,4 +67,15 @@ test("fila projeta picos no dia local e espera pela primeira resposta humana da 
   assert.deepEqual(result.peaks[4],{count:2,hours:[19,23]});
   assert.deepEqual(result.peaks[5],{count:1,hours:[0]});
   assert.equal(trafficIndicators([]).meanMinutes,null);
+});
+
+test("detalhe de cada faixa recompõe o pico sem misturar conversas de outra faixa ou resumidas sem contagem", () => {
+  const record = (phone, hours, answered) => ({phone, messages:[],queueActivity:{traffic:{hours,answered,waitMs:answered*60000}}});
+  const rows = trafficRows([record("A",{10:2,11:1},1),record("B",{10:1},0),record("C",{11:2},2),chat(4,5)]);
+  const detail = slot => trafficContributors(rows,slot).map(row => [row.chat.phone,row.count]);
+  assert.deepEqual(detail(10),[["A",2],["B",1]]);
+  assert.deepEqual(detail(11),[["C",2],["A",1]]);
+  assert.deepEqual(detail("wait"),[["C",2],["A",1]]);
+  assert.deepEqual(detail(12),[]);
+  assert.equal(trafficIndicators(rows.map(row => row.summary)).answered,3);
 });

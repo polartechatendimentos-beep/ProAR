@@ -1,4 +1,4 @@
-import type { ChatMessage } from "./chatdesk-local.ts";
+import type { ChatMessage, ChatConversation } from "./chatdesk-local.ts";
 
 const clock = new Intl.DateTimeFormat("en-US", {
   timeZone:"America/Sao_Paulo", weekday:"short", hour:"2-digit", hourCycle:"h23",
@@ -45,4 +45,18 @@ export function trafficIndicators(summaries: TrafficSummary[]) {
     return {count, hours:counts.flatMap((v,i) => count && v === count ? [i] : [])};
   });
   return {peaks, answered, meanMinutes:answered ? Math.round(waitMs / answered / 60000) : null};
+}
+
+export function trafficRows(chats: readonly ChatConversation[]) {
+  return chats.flatMap(chat => {
+    const summary = chat.queueActivity ? chat.queueActivity.traffic : chatTraffic(chat.messages);
+    return summary ? [{chat, summary}] : [];
+  });
+}
+
+export function trafficContributors(rows: ReturnType<typeof trafficRows>, slot: number | "wait") {
+  return rows.flatMap(({chat, summary}) => {
+    const count = slot === "wait" ? summary.answered : summary.hours[slot];
+    return count ? [{chat, count}] : [];
+  }).sort((a,b) => b.count - a.count || a.chat.phone.localeCompare(b.chat.phone));
 }
