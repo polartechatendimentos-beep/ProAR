@@ -62,3 +62,19 @@ test("lembrete usa o dia de São Paulo e preserva as demais reclamações", () =
   assert.equal(applyChatCommand(updated,actor,complete,"").replay,true);
   assert.throws(()=>applyChatCommand(updated,actor,{...complete,requestId:"00000000-0000-4000-8000-000000000004"},""),/já foi concluído/);
 });
+
+test("encerramento interno vincula causa e custo à reclamação e mede o tempo desde a abertura", () => {
+  const start = "2026-12-17T21:30:00Z", end = "2026-12-18T00:45:00Z";
+  const opened = applyChatCommand(chat, actor, command, start).chat;
+  const close = {action:"closeComplaint", sourceNoteId:command.requestId, requestId:"00000000-0000-4000-8000-000000000003", complaint:{cause:"Falha no dreno",costCents:12550}};
+  const closed = applyChatCommand(opened,actor,close,end).chat;
+  const last = closed.messages.at(-1);
+  assert.equal(last.direction,"note");
+  assert.deepEqual(last.complaintClosure,{sourceId:command.requestId,cause:"Falha no dreno",costCents:12550,elapsedMinutes:195});
+  assert.equal(applyChatCommand(closed,actor,close,end).replay,true);
+  assert.throws(()=>applyChatCommand(closed,actor,{...close,requestId:"00000000-0000-4000-8000-000000000004"},end),/já encerrada/);
+  assert.throws(()=>applyChatCommand(opened,{...actor,writeSectors:[]},close,end),/Acesso negado/);
+  for (const costCents of [-1,0.5,"100",1000000000]) assert.throws(()=>applyChatCommand(opened,actor,{...close,complaint:{cause:"Teste",costCents}},end),/Custo/);
+  const unknown=applyChatCommand(opened,actor,{...close,complaint:{cause:"Teste"}},end).chat.messages.at(-1);
+  assert.equal(Object.hasOwn(unknown.complaintClosure,"costCents"),false);
+});

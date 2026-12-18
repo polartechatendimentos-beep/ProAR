@@ -5,6 +5,7 @@ import { InboxAlerts } from "./InboxAlerts";
 import { Webmail, type MailRequest, type MailSelection } from "./Webmail";
 import { MediaUpload } from "./MediaUpload";
 import { intakeHandoffSummary } from "../../lib/chatdesk-guided-intake";
+import { ComplaintClosureForm } from "./ComplaintClosure";
 import { ComplaintForm } from "./ComplaintRecord";
 import { GuidedIntake } from "./GuidedIntake";
 import { GroupInbox } from "./GroupInbox";
@@ -670,6 +671,7 @@ export default function Atendimento() {
     setText(combined);
     document.getElementById("chat-message")?.focus();
   }
+  const closedComplaints = useMemo(() => new Set(chat?.messages.map(m => m.complaintClosure?.sourceId)), [chat?.messages]);
   const complaintUpdates = useMemo(() => new Set(openComplaintUpdates(chat?.messages ?? []).map(m => m.id)), [chat?.messages]);
   const pin = chat ? activeChatPin(chat, queueClock) : undefined;
   const evidence=chat&&queue?.actor.admin?latestChatEvidence(chat.messages):null;
@@ -1101,6 +1103,7 @@ export default function Atendimento() {
           document.getElementById("chat-message")?.focus();
         }}>Responder citando</button>}
         {item.direction==="note" && <>
+          {item.complaint && !closedComplaints.has(item.id) && <ComplaintClosureForm disabled={!canWrite || busy} save={(cause,costCents)=>command("closeComplaint",{sourceNoteId:item.id,complaint:{cause,costCents}})}/>}
           {complaintUpdates.has(item.id) && <button type="button" disabled={!canWrite || busy} onClick={()=>void command("completeComplaintUpdate",{sourceNoteId:item.id})}>Marcar atualização como feita</button>}
           {item.internalReplyTo && <button type="button" onClick={()=>{
             const key="note-"+item.internalReplyTo;

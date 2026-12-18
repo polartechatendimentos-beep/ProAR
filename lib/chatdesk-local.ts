@@ -104,7 +104,8 @@ export function complaintSummary(record: ComplaintRecord) {
     record.acceptance && "Resposta do cliente: " + record.acceptance].filter(Boolean).join("\n");
 }
 
-export type ChatMessage = { completedComplaintUpdate?: string; complaint?: ComplaintRecord; shiftHandoff?: ChatShiftHandoff; internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; mediaFingerprint?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
+export type ComplaintClosure = { sourceId:string; cause:string; elapsedMinutes:number; costCents?:number };
+export type ChatMessage = { complaintClosure?: ComplaintClosure; completedComplaintUpdate?: string; complaint?: ComplaintRecord; shiftHandoff?: ChatShiftHandoff; internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; mediaFingerprint?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string; sourceNoteId?:string };
 export type ChatConversation = { pendingTransfer?: PendingChatTransfer; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { complaintUpdateDate?: string; transferDates?: string[]; shiftHandoffAt?: string; visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
@@ -1081,6 +1082,28 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       if (!source) throw new ChatPendingChanged("A nota original não está disponível nesta conversa.");
       if (!text || text.length>3000) throw new Error("Escreva uma resposta interna de até 3.000 caracteres.");
       next.messages.push({ id: command.requestId, direction: "note", internalReplyTo: source.id, text, actor: actor.username, at: now });
+      break;
+    }
+    case "closeComplaint": {
+      const original = next.messages.find(m => m.id === command.sourceNoteId && m.direction === "note" && m.complaint);
+      if (!original || next.messages.some(m => m.complaintClosure?.sourceId === original.id)) {
+        throw new ChatPendingChanged("Reclamação indisponível ou já encerrada.");
+      }
+      const raw = command.complaint;
+      if (!raw || typeof raw !== "object" || !("cause" in raw) || typeof raw.cause !== "string") throw new Error("Informe a causa apurada.");
+      const cause = raw.cause.trim();
+      if (!cause || cause.length > 350) throw new Error("Informe a causa apurada em até 350 caracteres.");
+      const costCents = "costCents" in raw ? raw.costCents : undefined;
+      if (costCents !== undefined && (typeof costCents !== "number" || !Number.isSafeInteger(costCents) || costCents < 0 || costCents > 999999999)) {
+        throw new Error("Custo de retrabalho inválido.");
+      }
+      const elapsedMinutes = Math.floor((Date.parse(now) - Date.parse(original.at)) / 60000);
+      if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 0) throw new Error("Confira a data de abertura da reclamação.");
+      const closure: ComplaintClosure = {sourceId:original.id, cause, elapsedMinutes, ...(typeof costCents === "number" ? {costCents} : {})};
+      const summary = ["Reclamação encerrada", "Causa apurada: " + cause, "Tempo até a resolução: " + elapsedMinutes + " min"];
+      if (closure.costCents !== undefined) summary.push("Custo de retrabalho: " + (closure.costCents / 100).toLocaleString("pt-BR", {style:"currency", currency:"BRL"}));
+      next.messages.push({id:command.requestId, at:now, actor:actor.username, direction:"note",
+        internalReplyTo:original.id, complaintClosure:closure, text:summary.join("\n")});
       break;
     }
     case "completeComplaintUpdate": {
