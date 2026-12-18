@@ -1,6 +1,7 @@
 "use client";
 import BtgPdvTest from "@/components/BtgPdvTest";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, findUniqueRegistrationName, normalizeRegistration, uppercaseRegistrationText } from "@/lib/registration-uppercase";
+import { npsRequestMessage, npsSurveyOpen } from "@/lib/service-order-nps";
 import {DEFAULT_PDV_TERMS,PDV_TERM_METHOD,PDV_TERM_MAX_DAYS,PDV_TERM_MAX_INSTALLMENTS,PDV_TERM_TITLE_PREFIX,pdvMethods,pdvTermAmount,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments,type PdvPayment,type PdvTerms} from "@/lib/pdv-payments";
 import {usePdvCartRecovery} from "@/components/usePdvCartRecovery";
 import type {PdvCartBackup} from "@/lib/pdv-offline";
@@ -1556,7 +1557,7 @@ function OrderDetail({ order, onRegisterEquipment, onDuplicate, focusAddress=fal
             <label className="tracking-toggle"><input type="checkbox" checked={currentOrder.whatsappAppointmentReminderEnabled !== false} onChange={event => update({ whatsappAppointmentReminderEnabled:event.target.checked, trackingToken:trackingToken() })}/><span><b>Lembrete de agendamento</b><small>Antes do atendimento</small></span></label>
             <label>Antecedência do lembrete<select value={currentOrder.appointmentReminderHours ?? 24} onChange={event => update({ appointmentReminderHours:Number(event.target.value), trackingToken:trackingToken() })}><option value="2">2 horas antes</option><option value="24">24 horas antes</option><option value="48">48 horas antes</option></select></label>
           </div>
-          {trackingUrl && <div className="tracking-link"><MessageCircle size={18}/><div><b>Link exclusivo do cliente</b><small>Mostra somente status, fotos e atualizações liberadas.</small></div><button type="button" onClick={() => navigator.clipboard.writeText(trackingUrl)}>Copiar link</button><button type="button" disabled={!whatsappPhone} onClick={() => window.open(`https://wa.me/${whatsappPhone.startsWith("55") ? whatsappPhone : `55${whatsappPhone}`}?text=${encodeURIComponent(`Acompanhe sua Ordem de Serviço ${currentOrder.id}: ${trackingUrl}`)}`, "_blank", "noopener,noreferrer")}>Enviar WhatsApp</button></div>}
+          {trackingUrl && <div className="tracking-link"><MessageCircle size={18}/><div><b>Link exclusivo do cliente</b><small>Mostra somente status, fotos e atualizações liberadas.</small></div><button type="button" onClick={() => navigator.clipboard.writeText(trackingUrl)}>Copiar link</button><button type="button" disabled={!whatsappPhone} onClick={() => window.open(`https://wa.me/${whatsappPhone.startsWith("55") ? whatsappPhone : `55${whatsappPhone}`}?text=${encodeURIComponent(`Acompanhe sua Ordem de Serviço ${currentOrder.id}: ${trackingUrl}`)}`, "_blank", "noopener,noreferrer")}>Enviar WhatsApp</button>{npsSurveyOpen(currentOrder)&&<button type="button" disabled={!whatsappPhone} title="Abre o WhatsApp com o pedido de avaliação; você confere e envia." onClick={() => window.open(`https://wa.me/${whatsappPhone.startsWith("55") ? whatsappPhone : `55${whatsappPhone}`}?text=${encodeURIComponent(npsRequestMessage(currentOrder.id, trackingUrl))}`, "_blank", "noopener,noreferrer")}>Pedir avaliação</button>}</div>}
           <p className="tracking-disclaimer">O envio automático exige uma integração WhatsApp Business configurada no ambiente seguro. Sem essa configuração, a mensagem fica pronta para envio pelo botão WhatsApp.</p>
         </section>
         <section className="os-status-panel" hidden={detailTab!=="Comunicação"}>
@@ -6084,7 +6085,7 @@ export default function Home() {
     if (orderForPersistence.trackingToken) {
       const timeline = (orderForPersistence.timeline ?? []).filter(event => event.customerVisible).map(event => ({ id:event.id, createdAt:event.createdAt, status:event.status, customerNote:event.customerNote, photos:event.photos, customerVisible:true }));
       try {
-        const trackingResponse = await fetch("/api/public-service-order", { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ companyId:activeCompany.id, orderId:orderForPersistence.id, token:orderForPersistence.trackingToken, client:orderForPersistence.client, service:orderForPersistence.service, date:orderForPersistence.date, time:orderForPersistence.time, status:orderForPersistence.status, timeline }) });
+        const trackingResponse = await fetch("/api/public-service-order", { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ companyId:activeCompany.id, orderId:orderForPersistence.id, token:orderForPersistence.trackingToken, client:orderForPersistence.client, service:orderForPersistence.service, date:orderForPersistence.date, time:orderForPersistence.time, status:orderForPersistence.status, npsEnabled:orderForPersistence.npsEnabled === true, timeline }) });
         if (!trackingResponse.ok) showFeedback(`OS ${orderForPersistence.id} salva, mas o acompanhamento público não foi atualizado. Tente salvar novamente.`, "warning", 6000);
       } catch {
         showFeedback(`OS ${orderForPersistence.id} salva, mas houve falha ao sincronizar o acompanhamento público.`, "warning", 6000);

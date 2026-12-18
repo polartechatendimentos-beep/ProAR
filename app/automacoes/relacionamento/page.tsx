@@ -6,6 +6,7 @@ import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import styles from "../automation.module.css";
 import LifecycleReminders from "./LifecycleReminders";
 import RelationshipInsights from "./RelationshipInsights";
+import ServiceOrderNpsPanel from "@/components/ServiceOrderNpsPanel";
 import FollowupEditor,{type FollowupRow} from "./FollowupEditor";
 type Row=FollowupRow&{kind:"feedback"|"billing";sourceId:string;customerId:string|null;eligible:boolean;reason:string;dueDate:string|null;balance:number|null;score:number|null};
 type Summary={kind:string;reason:string;total:number;average:number|null};
@@ -30,6 +31,7 @@ export default function LifecyclePage(){
  const recorded=data?.summary.find(s=>s.kind==="feedback"&&s.reason==="recorded");
  return <main className={styles.shell}><Link href="/automacoes" className={styles.back}>Voltar à Automação 360</Link><header className={styles.hero}><div><small>AUTOMAÇÃO 360 • RELACIONAMENTO</small><ProarModuleTitle icon={HeartHandshake} moduleName="Atendimento">Pós-venda e cobranças</ProarModuleTitle><p>Pesquisa registrada pelo responsável e preparação de retorno financeiro, sem contato automático.</p></div><button disabled={busy} onClick={()=>{setSelected(null);setFollowup(null);setDraft("");void load();}}><RefreshCw size={16}/> Atualizar</button></header>
  {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
+ <ServiceOrderNpsPanel/>
  <LifecycleReminders refreshKey={reminderRefresh}/>
  <RelationshipInsights refreshKey={reminderRefresh}/>
  {data&&<><div className={styles.metrics}>{[["OS concluídas",sum("feedback")],["Respostas registradas",recorded?.total??0],["Nota média (1–5)",recorded?.average==null?"—":recorded.average.toFixed(1)],["Títulos vencidos consultados",sum("billing")],["Títulos para revisão",sum("billing","review")]].map(([label,value])=><article key={label}><strong>{value}</strong><span>{label}</span></article>)}</div>
