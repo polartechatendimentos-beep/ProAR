@@ -121,6 +121,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
  }).filter(item=>item.count>0);
  const negotiation=crmNegotiationTotals(visibleItems);
  const serviceConversion=crmServiceConversion(visibleItems);
+ const revised = visibleItems.filter(item => item.budgetId && (item.sentVersionCount ?? 0) > 1);
  const expiring=visibleItems.filter(item=>item.budgetId && item.proposalDueThisWeek)
   .sort((a,b)=>(a.nextActionDate || "").localeCompare(b.nextActionDate || ""));
  const dayLabel=(date:string)=>date.split("-").reverse().join("/");
@@ -140,6 +141,13 @@ export function ChatCrmPipeline({companyId,onOpenConversation,children}:{company
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
   </section>}
+  {board&&<details className={styles.crmSourceSummary}>
+   <summary>Orçamentos com nova versão enviada ({revised.length})</summary>
+   {revised.length ? <ul>{revised.map(item=><li key={item.key}>
+    <Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId!)}>{item.customerName} · {item.budgetId}</Link>
+    {" · "}{item.sentVersionCount} versões enviadas
+   </li>)}</ul> : <p>Nenhum orçamento com duas versões enviadas nesta seleção.</p>}
+  </details>}
   {board&&negotiation.length>0&&<details className={styles.crmSourceSummary}>
    <summary>Valor em negociação por responsável e etapa</summary>
    <ul>{negotiation.map(row=><li key={JSON.stringify([row.owner,row.stage])}>

@@ -20,7 +20,7 @@ export type CrmItem={
  nextActionDate?:string; nextActionDateLabel?:string; commercialOwner?:string; proposalDueThisWeek?:boolean; demandKind?:"first"|"additional";
  businessKind?:CrmBusinessKind; draftContext?:ReturnType<typeof crmBudgetContext>; draftContextVersion?:string;
  acceptanceEvidenceAt?:string;
- budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
+ sentVersionCount?:number;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
 type LossOrReopen = {action:"loss";phone:string;key:string;budgetId:string;reason:CrmLossReason;comment:string}
  | {action:"reopen";phone:string;key:string;budgetId:string};
@@ -200,6 +200,17 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  const customer=customerFor(state,chat),base=rowBase(state,chat,customer);
  const existing=customer?linkedQuotes(state,chat,customer):[];
  const newDemand=availableDemand(chat,existing,state,customer);
+ const sentVersions = new Map<string,Set<string>>();
+ for (const message of chat.messages) {
+  const document = message.budgetDocument;
+  if (message.direction !== "out" || message.status !== "accepted" || message.deliveryStatus === "failed" ||
+      !message.providerMessageId || !document || !/^[0-9a-f]{64}$/.test(document.version) ||
+      !(Date.parse(message.dispatchAt || message.at) <= now.getTime())) continue;
+  const versions = sentVersions.get(document.id) ?? new Set<string>();
+  versions.add(document.version);
+  sentVersions.set(document.id,versions);
+ }
+
  const budgetVersions=new Map((existing.length?chatBudgetPreviews(state,chat.phone):[]).map(budget=>[budget.id,budgetVersion(budget)]));
  const today=agendaToday(now);
  const weekEnd=agendaDates(today,"Semana").at(-1) || today;
@@ -229,7 +240,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const canManage=caps.draft&&!hasConversion(state,quote.id);
   const canLose=canManage&&stage==="sent";
   const canReopen=canManage&&lostQuote(quote)&&!chat.optOut&&existing[0]?.id===quote.id;
-  return {...base,acceptanceEvidenceAt:acceptance?.version===version?acceptance?.messageAt:undefined,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
+  return {...base,sentVersionCount:sentVersions.get(String(quote.id))?.size ?? 0,acceptanceEvidenceAt:acceptance?.version===version?acceptance?.messageAt:undefined,businessKind:quote.crmBusinessKind==="recurring"||quote.crmBusinessKind==="one-off"?quote.crmBusinessKind:undefined,canLose,canReopen,lossReason:bounded(quote.crmLossReason,80)||undefined,
    lossComment:bounded(quote.crmLossComment,600)||undefined,source:leadSource(quote.crmSourceChannel)||base.source,key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,nextActionDate,nextActionDateLabel,commercialOwner:bounded(quote.seller),proposalDueThisWeek,followUpOverdue,followUpPausedUntil,proposalResponseAt,proposalReview,stageReason,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
