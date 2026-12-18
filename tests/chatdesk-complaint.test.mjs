@@ -78,3 +78,26 @@ test("encerramento interno vincula causa e custo à reclamação e mede o tempo 
   const unknown=applyChatCommand(opened,actor,{...close,complaint:{cause:"Teste"}},end).chat.messages.at(-1);
   assert.equal(Object.hasOwn(unknown.complaintClosure,"costCents"),false);
 });
+
+test("chegada de peça avisa na fila e a ciência baixa apenas aquela ocorrência", () => {
+  const at="2026-12-18T12:00:00Z";
+  const apply=(state, action, n, sourceNoteId, actorOverride=actor) => applyChatCommand(state, actorOverride, {
+    action, requestId:"00000000-0000-4000-8000-"+String(n).padStart(12,"0"), sourceNoteId,
+    complaint:{...command.complaint,dependency:"Peça"}
+  }, at);
+  const one=apply(chat,"complaint",1).chat;
+  const two=apply(one,"complaint",2).chat;
+  const [a,b]=two.messages.map(m=>m.id);
+  assert.throws(()=>apply(two,"partArrivalSeen",3,a),/situação/);
+  assert.throws(()=>apply(two,"partArrived",3,a,{...actor,writeSectors:[]}),/Acesso negado/);
+  const arrived=apply(two,"partArrived",3,a).chat;
+  assert.equal(apply(arrived,"partArrived",3,a).replay,true);
+  assert.throws(()=>apply(arrived,"partArrived",4,a),/situação/);
+  const both=apply(arrived,"partArrived",4,b).chat;
+  assert.equal(chatQueueSummary(both).queueActivity.arrivedParts,2);
+  const seen=apply(both,"partArrivalSeen",5,a).chat;
+  assert.equal(chatQueueSummary(seen).queueActivity.arrivedParts,1);
+  assert.equal(seen.messages.at(-1).internalReplyTo,a);
+  assert.equal(seen.messages.every(m=>m.direction==="note"),true);
+  assert.throws(()=>apply(chat,"partArrived",6,b),/situação/);
+});
