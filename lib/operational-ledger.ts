@@ -146,7 +146,7 @@ function auditChanges(before: ErpRecord[], after: ErpRecord[], module: string, a
 }
 
 /** Validate a complete request against the persisted version, never trusting client totals or audit actors. */
-export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string): ErpState {
+export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string, validatedMobileSlaOrderId?:unknown): ErpState {
   if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.customers) || !Array.isArray(incoming.serviceOrders) || !incoming.moduleRecords || typeof incoming.moduleRecords !== "object" || Array.isArray(incoming.moduleRecords)) throw new OperationError("A base enviada está incompleta.");
   const old: ErpState = previous || { customers: [], serviceOrders: [], moduleRecords: {} };
   const next: ErpState = structuredClone(incoming);
@@ -164,6 +164,14 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   validateRecords(list(old.customers), list(next.customers), "Clientes", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "clientes.editar" : permission) });
   validateRecords(list(old.serviceOrders), list(next.serviceOrders), "OS", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "os.editar" : permission) });
+  const storedOrders=new Map(list(old.serviceOrders).map(row=>[row.id,row]));
+  for(const order of list(next.serviceOrders)){
+    if(validatedMobileSlaOrderId!==undefined&&order.id===validatedMobileSlaOrderId)continue;
+    const before=storedOrders.get(order.id);
+    for(const key of ["fieldContractSla","fieldSlaHistory"] as const){
+      if(JSON.stringify(order[key])!==JSON.stringify(before?.[key]))throw new OperationError("O prazo contratual só pode ser alterado pelo fluxo autorizado da OS.",409,"OS_CONTRACT_SLA");
+    }
+  }
   const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
   if(creationIdentityIssue)throw new OperationError(creationIdentityIssue,409,"OS_CREATION_IDENTITY");
   const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional"]);

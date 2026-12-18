@@ -1,3 +1,4 @@
+import {readContractSla} from "./mobile-contract-sla.ts";
 /**
  * ProAR Field — read-only mobile projection of the existing ERP state.
  * Never send the full state to a field technician: it includes finance, fiscal
@@ -38,6 +39,7 @@ export type MobileFieldOrder = {
   technicianSignaturePreview?:string;
   editToken?: string;
   equipmentOptions?: { id: string; label: string }[];
+  contractSla?: {dueAt:string;reference:string};
   fieldExceptions?: { id:string;kind:"signature"|"equipment";reason:string;status:string;requestedBy:string;requestedAt:string;decidedBy?:string;decidedAt?:string;decisionReason?:string }[];
 };
 
@@ -118,6 +120,7 @@ export function mobileFieldOrders(
       equipmentIds,
       checkInAt: short(order.checkInAt, 40),
       fieldVersion: typeof order.fieldVersion === "number" && Number.isSafeInteger(order.fieldVersion) && order.fieldVersion >= 0 ? order.fieldVersion : 0,
+      ...(()=>{const sla=readContractSla(order.fieldContractSla);return sla?{contractSla:{dueAt:sla.dueAt,reference:sla.reference.slice(0,1000)}}:{};})(),
       fieldExceptions: Array.isArray(order.fieldExceptions) ? order.fieldExceptions.filter((item): item is Record<string,unknown> & {kind:"signature"|"equipment"} => isRecord(item) && (item.kind === "signature" || item.kind === "equipment")).slice(-20).map(item=>({id:short(item.id,100),kind:item.kind,reason:short(item.reason,1000),status:short(item.status,30),requestedBy:short(item.requestedBy,120),requestedAt:short(item.requestedAt,40),decidedBy:short(item.decidedBy,120),decidedAt:short(item.decidedAt,40),decisionReason:short(item.decisionReason,1000)})) : [],
       attendancePaused:Boolean(order.fieldAttendancePaused),
       estimatedDurationMinutes:boundedInteger(order.estimatedDurationMinutes,1440),
