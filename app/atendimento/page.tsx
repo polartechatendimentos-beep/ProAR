@@ -36,6 +36,7 @@ import styles from "./workspace.module.css";
 import {eligibleChatQueue} from "../../lib/chatdesk-eligible-queue";
 import { BroadcastDraftPanel } from "./BroadcastDraftPanel";
 import { ProspectPanel } from "./ProspectPanel";
+import { CustomerReturnPortfolio } from "./CustomerReturnPortfolio";
 import { Radar } from "lucide-react";
 import { MessageFlowDrafts } from "./MessageFlowDrafts";
 import { inboxItems, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
@@ -570,6 +571,21 @@ export default function Atendimento() {
       setStartNotice(error instanceof Error ? error.message : "Não foi possível consultar o WhatsApp.");
     } finally { if(scope===viewGeneration.current)setStartBusy(false); }
   }
+  // Carteira para retorno: confere o WhatsApp sem enviar nada, abre a conversa e deixa o texto sugerido no campo.
+  async function startReturnConversation(phone: string, suggestion: string) {
+    const scope=viewGeneration.current;
+    const response = await fetch("/api/atendimento/iniciar", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ phone }) });
+    const data: {error?:string;phone?:string;exists?:boolean;optOut?:boolean} = await response.json();
+    if (scope!==viewGeneration.current) return;
+    if (!response.ok || !data.exists || !data.phone) throw new Error(data.error || "O WhatsApp não confirmou o número.");
+    if (data.optOut) throw new Error("Este cliente pediu para não receber mensagens. A conversa não foi aberta.");
+    const target = data.phone;
+    updateDraft(target, false, previous => previous.trim() ? previous : suggestion);
+    setWebmailOpen(false); setSearch(""); setSector("Todos"); setWorkFilter("all"); setMine(false); setWaitingOnly(false);
+    await loadQueue();
+    if (scope!==viewGeneration.current) return;
+    selectConversation(target); setTab("Atendimentos");
+  }
   async function moveCrmStage(phone: string, stage: typeof chatStages[number]) {
     const scope=viewGeneration.current;
     const requestId = crypto.randomUUID();
@@ -821,6 +837,7 @@ export default function Atendimento() {
     {queue && tab === "Outros WhatsApps" && <AdditionalWhatsAppInbox key={companyId+":"+queue.actor.username} companyId={companyId} admin={queue.actor.admin} onMain={phone=>{setTab("Atendimentos");setInboxChannel("whatsapp");setWebmailOpen(false);if(phone)selectConversation(phone);else setMobilePane("fila");}}/>}
     {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onOpenFollowUp={(phone,draft)=>{selectConversation(phone);setFollowUpDue(draft?`${draft.due}T${draft.time&&/^(08|09|10|11|13|14|15|16|17):00$/.test(draft.time)?draft.time:"09:00"}`:"");setFollowUpNote(draft?.note??"");setDetailView("Detalhes");setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");setTab("Atendimentos");}}>
       {queue.actor.admin && <ProspectCrmOverview key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onProspect={()=>setTab("Prospecção IA")} onVisit={draft=>{setVisitDraft({companyId,actor:queue.actor.username,draft});setWebmailOpen(false);setTab("Ações no sistema");}}/>}
+      {queue.actor.admin && <CustomerReturnPortfolio key={"carteira:"+companyId+":"+queue.actor.username} companyId={companyId} companyName={queue.settings.companyName||""} onStart={startReturnConversation}/>}
       <ChatCrmConversationStages items={queue.items} actor={queue.actor} now={queueClock} hasMore={queue.hasMore} onLoadMore={()=>void loadQueue(queue.nextOffset)} onOpen={phone=>{selectConversation(phone);setTab("Atendimentos");}} onMove={moveCrmStage}/>
     </ChatCrmPipeline>}
     {queue && tab === "Ações no sistema" && <ChatdeskSystemActions key={companyId+":"+(chat?.phone||"")+":"+(visitDraft?.draft.customerId||"")} companyId={companyId} phone={chat?.phone} name={chat?.name} intake={chat?.intake} onOrderScheduled={chat&&canWrite&&!chat.orderId?id=>void command("linkOrder",{orderId:id}):undefined} visitDraft={visitDraft?.companyId===companyId&&visitDraft.actor===queue.actor.username?visitDraft.draft:undefined}/>}
