@@ -1,3 +1,6 @@
+import {fieldEquipmentPassport,technicalEquipmentForOrder} from "../../../../lib/mobile-equipment-passport";
+import {readTechnicalEquipmentScan} from "../../../../lib/mobile-equipment-scan";
+import {requiredSecret} from "../../../../lib/security-env";
 import {companyReportLogoFilter} from "@/lib/company-report-logo";
 import { fieldCatalogReceipt,fieldServiceCatalog } from "../../../../lib/mobile-service-catalog";
 import { createHash } from "node:crypto";
@@ -11,7 +14,7 @@ import { RouteError, validatePoint } from "../../../../lib/work-routes";
 import { prepareOperationalState, independentOperationalRows, OperationError, type ErpState } from "../../../../lib/operational-ledger";
 import { commitNeonOperationalState, PRIMARY_DATABASE_URL, databaseFetch, supabaseRest } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
-import { improveFieldOrder, mobileMutationActions, fieldEquipmentHistory, type ImprovementCommand } from "../../../../lib/mobile-order-improvements";
+import { improveFieldOrder, mobileMutationActions, type ImprovementCommand } from "../../../../lib/mobile-order-improvements";
 import { externalizeOrderMedia } from "../../../../lib/order-media-store";
 import { blobMediaPut, orderMediaStorageReady } from "../../../../lib/order-media-blob";
 import { assignedToSession } from "../../../../lib/mobile-field";
@@ -93,6 +96,13 @@ export async function GET(request:NextRequest){
       }catch{/* Company header is optional; never substitute another tenant's identity. */}
       const receipt=fieldOrderReceipt(order,company);return receipt?reply({receipt}):reply({error:"A OS ainda não possui conclusão confirmada."},409);
     }
-    return reply({history:fieldEquipmentHistory(order,request.nextUrl.searchParams.get("equipmentId")||"",state.moduleRecords?.Equipamentos||[],state.serviceOrders||[])});
+    const rawLabel=request.nextUrl.searchParams.get("equipmentLabel");
+    const label=rawLabel===null?null:readTechnicalEquipmentScan(rawLabel,request.nextUrl.origin);
+    const equipmentId=request.nextUrl.searchParams.get("equipmentId")||"";
+    if((rawLabel!==null&&!label)||(label&&equipmentId))return reply({error:"Etiqueta inválida ou ambígua."},400);
+    let secret:string|undefined;
+    if(label){try{secret=process.env.PROAR_EQUIPMENT_LABEL_SECRET||requiredSecret("PROAR_SESSION_SECRET");}catch{/* Manual list stays available. */}}
+    const equipment=technicalEquipmentForOrder(order,state.moduleRecords?.Equipamentos||[],label?{label}:{id:equipmentId},c.company,secret);
+    return reply(fieldEquipmentPassport(equipment,order,state.serviceOrders||[]));
   }catch(error){return error instanceof FieldSupportError?reply({error:error.message},error.status):reply({error:"Histórico indisponível."},503);}
 }
