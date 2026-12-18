@@ -1,4 +1,6 @@
 import {crmLossReason, type CrmLossReason} from "./chatdesk-crm-loss.ts";
+const visitClock=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+
 export type {CrmLossReason} from "./chatdesk-crm-loss.ts";
 import {createHash} from "node:crypto";
 import {agendaDates,agendaToday,validAgendaDate} from "./agenda-calendar.ts";
@@ -239,8 +241,9 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const hasVisit=typeof scheduledDay==="string" && validAgendaDate(scheduledDay) &&
     typeof scheduledTime==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(scheduledTime) &&
     !/cancel/.test(normal(order?.status));
-  const elapsedDays=hasVisit && Number.isFinite(acceptedAt) && acceptedAt<=now.getTime()
-    ? (Date.parse(scheduledDay+"T00:00:00Z")-Date.parse(agendaToday(new Date(acceptedAt))+"T00:00:00Z"))/86400000 : undefined;
+  const acceptedDay=hasVisit && Number.isFinite(acceptedAt) && acceptedAt<=now.getTime() ? agendaToday(new Date(acceptedAt)) : undefined;
+  const elapsedDays=acceptedDay && (scheduledDay>acceptedDay || (scheduledDay===acceptedDay && scheduledTime>=visitClock.format(acceptedAt)))
+    ? (Date.parse(scheduledDay+"T00:00:00Z")-Date.parse(acceptedDay+"T00:00:00Z"))/86400000 : undefined;
   const nextActionDate=visitDate || (stage==="sent" || stage==="approved" ? proposalValidity : undefined);
   const nextActionDateLabel=visitDate ? "Visita agendada" : nextActionDate ? "Validade da proposta" : undefined;
   const stageReason=order ? "OS registrada e vinculada ao orçamento."
