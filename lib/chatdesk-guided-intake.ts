@@ -35,3 +35,31 @@ export function guidedIntake(service: IntakeService, intake?: ServiceIntake) {
   }
   return {recorded, next};
 }
+
+export function equipmentRoomQuestion(intake?: ServiceIntake) {
+  if (!intake?.applianceCount || intake.applianceCount < 2) return "";
+  return "Em qual ambiente está cada um dos " + intake.applianceCount +
+    " aparelhos? Se puder, identifique cada um pelo modelo ou pela capacidade.";
+}
+
+export function intakeHandoffSummary(intake?: ServiceIntake) {
+  if (!intake) return "";
+  const fields: [keyof ServiceIntake, string][] = [
+    ["service", "Serviço"], ["site", "Unidade"], ["room", "Ambiente"], ["address", "Endereço"],
+    ["district", "Bairro"], ["city", "Cidade"], ["applianceCount", "Quantidade de aparelhos"],
+    ["appliance", "Equipamento"], ["capacity", "Capacidade"], ["infrastructure", "Infraestrutura"],
+    ["symptom", "Relato"], ["operatingSymptom", "Funcionamento"], ["faultFrequency", "Frequência"],
+    ["since", "Desde quando"], ["errorCode", "Código informado"], ["leakReport", "Vazamento relatado"],
+    ["serviceReturn", "Retorno"], ["entryPermission", "Acesso"], ["siteHours", "Horário do local"],
+    ["preference", "Preferência de horário"],
+  ];
+  const lines = fields.flatMap(([key, label]) => {
+    const value = intake[key];
+    return (typeof value === "string" && value.trim()) || typeof value === "number"
+      ? [label + ": " + String(value).trim()] : [];
+  });
+  if (intake.labelInaccessible) lines.push("Etiqueta inacessível");
+  if (intake.urgent) lines.push("Prioridade sinalizada na triagem");
+  if (intake.pending?.length) lines.push("A confirmar: " + intake.pending.join(", "));
+  return lines.length ? ["Resumo da triagem", ...lines].join("\n") : "";
+}

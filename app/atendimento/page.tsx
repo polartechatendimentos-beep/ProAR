@@ -4,6 +4,7 @@ import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Z
 import { InboxAlerts } from "./InboxAlerts";
 import { Webmail, type MailRequest, type MailSelection } from "./Webmail";
 import { MediaUpload } from "./MediaUpload";
+import { intakeHandoffSummary } from "../../lib/chatdesk-guided-intake";
 import { GuidedIntake } from "./GuidedIntake";
 import { GroupInbox } from "./GroupInbox";
 import { moduleBrandTone } from "@/lib/proar-brand-palette";
@@ -1115,7 +1116,14 @@ export default function Atendimento() {
           if (window.confirm("Reenviar esta mensagem ao cliente?")) void command("retrySend", { messageId: item.id });
         }}>Reenviar mensagem com falha</button>}</article></Fragment>;
         })}</div>
-        <div className={`${styles.composer} ${note?styles.composerNote:""} ${expandedComposer?styles.composerExpanded:""}`}><div className={styles.actions}><button type="button" data-compose-mode="message" aria-pressed={!note} onClick={() => setNote(false)}><MessageSquare size={14}/> Mensagem ao cliente</button><button type="button" data-compose-mode="note" aria-pressed={note} onClick={() => setNote(true)}><StickyNote size={14}/> Nota interna</button></div>{!note && <GuidedIntake key={companyId+":"+chat.phone} intake={chat.intake} disabled={!canWrite||busy||chat.optOut} insert={question=>insertQuickReply(question)}/>}{!note && <details className={styles.replyTools}><summary>Respostas rápidas</summary>
+        <div className={`${styles.composer} ${note?styles.composerNote:""} ${expandedComposer?styles.composerExpanded:""}`}><div className={styles.actions}><button type="button" data-compose-mode="message" aria-pressed={!note} onClick={() => setNote(false)}><MessageSquare size={14}/> Mensagem ao cliente</button><button type="button" data-compose-mode="note" aria-pressed={note} onClick={() => setNote(true)}><StickyNote size={14}/> Nota interna</button></div>{note && chat.intake && <button type="button" disabled={!canWrite || busy} onClick={() => {
+          const summary = intakeHandoffSummary(chat.intake);
+          if (!summary) { setFeedback("A ficha ainda não tem dados de triagem."); return; }
+          const combined = text.trim() ? text + "\n\n" + summary : summary;
+          if (combined.length > 3000) { setFeedback("Reduza a nota antes de inserir o resumo da triagem."); return; }
+          setText(combined);
+          document.getElementById("chat-message")?.focus();
+        }}>Inserir resumo da triagem na nota</button>}{!note && <GuidedIntake key={companyId+":"+chat.phone} intake={chat.intake} disabled={!canWrite||busy||chat.optOut} insert={question=>insertQuickReply(question)}/>}{!note && <details className={styles.replyTools}><summary>Respostas rápidas</summary>
           <label>Buscar respostas rápidas<input type="search" placeholder="Texto ou atalho" value={quickReplyQuery}
             onChange={event=>setQuickReplyQuery(event.target.value)}/></label>
           <div className={styles.quickReplies} role="group" aria-label="Inserir resposta completa">
