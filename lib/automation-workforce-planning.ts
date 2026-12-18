@@ -1,6 +1,6 @@
 import {financeDay} from "./automation-finance-overview.ts";
 import {validServiceCompetencies} from "./field-service-competencies.ts";
-import {learnedLocations,locationKey,routeTravel} from "./route-travel-estimate.ts";
+import {learnedLocations,locationKey,plausibleRouteAddress,routeTravel} from "./route-travel-estimate.ts";
 type Row=Record<string,unknown>;
 export const ref=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=200&&v.trim()===v;
 export const txt=(v:unknown,max=200)=>typeof v==="string"?v.trim().slice(0,max):"";
@@ -43,19 +43,24 @@ export function routeSequence(staff:readonly Row[],orders:readonly Row[],employe
  if(!ref(employeeId)||!financeDay(day)||staff.length>10000||orders.length>10000)throw Error("Referências inválidas.");
  const e=uniqueRows(staff).find(r=>r.id===employeeId&&r.status==="Ativo");if(!e)throw Error("Técnico ativo não confirmado.");
  const valid=uniqueRows(orders),jobs=valid.filter(o=>o.date===day&&o.status==="Agendada"&&technicianRef(o)===employeeId);
- const rows=jobs.map(o=>{const slot=interval(o);return {id:o.id as string,start:slot?.start??null,end:slot?.end??null,addressPresent:!!txt(o.address),priority:txt(o.priority)};}).sort((a,b)=>(a.start??1441)-(b.start??1441)||a.id.localeCompare(b.id));
+ const routeAddresses=new Map(jobs.map(o=>[o.id as string,plausibleRouteAddress(o.address)]));
+ const rows=jobs.map(o=>{const slot=interval(o);return {id:o.id as string,start:slot?.start??null,end:slot?.end??null,addressPresent:!!routeAddresses.get(o.id as string),priority:txt(o.priority)};}).sort((a,b)=>(a.start??1441)-(b.start??1441)||a.id.localeCompare(b.id));
  let overlap=0,last=-1;for(const r of rows){if(r.start!==null&&r.end!==null){if(r.start<last)overlap++;last=Math.max(last,r.end);}}
- // Preserve appointment order. Only build links for complete, unambiguous addresses.
- const addresses=new Map(jobs.map(o=>[o.id as string,typeof o.address==="string"&&o.address.trim().length<=220?o.address.trim():""]));
- const routeAddresses=rows.map(r=>addresses.get(r.id)||"");
- let navigationUrl:string|null=null;
- if(rows.length>=1&&rows.length<=5&&overlap===0&&rows.every(r=>r.start!==null)&&routeAddresses.every(Boolean)){
-  const params=new URLSearchParams({api:"1",destination:routeAddresses[routeAddresses.length-1],travelmode:"driving"});
-  if(routeAddresses.length>1)params.set("origin",routeAddresses[0]);
-  if(routeAddresses.length>2)params.set("waypoints",routeAddresses.slice(1,-1).join("|"));
-  if(!routeAddresses.some(a=>a.includes("|"))){const url="https://www.google.com/maps/dir/?"+params.toString();if(url.length<=2048)navigationUrl=url;}
- }
+ const unknownTime=rows.filter(r=>r.start===null).length,missingAddress=rows.filter(r=>!r.addressPresent).length;
  const keys=new Map(jobs.map(o=>[o.id as string,locationKey(o)]));
  const travel=routeTravel(rows.map(r=>({id:r.id,start:r.start,end:r.end,key:keys.get(r.id)??null})),learnedLocations(valid));
- return {employeeId,day,navigationUrl,travel,total:rows.length,unknownTime:rows.filter(r=>r.start===null).length,missingAddress:rows.filter(r=>!r.addressPresent).length,overlap,excluded:orders.length-valid.length,rows:rows.slice(0,200),routeOptimized:false as const,persisted:false as const};
+ const from=minute(e.workdayStart),to=minute(e.workdayEnd);
+ const outsideShift=from!==null&&to!==null&&from<to?rows.filter(r=>r.start!==null&&r.end!==null&&(r.start<from||r.end>to)).length:null;
+ const conflicts=overlap>0||travel.tightLegs>0||(outsideShift??0)>0;
+ const routeState=rows.length===0?"empty":conflicts?"conflict":unknownTime||missingAddress||travel.unmeasuredLegs||outsideShift===null?"review":"estimated";
+ let navigationUrl:string|null=null;
+ if(rows.length>=1&&rows.length<=5&&!conflicts&&!unknownTime&&!missingAddress){
+  const addresses=rows.map(r=>routeAddresses.get(r.id)!);
+  const params=new URLSearchParams({api:"1",destination:addresses[addresses.length-1],travelmode:"driving"});
+  if(addresses.length>1)params.set("origin",addresses[0]);
+  if(addresses.length>2)params.set("waypoints",addresses.slice(1,-1).join("|"));
+  const url="https://www.google.com/maps/dir/?"+params.toString();
+  if(url.length<=2048)navigationUrl=url;
+ }
+ return {employeeId,day,navigationUrl,travel,routeState,outsideShift,total:rows.length,unknownTime,missingAddress,overlap,excluded:orders.length-valid.length,rows:rows.slice(0,200),routeOptimized:false as const,persisted:false as const};
 }
