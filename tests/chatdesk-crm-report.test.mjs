@@ -20,3 +20,12 @@ test("channel analysis attributes only recorded snapshots and counts each valid 
   {source:"Origem não registrada",quotes:1,converted:0},
  ]);
 });
+
+test("perdas usam motivo registrado, excluem conversões, vínculos ambíguos e propostas reabertas",()=>{
+ const rows=["Preço","Prazo","Falta de retorno",undefined,"Outro","Preço","Prazo"].map((reason,i)=>
+   q("q"+i,i+1,{status:i===4?"Enviado":"Recusado",crmLossReason:reason,crmLossComment:"Preço mencionado"}));
+ const report=crmConversionReport({customers:[{id:"c"}],serviceOrders:[order("os5","q5"),order("os6","q6",{customerId:"outra"})],moduleRecords:{"Orçamentos":rows}});
+ assert.deepEqual(Object.fromEntries(report.byLossReason.map(row=>[row.reason,row.count])),{
+   "Preço":1,"Prazo":1,"Falta de retorno":1,"Motivo não registrado":1
+ });
+});

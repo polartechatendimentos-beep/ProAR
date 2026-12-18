@@ -1,3 +1,5 @@
+import {crmLossReason, type CrmLossReason} from "./chatdesk-crm-loss.ts";
+export type {CrmLossReason} from "./chatdesk-crm-loss.ts";
 import {createHash} from "node:crypto";
 import {agendaDates,agendaToday,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,chatBudgetPreviews,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
@@ -20,7 +22,6 @@ export type CrmItem={
  acceptanceEvidenceAt?:string;
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;canLose?:boolean;canReopen?:boolean;lossReason?:string;lossComment?:string;
 };
-export type CrmLossReason = "Preço" | "Prazo" | "Concorrência" | "Escopo diferente" | "Capacidade ou equipamento" | "Serviço adiado" | "Outro";
 type LossOrReopen = {action:"loss";phone:string;key:string;budgetId:string;reason:CrmLossReason;comment:string}
  | {action:"reopen";phone:string;key:string;budgetId:string};
 export type CrmAction=LossOrReopen|{action:"reviewReply";phone:string;key:string;budgetId:string;version:string;messageId:string;kind:ProposalReplyKind}|{action:"draft";phone:string;key?:string;businessKind?:CrmBusinessKind;contextVersion?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
@@ -28,7 +29,6 @@ export class CrmError extends Error {
  readonly status:number;
  constructor(message:string,status=409){super(message);this.status=status;}
 }
-const lossReasons: readonly CrmLossReason[] = ["Preço","Prazo","Concorrência","Escopo diferente","Capacidade ou equipamento","Serviço adiado","Outro"];
 const bounded=(value:unknown,max=120)=>typeof value==="string"?value.trim().slice(0,max):"";
 const normal=(value:unknown)=>bounded(value,500).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 export const crmLeadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"] as const;
@@ -77,7 +77,7 @@ export function parseCrmAction(body:unknown):CrmAction{
  if((row.action==="loss"||row.action==="reopen")&&sourceKey&&recordId(row.budgetId)){
   const budgetId=String(row.budgetId);
   if(row.action==="reopen")return {action:"reopen",phone,key:sourceKey,budgetId};
-  const reason=lossReasons.find(value=>value===row.reason);
+  const reason=crmLossReason(row.reason);
   const comment=typeof row.comment==="string"?row.comment.trim():"";
   if(!reason||comment.length>600||(reason==="Outro"&&!comment))throw new CrmError("Selecione o motivo e informe um comentário de até 600 caracteres.",400);
   return {action:"loss",phone,key:sourceKey,budgetId,reason,comment};

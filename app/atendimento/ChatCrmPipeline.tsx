@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type ReactNode} from "react";
+import {crmLossReasons as lossReasons} from "@/lib/chatdesk-crm-loss";
 import Link from "next/link";
 import styles from "./workspace.module.css";
 import { CrmConversionReport } from "./CrmConversionReport";
@@ -11,7 +12,7 @@ type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;conv
 type Confirmation={item:Item;action:"draft"|"convert"|"loss"|"reopen"|"reviewReply"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
-const lossReasons=["Preço","Prazo","Concorrência","Escopo diferente","Capacidade ou equipamento","Serviço adiado","Outro"];
+
 const businessKinds={"one-off":"Venda avulsa",recurring:"Contrato recorrente"};
 const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
 function displayStage(item:Item):string{

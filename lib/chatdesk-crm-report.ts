@@ -1,3 +1,4 @@
+import {crmLossReason} from "./chatdesk-crm-loss.ts";
 import type {ActionState,ActionRow} from "./chatdesk-actions";
 import {crmLeadSources} from "./chatdesk-crm.ts";
 const norm=(v:unknown)=>typeof v==="string"?v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase():"";
@@ -17,6 +18,7 @@ export function crmConversionReport(state:ActionState){
  const candidates=quotes.filter(q=>q&&typeof q==="object"&&(q.crmLeadKey!==undefined||q.crmContactKey!==undefined||q.crmSourceEventId!==undefined));
  const leads=new Map<string,number>();for(const q of candidates){if(typeof q.crmLeadKey==="string")leads.set(q.crmLeadKey,(leads.get(q.crmLeadKey)||0)+1);}
  const result={crmQuotes:0,excluded:0,unpriced:0,converted:0,withOrder:0,withSale:0,withBoth:0,unlinkedConvertedStatus:0,ambiguousLinks:0,closedWithoutLink:0,openWithoutLink:0,quotedCents:0,convertedQuotedCents:0,byService:[] as {service:string;quotes:number;converted:number}[],bySource:[] as {source:string;quotes:number;converted:number}[]};
+ const losses=new Map<string,number>();
  const sources=new Map<string,{source:string;quotes:number;converted:number}>();
  const groups=new Map<string,{service:string;quotes:number;converted:number}>();
  for(const q of candidates){
@@ -36,6 +38,10 @@ export function crmConversionReport(state:ActionState){
   else if(/^convertid/.test(norm(q.status)))result.unlinkedConvertedStatus++;
   else if(/^(cancelad|recusad|rejeitad|expirad)/.test(norm(q.status)))result.closedWithoutLink++;
   else result.openWithoutLink++;
+  if(!converted && !ambiguous && /^(recusad|rejeitad)/.test(norm(q.status))){
+   const reason=crmLossReason(q.crmLossReason) ?? "Motivo não registrado";
+   losses.set(reason,(losses.get(reason) ?? 0)+1);
+  }
   const service=norm(q.crmService),label=({"instalacao":"Instalação","higienizacao":"Higienização","pmoc":"PMOC","remocao":"Remoção","avaliacao tecnica":"Avaliação técnica"} as Record<string,string>)[service]||"Outros / não classificados";
   const source=crmLeadSources.find(channel=>channel===q.crmSourceChannel)||"Origem não registrada";
   const channel=sources.get(source)||{source,quotes:0,converted:0};
@@ -46,5 +52,5 @@ export function crmConversionReport(state:ActionState){
  }
  result.byService=[...groups.values()].sort((a,b)=>b.quotes-a.quotes||a.service.localeCompare(b.service));
  result.bySource=[...sources.values()].sort((a,b)=>b.converted-a.converted||a.source.localeCompare(b.source,"pt-BR"));
- return {...result,conversionRate:result.crmQuotes?result.converted/result.crmQuotes:null};
+ return {...result,byLossReason:[...losses].map(([reason,count])=>({reason,count})).sort((a,b)=>b.count-a.count||a.reason.localeCompare(b.reason,"pt-BR")),conversionRate:result.crmQuotes?result.converted/result.crmQuotes:null};
 }
