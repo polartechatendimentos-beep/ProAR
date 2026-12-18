@@ -1,5 +1,4 @@
 import {crmLossReason, type CrmLossReason} from "./chatdesk-crm-loss.ts";
-const visitClock=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 
 export type {CrmLossReason} from "./chatdesk-crm-loss.ts";
 import {createHash} from "node:crypto";
@@ -9,6 +8,8 @@ import {crmBudgetContext} from "./chatdesk-crm-budget-context.ts";
 import {budgetVersion} from "./chatdesk-budget-version.ts";
 import {isChatSnoozed} from "./chatdesk-next-action.ts";
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
+
+const visitClock=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean};
@@ -241,8 +242,8 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const hasVisit=typeof scheduledDay==="string" && validAgendaDate(scheduledDay) &&
     typeof scheduledTime==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(scheduledTime) &&
     !/cancel/.test(normal(order?.status));
-  const acceptedDay=hasVisit && Number.isFinite(acceptedAt) && acceptedAt<=now.getTime() ? agendaToday(new Date(acceptedAt)) : undefined;
-  const elapsedDays=acceptedDay && (scheduledDay>acceptedDay || (scheduledDay===acceptedDay && scheduledTime>=visitClock.format(acceptedAt)))
+  const acceptedDay=Number.isFinite(acceptedAt) && acceptedAt<=now.getTime() ? agendaToday(new Date(acceptedAt)) : undefined;
+  const elapsedDays=hasVisit && acceptedDay && (scheduledDay>acceptedDay || (scheduledDay===acceptedDay && scheduledTime>=visitClock.format(acceptedAt)))
     ? (Date.parse(scheduledDay+"T00:00:00Z")-Date.parse(acceptedDay+"T00:00:00Z"))/86400000 : undefined;
   const nextActionDate=visitDate || (stage==="sent" || stage==="approved" ? proposalValidity : undefined);
   const nextActionDateLabel=visitDate ? "Visita agendada" : nextActionDate ? "Validade da proposta" : undefined;
