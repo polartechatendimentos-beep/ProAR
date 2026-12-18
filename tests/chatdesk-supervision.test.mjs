@@ -36,3 +36,18 @@ test("fechamento reúne decisões por conversa e respeita a virada em São Paulo
   assert.deepEqual(supervisionIndicators([tomorrow],Date.parse(tomorrow.followUpTask.dueAt)).decisions[0].reasons,["Revisar tarefa de retorno"]);
   assert.deepEqual(supervisionIndicators([],now).decisions,[]);
 });
+
+test("amostra de qualidade é limitada, estável ao reordenar a fila e exclui respostas anteriores à pergunta", () => {
+  const rows = Array.from({length:12}, (_, i) => {
+    const record = chat(i, 5);
+    record.queueActivity.incoming = {direction:"in",at:"2026-12-18T10:00:00Z"};
+    record.queueActivity.humanReplyAt = "2026-12-18T11:00:00Z";
+    return record;
+  });
+  const sample = items => supervisionIndicators(items,now).reviewSample.map(row => row.phone);
+  const stale = {...rows[0],phone:"old",queueActivity:{...rows[0].queueActivity,humanReplyAt:"2026-12-17T10:00:00Z"}};
+  assert.deepEqual(sample([stale,chat(15,6)]),[]);
+  assert.equal(new Set(sample(rows)).size,5);
+  assert.deepEqual(sample(rows),sample([...rows].reverse()));
+  assert.deepEqual(sample([rows[2]]),["2"]);
+});

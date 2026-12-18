@@ -1,9 +1,18 @@
-import { openComplaintUpdates, type ChatConversation } from "./chatdesk-local.ts";
+import { lastHumanReplyAt, openComplaintUpdates, type ChatConversation } from "./chatdesk-local.ts";
 import { unansweredChats } from "./chatdesk-next-action.ts";
 
 const localDay = new Intl.DateTimeFormat("en-CA", {
   timeZone:"America/Sao_Paulo", year:"numeric", month:"2-digit", day:"2-digit",
 });
+
+// Stable daily ordering lets supervisors revisit the same sample on the same queue.
+function reviewRank(day: string, chat: ChatConversation) {
+  let hash = 2166136261;
+  for (const character of [chat.companyId, chat.phone, day].join("|")) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+  }
+  return hash >>> 0;
+}
 
 export function supervisionIndicators(conversations: ChatConversation[], now: number) {
   const waiting = unansweredChats(conversations, now);
@@ -15,6 +24,13 @@ export function supervisionIndicators(conversations: ChatConversation[], now: nu
     ? Math.round(longest.reduce((sum, entry) => sum + (now - entry.at), 0) / longest.length / 60000)
     : null;
   const today = Number.isFinite(now) ? localDay.format(now) : "";
+  const reviewSample = today ? conversations.filter(chat => {
+    const incoming = chat.queueActivity?.incoming ?? chat.messages.findLast(message => message.direction === "in");
+    const reply = chat.queueActivity ? chat.queueActivity.humanReplyAt : lastHumanReplyAt(chat);
+    return incoming && reply && Date.parse(reply) >= Date.parse(incoming.at) && Date.parse(reply) <= now;
+  }).map(chat => ({chat,rank:reviewRank(today,chat)}))
+    .sort((a,b) => a.rank - b.rank || a.chat.phone.localeCompare(b.chat.phone))
+    .slice(0,5).map(row => row.chat) : [];
   const waitingForOwner = new Set(waiting.filter(({chat}) => !chat.assignee?.trim()).map(({chat}) => chat));
   const decisions = conversations.flatMap(chat => {
     if (!today || chat.stage === "Concluído") return [];
@@ -28,5 +44,5 @@ export function supervisionIndicators(conversations: ChatConversation[], now: nu
     if (waitingForOwner.has(chat)) reasons.push("Atribuir responsável pela resposta");
     return reasons.length ? [{chat, reasons}] : [];
   });
-  return {decisions, today, longest, transferred, meanMinutes, waitingCount:waiting.length};
+  return {reviewSample, decisions, today, longest, transferred, meanMinutes, waitingCount:waiting.length};
 }

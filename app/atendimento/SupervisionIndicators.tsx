@@ -9,6 +9,12 @@ export function SupervisionIndicators({items, now, open}: {
   const returns = useMemo(() => items.map(chat => ({chat, counts:chat.queueActivity?.complaintReturns ?? complaintReturnCounts(chat.messages)}))
     .filter(({counts}) => counts.pending + counts.late + counts.onTime > 0), [items]);
   return <>
+    <details><summary>Amostra diária para revisão de qualidade · {result.reviewSample.length}</summary>
+      <p>Até cinco conversas da fila carregada com resposta da equipe após a última mensagem recebida.</p>
+      {result.reviewSample.length ? <ul>{result.reviewSample.map(chat => <li key={chat.phone}>
+        <button type="button" onClick={() => open(chat.phone)}>{chat.name || chat.phone}</button> · {chat.sector}
+      </li>)}</ul> : <p>Nenhuma conversa elegível para revisão.</p>}
+    </details>
     <details><summary>Fechamento do dia · {result.decisions.length} conversas com decisão pendente</summary>
       <p>Pendências atuais da fila carregada. Inclui compromissos até o fim do dia em São Paulo.</p>
       {result.decisions.length ? <ul>{result.decisions.map(({chat, reasons}) => <li key={chat.phone}>
