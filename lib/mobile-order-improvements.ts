@@ -1,3 +1,4 @@
+import type {SlaPolicy} from "./contract-sla-policy.ts";
 import {applyOperationalReview,operationalReviewActions} from "./mobile-operational-review.ts";
 import {decideCompletionReview,completionReview} from "./mobile-completion-review.ts";
 import { addFieldService } from "./mobile-service-catalog.ts";
@@ -10,7 +11,7 @@ import { applyFieldOrder, eligibleFieldEquipment, fieldOrderFingerprint, type Fi
 
 type Item=Record<string,unknown>;
 export type FieldException={id:string;kind:"signature"|"equipment";reason:string;status:"Pendente"|"Aprovado"|"Rejeitado";requestedBy:string;requestedAt:string;decidedBy?:string;decidedAt?:string;decisionReason?:string};
-export type ImprovementCommand={requestId:string;orderId:string;expectedVersion:number;expectedToken:string;action:string;serviceId?:string;quantity?:number;note?:string;date?:string;time?:string;minutes?:number;days?:number;targetId?:string;equipment?:{name:string;brand?:string;model?:string;serialNumber?:string;photo?:string};kind?:FieldException["kind"];reason?:string;exceptionId?:string;decision?:"Aprovado"|"Rejeitado"};
+export type ImprovementCommand={requestId:string;orderId:string;expectedVersion:number;expectedToken:string;action:string;serviceId?:string;quantity?:number;note?:string;date?:string;time?:string;minutes?:number;days?:number;targetId?:string;policy?:SlaPolicy;equipment?:{name:string;brand?:string;model?:string;serialNumber?:string;photo?:string};kind?:FieldException["kind"];reason?:string;exceptionId?:string;decision?:"Aprovado"|"Rejeitado"};
 export function improveFieldOrder(order:Item,equipment:Item[],command:ImprovementCommand,session:MobileFieldSession,canApprove:boolean,now:string,services:Item[]=[],products:Item[]=[]){
   if(!assignedToSession(order,session))throw new FieldSupportError("OS não atribuída a este colaborador.",403);
   if(!isOpenMobileOrder(order.status))throw new FieldSupportError("A OS já foi concluída ou cancelada.",409);

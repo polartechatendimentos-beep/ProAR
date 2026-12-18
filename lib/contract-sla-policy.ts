@@ -2,11 +2,23 @@
  * V80 — cálculo automático do prazo contratual e escalonamento.
  * Fuso fixo UTC−03:00 (Brasília, sem horário de verão desde 2019). O calendário útil
  * considera segunda a sexta, 08:00–18:00, e feriados nacionais (fixos e móveis).
- * Feriados estaduais/municipais e pausas acordadas com o cliente NÃO entram: a gestão
- * confere a referência contratual, como no registro manual.
+ * Datas locais e pausas contratuais encerradas só entram quando informadas pela gestão.
  */
 export type SlaCalendar="continuous"|"business";
-export type SlaPolicy={hours:number;calendar:SlaCalendar};
+export type SlaPolicy={
+ hours:number;
+ calendar:SlaCalendar;
+ localHolidays?:string[];
+ pause?:{startAt:string;endAt:string};
+};
+const dayPattern=/^\d{4}-\d{2}-\d{2}$/;
+const instantPattern=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const strictIso=(value:unknown,pattern:RegExp,suffix="")=>{
+ if(typeof value!=="string"||!pattern.test(value))return false;
+ const epoch=Date.parse(value+suffix);
+ return Number.isFinite(epoch)&&new Date(epoch).toISOString()===value+suffix;
+};
+export const validContractLocalHoliday=(value:unknown)=>strictIso(value,dayPattern,"T00:00:00.000Z");
 export const businessDay={startHour:8,endHour:18} as const;
 const offsetMs=3*3600000;
 const pad=(n:number)=>String(n).padStart(2,"0");
@@ -32,27 +44,50 @@ export function isBusinessDate(date:string){
 }
 
 export function validSlaPolicy(value:unknown):value is SlaPolicy{
- const p=value as SlaPolicy|undefined;
- return Boolean(p)&&Number.isInteger(p!.hours)&&p!.hours>=1&&p!.hours<=2160&&(p!.calendar==="continuous"||p!.calendar==="business");
+ if(!value||typeof value!=="object"||Array.isArray(value))return false;
+ const p=value as SlaPolicy;
+ if(!Number.isInteger(p.hours)||p.hours<1||p.hours>2160||(p.calendar!=="continuous"&&p.calendar!=="business"))return false;
+ if(p.localHolidays!==undefined&&(!Array.isArray(p.localHolidays)||p.localHolidays.length>60||
+   p.localHolidays.some(d=>!validContractLocalHoliday(d))||new Set(p.localHolidays).size!==p.localHolidays.length||
+   (p.calendar==="continuous"&&p.localHolidays.length>0)))return false;
+ if(p.pause!==undefined){
+  const pause=p.pause;
+  if(!pause||typeof pause!=="object"||!strictIso(pause.startAt,instantPattern)||!strictIso(pause.endAt,instantPattern)||pause.startAt>=pause.endAt)return false;
+ }
+ return true;
 }
 
-/** Due instant (ISO UTC) counting the policy hours from `start`. */
+/** Due instant, excluding only the intersection with the authorized pause. */
 export function computeSlaDue(start:string,policy:SlaPolicy){
  const begin=Date.parse(start);
  if(!Number.isFinite(begin)||!validSlaPolicy(policy))throw new Error("Política de prazo inválida.");
- if(policy.calendar==="continuous")return new Date(begin+policy.hours*3600000).toISOString();
- let remaining=policy.hours*3600000,local=begin-offsetMs; // relógio de Brasília representado em UTC
+ const hour=3600000, target=policy.hours*hour;
+ const pauseStart=policy.pause?Date.parse(policy.pause.startAt):Infinity;
+ const pauseEnd=policy.pause?Date.parse(policy.pause.endAt):-Infinity;
+ if(policy.calendar==="continuous"){
+  const due=begin+target;
+  return new Date(pauseStart<due&&pauseEnd>begin?due+pauseEnd-Math.max(begin,pauseStart):due).toISOString();
+ }
+ const localHolidays=new Set(policy.localHolidays);
+ let remaining=target,local=begin-offsetMs;
  for(let guard=0;guard<4000&&remaining>0;guard++){
   const date=new Date(local).toISOString().slice(0,10),dayStart=Date.parse(date+"T00:00:00Z");
-  const open=dayStart+businessDay.startHour*3600000,close=dayStart+businessDay.endHour*3600000;
-  if(!isBusinessDate(date)||local>=close){local=dayStart+86400000+businessDay.startHour*3600000;continue;}
-  if(local<open)local=open;
-  const used=Math.min(remaining,close-local);
-  local+=used;remaining-=used;
-  if(remaining>0)local=dayStart+86400000+businessDay.startHour*3600000;
+  const open=dayStart+businessDay.startHour*hour,close=dayStart+businessDay.endHour*hour;
+  const nextDay=dayStart+86400000+businessDay.startHour*hour;
+  if(!isBusinessDate(date)||localHolidays.has(date)||local>=close){local=nextDay;continue;}
+  local=Math.max(local,open);
+  const pauseFrom=pauseStart-offsetMs,pauseTo=pauseEnd-offsetMs;
+  for(const [from,to] of [[local,Math.min(close,pauseFrom)],[Math.max(local,pauseTo),close]]){
+   // With no pause, count the window once.
+   if(to<=from)continue;
+   const used=Math.min(remaining,to-from);
+   remaining-=used;
+   if(remaining===0)return new Date(from+used+offsetMs).toISOString();
+   if(!policy.pause)break;
+  }
+  local=nextDay;
  }
- if(remaining>0)throw new Error("Prazo fora do intervalo suportado.");
- return new Date(local+offsetMs).toISOString();
+ throw new Error("Prazo fora do intervalo suportado.");
 }
 
 export type SlaEscalation={level:0|1|2|3;label:string;action:string};

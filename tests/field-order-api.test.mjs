@@ -196,3 +196,20 @@ test('checklist retomado após ficar offline exige aprovação independente e n�
  assert.equal(completed.body.status,'Concluída');
  assert.ok(completed.body.completedAt);
 });
+
+test("SLA no Mobile aplica exceções com autorização, histórico e proteção de revisão",async()=>{
+  const noManager=setup({canApprove:false,session:{username:"gestor",role:"Administrador"}});
+  const api=setup({session:{username:"gestor",role:"Administrador"}});
+  const sla={...command(),requestId:"sla-calendar-001",action:"apply-sla-policy",date:"2025-12-19",time:"16:00",
+    reason:"Contrato de teste, feriado local e pausa autorizada",
+    policy:{hours:4,calendar:"business",localHolidays:["2025-12-22"],pause:{startAt:"2025-12-19T20:00:00.000Z",endAt:"2025-12-22T12:00:00.000Z"}}};
+  assert.equal((await noManager.fn(request(sla))).status,403);
+  assert.equal(noManager.saved,undefined);
+  const accepted=await api.fn(request(sla));
+  assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+  assert.equal(api.saved.serviceOrders[0].fieldContractSla.dueAt,"2025-12-23T14:00:00.000Z");
+  assert.equal(api.saved.serviceOrders[0].fieldVersion,1);
+  assert.equal((await api.fn(request(sla))).body.replay,true);
+  assert.equal((await api.fn(request({...sla,requestId:"sla-calendar-002"}))).status,409);
+  assert.equal(api.saved.serviceOrders[0].fieldVersion,1);
+});
