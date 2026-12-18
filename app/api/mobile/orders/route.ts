@@ -1,3 +1,5 @@
+import {assertCompletionReview,completionReview,completionEvidenceHash,requestCompletionReview,decideCompletionReview} from "../../../../lib/mobile-completion-review";
+import {canSeeAllMobileOrders,isOpenMobileOrder} from "../../../../lib/mobile-field";
 import {fieldEquipmentPassport,technicalEquipmentForOrder} from "../../../../lib/mobile-equipment-passport";
 import {readTechnicalEquipmentScan} from "../../../../lib/mobile-equipment-scan";
 import {requiredSecret} from "../../../../lib/security-env";
@@ -29,7 +31,7 @@ export async function POST(request:NextRequest) {
   if(request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem não autorizada."},403);
   try{
     const raw=await request.text();if(raw.length>1200000)return reply({error:"Reduza o tamanho das imagens antes de enviar."},413);
-    let command:FieldOrderCommand|ImprovementCommand;try{command=JSON.parse(raw);}catch{throw new FieldSupportError("JSON inválido.",400);}
+    let command:FieldOrderCommand|ImprovementCommand|{action:"require-completion-review"|"decide-completion-review";orderId:string;requestId:string;expectedVersion:number;expectedToken?:string;approved?:unknown;reason?:unknown};try{command=JSON.parse(raw);}catch{throw new FieldSupportError("JSON inválido.",400);}
     if(!/^[A-Za-z0-9_-]{8,100}$/.test(command.requestId||"")||!Number.isInteger(command.expectedVersion)||command.expectedVersion<0)throw new FieldSupportError("Operação inválida.");
     if(!/^[a-f0-9]{64}$/.test(command.expectedToken||""))throw new FieldSupportError("Atualize os dados da OS antes de salvar.",409);
     const fingerprint=createHash("sha256").update(JSON.stringify({command,username:session.username})).digest("hex");
@@ -41,7 +43,7 @@ export async function POST(request:NextRequest) {
         if(replay!==fingerprint)throw new FieldSupportError("Identificador já usado em outra operação.",409);
         const confirmed=(state.serviceOrders||[]).find(item=>item.id===command.orderId);
         if(!confirmed||!assignedToSession(confirmed,{...session,employeeId:c.actor?.employeeId}))throw new FieldSupportError("OS não disponível para este perfil.",403);
-        return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,item:fieldCatalogReceipt(confirmed,command.action,"serviceId" in command?command.serviceId:undefined),status:confirmed.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
+        return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,item:fieldCatalogReceipt(confirmed,command.action,"serviceId" in command?command.serviceId:undefined),status:confirmed.status,reviewStatus:command.action==="request-review"?"pending":completionReview(confirmed)?.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
       }
       if(technicianRole(session.role))await activeJourneyContext(session);
       if(Object.keys(state._mobileFieldOps||{}).length>=10000)throw new FieldSupportError("Limite de auditoria mobile atingido. Solicite arquivamento.",409);
@@ -58,14 +60,41 @@ export async function POST(request:NextRequest) {
         if(!point.reliable || Math.abs(Date.now()-Date.parse(point.capturedAt))>120000)throw new FieldSupportError("Atualize o sinal GPS com precisão de até 100 m.");
       }
       const improvement=mobileMutationActions.includes(command.action)?improveFieldOrder(order,state.moduleRecords?.Equipamentos || [],command as ImprovementCommand,{...session,employeeId:c.actor?.employeeId},hasPermission(session,"aprovacoes.aprovar"),new Date().toISOString(),state.moduleRecords?.Serviços||[],state.moduleRecords?.Produtos||[]):null;
-      const nextOrder=improvement?.order || applyFieldOrder(order,command as FieldOrderCommand,{...session,employeeId:c.actor?.employeeId},new Date().toISOString(),state.moduleRecords?.Equipamentos || []);
+      const managingReview=command.action==="require-completion-review"||command.action==="decide-completion-review";
+      let reviewOrder:typeof order|undefined;
+      if(managingReview){
+        if(!canSeeAllMobileOrders(actor)||!hasPermission(session,"aprovacoes.aprovar"))throw new FieldSupportError("Ação restrita ao supervisor autorizado.",403);
+        if(!isOpenMobileOrder(order.status))throw new FieldSupportError("A OS já foi concluída ou cancelada.",409);
+        const now=new Date().toISOString();
+        if(command.action==="require-completion-review"){
+          if(order.fieldCompletionReviewRequired===true||order.fieldCompletionReview!=null)throw new FieldSupportError("A revisão já é obrigatória.",409);
+          reviewOrder={...order,fieldCompletionReviewRequired:true,fieldVersion:currentVersion+1,updatedAt:now};
+        }else if(command.action==="decide-completion-review"){
+          if(!("approved" in command)||typeof command.approved!=="boolean")throw new FieldSupportError("Informe a decisão.");
+          reviewOrder={...order,fieldCompletionReview:decideCompletionReview(order,session.username,command.approved,command.reason,now),fieldVersion:currentVersion+1,updatedAt:now};
+        }
+      }
+      if(command.action==="request-review"){
+        if(order.fieldCompletionReviewRequired!==true)throw new FieldSupportError("Esta OS não está configurada para revisão supervisionada.",409);
+        const review=completionReview(order);
+        if(review?.status==="pending")throw new FieldSupportError("Já existe uma revisão pendente. Aguarde a decisão do supervisor.",409);
+      }
+      const nextOrder=reviewOrder||improvement?.order || applyFieldOrder(order,command as FieldOrderCommand,{...session,employeeId:c.actor?.employeeId},new Date().toISOString(),state.moduleRecords?.Equipamentos || []);
       const incoming={...state,serviceOrders:state.serviceOrders!.map(item=>item.id===command.orderId?nextOrder:item),...(improvement?{moduleRecords:{...state.moduleRecords,Equipamentos:improvement.equipment}}:{})};
       // Only the server-built, customer/location-scoped equipment record gets this permission.
-      const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")},undefined,undefined,command.action==="apply-sla-policy"?command.orderId:undefined);
+      const validated=prepareOperationalState(state,incoming,{username:session.username,displayName:session.displayName,can:permission=>hasPermission(session,permission as Permission)||(command.action==="register-equipment"&&permission==="equipamentos.editar")},undefined,undefined,command.action==="apply-sla-policy"?command.orderId:undefined,managingReview||command.action==="request-review"||command.action==="finish"?{id:command.orderId,finish:command.action==="finish"}:undefined);
+      if(command.action==="finish"&&(order.fieldCompletionReviewRequired===true||order.fieldCompletionReview!=null))assertCompletionReview(order,validated.serviceOrders!.find(item=>item.id===command.orderId)!);
       const withMedia=orderMediaStorageReady()?(await externalizeOrderMedia(validated,c.company,blobMediaPut)).state:validated;
+      const persistedOrder=withMedia.serviceOrders!.find(item=>item.id===command.orderId)!;
+      if(command.action==="request-review"){
+        const existing=completionReview(order);
+        if(existing?.status==="accepted"&&existing.evidenceHash===completionEvidenceHash(persistedOrder))throw new FieldSupportError("Estas evidências já foram aprovadas. Confirme a conclusão.",409);
+        persistedOrder.fieldCompletionReview=requestCompletionReview(persistedOrder,session.username,new Date().toISOString());
+      }
+      if(command.action==="finish"&&(order.fieldCompletionReviewRequired===true||order.fieldCompletionReview!=null))assertCompletionReview(order,persistedOrder);
       const revision=Number(state._revision||0),payload={...withMedia,_mobileFieldOps:{...(state._mobileFieldOps||{}),[command.requestId]:fingerprint},_revision:revision+1,_updatedAt:new Date().toISOString(),_companyId:c.company};
       const id=c.db.dedicated?"main":c.company;
-      const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
+      const result={saved:true,version:nextOrder.fieldVersion,item:fieldCatalogReceipt(payload.serviceOrders!.find(item=>item.id===command.orderId)!,command.action,"serviceId" in command?command.serviceId:undefined),orderId:command.orderId,status:nextOrder.status,reviewStatus:completionReview(persistedOrder)?.status,equipmentIds:nextOrder.equipmentIds||[],completedAt:nextOrder.checkOutAt||null};
       if(c.db.url===PRIMARY_DATABASE_URL){if(await commitNeonOperationalState(id,revision,payload,independentOperationalRows(c.company,payload,state)))return reply(result);}
       else{const filter=state._revision===undefined?"payload->>_revision=is.null":`payload->>_revision=eq.${revision}`;
         const response=await databaseFetch(`${c.db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&${filter}&select=payload`,{method:"PATCH",headers:{...tenantHeaders(c.db.key),Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:payload._updatedAt})});
