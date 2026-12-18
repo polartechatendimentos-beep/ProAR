@@ -45,7 +45,48 @@ export type ChatAutomationAction = "claimed" | "paused" | "resumed";
 export type ChatTransfer = { from: ChatSector; to: ChatSector; reason: string; summary: string; returnOf?: string };
 export type PendingChatTransfer = ChatTransfer & { id: string; requestedAt: string };
 export type ChatShiftHandoff = { pending: string; commitment: string; dueAt?: string };
-export type ChatMessage = { shiftHandoff?: ChatShiftHandoff; internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; mediaFingerprint?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
+export const complaintCategories = ["Execução", "Atraso", "Cobrança", "Comunicação"] as const;
+export type ComplaintRecord = {
+  category: typeof complaintCategories[number];
+  report: string;
+  previousFault?: string;
+  currentSymptom?: string;
+  solution?: string;
+  acceptance?: "Aguardando resposta" | "Aceita pelo cliente" | "Recusada pelo cliente";
+};
+
+export function validateComplaintRecord(raw: unknown): ComplaintRecord {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Registro de reclamação inválido.");
+  const fields = raw as Record<string, unknown>;
+  const category = complaintCategories.find(value => value === fields.category);
+  if (!category) throw new Error("Selecione a categoria da reclamação.");
+  function field(name: string, max: number) {
+    const value = fields[name];
+    if (value == null) return "";
+    if (typeof value !== "string" || value.trim().length > max) throw new Error("Revise o tamanho dos campos da reclamação.");
+    return value.trim();
+  }
+  const report = field("report", 700);
+  if (!report) throw new Error("Descreva o ocorrido.");
+  const previousFault = field("previousFault", 350);
+  const currentSymptom = field("currentSymptom", 350);
+  const solution = field("solution", 500);
+  const acceptance = fields.acceptance;
+  if (solution && acceptance !== "Aguardando resposta" && acceptance !== "Aceita pelo cliente" && acceptance !== "Recusada pelo cliente") throw new Error("Indique a resposta do cliente à solução.");
+  if (!solution && acceptance) throw new Error("Registre a solução antes do aceite.");
+  return { category, report, ...(previousFault && {previousFault}), ...(currentSymptom && {currentSymptom}),
+    ...(solution && {solution, acceptance: acceptance as ComplaintRecord["acceptance"]}) };
+}
+
+export function complaintSummary(record: ComplaintRecord) {
+  return ["Reclamação · " + record.category, record.report,
+    record.previousFault && "Defeito anterior: " + record.previousFault,
+    record.currentSymptom && "Sintoma atual: " + record.currentSymptom,
+    record.solution && "Solução oferecida: " + record.solution,
+    record.acceptance && "Resposta do cliente: " + record.acceptance].filter(Boolean).join("\n");
+}
+
+export type ChatMessage = { complaint?: ComplaintRecord; shiftHandoff?: ChatShiftHandoff; internalReplyTo?: string; transfer?: ChatTransfer; automationAction?: ChatAutomationAction; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; retryOfId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaFileName?: string; mediaFingerprint?: string; budgetDocument?: { id: string; version: string; sha256: string }; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus; automationReason?:ChatAutomationReason };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string; sourceNoteId?:string };
 export type ChatConversation = { pendingTransfer?: PendingChatTransfer; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; snoozedUntil?: string; pin?: { reason: string; until: string }; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { transferDates?: string[]; shiftHandoffAt?: string; visit?: { startsAt: string; requestedChange: boolean }; subject?: string; site?: string; linkedUnit?: string; city?: string; service?: string; unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
@@ -814,7 +855,7 @@ export function canAcceptChatTransfer(actor: ChatActor, chat: ChatConversation) 
     && (actor.admin || (actor.sectors.includes(pending.to) && actor.writeSectors.includes(pending.to))));
 }
 
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string; taskOwner?: string; sourceNoteId?: string; commitment?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; messageId?: string; quoteId?: string; transferReason?: string; transferSummary?: string; returnOf?: string; transferId?: string; taskOwner?: string; sourceNoteId?: string; commitment?: string; complaint?: unknown }, now: string) {
   const canWriteSource = canReadChat(actor, chat) && (actor.admin || actor.writeSectors.includes(chat.sector));
   if (!canWriteSource && !(command.action === "acceptTransfer" && canAcceptChatTransfer(actor, chat))) {
     throw new Error("Acesso negado para este atendimento.");
@@ -1022,6 +1063,12 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       if (!source) throw new ChatPendingChanged("A nota original não está disponível nesta conversa.");
       if (!text || text.length>3000) throw new Error("Escreva uma resposta interna de até 3.000 caracteres.");
       next.messages.push({ id: command.requestId, direction: "note", internalReplyTo: source.id, text, actor: actor.username, at: now });
+      break;
+    }
+    case "complaint": {
+      const complaint = validateComplaintRecord(command.complaint);
+      next.messages.push({ id: command.requestId, direction: "note", at: now, actor: actor.username,
+        text: complaintSummary(complaint), complaint });
       break;
     }
     case "note": case "send": {
