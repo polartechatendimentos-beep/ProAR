@@ -66,9 +66,11 @@ export function matchesQueuePhone(stored: string, query: string) {
   const input = query.trim();
   if (!/^\+?[\d\s().-]+$/.test(input)) return false;
   const digits = input.replace(/\D/g, "");
-  const number = stored.replace(/\D/g, "");
+  const storedDigits = stored.replace(/\D/g, "");
+  const internationalPrefix = storedDigits.startsWith("00");
+  const number = internationalPrefix ? storedDigits.slice(2) : storedDigits;
   if (!digits) return false;
-  const national = !stored.trim().startsWith("+") && /^[1-9][1-9](?:9\d{8}|[2-5]\d{7})$/.test(number);
+  const national = !internationalPrefix && !stored.trim().startsWith("+") && /^[1-9][1-9](?:9\d{8}|[2-5]\d{7})$/.test(number);
   const explicitCountry = input.startsWith("+") || digits.startsWith("00");
   if (explicitCountry) {
     const international = input.startsWith("+") ? digits : digits.slice(2);

@@ -109,3 +109,14 @@ test("fila distingue DDD, aceita número local e reconhece prefixos internaciona
   assert.deepEqual(found("+17 99111-2222"),[chats[2].phone]);
   assert.deepEqual(found("5517991112"),[]);
 });
+
+test("fila encontra contatos gravados com prefixo internacional 00", () => {
+  const contacts = ["00 55 (17) 99111-2222", "0055 (11) 99111-2222", "00351 21 987 6543"];
+  const found = query => contacts.filter(phone => matchesConversationSearch({phone, name:"Contato fictício"}, query));
+  for (const query of ["+55 17 99111-2222", "005517991112222", "(17) 99111-2222"]) {
+    assert.deepEqual(found(query), [contacts[0]]);
+  }
+  assert.deepEqual(found("99111-2222"), contacts.slice(0,2));
+  assert.deepEqual(found("+351 21 987 6543"), [contacts[2]]);
+  assert.deepEqual(found("+55 21 987 6543"), []);
+});
