@@ -1,3 +1,4 @@
+import {chatTraffic, trafficIndicators} from "../../lib/chatdesk-traffic";
 import { useMemo } from "react";
 import { complaintReturnCounts, type ChatConversation } from "../../lib/chatdesk-local";
 import { supervisionIndicators } from "../../lib/chatdesk-supervision";
@@ -8,7 +9,16 @@ export function SupervisionIndicators({items, now, open}: {
   const result = useMemo(() => supervisionIndicators(items, now), [items, now]);
   const returns = useMemo(() => items.map(chat => ({chat, counts:chat.queueActivity?.complaintReturns ?? complaintReturnCounts(chat.messages)}))
     .filter(({counts}) => counts.pending + counts.late + counts.onTime > 0), [items]);
+  const traffic = useMemo(() => trafficIndicators(items.flatMap(chat => chat.queueActivity
+    ? (chat.queueActivity.traffic ? [chat.queueActivity.traffic] : []) : [chatTraffic(chat.messages)])), [items]);
   return <>
+    <details><summary>Espera por resposta e horários de pico</summary>
+      <p>{traffic.meanMinutes === null ? "Nenhuma espera com resposta registrada." : `Espera média de ${traffic.meanMinutes} min em ${traffic.answered} sequências respondidas pela equipe.`}</p>
+      <p>Horários de maior volume de mensagens recebidas no histórico carregado, no fuso de São Paulo.</p>
+      {traffic.peaks.some(row => row.count) ? <ul>{traffic.peaks.map((row, day) => row.count > 0 && <li key={day}>
+        {["Segunda","Terça","Quarta","Quinta","Sexta","Sábado","Domingo"][day]} · {row.hours.map(h => h + "h").join(", ")} · {row.count} por faixa
+      </li>)}</ul> : <p>Nenhuma mensagem recebida para apurar os picos.</p>}
+    </details>
     <details><summary>Amostra diária para revisão de qualidade · {result.reviewSample.length}</summary>
       <p>Até cinco conversas da fila carregada com resposta da equipe após a última mensagem recebida.</p>
       {result.reviewSample.length ? <ul>{result.reviewSample.map(chat => <li key={chat.phone}>

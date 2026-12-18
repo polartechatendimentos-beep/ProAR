@@ -51,3 +51,20 @@ test("amostra de qualidade é limitada, estável ao reordenar a fila e exclui re
   assert.deepEqual(sample(rows),sample([...rows].reverse()));
   assert.deepEqual(sample([rows[2]]),["2"]);
 });
+
+import {chatTraffic, trafficIndicators} from "../lib/chatdesk-traffic.ts";
+import {chatQueueSummary} from "../lib/chatdesk-local.ts";
+test("fila projeta picos no dia local e espera pela primeira resposta humana da sequência", () => {
+  const msg = (direction,at,extra={}) => ({direction,at,text:"simulado",...extra});
+  const messages = [msg("out","2026-12-19T02:14:00Z",{status:"observed"}),msg("in","2026-12-19T02:00:00Z"),
+    msg("out","2026-12-19T02:02:00Z",{actor:"local-assistant"}),msg("in","2026-12-19T02:08:00Z"),
+    msg("out","2026-12-19T02:10:00Z",{deliveryStatus:"failed"}),msg("in","2026-12-19T03:05:00Z")];
+  const summary = chatQueueSummary({...chat(1,5),messages}).queueActivity.traffic;
+  assert.deepEqual(summary,chatTraffic(messages));
+  const result = trafficIndicators([summary,chatTraffic([msg("in","2026-12-18T22:00:00Z"), msg("in","2026-12-18T22:15:00Z")])]);
+  assert.equal(result.meanMinutes,14);
+  assert.equal(result.answered,1);
+  assert.deepEqual(result.peaks[4],{count:2,hours:[19,23]});
+  assert.deepEqual(result.peaks[5],{count:1,hours:[0]});
+  assert.equal(trafficIndicators([]).meanMinutes,null);
+});
