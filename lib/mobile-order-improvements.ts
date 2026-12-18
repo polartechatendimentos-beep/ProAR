@@ -1,10 +1,11 @@
+import {fieldEquipmentPassport,technicalEquipmentForOrder} from "./mobile-equipment-passport.ts";
 import { addFieldService } from "./mobile-service-catalog.ts";
 export const mobileMutationActions=["add-service","add-product","register-equipment","request-exception","decide-exception","pause-attendance","resume-attendance","visit-no-service","request-material","request-scope","request-reschedule","decide-request","internal-message","report-delay","set-duration","set-warranty"];
 import { applyAttendanceAction, attendanceActions, type AttendanceCommand } from "./mobile-attendance-actions.ts";
 import { createHash } from "node:crypto";
 import { FieldSupportError } from "./field-support.ts";
 import { assignedToSession, canSeeAllMobileOrders, isOpenMobileOrder, type MobileFieldSession } from "./mobile-field.ts";
-import { applyFieldOrder, eligibleFieldEquipment, fieldOrderFingerprint, type FieldOrderCommand } from "./mobile-workday.ts";
+import { applyFieldOrder, fieldOrderFingerprint, type FieldOrderCommand } from "./mobile-workday.ts";
 
 type Item=Record<string,unknown>;
 export type FieldException={id:string;kind:"signature"|"equipment";reason:string;status:"Pendente"|"Aprovado"|"Rejeitado";requestedBy:string;requestedAt:string;decidedBy?:string;decidedAt?:string;decisionReason?:string};
@@ -50,8 +51,5 @@ export function improveFieldOrder(order:Item,equipment:Item[],command:Improvemen
 }
 
 export function fieldEquipmentHistory(order:Item,equipmentId:string,equipment:Item[],orders:Item[]){
-  const chosen=eligibleFieldEquipment(order,equipment).find(item=>String(item.id)===equipmentId);
-  if(!chosen)throw new FieldSupportError("Equipamento não disponível para este atendimento.",403);
-  const safeImage=(value:unknown)=>typeof value==="string" && (/^\/api\/os-media\/[a-f0-9]{64}\.(jpg|png|webp)$/.test(value) || (value.length<=350000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)))?value:"";
-  return orders.filter(item=>item.id!==order.id && !isOpenMobileOrder(item.status) && !/cancelad/i.test(String(item.status)) && (item.customerId?item.customerId===order.customerId:item.client===order.client) && (Array.isArray(item.equipmentIds)?item.equipmentIds.includes(equipmentId):item.equipmentId===equipmentId)).sort((a,b)=>String(b.checkOutAt||b.date||"").localeCompare(String(a.checkOutAt||a.date||""))).slice(0,10).map(item=>({id:String(item.id),date:String(item.checkOutAt||item.date||""),service:String(item.service||"").slice(0,300),diagnosis:String(item.diagnosis||"").slice(0,4000),report:String(item.executedService||"").slice(0,8000),before:safeImage((item.photos as {before?:unknown[]}|undefined)?.before?.[0]),after:safeImage((item.photos as {after?:unknown[]}|undefined)?.after?.[0])}));
+ return fieldEquipmentPassport(technicalEquipmentForOrder(order,equipment,{id:equipmentId},""),order,orders).history;
 }

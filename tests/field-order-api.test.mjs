@@ -11,6 +11,9 @@ import {fieldCustomerHistory,fieldOrderReceipt} from '../lib/mobile-order-record
 import {assignedToSession} from '../lib/mobile-field.ts';
 import {companyReportLogoFilter} from '../lib/company-report-logo.ts';
 import {FieldSupportError} from '../lib/field-support.ts';
+import {readTechnicalEquipmentScan} from "../lib/mobile-equipment-scan.ts";
+import {fieldEquipmentPassport,technicalEquipmentForOrder} from "../lib/mobile-equipment-passport.ts";
+import {createEquipmentLabel} from "../lib/equipment-maintenance-label.ts";
 import {RouteError,validatePoint} from '../lib/work-routes.ts';
 import {OperationError,prepareOperationalState,independentOperationalRows} from '../lib/operational-ledger.ts';
 const source=stripTypeScriptTypes(await readFile(new URL('../app/api/mobile/orders/route.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
@@ -22,7 +25,7 @@ function setup({session={username:'tecnico',role:'Técnico'},journey=true,initia
     NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,
-    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,process:{env:{}},
+    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,readTechnicalEquipmentScan,fieldEquipmentPassport,technicalEquipmentForOrder,requiredSecret:()=>"test-label-secret",process:{env:{}},
     supabaseRest:async()=>({ok:true,json:async()=>[{trade_name:"Empresa de teste",cnpj:"documento de teste"}]}),
     PRIMARY_DATABASE_URL:'neon://test',commitNeonOperationalState:async(_id,_revision,payload)=>{saved=payload;context.state=payload;return payload;},
   });
@@ -140,4 +143,33 @@ test("mobile API adds catalog service and product and returns only the confirmat
    assert.equal(replay.body.item.id,serviceId);
    assert.equal(api.saved.serviceOrders[0].catalogItems.length,index+1);
  }
+});
+
+test("o QR da etiqueta abre a ficha interna somente na empresa, cliente e unidade da OS",async()=>{
+ const base=state();
+ base.serviceOrders[0]={...order,customerId:"CLI1",unitId:"U1"};
+ base.moduleRecords.Equipamentos=[
+  {id:"EQ1",name:"Split teste",customerId:"CLI1",unitId:"U1",permanentLabelCode:"PT-000001",serialNumber:"S-TESTE"},
+  {id:"EQ2",name:"Outro local",customerId:"CLI1",unitId:"U2"},
+  {id:"EQ3",name:"Outro cliente",customerId:"CLI2",unitId:"U1"},
+ ];
+ base.serviceOrders.push({id:"OS-OLD",customerId:"CLI1",unitId:"U1",status:"Concluída",equipmentIds:["EQ1"],service:"Higienização"});
+ const make=selector=>({nextUrl:new URL("https://app.test/api/mobile/orders?"+new URLSearchParams({orderId:"OS-1",...selector}))});
+ const api=setup({initialState:base});
+ for(const equipmentLabel of ["pt-000001","https://polartech.proar.online/equipamento/PT-000001",
+  `https://app.test/equipamento/${createEquipmentLabel("empresa","EQ1","test-label-secret").token}`]){
+  const result=await api.get(make({equipmentLabel}));
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body.equipment.serialNumber,"S-TESTE");assert.equal(result.body.history[0].id,"OS-OLD");
+ }
+ const foreign=createEquipmentLabel("other-company","EQ1","test-label-secret").token;
+ const good=createEquipmentLabel("empresa","EQ1","test-label-secret").token;
+ const badToken=good.slice(0,-1)+(good.endsWith("a")?"b":"a");
+ for(const equipmentLabel of [foreign,badToken,createEquipmentLabel("empresa","EQ2","test-label-secret").token,createEquipmentLabel("empresa","EQ3","test-label-secret").token]){
+  const result=await api.get(make({equipmentLabel}));assert.equal(result.status,403);assert.equal(result.body.equipment,undefined);
+ }
+ assert.equal((await api.get(make({equipmentLabel:"https://exemplo.test/equipamento/PT-000001"}))).status,400);
+ assert.equal((await api.get(make({equipmentLabel:"PT-000001",equipmentId:"EQ1"}))).status,400);
+ assert.equal((await setup({initialState:base,session:{username:"outro",role:"Técnico"}}).get(make({equipmentLabel:"PT-000001"}))).status,403);
+ assert.equal(api.saved,undefined);
 });
