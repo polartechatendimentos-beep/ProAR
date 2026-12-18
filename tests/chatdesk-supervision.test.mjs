@@ -20,3 +20,19 @@ test("conta cada conversa transferida uma vez e reconhece histórico anterior à
   const legacy={phone:"2",messages:[{direction:"event",transfer:{from:"Geral",to:"PMOC"}}]};
   assert.deepEqual(supervisionIndicators([first,legacy,chat(3,10)],now).transferred.map(c=>c.phone),["1","2"]);
 });
+
+test("fechamento reúne decisões por conversa e respeita a virada em São Paulo", () => {
+  const current = chat(1, 5);
+  current.queueActivity.complaintUpdateDate = "2026-12-18";
+  current.queueActivity.arrivedParts = 1;
+  current.followUpTask = {status:"Pendente",dueAt:"2026-12-19T02:59:59Z"};
+  const tomorrow = {...chat(2, 5), assignee:"Ana", followUpTask:{status:"Pendente",dueAt:"2026-12-19T03:00:00Z"}};
+  const done = {...current,stage:"Concluído"};
+  const resolved = {...chat(3, 1),assignee:"Ana",followUpTask:{...current.followUpTask,status:"Concluída"}};
+  const rows = supervisionIndicators([current,tomorrow,done,resolved],now).decisions;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].chat,current);
+  assert.equal(new Set(rows[0].reasons).size,4);
+  assert.deepEqual(supervisionIndicators([tomorrow],Date.parse(tomorrow.followUpTask.dueAt)).decisions[0].reasons,["Revisar tarefa de retorno"]);
+  assert.deepEqual(supervisionIndicators([],now).decisions,[]);
+});

@@ -9,6 +9,13 @@ export function SupervisionIndicators({items, now, open}: {
   const returns = useMemo(() => items.map(chat => ({chat, counts:chat.queueActivity?.complaintReturns ?? complaintReturnCounts(chat.messages)}))
     .filter(({counts}) => counts.pending + counts.late + counts.onTime > 0), [items]);
   return <>
+    <details><summary>Fechamento do dia · {result.decisions.length} conversas com decisão pendente</summary>
+      <p>Pendências atuais da fila carregada. Inclui compromissos até o fim do dia em São Paulo.</p>
+      {result.decisions.length ? <ul>{result.decisions.map(({chat, reasons}) => <li key={chat.phone}>
+        <button type="button" onClick={() => open(chat.phone)}>{chat.name || chat.phone}</button>
+        <span> · {reasons.join(" · ")}</span>
+      </li>)}</ul> : <p>Nenhuma decisão pendente pelos critérios do fechamento.</p>}
+    </details>
     <details><summary>Maior espera atual · 10% da fila sem resposta</summary>
       {result.meanMinutes === null ? <p>Nenhuma conversa aguarda resposta.</p> : <>
         <p>Média de {result.meanMinutes} min nas {result.longest.length} conversas com maior espera, entre {result.waitingCount} aguardando resposta.</p>
