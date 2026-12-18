@@ -123,7 +123,7 @@ export function mobileFieldOrders(
       checkInAt: short(order.checkInAt, 40),
       fieldVersion: typeof order.fieldVersion === "number" && Number.isSafeInteger(order.fieldVersion) && order.fieldVersion >= 0 ? order.fieldVersion : 0,
       ...(()=>{const sla=readContractSla(order.fieldContractSla);return sla?{contractSla:{dueAt:sla.dueAt,reference:sla.reference.slice(0,1000)}}:{};})(),
-      fieldCompletionReviewRequired: order.fieldCompletionReviewRequired===true,
+      ...(order.fieldCompletionReviewRequired===true?{fieldCompletionReviewRequired:true}:{}),
       ...(()=>{const review=order.fieldCompletionReview as MobileFieldOrder["completionReview"];return review&&["pending","accepted","returned"].includes(review.status)?{completionReview:{status:review.status,reason:typeof review.reason==="string"?review.reason.slice(0,1000):undefined}}:{};})(),
       fieldExceptions: Array.isArray(order.fieldExceptions) ? order.fieldExceptions.filter((item): item is Record<string,unknown> & {kind:"signature"|"equipment"} => isRecord(item) && (item.kind === "signature" || item.kind === "equipment")).slice(-20).map(item=>({id:short(item.id,100),kind:item.kind,reason:short(item.reason,1000),status:short(item.status,30),requestedBy:short(item.requestedBy,120),requestedAt:short(item.requestedAt,40),decidedBy:short(item.decidedBy,120),decidedAt:short(item.decidedAt,40),decisionReason:short(item.decisionReason,1000)})) : [],
       attendancePaused:Boolean(order.fieldAttendancePaused),
