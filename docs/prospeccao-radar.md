@@ -5,10 +5,19 @@ A aba administrativa em Atendimento > Prospecção IA faz consultas manuais inic
 ## Provedores
 
 Configurar no ambiente de preview, antes de produção:
-- `PROSPECT_GEOCODER_URL`: URL HTTPS completa do endpoint de busca compatível com Nominatim, contratado ou hospedado pela empresa.
-- `PROSPECT_OVERPASS_URL`: URL HTTPS completa do interpretador Overpass contratado ou hospedado pela empresa.
+- `PROSPECT_OVERPASS_URL`: URL HTTPS completa de um interpretador Overpass cuja política autorize uso comercial. Hoje o Private.coffee (`https://overpass.private.coffee/api/interpreter`) declara aceitar uso comercial, sem limite de taxa, pedindo identificação do aplicativo e aviso prévio acima de 10 consultas por segundo ou 10 simultâneas (termos de uso de 10/04/2026; contato support@private.coffee). Conferir a política vigente antes de configurar.
+- `PROSPECT_CONTACT`: e-mail ou URL HTTPS da empresa, enviado no cabeçalho User-Agent (`ProAR-Prospect/1.1 (+contato)`) para o provedor identificar o aplicativo. Sem ele o radar não consulta nada.
+- `PROSPECT_GEOCODER_URL` (opcional): endpoint compatível com Nominatim, contratado ou hospedado pela empresa. Sem ele, o município é localizado pelo próprio Overpass (limite municipal, nível administrativo 8, dentro da UF).
 
-Não utilizar instâncias públicas comunitárias para prospecção. Confirmar que o contrato autoriza busca, exportação e uso comercial dos dados. Configurar quotas do provedor para evitar consumo indevido e manter atribuição e requisitos da ODbL. Não colocar chaves em código ou variáveis NEXT_PUBLIC. A API falha explicitamente se os endpoints não forem configurados; não inventa resultados. Não há agendamento recorrente.
+Servidores bloqueados no código, porque a política deles não permite este uso:
+- `overpass-api.de` (instância principal, FOSSGIS): é para a comunidade OSM; uso em aplicativos comerciais vai contra a política "em quase todos os casos" (https://wiki.openstreetmap.org/wiki/Overpass_API).
+- `nominatim.openstreetmap.org`: proíbe consultas sistemáticas, como baixar todos os pontos de uma área, e não deve ser embutido como busca genérica de lugares (https://operations.osmfoundation.org/policies/nominatim/).
+- `overpass.kumi.systems` e servidores em `*.openstreetmap.org` e `*.openstreetmap.fr`.
+
+Cuidados no código: uma busca por clique do operador, no máximo duas consultas simultâneas por instância do servidor, cache em memória de 6 horas para a mesma busca e para o centro do município, tempo limite por consulta e atribuição © colaboradores OpenStreetMap (ODbL) na tela e na exportação. Não colocar chaves em código ou variáveis NEXT_PUBLIC. A API falha explicitamente se os endpoints não forem configurados; não inventa resultados. Não há agendamento recorrente.
+
+### Google Places
+Não integrado. Os termos da Google Maps Platform (3.2.3(a)(iii), versão de 26/08/2026) proíbem copiar e salvar nomes e endereços de empresas, e os termos do Places permitem guardar coordenadas só por 30 dias. Isso conflita com a biblioteca, o funil, o CRM e a exportação desta tela, que guardam esses dados. O botão "Consultar mapa externo" abre a busca no Google Maps sem custo, para consulta manual.
 
 ## Teste funcional
 1. Entrar como administrador em uma empresa de teste. Abrir Prospecção IA.
