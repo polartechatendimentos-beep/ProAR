@@ -1,0 +1,8 @@
+# Dynamics Field Service — V81/V82: reforço incremental
+
+Base: 6d5446d044e009a7c06adb8bf41bc44448e9ef8d. A PR #464 conciliada teve CI 50306783641 aprovado; permanece draft e independente (nenhuma migração). #457 e #495 ainda têm conflito com produção; os módulos de sugestão, histórico e duração da #457 já têm blobs idênticos na produção. Não reaplicar seus patches completos. Não presumir autoria Claude; comparar caminhos antes de qualquer merge.
+
+- V81: reusar catálogo de competências, sugestões e programação rápida. Validar técnico escolhido manualmente, ID canônico, competência explícita, horário e duração; correlacionar agenda com identificadores cadastrados mesmo que nome esteja ausente, bloquear divergência ou dado incompleto. Vincular os dois campos existentes de identificação. Nenhuma nova API, tabela, agenda ou atribuição automática. Validação de tela, não substitui confirmação transacional no servidor: outros caminhos de edição e concorrência exigem homologação/incremento V85.
+- V82: rejeitar data impossível e hora 24 em check-in/check-out; excluir IDs com observações divergentes das métricas de duração e do histórico; manter duplicatas idênticas contadas uma vez; mostrar quantidades excluídas no painel existente. Preservar mínimo de cinco medições e comparação histórica atual. Diagnóstico apenas dos dados carregados.
+- Validação local: Node 24.24.0, 20 testes de domínio (5 novos, 15 existentes) passaram. CI integral e regressão visual pendentes. Não declarar versões homologadas antes do CI e da revisão de fluxo; não alterar produção ou banco.
+- V83–V160 permanecem no roadmap de #464. Continuar com SLA contratual após confrontar #495 e o relógio existente; não criar novo motor de despacho ou integração paralela.
