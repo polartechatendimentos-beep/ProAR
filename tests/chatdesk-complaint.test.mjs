@@ -101,3 +101,17 @@ test("chegada de peça avisa na fila e a ciência baixa apenas aquela ocorrênci
   assert.equal(seen.messages.every(m=>m.direction==="note"),true);
   assert.throws(()=>apply(chat,"partArrived",6,b),/situação/);
 });
+
+test("apura retornos por promessa no dia local inclusive, mantendo os registros de outras conversas separados", () => {
+  const promise = {...command, complaint:{...command.complaint,updateDate:"2026-12-18"}};
+  const opened = applyChatCommand(chat, actor, promise, "2026-12-18T10:00:00Z").chat;
+  const close = {action:"completeComplaintUpdate",sourceNoteId:command.requestId,requestId:"00000000-0000-4000-8000-000000000002"};
+  const counts = state => chatQueueSummary(state).queueActivity.complaintReturns;
+  const early = applyChatCommand(opened, actor, close, "2026-12-19T02:59:59Z").chat;
+  const late = applyChatCommand(opened, actor, close, "2026-12-19T03:00:00Z").chat;
+  assert.deepEqual(counts(early), {onTime:1,late:0,pending:0});
+  assert.deepEqual(counts({...early,messages:[...early.messages,early.messages.at(-1)]}), counts(early));
+  assert.deepEqual(counts(late), {onTime:0,late:1,pending:0});
+  assert.deepEqual(counts(opened), {onTime:0,late:0,pending:1});
+  assert.deepEqual(counts(chat), {onTime:0,late:0,pending:0});
+});
