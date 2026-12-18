@@ -26,7 +26,7 @@ import { ChatdeskAgendaAvailability } from "../../components/ChatdeskAgendaAvail
 import { ChatdeskSystemActions } from "../../components/ChatdeskSystemActions";
 import { WhatsAppWebConnection } from "../../components/WhatsAppWebConnection";
 import { ChatAutomationBuilder } from "../../components/ChatAutomationBuilder";
-import { chatSectors, chatStages, localTriage, localOrderDraft, chatQueuePriority, recentChatTransfers, sortChatQueue, activeChatPin, chatSignature, defaultChatQuickReplies, groupQuickRepliesByService, canMarkChatAnswered, canRetryChatMessage, canQuoteCustomerMessage, type ChatActor, type ChatConversation, type LocalChatSettings } from "../../lib/chatdesk-local";
+import { complaintReminder, openComplaintUpdates, chatSectors, chatStages, localTriage, localOrderDraft, chatQueuePriority, recentChatTransfers, sortChatQueue, activeChatPin, chatSignature, defaultChatQuickReplies, groupQuickRepliesByService, canMarkChatAnswered, canRetryChatMessage, canQuoteCustomerMessage, type ChatActor, type ChatConversation, type LocalChatSettings } from "../../lib/chatdesk-local";
 import {attachmentProviderId, chatAutomationEvidence, chatAutomationHistory, latestChatEvidence, outgoingEvidence} from "../../lib/chatdesk-message-evidence";
 import { latestTeamReplyDuringDraft, mentionsMissingAttachment, fillReplyTemplate, missingReplyFields, formatOutgoingReply, clarificationQuestion, quickReplyExcerpt } from "../../lib/chatdesk-composer";
 import {chatdeskSummary} from "../../lib/chatdesk-summary";
@@ -670,6 +670,7 @@ export default function Atendimento() {
     setText(combined);
     document.getElementById("chat-message")?.focus();
   }
+  const complaintUpdates = useMemo(() => new Set(openComplaintUpdates(chat?.messages ?? []).map(m => m.id)), [chat?.messages]);
   const pin = chat ? activeChatPin(chat, queueClock) : undefined;
   const evidence=chat&&queue?.actor.admin?latestChatEvidence(chat.messages):null;
   const canWrite = Boolean(queue?.actor.admin || (chat && queue?.actor.writeSectors.includes(chat.sector)));
@@ -1006,12 +1007,13 @@ export default function Atendimento() {
             </div>;
           }
           const item = entry.chat;
+          const reminder = complaintReminder(item.queueActivity?.complaintUpdateDate, queueClock);
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
           const matchedText = match && messagePreview(
             match.mediaFileName && matchesMessageSearch({text:match.mediaFileName}, search)
               ? match.mediaFileName : conversationMessageText(match), search);
-          return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { openQueueResult(item); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{matchesQueuePhone(item.phone, search) && <small>Telefone · {item.phone}</small>}{item.queueActivity?.visit && Date.parse(item.queueActivity.visit.startsAt) > queueClock && <small className={visitNeedsAttention(item) ? styles.urgentBadge : styles.waitingBadge}>
+          return <div key={item.phone} className={styles.queueCard} data-tone={attendanceTone(priority, item.stage, item.assignee)}><button type="button" className={`${styles.contact} ${selected === item.phone ? styles.selected : ""}`} onClick={() => { openQueueResult(item); setTab("Atendimentos"); }}><ContactAvatar name={item.name} stableKey={item.phone}/><span className={styles.contactBody}><strong>{item.name || "Contato sem nome"}</strong>{matchesQueuePhone(item.phone, search) && <small>Telefone · {item.phone}</small>}{reminder && <small className={styles.waitingBadge}><Bell size={13} aria-hidden="true"/> {reminder}</small>}{item.queueActivity?.visit && Date.parse(item.queueActivity.visit.startsAt) > queueClock && <small className={visitNeedsAttention(item) ? styles.urgentBadge : styles.waitingBadge}>
             <Bell size={13} aria-hidden="true"/> {visitNeedsAttention(item) ? "Pedido de alteração próximo da visita" : "Visita hoje"} · {stamp(item.queueActivity.visit.startsAt)}
           </small>}{item.queueActivity?.linkedUnit ? <small>Unidade da OS · {item.queueActivity.linkedUnit}</small> : item.queueActivity?.site && <small>Unidade informada · {item.queueActivity.site}</small>}{supervisorOnly&&supervisorAges.has(item.phone)&&<small className={styles.waitingBadge}>Sem resposta ao cliente • {chatWaitingLabel(supervisorAges.get(item.phone)!)}</small>}{<>{priority.urgent ? <small className={styles.urgentBadge}><AlertTriangle size={13} aria-hidden="true"/> Atenção • risco elétrico relatado</small> : priority.handoff ? <small className={styles.waitingBadge}><UserRound size={13} aria-hidden="true"/> A equipe precisa continuar</small> : priority.followUp ? <small className={styles.waitingBadge}><Bell size={13} aria-hidden="true"/> Cliente pediu retorno</small> : priority.waiting ? <small className={styles.waitingBadge}><MessageSquare size={13} aria-hidden="true"/> Aguardando resposta • {priority.waitingMinutes < 60 ? `${priority.waitingMinutes} min` : `${Math.floor(priority.waitingMinutes / 60)} h`}</small> : null}{priority.deliveryIssue && <small className={styles.urgentBadge}>{priority.deliveryIssue === "failed" ? "Falha no último envio" : "Envio sem confirmação"} • confira antes de reenviar</small>}</>}<small>{item.sector} • {item.stage}</small><span>{matchedText ? <MessageHighlight text={matchedText} ranges={messageMatches(matchedText, search)}/> : item.queueActivity?.subject || conversationMessageText(item.messages.at(-1)) || "Sem mensagens"}</span><small>{item.assignee ? `Responsável: ${item.assignee}` : "Aguardando responsável"}</small>{activeChatPin(item,queueClock) && <small className={styles.waitingBadge}>Fixada · {activeChatPin(item,queueClock)?.reason}</small>}{item.followUpTask?.status==="Pendente"&&<small className={overdueReturn(item,queueClock) ? styles.urgentBadge : styles.waitingBadge}>{overdueReturn(item,queueClock) ? "Retorno vencido" : "Retorno até"} • {stamp(item.followUpTask.dueAt)}</small>}</span></button>{answerButton(item,styles.queueDismiss,true)}</div>;
         })}
@@ -1099,6 +1101,7 @@ export default function Atendimento() {
           document.getElementById("chat-message")?.focus();
         }}>Responder citando</button>}
         {item.direction==="note" && <>
+          {complaintUpdates.has(item.id) && <button type="button" disabled={!canWrite || busy} onClick={()=>void command("completeComplaintUpdate",{sourceNoteId:item.id})}>Marcar atualização como feita</button>}
           {item.internalReplyTo && <button type="button" onClick={()=>{
             const key="note-"+item.internalReplyTo;
             setLinkedMessage(key);

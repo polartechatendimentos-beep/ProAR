@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyChatCommand, complaintCategories, validateComplaintRecord } from "../lib/chatdesk-local.ts";
+import { applyChatCommand, chatQueueSummary, complaintReminder, complaintCategories, validateComplaintRecord } from "../lib/chatdesk-local.ts";
 const actor={username:"ana",displayName:"Ana",sectors:["Geral"],writeSectors:["Geral"]};
 const chat={companyId:"demo",phone:"5511990000000",sector:"Geral",requests:[],messages:[],revision:0};
 const command={action:"complaint",requestId:"00000000-0000-4000-8000-000000000001",
@@ -43,4 +43,22 @@ test("rejeita datas inexistentes, protocolos inválidos e dependências desconhe
     {dependency:"Desconhecido"}, {manufacturerProtocol:123}, {manufacturerProtocol:"x".repeat(81)}]) {
     assert.throws(() => validateComplaintRecord({...command.complaint,...fields}));
   }
+});
+
+test("lembrete usa o dia de São Paulo e preserva as demais reclamações", () => {
+  const now = Date.parse("2026-12-19T01:30:00Z");
+  assert.equal(complaintReminder("2026-12-17", now), "Atualização atrasada");
+  assert.equal(complaintReminder("2026-12-18", now), "Atualização prometida para hoje");
+  assert.equal(complaintReminder("2026-12-19", now), "Atualização prometida para amanhã");
+  assert.equal(complaintReminder("2026-12-20", now), "");
+  const first=applyChatCommand(chat,actor,{...command,complaint:{...command.complaint,updateDate:"2026-12-19"}},"2026-12-18T10:00:00Z").chat;
+  const second=applyChatCommand(first,actor,{...command,requestId:"00000000-0000-4000-8000-000000000002",complaint:{...command.complaint,updateDate:"2026-12-20"}},"2026-12-18T11:00:00Z").chat;
+  assert.equal(chatQueueSummary(second).queueActivity.complaintUpdateDate,"2026-12-19");
+  const complete={action:"completeComplaintUpdate",sourceNoteId:command.requestId,requestId:"00000000-0000-4000-8000-000000000003"};
+  assert.throws(()=>applyChatCommand(second,{...actor,writeSectors:[]},complete,""),/Acesso negado/);
+  const updated=applyChatCommand(second,actor,complete,"2026-12-18T12:00:00Z").chat;
+  assert.equal(chatQueueSummary(updated).queueActivity.complaintUpdateDate,"2026-12-20");
+  assert.equal(updated.messages.at(-1).direction,"note");
+  assert.equal(applyChatCommand(updated,actor,complete,"").replay,true);
+  assert.throws(()=>applyChatCommand(updated,actor,{...complete,requestId:"00000000-0000-4000-8000-000000000004"},""),/já foi concluído/);
 });
