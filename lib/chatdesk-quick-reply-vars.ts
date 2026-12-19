@@ -41,7 +41,10 @@ export function quickReplyValues(context: QuickReplyContext): Record<string, str
 /** Troca as variáveis conhecidas que têm valor. As que ficam sem valor continuam visíveis para a equipe completar. */
 export function fillQuickReply(text: string, context: QuickReplyContext) {
   const values = quickReplyValues(context);
-  return text.replace(placeholder, (match, key: string) => values[key.toLowerCase()] || match);
+  return text.replace(placeholder, (match, key: string) => {
+    const normalized=key.toLowerCase();
+    return Object.hasOwn(values,normalized)?values[normalized]||match:match;
+  });
 }
 
 /** Variáveis ainda não preenchidas no texto (para não enviar "{{primeiro_nome}}" ao cliente). */

@@ -51,6 +51,23 @@ export function summarizeNps(answers: readonly { score: number }[]): NpsSummary 
   return { count, promoters, passives, detractors, score: Math.round(((promoters - detractors) / count) * 100), average };
 }
 
+/** The dashboard reports only responses recorded by the exact authenticated company. */
+export function npsReportSample(rows:readonly {payload?:unknown}[],companyId:string,limit=500){
+ const answers:NpsAnswer[]=[];
+ const seen=new Set<string>();
+ for(const {payload} of rows.slice(0,limit)){
+  if(!payload||typeof payload!=="object"||Array.isArray(payload))continue;
+  const row=payload as Record<string,unknown>;
+  if(!companyId||row.companyId!==companyId||typeof row.orderId!=="string"||!row.orderId.trim()||seen.has(row.orderId)||
+     typeof row.score!=="number"||!Number.isInteger(row.score)||row.score<0||row.score>10||
+     typeof row.answeredAt!=="string"||!Number.isFinite(Date.parse(row.answeredAt)))continue;
+  seen.add(row.orderId);
+  answers.push({orderId:row.orderId,client:String(row.client||""),service:String(row.service||""),score:row.score,
+   comment:typeof row.comment==="string"?row.comment.slice(0,NPS_COMMENT_MAX):"",category:npsCategory(row.score),answeredAt:row.answeredAt});
+ }
+ return {summary:summarizeNps(answers),answers:answers.slice(0,50),sample:{limit,partial:rows.length>limit}};
+}
+
 const GOOGLE_REVIEW_HOSTS = new Set(["g.page", "maps.app.goo.gl", "search.google.com", "www.google.com", "google.com", "maps.google.com", "www.google.com.br", "google.com.br", "g.co"]);
 /** Aceita somente um endereço https do Google para o convite de avaliação pública. */
 export function safeGoogleReviewUrl(value: unknown) {
