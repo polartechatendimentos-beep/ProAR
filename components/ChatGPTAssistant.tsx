@@ -6,7 +6,8 @@ import styles from "./ChatGPTAssistant.module.css";
 
 type PhotoAttachment = { id: string; name: string; dataUrl: string; bytes: number };
 type Message = { role: "user" | "assistant"; content: string; photos?: PhotoAttachment[] };
-type TrainingEntry = { id: string; topic: string; question: string; answer: string; updatedAt: string; updatedBy: string };
+import {searchTrainingEntries} from "@/lib/ai-knowledge-revision";
+type TrainingEntry = { id: string; revision?:number; topic: string; question: string; answer: string; updatedAt: string; updatedBy: string };
 type LearningSuggestion = { id: string; topic: string; question: string; answer: string; createdAt: string; createdBy: string };
 type LearningDraft = { question: string; answer: string };
 const suggestions = ["Como usar a agenda do ProAR?", "Revise este texto para um cliente", "Resuma estas informações", "Explique este problema de climatização"];
@@ -32,6 +33,20 @@ export function ChatGPTAssistant() {
   const [trainingQuestion, setTrainingQuestion] = useState("");
   const [trainingAnswer, setTrainingAnswer] = useState("");
   const [editingTrainingId, setEditingTrainingId] = useState("");
+  const [editingRevision,setEditingRevision]=useState(0);
+  const [trainingSearch,setTrainingSearch]=useState("");
+  const visibleTrainingEntries=searchTrainingEntries(trainingEntries,trainingSearch);
+  async function reloadTrainingEntries(){
+    setTrainingBusy(true);setTrainingError("");setTrainingNotice("");
+    try{
+      const response=await fetch("/api/ai-knowledge",{cache:"no-store"});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||"Base indisponível.");
+      setTrainingEntries(Array.isArray(result.entries)?result.entries:[]);
+      setTrainingNotice("Lista atualizada. Para continuar uma edição em conflito, abra novamente o exemplo atualizado.");
+    }catch(reason){setTrainingError(reason instanceof Error?reason.message:"Base indisponível.");}
+    finally{setTrainingBusy(false);}
+  }
   const [trainingBusy, setTrainingBusy] = useState(false);
   const [trainingError, setTrainingError] = useState("");
   const [trainingNotice, setTrainingNotice] = useState("");
@@ -207,7 +222,7 @@ export function ChatGPTAssistant() {
       const response = await fetch("/api/ai-knowledge", {
         method: editingTrainingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editingTrainingId || undefined, topic: trainingTopic, question: trainingQuestion.trim(), answer: trainingAnswer.trim() }),
+        body: JSON.stringify({ id: editingTrainingId || undefined, expectedRevision:editingTrainingId?editingRevision:undefined, topic: trainingTopic, question: trainingQuestion.trim(), answer: trainingAnswer.trim() }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível salvar o exemplo.");
@@ -261,15 +276,15 @@ export function ChatGPTAssistant() {
   };
 
   const editTraining = (entry: TrainingEntry) => {
-    setEditingTrainingId(entry.id); setTrainingTopic(entry.topic); setTrainingQuestion(entry.question); setTrainingAnswer(entry.answer);
+    setEditingTrainingId(entry.id); setEditingRevision(entry.revision??0); setTrainingTopic(entry.topic); setTrainingQuestion(entry.question); setTrainingAnswer(entry.answer);
     setTrainingError(""); setTrainingNotice("");
   };
 
-  const removeTraining = async (id: string) => {
+  const removeTraining = async ({id,revision}:TrainingEntry) => {
     if (!window.confirm("Remover este exemplo da memória da IA?")) return;
     setTrainingBusy(true); setTrainingError(""); setTrainingNotice("");
     try {
-      const response = await fetch(`/api/ai-knowledge?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const response = await fetch(`/api/ai-knowledge?id=${encodeURIComponent(id)}&revision=${revision??0}`, { method: "DELETE" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível remover o exemplo.");
       setTrainingEntries(Array.isArray(result.entries) ? result.entries : []);
@@ -313,7 +328,7 @@ export function ChatGPTAssistant() {
               <div className={styles.trainingItemActions}><button type="button" className={styles.trainingPrimary} disabled={trainingBusy} onClick={() => void reviewLearningSuggestion(suggestion, "approve")}>Aprovar</button><button type="button" className={styles.trainingSecondary} disabled={trainingBusy} onClick={() => void reviewLearningSuggestion(suggestion, "reject")}>Recusar</button></div>
             </article>) : <p className={styles.trainingEmpty}>Nenhuma sugestão aguardando revisão.</p>}
           </section>
-          <div className={styles.trainingList}><strong>Exemplos aprovados ({trainingEntries.length}/1600)</strong>{trainingEntries.length ? trainingEntries.map(entry => <article key={entry.id} className={styles.trainingItem}><div><span>{entry.topic}</span><strong>{entry.question}</strong><p>{entry.answer}</p></div><div className={styles.trainingItemActions}><button type="button" className={styles.iconButton} aria-label="Editar exemplo" title="Editar" onClick={() => editTraining(entry)}><Pencil size={14}/></button><button type="button" className={styles.iconButton} aria-label="Remover exemplo" title="Remover" disabled={trainingBusy} onClick={() => void removeTraining(entry.id)}><Trash2 size={14}/></button></div></article>) : <p className={styles.trainingEmpty}>Ainda não há exemplos. Os exemplos aprovados ficam restritos à empresa ativa.</p>}</div>
+          <div className={styles.trainingList}><strong>Exemplos aprovados ({trainingEntries.length}/1600)</strong><label className={styles.trainingField}>Buscar na base<input type="search" value={trainingSearch} maxLength={120} onChange={event=>setTrainingSearch(event.target.value)}/></label><button type="button" className={styles.trainingSecondary} disabled={trainingBusy} onClick={()=>void reloadTrainingEntries()}>Atualizar lista</button>{visibleTrainingEntries.length ? visibleTrainingEntries.map(entry => <article key={entry.id} className={styles.trainingItem}><div><span>{entry.topic}</span><strong>{entry.question}</strong><p>{entry.answer}</p><small>Revisão {entry.revision??0}{entry.updatedBy?` • ${entry.updatedBy}`:""}{entry.updatedAt&&Number.isFinite(Date.parse(entry.updatedAt))?` • ${new Date(entry.updatedAt).toLocaleDateString("pt-BR")}`:""}</small></div><div className={styles.trainingItemActions}><button type="button" className={styles.iconButton} aria-label="Editar exemplo" title="Editar" onClick={() => editTraining(entry)}><Pencil size={14}/></button><button type="button" className={styles.iconButton} aria-label="Remover exemplo" title="Remover" disabled={trainingBusy} onClick={() => void removeTraining(entry)}><Trash2 size={14}/></button></div></article>) : <p className={styles.trainingEmpty}>{trainingSearch.trim()?"Nenhum exemplo encontrado nessa busca.":"Ainda não há exemplos. Os exemplos aprovados ficam restritos à empresa ativa."}</p>}</div>
           <p className={styles.trainingFootnote}>Exemplos aprovados ficam restritos à empresa. Sugestões de conversas exigem revisão e aprovação de administrador; elas não treinam o modelo automaticamente. Melhorar texto e pedir respostas ao ChatGPT envia o conteúdo necessário à OpenAI e pode gerar custo.</p>
         </div> : <>
       

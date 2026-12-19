@@ -1,7 +1,9 @@
+import {knowledgeChangedMessage} from "../../../../lib/ai-knowledge-revision";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  readAiKnowledge,
+  readAiKnowledgeSnapshot,
+  readAiKnowledgeSuggestionSnapshot,
   readAiKnowledgeSuggestions,
   writeAiKnowledge,
   writeAiKnowledgeSuggestions,
@@ -54,12 +56,16 @@ export async function POST(request: NextRequest) {
     const id = typeof body.id === "string" ? body.id : "";
     const decision = body.decision === "approve" ? "approve" : body.decision === "reject" ? "reject" : "";
     if (!id || !decision) return reply({ error: "Informe a sugestão e a decisão." }, 400);
-    const suggestions = await readAiKnowledgeSuggestions(ctx.companyId);
+    const queue=await readAiKnowledgeSuggestionSnapshot(ctx.companyId).catch(()=>null);
+    if(!queue)return reply({error:"Fila de sugestões indisponível."},503);
+    const suggestions=queue.items;
     const suggestion = suggestions.find(item => item.id === id);
     if (!suggestion) return reply({ error: "Sugestão não encontrada ou já revisada." }, 404);
 
     if (decision === "approve") {
-      const entries = await readAiKnowledge(ctx.companyId);
+      const snapshot=await readAiKnowledgeSnapshot(ctx.companyId).catch(()=>null);
+      if(!snapshot)return reply({error:"Base de conhecimento indisponível."},503);
+      const entries=snapshot.items;
       if (entries.length >= 1600) return reply({ error: "A base já atingiu 1.600 exemplos. Remova um exemplo antes de aprovar." }, 409);
       const duplicate = entries.some(entry =>
         entry.question.trim().toLocaleLowerCase("pt-BR") === suggestion.question.trim().toLocaleLowerCase("pt-BR")
@@ -68,6 +74,7 @@ export async function POST(request: NextRequest) {
       const now = new Date().toISOString();
       const entry: AiKnowledgeEntry = {
         id: randomUUID(),
+        revision:1,
         topic: suggestion.topic,
         question: suggestion.question,
         answer: suggestion.answer,
@@ -75,12 +82,14 @@ export async function POST(request: NextRequest) {
         updatedAt: now,
         updatedBy: String(ctx.session.displayName || ctx.session.username || "Administrador").slice(0, 100),
       };
-      if (!await writeAiKnowledge(ctx.companyId, [entry, ...entries])) return reply({ error: "Não foi possível adicionar o exemplo aprovado à base da IA." }, 502);
+      const saved=await writeAiKnowledge(snapshot,[entry,...entries]);
+      if(!saved.ok)return reply({error:saved.conflict?knowledgeChangedMessage:"Não foi possível adicionar o exemplo aprovado à base da IA."},saved.conflict?409:502);
     }
 
     const remaining = suggestions.filter(item => item.id !== id);
-    if (!await writeAiKnowledgeSuggestions(ctx.companyId, remaining)) {
-      return reply({ error: decision === "approve" ? "Exemplo aprovado, mas não foi possível limpar a fila. Atualize a tela antes de tentar novamente." : "Não foi possível recusar a sugestão." }, 502);
+    const stored=await writeAiKnowledgeSuggestions(queue,remaining);
+    if(!stored.ok){
+      return reply({ error: decision === "approve" ? "Exemplo aprovado, mas não foi possível limpar a fila. Atualize a tela antes de tentar novamente." : stored.conflict?knowledgeChangedMessage:"Não foi possível recusar a sugestão." }, stored.conflict?409:502);
     }
     return reply({ reviewed: true, decision, suggestions: remaining });
   }
@@ -94,7 +103,9 @@ export async function POST(request: NextRequest) {
   if (question.length < 3) return reply({ error: "A dúvida precisa ter ao menos 3 caracteres." }, 400);
   if (answer.length < 3) return reply({ error: "A resposta precisa ter ao menos 3 caracteres." }, 400);
 
-  const suggestions = await readAiKnowledgeSuggestions(ctx.companyId);
+  const queue=await readAiKnowledgeSuggestionSnapshot(ctx.companyId).catch(()=>null);
+  if(!queue)return reply({error:"Fila de sugestões indisponível."},503);
+  const suggestions=queue.items;
   if (suggestions.length >= 500) return reply({ error: "A fila de sugestões está cheia. Peça a um administrador para revisá-la." }, 409);
   const duplicate = suggestions.some(item =>
     item.question.trim().toLocaleLowerCase("pt-BR") === question.toLocaleLowerCase("pt-BR")
@@ -108,8 +119,9 @@ export async function POST(request: NextRequest) {
     createdAt: new Date().toISOString(),
     createdBy: String(ctx.session.displayName || ctx.session.username || "Equipe").slice(0, 100),
   };
-  if (!await writeAiKnowledgeSuggestions(ctx.companyId, [suggestion, ...suggestions])) {
-    return reply({ error: "Não foi possível enviar a sugestão para revisão." }, 502);
+  const stored=await writeAiKnowledgeSuggestions(queue,[suggestion,...suggestions]);
+  if(!stored.ok){
+    return reply({error:stored.conflict?knowledgeChangedMessage:"Não foi possível enviar a sugestão para revisão."},stored.conflict?409:502);
   }
   return reply({ submitted: true, message: "Sugestão enviada para revisão do administrador." }, 201);
 }

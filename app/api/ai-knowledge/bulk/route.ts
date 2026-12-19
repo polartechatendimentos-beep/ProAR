@@ -1,6 +1,7 @@
+import {knowledgeChangedMessage} from "../../../../lib/ai-knowledge-revision";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { readAiKnowledge, writeAiKnowledge, type AiKnowledgeEntry } from "../../../../lib/ai-knowledge";
+import { readAiKnowledgeSnapshot, writeAiKnowledge, type AiKnowledgeEntry } from "../../../../lib/ai-knowledge";
 import { readSession } from "../../../../lib/proar-auth";
 import { sessionCompany } from "../../../../lib/permissions";
 
@@ -30,7 +31,9 @@ export async function POST(request: NextRequest) {
   if (!Array.isArray(body.entries) || body.entries.length < 1 || body.entries.length > MAX_BATCH) {
     return reply({ error: "Envie de 1 a 100 exemplos por lote." }, 400);
   }
-  const current = await readAiKnowledge(scope.companyId);
+  const snapshot=await readAiKnowledgeSnapshot(scope.companyId).catch(()=>null);
+  if(!snapshot)return reply({error:"Base de conhecimento indisponível."},503);
+  const current=snapshot.items;
   if (current.length + body.entries.length > MAX_ENTRIES) {
     return reply({ error: "A base pode conter até 1.600 exemplos. Este lote ultrapassaria o limite." }, 409);
   }
@@ -56,6 +59,7 @@ export async function POST(request: NextRequest) {
     seen.add(key);
     imported.push({
       id: randomUUID(),
+      revision:1,
       topic,
       question,
       answer,
@@ -65,8 +69,9 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  if (!await writeAiKnowledge(scope.companyId, [...imported, ...current])) {
-    return reply({ error: "Não foi possível salvar o lote de treinamento." }, 502);
+  const saved=await writeAiKnowledge(snapshot,[...imported,...current]);
+  if(!saved.ok){
+    return reply({error:saved.conflict?knowledgeChangedMessage:"Não foi possível salvar o lote de treinamento."},saved.conflict?409:502);
   }
   return reply({ savedCount: imported.length, entries: imported });
 }
