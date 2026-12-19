@@ -77,3 +77,16 @@
   .material-room label:first-child { grid-column: 1 / -1; }
   .material-planning :is(.material-fields,.material-room) input { min-height: 44px; font-size: 16px; }
 }
+.material-planning :is(.material-purchases,.material-history) > summary {
+  cursor: pointer; font-weight: 750; padding-block: 7px; color: var(--ux-text);
+}
+.material-planning :is(.material-purchases,.material-history) p { font-size: .875rem; }
+.material-planning .material-purchase-list { display: grid; gap: 8px; margin-top: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,235px),1fr)); }
+.material-planning :is(.material-purchase-list>article,.material-history>ol>li) {
+  padding: 9px; border: 1px solid var(--ux-border); border-radius: 9px; background: var(--ux-card); min-width: 0;
+}
+.material-planning .material-purchase-list ul,.material-planning .material-history ul { padding-inline-start: 18px; margin-block: 7px 0; font-size: .82rem; }
+.material-planning .material-history>ol { list-style: none; padding: 0; margin-top: 8px; display: grid; gap: 8px; }
+.material-planning .material-history time { font-size: .8rem; color: var(--ux-muted); }
+.material-planning .material-draft-notice { border-inline-start: 3px solid var(--works-accent); background: var(--ux-soft); border-radius: 8px; }
+.material-planning .material-draft-notice p { color: var(--ux-text); margin-bottom: 5px; }
