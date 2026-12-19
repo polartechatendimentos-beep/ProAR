@@ -107,6 +107,16 @@ export function conversationMessageText(message?: MessagePreviewFields) {
   return missing ? "Conteúdo indisponível no ProAR. Consulte a mensagem original no WhatsApp." : "";
 }
 
+export function queueMessagePreview(message: MessagePreviewFields, query: string) {
+  const caption = conversationMessageText(message);
+  const fileName = message.mediaFileName;
+  const term = foldSearch(query);
+  if (!term || !fileName || !foldSearch(fileName).includes(term)) return messagePreview(caption, query);
+  if (caption.includes(fileName)) return messagePreview(caption, query);
+  const filePreview = messagePreview(fileName, query);
+  return foldSearch(caption).includes(term) ? messagePreview(caption, query) + " · " + filePreview : filePreview;
+}
+
 export function matchesMessageSearch(message: MessagePreviewFields, query: string) {
   const term = foldSearch(query);
   return !term || foldSearch(conversationMessageText(message)).includes(term) || Boolean(message.mediaFileName && foldSearch(message.mediaFileName).includes(term));

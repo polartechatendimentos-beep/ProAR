@@ -120,3 +120,13 @@ test("fila encontra contatos gravados com prefixo internacional 00", () => {
   assert.deepEqual(found("+351 21 987 6543"), [contacts[2]]);
   assert.deepEqual(found("+55 21 987 6543"), []);
 });
+
+test("cartão preserva legenda nos filtros e identifica o arquivo ou os dois campos encontrados", async () => {
+  const {queueMessagePreview} = await import("../lib/chatdesk-text-search.ts");
+  const doc = {text:"Visita à unidade sul", mediaKind:"documento", mediaFileName:"Visita revisão.pdf"};
+  assert.equal(queueMessagePreview(doc,""),doc.text);
+  assert.equal(queueMessagePreview(doc,"sul"),doc.text);
+  assert.equal(queueMessagePreview(doc,"revisao"),doc.mediaFileName);
+  assert.equal(queueMessagePreview(doc,"visita"),doc.text+" · "+doc.mediaFileName);
+  assert.equal(queueMessagePreview({...doc,text:""},"visita"),"Anexo de documento · "+doc.mediaFileName);
+});
