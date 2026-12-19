@@ -128,3 +128,23 @@ test("uma parcela inválida impede a emissão de proposta com total parcial", ()
   assert.equal(changed.installments.reduce((a,b)=>a+b,0),277600);
   assert.match(Buffer.from(budgetPdf(changed,"Cliente fictício")).toString("latin1"),/Total parcelado: R\$ 2\.776,00/);
 });
+
+test("a revisão longa conserva as linhas após a 50ª na prévia, versão e PDF", () => {
+  const state=fixture(), revision=state.moduleRecords["Orçamentos"][2];
+  revision.purchaseItems=Array.from({length:65},(_,i)=>({description:"Servico "+(i+1),quantity:1}));
+  const [original]=chatBudgetPreviews(state,phone);
+  revision.purchaseItems[64].description="Ajuste final";
+  const [updated]=chatBudgetPreviews(state,phone);
+  assert.equal(updated.scopeComplete,true);
+  assert.equal(updated.scope.length,65);
+  assert.notEqual(budgetVersion(original),budgetVersion(updated));
+  const pdf=Buffer.from(budgetPdf(updated,"Cliente fictício")).toString("latin1");
+  assert.match(pdf,/Ajuste final/);
+  assert.match(pdf,/Total parcelado: R\$ 2\.775,00/);
+  for (const invalid of [[null],[{description:"  "}],{}]) {
+    revision.purchaseItems=invalid;
+    const [incomplete]=chatBudgetPreviews(state,phone);
+    assert.equal(incomplete.scopeComplete,false);
+    assert.throws(()=>budgetPdf(incomplete,"Cliente fictício"),/escopo incompleto/);
+  }
+});

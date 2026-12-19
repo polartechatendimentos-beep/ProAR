@@ -4,6 +4,7 @@ import type { chatBudgetPreviews } from "./chatdesk-actions";
 type Budget = ReturnType<typeof chatBudgetPreviews>[number];
 const money = (value: number) => "R$ " + value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function budgetPdf(budget: Budget, customer: string) {
+  if (budget.scopeComplete === false) throw new Error("Corrija o escopo incompleto antes de gerar o PDF.");
   const pdf = new jsPDF({ format: "a4", unit: "mm" });
   let y = 20;
   function write(value: string, size = 11) {
