@@ -21,7 +21,7 @@ import {ChatReplyAssistant} from "@/components/ChatReplyAssistant";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment, type FormEvent } from "react";
 import Link from "next/link";
 import { matchesWorkFilter, overdueReturn, workFilters, type WorkFilter } from "../../lib/chatdesk-work-filter";
-import { conversationMessageText, emptyMessageFilters, hasMessageFilters, matchesConversationSearch, matchesQueuePhone, messageMatches, queueMessagePreview, matchesMessageFilters, matchesMessageSearch, savedAttendanceSearches } from "../../lib/chatdesk-text-search";
+import { conversationMessageText, emptyMessageFilters, hasMessageFilters, matchesConversationSearch, matchesQueuePhone, messageMatches, queueMessageMatch, queueMessagePreview, matchesMessageFilters, matchesMessageSearch, savedAttendanceSearches } from "../../lib/chatdesk-text-search";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageSquare, LayoutGrid, Bell, Bot, Plug, RefreshCw, Inbox, Search, Headphones, Building2, UserRound, ShieldCheck, Send, StickyNote, ChevronRight, Maximize2, Minimize2, Moon, Sun, Workflow, Settings2, CheckCheck } from "lucide-react";
 import { ChatdeskCustomerContext, type WaitingAppointment } from "../../components/ChatdeskCustomerContext";
 import { ChatdeskAgendaAvailability } from "../../components/ChatdeskAgendaAvailability";
@@ -535,9 +535,7 @@ export default function Atendimento() {
       if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue))) return false;
       if (!term && !queueFilterActive) return true;
       const identityMatch = matchesConversationSearch(item, search) || Boolean(item.searchIdentityMatch);
-      const eligible = (message: ChatConversation["messages"][number]) => matchesMessageFilters(message,queueFilters);
-      const match = item.messages.findLast(message => eligible(message) && matchesMessageSearch(message, search))
-        || (queueFilterActive && identityMatch ? item.messages.findLast(eligible) : undefined);
+      const match = queueMessageMatch(item.messages, search, queueFilters, identityMatch);
       if (match) hits.set(item.phone,match);
       return Boolean(match) || (!queueFilterActive && identityMatch);
     });

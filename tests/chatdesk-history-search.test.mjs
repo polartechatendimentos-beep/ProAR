@@ -45,3 +45,13 @@ test("busca até a página com a mensagem antiga e retoma após quatro páginas 
   assert.equal(last.hasMore,false);
   assert.equal(last.items[0].phone,rows[104].payload.phone);
 });
+
+test("fila e histórico usam apenas mensagens de conversa para prévias e filtros", () => {
+  const pdf={id:"pdf",direction:"in",text:"Confira a visita",at:"2026-12-01T12:00:00Z",mediaKind:"documento",mediaFileName:"Revisão.pdf"};
+  const rows=[pdf,{...pdf,id:"nota",direction:"note",text:"Uso interno"},{...pdf,id:"evento",direction:"event",text:"Transferência"}];
+  for(const query of ["visita","revisao.pdf"]) assert.equal(search.queueMessageMatch(rows,query,search.emptyMessageFilters,false)?.id,"pdf");
+  for(const query of ["interno","transferencia"]) assert.equal(search.queueMessageMatch(rows,query,search.emptyMessageFilters,false),undefined);
+  const filters={...search.emptyMessageFilters,media:"documento"};
+  assert.equal(search.queueMessageMatch(rows,"Cliente",filters,true)?.id,"pdf");
+  assert.equal(search.queueMessageMatch(rows,"Cliente",{...filters,media:"foto"},true),undefined);
+});

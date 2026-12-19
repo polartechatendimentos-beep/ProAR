@@ -1,4 +1,4 @@
-import { hasMessageFilters, matchesConversationSearch, matchesMessageFilters, matchesMessageSearch, type emptyMessageFilters } from "./chatdesk-text-search";
+import { hasMessageFilters, matchesConversationSearch, queueMessageMatch, type emptyMessageFilters } from "./chatdesk-text-search";
 import { validateChatCompanyProfile } from "./chatdesk-company-profile";
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -95,8 +95,7 @@ export async function searchVisibleChats(companyId: string, actor: ChatActor, of
     hasMore = page.hasMore;
     const items = page.items.flatMap(chat => {
       const identity = matchesConversationSearch(chat, query);
-      const messages = chat.messages.filter(message => (message.direction === "in" || message.direction === "out") && matchesMessageFilters(message, filters));
-      const match = messages.findLast(message => matchesMessageSearch(message, query)) || (filtered && identity ? messages.at(-1) : undefined);
+      const match = queueMessageMatch(chat.messages, query, filters, identity);
       if (!match && !(identity && !filtered)) return [];
       const summary = chatQueueSummary(chat);
       return [{ ...summary, messages: match ? [match] : [], searchIdentityMatch: identity }];

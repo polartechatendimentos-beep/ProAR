@@ -107,6 +107,14 @@ export function conversationMessageText(message?: MessagePreviewFields) {
   return missing ? "Conteúdo indisponível no ProAR. Consulte a mensagem original no WhatsApp." : "";
 }
 
+export function queueMessageMatch<T extends MessagePreviewFields & {at: string; direction: string; actor?: string}>(
+  messages: T[], query: string, filters: typeof emptyMessageFilters, identityMatch: boolean,
+) {
+  const eligible = (message: T) => (message.direction === "in" || message.direction === "out") && matchesMessageFilters(message, filters);
+  return messages.findLast(message => eligible(message) && matchesMessageSearch(message, query))
+    || (identityMatch && hasMessageFilters(filters) ? messages.findLast(eligible) : undefined);
+}
+
 export function queueMessagePreview(message: MessagePreviewFields, query: string) {
   const caption = conversationMessageText(message);
   const fileName = message.mediaFileName;
