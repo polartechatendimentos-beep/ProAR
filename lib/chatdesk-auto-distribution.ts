@@ -1,4 +1,4 @@
-import type { BusinessDay, ChatActor, ChatConversation, ChatSector } from "./chatdesk-local.ts";
+import { applyChatCommand, type BusinessDay, type ChatActor, type ChatConversation, type ChatSector } from "./chatdesk-local.ts";
 import { planQueueDistribution, type QueueAssignment, type ServiceLevelSettings } from "./chatdesk-service-level.ts";
 
 const sectors: ChatSector[] = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"];
@@ -9,7 +9,7 @@ export const automationActor: ChatActor = { username: "distribuicao.automatica",
 /** Conversas que já saíram do robô (ou sem robô), sem responsável e aguardando a empresa. */
 export function autoDistributionPlan(chats: readonly ChatConversation[], nowMs: number, settings: ServiceLevelSettings | undefined, botEnabled: boolean, hours?: readonly BusinessDay[], limit = 10): QueueAssignment[] {
   if (!settings?.autoDistribute) return [];
-  const eligible = chats.filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído" && (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt)));
+  const eligible = chats.filter(chat => !chat.optOut && chat.stage !== "Concluído" && (Boolean(chat.assignee) || !botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt)));
   return planQueueDistribution(eligible, nowMs, settings, hours).slice(0, limit);
 }
 
@@ -26,4 +26,19 @@ export function autoClosePlan(chats: readonly ChatConversation[], nowMs: number,
     const at = Date.parse(last.at);
     return Number.isFinite(at) && at < cutoff;
   }).slice(0, limit).map(chat => chat.phone);
+}
+
+/** Re-read exact eligibility on every compare-and-set attempt, not on the stale queue projection. */
+export function applyPlannedQueueAssignment(current:ChatConversation|null,planned:ChatConversation|undefined,step:QueueAssignment,settings:ServiceLevelSettings|undefined,botEnabled:boolean,nowMs:number,requestId:string,hours?:readonly BusinessDay[]){
+ if(!current||!planned||current.companyId!==planned.companyId||current.phone!==step.phone||current.phone!==planned.phone||
+    current.revision!==planned.revision||current.sector!==planned.sector||current.sector!==step.sector||current.assignee||
+    !autoDistributionPlan([current],nowMs,settings,botEnabled,hours).length||
+    !settings?.agents.some(agent=>agent.username===step.username&&agent.sectors.includes(current.sector)))return null;
+ return applyChatCommand(current,automationActor,{requestId,action:"assign",text:step.username},new Date(nowMs).toISOString()).chat;
+}
+
+export function applyPlannedQueueClose(current:ChatConversation|null,planned:ChatConversation|undefined,settings:ServiceLevelSettings|undefined,nowMs:number,requestId:string){
+ if(!current||!planned||current.companyId!==planned.companyId||current.phone!==planned.phone||
+    current.revision!==planned.revision||!autoClosePlan([current],nowMs,settings).length)return null;
+ return applyChatCommand(current,automationActor,{requestId,action:"stage",stage:"Concluído"},new Date(nowMs).toISOString()).chat;
 }

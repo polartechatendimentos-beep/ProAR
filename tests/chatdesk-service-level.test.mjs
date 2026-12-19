@@ -59,3 +59,36 @@ test("somente a supervisão distribui e não toma conversa de outro atendente", 
   assert.throws(() => applyChatCommand(chat(), agent, cmd("bruno"), "2026-12-14T13:00:00Z"), /supervisão/);
   assert.throws(() => applyChatCommand(chat({ assignee:"carla" }), admin, cmd("bruno"), "2026-12-14T13:00:00Z"), /já foi assumido/);
 });
+
+test("distribuição planejada é descartada se outra leitura já atribuiu, transferiu ou alterou a conversa",async()=>{
+ const {applyPlannedQueueAssignment,applyPlannedQueueClose}=await import("../lib/chatdesk-auto-distribution.ts");
+ const settings=validateServiceLevel({autoDistribute:true,autoCloseDays:3,agents:[{username:"bruno",displayName:"Bruno",sectors:["Geral"]}]});
+ const current=chat(),step={phone:current.phone,username:"bruno",sector:"Geral"},now=at("2026-12-18T13:00:00Z");
+ const requestId=crypto.randomUUID();
+ const run=row=>applyPlannedQueueAssignment(row,current,step,settings,false,now,requestId,hours);
+ const assigned=run(current);
+ assert.equal(assigned.assignee,"bruno");
+ assert.equal(run({...assigned,revision:1}),null);
+ assert.equal(run({...current,sector:"Financeiro"}),null);
+ assert.equal(run({...current,companyId:"outra"}),null);
+ assert.equal(run({...current,optOut:true}),null);
+ const quiet=chat({messages:[{id:"old",direction:"out",text:"Retorno",at:"2026-12-14T12:00:00Z"}]});
+ assert.equal(applyPlannedQueueClose(quiet,quiet,settings,now,requestId).stage,"Concluído");
+ const replied={...quiet,revision:1,messages:[...quiet.messages,{id:"incoming",direction:"in",text:"Preciso de ajuda",at:"2026-12-18T12:59:00Z"}]};
+ assert.equal(applyPlannedQueueClose(replied,quiet,settings,now,requestId),null);
+});
+
+test("servidor não envia modelo incompleto; notas internas continuam intactas",()=>{
+ const agent={username:"ana",displayName:"Ana",role:"Atendente",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:false};
+ const now="2026-12-18T13:00:00Z",text="Olá, {{ primeiro_nome }}";
+ assert.throws(()=>applyChatCommand(chat(),agent,{requestId:crypto.randomUUID(),action:"send",text},now),/Preencha os campos/);
+ const note=applyChatCommand(chat(),agent,{requestId:crypto.randomUUID(),action:"note",text},now);
+ assert.equal(note.chat.messages.at(-1).text,text);
+});
+
+test("distribuição automática leva em conta a fila já atribuída",async()=>{
+ const {autoDistributionPlan}=await import("../lib/chatdesk-auto-distribution.ts");
+ const settings=validateServiceLevel({autoDistribute:true,agents:["ana","bruno"].map(username=>({username,sectors:["Geral"]}))});
+ const now=at("2026-12-18T13:00:00Z");
+ assert.equal(autoDistributionPlan([chat(),chat({phone:"5517999990001",assignee:"ana",botPaused:false})],now,settings,true,hours)[0].username,"bruno");
+});

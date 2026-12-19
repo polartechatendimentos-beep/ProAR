@@ -35,3 +35,7 @@ test("texto sem variáveis fica igual e libera o envio", () => {
 test("nome com quebra de linha ou caracteres de controle é limpo", () => {
   assert.equal(quickReplyValues({ name: "João\n\u0007Pedro" }).nome_cliente, "João Pedro");
 });
+
+test("variável não cadastrada nunca é substituída por propriedade herdada",()=>{
+ assert.equal(fillQuickReply("Olá {{constructor}} {{__proto__}}",{}),"Olá {{constructor}} {{__proto__}}");
+});
