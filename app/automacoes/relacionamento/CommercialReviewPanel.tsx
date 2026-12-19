@@ -4,9 +4,10 @@ import Link from "next/link";
 import {useState} from "react";
 import type {commercialReview} from "@/lib/commercial-review";
 import {FiscalRevenueForecast} from "@/components/FiscalRevenueForecast";
+import CommercialTeamGoals from "./CommercialTeamGoals";
 import styles from "../automation.module.css";
 
-type Review=ReturnType<typeof commercialReview>;
+type Review=ReturnType<typeof commercialReview>&{teamGoalsEnabled?:boolean};
 const money=(cents:number)=>(cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const percent=(pct:number)=>pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
 
@@ -52,6 +53,7 @@ export default function CommercialReviewPanel({refreshKey}:{refreshKey:number}){
     <p><b>Cenário: {data.planning.scenario===null?"Não calculado; informe taxa ou aguarde histórico suficiente":money(data.planning.scenario)}.</b> É uma simulação comercial, não faturamento, caixa ou receita garantida.</p>
    </details>
    <details><summary>Revisar manutenção pós-instalação ({data.recommendations.length})</summary><p>Até 10 sugestões com vínculo confirmado. O histórico carregado não comprova ausência de manutenção fora do sistema. Revise antes de ofertar; não há contato automático.</p>{!data.recommendations.length&&<p>Nenhuma sugestão elegível na base consultada.</p>}{data.recommendations.map(item=><article key={item.customerId} className={styles.run}><div><b>Cliente {item.customerId}</b><p>Instalação registrada em {item.installedAt} • {item.days} dias</p></div><Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>Consultar OS</Link></article>)}</details>
+   {data.teamGoalsEnabled&&<details><summary>Metas mensais por equipe</summary><CommercialTeamGoals key={data.planning.month} currentMonth={data.planning.month}/></details>}
    {data.canUseFiscal&&<details><summary>Previsão fiscal com fechamentos conferidos</summary><FiscalRevenueForecast key={data.planning.month} currentMonth={data.planning.month}/></details>}
   </>}
  </section>;
