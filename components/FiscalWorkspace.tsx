@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCheck2, FileClock, FileText, Landmark, ReceiptText, RefreshCw, Settings, ShieldCheck } from "lucide-react";
-import { fiscalCorrection, fiscalPreflight } from "@/lib/fiscal-preflight";
+import { fiscalCorrection, fiscalReviewFromSavedState, isFiscalReviewCandidate } from "@/lib/fiscal-preflight";
 import type { FiscalValidationIssue } from "@/lib/fiscal-validation";
 import { notifyError, notifySuccess } from "@/lib/ui-feedback";
 
@@ -42,14 +42,13 @@ export function FiscalWorkspace({
     setReviewing(true);
     setReview({kind,id});
     try{
-      const response=await fetch("/api/state",{cache:"no-store"});
-      if(!response.ok)throw new Error();
-      const data=await response.json();
-      if(!Array.isArray(data?.state?.customers))throw new Error();
-      const result=fiscalPreflight(kind==="NFS-e"?"NFSE":kind==="NFC-e"?"NFCE":"NFE",item,data.state.customers,modules.Produtos??[],config);
+      const [response,configResponse]=await Promise.all([fetch("/api/state",{cache:"no-store"}),fetch("/api/fiscal-config",{cache:"no-store"})]);
+      if(!response.ok||!configResponse.ok)throw new Error("Não foi possível verificar os cadastros ou a configuração fiscal. Confira sua sessão e tente novamente.");
+      const [data,freshConfig]=await Promise.all([response.json(),configResponse.json()]);
+      const result=fiscalReviewFromSavedState(kind==="NFS-e"?"NFSE":kind==="NFC-e"?"NFCE":"NFE",id,data?.state??{},freshConfig);
       setReview({kind,id,issues:result.issues});
-    }catch{
-      setReview({kind,id,error:"Não foi possível verificar os cadastros. Confira sua sessão e tente novamente. Nada foi transmitido."});
+    }catch(error){
+      setReview({kind,id,error:(error instanceof Error?error.message:"Não foi possível verificar os cadastros.")+" Nada foi transmitido."});
     }finally{setReviewing(false);}
   };
 
@@ -82,12 +81,11 @@ export function FiscalWorkspace({
   const rejected=fiscalRecords.filter(item=>/rejeitad|erro|cancelad/i.test(String(item.status??""))).length;
   const pending=finance.filter(item=>/pronto para faturar|aguardando emiss|pendente/i.test(`${item.status??""} ${item.description??""}`)).length
     + commitments.filter(item=>/pronto para faturar/i.test(String(item.status??""))).length;
-  const completedServices=serviceOrders.filter(item=>/conclu[ií]da/i.test(String(item.status??"")));
   const certificateOk=config?.certificate?.status==="Válido";
 
-  const nfseCandidates=useMemo(()=>completedServices.filter(item=>!item.invoiceNumber),[serviceOrders]);
-  const nfceCandidates=useMemo(()=>sales.filter(item=>!item.invoiceNumber&&item.status!=="Aguardando conferência"&&((item.purchaseItems??[]).some((x:FiscalRecord)=>x.kind==="Produto")||item.kind==="Produto")),[sales]);
-  const nfeCandidates=useMemo(()=>sales.filter(item=>!item.invoiceNumber&&item.status!=="Aguardando conferência"),[sales]);
+  const nfseCandidates=useMemo(()=>serviceOrders.filter(item=>isFiscalReviewCandidate("NFSE",item)),[serviceOrders]);
+  const nfceCandidates=useMemo(()=>sales.filter(item=>isFiscalReviewCandidate("NFCE",item)),[sales]);
+  const nfeCandidates=useMemo(()=>sales.filter(item=>isFiscalReviewCandidate("NFE",item)),[sales]);
 
   const consultDfe=async()=>{
     setDfeLoading(true);
