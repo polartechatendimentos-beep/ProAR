@@ -108,3 +108,23 @@ test("a revisão separa serviço opcional no PDF e mantém as duas opções de p
   assert.ok(pdf.indexOf("fora do total") >= 0);
   assert.ok(pdf.indexOf("Limpeza adicional") > pdf.indexOf("fora do total"));
 });
+
+test("uma parcela inválida impede a emissão de proposta com total parcial", () => {
+  const state = fixture();
+  const revision = state.moduleRecords["Orçamentos"][2];
+  const [before] = chatBudgetPreviews(state,phone);
+  for (const value of [undefined, "277,50", -1, 0.001, Infinity]) {
+    revision.paymentInstallments[6] = {value};
+    assert.deepEqual(chatBudgetPreviews(state,phone),[]);
+  }
+  revision.paymentInstallments[6] = {value:277.50};
+  const [restored] = chatBudgetPreviews(state,phone);
+  assert.equal(budgetVersion(restored),budgetVersion(before));
+  revision.paymentInstallments[6] = {value:278.50};
+  const [changed] = chatBudgetPreviews(state,phone);
+  assert.notEqual(budgetVersion(changed),budgetVersion(before));
+  assert.deepEqual(changed.scope,before.scope);
+  assert.equal(changed.total,2500);
+  assert.equal(changed.installments.reduce((a,b)=>a+b,0),277600);
+  assert.match(Buffer.from(budgetPdf(changed,"Cliente fictício")).toString("latin1"),/Total parcelado: R\$ 2\.776,00/);
+});

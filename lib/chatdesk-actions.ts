@@ -333,6 +333,21 @@ export function queueLinkedUnit(state: Pick<ActionState, "customers" | "serviceO
   return typeof unit === "string" ? unit.replace(/\s+/g, " ").trim().slice(0,100) || undefined : undefined;
 }
 
+function validBudgetInstallments(raw: unknown) {
+  if (raw == null) return true;
+  if (!Array.isArray(raw)) return false;
+  let totalCents = 0;
+  for (const installment of raw) {
+    const value = installment?.value;
+    if (typeof value !== "number") return false;
+    const cents = Math.round(value * 100);
+    if (!Number.isSafeInteger(cents) || cents <= 0) return false;
+    totalCents += cents;
+    if (!Number.isSafeInteger(totalCents)) return false;
+  }
+  return true;
+}
+
 export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrders = false, comparisonHistory = false) {
   const customer = uniqueAppointmentCustomer(state.customers, phone);
   if (!customer) return [];
@@ -344,7 +359,7 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
   }
   return (state.moduleRecords?.["Orçamentos"] || [])
     .filter(row => row.customerId === customer.id && typeof row.id === "string" && (comparisonHistory || !/substituid|cancelad/.test(normalize(row.status)))
-      && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0)
+      && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0 && validBudgetInstallments(row.paymentInstallments))
     .sort((first, second) => String(second.date || "").localeCompare(String(first.date || "")))
     .slice(0, comparisonHistory ? 20 : 5)
     .map(row => ({
