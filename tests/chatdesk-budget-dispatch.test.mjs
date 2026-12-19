@@ -47,18 +47,21 @@ test("mudança de revisão e recusa superveniente interrompem o envio", async ()
     assert.equal(await runBudgetDispatch(f.options),"blocked");
     assert.equal(f.counts().sends,0);
     assert.equal(f.chat().messages[0].status,"blocked-context");
+    if (kind === "revision") assert.equal(await runBudgetDispatch(f.options),"blocked");
+    assert.equal(f.counts().sends,0);
   }
 });
 test("falha de arquivo interrompe despacho e falha do provedor não gera reenvio", async () => {
   const storage=fixture();
   storage.options.archive=async()=>{throw Error("fixture");};
   assert.equal(await runBudgetDispatch(storage.options),"archive-failed");
+  assert.equal(await runBudgetDispatch(storage.options),"archive-failed");
   assert.equal(storage.counts().sends,0);
   const provider=fixture();
   let attempts=0;
   provider.options.send=async()=>{attempts++;throw Error("fixture");};
   assert.equal(await runBudgetDispatch(provider.options),"unknown");
-  assert.equal(await runBudgetDispatch(provider.options),"duplicate");
+  assert.equal(await runBudgetDispatch(provider.options),"unknown");
   assert.equal(attempts,1);
 });
 

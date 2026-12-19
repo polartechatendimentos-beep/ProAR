@@ -27,16 +27,18 @@ export async function runBudgetDispatch({change, actor, requestId, filename, ver
   if (!reservation.changed) {
     const previous = reservation.chat?.messages.find(item => item.id === requestId && item.direction === "out");
     if (!previous?.budgetDocument || previous.budgetDocument.id !== version.id || previous.budgetDocument.version !== version.version) return "conflict";
+    if (previous.status === "archive-failed") return "archive-failed";
+    if (previous.status === "blocked-context") return "blocked";
     if (previous.deliveryStatus === "failed") return "failed";
     if (previous.status === "accepted" && previous.providerMessageId) return "accepted";
-    return "duplicate";
+    return previous.status === "unknown" ? "unknown" : "duplicate";
   }
   const update = (status: string, providerId?: string) =>
     change(current => completeChatSend(current, requestId, status, providerId));
   try {
     await archive();
   } catch {
-    await update("blocked-context");
+    await update("archive-failed");
     return "archive-failed";
   }
   let unchanged = false;
