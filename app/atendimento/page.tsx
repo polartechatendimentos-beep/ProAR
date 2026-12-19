@@ -1,5 +1,5 @@
 "use client";
-import { threadWindow, restoredThreadScroll } from "../../lib/chatdesk-thread-window";
+import { conversationWindow, restoredThreadScroll } from "../../lib/chatdesk-thread-window";
 import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Zap, Tag, History, MousePointer2, ArrowRightLeft, Flag, Check } from "lucide-react";
 import { InboxAlerts } from "./InboxAlerts";
 import { Webmail, type MailRequest, type MailSelection } from "./Webmail";
@@ -223,7 +223,7 @@ export default function Atendimento() {
   const threadPanel = useRef<HTMLDivElement>(null);
   const threadAnchor = useRef<{scope: string; key: string; top: number} | null>(null);
   const shownCount = threadLimit.scope === threadScope ? threadLimit.count : 50;
-  const messageWindow = threadWindow(visibleThread, shownCount, Boolean(searchingThread || linkedMessageFound));
+  const messageWindow = conversationWindow(visibleThread, shownCount, scrollMessageKey);
   function revealOlderMessages() {
     const panel = threadPanel.current;
     if (!panel || !messageWindow.hidden || threadAnchor.current) return;
@@ -232,7 +232,7 @@ export default function Atendimento() {
     const key = first.direction + "-" + first.id;
     const anchor = document.getElementById("proar-chat-msg-" + key);
     if (anchor) threadAnchor.current = {scope:threadScope, key, top:anchor.getBoundingClientRect().top};
-    setThreadLimit({scope:threadScope,count:shownCount + 50});
+    setThreadLimit({scope:threadScope,count:messageWindow.items.length + 50});
   }
   useLayoutEffect(() => {
     const anchor = threadAnchor.current;
