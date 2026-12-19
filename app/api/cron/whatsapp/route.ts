@@ -5,6 +5,7 @@ import { tenantEvolutionAutomationEnabled } from "../../../../lib/evolution-tena
 import { dispatchEvolutionJob, evolutionJobId, evolutionJobPrefix } from "../../../../lib/evolution-jobs";
 
 import { runPilotFollowUp } from "../../../../lib/chatdesk-follow-up";
+import { onTheWayNotices } from "../../../../lib/on-the-way-notice";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED !== "true") return NextResponse.json({ enabled: false });
   const started = Date.now();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, deferred: false };
+  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, deferred: false };
   try {
     const cursorResponse = await supabaseRest("proar_state?select=payload&id=eq.evolution-cron-cursor&limit=1");
     if (!cursorResponse.ok) throw new Error("Fila indisponível.");
@@ -76,6 +77,21 @@ export async function GET(request: NextRequest) {
             if (result.status === "duplicate") summary.duplicate++;
             if (result.status === "unknown") summary.unknown++;
             if (result.status === "accepted" || result.status === "unknown") companySent++;
+          }
+          // "Técnico a caminho": off unless this env flag is set, on top of the company's automation switch.
+          if (process.env.PROAR_ON_THE_WAY_NOTICE_ENABLED === "true") {
+            let noticesSent = 0;
+            for (const notice of onTheWayNotices(state, String(company.trade_name || company.legal_name || ""))) {
+              if (Date.now() - started > 80000 || summary.accepted + summary.unknown >= 20) { await saveCursor(company.id); summary.deferred = true; return NextResponse.json(summary); }
+              if (noticesSent >= 10) break;
+              if (attempted.has(evolutionJobId(company.id, notice.sourceId))) continue;
+              const result = await dispatchEvolutionJob(company.id, notice.sourceId, notice.to, notice.text);
+              if (result.status === "disconnected") break;
+              if (result.status === "accepted") { summary.accepted++; summary.onTheWay++; }
+              if (result.status === "duplicate") summary.duplicate++;
+              if (result.status === "unknown") summary.unknown++;
+              if (result.status === "accepted" || result.status === "unknown") noticesSent++;
+            }
           }
         } catch { summary.errors++; }
         await saveCursor(company.id);

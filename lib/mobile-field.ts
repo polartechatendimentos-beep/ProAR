@@ -28,6 +28,8 @@ export type MobileFieldOrder = {
   requests?:{id:string;kind:string;note:string;status:string;date?:string;time?:string;decidedBy?:string;decisionNote?:string}[];
   events?:{id:string;kind:string;note:string;createdBy:string;createdAt:string}[];
   delay?:{minutes:number;note:string};
+  onTheWayAt?:string;
+  onTheWayEtaMinutes?:number;
   warranty?:{days:number;terms:string};
   observations?:string;
   customerNotes?:{accessNotes:string;contact:string};
@@ -117,6 +119,8 @@ export function mobileFieldOrders(
       status: short(order.status, 70),
       equipmentIds,
       checkInAt: short(order.checkInAt, 40),
+      ...(short(order.onTheWayAt, 40) ? { onTheWayAt: short(order.onTheWayAt, 40) } : {}),
+      ...(boundedInteger(order.onTheWayEtaMinutes, 240) ? { onTheWayEtaMinutes: boundedInteger(order.onTheWayEtaMinutes, 240) } : {}),
       fieldVersion: typeof order.fieldVersion === "number" && Number.isSafeInteger(order.fieldVersion) && order.fieldVersion >= 0 ? order.fieldVersion : 0,
       fieldExceptions: Array.isArray(order.fieldExceptions) ? order.fieldExceptions.filter((item): item is Record<string,unknown> & {kind:"signature"|"equipment"} => isRecord(item) && (item.kind === "signature" || item.kind === "equipment")).slice(-20).map(item=>({id:short(item.id,100),kind:item.kind,reason:short(item.reason,1000),status:short(item.status,30),requestedBy:short(item.requestedBy,120),requestedAt:short(item.requestedAt,40),decidedBy:short(item.decidedBy,120),decidedAt:short(item.decidedAt,40),decisionReason:short(item.decisionReason,1000)})) : [],
       attendancePaused:Boolean(order.fieldAttendancePaused),
