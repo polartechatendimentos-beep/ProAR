@@ -1,8 +1,9 @@
 import {FieldSupportError} from "./field-support.ts";
 import {canSeeAllMobileOrders,type MobileFieldSession} from "./mobile-field.ts";
+import {ON_THE_WAY_STATUS,isOnTheWayStatus,validEtaMinutes} from "./on-the-way-notice.ts";
 type Item=Record<string,unknown>;
-export const attendanceActions=["pause-attendance","resume-attendance","visit-no-service","request-material","request-scope","request-reschedule","decide-request","internal-message","report-delay","set-duration","set-warranty"];
-export type AttendanceCommand={action:string;requestId:string;note?:string;date?:string;time?:string;minutes?:number;days?:number;targetId?:string;decision?:string};
+export const attendanceActions=["pause-attendance","resume-attendance","visit-no-service","request-material","request-scope","request-reschedule","decide-request","internal-message","report-delay","set-duration","set-warranty","on-the-way"];
+export type AttendanceCommand={action:string;requestId:string;note?:string;date?:string;time?:string;minutes?:number;days?:number;targetId?:string;decision?:string;notify?:boolean};
 function validSchedule(date:unknown,time:unknown) {
   return typeof date==="string" && typeof time==="string"
     && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))
@@ -48,6 +49,12 @@ export function applyAttendanceAction(order:Item,command:AttendanceCommand,sessi
     if(!canSeeAllMobileOrders(session))throw new FieldSupportError("A gestão deve registrar a garantia do serviço.",403);
     if(!Number.isInteger(command.days)||command.days!<0||command.days!>3650)throw new FieldSupportError("Informe garantia de 0 a 3650 dias.");
     next.fieldWarranty={days:command.days,terms:note,recordedBy:session.username,recordedAt:now};
+  }else if(command.action==="on-the-way"){
+    if(order.checkInAt)throw new FieldSupportError("O check-in já foi feito nesta OS.",409);
+    if(isOnTheWayStatus(order.status)&&order.onTheWayAt)throw new FieldSupportError("A saída para esta OS já foi registrada.",409);
+    let eta:number|null;
+    try{eta=validEtaMinutes(command.minutes);}catch(reason){throw new FieldSupportError(reason instanceof Error?reason.message:"Previsão de chegada inválida.");}
+    next.status=ON_THE_WAY_STATUS;next.onTheWayAt=now;next.onTheWayBy=session.username;next.onTheWayEtaMinutes=eta;next.onTheWayNotice=command.notify!==false;
   }else if(command.action!=="internal-message")throw new FieldSupportError("Operação de atendimento inválida.");
   events.push({id:command.requestId,kind:command.action,note,createdBy:session.username,createdAt:now});
   next.fieldEvents=events;next.fieldRequests=requests;next.fieldVersion=Number(order.fieldVersion||0)+1;next.updatedAt=now;
