@@ -8,7 +8,7 @@ import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
-import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
+import { assertOrderScheduleChanges, OrderScheduleConflict, OrderAssignmentUnavailable } from "./order-schedule-validation.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
 import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
@@ -146,7 +146,7 @@ function auditChanges(before: ErpRecord[], after: ErpRecord[], module: string, a
 }
 
 /** Validate a complete request against the persisted version, never trusting client totals or audit actors. */
-export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string): ErpState {
+export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string, validatedMobileSlaOrderId?:unknown, validatedMobileReview?:{id:unknown;finish:boolean}): ErpState {
   if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.customers) || !Array.isArray(incoming.serviceOrders) || !incoming.moduleRecords || typeof incoming.moduleRecords !== "object" || Array.isArray(incoming.moduleRecords)) throw new OperationError("A base enviada está incompleta.");
   const old: ErpState = previous || { customers: [], serviceOrders: [], moduleRecords: {} };
   const next: ErpState = structuredClone(incoming);
@@ -164,6 +164,19 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   validateRecords(list(old.customers), list(next.customers), "Clientes", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "clientes.editar" : permission) });
   validateRecords(list(old.serviceOrders), list(next.serviceOrders), "OS", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "os.editar" : permission) });
+  const storedOrders=new Map(list(old.serviceOrders).map(row=>[row.id,row]));
+  for(const order of list(next.serviceOrders)){
+    const before=storedOrders.get(order.id);
+    const trustedReview=validatedMobileReview!==undefined&&validatedMobileReview.id===order.id;
+    const supervised=before?.fieldCompletionReviewRequired===true||before?.fieldCompletionReview!=null;
+    const close=/^(conclu[ií]d|finalizad|encerrad|faturad)/i;
+    if(!trustedReview&&(!same(order.fieldCompletionReviewRequired,before?.fieldCompletionReviewRequired)||!same(order.fieldCompletionReview,before?.fieldCompletionReview)))throw new OperationError("A revisão supervisionada só pode ser gravada pela ação autorizada da OS.",409,"OS_COMPLETION_REVIEW");
+    if(supervised&&!(trustedReview&&validatedMobileReview.finish)&&((close.test(String(order.status||"").trim())&&!close.test(String(before?.status||"").trim()))||(order.checkOutAt&&order.checkOutAt!==before?.checkOutAt)))throw new OperationError("Conclua esta OS pelo fluxo supervisionado no Mobile.",409,"OS_COMPLETION_REVIEW");
+    if(validatedMobileSlaOrderId!==undefined&&order.id===validatedMobileSlaOrderId)continue;
+    for(const key of ["fieldContractSla","fieldSlaHistory"] as const){
+      if(JSON.stringify(order[key])!==JSON.stringify(before?.[key]))throw new OperationError("O prazo contratual só pode ser alterado pelo fluxo autorizado da OS.",409,"OS_CONTRACT_SLA");
+    }
+  }
   const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
   if(creationIdentityIssue)throw new OperationError(creationIdentityIssue,409,"OS_CREATION_IDENTITY");
   const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional"]);
@@ -792,7 +805,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for (const name of managed) if (modules[name] && !same(modules[name], oldModules[name])) throw new OperationError(`O livro ${name} é mantido exclusivamente pelo servidor.`);
   try { assertOrderScheduleChanges(list(old.serviceOrders),list(next.serviceOrders),list(modules.Funcionários)); }
   catch(error) {
-    if(error instanceof OrderScheduleConflict)throw new OperationError(error.message,409,error.code);
+    if(error instanceof OrderScheduleConflict||error instanceof OrderAssignmentUnavailable)throw new OperationError(error.message,409,error.code);
     throw new OperationError(error instanceof Error?error.message:"Programação inválida.",422);
   }
   auditChanges(list(old.customers), list(next.customers), "Clientes", actor, now, audit);

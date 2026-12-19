@@ -20,3 +20,14 @@ test("channel filters are explicit; WhatsApp-only supervision does not silently 
  assert.deepEqual(keys(inboxItems([],[m],{...preferences,channel:"email",search:"licitacoes@"})),[10]);
  assert.deepEqual(keys(inboxItems([],[m],{...preferences,search:"financeiro"})),[]);
 });
+
+test("mixed inbox ranks priority first, sorts remaining rows, and deduplicates only the exact mailbox identity",()=>{
+ const newer={id:"new",updatedAt:"2026-12-08T12:00:00Z"};
+ const reused={...m,validity:"26"},different={...m,accountId:"financeiro"};
+ const rows=inboxItems([wa,newer,urgent],[m,{...m,unread:false},different,reused,older],preferences);
+ assert.deepEqual(keys(rows),["urgente","new",10,10,10,"wa",2]);
+ const mails=rows.flatMap(row=>row.channel==="email"?[row.mail]:[]);
+ assert.equal(mails.find(row=>row.accountId==="fixture"&&row.validity==="25"&&row.uid===10).unread,false);
+ assert.equal(mails.filter(row=>row.uid===10).length,3);
+ assert.deepEqual(keys(inboxItems([wa,newer,urgent],[m],{...preferences,whatsappFilters:true})),["wa","new","urgente"]);
+});

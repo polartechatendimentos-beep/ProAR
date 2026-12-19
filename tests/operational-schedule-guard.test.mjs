@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertOrderScheduleChanges,OrderScheduleConflict} from '../lib/order-schedule-validation.ts';
+import {assertOrderScheduleChanges,OrderScheduleConflict,concurrentScheduleConflict} from '../lib/order-schedule-validation.ts';
 import {prepareOperationalState,OperationError} from '../lib/operational-ledger.ts';
 
 const row=(id,changes={})=>({id,date:'2026-11-28',time:'08:00',status:'Agendada',tech:'João Silva',...changes});
@@ -74,14 +74,17 @@ test('PUT /api/state accepts only one of two simultaneous overlapping saves agai
    tenantHeaders:()=>({}),databaseFetch,PRIMARY_DATABASE_URL:'https://neon.test',
    commitNeonOperationalState:async(_id,expected,payload)=>commit(expected,payload),
    guardTechnicianOsChanges:async()=>{},prepareOperationalState,independentOperationalRows,OperationError,appendCompletedPmocRepeats,
-   projectOperationalState,mergeOperationalView,FieldSupportError:class extends Error {},
+   projectOperationalState,mergeOperationalView,concurrentScheduleConflict,FieldSupportError:class extends Error {},
    classifyProarError:error=>{throw error;},
   });
   const submit=(order,revision,orders=[])=>put({cookies:{get:()=>({value:'test'})},json:async()=>({...state([...orders,order]),_baseRevision:revision})});
   const a=row('OS-PRIMEIRA'),b=row('OS-SEGUNDA');
   const result=await Promise.all([submit(a,3),submit(b,3)]);
   assert.deepEqual(result.map(response=>response.status).sort(),[200,409]);
-  assert.equal((await result.find(response=>response.status===409).json()).conflict,true);
+  const conflict=await result.find(response=>response.status===409).json();
+  assert.equal(conflict.conflict,true);
+  assert.equal(conflict.code,"OS_SCHEDULE_CONFLICT");
+  assert.match(conflict.error,/Conflito de horário/);
   assert.equal(stored._revision,4);
   const loser=stored.serviceOrders[0].id===a.id?b:a;
   const retried=await submit(loser,4,stored.serviceOrders);
@@ -121,4 +124,29 @@ test('legacy GET consolidation cannot overwrite a newer canonical save',async()=
  const data=await response.json();
  assert.equal(data.state._revision,4);
  assert.deepEqual(data.state.serviceOrders.map(item=>item.id),['OS-NOVA']);
+});
+
+test('a reatribuição respeita status, jornada e competências cadastradas sem travar OS históricas',()=>{
+ const qualified={id:'TEC-A',name:'João Silva',status:'Ativo',workdayStart:'08:00',workdayEnd:'17:00',serviceCompetencies:['Higienização']};
+ const book={...row('OS-ATIVA'),employeeId:'TEC-A',techId:'TEC-A',serviceType:'Higienização',estimatedDurationMinutes:60};
+ assert.doesNotThrow(()=>assertOrderScheduleChanges([], [book], [qualified]));
+ for(const [proposal,profile,expected] of [
+  [book,{...qualified,status:'Em férias'},/não está ativo/],
+  [{...book,time:'16:30'},qualified,/fora da jornada/],
+  [book,{...qualified,workdayEnd:''},/Confira a jornada/],
+  [{...book,serviceType:'Manutenção corretiva'},qualified,/não tem competência/],
+  [{...book,techId:'TEC-B'},qualified,/vínculos diferentes/],
+ ]) assert.throws(()=>assertOrderScheduleChanges([], [proposal], [profile]),error=>error.code==='OS_TECHNICIAN_UNAVAILABLE'&&expected.test(error.message));
+ assert.doesNotThrow(()=>assertOrderScheduleChanges([book],[{...book,diagnosis:'Relato de campo'}],[{...qualified,status:'Inativo'}]));
+ assert.throws(()=>assertOrderScheduleChanges([book],[{...book,serviceType:'Manutenção corretiva'}],[qualified]),/não tem competência/);
+});
+
+test('diagnóstico de concorrência não promete reserva nem reaplica a edição em outra OS',()=>{
+ const a=row('OS-A',{tech:'',status:'Aberta',time:''}),b=row('OS-B',{tech:'',status:'Aberta',time:''}),base=[a,b];
+ const applied={...row(a.id),employeeId:'TEC-A',estimatedDurationMinutes:60},wanted={...row(b.id),tech:'Joao SILVA'};
+ const latest=[applied,b],copy=structuredClone(latest);
+ assert.equal(concurrentScheduleConflict(base,[a,wanted],latest,staff)?.code,'OS_SCHEDULE_CONFLICT');
+ assert.equal(concurrentScheduleConflict(base,[a,{...wanted,time:'10:00'}],latest,staff),null);
+ assert.equal(concurrentScheduleConflict(base,[a,wanted],[applied,{...b,time:'11:00'}],staff),null);
+ assert.deepEqual(latest,copy);
 });

@@ -10,7 +10,17 @@ export function chatDismissalIndex(chat: ChatConversation) {
 }
 
 export function latestChatInbound(chat: ChatConversation) {
-  return chat.queueActivity?.incoming || chat.messages.findLast(message => message.direction === "in");
+  return chat.queueActivity?.incoming || chat.messages.findLast(message => message.direction === "in"
+    && !message.historicalInbound && afterRecordedClose(chat,message));
+}
+
+function afterRecordedClose(chat:ChatConversation,message:ChatMessage){
+  const closed=Date.parse(chat.lastClosedAt||"");
+  return !Number.isFinite(closed)||Date.parse(message.at)>closed;
+}
+
+export function pendingChatMessages(chat:ChatConversation){
+  return chat.messages.slice(chatDismissalIndex(chat) + 1).filter(message=>afterRecordedClose(chat,message));
 }
 
 export function isChatManuallyAnswered(chat: ChatConversation) {
@@ -34,7 +44,7 @@ export function firstUnansweredChatMessage(messages: readonly ChatMessage[]): st
     .sort((a,b) => a.at-b.at || a.index-b.index);
   let pending: string | null = null;
   for (const {message} of ordered) {
-    if (message.direction === "in") {
+    if (message.direction === "in" && !message.historicalInbound) {
       pending ??= message.at;
       continue;
     }
@@ -49,7 +59,7 @@ export function unansweredChats(items: readonly ChatConversation[], nowMs: numbe
   return items.flatMap(chat => {
     if (chat.stage === "Concluído" || chat.optOut) return [];
     const projected = chat.queueActivity?.unansweredSince;
-    const since = projected === undefined ? firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)) : projected;
+    const since = projected === undefined ? firstUnansweredChatMessage(pendingChatMessages(chat)) : projected;
     const at = since ? Date.parse(since) : NaN;
     if (!since || !Number.isFinite(at) || at > nowMs) return [];
     return [{ chat, since, elapsedMinutes: Math.floor((nowMs-at)/60_000), at }];

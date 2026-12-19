@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
+import { applyPlannedQueueAssignment, applyPlannedQueueClose, autoClosePlan, autoDistributionPlan } from "@/lib/chatdesk-auto-distribution";
 import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
@@ -45,13 +45,14 @@ export async function GET(request: NextRequest) {
     let queue = initialQueue;
     if (offset === 0 && access.actor.admin && (settings.serviceLevel?.autoDistribute || settings.serviceLevel?.autoCloseDays)) {
       // Automação da fila: roda quando a supervisão abre ou atualiza a Central; cada mudança passa pelas mesmas regras do comando manual.
-      const nowMs = Date.now(), now = new Date(nowMs).toISOString();
+      const nowMs = Date.now();
+      const planned = new Map(queue.items.map(chat=>[chat.phone,chat]));
       let changed = false;
       for (const phone of autoClosePlan(queue.items, nowMs, settings.serviceLevel)) {
-        try { const done = await changeChat(access.companyId, phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "stage", stage: "Concluído" }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* conversa mudou: tenta na próxima leitura */ }
+        try { const done = await changeChat(access.companyId, phone, previous => applyPlannedQueueClose(previous,planned.get(phone),settings.serviceLevel,nowMs,randomUUID())); changed ||= Boolean(done.changed); } catch { /* conversa mudou: tenta na próxima leitura */ }
       }
       for (const step of autoDistributionPlan(queue.items, nowMs, settings.serviceLevel, settings.botEnabled, settings.businessHours)) {
-        try { const done = await changeChat(access.companyId, step.phone, previous => previous ? applyChatCommand(previous, automationActor, { requestId: randomUUID(), action: "assign", text: step.username }, now).chat : null); changed ||= Boolean(done.changed); } catch { /* assumida por alguém no meio do caminho */ }
+        try { const done = await changeChat(access.companyId, step.phone, previous => applyPlannedQueueAssignment(previous,planned.get(step.phone),step,settings.serviceLevel,settings.botEnabled,nowMs,randomUUID(),settings.businessHours)); changed ||= Boolean(done.changed); } catch { /* assumida por alguém no meio do caminho */ }
       }
       if (changed) queue = await listChats(access.companyId, access.actor, offset);
     }
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");
-    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined };
+    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, resolutionOutcome:body.resolutionOutcome, expectedRevision:body.expectedRevision };
     if (command.action === "linkOrder") {
       if (!hasPermission(access.session, "os.visualizar")) return reply({ error: "Sem permissão para consultar OS." }, 403);
       const db = await chatDb(access.companyId);

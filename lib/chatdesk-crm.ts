@@ -103,6 +103,27 @@ function quoteStage(quote:Row,order:Row|undefined):CrmStage {
  return /^(enviado|em negociacao|aguardando retorno)$/.test(normal(quote.status))?"sent":"draft";
 }
 
+/** Conservative eligibility for internal CRM tasks, not evidence of external proposal delivery. */
+export function crmQuoteFollowUpCandidates(state:ActionState,chat:ChatConversation,now:Date){
+ const time=now.getTime();
+ if(!Number.isFinite(time)||chat.optOut||chat.stage==="Concluído"||chat.channelId||chat.followUpTask?.status==="Pendente")return [];
+ const customer=customerFor(state,chat);
+ if(!customer)return [];
+ const all=quotes(state);
+ const recentActivities=chat.messages.filter(message=>message.direction==="in"&&
+  !message.historicalInbound).map(message=>Date.parse(message.at)).filter(Number.isFinite);
+ return linkedQuotes(state,chat,customer).flatMap(quote=>{
+  if(!activeQuote(quote,now)||!released(quote)||quoteStage(quote,linkedOrder(state,quote,customer))!=="sent"||
+     all.filter(other=>other.id===quote.id||other.crmLeadKey===quote.crmLeadKey).length!==1||
+     quote.serviceOrderId||quote.convertedOrderId||
+     state.serviceOrders.some(order=>order.sourceBudgetId===quote.id)||
+     (state.moduleRecords.Vendas||[]).some(sale=>sale.sourceBudgetId===quote.id))return [];
+  const since=Date.parse(String(quote.updatedAt||quote.createdAt||""));
+  if(!Number.isFinite(since)||time-since<48*3_600_000||recentActivities.some(at=>at>=since))return [];
+  return [{key:String(quote.crmLeadKey),budgetId:String(quote.id),since}];
+ }).sort((a,b)=>a.since-b.since||a.budgetId.localeCompare(b.budgetId));
+}
+
 export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:CrmCapabilities,now=new Date()):CrmItem[]{
  const customer=customerFor(state,chat),base={...rowBase(state,chat,customer),postSaleReviewAllowed:Boolean(customer&&caps.draft&&!chat.optOut&&chat.followUpTask?.status!=="Pendente")};
  const existing=customer?linkedQuotes(state,chat,customer):[];

@@ -1,3 +1,4 @@
+import {classifyClosedChatInbound,recordChatInbound,reopenChatForInbound} from "@/lib/chatdesk-reopen";
 import {NextRequest,NextResponse} from "next/server";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
 import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery} from "@/lib/chatdesk-events";
@@ -40,10 +41,12 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.name,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
       next.optOut||=localTriage(event.text).optOut||isMarketingRefusal(event.text);
-      if(next.stage==="Concluído")next.stage="Novo contato";
-      if(next.name===event.phone)next.name=event.name;
-      next.messages.push({id:event.id,direction:"in",text:event.text,at:event.at,mediaKind:event.mediaKind,replyToId:event.replyToId});
-      next.updatedAt=new Date().toISOString();return next;
+      const disposition=classifyClosedChatInbound(next,event.at,Date.now());
+      if(disposition==="reopen")reopenChatForInbound(next);
+      if(disposition!=="historical"&&next.name===event.phone)next.name=event.name;
+      recordChatInbound(next,{id:event.id,direction:"in",text:event.text,at:event.at,mediaKind:event.mediaKind,replyToId:event.replyToId},disposition==="historical");
+      if(disposition!=="historical")next.updatedAt=new Date().toISOString();
+      return next;
     },channel);
     return reply({received:inbound.length,outgoing:outbound.length,receipts:receipts.length});
   }catch{return reply({error:"Não foi possível processar o evento do canal."},503);}

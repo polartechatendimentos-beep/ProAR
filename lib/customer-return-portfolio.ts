@@ -1,4 +1,5 @@
-import {validAgendaDate,shiftAgendaDate} from "./agenda-calendar.ts";
+import {customerIdentityPhones} from "./chatdesk-customer-identity.ts";
+import {agendaToday,validAgendaDate,shiftAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,type ActionRow,type ActionState} from "./chatdesk-actions.ts";
 
 /**
@@ -21,13 +22,20 @@ export type ReturnRow={
 };
 export type ReturnSummary={
  customers:number;rows:number;byKind:Record<ReturnKind,number>;quotedCents:number;
- skipped:{inactive:number;noPhone:number;sharedPhone:number;openOrder:number;upToDate:number};
+ skipped:{inactive:number;noPhone:number;sharedPhone:number;openOrder:number;openQuote:number;upToDate:number};
 };
 
 const text=(v:unknown,max=160)=>typeof v==="string"?v.trim().slice(0,max):"";
 const norm=(v:unknown)=>text(v,300).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const validId=(v:unknown):v is string=>typeof v==="string"&&/^[#a-z0-9][a-z0-9._-]{0,95}$/i.test(v);
 const day=(v:unknown)=>{const d=text(v,40).slice(0,10);return validAgendaDate(d)?d:"";};
+const executionDay=(v:unknown)=>{
+ const raw=text(v,45);
+ if(!validAgendaDate(raw.slice(0,10)))return "";
+ if(raw.length===10)return raw;
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw))return "";
+ const date=new Date(raw);return Number.isFinite(date.getTime())?agendaToday(date):"";
+};
 const phoneOf=(c:ActionRow)=>{for(const v of [c.whatsapp,c.phone,c.cellphone,c.mobile]){try{if(typeof v==="string"&&v.trim())return actionPhone(v);}catch{/* tenta o próximo */}}return "";};
 const cents=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e10?Math.round(v*100):null;
 const daysBetween=(from:string,to:string)=>Math.round((Date.parse(to+"T12:00:00Z")-Date.parse(from+"T12:00:00Z"))/864e5);
@@ -57,14 +65,21 @@ export function customerReturnPortfolio(state:ActionState,options:ReturnOptions)
  const maintenanceDays=pick(options.maintenanceDays,maintenanceWindows,180);
  const quoteDays=pick(options.quoteDays,quoteWindows,7);
  const quotes=Array.isArray(state.moduleRecords?.["Orçamentos"])?state.moduleRecords["Orçamentos"]:[];
- const ordersBy=new Map<string,ActionRow[]>(),quotesBy=new Map<string,ActionRow[]>(),orderBudgets=new Set<string>();
- for(const o of state.serviceOrders){if(!o||typeof o!=="object")continue;if(validId(o.customerId))ordersBy.set(o.customerId,[...(ordersBy.get(o.customerId)||[]),o]);if(validId(o.sourceBudgetId))orderBudgets.add(o.sourceBudgetId);}
+ const ordersBy=new Map<string,ActionRow[]>(),quotesBy=new Map<string,ActionRow[]>(),orderBudgets=new Map<string,Set<string>>();
+ for(const o of state.serviceOrders){if(!o||typeof o!=="object")continue;if(validId(o.customerId))ordersBy.set(o.customerId,[...(ordersBy.get(o.customerId)||[]),o]);if(validId(o.customerId)&&validId(o.sourceBudgetId)&&!cancelledOrder(o)){const links=orderBudgets.get(o.customerId)||new Set<string>();links.add(o.sourceBudgetId);orderBudgets.set(o.customerId,links);}}
  for(const q of quotes){if(q&&typeof q==="object"&&validId(q.customerId))quotesBy.set(q.customerId,[...(quotesBy.get(q.customerId)||[]),q]);}
  const active=state.customers.filter(c=>c&&typeof c==="object"&&validId(c.id)&&text(c.name||c.tradeName||c.legalName));
  // Telefone repetido entre clientes: não dá para saber com quem a conversa vai cair, então fica de fora.
- const phoneCount=new Map<string,number>();
- for(const c of active){const p=phoneOf(c);if(p&&!inactiveCustomer(c))phoneCount.set(p,(phoneCount.get(p)||0)+1);}
- const skipped={inactive:0,noPhone:0,sharedPhone:0,openOrder:0,upToDate:0};
+ const phoneCount=new Map<string,number>(),idCount=new Map<string,number>();
+ for(const c of state.customers){
+  if(!c||typeof c!=="object"||!validId(c.id))continue;
+  idCount.set(c.id,(idCount.get(c.id)||0)+1);
+  const primary=phoneOf(c);
+  for(const phone of new Set([...customerIdentityPhones(c),...(primary?[primary]:[])])){
+   phoneCount.set(phone,(phoneCount.get(phone)||0)+1);
+  }
+ }
+ const skipped={inactive:0,noPhone:0,sharedPhone:0,openOrder:0,openQuote:0,upToDate:0};
  const rows:ReturnRow[]=[];
  const seen=new Set<string>();
  for(const c of active){
@@ -73,12 +88,12 @@ export function customerReturnPortfolio(state:ActionState,options:ReturnOptions)
   if(inactiveCustomer(c)){skipped.inactive++;continue;}
   const phone=phoneOf(c);
   if(!phone){skipped.noPhone++;continue;}
-  if((phoneCount.get(phone)||0)>1){skipped.sharedPhone++;continue;}
+  if((idCount.get(id)||0)>1||(phoneCount.get(phone)||0)>1){skipped.sharedPhone++;continue;}
   const orders=ordersBy.get(id)||[];
   if(orders.some(openOrder)){skipped.openOrder++;continue;}
   const base={customerId:id,customerName:text(c.name||c.tradeName||c.legalName,120),phone,financialAlert:financialAlert(c)};
-  const done=orders.filter(completedOrder).map(o=>({o,date:day(o.date||o.createdAt)})).filter(x=>x.date&&x.date<=today).sort((a,b)=>b.date.localeCompare(a.date));
-  const waiting=(quotesBy.get(id)||[]).filter(q=>validId(q.id)&&waitingQuote(q)&&!orderBudgets.has(q.id))
+  const done=orders.filter(completedOrder).map(o=>({o,date:executionDay(o.checkOutAt)||executionDay(o.completedAt)||day(o.date)})).filter(x=>x.date&&x.date<=today).sort((a,b)=>b.date.localeCompare(a.date));
+  const waiting=(quotesBy.get(id)||[]).filter(q=>validId(q.id)&&waitingQuote(q)&&!orderBudgets.get(id)?.has(q.id))
    .map(q=>({q,date:day(q.updatedAt||q.sentAt||q.date||q.createdAt),valid:day(q.endDate||q.validUntil)}))
    .filter(x=>x.date&&daysBetween(x.date,today)>=quoteDays).sort((a,b)=>b.date.localeCompare(a.date));
   let row:ReturnRow|null=null;
@@ -87,6 +102,9 @@ export function customerReturnPortfolio(state:ActionState,options:ReturnOptions)
    row={...base,kind:"orcamento",refType:"orcamento",refId:q.id as string,refDate:date,due:valid,overdue:Boolean(valid&&valid<today),valueCents:cents(q.value??q.total),
     reason:`Orçamento ${text(q.status,40)||"enviado"} há ${age} dia(s)`+(valid?(valid<today?`, validade terminou em ${br(valid)}`:`, válido até ${br(valid)}`):"")+"."};
   }
+  // Orçamento já em atendimento segue o funil comercial, não uma sugestão de reativação.
+  const activeQuote=(quotesBy.get(id)||[]).some(q=>(!closedQuote(q)||/^aprovad/.test(norm(q.status)))&&!(/^rascunho/.test(norm(q.status)))&&(!validId(q.id)||!orderBudgets.get(id)?.has(q.id)));
+  if(!row&&activeQuote){skipped.openQuote++;continue;}
   if(!row){
    const horizon=shiftAgendaDate(today,30);
    const pmoc=done.map(x=>({...x,due:nextPmoc(x.o)})).find(x=>x.due);

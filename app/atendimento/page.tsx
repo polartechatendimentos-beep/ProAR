@@ -4,6 +4,7 @@ import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Z
 import { AdditionalWhatsAppInbox } from "./AdditionalWhatsAppInbox";
 import { ReceptionDiagnosis } from "./ReceptionDiagnosis";
 import { InboxAlerts } from "./InboxAlerts";
+import { ChatResolutionForm, ChatResolutionPanel } from "./ChatResolutionPanel";
 import { Webmail, type MailRequest, type MailSelection } from "./Webmail";
 import { MediaUpload } from "./MediaUpload";
 import { GroupInbox } from "./GroupInbox";
@@ -39,7 +40,7 @@ import { ProspectPanel } from "./ProspectPanel";
 import { CustomerReturnPortfolio } from "./CustomerReturnPortfolio";
 import { Radar } from "lucide-react";
 import { MessageFlowDrafts } from "./MessageFlowDrafts";
-import { inboxItems, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
+import { inboxItems, mailInboxKey, uniqueInboxMail, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
 import type {MailPalette} from "@/lib/webmail-palette";
 import { useAttendancePalette } from "./useAttendancePalette";
 
@@ -88,7 +89,6 @@ export default function Atendimento() {
   const [showNew,setShowNew]=useState(false);
   const [automationView,setAutomationView]=useState<typeof automationViews[number]>("Fluxos de conversa");
   const mailRequestSequence=useRef(0);
-  const updateInbox=useCallback((snapshot:MailInbox)=>setMailInbox(snapshot),[]);
   const openMail=(item:MailPreview)=>{setMailRequest({item,requestId:++mailRequestSequence.current});setFullMailbox(false);setTab("Atendimentos");setWebmailOpen(true);};
   const openBox=(full=false)=>{setMailRequest(null);setFullMailbox(full);setTab("Atendimentos");setInboxChannel("email");setWebmailOpen(true);};
 
@@ -239,8 +239,18 @@ export default function Atendimento() {
   }, [tab,mobilePane,webmailOpen]);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const companyId = queue?.companyId || "";
+  const mailboxScope=queue?JSON.stringify([queue.companyId,queue.actor.username,queue.actor.admin]):"";
+  const updateInbox=useCallback((snapshot:MailInbox)=>{
+    if(mailboxScope&&queueScope.current===mailboxScope)setMailInbox({...snapshot,items:uniqueInboxMail(snapshot.items)});
+  },[mailboxScope]);
+  const updateMailSelection=useCallback((next:MailSelection|null)=>{
+    if(mailboxScope&&queueScope.current===mailboxScope)setMailSelection(next);
+  },[mailboxScope]);
+  const updateMailPalette=useCallback((palette:MailPalette)=>{
+    if(mailboxScope&&queueScope.current===mailboxScope)setMailPalette(palette);
+  },[mailboxScope]);
   const timelinePhone=chat?.phone||"";
-  const timelineScope=JSON.stringify([companyId,queue?.actor.username||"",timelinePhone]);
+  const timelineScope=JSON.stringify([mailboxScope,timelinePhone]);
   const authorizedMail=timelineMail.scope===timelineScope?timelineMail.items:noTimelineMail;
   const mailFreshness=JSON.stringify([mailInbox.connected,mailInbox.markers||[]]);
   const timeline=useMemo(()=>mixedTimeline(chat?.messages||[],searchingThread?noTimelineMail:authorizedMail),[chat,searchingThread,authorizedMail]);
@@ -539,6 +549,10 @@ export default function Atendimento() {
     try {
       const response = await fetch("/api/atendimento", { method: "POST", headers: { ...requestHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ ...body, requestId: pending.current.id }) });
       const data = await response.json(); if(scope!==viewGeneration.current)return;
+      if(response.status===409&&action==="stage"&&extra.resolutionOutcome){
+        await loadChat(chat.phone);
+        if(scope!==viewGeneration.current)return;
+      }
       if (!response.ok) throw new Error(data.error || "Não foi possível salvar.");
       setFeedback(data.message || "Alteração efetuada.");
       if (data.saved || data.status === "accepted") { pending.current = null; if ((action === "note" || action === "send") && typeof extra.text === "string") updateDraft(chat.phone, action === "note", previous => previous === extra.text ? "" : previous); }
@@ -674,7 +688,7 @@ export default function Atendimento() {
     {queue&&loadError&&<p className={styles.loadError} role="alert">{loadError}</p>}
     {queue&&feedback&&<p className={styles.feedback} data-tone={feedbackTone} data-status-tone={feedbackTone==="change"?"info":feedbackTone} role={feedbackTone==="error"?"alert":"status"} aria-live={feedbackTone==="error"?"assertive":"polite"}><span aria-hidden="true">{feedbackTone==="error"?<AlertTriangle size={16}/>:feedbackTone==="success"?<CheckCircle2 size={16}/>:<Info size={16}/>}</span>{feedback}</p>}
     {!queue&&<div className={styles.initialView}><section className={styles.loginEmpty} aria-label="Acesso à central"><span className={styles.emptyIcon}><Headphones size={30} aria-hidden="true"/></span><h2>{loading?"Preparando sua central":signedOut?"Entre para acessar o atendimento":accessDenied?"Acesso não liberado":"Não foi possível carregar a central"}</h2><p>{loading?"Carregando as configurações da empresa e suas permissões de atendimento.":signedOut?"Use sua conta do ProAR para abrir as conversas e ferramentas da sua empresa.":accessDenied?loadError:"Tente carregar novamente. Se o problema continuar, volte ao ProAR."}</p>{!loading&&<div className={styles.landingActions}>{signedOut?<Link className={styles.primaryCta} href="/">Entrar no ProAR <ChevronRight size={16} aria-hidden="true"/></Link>:<><button className={styles.primaryCta} type="button" onClick={()=>void loadQueue()}>Tentar novamente <RefreshCw size={16} aria-hidden="true"/></button><Link className={styles.secondaryCta} href="/">Voltar ao ProAR</Link></>}</div>}</section></div>}
-    {queue && tab === "Atendimentos" && <>{!webmailOpen&&!focused&&<details className={styles.supervisionDisclosure}><summary><ListFilter size={15} aria-hidden="true"/> Supervisão da fila <span>{queueSummary.waiting} aguardando{queue.hasMore?" · fila parcial":""}</span></summary><section className={styles.deskOverview} aria-label="Resumo da central — registros carregados"><article data-overview="mail"><span className={styles.overviewIcon}><MessageSquare size={21} aria-hidden="true"/></span><div><small>Conversas</small><strong>{channelCounts.all}</strong><span>Registros carregados{queue.hasMore?" · parcial":""}</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("all")}>Ver todas <ChevronRight size={12} aria-hidden="true"/></button></div></article><article data-overview="waiting"><span className={styles.overviewIcon}><Clock3 size={21} aria-hidden="true"/></span><div><small>Aguardando</small><strong>{queueSummary.waiting}</strong><span>Resposta no WhatsApp</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("waiting")}>Abrir fila <ChevronRight size={12} aria-hidden="true"/></button></div></article>{queue.actor.admin&&<article data-overview="sla"><span className={styles.overviewIcon}><AlertTriangle size={21} aria-hidden="true"/></span><div><small>SLA vencido</small><strong>{loadedSlaBreaches}</strong><span>Acima de {responseTime} min</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("sla")}>Ver atrasos <ChevronRight size={12} aria-hidden="true"/></button></div></article>}<article data-overview="unread"><span className={styles.overviewIcon}><Mail size={21} aria-hidden="true"/></span><div><small>E-mail</small><strong>{mailInbox.items.filter(item=>item.unread).length}</strong><span>{mailInbox.unavailable?"Caixa parcialmente indisponível":"Não lidos recentes"}</span><button className={styles.metricLink} type="button" onClick={()=>openBox(true)}>Abrir e-mail <ChevronRight size={12} aria-hidden="true"/></button></div></article></section>{inboxChannel!=="email" && nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
+    {queue && tab === "Atendimentos" && <>{!webmailOpen&&!focused&&<details className={styles.supervisionDisclosure}><summary><ListFilter size={15} aria-hidden="true"/> Supervisão da fila <span>{queueSummary.waiting} aguardando{queue.hasMore?" · fila parcial":""}</span></summary><section className={styles.deskOverview} aria-label="Resumo da central — registros carregados"><article data-overview="mail"><span className={styles.overviewIcon}><MessageSquare size={21} aria-hidden="true"/></span><div><small>Conversas</small><strong>{channelCounts.all}</strong><span>Registros carregados{queue.hasMore?" · parcial":""}</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("all")}>Ver todas <ChevronRight size={12} aria-hidden="true"/></button></div></article><article data-overview="waiting"><span className={styles.overviewIcon}><Clock3 size={21} aria-hidden="true"/></span><div><small>Aguardando</small><strong>{queueSummary.waiting}</strong><span>Resposta no WhatsApp</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("waiting")}>Abrir fila <ChevronRight size={12} aria-hidden="true"/></button></div></article>{queue.actor.admin&&<article data-overview="sla"><span className={styles.overviewIcon}><AlertTriangle size={21} aria-hidden="true"/></span><div><small>SLA vencido</small><strong>{loadedSlaBreaches}</strong><span>Acima de {responseTime} min</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("sla")}>Ver atrasos <ChevronRight size={12} aria-hidden="true"/></button></div></article>}<article data-overview="unread"><span className={styles.overviewIcon}><Mail size={21} aria-hidden="true"/></span><div><small>E-mail</small><strong>{mailInbox.items.filter(item=>item.unread).length}</strong><span>{mailInbox.unavailable?"Caixa parcialmente indisponível":"Não lidos recentes"}</span><button className={styles.metricLink} type="button" onClick={()=>openBox(true)}>Abrir e-mail <ChevronRight size={12} aria-hidden="true"/></button></div></article></section>{queue.actor.admin&&inboxChannel!=="email"&&<ChatResolutionPanel chats={queue.items} company={queue.companyId} now={queueClock} partial={queue.hasMore}/>}{inboxChannel!=="email" && nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
       <span className={styles.nextChatIcon} aria-hidden="true"><MessageSquare size={17}/></span>
       <div><button type="button" className="outline-btn" disabled={distributionBusy} onClick={()=>void distributeQueue()}>{distributionBusy?"Distribuindo…":"Distribuir fila por setor e SLA"}</button></div><div><h2>Conversa mais antiga sem resposta</h2><p><strong>{nextChat.chat.name || "Contato sem nome"}</strong> · {nextChat.chat.sector} · {chatWaitingLabel(nextChat.elapsedMinutes)}</p>
         {queue.hasMore && <small>Entre as conversas carregadas com os filtros atuais.</small>}</div>
@@ -723,7 +737,7 @@ export default function Atendimento() {
           if(entry.channel==="email"){
             const item=entry.mail;
             const chosen=webmailOpen&&!fullMailbox&&mailSelection?.accountId===item.accountId&&mailSelection.validity===item.validity&&mailSelection.uid===item.uid;
-            return <Fragment key={item.accountId+":"+item.validity+":"+item.uid}><div className={styles.queueCard} data-channel="email" data-mail-tone={mailPalette[item.accountId]} data-unread={item.unread}><button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}><span className={styles.inboxAvatar} data-channel="email"><ContactAvatar name={item.sender} stableKey={item.sender}/><i aria-hidden="true"><Mail size={10}/></i></span><span className={styles.contactBody}><span className={styles.inboxCardHeader}><strong>{item.sender}</strong>{item.date&&<time dateTime={item.date}>{inboxStamp(item.date)}</time>}</span><span className={styles.mailSubject}>{item.subject}</span><span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address.split("@")[0]}@ · E-mail</small>{item.unread&&<small className={styles.unreadMarker}>Não lido</small>}</span></span></button></div></Fragment>;
+            return <Fragment key={mailInboxKey(item)}><div className={styles.queueCard} data-channel="email" data-mail-tone={mailPalette[item.accountId]} data-unread={item.unread}><button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}><span className={styles.inboxAvatar} data-channel="email"><ContactAvatar name={item.sender} stableKey={item.sender}/><i aria-hidden="true"><Mail size={10}/></i></span><span className={styles.contactBody}><span className={styles.inboxCardHeader}><strong>{item.sender}</strong>{item.date&&<time dateTime={item.date}>{inboxStamp(item.date)}</time>}</span><span className={styles.mailSubject}>{item.subject}</span><span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address.split("@")[0]}@ · E-mail</small>{item.unread&&<small className={styles.unreadMarker}>Não lido</small>}</span></span></button></div></Fragment>;
           }
           const item=entry.chat;
           const priority = chatQueuePriority(item, queueClock);
@@ -739,6 +753,7 @@ export default function Atendimento() {
         <details key={chat.phone} className={styles.threadTools}><summary><Settings2 size={15} aria-hidden="true"/> Mais ações{searchingThread ? " · Busca ativa" : ""}</summary>
         <div className={styles.actions}>{answerButton(chat)}<button type="button" onClick={() => setTab("Ações no sistema")}>Cadastro e agendamento</button><select aria-label="Etapa do atendimento" disabled={busy || !canWrite} value={chat.stage} onChange={event => void command("stage", { stage: event.target.value })}>{chatStages.map(item => <option key={item}>{item}</option>)}</select><select aria-label="Transferir para setor" disabled={busy || !canWrite} value="" onChange={event => { if (event.target.value) void command("transfer", { sector: event.target.value }); }}><option value="">Transferir para…</option>{chatSectors.filter(item => item !== chat.sector).map(item => <option key={item}>{item}</option>)}</select></div>
         
+        <ChatResolutionForm key={JSON.stringify([companyId,chat.phone,chat.lastClosedAt])} chat={chat} disabled={busy||!canWrite||Boolean(chat.assignee&&chat.assignee!==queue.actor.username&&!queue.actor.admin)} onClose={(resolutionOutcome,expectedRevision)=>void command("stage",{stage:"Concluído",resolutionOutcome,expectedRevision})}/>
         {evidence&&<section className={styles.messageEvidence} aria-label="Evidências da conversa">
           <details><summary>Recebimento e envio</summary>
             <div className={styles.messageEvidenceGrid}>
@@ -868,7 +883,7 @@ export default function Atendimento() {
     </div>
     {queue && <div className={styles.webmailPane} data-dock-hidden={!webmailOpen&&tab!=="Atendimentos"}>
       <button type="button" className={styles.mailBack} hidden={!webmailOpen} onClick={()=>{setWebmailOpen(false);setMobilePane("fila");}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à fila</button>
-      <Webmail admin={queue.actor.admin} companyName={queue.settings.companyName||"da empresa"} onInbox={updateInbox} onSelection={setMailSelection} onPalette={setMailPalette} request={mailRequest} key={companyId+":"+queue.actor.username} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} fullMailbox={fullMailbox} onMailboxView={setFullMailbox} onOpen={()=>openBox()}/>
+      <Webmail admin={queue.actor.admin} companyName={queue.settings.companyName||"da empresa"} onInbox={updateInbox} onSelection={updateMailSelection} onPalette={updateMailPalette} request={mailRequest} key={mailboxScope} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} fullMailbox={fullMailbox} onMailboxView={setFullMailbox} onOpen={()=>openBox()}/>
     </div>}
     </div>
     <footer className={styles.footer}><span>ProAR • Central de relacionamento</span><span><ShieldCheck size={12}/> Informações protegidas por empresa e perfil de acesso</span></footer>

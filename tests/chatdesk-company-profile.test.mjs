@@ -1,3 +1,4 @@
+import {classifyClosedChatInbound,recordChatInbound,reopenChatForInbound} from "../lib/chatdesk-reopen.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
 import test from "node:test";
@@ -58,7 +59,7 @@ test("actual profile store and event handler keep two companies and one identica
  const secret="not-a-real-secret".repeat(3);
  const handler=runInNewContext((await load("../app/api/whatsapp/web/events/[companyId]/route.ts"))+"\nPOST",{
   NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
-  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
+  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,classifyClosedChatInbound,recordChatInbound,reopenChatForInbound,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
   chatSettings:store.chatSettings,localTriage,isMarketingRefusal,revokeMarketingConsent,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,
