@@ -48,10 +48,13 @@ export function completeChatSend<T extends DeliveryConversation>(
   if (!current) return null;
   const index = current.messages.findIndex(message => message.direction === "out" && message.id === id);
   if (index < 0) return null;
+  const message = current.messages[index];
+  // Once the transport has confirmed the send, a stale completion cannot replace its identity.
+  if (message.status === "accepted" && message.providerMessageId &&
+      (status !== "accepted" || providerMessageId !== message.providerMessageId)) return null;
   const pending = unexpired(current, now);
   const receipt = providerMessageId ? pending.find(item => item.providerMessageId === providerMessageId) : undefined;
   const messages = current.messages.slice();
-  const message = messages[index];
   // The provider's outbound event can be stored before the send call returns its ID.
   const echoIndex = providerMessageId ? messages.findIndex((item, position) =>
     position !== index && item.direction === "out" && item.id === providerMessageId && item.providerMessageId === providerMessageId) : -1;

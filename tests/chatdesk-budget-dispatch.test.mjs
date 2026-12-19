@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {applyChatDeliveryReceipt} from "../lib/chatdesk-delivery.ts";
+import {applyChatDeliveryReceipt,completeChatSend} from "../lib/chatdesk-delivery.ts";
 import {runBudgetDispatch} from "../lib/chatdesk-budget-dispatch.ts";
 
 const actor = {admin:false, role:"Atendente", canWrite:true, username:"ana", displayName:"Ana", sectors:["Geral"], writeSectors:["Geral"]};
@@ -93,5 +93,19 @@ test("recibo de falha anterior à resposta do provedor aparece já na confirmaç
   };
   assert.equal(await runBudgetDispatch(f.options),"failed");
   assert.equal(await runBudgetDispatch(f.options),"failed");
+  assert.equal(f.counts().sends,1);
+});
+
+test("uma conclusão atrasada conserva o ID confirmado para recibos posteriores", async () => {
+  const f=fixture();
+  assert.equal(await runBudgetDispatch(f.options),"accepted");
+  for(const [status,id] of [["unknown",undefined],["blocked-context",undefined],["accepted","OUTRO-ID"]]) {
+    const stale=await f.options.change(chat=>completeChatSend(chat,f.options.requestId,status,id));
+    assert.equal(stale.changed,false);
+  }
+  await f.options.change(chat=>applyChatDeliveryReceipt(chat,{providerMessageId:"PROVIDER-REV2",deliveryStatus:"read"}));
+  assert.equal(f.chat().messages.length,1);
+  assert.equal(f.chat().messages[0].deliveryStatus,"read");
+  assert.equal(await runBudgetDispatch(f.options),"accepted");
   assert.equal(f.counts().sends,1);
 });
