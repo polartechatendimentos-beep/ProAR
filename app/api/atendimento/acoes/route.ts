@@ -137,7 +137,7 @@ export async function GET(request: NextRequest) {
         if (!budget) return reply({ error: "Orçamento indisponível. Atualize a ficha do cliente." }, 404);
         if (request.nextUrl.searchParams.get("version") !== budgetVersion(budget))
           return reply({ error: "O orçamento mudou. Atualize a ficha antes de baixar." }, 409);
-        if (!budget.scopeComplete) return reply({ error: "O escopo completo deste orçamento deve ser consultado na Gestão." }, 422);
+        if (!budget.scopeComplete) return reply({ error: budget.scopeIssue || "Confira o escopo do orçamento na Gestão." }, 422);
         const customer = chatCustomerContext(state, contextPhone).customer;
         if (!customer) return reply({ error: "Cliente indisponível." }, 404);
         const filename = budgetFilename(budget.id);
@@ -219,7 +219,8 @@ async function dispatchBudget(request: NextRequest, access: NonNullable<ReturnTy
   if (!budget || budgetVersion(budget) !== version)
     return reply({ error: "O orçamento mudou ou saiu da ficha. Atualize antes de enviar." }, 409);
   const customer = chatCustomerContext(state, phone).customer;
-  if (!customer || !budget.scopeComplete) return reply({ error: "Confira o cliente e o escopo do orçamento na Gestão." }, 422);
+  if (!customer) return reply({ error: "Confira o cliente do orçamento na Gestão." }, 422);
+  if (!budget.scopeComplete) return reply({ error: budget.scopeIssue || "Confira o escopo do orçamento na Gestão." }, 422);
   const filename = budgetFilename(budget.id);
   const pdf = budgetPdf(budget, String(customer.name || ""));
   const pdfHash = budgetArchiveHash(pdf);

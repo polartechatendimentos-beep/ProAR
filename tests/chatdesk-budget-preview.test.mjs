@@ -148,3 +148,14 @@ test("a revisão longa conserva as linhas após a 50ª na prévia, versão e PDF
     assert.throws(()=>budgetPdf(incomplete,"Cliente fictício"),/escopo incompleto/);
   }
 });
+
+test("o diagnóstico identifica a linha da revisão que precisa de descrição", () => {
+  const state=fixture(), revision=state.moduleRecords["Orçamentos"][2];
+  revision.purchaseItems[1].description=" ";
+  const [invalid]=chatBudgetPreviews(state,phone);
+  assert.match(invalid.scopeIssue,/item 2 /);
+  revision.purchaseItems[1].description="Instalação recepção";
+  const [valid]=chatBudgetPreviews(state,phone);
+  assert.equal(valid.scopeComplete,true);
+  assert.equal("scopeIssue" in valid,false);
+});

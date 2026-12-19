@@ -348,6 +348,13 @@ function validBudgetInstallments(raw: unknown) {
   return true;
 }
 
+function budgetScopeIssue(items: unknown) {
+  if (items == null) return undefined;
+  if (!Array.isArray(items)) return "Corrija a lista de itens do orçamento na Gestão.";
+  const index = items.findIndex(item => typeof item?.description !== "string" || !item.description.trim());
+  if (index >= 0) return "Preencha a descrição do item " + (index + 1) + " do orçamento na Gestão.";
+}
+
 export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrders = false, comparisonHistory = false) {
   const customer = uniqueAppointmentCustomer(state.customers, phone);
   if (!customer) return [];
@@ -362,30 +369,34 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
       && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0 && validBudgetInstallments(row.paymentInstallments))
     .sort((first, second) => String(second.date || "").localeCompare(String(first.date || "")))
     .slice(0, comparisonHistory ? 20 : 5)
-    .map(row => ({
-      id: String(row.id),
-      reference: typeof row.reference === "string" ? row.reference : "",
-      ...(typeof row.alternativeToBudgetId === "string" && (state.moduleRecords["Orçamentos"] || [])
-        .some(source => source.id === row.alternativeToBudgetId && source.customerId === customer.id)
-        ? { alternativeToBudgetId: row.alternativeToBudgetId } : {}),
-      validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
-      total: row.value as number,
-      ...(typeof row.discount === "number" && Number.isFinite(row.discount) && row.discount > 0 ? { discount: row.discount } : {}),
-      scopeComplete: row.purchaseItems == null || (Array.isArray(row.purchaseItems) && row.purchaseItems.every(item => typeof item?.description === "string" && item.description.trim().length > 0)),
-      paymentMethod: typeof row.paymentMethod === "string" ? row.paymentMethod : "",
-      orderIds: ordersByBudget.get(String(row.id)) || [],
-      scope: (Array.isArray(row.purchaseItems) ? row.purchaseItems : [])
-        .flatMap(item => typeof item?.description === "string" ? [{
-          description: item.description,
-          quantity: typeof item.quantity === "number" && Number.isFinite(item.quantity) ? item.quantity : null,
-          unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure.slice(0, 24) : "",
-          unitValue: typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 ? item.unitValue : null,
-          priceRule: typeof item.priceRule === "string" ? item.priceRule.slice(0, 150) : "",
-          ...(item.kind === "Serviço" && item.optional === true ? { optional: true } : {}),
-          ...(typeof item.discountPercent === "number" && Number.isFinite(item.discountPercent) &&
-            item.discountPercent > 0 && item.discountPercent <= 100 ? { discountPercent: item.discountPercent } : {}),
-        }] : []),
-      installments: (Array.isArray(row.paymentInstallments) ? row.paymentInstallments : [])
-        .flatMap(item => typeof item?.value === "number" && Number.isFinite(item.value) && item.value > 0 ? [Math.round(item.value * 100)] : []),
-    }));
+    .map(row => {
+      const scopeIssue = budgetScopeIssue(row.purchaseItems);
+      return {
+        id: String(row.id),
+        reference: typeof row.reference === "string" ? row.reference : "",
+        ...(typeof row.alternativeToBudgetId === "string" && (state.moduleRecords["Orçamentos"] || [])
+          .some(source => source.id === row.alternativeToBudgetId && source.customerId === customer.id)
+          ? { alternativeToBudgetId: row.alternativeToBudgetId } : {}),
+        validUntil: typeof row.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.endDate) ? row.endDate : "",
+        total: row.value as number,
+        ...(typeof row.discount === "number" && Number.isFinite(row.discount) && row.discount > 0 ? { discount: row.discount } : {}),
+        scopeComplete: !scopeIssue,
+        ...(scopeIssue ? {scopeIssue} : {}),
+        paymentMethod: typeof row.paymentMethod === "string" ? row.paymentMethod : "",
+        orderIds: ordersByBudget.get(String(row.id)) || [],
+        scope: (Array.isArray(row.purchaseItems) ? row.purchaseItems : [])
+          .flatMap(item => typeof item?.description === "string" ? [{
+            description: item.description,
+            quantity: typeof item.quantity === "number" && Number.isFinite(item.quantity) ? item.quantity : null,
+            unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure.slice(0, 24) : "",
+            unitValue: typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 ? item.unitValue : null,
+            priceRule: typeof item.priceRule === "string" ? item.priceRule.slice(0, 150) : "",
+            ...(item.kind === "Serviço" && item.optional === true ? { optional: true } : {}),
+            ...(typeof item.discountPercent === "number" && Number.isFinite(item.discountPercent) &&
+              item.discountPercent > 0 && item.discountPercent <= 100 ? { discountPercent: item.discountPercent } : {}),
+          }] : []),
+        installments: (Array.isArray(row.paymentInstallments) ? row.paymentInstallments : [])
+          .flatMap(item => typeof item?.value === "number" && Number.isFinite(item.value) && item.value > 0 ? [Math.round(item.value * 100)] : []),
+      };
+    });
 }

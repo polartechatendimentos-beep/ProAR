@@ -57,7 +57,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,
   const [pdfBusy, setPdfBusy] = useState(false);
   const pendingSend = useRef<{ key: string; id: string } | null>(null);
   async function sendBudget(budget: Budget) {
-    if (pdfBusy || !window.confirm("Enviar o PDF de " + budget.id + (budget.reference ? " (" + budget.reference + ")" : "") + " ao WhatsApp desta conversa?")) return;
+    if (!budget.scopeComplete || pdfBusy || !window.confirm("Enviar o PDF de " + budget.id + (budget.reference ? " (" + budget.reference + ")" : "") + " ao WhatsApp desta conversa?")) return;
     const key = JSON.stringify([companyId, phone, budget.id, budget.version]);
     if (pendingSend.current?.key !== key) pendingSend.current = { key, id: crypto.randomUUID() };
     const requestId = pendingSend.current.id;
@@ -82,7 +82,7 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,
   useEffect(() => () => pdfRequest.current?.abort(), []);
   useEffect(() => () => { if (pdfPreview) URL.revokeObjectURL(pdfPreview.url); }, [pdfPreview]);
   async function loadBudgetPdf(budget: Budget, preview: boolean) {
-    if (pdfBusy || pdfRequest.current) return;
+    if (!budget.scopeComplete || pdfBusy || pdfRequest.current) return;
     const controller = new AbortController();
     pdfRequest.current = controller;
     setPdfStatus("");
@@ -186,7 +186,8 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,
         {" · Total parcelado " + currency(budget.installments.reduce((sum,value) => sum + value, 0) / 100)}
       </small>}
       {budget.orderIds.length > 0 && <small>OS geradas: {budget.orderIds.join(" · ")}</small>}
-      <button type="button" disabled={pdfBusy || loadedFilter !== query} onClick={() => void loadBudgetPdf(budget, false)}>Baixar PDF desta revisão</button>
+      {!budget.scopeComplete && <p role="status">{budget.scopeIssue || "Confira o escopo do orçamento na Gestão."}</p>}
+      <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void loadBudgetPdf(budget, false)}>Baixar PDF desta revisão</button>
       <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void loadBudgetPdf(budget, true)}>Visualizar PDF desta revisão</button>
       {loadedFilter === query && pdfPreview?.id === budget.id && pdfPreview.version === budget.version && <div>
         <iframe src={pdfPreview.url} title={"PDF do orçamento " + budget.id} style={{width:"100%",height:"min(65vh, 520px)",border:0}}/>
