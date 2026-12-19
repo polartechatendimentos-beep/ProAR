@@ -24,3 +24,14 @@ O webhook autenticado registra a mensagem antes de agendar um envio best effort 
 
 ## Confirmação da gravação da inscrição
 O WhatsApp pode ser ativado sem consultar a fila: apenas mensagens recebidas desde a autorização são consideradas pelos caminhos de envio. Se e-mail foi selecionado, a aplicação primeiro confirma os marcadores das caixas, sem ler a fila de WhatsApp. Se uma caixa falhar, não muda a autorização anterior; o operador pode escolher salvar somente WhatsApp. Um tempo excedido ou erro de confirmação após a gravação não dispara nova tentativa no painel. Se o navegador repetir a mesma requisição de transporte, a tentativa já confirmada não renova a inscrição nem regrava os marcadores. Use **Conferir gravação** para verificar o registro real antes de salvar novamente. A indicação **Ativo neste aparelho** não confirma a exibição de nenhum aviso.
+
+## V92 — Diagnóstico no aparelho e revogação
+O sino separa incompatibilidade do navegador, permissão local, ausência ou divergência de inscrição e expiração. Voltar ao app reavalia o navegador sem apagar a edição de preferências. Uma inscrição confirmada não comprova que o aviso foi exibido. Antes do teste, confira se a inscrição coincide com o aparelho e ainda está no prazo. Se a revogação não for confirmada pelo ProAR, o painel pede consultar o estado e não faz nova tentativa automática.
+
+Roteiro de aceite (somente operador e canais de teste autorizados):
+1. Sem permissão, o sino deve identificar o bloqueio. Conceda a permissão, salve só WhatsApp e feche a Central.
+2. Envie um aviso de teste e confirme no aparelho; em seguida valide uma mensagem nova de WhatsApp. Habilite e-mail, renove, repita com mensagem na caixa de teste e verifique WhatsApp e e-mail separadamente.
+3. Com as prévias desligadas, confirme que não aparece conteúdo do cliente na tela bloqueada. Revogue e confirme no painel. Teste nova entrada após revogar, sem esperar que desapareçam avisos já entregues.
+4. Repita com troca de aparelho, mudança de permissões no navegador e expiração. Não use números, caixas ou clientes de produção para este roteiro.
+
+O teste automatizado não mede entrega no celular. Não foram alterados o serviço de entrega, a duração da inscrição, o cron nem a configuração do piloto.

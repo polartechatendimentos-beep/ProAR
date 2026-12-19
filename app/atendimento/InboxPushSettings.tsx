@@ -1,26 +1,65 @@
 "use client";
 import {useEffect,useState} from "react";
-import {readPushResponse} from "@/lib/chatdesk-push-client";
+import {pushReadiness,pushRevokeConfirmed,readPushResponse,type PushDeviceObservation} from "@/lib/chatdesk-push-client";
 type Status={enabled:boolean;publicKey?:string;active?:boolean;until?:number|null;showDetails?:boolean;reason?:string;mailboxes?:number;deviceKey?:string|null};
 const endpoint="/api/atendimento/webmail/push";
 function decodeKey(key:string){const value=key.replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(value+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));}
 async function withDeadline<T>(task:Promise<T>,message:string,ms=12000):Promise<T>{let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([task,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}finally{if(timer)clearTimeout(timer);}}
 async function localDeviceKey(endpoint:string){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");}
+const uncheckedDevice:PushDeviceObservation={permission:"default",subscription:"unverified"};
+async function observeDevice():Promise<PushDeviceObservation>{
+ if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return {permission:"unsupported",subscription:"none"};
+ const permission=Notification.permission;
+ if(permission!=="granted")return {permission,subscription:"none"};
+ try{
+  const worker=await withDeadline(navigator.serviceWorker.getRegistration("/"),"",3000);
+  const sub=await withDeadline(worker?.pushManager.getSubscription()??Promise.resolve(null),"",3000);
+  return sub?{permission,subscription:"found",key:await withDeadline(localDeviceKey(sub.endpoint),"",3000)}:{permission,subscription:"none"};
+ }catch{return {permission,subscription:"unverified"};}
+}
+const guidance={
+ unsupported:"Este navegador não oferece Web Push. Use um navegador compatível; no iPhone, confira o app na tela inicial.",
+ permission_denied:"O navegador bloqueou as notificações. Libere a permissão nas configurações do site.",
+ permission_pending:"O navegador ainda não autorizou notificações neste aparelho.",
+ unverified:"Não foi possível conferir a inscrição neste aparelho. Use Conferir gravação.",
+ not_registered:"Ainda não há inscrição ativa. Confirme as opções e salve.",
+ expired:"A autorização venceu. Renove para voltar a receber avisos.",
+ subscription_missing:"O servidor tem uma inscrição ativa, mas este navegador não tem inscrição local. Ative aqui apenas se quiser substituir a anterior.",
+ other_device:"A inscrição do servidor não corresponde à deste navegador. Ativar aqui substituirá a anterior.",
+ ready:"Ativo neste aparelho.",
+};
 export function InboxPushSettings({companyId}:{companyId:string}){
- const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(false),[consent,setConsent]=useState(false),[details,setDetails]=useState(false),[refresh,setRefresh]=useState(0),[localKey,setLocalKey]=useState(""),[failure,setFailure]=useState(""),[stage,setStage]=useState(""),[checking,setChecking]=useState(true),[needsCheck,setNeedsCheck]=useState(false);
+ const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(false),[consent,setConsent]=useState(false),[details,setDetails]=useState(false),[refresh,setRefresh]=useState(0),[device,setDevice]=useState<PushDeviceObservation>(uncheckedDevice),[observedAt,setObservedAt]=useState(0),[failure,setFailure]=useState(""),[stage,setStage]=useState(""),[checking,setChecking]=useState(true),[needsCheck,setNeedsCheck]=useState(false);
  const locked=busy||checking;
- const activeHere=Boolean(status?.active&&status.deviceKey&&status.deviceKey===localKey);
+ const readiness=pushReadiness(status??{},device,observedAt);
+ const activeHere=readiness==="ready";
  useEffect(()=>{
   const controller=new AbortController();
   setChecking(true);
   readPushResponse(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal},12000).then(async({response,data:d}:{response:Response;data:Status})=>{
     if(!response.ok||typeof d?.enabled!=="boolean")throw Error();
-    let key="";
-    try{if(d.enabled&&"serviceWorker" in navigator&&"PushManager" in window){const worker=await withDeadline(navigator.serviceWorker.getRegistration("/"),"",3000);const sub=await withDeadline(worker?.pushManager.getSubscription()??Promise.resolve(null),"",3000);if(sub)key=await localDeviceKey(sub.endpoint);}}catch{}
-    if(!controller.signal.aborted){setLocalKey(key);setStatus(d);setDetails(d.showDetails===true);setMail(Boolean(d.mailboxes));setNotice("");setFailure("");setNeedsCheck(false);setConsent(false);}
+    if(!controller.signal.aborted){setStatus(d);setDetails(d.showDetails===true);setMail(Boolean(d.mailboxes));setNotice("");setFailure("");setNeedsCheck(false);setConsent(false);}
   }).catch(()=>{if(!controller.signal.aborted){setNotice("Não foi possível conferir a inscrição. Tente consultar novamente.");setNeedsCheck(true);}}).finally(()=>{if(!controller.signal.aborted)setChecking(false);});
   return ()=>controller.abort();
  },[companyId,refresh]);
+ useEffect(()=>{
+  let disposed=false,sequence=0;
+  function inspect(){
+   const id=++sequence;
+   setObservedAt(Date.now());
+   void observeDevice().then(next=>{if(!disposed&&id===sequence)setDevice(next);});
+  }
+  inspect();
+  const visible=()=>{if(document.visibilityState==="visible")inspect();};
+  window.addEventListener("focus",inspect);
+  document.addEventListener("visibilitychange",visible);
+  const expiry=status?.until&&status.until>Date.now()?setTimeout(inspect,status.until-Date.now()+20):undefined;
+  return ()=>{
+   disposed=true;clearTimeout(expiry);
+   window.removeEventListener("focus",inspect);
+   document.removeEventListener("visibilitychange",visible);
+  };
+ },[companyId,refresh,status?.until]);
  async function activate(includeMail=mail){
   if(locked||needsCheck||!status?.publicKey||!consent)return;
   if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){setNotice("Este navegador não oferece Web Push. Use o ProAR instalado em um navegador compatível.");return;}
@@ -43,7 +82,7 @@ export function InboxPushSettings({companyId}:{companyId:string}){
    if(response.status>=500||data?.code==="save_failed"||data?.code==="save_unconfirmed"){setNeedsCheck(true);throw Error(unconfirmed);}
    if(!response.ok){setFailure(data?.code||"");throw Error(data?.error||"Não foi possível ativar as notificações.");}
    if(data?.active!==true||data.deviceKey!==fingerprint){setNeedsCheck(true);throw Error(unconfirmed);}
-   setLocalKey(fingerprint);setStatus({...status,...data});setMail(Boolean(data.mailboxes));setDetails(data.showDetails===true);setConsent(false);setNotice("Salvo com sucesso neste aparelho. Envie uma notificação de teste para conferir a entrega.");
+   setDevice({permission:"granted",subscription:"found",key:fingerprint});setObservedAt(Date.now());setStatus({...status,...data});setMail(Boolean(data.mailboxes));setDetails(data.showDetails===true);setConsent(false);setNotice("Salvo com sucesso neste aparelho. Envie uma notificação de teste para conferir a entrega.");
   }catch(e){setNotice(e instanceof Error?e.message:"Não foi possível ativar notificações.");}
   finally{setBusy(false);setStage("");}
  }
@@ -51,11 +90,11 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   if(locked||needsCheck||!activeHere)return;setBusy(true);setNotice("");
   try{
    if(!("serviceWorker" in navigator)||!("Notification" in window)||Notification.permission!=="granted")throw Error("Autorize as notificações deste navegador primeiro.");
-   const worker=await navigator.serviceWorker.getRegistration("/");
-   const sub=await worker?.pushManager.getSubscription();
+   const worker=await withDeadline(navigator.serviceWorker.getRegistration("/"),"Não foi possível conferir este aparelho.",3000);
+   const sub=await withDeadline(worker?.pushManager.getSubscription()??Promise.resolve(null),"Não foi possível conferir a inscrição.",3000);
    if(!sub)throw Error("Este aparelho não possui inscrição. Ative as notificações nele.");
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"test",endpoint:sub.endpoint})});
-   const data=await r.json();
+   if(pushReadiness(status??{},device,Date.now())!=="ready")throw Error("A autorização venceu. Confira a inscrição antes de testar.");
+   const {response:r,data}=await readPushResponse(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"test",endpoint:sub.endpoint})},12000);
    if(r.ok&&data.result==="accepted"){setNotice("Teste aceito pelo servidor de notificações. Confira se o aviso apareceu no celular; a aceitação não confirma a entrega.");return;}
    if(data.result==="expired"){setStatus(s=>s?{...s,active:false,until:null}:s);await sub.unsubscribe().catch(()=>false);throw Error("Inscrição expirada. Ative novamente neste aparelho.");}
    if(data.result==="rate_limited")throw Error("Aguarde um minuto entre testes.");
@@ -67,10 +106,22 @@ export function InboxPushSettings({companyId}:{companyId:string}){
  async function disable(){
   if(locked||needsCheck)return;setBusy(true);setNotice("");
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"disable"})});
-   if(!r.ok)throw Error("Revogação não confirmada. A autorização expira automaticamente.");
-   if("serviceWorker" in navigator){const worker=await navigator.serviceWorker.getRegistration("/");const sub=await worker?.pushManager.getSubscription();if(sub)await sub.unsubscribe();}
-   setStatus(s=>s?{...s,active:false,until:null,deviceKey:null,mailboxes:0}:s);setLocalKey("");setConsent(false);setNotice("Notificações em segundo plano desativadas.");
+   const unconfirmed="Não foi possível confirmar a revogação. Use Conferir gravação antes de tentar novamente.";
+   const {response,data}=await readPushResponse(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action:"disable"})},12000).catch(()=>{setNeedsCheck(true);throw Error(unconfirmed);});
+   if(!pushRevokeConfirmed(response,data)){setNeedsCheck(true);throw Error(unconfirmed);}
+   setStatus(s=>s?{...s,active:false,until:null,deviceKey:null,mailboxes:0}:s);
+   setConsent(false);
+   setNotice("Notificações em segundo plano desativadas no ProAR.");
+   if(activeHere){
+    try{
+     const worker=await withDeadline(navigator.serviceWorker.getRegistration("/"),"",3000);
+     const sub=await withDeadline(worker?.pushManager.getSubscription()??Promise.resolve(null),"",3000);
+     // Only clean up the local endpoint that matched the revoked registration.
+     if(sub&&await withDeadline(localDeviceKey(sub.endpoint),"",3000)===device.key){
+      await withDeadline(sub.unsubscribe(),"",3000);
+     }
+    }catch{/* ProAR already confirmed revocation; local cleanup is best effort. */}
+   }
   }catch(e){setNotice(e instanceof Error?e.message:"Falha ao desativar.");}
   finally{setBusy(false);}
  }
@@ -78,7 +129,9 @@ export function InboxPushSettings({companyId}:{companyId:string}){
  return <section aria-label="Notificações no celular">
   <strong>Notificações no celular</strong>
   <small>No Android, abra o endereço no Chrome e permita notificações do site. WhatsApp e, opcionalmente, e-mail. Escolha se deseja mostrar prévias no aparelho. Piloto: um dispositivo por empresa, autorização de até uma hora.</small>
-  {needsCheck?<p role="status">Estado atual não confirmado.</p>:activeHere&&status.until?<p role="status"><strong>Ativo neste aparelho.</strong> Salvo até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}. WhatsApp{status.mailboxes?" e "+status.mailboxes+" caixa(s) de e-mail":""}.</p>:<p role="status">{status.active?"Existe uma inscrição em outro aparelho. Ativar aqui substituirá a inscrição anterior.":"Ainda não há inscrição ativa. Confirme as opções e salve."}</p>}
+  {needsCheck?<p role="status">Estado atual não confirmado.</p>:<p role="status">
+   <strong>{guidance[readiness]}</strong> {activeHere&&status.until?<>Salvo até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}. WhatsApp{status.mailboxes?" e "+status.mailboxes+" caixa(s) de e-mail":""}. A inscrição não confirma a entrega do aviso.</>:null}
+  </p>}
   <label><input type="checkbox" checked={mail} disabled={locked||needsCheck} onChange={e=>{setMail(e.target.checked);setConsent(false);}}/> Incluir caixas de e-mail conectadas</label>
   <label><input type="checkbox" checked={details} disabled={locked||needsCheck} onChange={e=>{setDetails(e.target.checked);setConsent(false);}}/> Mostrar remetente, prévia do WhatsApp e assunto do e-mail (inclusive na tela bloqueada, conforme configuração do celular)</label>
   <small>Desmarque para receber somente o canal. A alteração entra em vigor após ativar ou renovar neste aparelho.</small>
