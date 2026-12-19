@@ -50,7 +50,7 @@ function api(session,source,permission=()=>true,companyOk=true){
   hasPermission:(_session,name)=>permission(name),
   validateCompanyAccess:async()=>({ok:companyOk}),
   automationSql:()=>({query:async(sql,params)=>{queries.push({sql,params:Array.from(params)});return source?[source]:[];}}),
-  agendaToday:()=>today, commercialReview,
+  agendaToday:()=>today, commercialReview, process:{env:{}},
  });
  return {get:(search="")=>get({nextUrl:new URL("https://app.test/route"+search)}),queries};
 }
