@@ -33,7 +33,7 @@ export function validateFiscalPayload(payload: FiscalValidationPayload) {
 
   if (payload.kind === "NFSE") {
     if (!payload.service?.description?.trim()) error("service.description","SERVICE_DESCRIPTION_REQUIRED","Descrição do serviço é obrigatória.");
-    if (!(Number(payload.service?.value) > 0)) error("service.value","SERVICE_VALUE_INVALID","Valor do serviço deve ser maior que zero.");
+    if (!Number.isFinite(Number(payload.service?.value)) || !(Number(payload.service?.value) > 0)) error("service.value","SERVICE_VALUE_INVALID","Valor do serviço deve ser maior que zero.");
     if (!payload.service?.serviceCode?.trim()) error("service.serviceCode","SERVICE_CODE_REQUIRED","Código do serviço municipal/nacional não foi informado.");
     if (!payload.company?.municipalRegistration?.trim()) warning("company.municipalRegistration","MUNICIPAL_REGISTRATION_MISSING","Inscrição Municipal do prestador não foi informada.");
   }
@@ -43,8 +43,8 @@ export function validateFiscalPayload(payload: FiscalValidationPayload) {
     payload.items?.forEach((item,index) => {
       const prefix = `items.${index}`;
       if (!item.description?.trim()) error(`${prefix}.description`,"ITEM_DESCRIPTION_REQUIRED",`Item ${index+1}: descrição obrigatória.`);
-      if (!(Number(item.quantity) > 0)) error(`${prefix}.quantity`,"ITEM_QUANTITY_INVALID",`Item ${index+1}: quantidade inválida.`);
-      if (!(Number(item.unitValue) >= 0)) error(`${prefix}.unitValue`,"ITEM_VALUE_INVALID",`Item ${index+1}: valor unitário inválido.`);
+      if (!Number.isFinite(Number(item.quantity)) || !(Number(item.quantity) > 0)) error(`${prefix}.quantity`,"ITEM_QUANTITY_INVALID",`Item ${index+1}: quantidade inválida.`);
+      if (item.unitValue==null || !Number.isFinite(Number(item.unitValue)) || !(Number(item.unitValue) >= 0)) error(`${prefix}.unitValue`,"ITEM_VALUE_INVALID",`Item ${index+1}: valor unitário inválido.`);
       if (digits(item.ncm).length !== 8) error(`${prefix}.ncm`,"NCM_REQUIRED",`Item ${index+1}: NCM deve possuir 8 dígitos.`);
       if (digits(item.cfop).length !== 4) error(`${prefix}.cfop`,"CFOP_REQUIRED",`Item ${index+1}: CFOP deve possuir 4 dígitos.`);
       if (!item.cst?.trim() && !item.csosn?.trim()) error(`${prefix}.taxSituation`,"CST_CSOSN_REQUIRED",`Item ${index+1}: informe CST ou CSOSN conforme o regime tributário.`);

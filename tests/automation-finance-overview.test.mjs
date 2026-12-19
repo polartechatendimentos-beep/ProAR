@@ -64,3 +64,43 @@ test("régua consultiva prioriza vencidos e limita retorno sem incluir títulos 
  const many=financeOverview(Array.from({length:60},(_,i)=>({...title,id:"T-"+i})),today);
  assert.equal(many.collection.total,60);assert.equal(many.collection.items.length,50);
 });
+
+test("cenários nominais e de estresse por janela não confundem títulos com saldo ou caixa realizado",()=>{
+ const date=n=>new Date(Date.parse(today)+n*86400000).toISOString().slice(0,10);
+ const r=financeOverview([
+  {...title,id:"A",value:12.35,settledValue:2.34,status:"Recebida parcialmente"},
+  {...title,id:"B",transactionType:"Pagar",value:20.01,dueDate:date(6)},
+  {...title,id:"C",transactionType:"Pagar",value:3.11,dueDate:date(-1)},
+  {...title,id:"D",value:50,dueDate:date(-1)},
+  {...title,id:"E",value:19.88,dueDate:date(30)},
+  {...title,id:"F",value:1.25,dueDate:date(89)},
+  {...title,id:"G",value:23.15,dueDate:date(90)},
+  {...title,id:"H",value:2.50,dueDate:"2026-02-30"},
+  {...title,id:"I",value:2.00,dueDate:undefined,date:date(30)},
+  {...title,id:"J",status:"Cancelada",value:999}
+ ],today);
+ assert.equal(r.projection.source,"erp_open_titles");
+ assert.equal(r.projection.openingBankBalanceIncluded,false);
+ assert.equal(r.projection.fallbackDueDates,1);
+ assert.deepEqual(r.projection.undated,{receivablesCents:250,payablesCents:0});
+ assert.deepEqual(r.projection.overdue,{receivablesCents:5000,payablesCents:311});
+ const [week,month,twoMonths,quarter]=r.projection.scenarios;
+ assert.deepEqual(week,{days:7,from:today,to:date(6),scheduledReceiptsCents:1001,scheduledPaymentsCents:2001,nominalNetCents:-1000,stressNetCents:-2312});
+ assert.equal(month.scheduledReceiptsCents,1001);
+ assert.equal(twoMonths.scheduledReceiptsCents,3189);
+ assert.equal(quarter.scheduledReceiptsCents,3314);
+ assert.equal(quarter.to,date(89));
+});
+
+test("cenário sem títulos ou pagamentos não devolve saldo, probabilidade ou menos zero",()=>{
+ const r=financeOverview([],today);
+ assert.ok(r.projection.scenarios.every(s=>s.nominalNetCents===0));
+ assert.ok(r.projection.scenarios.every(s=>Object.is(s.stressNetCents,0)));
+});
+
+test("a pré-conferência de parcela não trata data do registro como vencimento",()=>{
+ const legacy={...title,dueDate:undefined,date:"2026-12-13"};
+ assert.equal(financeOverview([legacy],today).projection.fallbackDueDates,1);
+ assert.throws(()=>hybridBillingReadiness([legacy],"F1",today),/vencimento/);
+ assert.equal(hybridBillingReadiness([{...legacy,dueDate:"2026-12-20"}],"F1",today).dueDate,"2026-12-20");
+});

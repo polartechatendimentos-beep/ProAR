@@ -1,4 +1,5 @@
 import {closedAgendaOrder,validAgendaDate} from "./agenda-calendar.ts";
+import {FIELD_SERVICE_TYPES,validServiceCompetencies} from "./field-service-competencies.ts";
 type Row=Record<string,unknown>;
 const text=(value:unknown)=>String(value??"").trim();
 const nameKey=(value:unknown)=>text(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
@@ -6,9 +7,17 @@ const placeholder=/^(a definir|nao definid[oa]|nao informad[oa]|sem tecnico|tecn
 const active=(row:Row)=>!closedAgendaOrder({status:text(row.status)} as Parameters<typeof closedAgendaOrder>[0])&&!/^rascunho$/i.test(text(row.status));
 const timePattern=/^([01]\d|2[0-3]):([0-5]\d)$/;
 const legacyMinutes=120; // Same estimate used by the Agenda and the new-OS review.
-const scheduleFields=["date","time","tech","employeeId","techId","estimatedDurationMinutes","durationMinutes"] as const;
+const scheduleFields=["date","time","tech","employeeId","techId","estimatedDurationMinutes","durationMinutes","serviceType"] as const;
+const hasScheduleChange=(before:Row|undefined,after:Row)=>!before||!active(before)||scheduleFields.some(field=>text(before[field])!==text(after[field]));
+const minuteOf=(value:unknown)=>{
+ const match=text(value).match(timePattern);
+ return match?Number(match[1])*60+Number(match[2]):null;
+};
 const durationOf=(row:Row)=>text(row.estimatedDurationMinutes)||text(row.durationMinutes);
 
+export class OrderAssignmentUnavailable extends Error {
+ readonly code="OS_TECHNICIAN_UNAVAILABLE";
+}
 export class OrderScheduleConflict extends Error {
  readonly code="OS_SCHEDULE_CONFLICT";
  constructor(){super("Conflito de horário para o técnico selecionado. Escolha outro horário ou responsável.");}
@@ -16,9 +25,11 @@ export class OrderScheduleConflict extends Error {
 
 /** Validate against the full authorized proposed state, immediately before its revision-checked save. */
 export function assertOrderScheduleChanges(previous:Row[],incoming:Row[],staff:Row[]=[]){
- const aliases=new Map<string,Set<string>>();
+ const aliases=new Map<string,Set<string>>(),staffById=new Map<string,Row[]>(),staffByName=new Map<string,Row[]>();
  for(const employee of staff){
   const key=text(employee.id), name=nameKey(employee.name);
+  if(key)staffById.set(key,[...(staffById.get(key)||[]),employee]);
+  if(name&&!placeholder.test(name))staffByName.set(name,[...(staffByName.get(name)||[]),employee]);
   if(key&&name&&!placeholder.test(name))aliases.set(key,new Set([...(aliases.get(key)||[]),name]));
  }
  const byId=new Map(previous.map(row=>[text(row.id),row]));
@@ -26,7 +37,7 @@ export function assertOrderScheduleChanges(previous:Row[],incoming:Row[],staff:R
  for(const row of incoming){
   if(!active(row))continue;
   const id=text(row.id),old=byId.get(id);
-  const changed=!old||!active(old)||scheduleFields.some(field=>text(old[field])!==text(row[field]));
+  const changed=hasScheduleChange(old,row);
   const date=text(row.date),time=text(row.time),tech=nameKey(row.tech);
   const ids=[...new Set([text(row.employeeId),text(row.techId)].filter(Boolean))];
   const names=new Set(ids.flatMap(employee=>[...(aliases.get(employee)||[])]));
@@ -42,6 +53,28 @@ export function assertOrderScheduleChanges(previous:Row[],incoming:Row[],staff:R
   const validDuration=Number.isInteger(minutes)&&minutes>0&&minutes<=1440;
   if(changed&&raw&&!validDuration)throw new Error("Informe uma duração válida para programar a OS.");
   if(changed&&validDuration&&from+minutes>1440)throw new Error("A duração do atendimento precisa terminar no mesmo dia.");
+  if(changed){
+   if(ids.length>1)throw new OrderAssignmentUnavailable("A OS tem vínculos diferentes para o responsável. Selecione o técnico novamente.");
+   const profiles=ids.length?staffById.get(ids[0])||[]:staffByName.get(tech)||[];
+   // Legacy text-only visits still participate in conflict detection. Do not guess
+   // between homonyms, treat absence of profile data as competence, or alter old OS.
+   if(ids.length&&profiles.length>1)throw new OrderAssignmentUnavailable("Cadastro duplicado para o técnico. Confira o responsável antes de salvar.");
+   const employee=profiles.length===1?profiles[0]:undefined;
+   if(employee){
+    const status=nameKey(employee.status);
+    if(status&&status!=="ativo")throw new OrderAssignmentUnavailable("O técnico não está ativo. Escolha outro responsável.");
+    const journeyStart=minuteOf(employee.workdayStart),journeyEnd=minuteOf(employee.workdayEnd);
+    if(text(employee.workdayStart)||text(employee.workdayEnd)){
+     if(journeyStart===null||journeyEnd===null||journeyStart>=journeyEnd)throw new OrderAssignmentUnavailable("Confira a jornada cadastrada do técnico antes de salvar.");
+     if(from<journeyStart||from+(validDuration?minutes:legacyMinutes)>journeyEnd)throw new OrderAssignmentUnavailable("O atendimento está fora da jornada cadastrada do técnico.");
+    }
+    const service=FIELD_SERVICE_TYPES.find(value=>nameKey(value)===nameKey(row.serviceType));
+    if(service&&Array.isArray(employee.serviceCompetencies)&&employee.serviceCompetencies.length&&
+      (!validServiceCompetencies(employee.serviceCompetencies)||!employee.serviceCompetencies.includes(service))){
+      throw new OrderAssignmentUnavailable("O técnico não tem competência cadastrada para este serviço.");
+    }
+   }
+  }
   const entries=byDate.get(date)||[];
   entries.push({id,changed,ids,names,from,to:Math.min(1440,from+(validDuration?minutes:legacyMinutes))});
   byDate.set(date,entries);
@@ -58,6 +91,23 @@ export function assertOrderScheduleChanges(previous:Row[],incoming:Row[],staff:R
    }
   }
  }
+}
+
+/** Read-only diagnosis after a revision-checked write loses a race. Never merge or retry the write here. */
+export function concurrentScheduleConflict(previous:Row[],attempted:Row[],latest:Row[],staff:Row[]){
+ const before=new Map(previous.map(row=>[text(row.id),row])),current=new Map(latest.map(row=>[text(row.id),row]));
+ const attempts=attempted.filter(row=>active(row)&&hasScheduleChange(before.get(text(row.id)),row));
+ // A different intervening edit to the same OS still needs general version review.
+ const replayable=attempts.filter(row=>{
+  const id=text(row.id),old=before.get(id),now=current.get(id);
+  return old?!!now&&!hasScheduleChange(old,now)&&active(now):!now;
+ });
+ if(!replayable.length)return null;
+ const selected=new Map(replayable.map(row=>[text(row.id),row]));
+ const candidate=[...latest.map(row=>selected.get(text(row.id))||row),...replayable.filter(row=>!current.has(text(row.id)))];
+ try{assertOrderScheduleChanges(latest,candidate,staff);}
+ catch(error){if(error instanceof OrderScheduleConflict||error instanceof OrderAssignmentUnavailable)return {code:error.code,error:error.message};}
+ return null;
 }
 
 /** Snapshot-based suggestions only. The revision-checked server remains authoritative. */

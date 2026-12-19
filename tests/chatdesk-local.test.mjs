@@ -1,3 +1,4 @@
+import {classifyClosedChatInbound,recordChatInbound,reopenChatForInbound} from "../lib/chatdesk-reopen.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';import {runInNewContext} from 'node:vm';import {createHash} from 'node:crypto';
@@ -82,7 +83,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
  let current=null,sends=[],settings={botEnabled:true,botActivatedAt:activatedAt,botTestPhone:'',companyName:'Teste',greeting:'',flows:[]};
  const webhook=runInNewContext(code+'\nPOST',{
   NextResponse:{json:(body,options={})=>({body,status:options.status??200})},validChatWebhookToken:()=>true,requiredSecret:()=> 's'.repeat(32),
-  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'}},Date,JSON,structuredClone,assertActiveWhatsAppCompany:async()=>{},
+  process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'}},Date,JSON,structuredClone,classifyClosedChatInbound,recordChatInbound,reopenChatForInbound,assertActiveWhatsAppCompany:async()=>{},
   evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],
   chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
   changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},

@@ -8,25 +8,29 @@ import {applyFieldOrder,technicianRole,fieldOrderFingerprint} from '../lib/mobil
 import {improveFieldOrder,mobileMutationActions,fieldEquipmentHistory} from '../lib/mobile-order-improvements.ts';
 import {fieldCatalogReceipt,fieldServiceCatalog} from "../lib/mobile-service-catalog.ts";
 import {fieldCustomerHistory,fieldOrderReceipt} from '../lib/mobile-order-records.ts';
-import {assignedToSession} from '../lib/mobile-field.ts';
+import {assertCompletionReview,completionReview,completionEvidenceHash,requestCompletionReview,decideCompletionReview} from '../lib/mobile-completion-review.ts';
+import {assignedToSession,canSeeAllMobileOrders,isOpenMobileOrder} from '../lib/mobile-field.ts';
 import {companyReportLogoFilter} from '../lib/company-report-logo.ts';
 import {FieldSupportError} from '../lib/field-support.ts';
+import {readTechnicalEquipmentScan} from "../lib/mobile-equipment-scan.ts";
+import {fieldEquipmentPassport,technicalEquipmentForOrder} from "../lib/mobile-equipment-passport.ts";
+import {createEquipmentLabel} from "../lib/equipment-maintenance-label.ts";
 import {RouteError,validatePoint} from '../lib/work-routes.ts';
 import {OperationError,prepareOperationalState,independentOperationalRows} from '../lib/operational-ledger.ts';
 const source=stripTypeScriptTypes(await readFile(new URL('../app/api/mobile/orders/route.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
 const order={id:'OS-1',tech:'tecnico',client:'Cliente',status:'Aberta',fieldVersion:0};
 const state=()=>({customers:[],serviceOrders:[structuredClone(order)],moduleRecords:{},_revision:1});
 function setup({session={username:'tecnico',role:'Técnico'},journey=true,initialState}={}){
-  let saved,journeyActive=journey;const context={company:'empresa',state:initialState || state(),db:{url:'neon://test',key:'test-only'},actor:{employeeId:'FUN-1'}};
+  let saved,journeyActive=journey,currentSession=session;const context={company:'empresa',state:initialState || state(),db:{url:'neon://test',key:'test-only'},actor:{employeeId:'FUN-1'}};
   const handlers=runInNewContext(source+'\n({post:POST,get:GET});',{orderMediaStorageReady:()=>false,externalizeOrderMedia:async state=>({state,uploaded:0,kept:0}),blobMediaPut:async()=>{},
-    NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>session,hasPermission:()=>true,
+    NextResponse:{json:(body,{status=200}={})=>({body,status})},createHash,sessionFromRequest:()=>currentSession,hasPermission:()=>true,
     routeContext:async()=>context,activeJourneyContext:async()=>{if(!journeyActive)throw new FieldSupportError('Jornada inativa',403);return context;},
     technicianRole,applyFieldOrder,fieldOrderFingerprint,improveFieldOrder,mobileMutationActions,fieldEquipmentHistory,fieldCustomerHistory,fieldOrderReceipt,assignedToSession,FieldSupportError,RouteError,validatePoint,prepareOperationalState,OperationError,independentOperationalRows,
-    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,process:{env:{}},
+    fieldCatalogReceipt,fieldServiceCatalog,companyReportLogoFilter,assertCompletionReview,completionReview,completionEvidenceHash,requestCompletionReview,decideCompletionReview,canSeeAllMobileOrders,isOpenMobileOrder,readTechnicalEquipmentScan,fieldEquipmentPassport,technicalEquipmentForOrder,requiredSecret:()=>"test-label-secret",process:{env:{}},
     supabaseRest:async()=>({ok:true,json:async()=>[{trade_name:"Empresa de teste",cnpj:"documento de teste"}]}),
     PRIMARY_DATABASE_URL:'neon://test',commitNeonOperationalState:async(_id,_revision,payload)=>{saved=payload;context.state=payload;return payload;},
   });
-  return {fn:handlers.post,get:handlers.get,setJourney(value){journeyActive=value;},get saved(){return saved;}};
+  return {fn:handlers.post,get:handlers.get,setSession(value){currentSession=value;},setJourney(value){journeyActive=value;},get saved(){return saved;}};
 }
 function request(body={},origin='https://app.test'){return{headers:new Headers({origin}),nextUrl:{origin:'https://app.test'},text:async()=>JSON.stringify(body)}}
 const command=()=>({requestId:'save-order-12345',action:'save',orderId:'OS-1',expectedVersion:0,expectedToken:fieldOrderFingerprint(order),report:'Serviço registrado'});
@@ -139,5 +143,108 @@ test("mobile API adds catalog service and product and returns only the confirmat
    assert.equal(replay.body.replay,true);
    assert.equal(replay.body.item.id,serviceId);
    assert.equal(api.saved.serviceOrders[0].catalogItems.length,index+1);
+ }
+});
+
+test("prazo contratual: valida autoridade, grava com histórico e rejeita edição com token antigo",async()=>{
+ const cmd={...command(),action:"apply-sla-policy",date:"2026-09-10",time:"08:00",
+  policy:{hours:2,calendar:"business",localHolidays:["2026-09-10"],pause:{startAt:"2026-09-11T11:00:00.000Z",endAt:"2026-09-11T12:00:00.000Z"}},
+  reason:"Cláusula 7 e pausa autorizada"};
+ const technician=setup();
+ assert.equal((await technician.fn(request(cmd))).status,403);
+ assert.equal(technician.saved,undefined);
+ const api=setup({session:{username:"gestor",role:"Administrador"}});
+ const first=await api.fn(request(cmd));
+ assert.equal(first.status,200,JSON.stringify(first.body));
+ const saved=api.saved.serviceOrders[0];
+ assert.equal(saved.fieldContractSla.dueAt,"2026-09-11T14:00:00.000Z");
+ assert.equal(saved.fieldContractSla.recordedBy,"gestor");
+ assert.equal(saved.fieldVersion,1);
+ assert.equal((await api.fn(request(cmd))).body.replay,true);
+ assert.equal((await api.fn(request({...cmd,requestId:"sla-exemplo-stale"}))).status,409);
+ const second=await api.fn(request({...cmd,requestId:"sla-exemplo-segundo",expectedVersion:1,expectedToken:fieldOrderFingerprint(saved),policy:{hours:4,calendar:"continuous"}}));
+ assert.equal(second.status,200,JSON.stringify(second.body));
+ assert.deepEqual(api.saved.serviceOrders[0].fieldSlaHistory,[saved.fieldContractSla]);
+});
+
+test("o salvamento genérico não pode inserir ou apagar prazo contratual",()=>{
+ const previous=state(),actor={username:"gestor",can:()=>true};
+ const copy=structuredClone(previous);
+ copy.serviceOrders[0].fieldContractSla={dueAt:"2026-09-11T14:00:00.000Z"};
+ assert.throws(()=>prepareOperationalState(previous,copy,actor),e=>e.status===409&&e.code==="OS_CONTRACT_SLA");
+ assert.throws(()=>prepareOperationalState(copy,previous,actor),e=>e.status===409&&e.code==="OS_CONTRACT_SLA");
+});
+
+test("o QR da etiqueta abre a ficha interna somente na empresa, cliente e unidade da OS",async()=>{
+ const base=state();
+ base.serviceOrders[0]={...order,customerId:"CLI1",unitId:"U1"};
+ base.moduleRecords.Equipamentos=[
+  {id:"EQ1",name:"Split teste",customerId:"CLI1",unitId:"U1",permanentLabelCode:"PT-000001",serialNumber:"S-TESTE"},
+  {id:"EQ2",name:"Outro local",customerId:"CLI1",unitId:"U2"},
+  {id:"EQ3",name:"Outro cliente",customerId:"CLI2",unitId:"U1"},
+ ];
+ base.serviceOrders.push({id:"OS-OLD",customerId:"CLI1",unitId:"U1",status:"Concluída",equipmentIds:["EQ1"],service:"Higienização",checkOutAt:new Date(Date.now()-86_400_000).toISOString(),fieldMeasurements:{voltage:"220"}});
+ const make=selector=>({nextUrl:new URL("https://app.test/api/mobile/orders?"+new URLSearchParams({orderId:"OS-1",...selector}))});
+ const api=setup({initialState:base});
+ for(const equipmentLabel of ["pt-000001","https://polartech.proar.online/equipamento/PT-000001",
+  `https://app.test/equipamento/${createEquipmentLabel("empresa","EQ1","test-label-secret").token}`]){
+  const result=await api.get(make({equipmentLabel}));
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body.equipment.serialNumber,"S-TESTE");assert.equal(result.body.history[0].id,"OS-OLD");
+  assert.equal(result.body.condition.reviewAvailable,false);
+  assert.deepEqual(result.body.condition.series.find(s=>s.key==="voltage").points.map(p=>[p.orderId,p.value]),[["OS-OLD",220]]);
+ }
+ const foreign=createEquipmentLabel("other-company","EQ1","test-label-secret").token;
+ const good=createEquipmentLabel("empresa","EQ1","test-label-secret").token;
+ const badToken=good.slice(0,-1)+(good.endsWith("a")?"b":"a");
+ for(const equipmentLabel of [foreign,badToken,createEquipmentLabel("empresa","EQ2","test-label-secret").token,createEquipmentLabel("empresa","EQ3","test-label-secret").token]){
+  const result=await api.get(make({equipmentLabel}));assert.equal(result.status,403);assert.equal(result.body.equipment,undefined);
+ }
+ assert.equal((await api.get(make({equipmentLabel:"https://exemplo.test/equipamento/PT-000001"}))).status,400);
+ assert.equal((await api.get(make({equipmentLabel:"PT-000001",equipmentId:"EQ1"}))).status,400);
+ assert.equal((await setup({initialState:base,session:{username:"outro",role:"Técnico"}}).get(make({equipmentLabel:"PT-000001"}))).status,403);
+ assert.equal(api.saved,undefined);
+});
+
+test("fluxo V87: pedido offline reaplicado uma vez, outro supervisor, aprovação não encerra e evidência alterada exige nova conferência",async()=>{
+ const initial=state(), now=new Date().toISOString(), image="data:image/png;base64,AAAA";
+ initial.serviceOrders[0]={...order,status:"Em andamento",checkInAt:now};
+ const api=setup({initialState:initial});
+ const technician={username:"tecnico",role:"Técnico"}, supervisor={username:"revisora",role:"Supervisor"};
+ const make=(action,serial,data={})=>{
+   const row=(api.saved||initial).serviceOrders[0];
+   return {...command(),report:undefined,action,requestId:"review-test-"+serial,expectedVersion:row.fieldVersion,expectedToken:fieldOrderFingerprint(row),...data};
+ };
+ assert.equal((await api.fn(request(make("require-completion-review",1)))).status,403);
+ api.setSession(supervisor);
+ assert.equal((await api.fn(request(make("require-completion-review",2)))).status,200);
+ api.setSession(technician);
+ const gps={id:"gps-close-v87-1",capturedAt:now,latitude:-20.8,longitude:-49.5,accuracy:10};
+ const evidence={diagnosis:"Sem vazamento",report:"Higienização realizada",equipmentLabelAbsent:true,equipmentLabelAbsentReason:"Etiqueta ilegível",beforePhoto:image,afterPhoto:image,signature:image,signerName:"Cliente",checklist:{checkin:true,equipment:false,beforePhoto:true,afterPhoto:true,signature:true,executedService:true}};
+ const pending=JSON.parse(JSON.stringify(make("request-review",3,evidence)));
+ assert.equal((await api.fn(request(make("finish",4,{...evidence,point:gps})))).status,409);
+ const submitted=await api.fn(request(pending));
+ assert.equal(submitted.status,200,JSON.stringify(submitted.body));assert.equal(submitted.body.reviewStatus,"pending");
+ assert.equal(submitted.body.completedAt,null);
+ const version=api.saved._revision;
+ assert.equal((await api.fn(request(pending))).body.replay,true);
+ assert.equal(api.saved._revision,version);
+ api.setSession({username:"tecnico",role:"Supervisor"});
+ assert.equal((await api.fn(request(make("decide-completion-review",5,{approved:true,reason:"Evidências verificadas"})))).status,403);
+ api.setSession(supervisor);
+ const decided=await api.fn(request(make("decide-completion-review",6,{approved:true,reason:"Evidências verificadas"})));
+ assert.equal(decided.status,200,JSON.stringify(decided.body));assert.equal(decided.body.reviewStatus,"accepted");assert.equal(decided.body.completedAt,null);
+ api.setSession(technician);
+ assert.equal((await api.fn(request(make("finish",7,{report:"Relatório diferente",point:gps})))).status,409);
+ const closed=await api.fn(request(make("finish",8,{point:gps})));
+ assert.equal(closed.status,200,JSON.stringify(closed.body));assert.equal(closed.body.status,"Concluída");assert.ok(closed.body.completedAt);
+});
+
+test("estado genérico não cria, retira, falsifica nem pula a conferência obrigatória",()=>{
+ const previous=state();previous.serviceOrders[0].fieldCompletionReviewRequired=true;
+ const actor={username:"admin",displayName:"Admin",can:()=>true};
+ for(const alteration of [{status:"Concluída"},{fieldCompletionReviewRequired:false},{fieldCompletionReview:{status:"accepted"}},{checkOutAt:"2026-12-18T16:00:00Z"}]){
+   const next=structuredClone(previous);Object.assign(next.serviceOrders[0],alteration);
+   assert.throws(()=>prepareOperationalState(previous,next,actor),e=>e.code==="OS_COMPLETION_REVIEW");
  }
 });

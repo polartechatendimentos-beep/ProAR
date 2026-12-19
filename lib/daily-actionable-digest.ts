@@ -89,7 +89,7 @@ export function dailyActionableDigest(input: { chats: ChatConversation[]; quotes
     const dismissedThrough = chatDismissalIndex(chat);
     const inbound = chat.stage === "Concluído" || chat.optOut ? undefined : messages.findLast((message, index) => {
       const body = normal(message.text).replace(/[\p{Emoji_Presentation}\uFE0F]/gu, "").trim();
-      return message.direction === "in" && message.sequence > dismissedThrough && index > latestReplyIndex && message.epoch >= dayStart
+      return message.direction === "in" && !message.historicalInbound && (!chat.lastClosedAt || message.epoch > Date.parse(chat.lastClosedAt)) && message.sequence > dismissedThrough && index > latestReplyIndex && message.epoch >= dayStart
         && body.length > 0 && !localTriage(body).optOut
         && ((!courtesyOnly.test(body) && !attachmentOnly.test(body)) || Boolean(chat.assistantHandoffAt && message.mediaKind));
     });

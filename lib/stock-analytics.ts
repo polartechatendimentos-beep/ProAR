@@ -4,30 +4,51 @@ const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x :
 const plain = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const at = (m: R) => Date.parse(String(m.createdAt ?? m.date ?? ""));
 const isOut = (m: R) => n(m.quantity) < 0 && !/transfer/i.test(String(m.movementType ?? m.kind ?? ""));
-const unitCost = (p: R) => n(p.averageCost) || n(p.cost);
+const unitCost = (p: R) => [p.averageCost, p.cost].map(n).find(value => value > 0) ?? null;
 const products = (list: R[]) => list.filter(p => String(p.kind ?? "Produto") !== "Serviço" && !/inativ/i.test(String(p.status ?? "")));
 
 export type AbcRow = { id: string; name: string; quantity: number; value: number; share: number; cls: "A" | "B" | "C" };
-/** Classifica pelo valor consumido (saídas × custo) nos últimos `days` dias: A até 80% acumulado, B até 95%, C o resto. */
+/** Usa o custo registrado na saída ou, se ausente, o custo atual identificado como estimativa. */
+export function stockConsumptionValuation(list: R[], book: R[], now = new Date(), days = 365) {
+  const atEnd=now.getTime(), since=atEnd-days*86_400_000;
+  const known=new Map(products(list).map(p=>[String(p.id),p] as const));
+  const used=new Map<string,{quantity:number;value:number}>();
+  let estimatedMovements=0, unpricedMovements=0;
+  for (const m of book) {
+    const t=at(m), product=known.get(String(m.productId));
+    if(!product||!isOut(m)||!Number.isFinite(t)||t<since||t>atEnd)continue;
+    const cashCents=n(m.unitCostReferenceCents);
+    const recorded=m.costReferenceSource==="catalog_at_withdrawal"&&cashCents>0&&Number.isSafeInteger(cashCents);
+    const cost=recorded?cashCents/100:unitCost(product);
+    if(cost===null){unpricedMovements++;continue;}
+    if(!recorded)estimatedMovements++;
+    const key=String(product.id),row=used.get(key)??{quantity:0,value:0}, q=-n(m.quantity);
+    row.quantity+=q;row.value+=q*cost;used.set(key,row);
+  }
+  const rows=[...used].map(([id,row])=>({id,name:String(known.get(id)?.name||id),quantity:Math.round(row.quantity*1000)/1000,value:Math.round(row.value*100)/100})).filter(r=>r.value>0).sort((a,b)=>b.value-a.value);
+  const total=rows.reduce((sum,row)=>sum+row.value,0);
+  let acc=0;
+  const classified=rows.map(row=>{
+    const before=acc;acc+=row.value;
+    return {...row,share:Math.round(row.value/total*1000)/10,cls:before/total<0.8?"A":before/total<0.95?"B":"C"} as AbcRow;
+  });
+  return {rows:classified,estimatedMovements,unpricedMovements};
+}
+
 export function abcCurve(list: R[], book: R[], now = new Date(), days = 365): AbcRow[] {
-  const since = now.getTime() - days * 86_400_000;
-  const used = new Map<string, number>();
-  for (const m of book) { const t = at(m); if (!isOut(m) || !Number.isFinite(t) || t < since || t > now.getTime()) continue; used.set(String(m.productId), (used.get(String(m.productId)) || 0) - n(m.quantity)); }
-  const rows = products(list).map(p => { const quantity = used.get(String(p.id)) || 0; return { id: String(p.id), name: String(p.name || p.id), quantity: Math.round(quantity * 1000) / 1000, value: Math.round(quantity * unitCost(p) * 100) / 100 }; }).filter(r => r.value > 0).sort((a, b) => b.value - a.value);
-  const total = rows.reduce((s, r) => s + r.value, 0);
-  let acc = 0;
-  return rows.map(r => { const before = acc; acc += r.value; const share = Math.round(r.value / total * 1000) / 10; return { ...r, share, cls: before / total < 0.8 ? "A" : before / total < 0.95 ? "B" : "C" } as AbcRow; });
+  return stockConsumptionValuation(list,book,now,days).rows;
 }
 
 /** Produtos com saldo e sem nenhuma saída há `days` dias (ou nunca). */
 export function idleStock(list: R[], book: R[], now = new Date(), days = 180) {
   const lastOut = new Map<string, number>();
-  for (const m of book) { const t = at(m); if (!isOut(m) || !Number.isFinite(t)) continue; const id = String(m.productId); if (t > (lastOut.get(id) || 0)) lastOut.set(id, t); }
+  for (const m of book) { const t = at(m); if (!isOut(m) || !Number.isFinite(t) || t > now.getTime()) continue; const id = String(m.productId); if (t > (lastOut.get(id) || 0)) lastOut.set(id, t); }
   const limit = now.getTime() - days * 86_400_000;
   return products(list).filter(p => n(p.stockCurrent) > 0 && (lastOut.get(String(p.id)) || 0) < limit).map(p => {
     const last = lastOut.get(String(p.id));
-    return { id: String(p.id), name: String(p.name || p.id), stock: n(p.stockCurrent), value: Math.round(n(p.stockCurrent) * unitCost(p) * 100) / 100, lastOut: last ? new Date(last).toISOString().slice(0, 10) : "", idleDays: last ? Math.floor((now.getTime() - last) / 86_400_000) : null };
-  }).sort((a, b) => b.value - a.value);
+    const cost=unitCost(p);
+    return { id: String(p.id), name: String(p.name || p.id), stock: n(p.stockCurrent), value: cost===null?null:Math.round(n(p.stockCurrent) * cost * 100) / 100, lastOut: last ? new Date(last).toISOString().slice(0, 10) : "", idleDays: last ? Math.floor((now.getTime() - last) / 86_400_000) : null };
+  }).sort((a, b) => (b.value??-1) - (a.value??-1));
 }
 
 const purchaseDate = (p: R) => String(p.receivedAt || p.date || p.createdAt || "").slice(0, 10);

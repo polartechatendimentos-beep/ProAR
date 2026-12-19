@@ -82,7 +82,7 @@ test("PDV entry uses durable browser recovery before checkout, tenant-scoped syn
   assert.match(checkout,/Conferir envio/);
   assert.match(app,/pdvDraftKey\(activeCompany\.id,authenticatedUser\.username\)/);
   assert.match(route,/command\.data\?\.companyId!==company/);
-  assert.match(fiscal,/sales\.filter\(item=>!item\.invoiceNumber&&item\.status!=="Aguardando conferência"/);
+  assert.match(fiscal,/sales\.filter\(item=>isFiscalReviewCandidate\("NFCE",item\)/);
 });
 
 test("PDV has one tender picker and keeps total and change in the cart", async()=>{

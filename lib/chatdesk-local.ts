@@ -1,8 +1,10 @@
+import {isResolutionOutcome,resolutionOutcomes,type ResolutionRecord} from "./chatdesk-resolution.ts";
+import { unfilledQuickReplyFields } from "./chatdesk-quick-reply-vars.ts";
 import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
-import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
+import { firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound, pendingChatMessages } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
 
 export const chatSectors = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"] as const;
@@ -30,9 +32,9 @@ export type ServiceIntake = {
   lastQuestion?: string;
   responses?: {key:string; text:string; at:string}[];
 };
-export type ChatMessage = { mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
+export type ChatMessage = { mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; historicalInbound?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
-export type ChatConversation = { channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; quoteFollowUpReceipts?:string[]; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; lastClosedAt?: string; lastResolution?: ResolutionRecord; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { serviceLevel?: import("./chatdesk-service-level.ts").ServiceLevelSettings; companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -708,7 +710,7 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
     && (!chat.assignee || actor.admin || chat.assignee === actor.username)
     && !chat.optOut && chatQueuePriority(chat, nowMs).waiting;
 }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; resolutionOutcome?: unknown; expectedRevision?: unknown }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -742,7 +744,28 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       const previous = next.sector; next.sector = command.sector as ChatSector; next.assignee = ""; next.botPaused = true;
       event(`${actor.displayName} transferiu o atendimento de ${previous} para ${next.sector}.`); break;
     }
-    case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") delete next.assistantHandoffAt; event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
+    case "stage": {
+      if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida.");
+      const outcome=command.resolutionOutcome;
+      if(outcome!==undefined){
+        if(command.stage!=="Concluído"||!isResolutionOutcome(outcome))throw new Error("Resultado do atendimento inválido.");
+        if(next.assignee&&next.assignee!==actor.username&&!actor.admin)throw new Error("Somente o responsável ou a supervisão pode concluir com resultado.");
+        if(command.expectedRevision!==chat.revision||next.stage==="Concluído")throw new ChatPendingChanged("O atendimento mudou. Atualize a conversa antes de concluir.");
+      }
+      const wasClosed=next.stage==="Concluído";
+      next.stage=command.stage as ChatStage;
+      if(next.stage==="Concluído"){
+        if(!wasClosed){
+          next.lastClosedAt=now;
+          if(isResolutionOutcome(outcome))next.lastResolution={outcome,at:now,by:actor.username};
+          else delete next.lastResolution;
+        }
+        delete next.assistantHandoffAt;
+      }
+      event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`);
+      if(isResolutionOutcome(outcome))next.messages[next.messages.length-1].text+=` Resultado registrado: ${resolutionOutcomes[outcome]}.`;
+      break;
+    }
     case "followUp": {
       const due = Date.parse(String(command.dueAt || ""));
       const created = Date.parse(now);
@@ -768,6 +791,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       const text = String(command.text || "").trim();
       if (!text || text.length > 3000) throw new Error("Escreva uma mensagem de até 3.000 caracteres.");
       if (command.action === "send" && next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Assuma o atendimento ou solicite transferência ao responsável.");
+      if (command.action === "send" && unfilledQuickReplyFields(text).length) throw new Error("Preencha os campos do modelo antes de enviar.");
       if (command.action === "send" && next.optOut) throw new Error("O cliente solicitou a interrupção das mensagens. Confira a solicitação antes de responder.");
       next.messages.push({ id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : `${chatSignature(actor)}\n${text}`, at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
       if (command.action === "send") { next.assignee ||= actor.username; next.botPaused = true; }
@@ -841,9 +865,9 @@ export function sortChatQueue(items: ChatConversation[], nowMs: number) {
 }
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   // Internal notes and receipt buffering never leave the summary or count as a public reply.
-  const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, ...visible } = chat;
-  const incoming = chat.messages.findLast(message => message.direction === "in");
+  const { pendingDeliveryReceipts: _pending, quoteFollowUpReceipts: _followUpReceipts, intake, mediaTrial: _mediaTrial, ...visible } = chat;
+  const incoming = latestChatInbound(chat);
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  return { ...visible, messages: chat.messages.filter(message=>(message.direction==="in"&&!message.historicalInbound)||message.direction==="out").slice(-1), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(pendingChatMessages(chat)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }

@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
+import {CustomerRetentionReport} from "./CustomerRetentionReport";
+import {CustomerIdentityReview} from "./CustomerIdentityReview";
 import {CrmConversionReport} from "./CrmConversionReport";
 import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
 import {maintenanceReview} from "../../lib/chatdesk-maintenance-review";
@@ -219,7 +221,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar relacionamento</button>}
    </article>)}
   </details>}
-  {board?.reportAllowed&&<CrmConversionReport key={companyId} companyId={companyId}/>}
+  {board?.reportAllowed&&<><CrmConversionReport key={companyId} companyId={companyId}/><CustomerIdentityReview key={"identity:"+companyId} companyId={companyId}/><CustomerRetentionReport key={"retention:"+companyId} companyId={companyId}/></>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>

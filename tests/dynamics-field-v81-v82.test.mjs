@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateFieldSchedule,suggestAgendaTechnician} from "../lib/agenda-scheduling-suggestions.ts";
+import {recordedVisitMinutes,visitTimingSummary} from "../lib/agenda-visit-timing.ts";
+import {fieldServiceHistory} from "../lib/field-service-history.ts";
+const serviceType="Manutenção corretiva",date="2026-12-09",staff=[{id:"a",name:"Ana",status:"Ativo",serviceCompetencies:[serviceType]},{id:"b",name:"Bruno",status:"Ativo",serviceCompetencies:[serviceType]}];
+const input={staff,serviceType,selected:"Ana",date,time:"09:00",durationMinutes:60,orders:[]};
+const visit={id:"os1",date,time:"08:30",estimatedDurationMinutes:90,status:"Agendada",tech:"",employeeId:"a"};
+test("V81 confirma identidade canônica e competência manual",()=>{assert.deepEqual(validateFieldSchedule(input),{ok:true,id:"a",name:"Ana"});assert.equal(validateFieldSchedule({...input,serviceType:"Higienização"}).ok,false);assert.equal(validateFieldSchedule({...input,staff:[...staff,{...staff[0],id:"x"}]}).ok,false);});
+test("V81 detecta colisão mesmo sem nome quando existe ID",()=>{assert.equal(validateFieldSchedule({...input,orders:[visit]}).ok,false);assert.equal(suggestAgendaTechnician({...input,technicians:["Ana","Bruno"],technicianIdentities:staff,orders:[visit]}).name,"Bruno");assert.equal(validateFieldSchedule({...input,orders:[visit],excludeOrderId:"os1"}).ok,true);});
+test("V81 bloqueia dados divergentes e não confunde horários adjacentes",()=>{assert.equal(validateFieldSchedule({...input,orders:[{...visit,tech:"Bruno",time:"07:00"}]}).ok,false);assert.equal(validateFieldSchedule({...input,orders:[{...visit,techId:"b"}]}).ok,false);assert.equal(validateFieldSchedule({...input,orders:[{...visit,time:"08:00",estimatedDurationMinutes:60}]}).ok,true);assert.equal(validateFieldSchedule({...input,orders:[{...visit,time:""}]}).ok,false);});
+const done={...visit,companyId:"c",status:"Concluída",serviceType,customerId:"client",equipmentId:"asset",checkInAt:date+"T09:00:00-03:00",checkOutAt:date+"T10:00:00-03:00"};
+const now=Date.parse("2026-12-10T00:00:00Z");
+test("V82 rejeita normalização silenciosa de datas impossíveis e hora 24",()=>{assert.equal(recordedVisitMinutes({...done,checkInAt:"2026-11-31T09:00:00-03:00",checkOutAt:"2026-12-01T10:00:00-03:00"},now),null);assert.equal(recordedVisitMinutes({...done,checkInAt:"2026-12-08T24:00:00-03:00",checkOutAt:"2026-12-09T01:00:00-03:00"},now),null);assert.throws(()=>visitTimingSummary([done],date,date,NaN));});
+test("V82 não usa primeira versão arbitrária de uma OS divergente",()=>{const other={...done,checkOutAt:date+"T11:00:00-03:00"};const a=visitTimingSummary([done,other],date,date,now);assert.equal(a.ambiguous,1);assert.equal(a.measured,0);const b=fieldServiceHistory("c",[done,other],date,date,now);assert.equal(b.ambiguous,1);assert.equal(b.eligible,0);assert.equal(visitTimingSummary([done,done],date,date,now).measured,1);});
