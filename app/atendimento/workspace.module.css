@@ -1790,3 +1790,23 @@
 .linkedOrderCard strong,.linkedOrderCard small {display:block}
 .linkedOrderCard small {margin-top:3px;font-size:12px;opacity:.8}
 .linkedOrderCard[data-late="true"] {border-color:light-dark(#f3b4bc,#7a2d3a)}
+
+/* Padrão "Editor de layout" (o mesmo de app/proar-editor-pattern.css), só no tema escuro.
+   Fundos e detalhes continuam os atuais; muda a moldura: menu em cartões com o ativo em laranja,
+   cabeçalho em cartão com caminho, painéis com borda fina e rótulos em ciano. */
+@media screen and (forced-colors:none) {
+ .workspace.workspaceDark .inboxRailGroup {color:#8fb0bf!important;font-size:10.5px!important;font-weight:800!important;letter-spacing:.1em!important}
+ .workspace.workspaceDark .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary) {border:1px solid #28536799!important;border-radius:10px!important;background:#061c29a6!important}
+ .workspace.workspaceDark .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary):not([aria-current="page"]):hover {border-color:#487789!important;background:#103443!important}
+ .workspace.workspaceDark .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary)[aria-current="page"],
+ .workspace.workspaceDark .inboxRailMenu[open] summary {border-color:#F5A524!important;background:linear-gradient(90deg,#F5A52429,#F5A5240d)!important;color:#FFD38A!important}
+ .workspace.workspaceDark .inboxRail :is(.inboxRailLinks button,.inboxRailMenu summary)[aria-current="page"] .inboxRailIcon,
+ .workspace.workspaceDark .inboxRailMenu[open] summary .inboxRailIcon {background:#F5A5241f!important;color:#FFB547!important;box-shadow:inset 0 0 0 1px #F5A524}
+ .workspace.workspaceDark .inboxRailLinks button .inboxRailBadge {background:#58e6f3!important;color:#03131f!important;font-family:var(--font-geist-mono),ui-monospace,monospace}
+ .workspace.workspaceDark .header {padding:14px 20px;border:1px solid #285367;border-radius:18px;background:radial-gradient(ellipse 58% 270% at 107% -148%,transparent 66%,#19dbef55 66.3%,#0a6c8038 67%,transparent 82%),radial-gradient(ellipse at 99% 0%,#0a778b55,transparent 31%),linear-gradient(110deg,#082b3b,#041c2b 74%,#031620)}
+ .workspace.workspaceDark .breadcrumb {font-size:11.5px;font-weight:700;color:#b2cbd7}
+ .workspace.workspaceDark .breadcrumb a {color:#f1f9fc}
+ .workspace.workspaceDark :is(.queue,.conversation,.assistant,.panel,.crmPanel,.customerContext) {border:1px solid #285367!important;border-radius:16px}
+ .workspace.workspaceDark .contact.selected {border-color:#F5A524!important;box-shadow:inset 0 0 0 1px #F5A524!important}
+ .workspace.workspaceDark :is(.queueTitle .eyebrow) {color:#58e6f3!important;font-weight:800;letter-spacing:.1em}
+}

@@ -82,6 +82,7 @@ import "./os-create-compact-mobile.css";
 import "./os-list-responsive.css";
 import "./layout-audit.css";
 import "./work-mode-layout.css";
+import "./proar-editor-pattern.css";
 import { SystemAppearanceSlot } from "@/components/SystemAppearance";
 import { GlobalMessageAlerts } from "@/components/GlobalMessageAlerts";
 import { ServiceOrderMobileList } from "@/components/ServiceOrderMobileList";
