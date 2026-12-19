@@ -183,7 +183,7 @@ test("o QR da etiqueta abre a ficha interna somente na empresa, cliente e unidad
   {id:"EQ2",name:"Outro local",customerId:"CLI1",unitId:"U2"},
   {id:"EQ3",name:"Outro cliente",customerId:"CLI2",unitId:"U1"},
  ];
- base.serviceOrders.push({id:"OS-OLD",customerId:"CLI1",unitId:"U1",status:"Concluída",equipmentIds:["EQ1"],service:"Higienização"});
+ base.serviceOrders.push({id:"OS-OLD",customerId:"CLI1",unitId:"U1",status:"Concluída",equipmentIds:["EQ1"],service:"Higienização",checkOutAt:new Date(Date.now()-86_400_000).toISOString(),fieldMeasurements:{voltage:"220"}});
  const make=selector=>({nextUrl:new URL("https://app.test/api/mobile/orders?"+new URLSearchParams({orderId:"OS-1",...selector}))});
  const api=setup({initialState:base});
  for(const equipmentLabel of ["pt-000001","https://polartech.proar.online/equipamento/PT-000001",
@@ -191,6 +191,8 @@ test("o QR da etiqueta abre a ficha interna somente na empresa, cliente e unidad
   const result=await api.get(make({equipmentLabel}));
   assert.equal(result.status,200,JSON.stringify(result.body));
   assert.equal(result.body.equipment.serialNumber,"S-TESTE");assert.equal(result.body.history[0].id,"OS-OLD");
+  assert.equal(result.body.condition.reviewAvailable,false);
+  assert.deepEqual(result.body.condition.series.find(s=>s.key==="voltage").points.map(p=>[p.orderId,p.value]),[["OS-OLD",220]]);
  }
  const foreign=createEquipmentLabel("other-company","EQ1","test-label-secret").token;
  const good=createEquipmentLabel("empresa","EQ1","test-label-secret").token;

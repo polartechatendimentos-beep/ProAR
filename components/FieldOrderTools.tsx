@@ -4,6 +4,7 @@ import {FieldEquipmentLookup} from "./FieldEquipmentLookup";
 import { useState } from "react";
 import type { MobileFieldOrder } from "@/lib/mobile-field";
 import { compressFieldPhoto } from "@/lib/field-media";
+import FieldEquipmentCondition from "./FieldEquipmentCondition";
 import FieldContractSla from "./FieldContractSla";
 import type {fieldEquipmentPassport} from "@/lib/mobile-equipment-passport";
 import styles from "./ProARFieldMobile.module.css";
@@ -22,8 +23,9 @@ export function FieldOrderTools({order,busy,canApprove,send,scope}:{scope:string
   const [historyOpen,setHistoryOpen]=useState(false);
   const [history,setHistory]=useState<History[]|null>(null),[historyId,setHistoryId]=useState(""),[historyBusy,setHistoryBusy]=useState(false);
   const [passport,setPassport]=useState<Passport["equipment"]|null>(null);
+  const [condition,setCondition]=useState<Passport["condition"]|null>(null);
   async function showHistory(id:string,label?:string){
-    setHistoryId(id);setHistory(null);setPassport(null);setHistoryBusy(true);setError("");
+    setHistoryId(id);setHistory(null);setPassport(null);setCondition(null);setHistoryBusy(true);setError("");
     try{
       if(!navigator.onLine){
         if(id||label)throw new Error("A ficha técnica do equipamento exige conexão. O histórico do cliente está disponível se o pacote do dia foi preparado.");
@@ -38,7 +40,7 @@ export function FieldOrderTools({order,busy,canApprove,send,scope}:{scope:string
       const response=await fetch("/api/mobile/orders?"+params,{cache:"no-store"}),body=await response.json();
       if(!response.ok)throw new Error(body.error||"Histórico indisponível.");
       setHistory(body.history);
-      if(body.equipment)setPassport(body.equipment);
+      if(body.equipment){setPassport(body.equipment);setCondition(body.condition??null);}
     }catch(e){setError(e instanceof Error?e.message:"Histórico indisponível.");}
     finally{setHistoryBusy(false);}
   }
@@ -73,6 +75,7 @@ export function FieldOrderTools({order,busy,canApprove,send,scope}:{scope:string
            ["Capacidade",passport.capacityBtus?`${passport.capacityBtus.toLocaleString("pt-BR")} BTU/h`:""],["Fluido",passport.refrigerant],
            ["Local",passport.location],["Instalado em",recordDate(passport.installedAt)],["Próxima manutenção",recordDate(passport.nextMaintenance)]]).filter(([,value])=>value).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl></article>}
+      {passport&&condition&&<FieldEquipmentCondition condition={condition}/>}
       {history&&<><p>{history.length} atendimento(s) anterior(es) • {passport?.name||passport?.id||historyId||"Cliente desta OS"}</p>
         {history.map(item=><article className={styles.detailCard} key={item.id}><strong>{item.id}{item.date?` • ${recordDate(item.date)}`:""}</strong><p>{item.service}</p>
           {item.equipmentSpecific===false?<p>OS com evidências compartilhadas. Só são mostradas as fotos vinculadas a este equipamento.</p>:<>
