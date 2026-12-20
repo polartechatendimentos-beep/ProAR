@@ -27,13 +27,24 @@ const steps: Record<IntakeService, Field[]> = {
 export function guidedIntake(service: IntakeService, intake?: ServiceIntake) {
   const recorded: {label: string; value: string}[] = [];
   let next = "";
+  const answeredQuestions: {question:string;label:string}[] = [];
   for (const field of steps[service]) {
-    const value = String(intake?.[field] ?? "").trim();
+    const raw = field === "symptom" ? intake?.symptom || intake?.operatingSymptom || intake?.leakReport : intake?.[field];
+    const value = String(raw ?? "").trim();
     const [label, question] = questions[field];
-    if (value) recorded.push({label, value});
+    if (value) {
+      recorded.push({label, value});
+      answeredQuestions.push({question, label});
+    }
     else if (!next) next = question;
   }
-  return {recorded, next};
+  return {recorded, next, answeredQuestions};
+}
+
+export function repeatedDraftFields(draft: string, answers: {question:string; label:string}[]) {
+  const normalize = (value:string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  const words = " " + normalize(draft) + " ";
+  return answers.filter(answer => words.includes(" " + normalize(answer.question) + " ")).map(answer => answer.label);
 }
 
 export function equipmentRoomQuestion(intake?: ServiceIntake) {
