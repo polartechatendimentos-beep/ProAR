@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { differentConversationUnit, equipmentRoomQuestion, intakeHandoffSummary, transferDraft } from "../lib/chatdesk-guided-intake.ts";
-import { applyChatCommand } from "../lib/chatdesk-local.ts";
+import { applyChatCommand, updateServiceIntake } from "../lib/chatdesk-local.ts";
 
 test("pergunta pelo ambiente de cada aparelho somente para um conjunto", () => {
   assert.equal(equipmentRoomQuestion(), "");
@@ -45,4 +45,13 @@ test("resumo da transferência conserva a pergunta recente e só cita resposta e
   assert.doesNotMatch(draft,/reservada|falhou|Histórico/);
   assert.equal(transferDraft([]),"");
   assert.ok(transferDraft(messages,{symptom:"x".repeat(2000)}).length <= 1000);
+});
+
+test("196 preserva a preferência declarada e distingue relato do defeito de horário de visita", () => {
+  const at="2026-12-20T12:00:00Z";
+  const read=(text)=>updateServiceIntake(undefined,[{id:"M",at,direction:"in",text}],"M")?.preference;
+  assert.equal(read("Prefiro de manhã."),"Prefiro de manhã");
+  assert.equal(read("Não posso à tarde, só consigo à noite."),"Não posso à tarde, só consigo à noite");
+  assert.equal(read("Prefiro às 14h."),"Prefiro às 14h");
+  assert.equal(read("O aparelho faz barulho de manhã."),undefined);
 });
