@@ -1,5 +1,5 @@
 type Timed = { at: string };
-type Message = Timed & { direction: string };
+type Message = Timed & { direction: string; status?: string };
 
 export function chronologicalMessages<T extends Timed>(messages: readonly T[]): T[] {
   const timestamp = (message: T) => {
@@ -15,6 +15,9 @@ export function isDelayedInbound(messages: readonly Message[], at: string): bool
 }
 
 export function insertObservedMessage<T extends Message>(messages: readonly T[], message: T): T[] {
-  const index = messages.findIndex(item => item.direction === message.direction && Date.parse(item.at) > Date.parse(message.at));
+  const time = Date.parse(message.at);
+  // Observed WhatsApp events share the provider clock. Local replies follow processing order.
+  const index = messages.findIndex(item => (item.direction === message.direction ||
+    item.status === "observed" || (message.status === "observed" && item.direction === "in")) && Date.parse(item.at) > time);
   return index < 0 ? [...messages, message] : [...messages.slice(0,index), message, ...messages.slice(index)];
 }
