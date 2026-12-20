@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Building2, Wrench, CalendarDays } from "lucide-react";
+import { differentConversationUnit } from "../lib/chatdesk-guided-intake";
 import styles from "../app/atendimento/workspace.module.css";
 import { compareChatBudgets } from "../lib/chatdesk-budget-comparison";
 type Order = {id:string;recordedParts?:{name:string;quantity:number}[];service?:string;status?:string;date?:string;time?:string;unit?:string;sector?:string;room?:string;previousVisit?:{date:string;time:string};whatsappConfirmedAt?:string;needsConfirmationTomorrow?:boolean;accessRequest?:string;visitMessage?:string};
@@ -50,7 +51,7 @@ function CompareBudget({ revised, history }: { revised: Budget; history: BudgetS
     </div>}
   </details>;
 }
-export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,onScheduleWaiting}:{ companyId:string; phone:string; onAction:()=>void; onScheduleWaiting:(draft:WaitingAppointment)=>void; onInsertVisit?:(message:string)=>void }) {
+export function ChatdeskCustomerContext({companyId,phone,site,preference,onAction,onInsertVisit,onScheduleWaiting}:{ companyId:string; phone:string; site?:string; preference?:string; onAction:()=>void; onScheduleWaiting:(draft:WaitingAppointment)=>void; onInsertVisit?:(message:string)=>void }) {
   const [data,setData] = useState<Context|null>(null);
   const [error,setError] = useState("");
   const [pdfStatus, setPdfStatus] = useState("");
@@ -123,6 +124,8 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,
     return()=>controller.abort();
   },[companyId,query]);
   return <section className={styles.customerContext} aria-label="Ficha do cliente"><span className={styles.eyebrow}><Building2 size={13}/> FICHA DO CLIENTE</span>{error?<p role="alert">{error}</p>:!data?<p>Consultando cadastro e histórico…</p>:data.customer?<><h3>{data.customer.name}</h3><small>{data.customer.id}</small><p>{data.customer.address||"Endereço não informado."}</p><div className={styles.contextStats}><span><Wrench size={13}/>{data.equipmentCount} equipamento(s)</span><span><CalendarDays size={13}/>{data.orderCount} OS</span></div>{data.units.length>0 && <label>Unidade<select value={unit} onChange={event=>setUnit(event.target.value)}><option value="">Todas as unidades</option>{data.units.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}
+    {preference?.trim() && <p><strong>Preferência de horário registrada na conversa</strong> · {preference}</p>}
+    {differentConversationUnit(site,unit) && <p role="status">Unidade informada na conversa: {site}. Você está consultando o histórico de {unit}.</p>}
     {data.equipmentOptions.length>0 && <label>Equipamento<select value={equipmentId} onChange={event=>setEquipmentId(event.target.value)}><option value="">Todos os equipamentos</option>{data.equipmentOptions.map(item=><option key={item.id} value={item.id}>{[item.name||item.id,item.serialNumber].filter(Boolean).join(" • ")}</option>)}</select></label>}
     {loadedFilter!==query?<p role="status">Atualizando o histórico…</p>:<>
       {!!data.waitingVisits?.length && <details open><summary>Aguardando primeiro agendamento ({data.waitingVisits.length})</summary>
