@@ -174,3 +174,14 @@ test("a revisão preserva unidade e regra comercial completas", () => {
   assert.equal(updated.total, 2500);
   assert.deepEqual(updated.installments, Array(10).fill(27750));
 });
+
+test("histórico exibe apenas produtos de OS concluída do cliente e da unidade selecionados", async () => {
+  const {chatCustomerContext} = await import("../lib/chatdesk-actions.ts");
+  const catalogItems = [{kind:"Produto",name:"Capacitor",quantity:2,cost:70}, {kind:"Serviço",name:"Limpeza",quantity:1}, null];
+  const order = {id:"A", customerId:"C1",unit:"Sul", status:"Concluída",catalogItems};
+  const state = {customers:[{id:"C1",name:"Teste",phone}],moduleRecords:{}, serviceOrders:[
+    order,{...order,id:"B",status:"Aberta"},{...order,id:"C",unit:"Norte"},{...order,id:"D",customerId:"C2"}]};
+  const context = chatCustomerContext(state,phone,{unit:"Sul"});
+  assert.deepEqual(context.orders.map(row=>[row.id,row.recordedParts]),[["A",[{name:"Capacitor",quantity:2}]],["B",[]]]);
+  assert.deepEqual(chatCustomerContext({...state,serviceOrders:[]},phone).orders,[]);
+});
