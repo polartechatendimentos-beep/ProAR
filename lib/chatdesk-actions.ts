@@ -79,7 +79,7 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
     const phone = actionPhone(customer.whatsapp || customer.phone);
     if(uniqueAppointmentCustomer(next.customers,phone)?.id !== customer.id) throw new Error("Mais de um cliente usa este WhatsApp. Confira o cadastro antes de solicitar a confirmação.");
     if (!futureSlot(order, now)) throw new Error("A OS precisa ter data e horário futuros válidos.");
-    const service = String(order.service || "").trim(), address = String(order.address || customer.address || "").trim();
+    const service = String(order.service || "").trim(), address = typeof order.address === "string" ? order.address.trim() : "";
     if (!service || !address) throw new Error("Preencha o serviço e o endereço na OS antes de solicitar confirmação.");
     const message = `Olá, ${customer.name}! Seu atendimento de ${service} está agendado para ${String(order.date).split("-").reverse().join("/")} às ${order.time}, em ${address}. Podemos confirmar sua presença? Responda CONFIRMAR ${order.id} ou REAGENDAR ${order.id}. Para não receber mensagens, responda SAIR.`;
     return { next, record: order, replay: false, summary: message, phone };
@@ -261,7 +261,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     id:String(row.id), service:String(row.service || ""), date:today, time:String(row.time || ""),
     onWay:normalize(row.status) === "tecnico a caminho",
   }));
-  const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
+  const projectOrder = (row: ActionRow) => ({id:row.id,executionAddress:typeof row.address === "string" ? row.address.trim() : "",service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
     recordedParts: normalize(row.status) === "concluida" && Array.isArray(row.catalogItems)
       ? row.catalogItems.flatMap(item => item?.kind === "Produto" && typeof item.name === "string" && item.name.trim()
         && typeof item.quantity === "number" && Number.isFinite(item.quantity) && item.quantity > 0
