@@ -388,9 +388,9 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
           .flatMap(item => typeof item?.description === "string" ? [{
             description: item.description,
             quantity: typeof item.quantity === "number" && Number.isFinite(item.quantity) ? item.quantity : null,
-            unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure.slice(0, 24) : "",
+            unit: typeof item.unitOfMeasure === "string" ? item.unitOfMeasure : "",
             unitValue: typeof item.unitValue === "number" && Number.isFinite(item.unitValue) && item.unitValue >= 0 ? item.unitValue : null,
-            priceRule: typeof item.priceRule === "string" ? item.priceRule.slice(0, 150) : "",
+            priceRule: typeof item.priceRule === "string" ? item.priceRule : "",
             ...(item.kind === "Serviço" && item.optional === true ? { optional: true } : {}),
             ...(typeof item.discountPercent === "number" && Number.isFinite(item.discountPercent) &&
               item.discountPercent > 0 && item.discountPercent <= 100 ? { discountPercent: item.discountPercent } : {}),
