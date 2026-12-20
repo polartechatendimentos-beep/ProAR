@@ -64,6 +64,10 @@ test('authenticated arrival can answer immediately with the reminders switch off
     return webhook(body, token);
   }
   assert.equal((await inbound('unsigned',pilotPhone,now,'Instalação','invalid')).status,401);
+  const financePhone = "5517999990019";
+  await inbound("finance-receipt", financePhone, now, "Preciso da segunda via do recibo");
+  assert.equal(chats.get(financePhone).sector, "Financeiro");
+  assert.equal(jobs.length, 0);
   const webPhone = '5517999990002';
   const outgoing = {event:'MESSAGES_UPSERT',instance,data:{
     key:{id:'external-1',fromMe:true,remoteJid:webPhone+'@s.whatsapp.net'},
@@ -737,4 +741,12 @@ test("lote misto conserva entradas, saídas externas e recibos após a posição
     data: rows.map(row => ({ key: row.key, status: "READ" })) }, instance);
   assert.equal(receipts.length, 32);
   assert.equal(receipts.at(-1).providerMessageId, "lote-63");
+});
+
+test("103 classifica documentos e acertos financeiros preservando urgências e outros assuntos", () => {
+  for (const text of ["segunda via da fatura", "aguardando reembolso", "estorno em aberto", "notas fiscais"]) {
+    assert.equal(localTriage(text).sector, "Financeiro");
+  }
+  assert.equal(localTriage("segunda via do contrato").sector, "PMOC");
+  assert.equal(localTriage("estorno e cheiro de queimado").sector, "Técnico");
 });
