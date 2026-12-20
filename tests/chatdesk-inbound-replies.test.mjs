@@ -78,6 +78,13 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(chats.get(webPhone).messages[0].status,'observed');
   assert.equal(chats.get(webPhone).messages[0].direction,'out');
   assert.equal(jobs.length,0);
+  await inbound("cliente-antes-da-resposta",webPhone,now-2,"Obrigado");
+  await inbound("cliente-antes-da-resposta",webPhone,now-2,"Obrigado");
+  assert.deepEqual(Array.from(chats.get(webPhone).messages, message => message.id), ["cliente-antes-da-resposta", "external-1"]);
+  const olderOutgoing = {...outgoing,data:{...outgoing.data,key:{...outgoing.data.key,id:"saida-anterior"},messageTimestamp:now-3}};
+  assert.equal((await webhook(olderOutgoing)).status,200);
+  assert.deepEqual(Array.from(chats.get(webPhone).messages, message => message.id), ["saida-anterior","cliente-antes-da-resposta","external-1"]);
+  assert.equal(jobs.length,0);
   const delayedPhone = "5517999990003";
   await inbound("newer",delayedPhone,now,"Manutenção do equipamento");
   chats.get(delayedPhone).stage = "Concluído";
