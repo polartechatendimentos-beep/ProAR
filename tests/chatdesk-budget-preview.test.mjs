@@ -266,3 +266,21 @@ test("59: confirmação exige local da OS mesmo quando o cadastro tem outro ende
   assert.equal(context.customer.address,"Sede fictícia");
   assert.equal(context.orders[0].executionAddress,"Unidade fictícia B");
 });
+
+test("166: reprogramação preserva o veículo e rejeita uso simultâneo por outra equipe", async () => {
+  const {prepareDeskAction} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture();
+  state.moduleRecords["Funcionários"] = [{id:"T1",name:"Equipe A"}];
+  const original = {id:"OS-A",customerId:"C1",vehicleId:"V1",employeeId:"T1",tech:"Equipe A",status:"Agendada",date:"2027-01-14",time:"08:00",durationMinutes:60};
+  const other = {...original,id:"OS-B",customerId:"C2",employeeId:"T2",tech:"Equipe B",date:"2027-01-15",time:"09:00"};
+  state.serviceOrders = [original,other];
+  const move = time => prepareDeskAction(state,{kind:"reschedule",fields:["OS-A","2027-01-15",time,"60","T1"]},"00000000-0000-4000-8000-000000000166",new Date("2027-01-10T12:00:00Z"));
+  assert.throws(()=>move("09:30"),/Conflito de agenda com OS-B/);
+  assert.equal(original.date,"2027-01-14");
+  assert.equal(move("10:00").record.vehicleId,"V1");
+  other.vehicleId = "V2";
+  assert.equal(move("09:30").record.time,"09:30");
+  other.vehicleId = "V1";
+  other.status = "Cancelada";
+  assert.equal(move("09:30").record.time,"09:30");
+});
