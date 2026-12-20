@@ -55,3 +55,15 @@ test("196 preserva a preferência declarada e distingue relato do defeito de hor
   assert.equal(read("Prefiro às 14h."),"Prefiro às 14h");
   assert.equal(read("O aparelho faz barulho de manhã."),undefined);
 });
+
+test("207 solicita conferência por aparelho quando o cliente distingue os ambientes", () => {
+  const read=(text,previous)=>updateServiceIntake(previous,[{id:"M",at:"2026-12-20T12:00:00Z",direction:"in",text}],"M");
+  const result=read("Limpar o split da sala e revisar o aparelho do quarto.");
+  assert.equal(result.multipleAppliancesReported,true);
+  assert.equal(result.applianceCount,undefined);
+  assert.match(equipmentRoomQuestion(result),/serviço.*cada aparelho/);
+  assert.match(intakeHandoffSummary(result),/ambientes distintos/);
+  assert.equal(read("É o split da sala ou o aparelho do quarto?").multipleAppliancesReported,undefined);
+  assert.equal(read("O split da sala e o aparelho da sala fazem barulho").multipleAppliancesReported,undefined);
+  assert.equal(read("Corrigindo: um aparelho",result).multipleAppliancesReported,undefined);
+});
