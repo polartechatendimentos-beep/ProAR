@@ -159,3 +159,18 @@ test("o diagnóstico identifica a linha da revisão que precisa de descrição",
   assert.equal(valid.scopeComplete,true);
   assert.equal("scopeIssue" in valid,false);
 });
+
+test("a revisão preserva unidade e regra comercial completas", () => {
+  const state = fixture();
+  const item = state.moduleRecords["Orçamentos"][2].purchaseItems[0];
+  item.unitOfMeasure = "conjunto de equipamentos da sala A";
+  item.priceRule = "Condição comercial para a revisão ".repeat(6) + "A";
+  const [original] = chatBudgetPreviews(state, phone);
+  assert.equal(original.scope[0].unit, item.unitOfMeasure);
+  assert.equal(original.scope[0].priceRule, item.priceRule);
+  item.priceRule = item.priceRule.slice(0, -1) + "B";
+  const [updated] = chatBudgetPreviews(state, phone);
+  assert.notEqual(budgetVersion(original), budgetVersion(updated));
+  assert.equal(updated.total, 2500);
+  assert.deepEqual(updated.installments, Array(10).fill(27750));
+});
