@@ -1131,7 +1131,7 @@ export default function Atendimento() {
           if (combined.length > 3000) { setFeedback("Reduza a nota antes de inserir o resumo da triagem."); return; }
           setText(combined);
           document.getElementById("chat-message")?.focus();
-        }}>Inserir resumo da triagem na nota</button>}{!note && <GuidedIntake key={companyId+":"+chat.phone} intake={chat.intake} disabled={!canWrite||busy||chat.optOut} insert={question=>insertQuickReply(question)}/>}{!note && <details className={styles.replyTools}><summary>Respostas rápidas</summary>
+        }}>Inserir resumo da triagem na nota</button>}{!note && <GuidedIntake draft={text} key={companyId+":"+chat.phone} intake={chat.intake} disabled={!canWrite||busy||chat.optOut} insert={question=>insertQuickReply(question)}/>}{!note && <details className={styles.replyTools}><summary>Respostas rápidas</summary>
           <label>Buscar respostas rápidas<input type="search" placeholder="Texto ou atalho" value={quickReplyQuery}
             onChange={event=>setQuickReplyQuery(event.target.value)}/></label>
           <div className={styles.quickReplies} role="group" aria-label="Inserir resposta completa">
