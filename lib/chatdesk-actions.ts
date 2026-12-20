@@ -289,6 +289,23 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     return Number.isFinite(scheduled) ? scheduled : -Infinity;
   }
   completed.sort((a,b) => completionTime(b) - completionTime(a));
+  const equipmentTechnicians = new Map<string, {key:string; name:string; visits:number; latestOrder:string}>();
+  if (filters.equipmentId && equipmentOptions.some(option => option.id === filters.equipmentId)) {
+    const names = new Map((state.moduleRecords["Funcionários"] || []).map(row => [row.id, row.name || row.employeeName]));
+    for (const order of completed) {
+      const primary = order.employeeId || order.techId;
+      const identifiers = [primary, ...(Array.isArray(order.technicianIds) ? order.technicianIds : [])];
+      const ids = [...new Set(identifiers.filter((id): id is string => typeof id === "string" && !!id.trim()))];
+      for (const id of ids.length ? ids : [""]) {
+        const label = (id && names.get(id)) || ((!id || id === primary) && order.tech);
+        if (typeof label !== "string" || !label.trim()) continue;
+        const key = id ? "id:" + id : "nome:" + label.trim().toLocaleLowerCase("pt-BR");
+        const prior = equipmentTechnicians.get(key);
+        if (prior) prior.visits++;
+        else equipmentTechnicians.set(key, {key, name:label.trim(), visits:1, latestOrder:String(order.id)});
+      }
+    }
+  }
   const latest = completed[0];
   const latestCompleted = latest ? {
     id: String(latest.id), service: String(latest.service || ""), unit: unitName(latest),
@@ -303,7 +320,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }
