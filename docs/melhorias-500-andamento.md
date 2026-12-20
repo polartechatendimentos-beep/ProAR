@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 197, 221–225, 227–231, 233–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 172 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–60, 69, 71, 79, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186–196, 198–220, 226, 232, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 108 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 196–197, 200, 205, 221–225, 227–231, 233–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 175 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–60, 69, 71, 79, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186–195, 198–199, 201–204, 206–220, 226, 232, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 105 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -843,3 +843,11 @@ No item 173, o botão da própria OS em espera abre o formulário com a OS, a du
 **181 · Última intervenção concluída.** A ficha localiza a OS concluída mais recente de todo o histórico permitido do cliente, respeitando a unidade e o equipamento selecionados. Considera o checkout e, em registros antigos sem checkout válido, a data da visita. A ficha identifica OS, serviço, unidade, data da visita e técnico quando disponíveis. Teste simulado com seis OS abertas mais recentes, dois equipamentos e seleção sem acesso a OS. Passaram 57 testes locais. Parcialmente validado. Prévia do Atendimento retornou HTTP 402 em 20/12; falta a conferência autenticada ao abrir e trocar a conversa.
 
 **197 · Técnicos com histórico no equipamento.** A ficha agrupa participações nas OS concluídas do equipamento selecionado e mostra número de visitas e última OS por técnico. Respeita o filtro de unidade e o conjunto de OS permitido pela rota. O teste fictício cobre equipe com ID repetido, técnico principal, outra unidade, equipamento, cliente, OS aberta e histórico vazio. Código bd0a8e1 e 098b556, teste 9a28b2c. Passaram 58 testes locais em seis arquivos, sem envio real. Parcialmente validado. Para homologar, reativar a prévia (HTTP 402 DEPLOYMENT_DISABLED em 20/12), abrir a ficha com os perfis autorizados e alternar unidade e equipamento.
+
+**196 · Preferência de horário.** A ficha usa a preferência da conversa atual. A triagem preserva restrições compostas e aceita horário explícito. O teste reproduz preferência pela manhã, indisponibilidade à tarde com alternativa à noite, horário às 14h e relato de barulho pela manhã. Código 8e81d9f, teste 1c60dbe.
+
+**200 · Unidade consultada.** Ao selecionar uma unidade diferente daquela informada na conversa, a ficha mostra os dois nomes. O filtro geral e variações de espaços e maiúsculas não disparam o aviso. A comparação é textual. Homologar também nomes alternativos usados pelos operadores.
+
+**205 · Transferência.** O operador pode preparar um resumo editável com serviço, relato, última mensagem recebida, última resposta com entrega confirmada e pendências registradas. A preparação local exige campo vazio e respeita o bloqueio do formulário. O envio da transferência continua dependendo da escolha do setor, motivo e confirmação. Teste fictício com 40 mensagens anteriores, uma resposta falha e uma nota interna. Código 7abada4, 77529b9 e 49cc320, testes 5f92840 e 1c60dbe.
+
+Os três itens estão parcialmente validados. Passaram 74 testes locais em nove arquivos, com dados simulados. A prévia respondeu HTTP 402 DEPLOYMENT_DISABLED em 20/12. Falta abrir a ficha e confirmar a transferência entre dois operadores em desenvolvimento.
