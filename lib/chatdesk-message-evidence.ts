@@ -50,3 +50,13 @@ export function chatAutomationEvidence(message: ChatMessage): string {
   if (message.status === "blocked-context") return "Bloqueada por mudança no atendimento";
   return "Registrada";
 }
+
+export function documentDispatchHistory(messages: ChatMessage[]) {
+  return messages.filter(message => message.direction === "out" && (message.mediaKind === "documento" || message.budgetDocument))
+    .map(message => ({
+      id: message.id,
+      at: message.at,
+      name: message.mediaFileName?.trim() || (message.budgetDocument ? "Orçamento " + message.budgetDocument.id : "Documento sem nome registrado"),
+      evidence: outgoingEvidence(message)
+    })).reverse();
+}
