@@ -106,7 +106,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       // claim that wins the optimistic write prevents this automatic response.
       const reserved = await changeChat(companyId, event.phone, current => {
         if (!current || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
-        if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
+        if (current.messages.findLast(message => message.direction === "in")?.id !== event.id || isDelayedInbound(current.messages, event.at)) return null;
         const canApplyRule = !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed;
         const menu = canApplyRule && freshContext && settings.profile?.welcomeMenu
           ? welcomeMenuReply(settings.companyName, current.messages, event) : null;
@@ -154,7 +154,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         ?reserved.chat.assistantHandoffAt:undefined;
       try {
         const sent=await dispatchEvolutionJob(companyId,`chatbot:${event.phone}:${event.id}`,event.phone,reservedMessage.text,async()=>
-          (await changeChat(companyId,event.phone,current=>authorizeAutomaticDelivery(current,botId,expectedHandoffAt))).changed);
+          (await changeChat(companyId,event.phone,current => {
+            if (!current || isDelayedInbound(current.messages, event.at)) return null;
+            return authorizeAutomaticDelivery(current, botId, expectedHandoffAt);
+          })).changed);
         status=sent.status;
         if(sent.status==="accepted")providerMessageId=sent.messageId;
       }catch { /* Keep an auditable uncertain result. */ }
