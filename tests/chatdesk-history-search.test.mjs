@@ -19,6 +19,10 @@ test("busca até a página com a mensagem antiga e retoma após quatro páginas 
       {id:"nova",direction:"out",text:"OK",at:"2026-12-02T12:00:00Z"},
     ],
   }}));
+  rows[3] = {payload:null};
+  rows[4].payload.phone = 5517111111111;
+  rows[4].payload.messages[0].text = "serpentina";
+  rows[104].payload.messages[0].text = "Revisão\r\n   final do condensador";
   const sandbox = {...search, canReadChat, chatQueueSummary, createHash,
     resolveTenantDb: async () => ({url:"https://fixture.invalid",key:"local"}),
     tenantHeaders: () => ({}),
@@ -36,11 +40,11 @@ test("busca até a página com a mensagem antiga e retoma após quatro páginas 
   assert.deepEqual(Array.from(hit.items, item=>item.phone),[rows[27].payload.phone]);
   assert.equal(hit.items[0].messages[0].id,"antiga");
   offsets.length=0;
-  const page = await find("condensador");
+  const page = await find("revisao final");
   assert.deepEqual(offsets,[0,25,50,75]);
   assert.equal(page.items.length,0);
   assert.equal(page.hasMore,true);
-  const last = await find("condensador",page.nextOffset);
+  const last = await find("revisao final",page.nextOffset);
   assert.equal(offsets.at(-1),100);
   assert.equal(last.hasMore,false);
   assert.equal(last.items[0].phone,rows[104].payload.phone);
