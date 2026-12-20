@@ -54,3 +54,17 @@ test("194 ordena documentos pelo horário mesmo após chegada tardia e preserva 
   ]);
   assert.deepEqual(rows.map(row=>[row.id,row.budgetVersion]),[["nova","rev2"],["antiga","rev1"],["legado",undefined]]);
 });
+
+test("194/232 distinguem falha anterior à transmissão e formato registrado",()=>{
+  const docs=documentDispatchHistory([
+    {id:"1",at:"",direction:"out",budgetDocument:{id:"A",version:"v1"},status:"archive-failed"},
+    {id:"2",at:"",direction:"out",mediaKind:"documento",mediaFileName:"laudo.assinado.DocX ",status:"blocked-context"},
+    {id:"3",at:"",direction:"out",mediaKind:"documento",mediaFileName:"registro"}
+  ]);
+  const byId=new Map(docs.map(row=>[row.id,row]));
+  assert.equal(byId.get("1").fileType,"PDF");
+  assert.equal(byId.get("1").evidence.label,"Falha ao arquivar");
+  assert.equal(byId.get("2").fileType,"DOCX");
+  assert.equal(byId.get("2").evidence.label,"Envio interrompido");
+  assert.equal(byId.get("3").fileType,undefined);
+});
