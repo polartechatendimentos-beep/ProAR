@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { equipmentRoomQuestion, intakeHandoffSummary } from "../lib/chatdesk-guided-intake.ts";
+import { differentConversationUnit, equipmentRoomQuestion, intakeHandoffSummary, transferDraft } from "../lib/chatdesk-guided-intake.ts";
 import { applyChatCommand } from "../lib/chatdesk-local.ts";
 
 test("pergunta pelo ambiente de cada aparelho somente para um conjunto", () => {
@@ -20,4 +20,29 @@ test("a equipe salva o resumo revisado como nota interna com autoria e permissã
   assert.throws(()=>applyChatCommand(chat,{...actor,writeSectors:[]},command,"2026-12-17T12:00:00Z"), /Acesso negado/);
   const result=applyChatCommand(chat,actor,command,"2026-12-17T12:00:00Z");
   assert.deepEqual(result.chat.messages.map(m=>[m.direction,m.actor,m.text]), [["note","teste",command.text]]);
+});
+
+test("histórico avisa sobre unidade distinta e ignora filtro geral e diferenças de grafia simples", () => {
+  assert.equal(differentConversationUnit("Loja  Norte","Loja Sul"),true);
+  assert.equal(differentConversationUnit(" Loja  Norte","LOJA NORTE"),false);
+  assert.equal(differentConversationUnit("Loja Norte",""),false);
+  assert.equal(differentConversationUnit(undefined,"Sul"),false);
+});
+
+test("resumo da transferência conserva a pergunta recente e só cita resposta entregue", () => {
+  const messages = [
+    ...Array.from({length:40},(_,i)=>({direction:"in",text:"Histórico "+i})),
+    {direction:"out",deliveryStatus:"delivered",text:"Visita confirmada"},
+    {direction:"out",deliveryStatus:"failed",text:"Resposta falhou"},
+    {direction:"note",text:"Anotação reservada"},
+    {direction:"in",text:"Quem vem amanhã?"}
+  ];
+  const draft=transferDraft(messages,{service:"Inspeção",pending:["nome do técnico"]});
+  assert.match(draft,/Inspeção/);
+  assert.match(draft,/Quem vem amanhã/);
+  assert.match(draft,/Visita confirmada/);
+  assert.match(draft,/A confirmar: nome do técnico/);
+  assert.doesNotMatch(draft,/reservada|falhou|Histórico/);
+  assert.equal(transferDraft([]),"");
+  assert.ok(transferDraft(messages,{symptom:"x".repeat(2000)}).length <= 1000);
 });
