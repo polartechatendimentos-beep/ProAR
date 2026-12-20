@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 182 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 54–60, 69, 71, 79, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 98 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 183 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–60, 69, 71, 79, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 97 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -865,3 +865,9 @@ Os três itens estão parcialmente validados. Passaram 74 testes locais em nove 
 **Integração #652 em 20/12.** O PR de production para a branch do pacote segue aberto sem merge automático. Os merges #415 (7d33947), #416 (d7f1700) e #417 (fe1f626) constam na ancestralidade de ambas as branches. #387 e #399 continuam abertos e seus commits de ponta não são ancestrais de nenhuma das duas. O CSS do histórico do PDV da branch contém todas as linhas não vazias do CSS na ponta de #387; os testes de busca e situação passaram. Em #399 há diferenças concretas nos seletores de overflow do painel e de busca na barra móvel. Conferir menu, busca e rolagem especialmente a 360 px na versão integrada. A comparação de fontes não comprova equivalência visual. Nenhuma dessas verificações acrescenta item à numeração.
 
 **194 e 232 · Histórico documental.** O operador vê o formato indicado pela extensão do nome ou PDF para orçamento gerado pelo sistema. Arquivos sem evidência de formato ficam identificados como tal. Uma falha de arquivamento e um bloqueio por mudança de contexto anterior à transmissão recebem estados distintos. Implementação 62d7faf e f6e6d7d, teste 3bf574c. Passaram 50 testes locais em cinco arquivos com dados fictícios. O item 232 segue parcialmente validado: falta identificar OS e unidade a partir de vínculos autorizados. A prévia ainda retornou HTTP 402 DEPLOYMENT_DISABLED em 20/12.
+
+### 20/12/2026 — Atendimento 54, confirmação da unidade
+
+A ficha de um único cliente com duas ou mais unidades no histórico de OS oferece uma pergunta genérica para o rascunho quando ainda falta identificar a unidade. A ação depende do callback de composição e do filtro carregado. Commits a2363278 (contexto), 332ccd8a (ficha) e 4f01c1af (regressão).
+
+51 testes locais aprovados nas suítes de evidência de mensagens, prévia e envio de orçamento, perfil e inbound. O cenário novo cobre unidade única, outra unidade do mesmo cliente, OS de outro cadastro, telefone ausente ou ambíguo e histórico vazio. Nenhuma mensagem real enviada. Item 54 parcialmente validado. Falta percorrer o fluxo com perfis distintos na prévia. A rota /atendimento da prévia respondeu HTTP 402 DEPLOYMENT_DISABLED em 20/12. Entrega conjunta pendente.
