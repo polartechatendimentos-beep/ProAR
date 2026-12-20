@@ -4,7 +4,7 @@ import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Z
 import { InboxAlerts } from "./InboxAlerts";
 import { Webmail, type MailRequest, type MailSelection } from "./Webmail";
 import { MediaUpload } from "./MediaUpload";
-import { intakeHandoffSummary, transferDraft } from "../../lib/chatdesk-guided-intake";
+import { complaintDraft, intakeHandoffSummary, transferDraft } from "../../lib/chatdesk-guided-intake";
 import { ComplaintClosureForm } from "./ComplaintClosure";
 import { SupervisionIndicators } from "./SupervisionIndicators";
 import { ComplaintForm } from "./ComplaintRecord";
@@ -1104,6 +1104,13 @@ export default function Atendimento() {
         {item.direction==="note" && <>
           {partStates.get(item.id) === "waiting" && <button type="button" disabled={!canWrite || busy} onClick={()=>void command("partArrived",{sourceNoteId:item.id})}>Registrar chegada da peça</button>}
           {partStates.get(item.id) === "arrived" && <button type="button" disabled={!canWrite || busy} onClick={()=>void command("partArrivalSeen",{sourceNoteId:item.id})}>Confirmar ciência da chegada</button>}
+          {item.complaint && !closedComplaints.has(item.id) && <details>
+            <summary>Preparar resposta à reclamação</summary>
+            {([false,true] as const).map(detailed => {
+              const reply = complaintDraft(item.complaint!.category,detailed);
+              return reply && <div key={String(detailed)}><p>{reply}</p><button type="button" disabled={!canWrite || busy || note || chat.optOut} onClick={()=>insertQuickReply(reply)}>Inserir versão {detailed ? "detalhada" : "curta"} no rascunho</button></div>;
+            })}
+          </details>}
           {item.complaint && !closedComplaints.has(item.id) && <ComplaintClosureForm disabled={!canWrite || busy} save={(cause,costCents)=>command("closeComplaint",{sourceNoteId:item.id,complaint:{cause,costCents}})}/>}
           {complaintUpdates.has(item.id) && <button type="button" disabled={!canWrite || busy} onClick={()=>void command("completeComplaintUpdate",{sourceNoteId:item.id})}>Marcar atualização como feita</button>}
           {item.internalReplyTo && <button type="button" onClick={()=>{
