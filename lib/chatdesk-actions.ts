@@ -320,6 +320,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
+    unitQuestion: units.length > 1 ? "Qual unidade precisa de atendimento? Pode informar o nome ou o endereço da unidade?" : undefined,
     units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
