@@ -6,13 +6,13 @@
    - a variável `PROAR_ON_THE_WAY_NOTICE_ENABLED=true` está na Vercel;
    - a automação de envio da empresa está ligada (a mesma chave dos lembretes);
    - a saída tem no máximo 45 minutos e ainda não houve check-in;
-   - o cliente está ligado à OS pelo cadastro (nunca pelo nome), tem WhatsApp válido e não recusou mensagens.
-4. A fila de envio não repete o aviso da mesma saída. Previsão mostrada: de 10 min antes a 15 min depois da estimativa, nunca antes da hora atual.
+   - o cliente está ligado à OS por um único cadastro (nunca pelo nome ou pelo telefone avulso da OS), tem WhatsApp válido e não recusou mensagens.
+4. A fila de envio não repete o aviso da mesma saída. Previsão mostrada: de 10 min antes a 15 min depois da estimativa, sem estender a janela original. Se a estimativa já passou, não informa horário.
 
 Mensagem (exemplo):
 
 > Olá, Marina! Aqui é a PolarTech.
-> O técnico Carlos saiu agora para o seu atendimento (OS 1024).
+> O técnico Carlos está a caminho para o seu atendimento (OS 1024).
 > Previsão de chegada: entre 14:10 e 14:35.
 > Se não houver ninguém no local, é só responder esta mensagem.
 

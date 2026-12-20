@@ -26,7 +26,7 @@ export function validEtaMinutes(value: unknown): number | null {
 function brazilWhatsApp(value: unknown) {
   const raw = String(value ?? "").replace(/\D/g, "");
   if (!raw) return "";
-  const number = raw.startsWith("55") ? raw : `55${raw}`;
+  const number = raw.length === 10 || raw.length === 11 ? `55${raw}` : raw;
   return /^55\d{10,11}$/.test(number) ? number : "";
 }
 
@@ -51,24 +51,27 @@ function phoneOf(row: Row | undefined) {
 export function onTheWayCustomer(order: Row, customers: unknown[]) {
   const id = String(order.customerId ?? "").trim();
   if (!id) return undefined;
-  return customers.find((item): item is Row => isRow(item) && String(item.id ?? "") === id);
+  const matches = customers.filter((item): item is Row => isRow(item) && String(item.id ?? "") === id);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function onTheWayPhone(order: Row, customers: unknown[]) {
-  return phoneOf(onTheWayCustomer(order, customers)) || phoneOf(order);
+  return phoneOf(onTheWayCustomer(order, customers));
 }
 
 const spTime = (date: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 const roundTo5 = (ms: number, up: boolean) => { const step = 5 * 60000; return (up ? Math.ceil(ms / step) : Math.floor(ms / step)) * step; };
 
-/** Arrival window: 10 minutes before to 15 minutes after the technician's estimate, never before now. */
+/** Preserve the original arrival window; never manufacture a later one for an expired estimate. */
 export function etaWindow(departedAt: string, etaMinutes: number | null, now = new Date()) {
   if (!etaMinutes) return null;
   const departed = Date.parse(departedAt);
   if (!Number.isFinite(departed)) return null;
   const arrival = departed + etaMinutes * 60000;
-  const from = Math.max(roundTo5(arrival - 10 * 60000, false), roundTo5(now.getTime(), true));
-  const to = Math.max(roundTo5(arrival + 15 * 60000, true), from + 15 * 60000);
+  const current = now.getTime();
+  if (!Number.isFinite(current) || arrival <= current) return null;
+  const from = Math.max(roundTo5(arrival - 10 * 60000, false), roundTo5(current, true));
+  const to = roundTo5(arrival + 15 * 60000, true);
   return { from: spTime(new Date(from)), to: spTime(new Date(to)) };
 }
 
@@ -91,7 +94,7 @@ export function onTheWayText(input: { greeting: string; company: string; technic
   const who = input.technician ? `O técnico ${input.technician}` : "Nosso técnico";
   const lines = [
     `${hello} Aqui é a ${input.company || "equipe de atendimento"}.`,
-    `${who} saiu agora para o seu atendimento (OS ${input.orderNumber}).`,
+    `${who} está a caminho para o seu atendimento (OS ${input.orderNumber}).`,
   ];
   if (input.window) lines.push(`Previsão de chegada: entre ${input.window.from} e ${input.window.to}.`);
   lines.push("Se não houver ninguém no local, é só responder esta mensagem.");
@@ -115,7 +118,7 @@ export function onTheWayNotices(state: { serviceOrders?: unknown[]; customers?: 
     if (age < -60000 || age > ON_THE_WAY_NOTICE_WINDOW_MINUTES * 60000) continue;
     const customer = onTheWayCustomer(order, customers);
     if (customer?.whatsappOptOut === true || order.whatsappOptOut === true) continue;
-    const to = onTheWayPhone(order, customers);
+    const to = phoneOf(customer);
     if (!to) continue;
     let eta: number | null = null;
     try { eta = validEtaMinutes(order.onTheWayEtaMinutes); } catch { eta = null; }
