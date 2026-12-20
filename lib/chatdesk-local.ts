@@ -26,6 +26,7 @@ export type ServiceIntake = {
   faultFrequency?: string;
   operatingSymptom?: string;
   applianceCount?: number;
+  multipleAppliancesReported?: boolean;
   since?: string;
   city?: string;
   district?: string;
@@ -534,7 +535,17 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     else if (/^(?:(?:corrigindo|na verdade)[, ]+)?nao e (?:um )?retorno\b/u.test(clue)) delete facts.serviceReturn;
   }
   const applianceCount = reportedApplianceCount(clue);
-  if (applianceCount !== undefined) facts.applianceCount = applianceCount;
+  if (applianceCount !== undefined) {
+    facts.applianceCount = applianceCount;
+    delete facts.multipleAppliancesReported;
+  } else if (!/[?]/.test(clue) && !/\b(?:ou|talvez|entre)\b/.test(clue)) {
+    // Separate rooms with explicit equipment mentions warrant review, even without a total.
+    const locations = new Set([...clue.matchAll(/\b(?:split|aparelho|equipamento|ar[ -]condicionado)\s+(?:do|da|no|na)\s+((?:sala|quarto|suite|recepcao|cozinha|escritorio)(?:\s+\d+)?)(?!\w)/g)].map(match => match[1]));
+    if (locations.size >= 2) {
+      facts.multipleAppliancesReported = true;
+      delete facts.applianceCount;
+    }
+  }
   const operatingSymptom = aside ? undefined : reportedOperatingSymptom(clue);
   if (operatingSymptom) facts.operatingSymptom = operatingSymptom;
   const standalone = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,70}$/u.test(value) && !/^(?:oi|sim|não|nao|ok|obrigad[oa]|não sei|nao sei)$/iu.test(value);
