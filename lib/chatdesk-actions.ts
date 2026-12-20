@@ -261,6 +261,11 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     onWay:normalize(row.status) === "tecnico a caminho",
   }));
   const projectOrder = (row: ActionRow) => ({id:row.id,service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
+    recordedParts: normalize(row.status) === "concluida" && Array.isArray(row.catalogItems)
+      ? row.catalogItems.flatMap(item => item?.kind === "Produto" && typeof item.name === "string" && item.name.trim()
+        && typeof item.quantity === "number" && Number.isFinite(item.quantity) && item.quantity > 0
+        ? [{name: item.name.trim(), quantity: item.quantity}] : [])
+      : [],
     accessRequest: confirmableStatus(row) && futureSlot(row,now)
       ? `Para a visita de ${String(row.date).split("-").reverse().join("/")} às ${row.time}, pode confirmar ${row.address ? "se o endereço é " + String(row.address).trim() : "o endereço completo"}? Quem poderá receber a equipe no local? Se houver portaria ou instruções para a entrada, por favor nos avise.`
       : undefined,
