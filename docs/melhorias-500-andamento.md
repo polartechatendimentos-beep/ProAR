@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 59, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 187, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 186 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–58, 60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186, 188–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 94 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 59, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–166, 169, 171–180, 181–185, 187, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 187 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–58, 60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 167–168, 170, 186, 188–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 93 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -887,3 +887,9 @@ O webhook já encaminhava termos como boleto e PIX conforme o perfil da empresa.
 ### 20/12/2026 — Atendimento 59, endereço de execução na confirmação
 
 Na Central, a ficha identifica o endereço cadastral e cada OS exibe seu local de execução. A preparação da confirmação exige endereço na própria OS. O teste simulado verifica rejeição de OS sem local e uso exclusivo do endereço da unidade ao confirmar, preservando a sede no cadastro. 54 testes locais aprovados nas suítes de orçamento, despacho simulado, evidência de mensagens, inbound e perfil. Nenhum envio real. Item parcialmente validado: falta verificar o endereço específico de cobrança no fluxo financeiro e homologar com perfis distintos na prévia. A rota de Atendimento respondeu HTTP 402 DEPLOYMENT_DISABLED.
+
+### 20/12/2026 — Atendimento 166, veículo compartilhado na reprogramação
+
+Na Central, ao reprogramar uma OS que já tem veículo, o comando confere sobreposição com outras OS abertas do mesmo veículo, inclusive para clientes e técnicos diferentes. A regressão cobre interseção parcial, horários contíguos, veículo diferente, OS cancelada e preservação da programação original na rejeição. O campo vehicleId já integra o controle operacional da frota.
+
+55 testes locais aprovados nas suítes de prévia e envio simulado de orçamento, inbound, perfil e evidência de mensagens. Parcialmente validado. Faltam cobrir ferramentas compartilhadas, a atribuição inicial do recurso, concorrência na persistência e validação visual por perfil. A prévia /atendimento retornou HTTP 402 DEPLOYMENT_DISABLED.
