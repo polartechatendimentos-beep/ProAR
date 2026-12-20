@@ -33,3 +33,17 @@ test("the linked route rechecks tenant, access and Reply-To before SMTP",async()
  assert.match(compose,/if\(!active\|\|!account/);
  assert.match(compose,/timelinePhone:phone/);
 });
+
+test("duplicate provider observations preserve attachments without collapsing messages from another direction",()=>{
+ const common={at:"2026-12-13T14:00:00Z",providerMessageId:"provider1",text:"Foto enviada"};
+ const history=mixedTimeline([
+  {...common,id:"first",direction:"in"},
+  {...common,id:"second",direction:"in",mediaKind:"foto",mediaFileName:"foto.jpg"},
+  {...common,id:"second",direction:"in"},
+  {...common,id:"first",direction:"out"},
+  {...common,id:"third",direction:"note"},
+  {...common,id:"fourth",direction:"note"},
+ ],[]);
+ assert.deepEqual(history.map(row=>row.item.id),["second","first","third","fourth"]);
+ assert.equal(history[0].item.mediaFileName,"foto.jpg");
+});

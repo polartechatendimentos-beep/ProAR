@@ -6,6 +6,7 @@ import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import styles from "../automation.module.css";
 import LifecycleReminders from "./LifecycleReminders";
 import RelationshipInsights from "./RelationshipInsights";
+import CommercialReviewPanel from "./CommercialReviewPanel";
 import ServiceOrderNpsPanel from "@/components/ServiceOrderNpsPanel";
 import FollowupEditor,{type FollowupRow} from "./FollowupEditor";
 type Row=FollowupRow&{kind:"feedback"|"billing";sourceId:string;customerId:string|null;eligible:boolean;reason:string;dueDate:string|null;balance:number|null;score:number|null};
@@ -34,6 +35,7 @@ export default function LifecyclePage(){
  <ServiceOrderNpsPanel/>
  <LifecycleReminders refreshKey={reminderRefresh}/>
  <RelationshipInsights refreshKey={reminderRefresh}/>
+ <CommercialReviewPanel refreshKey={reminderRefresh}/>
  {data&&<><div className={styles.metrics}>{[["OS concluídas",sum("feedback")],["Respostas registradas",recorded?.total??0],["Nota média (1–5)",recorded?.average==null?"—":recorded.average.toFixed(1)],["Títulos vencidos consultados",sum("billing")],["Títulos para revisão",sum("billing","review")]].map(([label,value])=><article key={label}><strong>{value}</strong><span>{label}</span></article>)}</div>
  {(["feedback","billing"] as const).map(kind=><section className={styles.panel} key={kind}><h2>{kind==="feedback"?"Pesquisa de satisfação":"Cobrança assistida"}</h2><p>{kind==="feedback"?"Registre apenas uma resposta efetivamente recebida, com cliente vinculado e OS ainda concluída. Não é uma pesquisa disparada pelo sistema.":"Confira titularidade, saldo, comprovantes, acordos, contestação e autorização de contato no Financeiro antes de preparar uma prévia. Não emite cobrança ou baixa."}</p>{!data.rows.some(r=>r.kind===kind)&&<p>Nenhum registro nesta consulta.</p>}{data.rows.filter(r=>r.kind===kind).map(r=><article key={r.kind+":"+r.sourceId} className={styles.run}><div><b>{r.sourceId}</b><p>{reasons[r.reason]??"Revisão necessária"}{r.score!=null?" • Nota "+r.score:""}</p>{r.dueDate&&<small>Vencimento: {r.dueDate.split("-").reverse().join("/")} • {r.balance==null?"Saldo não disponível":money(r.balance)}</small>}</div><button disabled={busy||!r.eligible||!r.customerId||(r.kind==="billing"&&r.contactPaused)} onClick={()=>choose(r)}>{kind==="feedback"?"Registrar resposta":"Preparar retorno"}</button><button disabled={busy||!r.eligible||!r.customerId} onClick={()=>{setSelected(null);setDraft("");setFollowup(r);}}>Acompanhamento</button>{r.followupDecision&&<small>{r.contactPaused?"Revisão de contato suspensa":"Revisão interna disponível"}{r.reviewOn?" • Revisão: "+r.reviewOn:""}</small>}</article>)}</section>)}
  <small>Até {data.limit} registros exibidos; indicadores consolidados da base atual. Consulta em {new Date(data.checkedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}.</small></>}

@@ -2,6 +2,7 @@ import { NextRequest,NextResponse } from "next/server";
 import { sessionFromRequest } from "@/lib/permissions";
 import { validateCompanyAccess } from "@/lib/company-access";
 import { automationSql,primaryAutomationCompany,parseDefinition,matches,type Definition } from "@/lib/automation-production";
+import {automationAiPaused,automationDraftInput} from "@/lib/automation-ai-governance";
 import { automationAdvice } from "@/lib/automation-advice";
 import { generateAutomationDraft } from "@/lib/automation-copilot";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ export async function GET(request:NextRequest){
       sql.query("SELECT proar_automation_metrics($1) AS metrics",[a.company]),
       sql.query('SELECT id,job_key AS "jobKey",report,actor,created_at AS "createdAt" FROM proar_automation_robot_reports WHERE company_id=$1 ORDER BY created_at DESC LIMIT 30',[a.company])
     ]);
-    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0],transitions,employees,deadlines,financial,financialSummary:financialSummary[0],metrics:metrics[0]?.metrics,robots,aiConfigured:Boolean(process.env.OPENAI_API_KEY),webhookConfigured:(process.env.PROAR_AUTOMATION_WEBHOOK_SECRET||"").length>=32,robotDaily:process.env.PROAR_AUTOMATION_ROBOT_DAILY==="true"});
+    return reply({success:true,flows:(flows as FlowRow[]).map(flowView),runs,processes,audit,summary:summary[0],transitions,employees,deadlines,financial,financialSummary:financialSummary[0],metrics:metrics[0]?.metrics,robots,aiPaused:automationAiPaused(process.env.PROAR_AUTOMATION_AI_PAUSED),aiConfigured:Boolean(process.env.OPENAI_API_KEY)&&!automationAiPaused(process.env.PROAR_AUTOMATION_AI_PAUSED),webhookConfigured:(process.env.PROAR_AUTOMATION_WEBHOOK_SECRET||"").length>=32,robotDaily:process.env.PROAR_AUTOMATION_ROBOT_DAILY==="true"});
   }catch(error){console.error("AUTOMATION_LIST",error instanceof Error?error.name:"error");return fail("Central temporariamente indisponível.",503);}
 }
 export async function POST(request:NextRequest){
@@ -50,9 +51,11 @@ export async function POST(request:NextRequest){
     const raw=await request.text();if(raw.length>32000)return fail("Requisição grande demais.",413);
     let body:Record<string,unknown>;
     try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body))throw Error();}catch{return fail("Requisição inválida.",400);}
+    if((body.operation==="draft_ai"||body.operation==="ai_advice")&&automationAiPaused(process.env.PROAR_AUTOMATION_AI_PAUSED))return fail("A IA da Central está pausada. Use um modelo local ou o editor manual.",503);
     if(body.operation==="draft_ai"){
-      if(typeof body.description!=="string"||body.description.trim().length<12||body.description.length>1200)return fail("Descreva uma rotina em 12 a 1.200 caracteres, sem dados pessoais.",400);
-      try{return reply({success:true,draft:await generateAutomationDraft(a.company,body.description.trim()),reviewRequired:true});}
+      const input=automationDraftInput(body.description);
+      if(!input.ok)return fail(input.error,400);
+      try{return reply({success:true,draft:await generateAutomationDraft(a.company,input.description),reviewRequired:true});}
       catch{return fail("Não foi possível gerar um rascunho. Confira a credencial de IA ou use o editor manual.",503);}
     }
     const sql=automationSql();

@@ -1,3 +1,4 @@
+import {concurrentScheduleConflict} from "../../../lib/order-schedule-validation";
 import { projectOperationalState, mergeOperationalView } from "../../../lib/state-access";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createSaveTiming } from "../../../lib/save-timing";
@@ -263,11 +264,17 @@ export async function PUT(request: NextRequest) {
         await createStateSnapshot({companyId:company,stateId:id,payload:current,reason:"automatic-checkpoint",createdBy:session.username}).catch(()=>false);
       });
     };
+    const writeConflict=async()=>{
+      const latest=await readState(db,id,company);
+      const schedule=latest?concurrentScheduleConflict(current?.serviceOrders||[],validated.serviceOrders||[],latest.serviceOrders||[],latest.moduleRecords?.Funcionários||[]):null;
+      return respond({error:schedule?.error||"A base online foi alterada durante esta gravação.",
+        ...(schedule?{code:schedule.code}:{}),conflict:true,state:projectOperationalState(latest,session,p=>hasPermission(session,p as Permission))},{status:409});
+    };
     beginPhase("database_write");
     let response: Response;
     if (db.url === PRIMARY_DATABASE_URL) {
       const confirmed = await commitNeonOperationalState(id, current ? currentRevision : null, payload, independentOperationalRows(company, payload, current));
-      if (!confirmed) return respond({ error: "A base online foi alterada durante esta gravação.", conflict: true, state: projectOperationalState(await readState(db,id,company),session,p=>hasPermission(session,p as Permission)) }, { status: 409 });
+      if (!confirmed) return await writeConflict();
       scheduleCheckpoint();
       return respond({ saved: true, state: projectOperationalState(confirmed,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: db.dedicated, canonicalCompanyId: company, transactionalRecords: true });
     }
@@ -289,8 +296,7 @@ export async function PUT(request: NextRequest) {
     const confirmedRows = await response.json() as { payload?: StatePayload }[];
     const confirmed = confirmedRows[0]?.payload;
     if (!confirmed || Number(confirmed._revision || 0) !== currentRevision + 1) {
-      const latest = await readState(db, id,company);
-      return respond({ error: "A base online foi alterada durante esta gravação.", conflict: true, state: projectOperationalState(latest,session,p=>hasPermission(session,p as Permission)) }, { status: 409 });
+      return await writeConflict();
     }
     scheduleCheckpoint();
     return respond({ saved: true, state: projectOperationalState(confirmed,session,p=>hasPermission(session,p as Permission)), dedicatedDatabase: db.dedicated, canonicalCompanyId: company });

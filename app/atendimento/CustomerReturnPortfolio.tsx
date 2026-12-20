@@ -43,7 +43,7 @@ export function CustomerReturnPortfolio({companyId,companyName,onStart}:{company
  return <section className={styles.panel} aria-label="Carteira de clientes para retorno">
   <h2>Carteira para retorno</h2>
   <p>Clientes de toda a base que vale procurar agora: orçamento sem resposta, PMOC vencendo, manutenção preventiva, quem está sem serviço há muito tempo e cadastros que nunca compraram. Não depende de o cliente já ter conversado pelo WhatsApp.</p>
-  <p><small>Nada é enviado por aqui. “Abrir conversa” confere o WhatsApp do cliente e deixa um texto sugerido no campo de mensagem; a equipe revisa e aperta Enviar. Ficam de fora clientes inativos, sem telefone, com telefone repetido em outro cadastro, com OS em aberto e quem pediu para não receber mensagens.</small></p>
+  <p><small>Nada é enviado por aqui. “Abrir conversa” confere o WhatsApp do cliente e deixa um texto sugerido no campo de mensagem; a equipe revisa e aperta Enviar. Ficam de fora clientes inativos, sem telefone, com telefone repetido em outro cadastro, com OS ou orçamento em andamento e quem pediu para não receber mensagens.</small></p>
   <div className={prospect.fields}>
    <label>Mostrar<select disabled={busy} value={kind} onChange={e=>{setKind(e.target.value as ReturnKind|"");reset();}}><option value="">Todos os motivos</option>{returnKinds.map(k=><option key={k} value={k}>{returnKindLabels[k]}</option>)}</select></label>
    <label>Orçamento parado há<select disabled={busy} value={quote} onChange={e=>{setQuote(Number(e.target.value));reset();}}>{quoteWindows.map(d=><option key={d} value={d}>{d} dias ou mais</option>)}</select></label>
@@ -54,7 +54,7 @@ export function CustomerReturnPortfolio({companyId,companyName,onStart}:{company
   {notice&&<p role="status">{notice}</p>}
   {data&&<>
    <div className={prospect.metrics}>{returnKinds.map(k=><article key={k}><span><small>{returnKindLabels[k]}</small><strong>{data.summary.byKind[k]}</strong></span></article>)}</div>
-   <p>{data.summary.rows} de {data.summary.customers} clientes para procurar{data.summary.quotedCents?` · ${money(data.summary.quotedCents)} em orçamentos sem resposta`:""}. Fora da lista: {data.summary.skipped.openOrder} com OS em aberto, {data.summary.skipped.noPhone} sem telefone, {data.summary.skipped.sharedPhone} com telefone repetido, {data.summary.skipped.inactive} inativos.{data.hiddenOptOut?` ${data.hiddenOptOut} desta página não aparecem porque pediram para não receber mensagens.`:""}</p>
+   <p>{data.summary.rows} de {data.summary.customers} clientes para procurar{data.summary.quotedCents?` · ${money(data.summary.quotedCents)} em orçamentos sem resposta`:""}. Fora da lista: {data.summary.skipped.openOrder} com OS em aberto, {data.summary.skipped.openQuote} com orçamento em andamento, {data.summary.skipped.noPhone} sem telefone, {data.summary.skipped.sharedPhone} com telefone repetido, {data.summary.skipped.inactive} inativos.{data.hiddenOptOut?` ${data.hiddenOptOut} desta página não aparecem porque pediram para não receber mensagens.`:""}</p>
    {data.items.length===0&&<p>Nenhum cliente para procurar com estes filtros.</p>}
    {data.items.length>0&&<div className={prospect.tableWrap}><table><thead><tr><th>Cliente</th><th>Motivo</th><th>Data</th><th>Ações</th></tr></thead><tbody>{data.items.map(row=><tr key={row.customerId}>
     <td>{row.customerName}<br/><small>{maskPhone(row.phone)}{row.financialAlert?" · Confira o financeiro antes":""}</small></td>

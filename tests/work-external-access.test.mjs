@@ -90,5 +90,5 @@ test("gravação de obras só usa colunas comuns ao Neon e ao Supabase",async()=
   assert.doesNotMatch(route,/\bupdated_by\b/);
   assert.match(route,/updatedBy:auth\.session\.username/);
   assert.match(route,/JSON\.stringify\(\{id,payload,updated_at:payload\.updatedAt\}\)/);
-  assert.match(route,/JSON\.stringify\(\{ id, payload, updated_at: now \}\)/);
+  assert.match(route,/JSON\.stringify\(\{payload,updated_at:now\}\)/);
 });

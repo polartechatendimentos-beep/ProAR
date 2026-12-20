@@ -1,3 +1,4 @@
+import { classifyClosedChatInbound, recordChatInbound, reopenChatForInbound } from "../../../../../../lib/chatdesk-reopen";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const pushEvents:PushInbound[]=[];
     let pushScheduled=false;
     for (const event of events) {
+      const receivedAt=Date.now();
       const triage = localTriage(event.text);
       const sector = configuredChatDepartment(settings.profile, triage.sector);
       const pilot = Boolean(settings.botEnabled && settings.botActivatedAt && settings.botTestPhone && settings.botTestPhone === event.phone
@@ -58,18 +60,21 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
         next.optOut ||= triage.optOut;
         if(triage.optOut||isMarketingRefusal(event.text)){const revoked=revokeMarketingConsent(next,"local-assistant",new Date().toISOString(),"customer_optout",{id:event.id,at:event.at});if(revoked){next.marketingConsent=revoked.marketingConsent;next.marketingConsentHistory=revoked.marketingConsentHistory;}}
+        const disposition = classifyClosedChatInbound(next,event.at,receivedAt);
         const contextualDetail = settings.botEnabled && settings.botActivatedAt && (!settings.botTestPhone || settings.botTestPhone === event.phone)
           && triage.sector === "Geral" && previous?.messages.some(message => message.direction === "out" && message.actor === "local-assistant"
             && Date.now() - Date.parse(message.at) < 30 * 60_000);
-        if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
-        if (next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
-        next.messages.push({ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
-        if (freshContext && !next.optOut && !next.assignee && (!next.botPaused || next.assistantHandoffAt)) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
-        next.updatedAt = new Date().toISOString();
+        if (disposition==="regular" && !next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
+        if (disposition==="reopen") reopenChatForInbound(next);
+        recordChatInbound(next,{ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(freshPilot && disposition!=="historical" ? { pilotTurn: true } : {}) },disposition==="historical");
+        if (disposition!=="historical" && (disposition!=="reopen" || !next.intake) && freshContext && !next.optOut && !next.assignee && (!next.botPaused || next.assistantHandoffAt)) next.intake = updateServiceIntake(next.intake, next.messages.filter(message=>!message.historicalInbound), event.id);
+        if (disposition!=="historical") next.updatedAt = new Date().toISOString();
         return next;
       });
       // Runs on redelivery too: if the chat write succeeded but the agenda failed, retry safely.
       const chat = result.chat;
+      if (chat && (chat.messages.some(message=>message.direction==="in"&&message.id===event.id&&message.historicalInbound)
+        || classifyClosedChatInbound(chat,event.at,receivedAt)==="historical")) continue;
       if(result.changed&&chat&&chat.companyId===companyId&&chat.phone===event.phone){
         const persisted=chat.messages.find(message=>message.direction==="in"&&message.id===event.id);
         if(persisted){
@@ -83,7 +88,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       }
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
-      const newest = chat?.messages.findLast(message => message.direction === "in");
+      const newest = chat?.messages.findLast(message => message.direction === "in" && !message.historicalInbound);
       const repairReservation = !result.changed && freshContext && newest?.id === event.id && (!pilot || newest.pilotTurn)
         && !chat?.messages.some(message => message.id === botId);
       const mayReply = result.changed || repairReservation;
@@ -105,15 +110,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       // Reserve ownership in the conversation as well as in the outbox. A human
       // claim that wins the optimistic write prevents this automatic response.
       const reserved = await changeChat(companyId, event.phone, current => {
-        if (!current || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
-        if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
+        if (!current || current.stage==="Concluído" || classifyClosedChatInbound(current,event.at,receivedAt)==="historical" || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
+        if (current.messages.findLast(message => message.direction === "in" && !message.historicalInbound)?.id !== event.id) return null;
+        const activeMessages=current.messages.filter(message=>!message.historicalInbound);
         const menu = settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed
-          ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
+          ? welcomeMenuReply(settings.companyName,activeMessages,event) : null;
         const flow = !menu && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
-        const basePlan = current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
+        const basePlan = current.botPaused ? handoffSupplementPlan({...current,messages:activeMessages}, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
-          ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
-            : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
+          ? contextual ? pilotReplyPlan(activeMessages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
+            : eventReplyPlan(activeMessages, event.id, settings.botActivatedAt)
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
         const faq = !menu && !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
@@ -134,7 +140,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (menu?.sector) next.sector=configuredChatDepartment(settings.profile,menu.sector);
         if (flow) {
           if(flow.targetSector)next.sector=configuredChatDepartment(settings.profile,flow.targetSector);
-          if(flow.targetStage)next.stage=flow.targetStage;
+          if(flow.targetStage){next.stage=flow.targetStage;if(next.stage==="Concluído")next.lastClosedAt=at;}
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
         if (plan.handoff) {
@@ -161,7 +167,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         const next = completeChatSend(current, botId, status, providerMessageId);
         if (freshContext && status === "accepted" && next && !next.assignee && !next.optOut && next.stage!=="Concluído"
           && (expectedHandoffAt ? next.assistantHandoffAt===expectedHandoffAt : !next.botPaused)) {
-          const newerTurn = next.messages.findLast(message => message.direction === "in")?.id !== event.id;
+          const newerTurn = next.messages.findLast(message => message.direction === "in" && !message.historicalInbound)?.id !== event.id;
           const updated = recordIntakeReply(next.intake, reservedMessage.assistantReplyKey || "", reservedMessage.text, reservedMessage.at,
             Boolean(expectedHandoffAt && !reservedMessage.assistantReplyKey?.startsWith("suplemento:")));
           if (updated && newerTurn && next.intake) updated.lastQuestion = next.intake.lastQuestion;

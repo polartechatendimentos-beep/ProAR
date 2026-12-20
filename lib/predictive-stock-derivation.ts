@@ -10,13 +10,17 @@ export function stockConsumption(book:R[]=[],now=new Date(),days=90){
  return new Map([...out].map(([id,total])=>[id,total/days]));
 }
 
-export function deriveStockDemand(products:R[],serviceOrders:R[]=[],works:R[]=[],book:R[]=[],now=new Date()):StockDemand[]{
+export function validStockHorizon(value:unknown):value is number{return typeof value==="number"&&Number.isInteger(value)&&value>=1&&value<=180;}
+
+export function deriveStockDemand(products:R[],serviceOrders:R[]=[],works:R[]=[],book:R[]=[],now=new Date(),horizonDays=30):StockDemand[]{
+ if(!validStockHorizon(horizonDays))return [];
  const daily=stockConsumption(book,now);
+ const horizonEnd=now.getTime()+horizonDays*86_400_000;
  return products.filter(p=>String(p.kind??"Produto")!=="Serviço"&&!/inativ/i.test(String(p.status??""))).map(p=>{const productId=String(p.id??p.code??"");
   // Demanda agendada: só OS e obras em aberto (concluídas já baixaram o estoque).
-  const scheduledDemand=[...serviceOrders,...works].filter(openRecord).reduce((sum,r)=>{const items=Array.isArray(r.catalogItems)?r.catalogItems:Array.isArray(r.items)?r.items:[];return sum+(items as R[]).filter(i=>String(i.id??i.productId)===productId).reduce((s,i)=>s+n(i.quantity),0)},0);
-  // Consumo previsto dos próximos 30 dias pelo ritmo dos últimos 90.
-  const consumption=Math.round((daily.get(productId)||0)*30*100)/100;
-  return{productId,name:String(p.name??p.description??productId),available:n(p.stockCurrent??p.stock),reserved:n(p.stockReserved??p.reservedStock??p.reserved),minimum:n(p.stockMin??p.minimumStock??p.minimum),scheduledDemand:scheduledDemand+consumption,horizonDays:30}}).filter(x=>x.productId);
+  const scheduledDemand=[...serviceOrders,...works].filter(r=>{const scheduled=Date.parse(String(r.date??r.scheduledAt??""));return openRecord(r)&&(!Number.isFinite(scheduled)||scheduled<=horizonEnd);}).reduce((sum,r)=>{const items=Array.isArray(r.catalogItems)?r.catalogItems:Array.isArray(r.items)?r.items:[];return sum+(items as R[]).filter(i=>i.kind!=="Serviço"&&String(i.productId??i.id)===productId).reduce((s,i)=>s+Math.max(0,n(i.quantity)),0)},0);
+  // Consumo previsto dos prazo informado pelo ritmo dos últimos 90.
+  const consumption=Math.round((daily.get(productId)||0)*horizonDays*100)/100;
+  return{productId,name:String(p.name??p.description??productId),available:n(p.stockCurrent??p.stock),reserved:n(p.stockReserved??p.reservedStock??p.reserved),minimum:n(p.stockMin??p.minimumStock??p.minimum),scheduledDemand:scheduledDemand+consumption,horizonDays}}).filter(x=>x.productId);
 }
-export function predictivePurchaseList(products:R[],serviceOrders:R[]=[],works:R[]=[],book:R[]=[],now=new Date()){return consolidatePurchaseSuggestions(deriveStockDemand(products,serviceOrders,works,book,now));}
+export function predictivePurchaseList(products:R[],serviceOrders:R[]=[],works:R[]=[],book:R[]=[],now=new Date(),horizonDays=30){return consolidatePurchaseSuggestions(deriveStockDemand(products,serviceOrders,works,book,now,horizonDays));}

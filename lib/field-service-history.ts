@@ -16,8 +16,11 @@ export function fieldServiceHistory<T extends AgendaOrder>(companyId:string,orde
  if(!companyId||orders.some(o=>o.companyId&&o.companyId!==companyId))throw Error("Dados de outra empresa.");
  if(!validAgendaDate(start)||!validAgendaDate(end)||end<start||!Number.isFinite(now))throw Error("Período inválido.");
  const today=agendaToday(new Date(now)),historyStart=shiftAgendaDate(today,-89);
+ const variants=new Map<string,Set<string>>();
+ for(const o of orders){if(!o.id?.trim())continue;const values=variants.get(o.id)??new Set<string>();values.add(JSON.stringify([o.date,o.status,o.serviceType,o.customerId,equipment(o),o.checkInAt,o.checkOutAt]));variants.set(o.id,values);}
+ const ambiguousIds=new Set([...variants].filter(([,values])=>values.size>1).map(([id])=>id));
  const seen=new Set<string>(),all:T[]=[];
- for(const o of orders){if(typeof o.id!=="string"||!o.id.trim()||seen.has(o.id))continue;seen.add(o.id);all.push(o);}
+ for(const o of orders){if(typeof o.id!=="string"||!o.id.trim()||ambiguousIds.has(o.id)||seen.has(o.id))continue;seen.add(o.id);all.push(o);}
  const history=new Map<string,{completed:number;durations:number[]}>();
  let unclassified=0;
  const groups=new Map<string,{order:T;start:number;end:number}[]>();
@@ -54,5 +57,5 @@ export function fieldServiceHistory<T extends AgendaOrder>(companyId:string,orde
   const row=history.get(type)??{completed:0,durations:[]},sorted=row.durations.sort((a,b)=>a-b),n=sorted.length;
   return {type,completed:row.completed,measured:n,medianMinutes:n>=5?Math.ceil(median(sorted)):null,planningMinutes:n>=5?Math.ceil(sorted[Math.ceil(n*.75)-1]/5)*5:null};
  });
- return {historyStart,today,estimates,unclassified,eligible,unlinked,unmeasured,returns};
+ return {historyStart,today,ambiguous:ambiguousIds.size,estimates,unclassified,eligible,unlinked,unmeasured,returns};
 }

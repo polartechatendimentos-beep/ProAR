@@ -7,6 +7,10 @@ import {hasPermission} from "../../../../lib/permissions";
 import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-confirmation";
 
+import {agendaToday} from "@/lib/agenda-calendar";
+import {crmRetentionReport,retentionWindows,type RetentionDays} from "@/lib/chatdesk-retention";
+import {readRetentionContracts} from "@/lib/chatdesk-retention-contracts";
+import {customerIdentityReview} from "@/lib/chatdesk-customer-identity";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -37,7 +41,22 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);
  if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
-  if(request.nextUrl.searchParams.get("report")==="conversion"){
+  const report=request.nextUrl.searchParams.get("report");
+  if(report==="retention"){
+   if(!access.actor.admin||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"comercial.editar")||!hasPermission(access.session,"os.visualizar"))return reply({error:"Relatório restrito à administração comercial."},403);
+   const window=request.nextUrl.searchParams.get("days")??"30";
+   if(!["30","60","90"].includes(window))return reply({error:"Use um período de 30, 60 ou 90 dias."},400);
+   const windows=retentionWindows(agendaToday(),Number(window) as RetentionDays);
+   const state=await operationalState(request,access);
+   const contracts=await readRetentionContracts(expectedStateCompany(access),windows);
+   return reply({companyId:access.companyId,revision:state._revision,report:crmRetentionReport(state,contracts,windows)});
+  }
+  if(report==="identity"){
+   if(!access.actor.admin||!hasPermission(access.session,"clientes.visualizar"))return reply({error:"Revisão de identidade restrita à administração."},403);
+   const state=await operationalState(request,access);
+   return reply({companyId:access.companyId,revision:state._revision,report:customerIdentityReview(state.customers)});
+  }
+  if(report==="conversion"){
    if(!access.actor.admin)return reply({error:"Relatório restrito à administração."},403);
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
