@@ -185,3 +185,18 @@ test("histórico exibe apenas produtos de OS concluída do cliente e da unidade 
   assert.deepEqual(context.orders.map(row=>[row.id,row.recordedParts]),[["A",[{name:"Capacitor",quantity:2}]],["B",[]]]);
   assert.deepEqual(chatCustomerContext({...state,serviceOrders:[]},phone).orders,[]);
 });
+
+test("última intervenção considera checkout, filtros e ordens além da quinta posição", async () => {
+  const {chatCustomerContext} = await import("../lib/chatdesk-actions.ts");
+  const base = {customerId:"C1",unit:"Sul",equipmentIds:["EQ"],date:"2026-12-01",tech:"Técnica A",status:"Concluída"};
+  const state = {customers:[{id:"C1",name:"Teste",phone}],moduleRecords:{},serviceOrders:[
+    {...base,id:"final",checkOutAt:"2026-12-12T15:00:00Z"},
+    {...base,id:"antiga",date:"2026-12-09"}, {...base,id:"outro",equipmentIds:["EQ2"],date:"2026-12-13"},
+    ...Array.from({length:6},(_,i)=>({...base,id:String(i),status:"Aberta",date:"2026-12-20"}))]};
+  const result = chatCustomerContext(state,phone,{unit:"Sul",equipmentId:"EQ"});
+  assert.equal(result.orders.some(row=>row.id==="final"),false);
+  assert.equal(result.latestCompleted.id,"final");
+  assert.equal(result.latestCompleted.tech,"Técnica A");
+  assert.equal(chatCustomerContext(state,phone,{unit:"Norte"}).latestCompleted,undefined);
+  assert.equal(chatCustomerContext({...state,serviceOrders:[]},phone).latestCompleted,undefined);
+});
