@@ -1,4 +1,4 @@
-import type { ChatMessage, ServiceIntake } from "./chatdesk-local";
+import type { ChatMessage, ComplaintRecord, ServiceIntake } from "./chatdesk-local";
 
 const questions = {
   applianceCount: ["Quantidade", "Quantos aparelhos precisam de atendimento?"],
@@ -98,4 +98,18 @@ export function transferDraft(messages: ChatMessage[], intake?: ServiceIntake) {
   if (outbound) lines.push("Última resposta com entrega confirmada: " + excerpt(outbound.text, 180));
   if (intake?.pending?.length) lines.push("A confirmar: " + excerpt(intake.pending.join(", "), 150));
   return lines.join("\n");
+}
+
+const complaintReplies: Record<ComplaintRecord["category"], {short:string; detail:string}> = {
+  "Execução": {short:"Vou conferir a ordem de serviço com a equipe técnica.", detail:"A equipe precisa avaliar o relato e a intervenção registrada para confirmar a causa e orientar o próximo passo."},
+  "Atraso": {short:"Vou consultar o andamento da visita com a equipe responsável.", detail:"Vou conferir a programação e se há uma previsão atualizada para informar a você."},
+  "Cobrança": {short:"Vou conferir a cobrança com o financeiro.", detail:"Vou comparar os valores do documento com as condições registradas no atendimento e solicitar a conferência de qualquer diferença."},
+  "Comunicação": {short:"Vou revisar o histórico para identificar a informação que ficou pendente.", detail:"Com essa informação, vou consultar o setor responsável e trazer a orientação pelo atendimento."}
+};
+
+export function complaintDraft(category: ComplaintRecord["category"], detailed: boolean) {
+  const reply = complaintReplies[category];
+  if (!reply) return "";
+  const opening = "Entendi sua reclamação. " + reply.short;
+  return detailed ? opening + " " + reply.detail : opening;
 }
