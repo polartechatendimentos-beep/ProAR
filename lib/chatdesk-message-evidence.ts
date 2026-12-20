@@ -57,6 +57,7 @@ export function documentDispatchHistory(messages: ChatMessage[]) {
       id: message.id,
       at: message.at,
       name: message.mediaFileName?.trim() || (message.budgetDocument ? "Orçamento " + message.budgetDocument.id : "Documento sem nome registrado"),
+      budgetVersion: message.budgetDocument?.version,
       evidence: outgoingEvidence(message)
-    })).reverse();
+    })).reverse().sort((a,b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
 }
