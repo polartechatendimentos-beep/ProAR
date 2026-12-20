@@ -302,6 +302,18 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.match(blocked.text,/não enviada/);
 
   chats.delete(pilotPhone);
+  const questionTime = instant();
+  beforeConnectorGate = async () => {
+    const external = {...outgoing, data:{...outgoing.data,
+      key:{...outgoing.data.key,id:"resposta-externa",remoteJid:pilotPhone+"@s.whatsapp.net"},
+      messageTimestamp:questionTime+1}};
+    assert.equal((await webhook(external)).status,200);
+  };
+  await inbound("pergunta-respondida",pilotPhone,questionTime,"Quero instalar um ar");
+  beforeConnectorGate = undefined;
+  assert.equal(jobs.length,before);
+  assert.equal(chats.get(pilotPhone).messages.find(m=>m.id==="local:pergunta-respondida").status,"blocked-context");
+  chats.delete(pilotPhone);
   afterConnectorGate=()=>{
     const dispatching=chats.get(pilotPhone).messages.find(m=>m.id==="local:hold-after-connector");
     assert.equal(dispatching.status,"dispatching");
