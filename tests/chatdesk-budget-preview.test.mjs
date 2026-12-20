@@ -248,3 +248,21 @@ test("184 e 187: ficha do aparelho selecionado e ambientes observados em OS indi
   assert.deepEqual(lookup().equipment,[]);
   assert.deepEqual(lookup().roomHistory,[]);
 });
+
+test("59: confirmação exige local da OS mesmo quando o cadastro tem outro endereço", async () => {
+  const {prepareDeskAction} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture();
+  state.customers[0].address = "Sede fictícia";
+  const order = {id:"OS-A",customerId:"C1",service:"Manutenção",status:"Agendada",date:"2027-01-15",time:"09:00",address:""};
+  state.serviceOrders = [order];
+  const now = new Date("2027-01-10T12:00:00Z");
+  const prepare = () => prepareDeskAction(state,{kind:"confirmation",fields:["OS-A"]},"00000000-0000-4000-8000-000000000059",now);
+  assert.throws(prepare,/endereço na OS/);
+  order.address = " Unidade fictícia B ";
+  const result = prepare();
+  assert.match(result.summary,/Unidade fictícia B/);
+  assert.doesNotMatch(result.summary,/Sede fictícia/);
+  const context = chatCustomerContext(state,phone,{},now);
+  assert.equal(context.customer.address,"Sede fictícia");
+  assert.equal(context.orders[0].executionAddress,"Unidade fictícia B");
+});
