@@ -1,4 +1,4 @@
-import type { ServiceIntake } from "./chatdesk-local";
+import type { ChatMessage, ServiceIntake } from "./chatdesk-local";
 
 const questions = {
   applianceCount: ["Quantidade", "Quantos aparelhos precisam de atendimento?"],
@@ -62,4 +62,27 @@ export function intakeHandoffSummary(intake?: ServiceIntake) {
   if (intake.urgent) lines.push("Prioridade sinalizada na triagem");
   if (intake.pending?.length) lines.push("A confirmar: " + intake.pending.join(", "));
   return lines.length ? ["Resumo da triagem", ...lines].join("\n") : "";
+}
+
+export function differentConversationUnit(site: string | undefined, selected: string) {
+  const fold = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  return Boolean(site?.trim() && selected.trim() && fold(site) !== fold(selected));
+}
+
+export function transferDraft(messages: ChatMessage[], intake?: ServiceIntake) {
+  const excerpt = (value: string, limit: number) => {
+    const compact = value.trim().replace(/\s+/g, " ");
+    return compact.length <= limit ? compact : compact.slice(0, limit - 1).trimEnd() + "…";
+  };
+  const lines: string[] = [];
+  if (intake?.service) lines.push("Serviço informado: " + excerpt(intake.service, 90));
+  if (intake?.symptom) lines.push("Relato da triagem: " + excerpt(intake.symptom, 120));
+  const inbound = messages.filter(m => m.direction === "in" && m.text.trim());
+  const latest = inbound.at(-1);
+  if (latest) lines.push("Última mensagem do cliente: " + excerpt(latest.text, 230));
+  const outbound = messages.findLast(m => m.direction === "out" && m.text.trim() &&
+    (m.deliveryStatus === "delivered" || m.deliveryStatus === "read"));
+  if (outbound) lines.push("Última resposta com entrega confirmada: " + excerpt(outbound.text, 180));
+  if (intake?.pending?.length) lines.push("A confirmar: " + excerpt(intake.pending.join(", "), 150));
+  return lines.join("\n");
 }
