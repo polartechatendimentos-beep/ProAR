@@ -68,7 +68,7 @@ async function chatPage(companyId: string, offset: number, pageSize = 100) {
   const response = await databaseFetch(`${db.url}/rest/v1/proar_state?select=payload&id=like.${chatPrefix(companyId)}*&order=updated_at.desc,id.asc&limit=${pageSize+1}&offset=${offset}`, { headers: tenantHeaders(db.key), cache: "no-store" });
   if (!response.ok) throw new Error("Fila indisponível.");
   const rows = await response.json() as { payload: ChatConversation }[];
-  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat.companyId === companyId).filter(chat => /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
+  return { items: rows.slice(0, pageSize).map(row => row.payload).filter(chat => chat?.companyId === companyId && typeof chat.phone === "string" && /^[1-9]\d{9,14}$/.test(chat.phone)), hasMore: rows.length > pageSize, nextOffset: offset + Math.min(rows.length, pageSize) };
 }
 export async function listFullVisibleChats(companyId: string, actor: ChatActor, offset: number, pageSize = 100) {
   const page = await chatPage(companyId, offset, pageSize);
