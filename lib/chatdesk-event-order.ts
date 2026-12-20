@@ -11,7 +11,8 @@ export function chronologicalMessages<T extends Timed>(messages: readonly T[]): 
 
 export function isDelayedInbound(messages: readonly Message[], at: string): boolean {
   const time = Date.parse(at);
-  return messages.some(message => message.direction === "in" && Date.parse(message.at) > time);
+  return messages.some(message => (message.direction === "in" ||
+    (message.direction === "out" && message.status === "observed")) && Date.parse(message.at) > time);
 }
 
 export function insertObservedMessage<T extends Message>(messages: readonly T[], message: T): T[] {
