@@ -227,6 +227,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   const unitName = (row: ActionRow) => typeof row.unit === "string" ? row.unit.trim() : "";
   const units = Array.from(new Set(orders.map(unitName).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const equipmentOptions = equipment.flatMap(row => typeof row.id === "string" && row.id ? [{id:row.id, name:row.name, serialNumber:row.serialNumber}] : []);
+  const selectedEquipment = filters.equipmentId && equipment.find(row => row.id === filters.equipmentId);
   const filteredOrders = orders.filter(row =>
     (!filters.unit || filters.unit === unitName(row)) &&
     (!filters.equipmentId || (Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
@@ -306,6 +307,17 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
       }
     }
   }
+  const roomHistory: {orderId:string; unit:string; room:string; date:string}[] = [];
+  if (selectedEquipment) {
+    for (const row of completed) {
+      if (!Array.isArray(row.equipmentIds) || row.equipmentIds.length !== 1 || typeof row.room !== "string" || !row.room.trim()) continue;
+      const room = row.room.trim();
+      const unit = unitName(row);
+      const previous = roomHistory.at(-1);
+      if (previous && previous.room === room && previous.unit === unit) continue;
+      roomHistory.push({orderId:String(row.id), unit, room, date:String(row.date || "")});
+    }
+  }
   const latest = completed[0];
   const latestCompleted = latest ? {
     id: String(latest.id), service: String(latest.service || ""), unit: unitName(latest),
@@ -321,8 +333,8 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
     unitQuestion: units.length > 1 ? "Qual unidade precisa de atendimento? Pode informar o nome ou o endereço da unidade?" : undefined,
-    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
-    equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
+    roomHistory, units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
+    equipment:(filters.equipmentId ? equipment.filter(row => row.id === filters.equipmentId) : equipment).slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }
 
