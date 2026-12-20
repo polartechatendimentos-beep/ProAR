@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { guidedIntake, intakeServices } from "../lib/chatdesk-guided-intake.ts";
+import { guidedIntake, repeatedDraftFields, intakeServices } from "../lib/chatdesk-guided-intake.ts";
 
 test("cada serviço começa com uma pergunta específica e usa apenas a ficha selecionada", () => {
   const first = intakeServices.map(service => guidedIntake(service).next);
@@ -17,4 +17,13 @@ test("aproveita respostas preenchidas e distingue dados faltantes de negativos",
   assert.equal(result.recorded[1].value, facts.infrastructure);
   assert.match(guidedIntake("Instalação", {...facts,address:" "}).next, /endereço/);
   assert.match(guidedIntake("PMOC", {site:"Unidade teste", applianceCount:4}).next, /ambiente/);
+});
+
+test("208 e 209 aproveitam o relato registrado e avisam sobre perguntas respondidas no rascunho", () => {
+  const guide = guidedIntake("Defeito",{operatingSymptom:"Desliga após cinco minutos"});
+  assert.match(guide.next,/sempre ou de vez em quando/);
+  assert.equal(guide.recorded[0].value,"Desliga após cinco minutos");
+  assert.deepEqual(repeatedDraftFields("Olá! O QUE ACONTECE quando voce liga o equipamento?",guide.answeredQuestions),["Sintoma"]);
+  assert.deepEqual(repeatedDraftFields(guide.next,guide.answeredQuestions),[]);
+  assert.deepEqual(repeatedDraftFields("O que acontece quando você liga o equipamento?",guidedIntake("Defeito").answeredQuestions),[]);
 });
