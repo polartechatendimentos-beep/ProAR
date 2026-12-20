@@ -280,6 +280,20 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
       && normalize(row.status) !== "cliente confirmado" && ["", "pendente"].includes(normalize(row.appointmentConfirmation)),
 
   });
+  // Include completed visits outside the five-row history shown on the card.
+  const completed = filteredOrders.filter(row => normalize(row.status) === "concluida");
+  function completionTime(row: ActionRow) {
+    const checkout = typeof row.checkOutAt === "string" ? Date.parse(row.checkOutAt) : NaN;
+    if (Number.isFinite(checkout)) return checkout;
+    const scheduled = Date.parse(String(row.date) + "T" + (row.time || "00:00") + ":00-03:00");
+    return Number.isFinite(scheduled) ? scheduled : -Infinity;
+  }
+  completed.sort((a,b) => completionTime(b) - completionTime(a));
+  const latest = completed[0];
+  const latestCompleted = latest ? {
+    id: String(latest.id), service: String(latest.service || ""), unit: unitName(latest),
+    date: String(latest.date || ""), tech: typeof latest.tech === "string" ? latest.tech.trim() : "",
+  } : undefined;
   const priorities = ["Urgente", "Alta", "Normal", "Baixa"];
   const waitingVisits = filteredOrders.filter(awaitsFirstVisit).map(row => {
     const priority = priorities.find(value => normalize(value) === normalize(row.priority)) || "Normal";
@@ -289,7 +303,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
-    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder),
+    units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }
