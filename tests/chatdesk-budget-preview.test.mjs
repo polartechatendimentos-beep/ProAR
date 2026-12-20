@@ -200,3 +200,22 @@ test("última intervenção considera checkout, filtros e ordens além da quinta
   assert.equal(chatCustomerContext(state,phone,{unit:"Norte"}).latestCompleted,undefined);
   assert.equal(chatCustomerContext({...state,serviceOrders:[]},phone).latestCompleted,undefined);
 });
+
+test("197 identifica equipe por equipamento e conta uma participação por OS", async () => {
+  const {chatCustomerContext} = await import("../lib/chatdesk-actions.ts");
+  const base = {customerId:"C",equipmentIds:["EQ"],unit:"Sul",status:"Concluída",employeeId:"A",tech:"Ana"};
+  const state = {customers:[{id:"C",phone}],moduleRecords:{
+    Equipamentos:[{id:"EQ",customerId:"C"}], "Funcionários":[{id:"B",name:"Bia"}]
+  },serviceOrders:[
+    {...base,id:"1",date:"2026-11-01",technicianIds:["A","B","B"]},
+    {...base,id:"2",date:"2026-12-01"}, {...base,id:"3",unit:"Norte"},
+    {...base,id:"4",customerId:"Outro"}, {...base,id:"5",equipmentIds:["Outro"]},
+    {...base,id:"6",status:"Aberta"}
+  ]};
+  const filters = {unit:"Sul",equipmentId:"EQ"};
+  assert.deepEqual(chatCustomerContext(state,phone,filters).equipmentTechnicians,[
+    {key:"id:A",name:"Ana",visits:2,latestOrder:"2"}, {key:"id:B",name:"Bia",visits:1,latestOrder:"1"}
+  ]);
+  assert.deepEqual(chatCustomerContext(state,phone).equipmentTechnicians,[]);
+  assert.deepEqual(chatCustomerContext({...state,serviceOrders:[]},phone,filters).equipmentTechnicians,[]);
+});
