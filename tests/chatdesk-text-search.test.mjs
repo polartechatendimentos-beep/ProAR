@@ -130,3 +130,14 @@ test("cartão preserva legenda nos filtros e identifica o arquivo ou os dois cam
   assert.equal(queueMessagePreview(doc,"visita"),doc.text+" · "+doc.mediaFileName);
   assert.equal(queueMessagePreview({...doc,text:""},"visita"),"Anexo de documento · "+doc.mediaFileName);
 });
+
+test("a fila e o destaque encontram frases quebradas entre linhas sem perder o trecho original", async () => {
+  const {messageMatches, queueMessageMatch, queueMessagePreview} = await import("../lib/chatdesk-text-search.ts");
+  const text = "📎 Revisão\r\n  final e revisao\u00a0final";
+  const query = " revisão   final ";
+  const message = {text, direction:"in", at:"2026-12-19"};
+  assert.equal(queueMessageMatch([message], query, emptyMessageFilters, false), message);
+  assert.deepEqual(messageMatches(text,query).map(([a,b])=>text.slice(a,b)), ["Revisão\r\n  final","revisao\u00a0final"]);
+  assert.equal(queueMessagePreview(message,query), text);
+  assert.deepEqual(savedAttendanceSearches([query,"revisao final"]), [query.trim()]);
+});
