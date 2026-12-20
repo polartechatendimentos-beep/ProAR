@@ -44,3 +44,13 @@ test("194 separa tentativas de documentos de acordo com o recibo de cada saída"
     ["7","Orçamento O-9","pending"],["3","Laudo.pdf","confirmed"],["2","Laudo.pdf","pending"],["1","Laudo.pdf","failed"]
   ]);
 });
+
+test("194 ordena documentos pelo horário mesmo após chegada tardia e preserva a versão de cada tentativa",()=>{
+  const base={direction:"out",mediaKind:"documento",mediaFileName:"Orçamento.pdf"};
+  const rows=documentDispatchHistory([
+    {...base,id:"nova",at:"2026-12-18T15:00:00Z",budgetDocument:{id:"OR-1",version:"rev2"}},
+    {...base,id:"antiga",at:"2026-12-17T15:00:00Z",budgetDocument:{id:"OR-1",version:"rev1"}},
+    {...base,id:"legado",at:""}
+  ]);
+  assert.deepEqual(rows.map(row=>[row.id,row.budgetVersion]),[["nova","rev2"],["antiga","rev1"],["legado",undefined]]);
+});
