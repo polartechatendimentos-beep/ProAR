@@ -233,3 +233,18 @@ test("pergunta pela unidade somente com múltiplas unidades visíveis do mesmo c
   state.customers.push({id:"C3", phone});
   assert.equal(question(), undefined);
 });
+
+test("184 e 187: ficha do aparelho selecionado e ambientes observados em OS individuais", () => {
+  const state = fixture();
+  state.moduleRecords.Equipamentos = Array.from({length:7}, (_, i) => ({id:"E"+i,customerId:"C1"}));
+  state.serviceOrders = ["Sala A","Sala B","Sala B","Sala compartilhada"].map((room,i) => ({
+    id:"OS"+i, customerId:"C1", equipmentIds:i === 3 ? ["E6","E5"] : ["E6"],
+    status:"Concluída", unit:"Sul", room, date:"2026-12-0"+(i+1), time:"10:00"
+  }));
+  const lookup = () => chatCustomerContext(state,phone,{equipmentId:"E6"});
+  assert.deepEqual(lookup().equipment.map(row=>row.id), ["E6"]);
+  assert.deepEqual(lookup().roomHistory.map(row=>[row.room,row.orderId]), [["Sala B","OS2"],["Sala A","OS0"]]);
+  state.moduleRecords.Equipamentos = [];
+  assert.deepEqual(lookup().equipment,[]);
+  assert.deepEqual(lookup().roomHistory,[]);
+});
