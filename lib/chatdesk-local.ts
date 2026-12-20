@@ -616,8 +616,14 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   const since = !aside && !value.includes("?") && symptomContext && value.match(/\b(?:desde\s+[^,;.!?\n]{2,48}|h[áa]\s+(?:\d{1,3}|um[aa]?|dois|três)\s+(?:dias?|semanas?|meses?|horas?))/iu)?.[0]
     || (answeringOnset && !aside && !event.mediaKind && shortOnset.test(clue) ? value : undefined);
   if (since) facts.since = compact(since);
-  const preference = value.match(/\b(?:de manhã|à tarde|à noite|amanhã|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|domingo)\b(?:\s+(?:de manhã|à tarde|à noite))?/iu)?.[0];
-  if (preference && !since) facts.preference = compact(preference);
+  const mentionsPeriod = /(?:^|[^\p{L}\p{N}])(?:de manhã|à tarde|à noite|amanhã|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|domingo)(?![\p{L}\p{N}])/iu.test(value);
+  const schedulingAnswer = recentPrompt && /(?:prefer|qual.*(?:dia|horario|periodo))/.test(normalized(before.text));
+  const explicitPreference = /\b(?:prefiro|preferimos|minha preferencia|so posso|so consigo)\b/.test(clue);
+  const barePeriod = /^(?:de manha|a tarde|a noite|amanha|(?:segunda|terca|quarta|quinta|sexta)-feira|sabado|domingo)(?: (?:de manha|a tarde|a noite))?[.!]?$/.test(clue);
+  if (!since && !value.includes("?") && (explicitPreference || schedulingAnswer || barePeriod) &&
+      (mentionsPeriod || /\b\d{1,2}(?:h(?:\d{2})?|:\d{2})\b/i.test(value))) {
+    facts.preference = compact(value);
+  }
   if (event.mediaKind) facts.media = event.mediaKind;
   if (before?.text && usefulQuestion(before.text) && !facts.lastQuestion) facts.lastQuestion = usefulQuestion(before.text);
   if (facts.lastQuestion && (
