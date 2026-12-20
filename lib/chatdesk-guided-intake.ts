@@ -37,6 +37,7 @@ export function guidedIntake(service: IntakeService, intake?: ServiceIntake) {
 }
 
 export function equipmentRoomQuestion(intake?: ServiceIntake) {
+  if (intake?.multipleAppliancesReported) return "Qual serviço precisa ser feito em cada aparelho e em qual ambiente ele está?";
   if (!intake?.applianceCount || intake.applianceCount < 2) return "";
   return "Em qual ambiente está cada um dos " + intake.applianceCount +
     " aparelhos? Se puder, identifique cada um pelo modelo ou pela capacidade.";
@@ -58,6 +59,7 @@ export function intakeHandoffSummary(intake?: ServiceIntake) {
     return (typeof value === "string" && value.trim()) || typeof value === "number"
       ? [label + ": " + String(value).trim()] : [];
   });
+  if (intake.multipleAppliancesReported) lines.push("Aparelhos em ambientes distintos: conferir o serviço de cada um");
   if (intake.labelInaccessible) lines.push("Etiqueta inacessível");
   if (intake.urgent) lines.push("Prioridade sinalizada na triagem");
   if (intake.pending?.length) lines.push("A confirmar: " + intake.pending.join(", "));
