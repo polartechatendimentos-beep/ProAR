@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatBudgetPreviews } from "../lib/chatdesk-actions.ts";
+import { chatBudgetPreviews, chatCustomerContext } from "../lib/chatdesk-actions.ts";
 import { budgetVersion } from "../lib/chatdesk-budget-version.ts";
 import { budgetPdf } from "../lib/chatdesk-budget-pdf.ts";
 import { compareChatBudgets } from "../lib/chatdesk-budget-comparison.ts";
@@ -218,4 +218,18 @@ test("197 identifica equipe por equipamento e conta uma participação por OS", 
   ]);
   assert.deepEqual(chatCustomerContext(state,phone).equipmentTechnicians,[]);
   assert.deepEqual(chatCustomerContext({...state,serviceOrders:[]},phone,filters).equipmentTechnicians,[]);
+});
+
+test("pergunta pela unidade somente com múltiplas unidades visíveis do mesmo cadastro", () => {
+  const state = fixture();
+  state.serviceOrders.forEach((order, index) => { order.unit = ["Centro", "Outro cliente", "Centro"][index]; });
+  const question = () => chatCustomerContext(state, phone).unitQuestion;
+  assert.equal(question(), undefined);
+  state.serviceOrders[2].unit = "Norte";
+  assert.match(question(), /Qual unidade/);
+  assert.doesNotMatch(question(), /Centro|Norte|Outro cliente/);
+  assert.equal(chatCustomerContext(state, "5517999991111").unitQuestion, undefined);
+  assert.equal(chatCustomerContext({...state, serviceOrders: []}, phone).unitQuestion, undefined);
+  state.customers.push({id:"C3", phone});
+  assert.equal(question(), undefined);
 });
