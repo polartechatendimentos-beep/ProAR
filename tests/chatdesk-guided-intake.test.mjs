@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { guidedIntake, repeatedDraftFields, intakeServices } from "../lib/chatdesk-guided-intake.ts";
+import { complaintDraft, guidedIntake, repeatedDraftFields, intakeServices } from "../lib/chatdesk-guided-intake.ts";
 
 test("cada serviço começa com uma pergunta específica e usa apenas a ficha selecionada", () => {
   const first = intakeServices.map(service => guidedIntake(service).next);
@@ -26,4 +26,15 @@ test("208 e 209 aproveitam o relato registrado e avisam sobre perguntas respondi
   assert.deepEqual(repeatedDraftFields("Olá! O QUE ACONTECE quando voce liga o equipamento?",guide.answeredQuestions),["Sintoma"]);
   assert.deepEqual(repeatedDraftFields(guide.next,guide.answeredQuestions),[]);
   assert.deepEqual(repeatedDraftFields("O que acontece quando você liga o equipamento?",guidedIntake("Defeito").answeredQuestions),[]);
+});
+
+test("211–213 oferecem encaminhamento revisável conforme a categoria",()=>{
+  for (const [category,expected] of [["Atraso",/visita/],["Execução",/ordem de serviço/],["Comunicação",/histórico/],["Cobrança",/financeiro/]]) {
+    const short=complaintDraft(category,false);
+    const long=complaintDraft(category,true);
+    assert.match(short,expected);
+    assert.ok(long.startsWith(short) && long.length>short.length);
+  }
+  assert.match(complaintDraft("Execução",true),/avaliar.*confirmar a causa/);
+  assert.equal(complaintDraft("Desconhecida",true),"");
 });
