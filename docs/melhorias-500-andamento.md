@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 183 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–60, 69, 71, 79, 100–104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 97 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–165, 169, 171–180, 181–185, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 184 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 166–168, 170, 186–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 96 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -871,3 +871,9 @@ Os três itens estão parcialmente validados. Passaram 74 testes locais em nove 
 A ficha de um único cliente com duas ou mais unidades no histórico de OS oferece uma pergunta genérica para o rascunho quando ainda falta identificar a unidade. A ação depende do callback de composição e do filtro carregado. Commits a2363278 (contexto), 332ccd8a (ficha) e 4f01c1af (regressão).
 
 51 testes locais aprovados nas suítes de evidência de mensagens, prévia e envio de orçamento, perfil e inbound. O cenário novo cobre unidade única, outra unidade do mesmo cliente, OS de outro cadastro, telefone ausente ou ambíguo e histórico vazio. Nenhuma mensagem real enviada. Item 54 parcialmente validado. Falta percorrer o fluxo com perfis distintos na prévia. A rota /atendimento da prévia respondeu HTTP 402 DEPLOYMENT_DISABLED em 20/12. Entrega conjunta pendente.
+
+### 20/12/2026 — Atendimento 103, encaminhamento financeiro
+
+O webhook já encaminhava termos como boleto e PIX conforme o perfil da empresa. A triagem passou a reconhecer também recibos, faturas, duplicatas, reembolsos e estornos. No teste do webhook com armazenamento simulado, uma nova conversa pedindo segunda via de recibo entrou no Financeiro, sem disparo. Os testes mantiveram a segunda via de contrato no PMOC e a urgência técnica com prioridade sobre o estorno.
+
+52 testes locais passaram nas suítes de inbound, perfil, evidência de mensagens, prévia de orçamento e envio simulado. Classificação parcial para o item 103. Falta verificar a fila na interface com os perfis autorizados. A prévia de Atendimento retornou HTTP 402 DEPLOYMENT_DISABLED em 20/12.
