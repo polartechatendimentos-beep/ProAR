@@ -1,13 +1,19 @@
+function foldCharacter(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+}
+
+const foldSearch = (value: string) => foldCharacter(value).replace(/\s+/gu, " ").trim();
+
 /** Keep UTF-16 offsets into the original message for highlighting. */
 export function messageMatches(text: string, query: string, limit = Infinity): [number, number][] {
-  const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
-  const term = fold(query.trim());
+  const term = foldSearch(query);
   if (!term) return [];
   let searchable = "";
   const offsets: number[] = [];
   let offset = 0;
   for (const char of text) {
-    const segment = fold(char);
+    const space = /\s/u.test(char);
+    const segment = space ? (searchable.endsWith(" ") ? "" : " ") : foldCharacter(char);
     searchable += segment;
     for (let i = 0; i < segment.length; i++) offsets.push(offset);
     offset += char.length;
@@ -60,7 +66,6 @@ export function hasMessageFilters(filters: typeof emptyMessageFilters) {
   return Boolean(filters.from || filters.to || filters.media || filters.sender.trim());
 }
 
-const foldSearch = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
 
 export function matchesQueuePhone(stored: string, query: string) {
   const input = query.trim();
