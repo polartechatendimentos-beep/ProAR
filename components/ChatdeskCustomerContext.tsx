@@ -17,7 +17,7 @@ function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; sho
   </li>)}</ul>;
 }
 export type WaitingAppointment = {order:string;technicians:{id:string;name:string}[];duration:string};
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];latestCompleted?:{id:string;service:string;unit:string;date:string;tech:string};filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
 function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
@@ -165,6 +165,10 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,
               <button type="submit">Inserir aviso no rascunho</button>
             </form></details>}
         </article>)}</details>}
+      {data.latestCompleted && <article><strong>Última OS concluída · {data.latestCompleted.id}</strong>
+        <span>{data.latestCompleted.service}</span>
+        <small>{[data.latestCompleted.unit, data.latestCompleted.date && "Visita " + data.latestCompleted.date.split("-").reverse().join("/"), data.latestCompleted.tech && "Técnico: " + data.latestCompleted.tech].filter(Boolean).join(" • ")}</small>
+      </article>}
       <details open><summary>Próximas visitas</summary>{data.upcoming.length?data.upcoming.map(order=><article key={order.id}><b>{order.id}</b><span>{order.service}</span><small>{[order.unit,order.sector,order.room].filter(Boolean).join(" • ")||"Unidade não informada"} • {order.date?.split("-").reverse().join("/")} {order.time} • {order.status}</small>{order.previousVisit && <small>Horário anterior: {order.previousVisit.date.split("-").reverse().join("/")} às {order.previousVisit.time}</small>}
         {order.whatsappConfirmedAt && <small>Confirmação pelo WhatsApp do cliente em {new Date(order.whatsappConfirmedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})} (Brasília)</small>}
         {order.needsConfirmationTomorrow && <strong>Visita amanhã · confirmação pendente</strong>}
