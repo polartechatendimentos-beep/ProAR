@@ -13,6 +13,8 @@ export function outgoingEvidence(message: Pick<ChatMessage,"status"|"deliverySta
   if(message.deliveryStatus==="delivered")return {label:"Entrega confirmada",detail:"O WhatsApp informou a entrega.",tone:"confirmed"};
   if(message.deliveryStatus==="failed")return {label:"Falha na entrega",detail:"O WhatsApp informou falha. Confira antes de reenviar.",tone:"failed"};
   switch(message.status){
+    case "archive-failed": return {label:"Falha ao arquivar",detail:"O PDF não foi encaminhado ao provedor.",tone:"failed"};
+    case "blocked-context": return {label:"Envio interrompido",detail:"O contexto mudou antes da transmissão. Confira a revisão e a conversa.",tone:"neutral"};
     case "observed": return {label:"Envio registrado pelo WhatsApp",detail:"O WhatsApp registrou a mensagem da equipe e ainda não informou a entrega.",tone:"pending"};
     case "dispatching": return {label:"Envio em andamento",detail:"A tentativa chegou à etapa de envio. O WhatsApp ainda não confirmou.",tone:"pending"};
     case "processing": return {label:"Processamento registrado",detail:"O ProAR registrou a tentativa. O envio ainda não foi confirmado.",tone:"pending"};
@@ -57,6 +59,7 @@ export function documentDispatchHistory(messages: ChatMessage[]) {
       id: message.id,
       at: message.at,
       name: message.mediaFileName?.trim() || (message.budgetDocument ? "Orçamento " + message.budgetDocument.id : "Documento sem nome registrado"),
+      fileType: message.budgetDocument ? "PDF" : message.mediaFileName?.trim().match(/\.([a-z0-9]{1,10})$/i)?.[1].toUpperCase(),
       budgetVersion: message.budgetDocument?.version,
       evidence: outgoingEvidence(message)
     })).reverse().sort((a,b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
