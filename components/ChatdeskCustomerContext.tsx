@@ -17,7 +17,7 @@ function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; sho
   </li>)}</ul>;
 }
 export type WaitingAppointment = {order:string;technicians:{id:string;name:string}[];duration:string};
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];latestCompleted?:{id:string;service:string;unit:string;date:string;tech:string};filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];upcoming:Order[];units:string[];equipmentOptions:{id:string;name?:string;serialNumber?:string}[];equipmentTechnicians?:{key:string;name:string;visits:number;latestOrder:string}[];latestCompleted?:{id:string;service:string;unit:string;date:string;tech:string};filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
 function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
@@ -165,6 +165,9 @@ export function ChatdeskCustomerContext({companyId,phone,onAction,onInsertVisit,
               <button type="submit">Inserir aviso no rascunho</button>
             </form></details>}
         </article>)}</details>}
+      {!!data.equipmentTechnicians?.length && <article><strong>Técnicos com OS concluída neste equipamento</strong>
+        {data.equipmentTechnicians.map(person => <span key={person.key}>{person.name} · {person.visits} {person.visits === 1 ? "visita" : "visitas"} · Última OS {person.latestOrder}</span>)}
+      </article>}
       {data.latestCompleted && <article><strong>Última OS concluída · {data.latestCompleted.id}</strong>
         <span>{data.latestCompleted.service}</span>
         <small>{[data.latestCompleted.unit, data.latestCompleted.date && "Visita " + data.latestCompleted.date.split("-").reverse().join("/"), data.latestCompleted.tech && "Técnico: " + data.latestCompleted.tech].filter(Boolean).join(" • ")}</small>
