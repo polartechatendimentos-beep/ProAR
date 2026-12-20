@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {latestChatEvidence,outgoingEvidence} from "../lib/chatdesk-message-evidence.ts";
+import {documentDispatchHistory,latestChatEvidence,outgoingEvidence} from "../lib/chatdesk-message-evidence.ts";
 
 test("aceitação e processamento nunca são mostrados como entrega",()=>{
   assert.equal(outgoingEvidence({status:"processing"}).label,"Processamento registrado");
@@ -30,4 +30,17 @@ test("última entrada e saída vêm do histórico e notas não são respostas",(
   assert.equal(info.outboundPrecedesInbound,true);
   assert.equal(latestChatEvidence([]).incoming,undefined);
   assert.equal(latestChatEvidence(rows.slice(0,2)).outbound,undefined);
+});
+
+test("194 separa tentativas de documentos de acordo com o recibo de cada saída",()=>{
+  const base={direction:"out",mediaKind:"documento",mediaFileName:"Laudo.pdf",at:"2026-12-01T12:00:00Z"};
+  const docs=documentDispatchHistory([
+    {...base,id:"1",deliveryStatus:"failed"}, {...base,id:"2",status:"observed"},
+    {...base,id:"3",deliveryStatus:"read"}, {...base,id:"4",direction:"in"},
+    {...base,id:"5",direction:"note"}, {...base,id:"6",mediaKind:"foto"},
+    {...base,id:"7",mediaKind:undefined,mediaFileName:"",budgetDocument:{id:"O-9"},status:"accepted"}
+  ]);
+  assert.deepEqual(docs.map(row=>[row.id,row.name,row.evidence.tone]),[
+    ["7","Orçamento O-9","pending"],["3","Laudo.pdf","confirmed"],["2","Laudo.pdf","pending"],["1","Laudo.pdf","failed"]
+  ]);
 });
