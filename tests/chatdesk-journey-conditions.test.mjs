@@ -15,3 +15,14 @@ test('blocks missing, conflicting or ineligible rows',()=>{
  assert.deepEqual(result.postSale,[]);
  assert.deepEqual(filterJourneyCandidates(groups,[row(a,{customerId:null})],{source:'',requireCustomer:true}).recovery,[]);
 });
+
+test('V99: uma restrição em outro formato do mesmo número ainda bloqueia o candidato',()=>{
+ const number='5517990000003';
+ const candidates={recovery:[{phone:number}],postSale:[],maintenance:[],reactivation:[],loyalty:[]};
+ const allowed={phone:'+55 (17) 99000-0003',customerId:'fixture',source:'WhatsApp',postSaleReviewAllowed:true};
+ const conditions={source:'WhatsApp',requireCustomer:true};
+ assert.deepEqual(filterJourneyCandidates(candidates,[allowed],conditions).recovery,candidates.recovery);
+ for(const change of [{postSaleReviewAllowed:false},{customerId:null},{source:'Site'}]){
+  assert.deepEqual(filterJourneyCandidates(candidates,[allowed,{...allowed,phone:'(17) 99000-0003',...change}],conditions).recovery,[]);
+ }
+});

@@ -6,7 +6,7 @@ Base comparada: 6d5446d044e009a7c06adb8bf41bc44448e9ef8d. Este lote usa o CRM e 
 |---|---|---|
 | V97 | Implementada neste PR, pendente de homologação | Consulta administrativa somente leitura por cadastro da empresa, documento numérico válido, e-mail e telefones normalizados em campos alternativos; coincidência de contato não comprova identidade. IDs repetidos são reportados separadamente. |
 | V98 | Reuso encontrado, não homologado | `chatdesk-campaign-audience.ts` filtra por empresa e faz prévia. Conferir filtros, paginação e suíte com empresas distintas. |
-| V99 | Reuso encontrado, não homologado | `chatdesk-journey-conditions.ts` e `chatdesk-journey-preview.ts` dão base para condições e simulação. Conferir o editor e ramificações de ponta a ponta. |
+| V99 | Condições e simulação verificadas com dados fictícios; homologação pendente | Formatos diferentes do mesmo telefone não duplicam a prévia nem deixam de aplicar restrições de um cadastro equivalente. Não ativa ou envia mensagens. |
 | V100 | Reuso encontrado, não homologado | `chatdesk-marketing-consent.ts` e `chatdesk-broadcast-draft.ts` tratam elegibilidade da prévia. Testar janela, revogação e frequência, sem envio real. |
 | V101 | Parcial neste PR | Carteira existente exclui OS abertas; agora também separa orçamento ativo, considera telefones secundários e prioriza a data real de conclusão quando registrada. A data da OS concluída permanece como fallback legado. Ainda falta reconciliar contratos e histórico da #464. |
 | V102 | Implementada neste lote, pendente de homologação | Relatório por fontes separadas, períodos equivalentes e ID único; contratos opcionais e sem inferir renovação. |

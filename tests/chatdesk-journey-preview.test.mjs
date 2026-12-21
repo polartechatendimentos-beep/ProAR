@@ -16,3 +16,10 @@ test('selected journey is simulated independently',()=>{
  assert.equal(result.total,2);
  assert.equal(result.overlap,0);
 });
+
+test('V99: a prévia deduplica formatos brasileiros e ignora números malformados',()=>{
+ const result=journeyPreview({recovery:[a,{phone:'(17) 99000-0000'},{phone:'ramal 5517990000002'}],postSale:[{phone:'+55 (17) 99000-0000'},b],maintenance:[],reactivation:[],loyalty:[]},'all');
+ assert.equal(result.total,2);
+ assert.equal(result.overlap,1);
+ assert.deepEqual(result.counts.map(x=>x.candidates),[1,2,0,0,0]);
+});
