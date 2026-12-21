@@ -148,6 +148,7 @@ import { duplicateOrderItems } from "@/lib/order-guards";
 import { lastPurchaseCost, priceAdjustmentPlan, type PriceChange } from "@/lib/price-adjustment";
 import { budgetDiscountCheck, installmentPlan, installmentText } from "@/lib/budget-pricing";
 import { budgetExpiry, budgetFunnel } from "@/lib/budget-insights";
+import { applyBudgetOption, budgetAwaitsOptionChoice, budgetOptionItemTotal, budgetOptionsOf, budgetOptionsProblem, budgetOptionsSummary, buildBudgetOptions, DEFAULT_RECOMMENDED_TIER, emptyTierDrafts, hasBudgetOptions, recommendedBudgetOption, tierDraftsFromRecord, type BudgetOption, type BudgetTierDraft, type BudgetTierId } from "@/lib/budget-options";
 import { serviceIndicators } from "@/lib/service-indicators";
 import { monthlyOrderSeries } from "@/lib/demand-trends";
 import ServiceQualityPanel from "@/components/ServiceQualityPanel";
@@ -515,9 +516,14 @@ async function prepareCatalogImage(file: File): Promise<{dataUrl:string;name:str
 
 const companyIdFromCnpj = (cnpj: string) => normalizeCnpj(cnpj) || `empresa-${Date.now()}`;
 
+type ClientBudgetDecision = { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string; optionId?: BudgetTierId; optionLabel?: string; optionTotal?: number };
 type ModuleRecord = {
   lossReason?: string;
-  clientApproval?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string };
+  clientApproval?: ClientBudgetDecision;
+  /** Orçamento com opções (Bom, Melhor, Ótimo); purchaseItems/value guardam a opção escolhida ou a recomendada. */
+  quoteOptions?: BudgetOption<PurchaseItem>[];
+  recommendedOption?: BudgetTierId;
+  chosenOption?: BudgetTierId;
   sourceBudgetId?: string;
   tracking?: TenderTracking;
   procurement?: ProcurementData;
@@ -1677,6 +1683,56 @@ function BudgetPricingPanel({cart,catalog,discount,surcharge,total,customer,onAd
   </>;
 }
 
+/** Orçamento com opções (Bom, Melhor, Ótimo): `cart` é sempre a opção aberta; as outras ficam guardadas aqui. */
+function useBudgetTiers(cart:PurchaseItem[],setCart:(items:PurchaseItem[])=>void,discount:number,surcharge:number,setNotice:(text:string)=>void){
+  const [on,setOn]=useState(false);
+  const [active,setActive]=useState(0);
+  const [drafts,setDrafts]=useState<BudgetTierDraft<PurchaseItem>[]>(()=>emptyTierDrafts<PurchaseItem>());
+  const [recommended,setRecommended]=useState<BudgetTierId>(DEFAULT_RECOMMENDED_TIER);
+  const reset=()=>{setOn(false);setDrafts(emptyTierDrafts<PurchaseItem>());setActive(0);setRecommended(DEFAULT_RECOMMENDED_TIER);};
+  const current=():BudgetTierDraft<PurchaseItem>[]=>drafts.map((draft,index)=>index===active?{...draft,items:cart}:draft);
+  const total=(items:PurchaseItem[])=>Math.max(0,items.reduce((sum,item)=>sum+budgetOptionItemTotal(item),0)-discount+surcharge);
+  const switchTo=(index:number)=>{
+    if(index===active)return;
+    const tiers=current();
+    setDrafts(tiers);setCart(tiers[index].items);setActive(index);
+  };
+  const toggle=(enable:boolean)=>{
+    if(enable){
+      const next=emptyTierDrafts<PurchaseItem>();
+      next[0]={...next[0],items:cart};
+      setDrafts(next);setActive(0);setRecommended(DEFAULT_RECOMMENDED_TIER);setOn(true);
+      setNotice(cart.length?"Opções ligadas. Os itens que já estavam ficaram na opção Bom; monte Melhor e Ótimo nas abas.":"Opções ligadas. Monte cada opção na sua aba.");
+      return;
+    }
+    const tiers=current(),kept=tiers[active];
+    if(tiers.some((draft,index)=>index!==active&&draft.items.length)&&!window.confirm(`Desligar as opções? O orçamento fica só com a opção ${kept.label}, e as outras saem deste rascunho.`))return;
+    reset();setCart(kept.items);
+  };
+  const copyPrevious=()=>{
+    if(active===0)return;
+    const previous=current()[active-1];
+    if(!previous.items.length){setNotice(`A opção ${previous.label} ainda não tem itens.`);return;}
+    if(cart.length&&!window.confirm(`Trocar os itens da opção ${drafts[active].label} pelos da opção ${previous.label}?`))return;
+    const stamp=Date.now();
+    setCart(previous.items.map((item,index)=>({...item,id:`ORC-ITEM-${stamp}-${index}`})));
+  };
+  const updateText=(field:"title"|"description",value:string)=>setDrafts(list=>list.map((draft,index)=>index===active?{...draft,[field]:value}:draft));
+  /** Abre um orçamento salvo no editor (com ou sem opções). */
+  const loadFrom=(record:ModuleRecord)=>{
+    if(!hasBudgetOptions(record)){reset();setCart((record.purchaseItems || []) as PurchaseItem[]);return;}
+    const saved=tierDraftsFromRecord<PurchaseItem>(record),wanted=recommendedBudgetOption(record)??DEFAULT_RECOMMENDED_TIER;
+    const open=Math.max(0,saved.findIndex(draft=>draft.id===(record.chosenOption||wanted)));
+    setOn(true);setDrafts(saved);setActive(open);setRecommended(wanted);setCart(saved[open].items);
+  };
+  const options=():BudgetOption<PurchaseItem>[]=>on?buildBudgetOptions<PurchaseItem>(current(),discount,surcharge):[];
+  /** Com opções, itens e total do registro passam a ser os da opção escolhida (ou da recomendada). */
+  const applyTo=(record:ModuleRecord,list:BudgetOption<PurchaseItem>[]):ModuleRecord=>on
+    ? applyBudgetOption({...record,quoteOptions:list,recommendedOption:recommendedBudgetOption({quoteOptions:list,recommendedOption:recommended})})
+    : {...record,quoteOptions:undefined,recommendedOption:undefined,chosenOption:undefined};
+  return {on,active,drafts,recommended,setRecommended,reset,current,total,switchTo,toggle,copyPrevious,updateText,loadFrom,options,applyTo};
+}
+
 function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert, onDelete, onCreateCustomer, onCreateStructure, focusedId, offlineScope, offline, canCreateOffline, companyName = "", companyPhone = "" }: { companyName?: string; companyPhone?: string; focusedId?:string; offlineScope:string; offline:boolean; canCreateOffline:boolean; customers: Customer[]; structures: ModuleRecord[]; catalog: ModuleRecord[]; budgets: ModuleRecord[]; onSave: (record: ModuleRecord) => Promise<boolean>; onConvert: (record: ModuleRecord, target: "Pedido" | "Ordem de serviço") => void; onDelete: (record: ModuleRecord) => void; onCreateCustomer: (draft: CustomerDraft) => Promise<Customer|null>; onCreateStructure: (draft: StructureDraft & { client: string }) => Promise<ModuleRecord|null> }) {
   const [tab,setTab]=useState<"novo"|"lista">(focusedId?"lista":"novo");
   useEffect(()=>{
@@ -1700,13 +1756,14 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
   const [payment, setPayment] = useState("PIX");
   const [observations, setObservations] = useState("");
   const [notice, setNotice] = useState("");
-  const [approvalLinks,setApprovalLinks]=useState<Record<string,{token:string;decision:{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string}|null}>>({});
+  const tiers=useBudgetTiers(cart,setCart,discount,surcharge,setNotice);
+  const [approvalLinks,setApprovalLinks]=useState<Record<string,{token:string;decision:ClientBudgetDecision|null}>>({});
   const [linkBusy,setLinkBusy]=useState("");
   const budgetToday=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   useEffect(()=>{
     if(offline)return;
     const controller=new AbortController();
-    fetch("/api/budget-link?list=1",{cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{if(data?.links)setApprovalLinks(Object.fromEntries((data.links as {budgetId:string;token:string;decision:null|{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string}}[]).map(link=>[link.budgetId,{token:link.token,decision:link.decision}])));}).catch(()=>{});
+    fetch("/api/budget-link?list=1",{cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{if(data?.links)setApprovalLinks(Object.fromEntries((data.links as {budgetId:string;token:string;decision:null|ClientBudgetDecision}[]).map(link=>[link.budgetId,{token:link.token,decision:link.decision}])));}).catch(()=>{});
     return()=>controller.abort();
   },[offline]);
   const shareApprovalLink=async(record:ModuleRecord)=>{
@@ -1722,10 +1779,6 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
       if(!/^(enviado|em negociação|aguardando retorno|aprovado|convertido)/i.test(record.status||""))void onSave({...record,status:"Enviado",changeReason:"Link de aprovação enviado ao cliente"});
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível gerar o link.");}
     finally{setLinkBusy("");}
-  };
-  const applyClientDecision=async(record:ModuleRecord,decision:{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string})=>{
-    const ok=await onSave(decision.decision==="Aprovado"?{...record,status:"Aprovado",clientApproval:decision,changeReason:`Aprovado pelo cliente (${decision.name}) pelo link`}:{...record,status:"Perdido",lossReason:`Recusado pelo cliente${decision.comment?`: ${decision.comment}`:""}`,clientApproval:decision,changeReason:`Recusado pelo cliente (${decision.name}) pelo link`});
-    setNotice(ok?`Resposta do cliente registrada em ${record.id}.`:"O banco não confirmou. Tente novamente.");
   };
   const changeBudgetStatus=(record:ModuleRecord,status:string)=>{
     if(status==="Perdido"){const reason=window.prompt("Motivo da perda (ex.: preço, prazo, fechou com concorrente, desistiu):",record.lossReason||"");if(!reason||reason.trim().length<3)return;void onSave({...record,status,lossReason:reason.trim(),changeReason:`Orçamento perdido: ${reason.trim()}`});return;}
@@ -1791,7 +1844,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     setSearch("");
   };
   const update = (id: string, changes: Partial<PurchaseItem>) => setCart(current => current.map(item => item.id === id ? { ...item, ...changes } : item));
-  const clearDraft=()=>{restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
+  const clearDraft=()=>{restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);tiers.reset();setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
   const editBudget=(record:ModuleRecord, local=false)=>{
     if(budgetSaveLock.current)return;
     restoredBudgetId.current=local?record.id:null;
@@ -1802,7 +1855,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     setEditingEndDate(record.endDate || null);
     setCustomer(record.client || "");
     setUnit(record.structureId || "");
-    setCart((record.purchaseItems || []) as PurchaseItem[]);
+    tiers.loadFrom(record);
     setDiscount(Number(record.discount || 0));
     setSurcharge(Number(record.surcharge || 0));
     setReference(record.reference || "");
@@ -1822,13 +1875,16 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
     if(budgetSaveLock.current)return;
     setNotice("");
     setBudgetError("");
-    if (!customer || !cart.length) {
+    const tierOptions=tiers.options();
+    if (!customer || !(tiers.on?tierOptions.length:cart.length)) {
       setBudgetError(!customer?"Selecione o cliente do orçamento.":"Adicione pelo menos um produto ou serviço.");
       const target=!customer?budgetCustomerField.current:budgetItemsField.current;
       target?.scrollIntoView({block:"nearest"});
       target?.querySelector<HTMLElement>("input,button,select")?.focus();
       return;
     }
+    const optionsProblem=tiers.on&&budgetOptionsProblem(tierOptions);
+    if(optionsProblem){setBudgetError(optionsProblem);return;}
     if(offline && (status!=="Em elaboração"||editingBudgetId||!localBudgetPrefix||!canCreateOffline)){
       setBudgetError("Sem conexão: somente rascunhos novos podem ser guardados neste aparelho. Não houve envio.");
       return;
@@ -1843,7 +1899,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
       catch(error) { setBudgetError(error instanceof Error?error.message:"Local inválido."); return; }
     }
     const validUntil = new Date(); validUntil.setDate(validUntil.getDate() + validity);
-    const record: ModuleRecord = {
+    const draftRecord: ModuleRecord = {
       ...(editingBudgetId ? budgets.find(item => item.id === editingBudgetId) : {}),
       id:editingBudgetId || (newBudgetId.current ??= `ORC-${crypto.randomUUID().replace(/-/g,"").slice(0,12)}`),
       name:`Orçamento • ${customer}`,
@@ -1870,6 +1926,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
       paymentMethod:payment,
       ...(budgetLocation || {}),
     };
+    const record=tiers.applyTo(draftRecord,tierOptions);
     if(offline){
       try{
         const key=localBudgetPrefix+record.id,data=JSON.stringify(record);
@@ -1903,19 +1960,39 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
   };
 
   const registerAcceptance = async (record: ModuleRecord) => {
-    if (budgetSaveLock.current || isQuoteApproved(record) || record.approvalRequired || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")) return;
-    if (!window.confirm(`O cliente confirmou o aceite de ${record.id}? Esta ação registra o aceite, mas não cria a OS.`)) return;
+    const needsOption=budgetAwaitsOptionChoice(record)&&!/convertid|cancelad|perdid/i.test(record.status||"");
+    if (budgetSaveLock.current || record.approvalRequired || (!needsOption && (isQuoteApproved(record) || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")))) return;
+    let accepted:ModuleRecord={...record,status:"Aprovado"};
+    if(hasBudgetOptions(record)){
+      const options=budgetOptionsOf(record);
+      const suggested=Math.max(0,options.findIndex(option=>option.id===(record.chosenOption||recommendedBudgetOption(record))));
+      const answer=window.prompt(`Qual opção o cliente aceitou em ${record.id}? Digite o número.\n${options.map((option,index)=>`${index+1} = ${option.label}${option.title?` (${option.title})`:""}: ${option.value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}`).join("\n")}\nIsto registra o aceite, mas não cria a OS.`,String(suggested+1));
+      if(answer===null)return;
+      const picked=options[Number(answer.trim())-1];
+      if(!picked){setNotice("Número de opção inválido. Nada foi registrado.");return;}
+      accepted=applyBudgetOption(accepted,picked.id);
+    } else if (!window.confirm(`O cliente confirmou o aceite de ${record.id}? Esta ação registra o aceite, mas não cria a OS.`)) return;
     budgetSaveLock.current=true;
     setBudgetSaving(true);
     setNotice("");
     try {
-      setNotice(await onSave({...record,status:"Aprovado"}) ? "Aceite registrado. A conversão em OS está disponível." : "O banco não confirmou o aceite. Tente novamente.");
+      setNotice(await onSave(accepted) ? `Aceite registrado${accepted.chosenOption?` na opção ${budgetOptionsOf(accepted).find(option=>option.id===accepted.chosenOption)?.label}`:""}. A conversão em OS está disponível.` : "O banco não confirmou o aceite. Tente novamente.");
     } catch {
       setNotice("Não foi possível confirmar o aceite. Tente novamente.");
     } finally {
       budgetSaveLock.current=false;
       setBudgetSaving(false);
     }
+  };
+  const applyClientDecision=async(record:ModuleRecord,decision:ClientBudgetDecision)=>{
+    let chosen=record;
+    if(decision.decision==="Aprovado"&&decision.optionId&&hasBudgetOptions(record)){
+      try{chosen=applyBudgetOption(record,decision.optionId);}
+      catch{setNotice(`A opção ${decision.optionLabel||decision.optionId} escolhida pelo cliente não existe mais em ${record.id}. Confira o orçamento com o cliente.`);return;}
+    }
+    const optionNote=decision.optionLabel?`, opção ${decision.optionLabel}`:"";
+    const ok=await onSave(decision.decision==="Aprovado"?{...chosen,status:"Aprovado",clientApproval:decision,changeReason:`Aprovado pelo cliente (${decision.name}${optionNote}) pelo link`}:{...record,status:"Perdido",lossReason:`Recusado pelo cliente${decision.comment?`: ${decision.comment}`:""}`,clientApproval:decision,changeReason:`Recusado pelo cliente (${decision.name}) pelo link`});
+    setNotice(ok?`Resposta do cliente registrada em ${record.id}${optionNote}.`:"O banco não confirmou. Tente novamente.");
   };
   const customerUnits = customer ? customerStructures(customer, customers, structures) : [];
   const selectedBudgetStructure = customerUnits.find(item => item.id === unit);
@@ -1969,6 +2046,19 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
       </section>}
       {notice && <div className="pdv-notice" role="status"><CheckCircle2 size={15}/>{notice}<button onClick={() => setNotice("")}><X size={13}/></button></div>}
 
+      <section className="budget-options-panel panel" inert={budgetSaving} aria-label="Opções para o cliente escolher">
+        <header><div><span className="section-kicker"><Tag size={12}/> OPÇÕES PARA O CLIENTE</span><h3>Bom, Melhor e Ótimo</h3><p>Monte até três versões do serviço. O cliente escolhe uma no link de aprovação.</p></div><label className="budget-options-toggle"><input type="checkbox" checked={tiers.on} onChange={event=>tiers.toggle(event.target.checked)}/> Oferecer opções</label></header>
+        {tiers.on&&<>
+          <div className="budget-options-tabs" role="tablist" aria-label="Opção em edição">{tiers.current().map((draft,index)=><button key={draft.id} type="button" role="tab" aria-selected={index===tiers.active} className={index===tiers.active?"active":""} onClick={()=>tiers.switchTo(index)}><b>{draft.label}{tiers.recommended===draft.id?" ★":""}</b><small>{draft.items.length?`${draft.items.length} item(ns) • ${tiers.total(draft.items).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}`:"Sem itens"}</small></button>)}</div>
+          <div className="budget-options-fields">
+            <label>Nome desta opção para o cliente<input value={tiers.drafts[tiers.active].title} maxLength={120} onChange={event=>tiers.updateText("title",event.target.value)} placeholder={["Ex.: Limpeza simples","Ex.: Limpeza completa com higienização","Ex.: Completa + contrato de manutenção"][tiers.active]}/></label>
+            <label className="wide">O que esta opção inclui<textarea value={tiers.drafts[tiers.active].description} maxLength={500} rows={2} onChange={event=>tiers.updateText("description",event.target.value)} placeholder="Garantia, prazo, diferenças para as outras opções..."/></label>
+            <div className="budget-options-actions"><label><input type="radio" name="budget-recommended-tier" checked={tiers.recommended===tiers.drafts[tiers.active].id} onChange={()=>tiers.setRecommended(tiers.drafts[tiers.active].id)}/> Marcar como recomendada</label>{tiers.active>0&&<button type="button" className="outline-btn" onClick={tiers.copyPrevious}>Copiar itens da opção {tiers.drafts[tiers.active-1].label}</button>}</div>
+          </div>
+          <small className="budget-options-hint">Desconto geral e acréscimo valem para cada opção. Os itens abaixo são da opção {tiers.drafts[tiers.active].label}.</small>
+        </>}
+      </section>
+
       <section className="budget-item-entry panel" ref={budgetItemsField} inert={budgetSaving}>
         <header><div><span className="section-kicker"><ShoppingCart size={12}/> ITENS DO ORÇAMENTO</span><h3>Adicionar produto ou serviço</h3></div><div className="budget-kind-tabs">{(["Todos","Produto","Serviço"] as const).map(kind => <button className={kindFilter === kind ? "active" : ""} key={kind} onClick={() => setKindFilter(kind)}>{kind}</button>)}</div></header>
         <div className="budget-item-command">
@@ -1995,7 +2085,7 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
           <div><small>SUBTOTAL</small><b>R$ {subtotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></div>
           <div><small>DESCONTO</small><b>- R$ {discount.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></div>
           <div><small>ACRÉSCIMO</small><b>R$ {surcharge.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></div>
-          <div className="budget-grand-total"><small>TOTAL DO ORÇAMENTO</small><strong>R$ {total.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div>
+          <div className="budget-grand-total"><small>{tiers.on?`TOTAL DA OPÇÃO ${tiers.drafts[tiers.active].label.toUpperCase()}`:"TOTAL DO ORÇAMENTO"}</small><strong>R$ {total.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div>
           <div className="budget-final-actions"><button className="outline-btn" disabled={budgetSaving||(offline&&!canCreateOffline)} onClick={()=>void save("Em elaboração")}><Save size={15}/> {offline?"Guardar neste aparelho":"Salvar rascunho"}</button><button className="primary-btn" disabled={budgetSaving||offline} onClick={()=>void save("Enviado")}><CheckCircle2 size={16}/> {budgetSaving?"Confirmando no banco…":"Finalizar orçamento"}</button></div>
         </div>
       </section>
@@ -2009,11 +2099,11 @@ function BudgetPDV({ customers, structures, catalog, budgets, onSave, onConvert,
           const choices=["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado","Perdido","Cancelado"];
           const tone=/aprovad|convertid/i.test(status)?"emerald":/cancelad|perdid/i.test(status)?"rose":/negocia|aguard/i.test(status)?"amber":/enviado/i.test(status)?"cyan":"neutral";
           return <article id={`budget-record-${record.id}`} tabIndex={focusedId===record.id?0:undefined} aria-current={focusedId===record.id?"true":undefined} key={record.id} onDoubleClick={()=>editBudget(record)} title="Dê dois cliques para alterar este orçamento">
-            <div className="budget-saved-identity"><small>{record.id}</small><strong>{record.client || "Consumidor final"}</strong><small>{record.purchaseItems?.length ?? 0} item(ns) • {record.reference ? `Ref. ${record.reference} • ` : ""}{record.endDate ? `Válido até ${new Date(`${record.endDate}T12:00:00`).toLocaleDateString("pt-BR")}` : record.createdAt}</small></div>
-            {(()=>{const expiry=budgetExpiry(record,budgetToday);const link=approvalLinks[record.id];const pending=link?.decision&&!/aprovad|convertid|perdid|cancelad/i.test(status);return <div className="budget-saved-flags">{expiry&&<span className="budget-flag" data-status-tone={expiry.tone}>{expiry.label}</span>}{record.lossReason&&/perdid/i.test(status)&&<span className="budget-flag" data-status-tone="danger">Perda: {record.lossReason}</span>}{link&&!link.decision&&<span className="budget-flag" data-status-tone="info">Link enviado, sem resposta</span>}{link?.decision&&<span className="budget-flag" data-status-tone={link.decision.decision==="Aprovado"?"success":"danger"}>{link.decision.decision} pelo cliente ({link.decision.name}, {new Date(link.decision.at).toLocaleDateString("pt-BR")}){link.decision.comment?` — ${link.decision.comment}`:""}</span>}{pending&&link?.decision&&<button type="button" className="outline-btn compact" disabled={budgetSaving} onClick={()=>void applyClientDecision(record,link.decision!)}>Registrar resposta do cliente</button>}</div>;})()}
-            <div className="budget-saved-value"><small>Valor total</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
+            <div className="budget-saved-identity"><small>{record.id}</small><strong>{record.client || "Consumidor final"}</strong><small>{record.purchaseItems?.length ?? 0} item(ns) • {record.reference ? `Ref. ${record.reference} • ` : ""}{record.endDate ? `Válido até ${new Date(`${record.endDate}T12:00:00`).toLocaleDateString("pt-BR")}` : record.createdAt}</small>{hasBudgetOptions(record)&&<small className="budget-options-summary">Opções: {budgetOptionsSummary(record)}</small>}</div>
+            {(()=>{const expiry=budgetExpiry(record,budgetToday);const link=approvalLinks[record.id];const pending=link?.decision&&!/aprovad|convertid|perdid|cancelad/i.test(status);return <div className="budget-saved-flags">{expiry&&<span className="budget-flag" data-status-tone={expiry.tone}>{expiry.label}</span>}{budgetAwaitsOptionChoice(record)&&<span className="budget-flag" data-status-tone="info">Aguardando a escolha da opção</span>}{record.chosenOption&&!budgetAwaitsOptionChoice(record)&&hasBudgetOptions(record)&&<span className="budget-flag" data-status-tone="success">Opção escolhida: {budgetOptionsOf(record).find(option=>option.id===record.chosenOption)?.label}</span>}{record.lossReason&&/perdid/i.test(status)&&<span className="budget-flag" data-status-tone="danger">Perda: {record.lossReason}</span>}{link&&!link.decision&&<span className="budget-flag" data-status-tone="info">Link enviado, sem resposta</span>}{link?.decision&&<span className="budget-flag" data-status-tone={link.decision.decision==="Aprovado"?"success":"danger"}>{link.decision.decision} pelo cliente{link.decision.optionLabel?`, opção ${link.decision.optionLabel}`:""} ({link.decision.name}, {new Date(link.decision.at).toLocaleDateString("pt-BR")}){link.decision.comment?` — ${link.decision.comment}`:""}</span>}{pending&&link?.decision&&<button type="button" className="outline-btn compact" disabled={budgetSaving} onClick={()=>void applyClientDecision(record,link.decision!)}>Registrar resposta do cliente</button>}</div>;})()}
+            <div className="budget-saved-value"><small>{budgetAwaitsOptionChoice(record)?"Opção recomendada":"Valor total"}</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
             <label className="budget-saved-status" data-proar-tone={tone}><small>Situação</small><select aria-label={`Status do orçamento ${record.id}`} value={status} onChange={event=>changeBudgetStatus(record,event.target.value)}>{!choices.includes(status)&&<option value={status} disabled>{status}</option>}{choices.map(choice=><option key={choice}>{choice}</option>)}</select></label>
-            <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")}><ShoppingBag size={14}/> Converter em venda</button>{!record.approvalRequired && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||!isQuoteApproved(record)} title="Disponível após aprovação do orçamento"><ClipboardList size={14}/> Converter em OS</button>{!/convertid|cancelad|perdid/i.test(status)&&!offline&&<button type="button" disabled={linkBusy===record.id||!record.purchaseItems?.length} onClick={()=>void shareApprovalLink(record)} title="Gera o link para o cliente aprovar ou recusar e copia para enviar"><Link2 size={14}/> {linkBusy===record.id?"Gerando...":approvalLinks[record.id]?"Copiar link de aprovação":"Link de aprovação"}</button>}<button type="button" className="danger" aria-label={`Excluir orçamento ${record.id}`} title="Excluir orçamento" onClick={() => onDelete(record)}><Trash2 size={14}/> Excluir</button></div>
+            <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={budgetAwaitsOptionChoice(record)||!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")} title={budgetAwaitsOptionChoice(record)?"Registre a opção escolhida pelo cliente antes de converter":undefined}><ShoppingBag size={14}/> Converter em venda</button>{!record.approvalRequired && (/^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")||(budgetAwaitsOptionChoice(record)&&/aprovad/i.test(record.status||"")))&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>{budgetAwaitsOptionChoice(record)&&/aprovad/i.test(record.status||"")?"Registrar opção escolhida":"Registrar aceite"}</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||!isQuoteApproved(record)||budgetAwaitsOptionChoice(record)} title="Disponível após aprovação do orçamento"><ClipboardList size={14}/> Converter em OS</button>{!/convertid|cancelad|perdid/i.test(status)&&!offline&&<button type="button" disabled={linkBusy===record.id||!record.purchaseItems?.length} onClick={()=>void shareApprovalLink(record)} title="Gera o link para o cliente aprovar ou recusar e copia para enviar"><Link2 size={14}/> {linkBusy===record.id?"Gerando...":approvalLinks[record.id]?"Copiar link de aprovação":"Link de aprovação"}</button>}<button type="button" className="danger" aria-label={`Excluir orçamento ${record.id}`} title="Excluir orçamento" onClick={() => onDelete(record)}><Trash2 size={14}/> Excluir</button></div>
           </article>;
         })}</div> : <div className="linked-empty"><FileText size={22}/><h4>Nenhum orçamento salvo</h4></div>}
       </div>
@@ -6120,6 +6210,7 @@ export default function Home() {
     budget=latest;
     const linked=serviceOrders.find(item=>item.sourceBudgetId===budget.id);
     if(linked || (moduleRecords.Vendas??[]).some(item=>item.sourceBudgetId===budget.id) || /convertid/i.test(budget.status||"")){setSavedMessage("Este orçamento já foi convertido.");return;}
+    if(budgetAwaitsOptionChoice(budget)){setSavedMessage("Este orçamento tem opções. Registre qual opção o cliente escolheu antes de converter.");return;}
     if(target==="Ordem de serviço" && !isQuoteApproved(budget)){setSavedMessage("Confirme a aprovação do orçamento antes de gerar a OS.");return;}
     if (budget.approvalRequired && budget.approvalStatus !== "Aprovado") { setSavedMessage("Este orçamento depende de aprovação por alçada antes da conversão."); window.setTimeout(()=>setSavedMessage(""),3500); return; }
     budgetConversionLock.current=true;

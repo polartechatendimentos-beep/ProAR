@@ -56,11 +56,11 @@ export async function PUT(request: NextRequest) {
   return saved.ok ? NextResponse.json({ saved: true, token: payload.token, decision: payload.decision ?? null }) : NextResponse.json({ error: "Não foi possível publicar o link." }, { status: 502 });
 }
 
-/** Cliente aprova ou recusa pelo link. */
+/** Cliente aprova (escolhendo uma opção, quando houver) ou recusa pelo link. */
 export async function POST(request: NextRequest) {
   const { url, key } = masterDatabaseConfig();
   if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503 });
-  const body = await request.json().catch(() => null) as { token?: string; decision?: string; name?: string; comment?: string } | null;
+  const body = await request.json().catch(() => null) as { token?: string; decision?: string; name?: string; comment?: string; option?: string } | null;
   const token = String(body?.token || "").trim();
   if (token.length < 20) return NextResponse.json({ error: "Link de orçamento inválido." }, { status: 400 });
   const row = await byToken(url, key, token);
