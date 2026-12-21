@@ -1,0 +1,154 @@
+/* ProAR — padrão visual "Editor de layout" para todas as telas do sistema completo.
+   Mantém os fundos e detalhes atuais (--proar-premium-*, --kbd-*) e muda a estrutura:
+   menu em cartões com o item ativo em laranja, cabeçalho em cartão com caminho e ícone,
+   painéis com borda, rótulos de seção em ciano, abas com destaque ciano e números em fonte mono.
+   Só vale no tema escuro do sistema completo; claro, alto contraste, impressão e mobile ficam como estão. */
+@media screen and (forced-colors:none) {
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system {
+    --pe-orange:#F5A524;--pe-orange-ink:#FFD38A;--pe-orange-icon:#FFB547;
+    --pe-orange-soft:#F5A5241a;--pe-orange-line:#F5A52466;
+    --pe-line:#285367;--pe-line-soft:#28536799;--pe-control:#487789;
+    --pe-well:#03131f;--pe-chip:#061c29;--pe-cyan:#58e6f3;--pe-label:#8fb0bf;
+    --pe-mono:var(--font-geist-mono),ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+
+  /* Menu lateral: itens em cartões com borda, grupos com rótulo e ativo em laranja */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group>p {
+    color:var(--pe-label)!important;font-size:9.5px!important;font-weight:800!important;letter-spacing:.1em!important;padding:8px 8px 3px!important;margin:0!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button {
+    border:1px solid var(--pe-line-soft)!important;border-radius:10px!important;background:#061c29a6!important;background-image:none!important;
+    color:#e3eef3!important;margin-block:2px!important;box-shadow:none!important;min-height:30px!important;height:30px!important;font-size:12px!important;padding-block:0!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button:not(.active):not([aria-current="page"]):hover {
+    border-color:var(--pe-control)!important;background:#103443!important;color:#fff!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button:is(.active,[aria-current="page"]) {
+    border-color:var(--pe-orange)!important;background:linear-gradient(90deg,#F5A52429,#F5A5240d)!important;color:var(--pe-orange-ink)!important;font-weight:700!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button:is(.active,[aria-current="page"])::before {display:none!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button:is(.active,[aria-current="page"]) :is(.nav-icon,.nav-icon svg) {
+    color:var(--pe-orange-icon)!important;background:transparent!important;filter:none!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button>em {
+    font-family:var(--pe-mono);font-style:normal;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--pe-cyan)!important;color:var(--pe-well)!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button.nav-show-all {
+    border-style:dashed!important;border-color:var(--pe-control)!important;background:transparent!important;color:#b2cbd7!important;
+  }
+
+  /* Cabeçalho: cartão com borda, fundo atual com arco, caminho e ícone do módulo em laranja */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .main>.topbar {
+    margin:10px 14px 0!important;height:auto!important;min-height:0!important;padding:8px 14px!important;
+    border:1px solid var(--pe-line)!important;border-radius:18px!important;background:var(--proar-premium-header)!important;
+    box-shadow:0 14px 36px #0000003d!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar .eyebrow {
+    display:flex;align-items:center;gap:5px;font-size:10px!important;font-weight:700!important;color:#b2cbd7!important;letter-spacing:.02em;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar .eyebrow :is(span,b) {color:#f1f9fc!important;font-size:10px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar .eyebrow i {font-style:normal;font-size:9px!important;letter-spacing:.08em;color:var(--pe-label)!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .proar-module-title-icon {
+    width:28px!important;height:28px!important;min-width:28px!important;border-radius:8px!important;border:1px solid var(--pe-orange)!important;
+    background:#F5A5241f!important;color:var(--pe-orange-icon)!important;box-shadow:none!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .proar-module-title-icon svg {color:var(--pe-orange-icon)!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar :is(.header-tool-button,.switch-user-btn,.profile) {
+    border:1px solid var(--pe-line)!important;background:var(--pe-chip)!important;border-radius:11px!important;box-shadow:none!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar :is(.header-tool-button,.switch-user-btn):hover {
+    border-color:var(--pe-cyan)!important;background:#164454!important;
+  }
+
+  /* Painéis: borda fina e fundo de painel atual; o de dentro fica mais escuro, como no editor */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.panel,.settings-card) {
+    border:1px solid var(--pe-line)!important;border-radius:12px!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.panel,.settings-card):not(:is(.panel,.settings-card) *) {
+    background:var(--proar-premium-panel)!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.panel,.settings-card) :is(.panel,.table-wrap) {
+    background:var(--pe-well)!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .main[data-proar-brand] .page-content>:first-child {
+    border-top:1px solid var(--pe-line)!important;
+  }
+
+  /* Rótulos de seção em ciano, como "EQUIPAMENTOS HVAC" e "POSIÇÃO E ROTAÇÃO" */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.section-kicker,.execution-head span,.modal-head>div>span) {
+    color:var(--pe-cyan)!important;font-size:10px!important;font-weight:800!important;letter-spacing:.1em!important;text-transform:uppercase;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content th {
+    color:var(--pe-label)!important;font-size:10px!important;font-weight:800!important;letter-spacing:.08em!important;text-transform:uppercase;
+  }
+
+  /* Abas: trilho escuro com a aba ativa em ciano */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is([role="tablist"],[class$="-tabs"],[class*="-tabs "]) {
+    border:1px solid var(--pe-line)!important;border-radius:9px!important;background:var(--pe-well)!important;padding:3px!important;gap:3px!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is([role="tablist"],[class$="-tabs"],[class*="-tabs "])>button {
+    border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:#b2cbd7!important;box-shadow:none!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is([role="tablist"],[class$="-tabs"],[class*="-tabs "])>button:is(.active,[aria-selected="true"],[aria-pressed="true"]) {
+    background:var(--pe-cyan)!important;color:var(--pe-well)!important;font-weight:700!important;
+  }
+
+  /* Item escolhido numa lista: borda e fundo em laranja, como o equipamento selecionado */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(tr.selected,tr.is-selected,tr[aria-selected="true"],article.selected,article.active,li.selected,.is-selected,[aria-current="true"]) {
+    outline:1px solid var(--pe-orange)!important;outline-offset:-1px;background:var(--pe-orange-soft)!important;
+  }
+
+  /* Botões: principal em ciano claro com texto escuro, secundário com borda */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .primary-btn:not(:disabled) {
+    background:var(--proar-premium-cta)!important;color:var(--pe-well)!important;border:1px solid var(--pe-cyan)!important;font-weight:800!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .primary-btn:not(:disabled) svg {color:var(--pe-well)!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .outline-btn:not(.danger) {
+    background:var(--pe-chip)!important;border:1px solid var(--pe-control)!important;color:#f1f9fc!important;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .outline-btn:not(.danger):hover {border-color:var(--pe-cyan)!important;background:#164454!important}
+
+  /* Campos: poço escuro com borda, como "Eixo X" e "Rotação" */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea) {
+    background:var(--pe-well)!important;border:1px solid var(--pe-line)!important;border-radius:9px!important;
+  }
+
+  /* Números, códigos e valores em fonte mono */
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system :is(.order-id,code,.os-premium-total strong,.commercial-kpis b,.workflow-status,.sidebar .nav-group button>em) ,
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system :is(.module-summary,.finance-kpis,.bidding-summary,.tender-kpis,.work-today-kpis) strong {
+    font-family:var(--pe-mono)!important;font-variant-numeric:tabular-nums;letter-spacing:0;
+  }
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .workflow-status {
+    text-transform:uppercase;font-size:10.5px!important;font-weight:700!important;border-radius:6px!important;
+  }
+}
+
+/* Compacto: fontes menores e menos espaço entre uma função e outra, para caber mais na tela */
+@media screen and (forced-colors:none) {
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .brand {padding-block:8px!important;min-height:0!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group {padding-block:0!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group button .nav-icon svg {width:15px;height:15px}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar .headline {gap:8px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar :is(h1,.proar-module-title) {font-size:18px!important;line-height:1.2!important;margin:1px 0!important;gap:8px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar .headline-copy>p {font-size:11.5px!important;margin:0!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .proar-module-title-icon svg {width:15px!important;height:15px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar :is(.header-tool-button) {width:32px!important;height:32px!important;min-width:32px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar :is(.switch-user-btn,.profile) {min-height:32px!important;height:auto!important;padding-block:3px!important;font-size:12px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .topbar .top-actions {gap:6px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content {padding:12px 14px 20px!important;font-size:13px}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content h2 {font-size:18px!important;line-height:1.25!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content h3 {font-size:15px!important;line-height:1.3!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.panel,.settings-card):not(:is(.panel,.settings-card) *) {padding:12px 14px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.primary-btn,.outline-btn) {min-height:32px!important;padding:5px 12px!important;font-size:12.5px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is([role="tablist"],[class$="-tabs"],[class*="-tabs "])>button {min-height:28px!important;padding:3px 10px!important;font-size:12px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select) {min-height:32px!important;padding-block:5px!important;font-size:13px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(td,th) {padding:7px 10px!important}
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content label {font-size:12px}
+}
+
+/* Celular e tablet: o cabeçalho volta a ocupar a largura toda */
+@media screen and (forced-colors:none) and (max-width:900px) {
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .main>.topbar {
+    margin:8px 8px 0!important;border-radius:12px!important;padding:8px 10px!important;min-height:0!important;
+  }
+}
