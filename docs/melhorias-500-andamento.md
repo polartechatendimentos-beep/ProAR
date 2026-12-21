@@ -957,3 +957,9 @@ A consulta da última intervenção, próximas visitas e filtros de unidade e eq
 Quando a OS ainda consta como agendada mas já possui checkout, a Central agora impede nova solicitação de confirmação e remarcação. A visita sai das próximas visitas, do aviso da fila e das pendências da véspera. O histórico da OS é preservado. Teste fictício cobre os dois comandos e a consulta antes e depois de retirar o checkout da amostra.
 
 63 testes locais aprovados nas suítes de orçamento, despacho, inbound, perfil e evidência. Itens parcialmente validados. A prévia consultada em /atendimento retornou HTTP 402. Faltam conferência em sessão autenticada e persistência em desenvolvimento. Nenhum contato real.
+
+### 21/12/2026 — Atendimento 165, inversão dos responsáveis da mesma equipe
+
+O comando Reagendar permite selecionar o segundo técnico da OS como responsável e mantém o responsável anterior como segundo integrante quando identificado pelo cadastro. A disponibilidade é conferida para a equipe resultante. O teste usa o comando normal, verifica nomes e IDs e simula um conflito do antigo responsável no novo horário, preservando a OS original.
+
+64 testes locais aprovados nas suítes de orçamento, despacho, inbound, perfil e evidência. Item parcialmente validado. A prévia /atendimento respondeu HTTP 402. Falta conferir a alteração com perfil autorizado e a equipe após reabrir a OS em desenvolvimento. Nenhum contato real.
