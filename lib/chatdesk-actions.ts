@@ -329,12 +329,19 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     const priority = priorities.find(value => normalize(value) === normalize(row.priority)) || "Normal";
     return { ...projectOrder(row), priority, duration:Number(row.estimatedDurationMinutes || row.durationMinutes) || 60 };
   }).sort((a,b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
+  const tomorrowVisits = filteredOrders.filter(row => row.date === tomorrow && confirmableStatus(row) && futureSlot(row, now)).reverse()
+    .flatMap(row => {
+      const reply = normalize(row.appointmentConfirmation);
+      const changeRequested = reply === "reagendamento solicitado";
+      if (!changeRequested && (normalize(row.status) === "cliente confirmado" || !["", "pendente"].includes(reply))) return [];
+      return [{id:String(row.id), time:String(row.time || ""), unit:unitName(row), changeRequested}];
+    });
   const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
     unitQuestion: units.length > 1 ? "Qual unidade precisa de atendimento? Pode informar o nome ou o endereço da unidade?" : undefined,
-    roomHistory, units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
+    tomorrowVisits, roomHistory, units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:(filters.equipmentId ? equipment.filter(row => row.id === filters.equipmentId) : equipment).slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }
