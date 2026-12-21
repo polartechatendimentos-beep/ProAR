@@ -23,7 +23,8 @@ export function parseDeskAction(command: string): DeskAction {
   return verb.toLowerCase() === "programar" ? { kind, fields, firstVisitOnly:true } : { kind, fields };
 }
 const normalize = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9]+/g, " ").trim();
-const confirmableStatus = (row: ActionRow) => !row.startedAt && !row.checkInAt && ["agendada", "reagendada", "cliente confirmado"].includes(normalize(row.status));
+const beforeVisit = (row: ActionRow) => !row.startedAt && !row.checkInAt && !row.checkOutAt;
+const confirmableStatus = (row: ActionRow) => beforeVisit(row) && ["agendada", "reagendada", "cliente confirmado"].includes(normalize(row.status));
 function futureSlot(row: ActionRow, now: Date) {
   const date = String(row.date || ""), time = String(row.time || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return false;
@@ -88,7 +89,7 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   const existing = moving ? next.serviceOrders.find(row => row.id === action.fields[0]) : undefined;
   const firstVisit = Boolean(existing && awaitsFirstVisit(existing));
   if (action.firstVisitOnly && !firstVisit) throw new Error("Esta OS saiu da espera. Atualize a ficha antes de programar a visita.");
-  if (moving && !firstVisit && (!existing || existing.startedAt || existing.checkInAt || !["agendada","reagendada","cliente confirmado"].includes(normalize(existing.status)))) {
+  if (moving && !firstVisit && (!existing || !confirmableStatus(existing))) {
     throw new Error("Selecione uma OS agendada, reagendada ou confirmada. Não é possível reprogramar uma OS encerrada ou em execução por aqui.");
   }
   const [targetId, date, time, rawDuration, tech, service, address] = action.fields;
@@ -344,7 +345,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
       if (!changeRequested && (normalize(row.status) === "cliente confirmado" || !["", "pendente"].includes(reply))) return [];
       return [{id:String(row.id), time:String(row.time || ""), unit:unitName(row), changeRequested}];
     });
-  const upcoming = filteredOrders.filter(row=>!closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
+  const upcoming = filteredOrders.filter(row=>beforeVisit(row) && !closedOrder(row) && futureSlot(row,now)).reverse().slice(0,3).map(projectOrder);
   return {
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
@@ -359,7 +360,7 @@ export function confirmedVisitMessage(order: ActionRow, now: Date) {
   const confirmed = status === "cliente confirmado" || (["agendada", "reagendada"].includes(status)
     && normalize(order.appointmentConfirmation) === "confirmado");
   if (normalize(order.appointmentConfirmation) === "reagendamento solicitado") return undefined;
-  if (!confirmed || order.startedAt || order.checkInAt || !futureSlot(order, now)) return undefined;
+  if (!confirmed || !beforeVisit(order) || !futureSlot(order, now)) return undefined;
   const date = String(order.date).split("-").reverse().join("/");
   return `Sua visita está confirmada para ${date} às ${order.time} (horário de Brasília).`;
 }
@@ -384,7 +385,7 @@ export function queueVisitNotice(
   const orderId = reference || (chat.orderId ? chat.orderId.trim().replace(/^#/, "").toUpperCase() : "");
   const visits = state.serviceOrders.filter(order => order.customerId === customer.id
     && (!orderId || String(order.id).trim().replace(/^#/, "").toUpperCase() === orderId)
-    && order.date === today && !closedOrder(order) && futureSlot(order, now));
+    && order.date === today && beforeVisit(order) && !closedOrder(order) && futureSlot(order, now));
   if (visits.length !== 1) return;
   const order = visits[0];
   const startsAt = new Date(`${today}T${order.time}:00-03:00`).toISOString();
