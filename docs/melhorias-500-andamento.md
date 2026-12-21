@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 59, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–166, 169, 171–180, 181–185, 187, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 187 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–58, 60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 167–168, 170, 186, 188–193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 93 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 59, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–166, 169, 171–180, 181–185, 187, 189, 192, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 189 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–58, 60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 167–168, 170, 186, 188, 190–191, 193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 91 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -969,3 +969,9 @@ O comando Reagendar permite selecionar o segundo técnico da OS como responsáve
 A fila reconhece “remarcar” e “remarque” e considera a negação imediatamente anterior ao termo. Assim, “não quero cancelar a visita” mantém o aviso normal, enquanto “não quero cancelar, mas preciso reagendar” sinaliza o pedido de mudança. A classificação orienta o atendente e não altera o agendamento. Permanecem as verificações de telefone, OS, data e horário.
 
 65 testes locais aprovados nas cinco suítes de orçamento, despacho, inbound, perfil e evidência. A regressão cobre sete mensagens fictícias, incluindo uma sem referência a visita. Itens parcialmente validados. A prévia /atendimento retornou HTTP 402. Falta conferir o indicador na fila com perfil autorizado em desenvolvimento. Nenhum contato real.
+
+### 21/12/2026 — Atendimento 189 e 192, sintomas recorrentes e preventiva por unidade
+
+A ficha identifica relatos iguais de defeito em duas ou mais OS distintas do aparelho selecionado, preservando o texto e os números das OS. Exclui relatos de OS com vários aparelhos para evitar atribuição ambígua. A próxima preventiva usa a data cadastrada no equipamento, considera hoje e datas futuras e respeita cliente, unidade e aparelho. O filtro inclui unidades com equipamentos mesmo sem OS.
+
+Lista original conferida, 500 IDs únicos. 66 testes locais aprovados nas suítes de orçamento, despacho, inbound, perfil e evidência. A regressão cobre vínculos antigos e atuais de aparelho, unidades diferentes e cadastro de outro cliente. A prévia anteriormente desativada voltou a responder HTTP 200 em /atendimento, mas não homologou esta alteração. Pendentes sessão autenticada com perfis distintos e conferência visual. Itens parcialmente validados.
