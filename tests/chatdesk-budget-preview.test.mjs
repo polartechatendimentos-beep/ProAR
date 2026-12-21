@@ -298,3 +298,15 @@ test("7/8 e 99: referência explícita seleciona a visita e remarcação suspend
   assert.ok(confirmedVisitMessage(base,now));
   assert.equal(confirmedVisitMessage({...base,appointmentConfirmation:"Reagendamento solicitado"},now),undefined);
 });
+
+test("180: inclui pendências da véspera além das três próximas visitas e distingue a remarcação", () => {
+  const state = fixture(), now = new Date("2027-01-10T15:00:00Z");
+  state.serviceOrders = ["13:00","14:00","15:00","08:00","09:00","10:00","11:00"].map((time,i) => ({
+    id:"OS-"+i, customerId:"C1", unit:"Sul", time, date:i<3?"2027-01-10":"2027-01-11",
+    status:i===6?"Cancelada":"Agendada", appointmentConfirmation:["","","","","Reagendamento solicitado","Confirmado",""][i],
+  }));
+  const result = chatCustomerContext(state,phone,{},now);
+  assert.equal(result.upcoming.length,3);
+  assert.deepEqual(result.tomorrowVisits.map(row=>[row.id,row.changeRequested]),[["OS-3",false],["OS-4",true]]);
+  assert.deepEqual(chatCustomerContext(state,phone,{unit:"Norte"},now).tomorrowVisits,[]);
+});
