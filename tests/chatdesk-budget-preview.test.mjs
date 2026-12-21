@@ -326,3 +326,20 @@ test("171/172: histórico preserva duas remarcações e seus motivos, sem inclui
   assert.match(history[1].description,/08:00.*10:00.*Acesso liberado mais tarde/);
   assert.deepEqual(chatCustomerContext({...second,serviceOrders:[]},phone,{},now).orders,[]);
 });
+
+test("165: troca de responsável homônimo mantém segundo técnico e verifica conflitos por identidade", async () => {
+  const {prepareDeskAction} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture(), now = new Date("2027-01-10T12:00:00Z");
+  state.moduleRecords["Funcionários"] = [{id:"A",name:"Alex"},{id:"B",name:"Alex"},{id:"C",name:"Dani"}];
+  const original = {id:"OS-A",customerId:"C1",tech:"Alex",employeeId:"A",technicianIds:["A","C"],status:"Agendada",date:"2027-01-14",time:"10:00",durationMinutes:60};
+  const other = {...original,id:"OS-B",customerId:"C2",technicianIds:["A"]};
+  state.serviceOrders = [original,other];
+  const move = () => prepareDeskAction(state,{kind:"reschedule",fields:["OS-A",original.date,original.time,"60","B"]},"00000000-0000-4000-8000-000000000165",now);
+  assert.deepEqual(move().record.technicianIds,["B","C"]);
+  other.technicianIds.push("C");
+  assert.throws(move,/Conflito de agenda/);
+  other.technicianIds = [];
+  delete other.employeeId;
+  assert.throws(move,/Conflito de agenda/);
+  assert.deepEqual(original.technicianIds,["A","C"]);
+});
