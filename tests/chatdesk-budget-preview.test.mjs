@@ -414,3 +414,17 @@ test("165: promover o segundo técnico preserva a equipe e verifica o horário d
   assert.throws(move,/Conflito de agenda com OS-B/);
   assert.deepEqual(order.technicianIds,["A","B"]);
 });
+
+test("7/8: a fila distingue remarcação solicitada, negada e corrigida na mesma mensagem", async () => {
+  const {queueVisitNotice} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture(), now = new Date("2027-01-15T12:00:00Z");
+  state.serviceOrders = [{id:"OS-A",customerId:"C1",date:"2027-01-15",time:"11:00",status:"Agendada"}];
+  const notice = text => queueVisitNotice(state,{phone,queueActivity:{incoming:{text,at:now.toISOString()}}},now);
+  for (const text of ["Não quero cancelar a visita", "Confirmo OS-A, sem reagendamento", "Não precisa remarcar o horário"]) {
+    assert.equal(notice(text)?.requestedChange,false);
+  }
+  for (const text of ["Preciso remarcar a visita", "Não quero cancelar, mas preciso reagendar OS-A", "Não vou conseguir ir. Remarque a visita"]) {
+    assert.equal(notice(text)?.requestedChange,true);
+  }
+  assert.equal(notice("Não quero cancelar minha assinatura"),undefined);
+});
