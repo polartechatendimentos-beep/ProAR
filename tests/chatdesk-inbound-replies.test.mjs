@@ -750,3 +750,35 @@ test("103 classifica documentos e acertos financeiros preservando urgências e o
   assert.equal(localTriage("segunda via do contrato").sector, "PMOC");
   assert.equal(localTriage("estorno e cheiro de queimado").sector, "Técnico");
 });
+
+test("179: pedido posterior à confirmação restaura o status da visita e preserva horário e histórico", async () => {
+  const actions = await import("../lib/chatdesk-actions.ts");
+  const source = stripTypeScriptTypes(await readFile(new URL("../lib/chatdesk-appointment-reply.ts", import.meta.url),"utf8"))
+    .replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+  const companyId = "fixture-agenda", phone = "5517999990000";
+  const now = Date.now(), at = offset => new Date(now + offset).toISOString();
+  let state = {_companyId:companyId,_revision:1, customers:[{id:"C",phone}],moduleRecords:{},serviceOrders:[{
+    id:"OS-A",customerId:"C",date:at(3*86400000).slice(0,10),time:"10:00",status:"Reagendada"
+  }]};
+  const job = {companyId,sourceId:actions.appointmentSource(state.serviceOrders[0]),status:"accepted",createdAt:at(-60000)};
+  const record = runInNewContext(source+"\nrecordAppointmentReply",{
+    ...actions,structuredClone,PRIMARY_DATABASE_URL:"fixture:primary",resolveTenantDb:async()=>({url:"fixture:rest",key:"fixture"}),
+    tenantHeaders:()=>({}),evolutionJobId:()=>"fixture-job",
+    prepareOperationalState:(previous,next,actor)=>{assert.equal(actor.can("os.editar"),true);assert.equal(actor.can("clientes.editar"),false);return next;},
+    databaseFetch:async(url,options)=>{
+      if(options.method==="PATCH"){assert.ok(url.includes("eq."+state._revision));state=JSON.parse(options.body).payload;return {ok:true,json:async()=>[state]};}
+      return {ok:true,json:async()=>[{payload:url.includes("fixture-job")?job:state}]};
+    }
+  });
+  const event = (id,verb,offset) => ({id,phone,text:verb+" #OS-A",at:at(offset)});
+  assert.equal(await record(companyId,event("1","CONFIRMAR",-10000)),true);
+  assert.equal(state.serviceOrders[0].status,"Cliente confirmado");
+  const change = event("2","REAGENDAR",-5000);
+  assert.equal(await record(companyId,change),true);
+  const os = state.serviceOrders[0];
+  assert.deepEqual([os.status,os.time,os.appointmentConfirmation],["Reagendada","10:00","Reagendamento solicitado"]);
+  assert.deepEqual(os.timeline.map(row=>row.status),["Cliente confirmado","Reagendada"]);
+  assert.equal(await record(companyId,change),false);
+  assert.equal(await record(companyId,event("3","CONFIRMAR",-8000)),false);
+  assert.equal(state._revision,3);
+});
