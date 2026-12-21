@@ -951,3 +951,9 @@ Para #399, a inspeção em app/page.tsx confirmou o botão de abertura da ficha,
 A consulta da última intervenção, próximas visitas e filtros de unidade e equipamento usa o ID explícito do cliente. Para OS antigas vinculadas só pelo nome, a checagem de ambiguidade passa a considerar variações de acento, caixa e espaços. Ao filtrar por aparelho, um cadastro identificado como pertencente a outro cliente não retorna visitas. Continua disponível a busca pelo ID gravado na OS antiga quando o cadastro do equipamento está ausente.
 
 62 testes locais aprovados em cinco suítes. A regressão usa dois clientes homônimos, uma OS sem ID de cliente, dois equipamentos e um vínculo inconsistente. Itens parcialmente validados. A prévia mais recente listada da branch (68ab235) respondeu HTTP 402 DEPLOYMENT_DISABLED em /atendimento. Pendentes homologação visual por perfil e persistência em desenvolvimento. Nenhuma mensagem real enviada.
+
+### 21/12/2026 — Atendimento 99, 180 e 182, visita já encerrada
+
+Quando a OS ainda consta como agendada mas já possui checkout, a Central agora impede nova solicitação de confirmação e remarcação. A visita sai das próximas visitas, do aviso da fila e das pendências da véspera. O histórico da OS é preservado. Teste fictício cobre os dois comandos e a consulta antes e depois de retirar o checkout da amostra.
+
+63 testes locais aprovados nas suítes de orçamento, despacho, inbound, perfil e evidência. Itens parcialmente validados. A prévia consultada em /atendimento retornou HTTP 402. Faltam conferência em sessão autenticada e persistência em desenvolvimento. Nenhum contato real.
