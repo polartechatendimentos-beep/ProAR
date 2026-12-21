@@ -398,3 +398,19 @@ test("99/180/182: checkout registrado prevalece sobre situação agendada desatu
   delete order.checkOutAt;
   assert.equal(chatCustomerContext(state,phone,{},now).tomorrowVisits.length,1);
 });
+
+test("165: promover o segundo técnico preserva a equipe e verifica o horário do antigo responsável", async () => {
+  const {parseDeskAction,prepareDeskAction} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture(), now = new Date("2027-01-10T12:00:00Z");
+  state.moduleRecords["Funcionários"] = [{id:"A",name:"Ana"},{id:"B",name:"Bia"}];
+  const order = {id:"OS-A",customerId:"C1",employeeId:"A",techId:"A",tech:"Ana",technicianIds:["A","B"],date:"2027-01-11",time:"10:00",durationMinutes:60,status:"Agendada"};
+  state.serviceOrders = [order];
+  const move = () => prepareDeskAction(state,parseDeskAction("reagendar | OS-A | 2027-01-11 | 14:00 | 60 | B"),"00000000-0000-4000-8000-000000000165",now);
+  const revised = move().record;
+  assert.deepEqual(revised.technicianIds,["B","A"]);
+  assert.equal(revised.employeeId,"B");
+  assert.equal(revised.tech,"Bia");
+  state.serviceOrders.push({...order,id:"OS-B",customerId:"C2",technicianIds:["A"],time:"14:30"});
+  assert.throws(move,/Conflito de agenda com OS-B/);
+  assert.deepEqual(order.technicianIds,["A","B"]);
+});
