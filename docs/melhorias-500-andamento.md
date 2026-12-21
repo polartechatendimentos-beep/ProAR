@@ -939,3 +939,9 @@ O histórico da ficha recupera as propostas originais vinculadas às cinco alter
 61 testes locais aprovados nas suítes de orçamento, despacho, evidência, inbound e perfil. A simulação confirmou uma única saída externa por empresa mesmo ao repetir o ID do provedor e o telefone. Cenário revisado de R$ 2.500 à vista ou 10 × R$ 277,50 preservado. Itens 150, 152, 153 e 160 parcialmente validados. Faltam sessão autenticada na prévia e persistência na base de desenvolvimento. Nenhuma mensagem real enviada.
 
 Em 21/12, o GitHub retornou #387, #399 e #652 abertos com mergeable=false e confirmou merge de #415–#417 em 08/12. A reconciliação funcional com produção segue pendente.
+
+### 21/12/2026 — Reconciliação externa dos PRs #387 e #399
+
+No fluxo PDV → Histórico de vendas, o componente recebia a ação de edição mesmo quando o perfil tinha somente leitura ou o dispositivo estava offline. Agora o botão e o duplo clique só permitem abrir o editor quando o perfil pode editar, há conexão e não há gravação ou sincronização em andamento. O manipulador mantém a conferência no instante da ação. Conferidas 16 combinações da condição de edição e executados 63 testes locais de histórico, orçamento, despacho, inbound, perfil e evidência. Falta testar o componente renderizado com perfis reais de desenvolvimento em celular e desktop.
+
+Para #399, a inspeção em app/page.tsx confirmou o botão de abertura da ficha, a exportação da lista filtrada de clientes condicionada à edição e a lista móvel compartilhada dos cadastros. Ainda falta percorrer cada cadastro e comparar a exportação e os controles de permissão em sessão autenticada. Nenhum dos dois PRs foi integrado por esta alteração e nenhum item numerado ganhou status de concluído.
