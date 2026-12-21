@@ -109,8 +109,11 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   const employee = matches[0];
   const techName = String(employee.name || employee.employeeName || employee.id);
   const previousTeam = Array.isArray(existing?.technicianIds) ? existing.technicianIds : [];
+  const previousLead = existing?.employeeId || existing?.techId;
+  const retainedTeam = previousTeam.filter(id => id !== existing?.employeeId && id !== existing?.techId);
+  // When the selected lead already belongs to the crew, exchange roles in that crew.
   const secondaryIds = moving
-    ? previousTeam.filter(id => id !== existing?.employeeId && id !== existing?.techId)
+    ? [...new Set(retainedTeam.flatMap(id => id !== employee.id ? [id] : previousLead ? [previousLead] : []))]
     : action.fields.slice(7);
   const team = [employee, ...secondaryIds.map(id => {
     const matches = active.filter(row => row.id === id);
