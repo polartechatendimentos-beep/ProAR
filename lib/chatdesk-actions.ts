@@ -208,7 +208,7 @@ export function uniqueAppointmentCustomer(customers: readonly ActionRow[], phone
   return matches.length === 1 && matches[0].id ? matches[0] : undefined;
 }
 export function parseAppointmentReply(text: string) {
-  const match = /^(CONFIRMAR|REAGENDAR)\s+(#?OS-[A-Z0-9-]{1,90})$/i.exec(text.trim());
+  const match = /^(CONFIRMAR|REAGENDAR)\s+#?(OS-[A-Z0-9-]{1,90})$/i.exec(text.trim());
   return match ? { orderId: match[2].toUpperCase(), status: match[1].toUpperCase() === "CONFIRMAR" ? "Confirmado" : "Reagendamento solicitado" } : null;
 }
 export function appointmentSource(order: ActionRow) { return `appointment:${order.id}:${order.date}:${order.time}${order.appointmentScheduleRevision ? `:${order.appointmentScheduleRevision}` : ""}`; }
@@ -343,6 +343,7 @@ export function confirmedVisitMessage(order: ActionRow, now: Date) {
   const status = normalize(order.status);
   const confirmed = status === "cliente confirmado" || (["agendada", "reagendada"].includes(status)
     && normalize(order.appointmentConfirmation) === "confirmado");
+  if (normalize(order.appointmentConfirmation) === "reagendamento solicitado") return undefined;
   if (!confirmed || order.startedAt || order.checkInAt || !futureSlot(order, now)) return undefined;
   const date = String(order.date).split("-").reverse().join("/");
   return `Sua visita está confirmada para ${date} às ${order.time} (horário de Brasília).`;
@@ -359,13 +360,15 @@ export function queueVisitNotice(
     || new Date(incoming.at).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) !== today) return;
   const words = normalize(incoming.text);
   const request = /\b(?:cancelar|cancele|cancelamento|reagendar|reagendamento|desmarcar|desmarque)\b/.exec(words);
-  const reference = /\bos-[a-z0-9-]+\b/.exec(words)?.[0];
+  const references = new Set(incoming.text.toUpperCase().match(/\bOS-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/g) || []);
+  if (references.size > 1) return;
+  const [reference] = references;
   if (!request && !reference && !/\b(?:visita|agendamento|horario|tecnico)\b/.test(words)) return;
   const customer = uniqueAppointmentCustomer(state.customers, chat.phone);
   if (!customer) return;
-  const orderId = reference || (chat.orderId ? normalize(chat.orderId).replace(/^#/, "") : "");
+  const orderId = reference || (chat.orderId ? chat.orderId.trim().replace(/^#/, "").toUpperCase() : "");
   const visits = state.serviceOrders.filter(order => order.customerId === customer.id
-    && (!orderId || normalize(order.id).replace(/^#/, "") === orderId)
+    && (!orderId || String(order.id).trim().replace(/^#/, "").toUpperCase() === orderId)
     && order.date === today && !closedOrder(order) && futureSlot(order, now));
   if (visits.length !== 1) return;
   const order = visits[0];
