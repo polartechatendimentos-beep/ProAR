@@ -378,7 +378,12 @@ export function queueVisitNotice(
   if (!incoming || !Number.isFinite(Date.parse(incoming.at)) || Date.parse(incoming.at) > now.getTime()
     || new Date(incoming.at).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) !== today) return;
   const words = normalize(incoming.text);
-  const request = /\b(?:cancelar|cancele|cancelamento|reagendar|reagendamento|desmarcar|desmarque)\b/.exec(words);
+  const changeTerms = /\b(?:cancelar|cancele|cancelamento|reagendar|reagende|reagendamento|remarcar|remarque|remarcacao|desmarcar|desmarque)\b/g;
+  const clauses = incoming.text.split(/[.!?;,\n]|\b(?:mas|porém|contudo)\b/iu).map(normalize);
+  const request = clauses.some(clause => Array.from(clause.matchAll(changeTerms)).some(match => {
+    const prefix = clause.slice(0, match.index).trimEnd();
+    return !/\b(?:nao|nem|sem)(?: (?:quero|desejo|preciso|pretendo|precisa|precisamos|solicito|solicitar|de|o|a))*$/.test(prefix);
+  }));
   const references = new Set(incoming.text.toUpperCase().match(/\bOS-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/g) || []);
   if (references.size > 1) return;
   const [reference] = references;
