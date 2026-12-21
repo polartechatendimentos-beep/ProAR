@@ -901,3 +901,9 @@ A fila agora extrai o identificador antes da normalização que removia seus hí
 56 testes locais aprovados nas cinco suítes de orçamento, evidência, inbound e perfil, com dois horários fictícios no mesmo dia e nenhum contato real. Itens permanecem parcialmente validados. Falta percorrer o fluxo autenticado e verificar a persistência da resposta na base de desenvolvimento. A prévia retornou HTTP 402 DEPLOYMENT_DISABLED.
 
 Na consulta ao GitHub os PRs #387 e #399 seguem abertos e sem merge. Os PRs #415, #416 e #417 têm merge registrado em 08/12. O PR #652 permanece aberto e o GitHub informa mergeable=false. Reconciliar conteúdo e fluxos na branch antes da entrega conjunta.
+
+### 20/12/2026 — Atendimento 179 e 99, reagendamento após confirmação
+
+Ao receber REAGENDAR para uma OS anteriormente confirmada, o processamento recupera o status de agendamento anterior registrado na linha do tempo. Para cadastros antigos sem essa entrada usa a revisão do agendamento para distinguir Agendada de Reagendada. Data e hora não são alteradas pelo pedido. A nova entrada de histórico registra a transição e o canal.
+
+57 testes locais aprovados nas cinco suítes de entrada, perfil, evidência de mensagens e orçamento. A nova simulação executa recordAppointmentReply com armazenamento REST em memória, verifica o escopo de permissão para editar OS e percorre confirmação, pedido posterior, repetição e resposta atrasada. Somente duas gravações. Itens ainda parcialmente validados. Faltam persistência real em desenvolvimento e conferência autenticada da agenda. Prévia /atendimento retornou HTTP 402 DEPLOYMENT_DISABLED.
