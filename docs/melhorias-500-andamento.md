@@ -907,3 +907,9 @@ Na consulta ao GitHub os PRs #387 e #399 seguem abertos e sem merge. Os PRs #415
 Ao receber REAGENDAR para uma OS anteriormente confirmada, o processamento recupera o status de agendamento anterior registrado na linha do tempo. Para cadastros antigos sem essa entrada usa a revisão do agendamento para distinguir Agendada de Reagendada. Data e hora não são alteradas pelo pedido. A nova entrada de histórico registra a transição e o canal.
 
 57 testes locais aprovados nas cinco suítes de entrada, perfil, evidência de mensagens e orçamento. A nova simulação executa recordAppointmentReply com armazenamento REST em memória, verifica o escopo de permissão para editar OS e percorre confirmação, pedido posterior, repetição e resposta atrasada. Somente duas gravações. Itens ainda parcialmente validados. Faltam persistência real em desenvolvimento e conferência autenticada da agenda. Prévia /atendimento retornou HTTP 402 DEPLOYMENT_DISABLED.
+
+### 20/12/2026 — Atendimento 180, conferência da véspera na ficha
+
+A lista das três próximas visitas podia ocultar todas as pendências de amanhã. A ficha agora também lista por horário as visitas de amanhã que aguardam confirmação ou para as quais o cliente pediu remarcação, respeitando cliente, filtros da ficha e OS disponíveis para leitura. Visitas confirmadas, canceladas ou já iniciadas ficam fora dessa lista.
+
+58 testes locais aprovados nas cinco suítes de orçamento, evidência de mensagens, inbound e perfil. A regressão usa sete visitas fictícias, verifica a distinção entre falta de resposta e pedido de alteração, e repete a consulta com filtro de outra unidade. Item parcialmente validado. Falta homologação visual por perfil. A prévia de Atendimento retornou HTTP 402 DEPLOYMENT_DISABLED. Nenhuma mensagem enviada a clientes.
