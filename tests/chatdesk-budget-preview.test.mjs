@@ -361,3 +361,20 @@ test("150/160: alternativa recente recupera a original do cliente além das vint
   assert.equal(chatBudgetPreviews(state,phone,false,true).length,20);
   assert.equal(chatBudgetPreviews(state,phone)[0].alternativeToBudgetId,undefined);
 });
+
+test("181–184: histórico preserva o vínculo explícito e descarta nome ambíguo e aparelho alheio", () => {
+  const state = fixture();
+  state.customers[0].name = "Clínica São José";
+  state.customers.push({id:"C2", name:"CLINICA SAO JOSE", phone:"5517999990001"});
+  state.moduleRecords.Equipamentos = [
+    {id:"E1",customerId:"C1",name:"Split"},
+    {id:"E2",customerId:"C2",name:"Cassete"}
+  ];
+  const visit = {id:"OS-A",customerId:"C1",client:"Clínica São José",status:"Concluída",equipmentIds:["E1"]};
+  state.serviceOrders = [visit,{...visit,id:"OS-B",customerId:undefined},{...visit,id:"OS-C",equipmentIds:["E2"]}];
+  const visible = (equipmentId) => chatCustomerContext(state,phone,{equipmentId}).orders.map(row => row.id);
+  assert.deepEqual(visible("E1"),["OS-A"]);
+  assert.deepEqual(visible("E2"),[]);
+  state.customers.pop();
+  assert.deepEqual(visible("E1"),["OS-A","OS-B"]);
+});
