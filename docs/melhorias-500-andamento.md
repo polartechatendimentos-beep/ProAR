@@ -963,3 +963,9 @@ Quando a OS ainda consta como agendada mas já possui checkout, a Central agora 
 O comando Reagendar permite selecionar o segundo técnico da OS como responsável e mantém o responsável anterior como segundo integrante quando identificado pelo cadastro. A disponibilidade é conferida para a equipe resultante. O teste usa o comando normal, verifica nomes e IDs e simula um conflito do antigo responsável no novo horário, preservando a OS original.
 
 64 testes locais aprovados nas suítes de orçamento, despacho, inbound, perfil e evidência. Item parcialmente validado. A prévia /atendimento respondeu HTTP 402. Falta conferir a alteração com perfil autorizado e a equipe após reabrir a OS em desenvolvimento. Nenhum contato real.
+
+### 21/12/2026 — Atendimento 7 e 8, aviso de mudança da visita
+
+A fila reconhece “remarcar” e “remarque” e considera a negação imediatamente anterior ao termo. Assim, “não quero cancelar a visita” mantém o aviso normal, enquanto “não quero cancelar, mas preciso reagendar” sinaliza o pedido de mudança. A classificação orienta o atendente e não altera o agendamento. Permanecem as verificações de telefone, OS, data e horário.
+
+65 testes locais aprovados nas cinco suítes de orçamento, despacho, inbound, perfil e evidência. A regressão cobre sete mensagens fictícias, incluindo uma sem referência a visita. Itens parcialmente validados. A prévia /atendimento retornou HTTP 402. Falta conferir o indicador na fila com perfil autorizado em desenvolvimento. Nenhum contato real.
