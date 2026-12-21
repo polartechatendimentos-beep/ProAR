@@ -21,22 +21,29 @@ export type WaitingAppointment = {order:string;technicians:{id:string;name:strin
 type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];tomorrowVisits?:{id:string;time:string;unit:string;changeRequested:boolean}[];upcoming:Order[];units:string[];unitQuestion?:string;equipmentOptions:{id:string;name?:string;serialNumber?:string}[];roomHistory?:{orderId:string;unit:string;room:string;date:string}[];equipmentTechnicians?:{key:string;name:string;visits:number;latestOrder:string}[];latestCompleted?:{id:string;service:string;unit:string;date:string;tech:string};filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
+function installments(values: number[]) {
+  if (!values.length) return "Sem parcelas";
+  const amounts = values.every(value => value === values[0])
+    ? values.length + " × " + currency(values[0] / 100)
+    : values.map(value => currency(value / 100)).join(" + ");
+  return amounts + " · Total parcelado " + currency(values.reduce((sum, value) => sum + value, 0) / 100);
+}
+
 function CompareBudget({ revised, history }: { revised: Budget; history: BudgetSnapshot[] }) {
   const choices = history.filter(item => item.id !== revised.id);
-  const [originalId, setOriginalId] = useState("");
-  const original = choices.find(item => item.id === originalId);
+  const [originalId, setOriginalId] = useState<string | undefined>(undefined);
+  const selectedId = originalId ?? revised.alternativeToBudgetId ?? "";
+  const original = choices.find(item => item.id === selectedId);
   if (!choices.length) return null;
   const changes = original && compareChatBudgets(original, revised);
-  const installments = (values: number[]) => values.length ?
-    values.map(value => currency(value / 100)).join(" + ") + " · Total " + currency(values.reduce((sum, value) => sum + value, 0) / 100) : "Sem parcelas";
   return <details>
     <summary>Comparar com outra proposta</summary>
-    <label>Proposta original<select value={original ? originalId : ""} onChange={event => setOriginalId(event.target.value)}>
+    <label>Proposta original<select value={original?.id || ""} onChange={event => setOriginalId(event.target.value)}>
       <option value="">Selecione a proposta original</option>
       {choices.map(item => <option key={item.id} value={item.id}>{[item.id, item.reference].filter(Boolean).join(" · ")}</option>)}
     </select></label>
     {changes && <div aria-live="polite">
-      <p>Original {originalId} → Revisada {revised.id}</p>
+      <p>Original {original?.id} → Revisada {revised.id}</p>
       {changes.reference && <p>Referência {changes.reference.before || "—"} → {changes.reference.after || "—"}</p>}
       {changes.total && <p>Total {currency(changes.total.before)} → {currency(changes.total.after)}</p>}
       {changes.discount && <p>Desconto geral {currency(changes.discount.before)} → {currency(changes.discount.after)}</p>}
@@ -198,12 +205,7 @@ export function ChatdeskCustomerContext({companyId,phone,site,preference,onActio
       <span>Total {currency(budget.total)} · {budget.paymentMethod || "Pagamento não informado"}</span>
       {!!budget.discount && <small>Desconto geral de {currency(budget.discount)}</small>}
       <small>{budget.validUntil ? "Válido até " + budget.validUntil.split("-").reverse().join("/") : "Validade não informada"}</small>
-      {budget.installments.length > 0 && <small>
-        {budget.installments.every(value => value === budget.installments[0])
-          ? budget.installments.length + " × " + currency(budget.installments[0] / 100)
-          : budget.installments.map(value => currency(value / 100)).join(" + ")}
-        {" · Total parcelado " + currency(budget.installments.reduce((sum,value) => sum + value, 0) / 100)}
-      </small>}
+      {budget.installments.length > 0 && <small>{installments(budget.installments)}</small>}
       {budget.orderIds.length > 0 && <small>OS geradas: {budget.orderIds.join(" · ")}</small>}
       {!budget.scopeComplete && <p role="status">{budget.scopeIssue || "Confira o escopo do orçamento na Gestão."}</p>}
       <button type="button" disabled={pdfBusy || loadedFilter !== query || !budget.scopeComplete} onClick={() => void loadBudgetPdf(budget, false)}>Baixar PDF desta revisão</button>
