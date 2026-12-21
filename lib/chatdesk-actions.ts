@@ -263,6 +263,10 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     onWay:normalize(row.status) === "tecnico a caminho",
   }));
   const projectOrder = (row: ActionRow) => ({id:row.id,executionAddress:typeof row.address === "string" ? row.address.trim() : "",service:row.service,status:row.status,date:row.date,time:row.time,unit:row.unit,sector:row.sector,room:row.room,
+    scheduleHistory: Array.isArray(row.timeline) ? row.timeline.filter(entry =>
+      typeof entry?.id === "string" && entry.id.startsWith("reschedule:") &&
+      typeof entry.internalNote === "string" && /^(Reprogramação de |Primeira visita programada para )/.test(entry.internalNote)
+    ).map(entry => ({id:entry.id, description:entry.internalNote})).reverse() : [],
     recordedParts: normalize(row.status) === "concluida" && Array.isArray(row.catalogItems)
       ? row.catalogItems.flatMap(item => item?.kind === "Produto" && typeof item.name === "string" && item.name.trim()
         && typeof item.quantity === "number" && Number.isFinite(item.quantity) && item.quantity > 0
