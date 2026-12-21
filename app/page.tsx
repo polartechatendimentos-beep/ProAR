@@ -2602,7 +2602,9 @@ function SalesPDV({ btgTestAllowed, customers, structures, records, sales, recei
     finally{saleBusy.current=false;setSaving(false);}
   };
   const editSavedSale = (sale: ModuleRecord) => {
-    if(!canEdit||!online||saleBusy.current){setNotice("O histórico é somente leitura sem conexão.");return;}
+    if (!canEdit) { setNotice("Seu perfil permite apenas consultar esta venda."); return; }
+    if (!online) { setNotice("O histórico é somente leitura sem conexão."); return; }
+    if (saleBusy.current) { setNotice("Aguarde a conclusão da operação em andamento."); return; }
     if(cart.length&&!window.confirm("Abrir este pedido e descartar o carrinho atual não salvo?"))return;
     cartRecovery.detach();
     setUndoneLine(null);setPriceEdit(null);setCurrentDraft("");setSalesView("nova");setPayments(pdvNeedsReview(sale.status)?[]:sale.pdvPayments??[]);setTerms(sale.pdvTerms??DEFAULT_PDV_TERMS);setPriceTable(sale.priceTable??"Padrão");setQuantityDrafts({});
@@ -2666,7 +2668,7 @@ function SalesPDV({ btgTestAllowed, customers, structures, records, sales, recei
       <span>{pdvNotice.message}</span>
       <button type="button" aria-label="Fechar aviso" onClick={() => setNotice("")}><X size={15}/></button>
     </div>}
-    {salesView === "historico" ? <CommercialRecordsManager pdvHistory title="Vendas" records={sales} onEdit={editSavedSale} onDelete={onDelete} onReceivables={receivables?setReceivableSale:undefined}/> : salesView === "caixa" ? <div className="panel pdv-cash-panel"><h3>Caixa</h3><p>Total das vendas confirmadas no caixa, sem incluir os valores a prazo. Consulte as baixas dessas parcelas em Financeiro.</p><strong>R$ {centsToMoney(sales.filter(item=>!/cancelad/i.test(item.status||"") && !pdvNeedsReview(item.status)).reduce((sum,item)=>sum+Math.max(0,moneyToCents(item.value??0)-moneyToCents(pdvTermAmount(item.pdvPayments))),0)).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div> : <>
+    {salesView === "historico" ? <CommercialRecordsManager pdvHistory title="Vendas" records={sales} onEdit={canEdit && online && !saving && !syncing ? editSavedSale : undefined} onDelete={onDelete} onReceivables={receivables?setReceivableSale:undefined}/> : salesView === "caixa" ? <div className="panel pdv-cash-panel"><h3>Caixa</h3><p>Total das vendas confirmadas no caixa, sem incluir os valores a prazo. Consulte as baixas dessas parcelas em Financeiro.</p><strong>R$ {centsToMoney(sales.filter(item=>!/cancelad/i.test(item.status||"") && !pdvNeedsReview(item.status)).reduce((sum,item)=>sum+Math.max(0,moneyToCents(item.value??0)-moneyToCents(pdvTermAmount(item.pdvPayments))),0)).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div> : <>
     {(mobileSale||scannerOpen)&&<div className="pdv-command">{mobileSale&&<div className="pdv-mobile-actions"><button onClick={()=>setScannerOpen(v=>!v)}><ScanBarcode size={15}/> Ler código</button><label>Vincular OS<input value={mobileOsLink} onChange={e=>setMobileOsLink(e.target.value)} placeholder="OS-0001"/></label>{cart.length>0&&<button onClick={()=>{const txt=receiptText({id:editingSale?.id||"VENDA",customer:customer||"Consumidor final",total,payment,items:cart.map(i=>({name:i.name,quantity:i.quantity}))});window.open(whatsappReceiptUrl(selectedCustomer?.phone||"",txt),"_blank","noopener,noreferrer")}}><MessageCircle size={15}/> Comprovante</button>}</div>}{scannerOpen&&<div className="pdv-mobile-scanner"><Camera size={18}/><b>Leitor por câmera</b><video ref={scannerVideoRef} playsInline muted/><small>{scannerNotice||"Aponte a câmera para EAN, UPC, Code 128 ou QR."}</small><button onClick={startMobileScan}>Iniciar câmera</button><button onClick={()=>{setScannerOpen(false);searchRef.current?.focus()}}>Busca manual</button></div>}
     </div>}
     <nav className="pdv-tabs" aria-label="Etapas da venda">
