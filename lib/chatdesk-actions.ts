@@ -430,12 +430,19 @@ export function chatBudgetPreviews(state: ActionState, phone: string, canReadOrd
     const ids = ordersByBudget.get(order.sourceBudgetId) || [];
     if (!ids.includes(order.id)) ordersByBudget.set(order.sourceBudgetId, [...ids, order.id]);
   }
-  return (state.moduleRecords?.["Orçamentos"] || [])
-    .filter(row => row.customerId === customer.id && typeof row.id === "string" && (comparisonHistory || !/substituid|cancelad/.test(normalize(row.status)))
+  const active = (row: ActionRow) => !/substituid|cancelad/.test(normalize(row.status));
+  const ordered = (state.moduleRecords?.["Orçamentos"] || [])
+    .filter(row => row.customerId === customer.id && typeof row.id === "string" && (comparisonHistory || active(row))
       && typeof row.value === "number" && Number.isFinite(row.value) && row.value >= 0 && validBudgetInstallments(row.paymentInstallments))
     .sort((first, second) => String(second.date || "").localeCompare(String(first.date || "")))
-    .slice(0, comparisonHistory ? 20 : 5)
-    .map(row => {
+  const recent = ordered.slice(0, comparisonHistory ? 20 : 5);
+  if (comparisonHistory) {
+    const linked = new Set(ordered.filter(active).slice(0, 5).map(row => row.alternativeToBudgetId));
+    for (const row of ordered.slice(20)) {
+      if (linked.delete(row.id)) recent.push(row);
+    }
+  }
+  return recent.map(row => {
       const scopeIssue = budgetScopeIssue(row.purchaseItems);
       return {
         id: String(row.id),
