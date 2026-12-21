@@ -913,3 +913,9 @@ Ao receber REAGENDAR para uma OS anteriormente confirmada, o processamento recup
 A lista das três próximas visitas podia ocultar todas as pendências de amanhã. A ficha agora também lista por horário as visitas de amanhã que aguardam confirmação ou para as quais o cliente pediu remarcação, respeitando cliente, filtros da ficha e OS disponíveis para leitura. Visitas confirmadas, canceladas ou já iniciadas ficam fora dessa lista.
 
 58 testes locais aprovados nas cinco suítes de orçamento, evidência de mensagens, inbound e perfil. A regressão usa sete visitas fictícias, verifica a distinção entre falta de resposta e pedido de alteração, e repete a consulta com filtro de outra unidade. Item parcialmente validado. Falta homologação visual por perfil. A prévia de Atendimento retornou HTTP 402 DEPLOYMENT_DISABLED. Nenhuma mensagem enviada a clientes.
+
+### 21/12/2026 — Atendimento 171 e 172, histórico das remarcações na ficha
+
+A seção Ordens de serviço da ficha apresenta as programações registradas pela Central, da mais recente para a mais antiga, com horários e motivo quando informado. Reutiliza os eventos existentes da própria OS. Outras notas internas não são incluídas nessa lista. A regressão executa duas remarcações sucessivas na mesma OS fictícia e confere a sequência 08h → 10h → 11h, os motivos, a exclusão de uma nota alheia e o resultado sem OS disponível.
+
+59 testes locais aprovados nas cinco suítes de orçamento, evidência de mensagens, inbound e perfil. Os itens permanecem parcialmente validados. Falta conferir a visualização em sessão autenticada e o acesso da equipe de campo ao motivo. A prévia de Atendimento respondeu HTTP 402 DEPLOYMENT_DISABLED. Nenhum contato real ou publicação em produção.
