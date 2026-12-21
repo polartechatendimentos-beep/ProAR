@@ -428,3 +428,20 @@ test("7/8: a fila distingue remarcação solicitada, negada e corrigida na mesma
   }
   assert.equal(notice("Não quero cancelar minha assinatura"),undefined);
 });
+
+test("189/192: sintomas por aparelho e próxima preventiva da unidade", () => {
+  const state = fixture(), now = new Date("2027-01-10T12:00:00Z");
+  state.moduleRecords.Equipamentos = [
+    {id:"E",customerId:"C1",name:"Split",unit:"Sul",nextMaintenanceDate:"2027-01-20"},
+    {id:"N",customerId:"C1",name:"Cassete",unit:"Norte",nextMaintenanceDate:"2027-01-15"},
+    {id:"X",customerId:"C2",unit:"Sul",nextMaintenanceDate:"2027-01-10"}
+  ];
+  const row = {customerId:"C1",unit:"Sul",equipmentId:"E",assistance:{reportedDefect:"Não gela"}};
+  state.serviceOrders = [{...row,id:"A"},{...row,id:"B",equipmentIds:["E"],assistance:{reportedDefect:"NAO GELA"}},{...row,id:"C",equipmentIds:["E","N"]}];
+  const read = filters => chatCustomerContext(state,phone,filters,now);
+  assert.deepEqual(read({unit:"Sul",equipmentId:"E"}).repeatedDefects,[{description:"Não gela",orders:["A","B"]}]);
+  assert.equal(read({}).nextMaintenance.name,"Cassete");
+  assert.equal(read({unit:"Sul"}).nextMaintenance.date,"2027-01-20");
+  assert.equal(read({unit:"Sul",equipmentId:"N"}).nextMaintenance,undefined);
+  assert.deepEqual(read({equipmentId:"N"}).repeatedDefects,[]);
+});
