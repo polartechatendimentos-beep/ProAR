@@ -233,13 +233,14 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   const orders = state.serviceOrders.filter(belongs);
   const equipment = (state.moduleRecords.Equipamentos || []).filter(belongs);
   const unitName = (row: ActionRow) => typeof row.unit === "string" ? row.unit.trim() : "";
-  const units = Array.from(new Set(orders.map(unitName).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const units = Array.from(new Set([...orders, ...equipment].map(unitName).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const equipmentOptions = equipment.flatMap(row => typeof row.id === "string" && row.id ? [{id:row.id, name:row.name, serialNumber:row.serialNumber}] : []);
   const selectedEquipment = filters.equipmentId && equipment.find(row => row.id === filters.equipmentId);
   const foreignEquipment = filters.equipmentId && !selectedEquipment && (state.moduleRecords.Equipamentos || []).some(row => row.id === filters.equipmentId);
+  const linkedEquipment = (row: ActionRow) => Array.isArray(row.equipmentIds) && row.equipmentIds.length ? row.equipmentIds : [row.equipmentId];
   const filteredOrders = orders.filter(row =>
     (!filters.unit || filters.unit === unitName(row)) &&
-    (!filters.equipmentId || (!foreignEquipment && Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
+    (!filters.equipmentId || (!foreignEquipment && linkedEquipment(row).includes(filters.equipmentId))));
   const orderSlot = (row: ActionRow) => `${row.date || ""} ${row.time || ""}`;
   filteredOrders.sort((a,b) => orderSlot(b).localeCompare(orderSlot(a)));
   // Noon in São Paulo keeps the calendar date stable across month and year boundaries.
@@ -320,6 +321,27 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
       }
     }
   }
+  const defects = new Map<string, {description:string; orders:string[]}>();
+  if (selectedEquipment) {
+    for (const row of filteredOrders) {
+      if (linkedEquipment(row).length !== 1 || !row.assistance || typeof row.assistance !== "object") continue;
+      const report = (row.assistance as ActionRow).reportedDefect;
+      if (typeof report !== "string" || !normalize(report) || typeof row.id !== "string") continue;
+      const key = normalize(report);
+      const entry = defects.get(key) ?? {description:report.trim(), orders:[] as string[]};
+      if (!entry.orders.includes(row.id)) entry.orders.push(row.id);
+      defects.set(key,entry);
+    }
+  }
+  const repeatedDefects = [...defects.values()].filter(entry => entry.orders.length > 1);
+  const maintenance = equipment.flatMap(row => {
+    const date = row.nextMaintenanceDate;
+    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today) return [];
+    const time = Date.parse(date + "T12:00:00Z");
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0,10) !== date) return [];
+    if ((filters.unit && unitName(row) !== filters.unit) || (filters.equipmentId && row.id !== filters.equipmentId)) return [];
+    return [{date, name:String(row.name || row.id), unit:unitName(row)}];
+  }).sort((a,b) => a.date.localeCompare(b.date));
   const roomHistory: {orderId:string; unit:string; room:string; date:string}[] = [];
   if (selectedEquipment) {
     for (const row of completed) {
@@ -353,7 +375,7 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
     unitQuestion: units.length > 1 ? "Qual unidade precisa de atendimento? Pode informar o nome ou o endereço da unidade?" : undefined,
-    tomorrowVisits, roomHistory, units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
+    nextMaintenance:maintenance[0], repeatedDefects, tomorrowVisits, roomHistory, units, equipmentOptions, sharedAddresses, materialPending, waitingVisits, visitUpdates, upcoming, latestCompleted, equipmentTechnicians:[...equipmentTechnicians.values()], orders:filteredOrders.slice(0,5).map(projectOrder),
     equipment:(filters.equipmentId ? equipment.filter(row => row.id === filters.equipmentId) : equipment).slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
   };
 }
