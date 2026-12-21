@@ -931,3 +931,11 @@ A remarcação distingue técnicos homônimos pelo ID e preserva o segundo técn
 A ficha sugere como original o orçamento vinculado à alternativa quando disponível no histórico do cliente. O atendente pode trocar ou limpar a seleção. A comparação e a prévia agora apresentam parcelas iguais de forma compacta, mantendo as parcelas diferentes na ordem gravada. O total parcelado resulta da soma em centavos.
 
 Executadas 59 verificações locais nas suítes de orçamento, evidência, inbound, perfil e Evolution multiempresa. Três verificações adicionais da função de apresentação cobriram 10 × R$ 277,50 (R$ 2.775,00), valores desiguais e ausência de parcelas. O cenário fictício preserva a opção de R$ 2.500 à vista. Itens parcialmente validados. Pendentes teste visual autenticado da seleção e persistência na prévia. Nenhum envio a clientes.
+
+### 21/12/2026 — Atendimento 150 e 160, comparação com original antiga
+
+O histórico da ficha recupera as propostas originais vinculadas às cinco alternativas ativas exibidas, inclusive quando a original é anterior às vinte propostas recentes. Mantém os filtros por cliente e de validade dos dados. Propostas substituídas permanecem disponíveis somente para comparação. A regressão usa 24 propostas intermediárias e troca o vínculo para uma proposta de outro cliente para conferir o isolamento.
+
+61 testes locais aprovados nas suítes de orçamento, despacho, evidência, inbound e perfil. A simulação confirmou uma única saída externa por empresa mesmo ao repetir o ID do provedor e o telefone. Cenário revisado de R$ 2.500 à vista ou 10 × R$ 277,50 preservado. Itens 150, 152, 153 e 160 parcialmente validados. Faltam sessão autenticada na prévia e persistência na base de desenvolvimento. Nenhuma mensagem real enviada.
+
+Em 21/12, o GitHub retornou #387, #399 e #652 abertos com mergeable=false e confirmou merge de #415–#417 em 08/12. A reconciliação funcional com produção segue pendente.
