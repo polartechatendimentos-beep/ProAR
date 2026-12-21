@@ -18,7 +18,7 @@ function BudgetScope({items, showOptional = false}: {items: Budget["scope"]; sho
   </li>)}</ul>;
 }
 export type WaitingAppointment = {order:string;technicians:{id:string;name:string}[];duration:string};
-type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];tomorrowVisits?:{id:string;time:string;unit:string;changeRequested:boolean}[];upcoming:Order[];units:string[];unitQuestion?:string;equipmentOptions:{id:string;name?:string;serialNumber?:string}[];roomHistory?:{orderId:string;unit:string;room:string;date:string}[];equipmentTechnicians?:{key:string;name:string;visits:number;latestOrder:string}[];latestCompleted?:{id:string;service:string;unit:string;date:string;tech:string};filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
+type Context = { customer: {id:string;name:string;address?:string;phone?:string}|null;ambiguous:boolean;maySendBudget?:boolean;budgets?:Budget[];budgetComparisonHistory?:BudgetSnapshot[];orderCount:number;equipmentCount:number;orders:Order[];sharedAddresses?:{address:string;unit:string;visits:Order[]}[];materialPending?:Order[];waitingTechnicians?:WaitingAppointment["technicians"];waitingVisits?:(Order & {priority:string;duration?:number})[];visitUpdates?:{id:string;service:string;date:string;time:string;onWay:boolean}[];tomorrowVisits?:{id:string;time:string;unit:string;changeRequested:boolean}[];upcoming:Order[];units:string[];unitQuestion?:string;equipmentOptions:{id:string;name?:string;serialNumber?:string}[];nextMaintenance?:{date:string;name:string;unit:string};repeatedDefects?:{description:string;orders:string[]}[];roomHistory?:{orderId:string;unit:string;room:string;date:string}[];equipmentTechnicians?:{key:string;name:string;visits:number;latestOrder:string}[];latestCompleted?:{id:string;service:string;unit:string;date:string;tech:string};filteredOrderCount:number;equipment:{id:string;name?:string;brand?:string;model?:string;capacityBtus?:number;serialNumber?:string}[] };
 type BudgetSnapshot = Omit<Budget, "version">;
 
 function installments(values: number[]) {
@@ -176,6 +176,10 @@ export function ChatdeskCustomerContext({companyId,phone,site,preference,onActio
               <button type="submit">Inserir aviso no rascunho</button>
             </form></details>}
         </article>)}</details>}
+      {loadedFilter === query && data.nextMaintenance && <article><strong>Próxima preventiva cadastrada</strong><span>{data.nextMaintenance.date.split("-").reverse().join("/")} · {[data.nextMaintenance.name,data.nextMaintenance.unit].filter(Boolean).join(" · ")}</span></article>}
+      {loadedFilter === query && equipmentId && !!data.repeatedDefects?.length && <details><summary>Sintomas repetidos neste equipamento</summary>
+        {data.repeatedDefects.map(entry => <p key={entry.description}>{entry.description} · {entry.orders.join(", ")}</p>)}
+      </details>}
       {loadedFilter === query && equipmentId && !!data.roomHistory?.length && <details><summary>Ambientes registrados nas OS deste equipamento</summary>
         <ol>{data.roomHistory.map(visit => <li key={visit.orderId}>{[visit.unit, visit.room].filter(Boolean).join(" • ")} — OS {visit.orderId}{visit.date && " · " + visit.date}</li>)}</ol>
       </details>}
