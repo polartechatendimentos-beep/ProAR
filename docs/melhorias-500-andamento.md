@@ -925,3 +925,9 @@ A seção Ordens de serviço da ficha apresenta as programações registradas pe
 A remarcação distingue técnicos homônimos pelo ID e preserva o segundo técnico da OS. A regressão com equipe fictícia verifica a troca no mesmo horário, o bloqueio quando o segundo técnico já tem compromisso e o tratamento de OS antiga identificada somente por nome. A OS de origem permanece íntegra na preparação da mudança.
 
 60 testes locais aprovados. Item parcialmente validado. Falta verificar a troca com usuário autorizado, a persistência e a exibição da equipe na prévia de desenvolvimento. A rota /atendimento retornou HTTP 402 DEPLOYMENT_DISABLED. Nenhuma mensagem enviada a clientes.
+
+### 21/12/2026 — Atendimento 150, 152 e 160, comparação de alternativas
+
+A ficha sugere como original o orçamento vinculado à alternativa quando disponível no histórico do cliente. O atendente pode trocar ou limpar a seleção. A comparação e a prévia agora apresentam parcelas iguais de forma compacta, mantendo as parcelas diferentes na ordem gravada. O total parcelado resulta da soma em centavos.
+
+Executadas 59 verificações locais nas suítes de orçamento, evidência, inbound, perfil e Evolution multiempresa. Três verificações adicionais da função de apresentação cobriram 10 × R$ 277,50 (R$ 2.775,00), valores desiguais e ausência de parcelas. O cenário fictício preserva a opção de R$ 2.500 à vista. Itens parcialmente validados. Pendentes teste visual autenticado da seleção e persistência na prévia. Nenhum envio a clientes.
