@@ -310,3 +310,19 @@ test("180: inclui pendências da véspera além das três próximas visitas e di
   assert.deepEqual(result.tomorrowVisits.map(row=>[row.id,row.changeRequested]),[["OS-3",false],["OS-4",true]]);
   assert.deepEqual(chatCustomerContext(state,phone,{unit:"Norte"},now).tomorrowVisits,[]);
 });
+
+test("171/172: histórico preserva duas remarcações e seus motivos, sem incluir notas alheias", async () => {
+  const {prepareDeskAction} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture(), now = new Date("2027-01-10T12:00:00Z");
+  state.moduleRecords["Funcionários"] = [{id:"T1",name:"Equipe fictícia"}];
+  state.serviceOrders = [{id:"OS-A",customerId:"C1",tech:"Equipe fictícia",employeeId:"T1",status:"Agendada",
+    date:"2027-01-14",time:"08:00",durationMinutes:60,timeline:[{id:"note:1",internalNote:"Nota não relacionada"}]}];
+  const move = (source,time,reason,id) => prepareDeskAction(source,{kind:"reschedule",fields:["OS-A","2027-01-14",time,"60","T1",reason]},id,now).next;
+  const first = move(state,"10:00","Acesso liberado mais tarde","00000000-0000-4000-8000-000000000171");
+  const second = move(first,"11:00","Pedido da unidade","00000000-0000-4000-8000-000000000172");
+  const history = chatCustomerContext(second,phone,{},now).orders[0].scheduleHistory;
+  assert.equal(history.length,2);
+  assert.match(history[0].description,/10:00.*11:00.*Pedido da unidade/);
+  assert.match(history[1].description,/08:00.*10:00.*Acesso liberado mais tarde/);
+  assert.deepEqual(chatCustomerContext({...second,serviceOrders:[]},phone,{},now).orders,[]);
+});
