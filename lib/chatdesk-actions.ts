@@ -223,7 +223,8 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   const matches = customersByPhone(state.customers, actionPhone(rawPhone));
   if (matches.length !== 1) return {customer:null, ambiguous:matches.length>1, orders:[], equipment:[], units:[], equipmentOptions:[], sharedAddresses:[], materialPending:[], waitingVisits:[], visitUpdates:[], upcoming:[], orderCount:0, equipmentCount:0, filteredOrderCount:0};
   const customer = matches[0];
-  const uniqueName = typeof customer.name === "string" && Boolean(customer.name.trim()) && state.customers.filter(row=>row.name===customer.name).length===1;
+  const customerName = normalize(customer.name);
+  const uniqueName = Boolean(customerName) && state.customers.filter(row => normalize(row.name) === customerName).length === 1;
   const belongs = (row: ActionRow) => row.customerId ? row.customerId===customer.id : uniqueName && row.client===customer.name;
   const orders = state.serviceOrders.filter(belongs);
   const equipment = (state.moduleRecords.Equipamentos || []).filter(belongs);
@@ -231,9 +232,10 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
   const units = Array.from(new Set(orders.map(unitName).filter(Boolean))).sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const equipmentOptions = equipment.flatMap(row => typeof row.id === "string" && row.id ? [{id:row.id, name:row.name, serialNumber:row.serialNumber}] : []);
   const selectedEquipment = filters.equipmentId && equipment.find(row => row.id === filters.equipmentId);
+  const foreignEquipment = filters.equipmentId && !selectedEquipment && (state.moduleRecords.Equipamentos || []).some(row => row.id === filters.equipmentId);
   const filteredOrders = orders.filter(row =>
     (!filters.unit || filters.unit === unitName(row)) &&
-    (!filters.equipmentId || (Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
+    (!filters.equipmentId || (!foreignEquipment && Array.isArray(row.equipmentIds) && row.equipmentIds.includes(filters.equipmentId))));
   const orderSlot = (row: ActionRow) => `${row.date || ""} ${row.time || ""}`;
   filteredOrders.sort((a,b) => orderSlot(b).localeCompare(orderSlot(a)));
   // Noon in São Paulo keeps the calendar date stable across month and year boundaries.
