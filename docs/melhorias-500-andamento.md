@@ -919,3 +919,9 @@ A lista das três próximas visitas podia ocultar todas as pendências de amanh�
 A seção Ordens de serviço da ficha apresenta as programações registradas pela Central, da mais recente para a mais antiga, com horários e motivo quando informado. Reutiliza os eventos existentes da própria OS. Outras notas internas não são incluídas nessa lista. A regressão executa duas remarcações sucessivas na mesma OS fictícia e confere a sequência 08h → 10h → 11h, os motivos, a exclusão de uma nota alheia e o resultado sem OS disponível.
 
 59 testes locais aprovados nas cinco suítes de orçamento, evidência de mensagens, inbound e perfil. Os itens permanecem parcialmente validados. Falta conferir a visualização em sessão autenticada e o acesso da equipe de campo ao motivo. A prévia de Atendimento respondeu HTTP 402 DEPLOYMENT_DISABLED. Nenhum contato real ou publicação em produção.
+
+### 21/12/2026 — Atendimento 165, troca de técnico responsável
+
+A remarcação distingue técnicos homônimos pelo ID e preserva o segundo técnico da OS. A regressão com equipe fictícia verifica a troca no mesmo horário, o bloqueio quando o segundo técnico já tem compromisso e o tratamento de OS antiga identificada somente por nome. A OS de origem permanece íntegra na preparação da mudança.
+
+60 testes locais aprovados. Item parcialmente validado. Falta verificar a troca com usuário autorizado, a persistência e a exibição da equipe na prévia de desenvolvimento. A rota /atendimento retornou HTTP 402 DEPLOYMENT_DISABLED. Nenhuma mensagem enviada a clientes.
