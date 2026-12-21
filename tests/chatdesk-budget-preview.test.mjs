@@ -284,3 +284,17 @@ test("166: reprogramação preserva o veículo e rejeita uso simultâneo por out
   other.status = "Cancelada";
   assert.equal(move("09:30").record.time,"09:30");
 });
+
+test("7/8 e 99: referência explícita seleciona a visita e remarcação suspende texto de confirmação", async () => {
+  const {queueVisitNotice,parseAppointmentReply,confirmedVisitMessage} = await import("../lib/chatdesk-actions.ts");
+  const state = fixture(), now = new Date("2027-01-15T12:00:00Z");
+  const base = {customerId:"C1",date:"2027-01-15",status:"Cliente confirmado",time:"11:00"};
+  state.serviceOrders = [{...base,id:"OS-A"}, {...base,id:"OS-B",time:"12:00"}];
+  const notice = text => queueVisitNotice(state,{phone,orderId:"OS-B",queueActivity:{incoming:{text,at:now.toISOString()}}},now);
+  assert.deepEqual(notice("REAGENDAR #os-a"),{startsAt:"2027-01-15T14:00:00.000Z",requestedChange:true});
+  assert.equal(notice("reagendar OS-A ou OS-B"),undefined);
+  assert.equal(notice("reagendar OS-C"),undefined);
+  assert.deepEqual(parseAppointmentReply("REAGENDAR #os-a"),{orderId:"OS-A",status:"Reagendamento solicitado"});
+  assert.ok(confirmedVisitMessage(base,now));
+  assert.equal(confirmedVisitMessage({...base,appointmentConfirmation:"Reagendamento solicitado"},now),undefined);
+});
