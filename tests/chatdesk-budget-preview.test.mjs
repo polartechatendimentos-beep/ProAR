@@ -378,3 +378,23 @@ test("181–184: histórico preserva o vínculo explícito e descarta nome ambí
   state.customers.pop();
   assert.deepEqual(visible("E1"),["OS-A","OS-B"]);
 });
+
+test("99/180/182: checkout registrado prevalece sobre situação agendada desatualizada", async () => {
+  const {prepareDeskAction, confirmedVisitMessage, queueVisitNotice} = await import("../lib/chatdesk-actions.ts");
+  const now = new Date("2027-01-10T12:00:00Z");
+  const state = fixture();
+  const order = {id:"OS-A",customerId:"C1",date:"2027-01-10",time:"15:00",status:"Agendada",
+    service:"Visita fictícia",address:"Unidade de teste",checkOutAt:now.toISOString()};
+  state.serviceOrders = [order];
+  const request = {phone,queueActivity:{incoming:{text:"Horário da visita OS-A",at:now.toISOString()}}};
+  assert.equal(queueVisitNotice(state,request,now),undefined);
+  assert.equal(confirmedVisitMessage({...order,status:"Cliente confirmado"},now),undefined);
+  assert.deepEqual(chatCustomerContext(state,phone,{},now).upcoming,[]);
+  order.date = "2027-01-11";
+  assert.deepEqual(chatCustomerContext(state,phone,{},now).tomorrowVisits,[]);
+  const prepare = (kind,fields) => prepareDeskAction(state,{kind,fields},"00000000-0000-4000-8000-000000000182",now);
+  assert.throws(()=>prepare("confirmation",["OS-A"]),/ainda não iniciada/);
+  assert.throws(()=>prepare("reschedule",["OS-A",order.date,"16:00","60","T1"]),/encerrada/);
+  delete order.checkOutAt;
+  assert.equal(chatCustomerContext(state,phone,{},now).tomorrowVisits.length,1);
+});
