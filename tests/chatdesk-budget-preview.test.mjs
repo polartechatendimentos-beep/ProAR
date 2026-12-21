@@ -343,3 +343,21 @@ test("165: troca de responsável homônimo mantém segundo técnico e verifica c
   assert.throws(move,/Conflito de agenda/);
   assert.deepEqual(original.technicianIds,["A","C"]);
 });
+
+test("150/160: alternativa recente recupera a original do cliente além das vinte propostas recentes", () => {
+  const state = fixture();
+  const [original, foreign, revised] = state.moduleRecords["Orçamentos"];
+  original.date = "2025-01-01";
+  revised.date = "2026-12-01";
+  revised.alternativeToBudgetId = original.id;
+  const older = Array.from({length:24}, (_,i) => ({...original,id:"OLD-"+i,date:"2026-05-01"}));
+  state.moduleRecords["Orçamentos"] = [foreign,revised,...older,original];
+  const recent = chatBudgetPreviews(state, phone);
+  assert.deepEqual(recent.map(row => row.id), [revised.id]);
+  const history = chatBudgetPreviews(state, phone, false, true);
+  assert.equal(history.length,21);
+  assert.equal(history.at(-1).id,original.id);
+  revised.alternativeToBudgetId = foreign.id;
+  assert.equal(chatBudgetPreviews(state,phone,false,true).length,20);
+  assert.equal(chatBudgetPreviews(state,phone)[0].alternativeToBudgetId,undefined);
+});
