@@ -893,3 +893,11 @@ Na Central, a ficha identifica o endereço cadastral e cada OS exibe seu local d
 Na Central, ao reprogramar uma OS que já tem veículo, o comando confere sobreposição com outras OS abertas do mesmo veículo, inclusive para clientes e técnicos diferentes. A regressão cobre interseção parcial, horários contíguos, veículo diferente, OS cancelada e preservação da programação original na rejeição. O campo vehicleId já integra o controle operacional da frota.
 
 55 testes locais aprovados nas suítes de prévia e envio simulado de orçamento, inbound, perfil e evidência de mensagens. Parcialmente validado. Faltam cobrir ferramentas compartilhadas, a atribuição inicial do recurso, concorrência na persistência e validação visual por perfil. A prévia /atendimento retornou HTTP 402 DEPLOYMENT_DISABLED.
+
+### 20/12/2026 — Atendimento 7, 8 e 99, referência da visita no WhatsApp
+
+A fila agora extrai o identificador antes da normalização que removia seus hífens. Uma referência explícita válida prevalece sobre a OS vinculada ao chat. Duas referências distintas ou uma referência sem visita correspondente deixam a fila sem indicação de horário. CONFIRMAR e REAGENDAR aceitam o prefixo opcional # sem incorporá-lo ao ID. O rascunho de visita confirmada fica indisponível após um pedido de reagendamento mesmo quando a OS ainda conserva o status anterior.
+
+56 testes locais aprovados nas cinco suítes de orçamento, evidência, inbound e perfil, com dois horários fictícios no mesmo dia e nenhum contato real. Itens permanecem parcialmente validados. Falta percorrer o fluxo autenticado e verificar a persistência da resposta na base de desenvolvimento. A prévia retornou HTTP 402 DEPLOYMENT_DISABLED.
+
+Na consulta ao GitHub os PRs #387 e #399 seguem abertos e sem merge. Os PRs #415, #416 e #417 têm merge registrado em 08/12. O PR #652 permanece aberto e o GitHub informa mergeable=false. Reconciliar conteúdo e fluxos na branch antes da entrega conjunta.
