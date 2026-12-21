@@ -127,14 +127,16 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   if (!moving) {
     const duplicate = next.serviceOrders.find(row => !closedOrder(row) && sameCustomer(row) && row.date === date && row.time === time && normalize(row.service) === normalize(service));
     if (duplicate) throw new Error(`Já existe uma OS para este cliente, serviço e horário: ${duplicate.id}. Use Reagendar OS existente para alterar a programação.`);
-  } else if (existing!.date === date && existing!.time === time && normalize(existing!.tech) === normalize(techName) && Number(existing!.estimatedDurationMinutes || existing!.durationMinutes) === durationMinutes) {
+  } else if (existing!.date === date && existing!.time === time && (existing!.employeeId || existing!.techId ? (existing!.employeeId || existing!.techId) === employee.id : normalize(existing!.tech) === normalize(techName)) && Number(existing!.estimatedDurationMinutes || existing!.durationMinutes) === durationMinutes) {
     throw new Error("A OS já está programada com esses dados. Nenhuma alteração é necessária.");
   }
   const conflict = next.serviceOrders.find(order => {
     if (order.id === existing?.id || order.date !== date || closedOrder(order)) return false;
     const assigned = [order.employeeId, order.techId, ...(Array.isArray(order.technicianIds) ? order.technicianIds : [])];
     const sharedVehicle = typeof existing?.vehicleId === "string" && existing.vehicleId.trim() !== "" && existing.vehicleId === order.vehicleId;
-    if (!sharedVehicle && !assigned.some(id => teamIds.includes(id)) && !teamNames.includes(normalize(order.tech)) && !sameCustomer(order)) return false;
+    const sharedTechnician = assigned.some(id => !!id && teamIds.includes(id)) ||
+      (!order.employeeId && !order.techId && teamNames.includes(normalize(order.tech)));
+    if (!sharedVehicle && !sharedTechnician && !sameCustomer(order)) return false;
     const start = minute(order.time);
     const duration = Number(order.estimatedDurationMinutes ?? order.durationMinutes);
     if (!Number.isFinite(start) || !Number.isInteger(duration) || duration <= 0 || start + duration > 1440)
