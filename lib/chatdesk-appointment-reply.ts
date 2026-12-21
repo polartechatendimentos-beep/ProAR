@@ -33,6 +33,11 @@ export async function recordAppointmentReply(companyId: string, event: {id:strin
     const previousStatus = String(updated.status);
     if (reply.status === "Confirmado" && ["Agendada", "Reagendada"].includes(previousStatus)) { updated.status = "Cliente confirmado"; updated.tone = "green"; }
     const timeline = Array.isArray(updated.timeline) ? updated.timeline : [];
+    if (reply.status === "Reagendamento solicitado" && previousStatus === "Cliente confirmado") {
+      const confirmation = timeline.findLast(entry => entry?.status === "Cliente confirmado" && ["Agendada", "Reagendada"].includes(entry.previousStatus));
+      updated.status = confirmation?.previousStatus || (updated.appointmentScheduleRevision ? "Reagendada" : "Agendada");
+      updated.tone = "blue";
+    }
     updated.timeline = [...timeline,{id:`wa-confirmation:${event.id}`,createdAt:event.at,previousStatus,status:String(updated.status),technician:String(updated.tech||""),internalNote:`WhatsApp: ${reply.status}. Resposta vinculada ao telefone do cliente.`,customerVisible:false,whatsappQueued:false}];
     const validated = prepareOperationalState(state,next,{username:`whatsapp:••••${event.phone.slice(-4)}`,displayName:"Cliente via WhatsApp",can:permission=>permission==="os.editar"});
     const revision = Number(state._revision || 0);
