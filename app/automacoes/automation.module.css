@@ -97,3 +97,27 @@
 .progress{width:100%;height:12px;accent-color:var(--auto-action);margin:8px 0}
 .shell .panel h2,.shell .copilot summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:700px){.shell .workInsight .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.shell .panel .actions>label{flex:1 1 100%}}
+
+/* Same administrative cadence in Automation 360, excluding touch and high-contrast. */
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .shell{
+  padding:12px clamp(12px,2vw,24px) 24px;gap:var(--proar-density-section,12px);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .themeBar{
+  padding-block:6px;gap:var(--proar-density-gap,8px);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .hero{
+  padding:var(--proar-density-panel-block,10px) var(--proar-density-panel-inline,12px);
+  gap:var(--proar-density-gap,8px);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) :is(.themeBar,.hero,.actions) :is(button,a){
+  min-height:var(--proar-density-action,34px);padding:5px 10px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) :is(.metrics,.grid){
+  gap:var(--proar-density-gap,8px);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) :is(.metrics article,.panel){
+  padding:var(--proar-density-panel-block,10px) var(--proar-density-panel-inline,12px);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel h2{margin-bottom:8px}
+}
