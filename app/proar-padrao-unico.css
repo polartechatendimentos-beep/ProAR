@@ -202,3 +202,50 @@
  }
  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .top-actions>:is(.profile,.switch-user-btn){flex:0 0 auto}
 }
+
+/* ERP: mesma cadência da Agenda, sem alterar cores, fluxo ou ordem dos campos.
+   O conteúdo determina a quebra de linha; nunca escondemos controles. */
+@media screen and (forced-colors:none) {
+  .app-shell.proar-full-system :is(.page-content,.modal) :is(.form-grid,.profile-form-grid,.os-form-grid)>* {
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+  }
+  .app-shell.proar-full-system :is(.page-content,.modal) :is(.form-grid,.profile-form-grid,.os-form-grid) label> :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=hidden]),select,textarea) {
+    min-width:0;
+    box-sizing:border-box;
+  }
+  .app-shell.proar-full-system .topbar .profile>div:last-child { min-width:0; overflow-wrap:anywhere; }
+  .app-shell.proar-full-system .topbar .profile-avatar { flex-shrink:0; }
+}
+@media screen and (min-width:901px) and (pointer:fine) and (forced-colors:none) {
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.dashboard-filters,.customer-directory-filters,.os-premium-filters,.procurement-filter-row,.report-filter-bar) {
+    display:flex; flex-wrap:wrap; align-items:flex-end!important;
+    gap:var(--proar-density-gap)!important; padding:8px 10px!important;
+    min-width:0; box-sizing:border-box;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.dashboard-filters,.customer-directory-filters,.os-premium-filters,.procurement-filter-row,.report-filter-bar)>label:has(> :is(select,input:not([type=checkbox]):not([type=radio]))) {
+    display:grid; grid-template-columns:minmax(0,1fr); align-content:end; gap:4px;
+    flex:1 1 142px; min-width:0!important; max-width:100%; font-size:12px; line-height:1.35;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.dashboard-filters,.customer-directory-filters,.os-premium-filters,.procurement-filter-row,.report-filter-bar)>label> :is(select,input:not([type=checkbox]):not([type=radio])) {
+    width:100%; min-width:0!important; max-width:100%!important; box-sizing:border-box;
+    height:var(--proar-density-control)!important; min-height:var(--proar-density-control)!important;
+    font:inherit; font-size:13px!important; padding:5px 8px!important; border-radius:var(--proar-density-radius)!important;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.dashboard-filters,.customer-directory-filters,.os-premium-filters,.procurement-filter-row,.report-filter-bar)> :is(button,.procurement-checkbox) {
+    min-height:var(--proar-density-action)!important; height:auto!important;
+    max-width:100%; white-space:normal; flex:0 0 auto; align-self:flex-end;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.employee-list-toolbar,.finance-filter-tools,.bidding-filters) {
+    flex-wrap:wrap; gap:var(--proar-density-gap)!important; min-width:0;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.employee-list-toolbar,.finance-filter-tools,.bidding-filters) :is(.list-search,.status-filter) {
+    min-width:0!important; max-width:100%; min-height:var(--proar-density-control)!important; height:auto!important;
+    box-sizing:border-box; padding-block:0!important;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.employee-list-toolbar,.finance-filter-tools,.bidding-filters) :is(.list-search,.status-filter) :is(input:not([type=checkbox]),select) {
+    min-width:0!important; max-width:100%; height:var(--proar-density-control)!important; min-height:var(--proar-density-control)!important; box-sizing:border-box;
+  }
+  html:is([data-proar-system-theme=dark],[data-proar-system-theme=light]):not([data-proar-high-contrast=true]) .app-shell.proar-full-system .page-content :is(.module-toolbar,.management-toolbar,.commercial-manager-toolbar,.houses-toolbar,.employee-list-toolbar,.finance-filter-tools,.bidding-filters) :is(.list-search,.status-filter)>svg {flex-shrink:0}
+}

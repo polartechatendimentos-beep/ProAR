@@ -121,3 +121,17 @@
  }
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel h2{margin-bottom:8px}
 }
+
+/* Fluxos: campos e ações responsivos, inclusive com nomes longos. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) :is(.hero,.themeBar,.actions,.run)>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form>label{min-width:0;max-width:100%}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+}
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form{column-gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select){min-height:var(--proar-density-control,34px)}
+}
+@media screen and (pointer:coarse) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,button){min-height:var(--proar-density-touch,44px)!important}
+}

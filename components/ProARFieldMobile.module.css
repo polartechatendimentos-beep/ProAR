@@ -558,3 +558,14 @@
  }
  :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .heroBottom{margin-top:12px;padding-top:9px}
 }
+
+/* Mesma proporção visual, preservando alvos de toque do técnico. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) :is(.header,.headerRight,.orderToolbar){flex-wrap:wrap;min-width:0;gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .brandIcon{flex-shrink:0}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .brand>span:last-child{min-width:0;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .homeSummary{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .homeSummary button{min-width:0;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .orderToolbar :is(button,select){min-height:var(--proar-density-touch,44px);max-width:100%;box-sizing:border-box}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .formLabel :is(input,select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+}
