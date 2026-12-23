@@ -20,7 +20,6 @@ const narrowQuery="(max-width: 700px)";
 const narrowSnapshot=()=>window.matchMedia(narrowQuery).matches;
 const subscribeNarrow=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener("change",notify);return()=>media.removeEventListener("change",notify);};
 const serverNarrow=()=>false;
-const indicatorsKey="proar.agenda.indicadores";
 const modes:AgendaMode[]=["Dia","Semana","Mês","Técnico","Lista"];
 const label=(day:string,options:Intl.DateTimeFormatOptions={day:"2-digit",month:"short"})=>new Date(`${day}T12:00:00Z`).toLocaleDateString("pt-BR",{...options,timeZone:"UTC"});
 
@@ -58,9 +57,6 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const [serviceFilter,setServiceFilter]=useState<AgendaServiceKind|"all">("all");
  const [clock,setClock]=useState<Date|null>(null);
  const agendaRef=useRef<HTMLElement|null>(null);
- const [indicatorsOpen,setIndicatorsOpen]=useState(false);
- useEffect(()=>{try{if(window.localStorage.getItem(indicatorsKey)==="1")setIndicatorsOpen(true);}catch{}},[]);
- function toggleIndicators(open:boolean){setIndicatorsOpen(open);try{window.localStorage.setItem(indicatorsKey,open?"1":"0");}catch{}}
  const [isFullscreen,setIsFullscreen]=useState(false),[fullscreenNotice,setFullscreenNotice]=useState(""),[dragTarget,setDragTarget]=useState("");
  useEffect(()=>{const tick=()=>setClock(new Date());tick();const timer=window.setInterval(tick,60000);return()=>window.clearInterval(timer);},[]);
  useEffect(()=>{const sync=()=>setIsFullscreen(document.fullscreenElement===agendaRef.current);document.addEventListener("fullscreenchange",sync);return()=>document.removeEventListener("fullscreenchange",sync);},[]);
@@ -143,7 +139,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
     <strong className={styles.eventClient}>{currentClient}</strong>
     <span className={styles.eventService}>{service}</span>
     {locationContext&&<small className={styles.eventContext}>{locationContext}</small>}
-    {!compact&&(address&&!isDefaultLocation(address)?<span className={styles.eventAddress}><MapPin size={12} aria-hidden="true"/>{address}</span>:!locationContext&&<span className={styles.eventAddress}><MapPin size={12} aria-hidden="true"/>{locationAddress}</span>)}
+    {!compact&&(!locationContext||locationAddress===address)&&<span className={styles.eventAddress}><MapPin size={12} aria-hidden="true"/>{locationAddress}</span>}
    </span>
    <span className={styles.eventMeta}>
     <span className={styles.eventTechnician}>{technicianBadge(order.tech||"")}</span>
@@ -173,7 +169,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const todayOpen=open.filter(order=>order.date===today).length;
  const unassignedOpen=open.filter(order=>!order.tech||/a definir|não definido/i.test(order.tech)).length;
  return <section ref={agendaRef} className={styles.agenda} aria-label="Agenda operacional">
-  <header className={styles.hero}><div className={styles.heroTitle}><span className={styles.kicker} data-proar-brand="turquesa-claro" data-proar-brand-detail><CalendarDays size={14} aria-hidden="true"/> PROGRAMAÇÃO DOS ATENDIMENTOS</span>{!narrow&&<span className={styles.heroToday}>Hoje, {label(today,{weekday:"long",day:"numeric",month:"long"})} • {nowTime}</span>}</div><div className={styles.heroActions} role="group" aria-label="Ações da Agenda"><button className={styles.primary} onClick={()=>onCreate({date:day,tech:tech||undefined})}><Plus size={16}/>Agendar serviço</button><a className={["agenda-quick-link",styles.quickLink].join(" ")} href="#agenda-rapida"><MessageCircle size={15} aria-hidden="true"/>Por voz ou texto</a><button className={styles.fullscreenButton} onClick={()=>{setFullscreenNotice("");void toggleFullscreen();}} aria-label={isFullscreen?"Sair da tela cheia":"Abrir Agenda em tela cheia"} title={isFullscreen?"Sair da tela cheia (Esc)":"Abrir Agenda em tela cheia"}>{isFullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{isFullscreen?"Sair da tela cheia":"Tela cheia"}</span></button></div></header>
+  <header className={styles.hero}><div className={styles.heroTitle}><span className={styles.kicker} data-proar-brand="turquesa-claro" data-proar-brand-detail><CalendarDays size={14} aria-hidden="true"/> PROGRAMAÇÃO DOS ATENDIMENTOS</span></div><div className={styles.heroActions} role="group" aria-label="Ações da Agenda"><button className={styles.primary} onClick={()=>onCreate({date:day,tech:tech||undefined})}><Plus size={16}/>Agendar serviço</button><a className={["agenda-quick-link",styles.quickLink].join(" ")} href="#agenda-rapida"><MessageCircle size={15} aria-hidden="true"/>Por voz ou texto</a><button className={styles.fullscreenButton} onClick={()=>{setFullscreenNotice("");void toggleFullscreen();}} aria-label={isFullscreen?"Sair da tela cheia":"Abrir Agenda em tela cheia"} title={isFullscreen?"Sair da tela cheia (Esc)":"Abrir Agenda em tela cheia"}>{isFullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{isFullscreen?"Sair da tela cheia":"Tela cheia"}</span></button></div></header>
   {narrow&&tomorrowConfirm}
   {fullscreenNotice&&<p className={styles.fullscreenNotice} role="status">{fullscreenNotice}</p>}
   <div className={styles.toolbar}><div className={styles.navigation}><button disabled={mode==="Lista"} aria-label="Período anterior" onClick={()=>setDay(navigateAgenda(day,mode,-1))}><ChevronLeft size={18}/></button><button onClick={()=>{setDay(today);setOverdue(false);if(mode==="Lista")setMode("Semana");}}>Hoje</button><button disabled={mode==="Lista"} aria-label="Próximo período" onClick={()=>setDay(navigateAgenda(day,mode,1))}><ChevronRight size={18}/></button><strong>{mode==="Lista"?(overdue?"Atendimentos atrasados":"Todos os agendamentos filtrados"):mode==="Mês"?label(day,{month:"long",year:"numeric"}):mode==="Dia"?label(day,{weekday:"long",day:"2-digit",month:"long"}):`${label(dates[0])} — ${label(dates[6],{day:"2-digit",month:"short",year:"numeric"})}`}</strong></div><div className={styles.modes} role="group" aria-label="Visualização da agenda">{modes.map(item=><button key={item} aria-pressed={mode===item} onClick={()=>changeMode(item)}>{item}</button>)}</div></div>
@@ -183,8 +179,8 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
    {filters}{serviceLegend}
    <footer><button type="button" onClick={clearFilters}>Limpar</button><button type="button" className={styles.primary} onClick={()=>filtersDrawer.current?.close()}>Ver atendimentos</button></footer>
   </dialog>}
-  {!narrow&&<details className={styles.management} open={indicatorsOpen} onToggle={event=>{const next=event.currentTarget.open;if(next!==indicatorsOpen)toggleIndicators(next);}}>
-   <summary><span className={styles.managementTitle}><SlidersHorizontal size={14} aria-hidden="true"/>Indicadores e gestão</span><span className={styles.managementChips}><span data-proar-tone="cyan">Hoje <b>{todayOpen}</b></span><span data-proar-tone={past?"rose":"neutral"}>Atrasadas <b>{past}</b></span><span data-proar-tone={unassignedOpen?"amber":"neutral"}>Sem técnico <b>{unassignedOpen}</b></span>{needsToday.length>0&&<span data-proar-tone="rose">Corrigir hoje <b>{needsToday.length}</b></span>}{tomorrowCount>0&&<span data-proar-tone="violet">Confirmar amanhã <b>{tomorrowCount}</b></span>}</span><span className={styles.managementHint}>{indicatorsOpen?"Recolher":"Mostrar"}</span></summary>
+  {!narrow&&<details className={styles.management}>
+   <summary><span className={styles.managementTitle}><SlidersHorizontal size={14} aria-hidden="true"/>Indicadores e gestão</span><span className={styles.managementChips}><span data-proar-tone="cyan">Hoje <b>{todayOpen}</b></span><span data-proar-tone={past?"rose":"neutral"}>Atrasadas <b>{past}</b></span><span data-proar-tone={unassignedOpen?"amber":"neutral"}>Sem técnico <b>{unassignedOpen}</b></span><span data-proar-tone="emerald">Exibidas <b>{visible.length}</b></span>{needsToday.length>0&&<span data-proar-tone="rose">Corrigir hoje <b>{needsToday.length}</b></span>}{tomorrowCount>0&&<span data-proar-tone="violet">Confirmar amanhã <b>{tomorrowCount}</b></span>}</span><span className={styles.managementHint}><span className={styles.managementShow}>Mostrar</span><span className={styles.managementHide}>Recolher</span></span></summary>
    {tomorrowConfirm}{overview}{briefing}
    <p className={styles.hint}>Horário de Brasília • Clique para abrir a OS ou arraste um atendimento para outro dia. O reagendamento só é salvo após sua confirmação.</p>
   </details>}
