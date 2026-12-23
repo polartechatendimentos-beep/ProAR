@@ -457,6 +457,39 @@
 .tomorrowConfirm li span{display:grid;gap:2px}
 .tomorrowConfirm li a{min-height:40px;display:inline-flex;align-items:center}
 
+/* Modo TV: agenda de hoje em tela cheia, por técnico, com horário e nomes grandes e sem menus. */
+.agenda.agenda.agenda.tvMode.tvMode{position:fixed;inset:0;z-index:12000;width:100vw;height:100dvh;max-width:none;margin:0;padding:clamp(14px,1.6vw,28px);overflow:auto;border:0;border-radius:0;display:flex;flex-direction:column;gap:clamp(12px,1.2vw,20px);font-size:clamp(15px,1.15vw,22px)}
+.agenda.tvMode:fullscreen{padding:clamp(14px,1.6vw,28px)}
+.tvHeader{display:flex;align-items:center;gap:clamp(12px,2vw,36px);flex-wrap:wrap}
+.tvHeader>div:first-child{flex:1;min-width:0}
+.agenda.agenda .tvHeader .kicker{font-size:clamp(12px,.9vw,16px)!important}
+.agenda.agenda .tvHeader h2{margin:4px 0 0!important;font-size:clamp(26px,2.4vw,46px)!important;line-height:1.1;text-transform:capitalize}
+.agenda.agenda .tvClock{font-size:clamp(40px,4.4vw,84px)!important;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;color:var(--proar-cyan,#67d8ff)!important}
+.tvSummary{display:grid;gap:4px;font-size:clamp(14px,1vw,20px);color:var(--ux-muted,#b6c8dd)}
+.agenda.agenda.agenda .tvExit{min-height:44px;font-size:clamp(13px,.9vw,16px)!important;opacity:.75}
+.agenda.agenda.agenda .tvExit:hover,.agenda.agenda.agenda .tvExit:focus-visible{opacity:1}
+.tvColumns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(10px,1vw,18px);align-items:start;flex:1}
+.tvColumn{min-width:0;display:grid;gap:clamp(8px,.7vw,12px);padding:clamp(10px,.9vw,16px);border:1px solid var(--ux-border,#334b64);border-radius:14px;background:var(--ux-card,#102136)}
+.agenda.agenda .tvColumn h3{display:flex;align-items:center;gap:10px;margin:0 0 4px!important;font-size:clamp(18px,1.5vw,28px)!important}
+.agenda.agenda .tvColumn h3 .technicianBadge{font-size:inherit!important;gap:10px}
+.agenda.agenda .tvColumn h3 .technicianBadge b{width:clamp(30px,2.2vw,42px);height:clamp(30px,2.2vw,42px);font-size:clamp(12px,.9vw,16px)!important}
+.agenda.agenda .tvColumn h3 .unassigned{font-size:clamp(15px,1.1vw,20px)!important}
+.agenda.agenda .tvColumn h3 small{margin-left:auto;padding:2px 10px;border-radius:8px;background:var(--ux-soft,#17324b);font-size:clamp(14px,1vw,20px)!important}
+.tvCard{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px clamp(10px,1vw,18px);align-items:start;padding:clamp(10px,.8vw,14px);border:1px solid color-mix(in srgb,var(--proar-accent,#67d8ff) 35%,var(--ux-border,#334b64));border-left:5px solid var(--proar-accent,#67d8ff);border-radius:12px;background:color-mix(in srgb,var(--proar-accent,#67d8ff) 7%,var(--ux-card,#102136))}
+.tvDone{opacity:.55}
+.tvTime{grid-row:span 2;font-size:clamp(24px,2vw,40px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--proar-cyan,#67d8ff)}
+.tvTime small{display:block;font-size:.5em;font-weight:650;color:var(--ux-muted,#b6c8dd)}
+.tvTime.timeMissing{font-size:clamp(16px,1.2vw,22px);color:var(--proar-amber,#f9cb66)}
+.tvBody{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.agenda.agenda .tvBody strong{font-size:clamp(18px,1.45vw,28px)!important;line-height:1.2;font-weight:800}
+.agenda.agenda .tvBody>span{font-size:clamp(14px,1.05vw,20px);color:var(--proar-accent,#67d8ff)}
+.agenda.agenda .tvBody small{display:flex;align-items:center;gap:6px;font-size:clamp(12px,.85vw,16px);color:var(--ux-muted,#b6c8dd)}
+.agenda.agenda .tvCard .eventStatus{grid-column:2;justify-self:start;font-size:clamp(12px,.9vw,17px)!important;padding:3px 10px;border-radius:8px}
+.agenda.agenda .tvFoot{margin:0;font-size:clamp(11px,.8vw,15px)!important;color:var(--ux-muted,#b6c8dd)!important;text-align:right}
+:global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .eventStatus[data-proar-tone]{color:var(--proar-accent)!important;background:color-mix(in srgb,var(--proar-accent) 13%,transparent)!important;border-color:color-mix(in srgb,var(--proar-accent) 45%,transparent)}
+.agenda.agenda.agenda .heroActions>.tvButton{background:transparent!important;border-color:transparent!important;color:var(--ux-text,#eaf3ff)!important;box-shadow:none!important}
+.agenda.agenda.agenda .heroActions>.tvButton:hover{background:var(--ux-soft,#17324b)!important}
+@media(prefers-reduced-motion:reduce){.tvMode .statusActive i{animation:none}}
 /* Desktop density: reduce the upper chrome, not the events, colors or TV mode.
    Keep touch layouts and high-contrast accessibility unchanged. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){

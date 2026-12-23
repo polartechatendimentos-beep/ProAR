@@ -130,3 +130,9 @@ test('Agenda sem dependência de preferência antiga mantém o calendário e os 
  assert.match(html,/aria-label="Técnico"/);
  assert.match(html,/aria-label="Situação"/);
 });
+
+test('Agenda oferece o Modo TV no computador e não no celular',()=>{
+ assert.match(markup([row('OS-TV')]),/Modo TV<\/span>/);
+ narrow=true;
+ try{assert.doesNotMatch(markup([row('OS-TV')]),/Modo TV/);}finally{narrow=false;}
+});

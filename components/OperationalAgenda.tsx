@@ -1,14 +1,14 @@
 "use client";
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {createPortal} from "react-dom";
-import {CalendarDays,ChevronLeft,ChevronRight,Plus,Search,Clock,MapPin,UserRound,AlertCircle,Maximize2,Minimize2,Sparkles,SlidersHorizontal,MessageCircle,Play,Route} from "lucide-react";
+import {CalendarDays,ChevronLeft,ChevronRight,Plus,Search,Clock,MapPin,UserRound,AlertCircle,Maximize2,Minimize2,Sparkles,SlidersHorizontal,MessageCircle,Play,Route,Monitor,X} from "lucide-react";
 import {agendaToday,agendaDates,validAgendaDate,navigateAgenda,closedAgendaOrder,filterAgendaOrders,type AgendaMode,type AgendaOrder} from "../lib/agenda-calendar";
 import {orderEndTime,orderReadiness,type OrderScheduleSeed} from "../lib/order-workspace-state";
 import {agendaInsights} from "../lib/agenda-insights";
 import {tomorrowVisits,visitConfirmationMessage} from "../lib/commercial-opportunities";
 import {agendaRouteUrl,agendaWhatsAppUrl,agendaFieldUrl} from "../lib/agenda-mobile-actions";
 import styles from "./OperationalAgenda.module.css";
-import {preferredAgendaMode} from "../lib/daily-usability";
+import {preferredAgendaMode,sortOrdersByTime} from "../lib/daily-usability";
 import {suggestAgendaTechnician} from "../lib/agenda-scheduling-suggestions";
 import {technicianCompetencyCandidates,type FieldTechnician} from "../lib/field-service-competencies";
 import {FieldManagementPanel} from "./FieldManagementPanel";
@@ -57,8 +57,12 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const [serviceFilter,setServiceFilter]=useState<AgendaServiceKind|"all">("all");
  const [clock,setClock]=useState<Date|null>(null);
  const agendaRef=useRef<HTMLElement|null>(null);
+ const [tv,setTv]=useState(false);
+ const wakeLock=useRef<WakeLockSentinel|null>(null);
  const [isFullscreen,setIsFullscreen]=useState(false),[fullscreenNotice,setFullscreenNotice]=useState(""),[dragTarget,setDragTarget]=useState("");
  useEffect(()=>{const tick=()=>setClock(new Date());tick();const timer=window.setInterval(tick,60000);return()=>window.clearInterval(timer);},[]);
+ useEffect(()=>{if(!tv)return;const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape")void leaveTv();};const onFullscreen=()=>{if(!document.fullscreenElement)void leaveTv();};window.addEventListener("keydown",onKey);document.addEventListener("fullscreenchange",onFullscreen);return()=>{window.removeEventListener("keydown",onKey);document.removeEventListener("fullscreenchange",onFullscreen);};});
+ useEffect(()=>()=>{void wakeLock.current?.release().catch(()=>undefined);},[]);
  useEffect(()=>{const sync=()=>setIsFullscreen(document.fullscreenElement===agendaRef.current);document.addEventListener("fullscreenchange",sync);return()=>document.removeEventListener("fullscreenchange",sync);},[]);
  const nowTime=clock?new Intl.DateTimeFormat("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}).format(clock):"--:--";
  const today=agendaToday();
@@ -81,6 +85,17 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
   <button type="button" aria-label={`${onScheduleUpdate?"Corrigir programação de":"Abrir"} ${order.id}`} onClick={()=>onScheduleUpdate?startQuick(order):onSelect(order)}>{onScheduleUpdate?"Corrigir":"Abrir OS"}</button>
  </li>;
  async function toggleFullscreen(){try{if(document.fullscreenElement===agendaRef.current){await document.exitFullscreen();return;}if(!agendaRef.current?.requestFullscreen){setFullscreenNotice("Tela cheia não está disponível neste navegador.");return;}await agendaRef.current.requestFullscreen();}catch{setFullscreenNotice("Não foi possível abrir a Agenda em tela cheia.");}}
+ async function enterTv(){
+  setFullscreenNotice("");setTv(true);setDay(today);
+  try{if(agendaRef.current?.requestFullscreen&&document.fullscreenElement!==agendaRef.current)await agendaRef.current.requestFullscreen();}catch{/* sem tela cheia: o Modo TV cobre a janela */}
+  try{if("wakeLock" in navigator)wakeLock.current=await navigator.wakeLock.request("screen");}catch{/* a tela pode apagar conforme o aparelho */}
+ }
+ async function leaveTv(){
+  setTv(false);
+  try{await wakeLock.current?.release();}catch{/* já liberado */}
+  wakeLock.current=null;
+  try{if(document.fullscreenElement===agendaRef.current)await document.exitFullscreen();}catch{/* já fora da tela cheia */}
+ }
  function changeMode(value:AgendaMode){setMode(value);setOverdue(false);}
  function startQuick(order:T){setEditing(order);setQuick({date:order.date||"",time:hasAgendaTime(order.time)?order.time:"",tech:isUnassignedTechnician(order.tech)?"":order.tech,duration:String(order.estimatedDurationMinutes||order.durationMinutes||120)});setQuickNotice("");}
  async function saveQuick(){if(!editing||!onScheduleUpdate||quickBusy)return;setQuickBusy(true);setQuickNotice("");try{if(!validAgendaDate(quick.date)||!hasAgendaTime(quick.time)||isUnassignedTechnician(quick.tech))throw new Error("Informe data, horário e técnico para programar a OS.");const duration=Number(quick.duration);if(!Number.isInteger(duration)||duration<15||duration>480)throw new Error("Informe uma duração entre 15 e 480 minutos.");const next={...editing,date:quick.date,time:quick.time,tech:quick.tech,estimatedDurationMinutes:duration,durationMinutes:duration,status:["Rascunho","Aberta"].includes(editing.status)?"Agendada":editing.status,changeReason:"Programação ajustada pela Agenda"};const check=agendaInsights(companyId,orders.map(order=>order.id===editing.id?next:order),quick.date,quick.date);if(check.conflicts.some(pair=>pair.first.id===editing.id||pair.second.id===editing.id))throw new Error("Este horário coincide com outra OS do técnico. Escolha outro horário.");const result=await onScheduleUpdate(next);if(!result)throw new Error("Gravação sem confirmação. Confira a OS antes de repetir.");setEditing(null);setQuickNotice("✓ Programação salva no sistema.");}catch(error){setQuickNotice(error instanceof Error?error.message:"Não foi possível salvar a programação.");}finally{setQuickBusy(false);}}
@@ -168,8 +183,20 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const tomorrowCount=canContact?tomorrowVisits(orders as unknown as Record<string,unknown>[],today).length:0;
  const todayOpen=open.filter(order=>order.date===today).length;
  const unassignedOpen=open.filter(order=>!order.tech||/a definir|não definido/i.test(order.tech)).length;
+ const tvOrders=tv?sortOrdersByTime(orders.filter(order=>order.date===today&&!/cancelad/i.test(order.status||""))):[];
+ const tvGroups=[...new Set(tvOrders.map(order=>isUnassignedTechnician(order.tech)?"":order.tech.trim()))].sort((a,b)=>a===""?1:b===""?-1:a.localeCompare(b,"pt-BR")).map(name=>({name,list:tvOrders.filter(order=>(isUnassignedTechnician(order.tech)?"":order.tech.trim())===name)}));
+ const tvCard=(order:T)=>{const status=statusInfo(order),kind=serviceKind(order),address=String(order.address||"").trim(),end=orderEndTime(order as unknown as Record<string,unknown>);return <article key={order.id} className={[styles.tvCard,status.tone==="statusCompleted"?styles.tvDone:""].filter(Boolean).join(" ")} data-agenda-service={kind} data-proar-tone={serviceTones[kind]}>
+  <span className={[styles.tvTime,hasAgendaTime(order.time)?"":styles.timeMissing].filter(Boolean).join(" ")}>{order.time||"A definir"}{end?<small> – {end}</small>:null}</span>
+  <div className={styles.tvBody}><strong>{currentClientName(order)}</strong><span>{String(order.service||"").trim()||"Serviço não informado"}</span>{address&&!isDefaultLocation(address)&&<small><MapPin size={14} aria-hidden="true"/>{address}</small>}</div>
+  <span className={[styles.eventStatus,styles[status.tone as keyof typeof styles]].join(" ")} data-proar-tone={orderVisualTone(status.label)}><i aria-hidden="true"/> {status.label}</span>
+ </article>;};
+ if(tv)return <section ref={agendaRef} className={[styles.agenda,styles.tvMode].join(" ")} aria-label="Agenda em Modo TV">
+  <header className={styles.tvHeader}><div><span className={styles.kicker}><CalendarDays size={18} aria-hidden="true"/> AGENDA DE HOJE</span><h2>{label(today,{weekday:"long",day:"numeric",month:"long"})}</h2></div><strong className={styles.tvClock} aria-label={"Agora "+nowTime}>{nowTime}</strong><div className={styles.tvSummary}><span>{tvOrders.filter(order=>!closedAgendaOrder(order)).length} em aberto</span><span>{tvOrders.filter(order=>closedAgendaOrder(order)).length} concluído(s)</span></div><button type="button" className={styles.tvExit} onClick={()=>void leaveTv()}><X size={18} aria-hidden="true"/>Sair do Modo TV</button></header>
+  {tvGroups.length?<div className={styles.tvColumns}>{tvGroups.map(group=><section key={group.name||"sem-tecnico"} className={styles.tvColumn}><h3>{group.name?<span className={[styles.technicianBadge,styles[technicianInfo(group.name).tone as keyof typeof styles]].join(" ")}><b>{technicianInfo(group.name).initials}</b>{group.name}</span>:<span className={styles.unassigned}><AlertCircle size={16}/>Sem técnico</span>}<small>{group.list.length}</small></h3>{group.list.map(tvCard)}</section>)}</div>:<div className={styles.empty}><CalendarDays size={40}/><h3>Nenhum atendimento para hoje</h3></div>}
+  <p className={styles.tvFoot}>Horário de Brasília • atualiza sozinho • Esc para sair</p>
+ </section>;
  return <section ref={agendaRef} className={styles.agenda} aria-label="Agenda operacional">
-  <header className={styles.hero}><div className={styles.heroTitle}><span className={styles.kicker} data-proar-brand="turquesa-claro" data-proar-brand-detail><CalendarDays size={14} aria-hidden="true"/> PROGRAMAÇÃO DOS ATENDIMENTOS</span></div><div className={styles.heroActions} role="group" aria-label="Ações da Agenda"><button className={styles.primary} onClick={()=>onCreate({date:day,tech:tech||undefined})}><Plus size={16}/>Agendar serviço</button><a className={["agenda-quick-link",styles.quickLink].join(" ")} href="#agenda-rapida"><MessageCircle size={15} aria-hidden="true"/>Por voz ou texto</a><button className={styles.fullscreenButton} onClick={()=>{setFullscreenNotice("");void toggleFullscreen();}} aria-label={isFullscreen?"Sair da tela cheia":"Abrir Agenda em tela cheia"} title={isFullscreen?"Sair da tela cheia (Esc)":"Abrir Agenda em tela cheia"}>{isFullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{isFullscreen?"Sair da tela cheia":"Tela cheia"}</span></button></div></header>
+  <header className={styles.hero}><div className={styles.heroTitle}><span className={styles.kicker} data-proar-brand="turquesa-claro" data-proar-brand-detail><CalendarDays size={14} aria-hidden="true"/> PROGRAMAÇÃO DOS ATENDIMENTOS</span></div><div className={styles.heroActions} role="group" aria-label="Ações da Agenda"><button className={styles.primary} onClick={()=>onCreate({date:day,tech:tech||undefined})}><Plus size={16}/>Agendar serviço</button><a className={["agenda-quick-link",styles.quickLink].join(" ")} href="#agenda-rapida"><MessageCircle size={15} aria-hidden="true"/>Por voz ou texto</a>{!narrow&&<button className={styles.tvButton} onClick={()=>void enterTv()} title="Agenda de hoje em tela cheia, letras grandes e sem menus, para TV ou monitor"><Monitor size={16} aria-hidden="true"/><span>Modo TV</span></button>}<button className={styles.fullscreenButton} onClick={()=>{setFullscreenNotice("");void toggleFullscreen();}} aria-label={isFullscreen?"Sair da tela cheia":"Abrir Agenda em tela cheia"} title={isFullscreen?"Sair da tela cheia (Esc)":"Abrir Agenda em tela cheia"}>{isFullscreen?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{isFullscreen?"Sair da tela cheia":"Tela cheia"}</span></button></div></header>
   {narrow&&tomorrowConfirm}
   {fullscreenNotice&&<p className={styles.fullscreenNotice} role="status">{fullscreenNotice}</p>}
   <div className={styles.toolbar}><div className={styles.navigation}><button disabled={mode==="Lista"} aria-label="Período anterior" onClick={()=>setDay(navigateAgenda(day,mode,-1))}><ChevronLeft size={18}/></button><button onClick={()=>{setDay(today);setOverdue(false);if(mode==="Lista")setMode("Semana");}}>Hoje</button><button disabled={mode==="Lista"} aria-label="Próximo período" onClick={()=>setDay(navigateAgenda(day,mode,1))}><ChevronRight size={18}/></button><strong>{mode==="Lista"?(overdue?"Atendimentos atrasados":"Todos os agendamentos filtrados"):mode==="Mês"?label(day,{month:"long",year:"numeric"}):mode==="Dia"?label(day,{weekday:"long",day:"2-digit",month:"long"}):`${label(dates[0])} — ${label(dates[6],{day:"2-digit",month:"short",year:"numeric"})}`}</strong></div><div className={styles.modes} role="group" aria-label="Visualização da agenda">{modes.map(item=><button key={item} aria-pressed={mode===item} onClick={()=>changeMode(item)}>{item}</button>)}</div></div>
