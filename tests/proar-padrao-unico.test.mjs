@@ -57,3 +57,12 @@ test('tipografia usa Inter carregado pelo Next e mantém fallback sem serifa em 
  assert.match(css,/font-variant-numeric:tabular-nums/);
  assert.match(css,/font-weight:650!important;letter-spacing:\.025em/);
 });
+
+test('marca do menu lateral não encolhe com lista longa e cabeçalho mantém ações alinhadas',()=>{
+ const css=read('app/proar-padrao-unico.css').split('/* Impede a marca')[1];
+ assert.match(css,/\.sidebar>\.brand\{\s*flex:0 0 auto!important;height:auto!important;min-height:64px!important/);
+ assert.match(css,/\.sidebar>nav\{flex:0 0 auto\}/);
+ assert.match(css,/min-width:1100px/);
+ assert.match(css,/max-width:min\(100%,560px\);flex-wrap:nowrap/);
+ assert.doesNotMatch(css,/display\s*:\s*none/);
+});

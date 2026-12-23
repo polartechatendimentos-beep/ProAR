@@ -182,3 +182,23 @@
    font-weight:400!important;letter-spacing:0;
  }
 }
+
+/* Impede a marca de encolher dentro do menu rolável e os botões de sessão
+   de caírem numa segunda linha quando existe largura disponível. */
+@media screen {
+ .app-shell.proar-full-system .sidebar>.brand{
+    flex:0 0 auto!important;height:auto!important;min-height:64px!important;box-sizing:border-box;padding-block:8px!important;
+ }
+ .app-shell.proar-full-system .sidebar>.brand>.brand-mark{flex-shrink:0}
+ .app-shell.proar-full-system .sidebar>.brand>.brand-copy{min-width:0;line-height:1.2;overflow-wrap:anywhere}
+ .app-shell.proar-full-system .sidebar>nav{flex:0 0 auto}
+}
+@media screen and (min-width:1100px) and (pointer:fine) and (forced-colors:none){
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .top-actions{
+    flex:0 0 auto;max-width:min(100%,560px);flex-wrap:nowrap;gap:6px!important;padding:4px 6px!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .header-action-group{
+    flex:0 0 auto;flex-wrap:nowrap;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .top-actions>:is(.profile,.switch-user-btn){flex:0 0 auto}
+}

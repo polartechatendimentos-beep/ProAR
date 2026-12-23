@@ -103,3 +103,30 @@ test('Agenda põe cliente e serviço antes da unidade e separa o tipo da situaç
  assert.match(content, /eventStatus statusScheduled" data-proar-tone="cyan"/);
  assert.match(html,/aria-current="date"/);
 });
+test('Agenda no computador mostra filtros, indicadores recolhidos e logo depois o calendário',()=>{
+ const html=markup([row('OS-HOJE'),row('OS-SEM-TEC',{tech:''}),row('OS-SEM-HORA',{time:''})]);
+ const filtersAt=html.indexOf('aria-label="Buscar na agenda"');
+ const panelAt=html.indexOf('<details class="management">');
+ const calendarAt=html.indexOf('class="calendarScroll"');
+ assert.ok(filtersAt>0&&filtersAt<panelAt&&panelAt<calendarAt,'ordem: filtros, indicadores, calendário');
+ assert.doesNotMatch(html.slice(0,panelAt),/class="stats"|class="todayIssues"|Programação pendente/);
+ const summary=html.slice(panelAt).match(/<summary>[\s\S]*?<\/summary>/)?.[0]||'';
+ assert.match(summary,/Hoje <b>3<\/b>/);
+ assert.match(summary,/Sem técnico <b>1<\/b>/);
+ assert.match(summary,/Corrigir hoje <b>2<\/b>/);
+ assert.match(html,/role="group" aria-label="Ações da Agenda"/);
+ assert.match(html,/class="timeChip"><svg[\s\S]*?<\/svg>08:30/);
+ assert.match(html,/class="timeChip timeMissing">/);
+});
+
+test('Agenda sem dependência de preferência antiga mantém o calendário e os controles acessíveis',()=>{
+ const html=markup([row('OS-1'),row('OS-2',{tech:'',time:''})]);
+ assert.match(html,/<details class="management"><summary>/);
+ assert.match(html,/Exibidas <b>2<\/b>/);
+ assert.match(html,/class="managementShow">Mostrar/);
+ assert.match(html,/class="managementHide">Recolher/);
+ assert.doesNotMatch(src,/proar\.agenda\.indicadores|setIndicatorsOpen/);
+ assert.match(html,/aria-label="Data de referência"/);
+ assert.match(html,/aria-label="Técnico"/);
+ assert.match(html,/aria-label="Situação"/);
+});

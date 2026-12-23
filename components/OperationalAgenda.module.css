@@ -521,3 +521,52 @@
   grid-template-columns:repeat(4,minmax(0,1fr));
  }
 }
+
+/* Calendário em primeiro lugar. Filtros e informações de gestão ficam
+   acessíveis sem ocupar a área de atendimento ao abrir a Agenda. */
+.management{margin:0 0 8px;border:1px solid var(--ux-border,#334b64);border-radius:10px;background:var(--ux-card,#102136);color:var(--ux-text,#eaf3ff)}
+.management>summary{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;min-height:34px;padding:5px 10px;cursor:pointer;list-style:none;font-size:12px}
+.management>summary::-webkit-details-marker{display:none}
+.management>summary:focus-visible{outline:2px solid var(--ux-focus,#58e6f3);outline-offset:2px;border-radius:10px}
+.managementTitle{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.managementChips{display:flex;flex:1 1 260px;flex-wrap:wrap;gap:5px;min-width:0}
+.managementChips>span{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border:1px solid var(--ux-border,#334b64);border-radius:999px;color:var(--proar-accent,var(--ux-text,#eaf3ff));font-size:11px;white-space:nowrap}
+.managementChips b{font-weight:700;color:inherit!important;font-variant-numeric:tabular-nums}
+.managementHint{margin-left:auto;font-size:11px;color:var(--ux-muted,#b6c8dd);text-decoration:underline;text-underline-offset:3px}
+.managementHide,.management[open] .managementShow{display:none}
+.management[open] .managementHide{display:inline}
+.management[open]{padding:0 10px 10px}
+.management[open]>summary{margin:0 -10px 6px;border-bottom:1px solid var(--ux-border,#334b64)}
+.timeChip{display:inline-flex;align-items:center;gap:4px;min-width:0;font-variant-numeric:tabular-nums}
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen){font-family:var(--proar-ui-font,Inter,ui-sans-serif,system-ui,sans-serif);padding:12px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .hero{padding:7px 10px;margin-bottom:8px;gap:8px;flex-wrap:wrap}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions{gap:5px;flex-wrap:wrap;align-items:center}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions :is(button,a){min-height:34px;gap:5px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .quickLink{display:inline-flex;align-items:center;gap:5px;text-decoration:none;font-weight:600}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .toolbar{gap:8px;margin-bottom:8px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters{display:grid;grid-template-columns:minmax(200px,1.65fr) repeat(3,minmax(115px,1fr));align-items:end;gap:6px;padding:6px 8px;margin-bottom:8px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters>label{display:grid;min-width:0;gap:3px;width:auto}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters>label>span{font-size:11px;font-weight:600}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters :is(input,select){width:100%;min-width:0;min-height:34px;height:34px;padding-block:4px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters .search{display:block;position:relative;min-width:0}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters .search svg{top:50%;transform:translateY(-50%);pointer-events:none}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .serviceLegend{gap:5px;padding:5px 0;margin:0 0 7px;flex-wrap:wrap}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .eventTime{align-items:center;gap:4px;flex-wrap:wrap}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .timeChip{padding:2px 6px;border-radius:7px;background:color-mix(in srgb,var(--proar-cyan,#67d8ff) 12%,transparent);border:1px solid color-mix(in srgb,var(--proar-cyan,#67d8ff) 38%,transparent);color:var(--proar-cyan,#67d8ff)!important;font-size:12px;font-weight:700;white-space:nowrap}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .timeChip.timeMissing{background:color-mix(in srgb,var(--proar-amber,#f9cb66) 14%,transparent);border-color:color-mix(in srgb,var(--proar-amber,#f9cb66) 40%,transparent);color:var(--proar-amber,#f9cb66)!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .timeChip{color:#126087!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .timeChip.timeMissing{color:#754500!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .eventClient{font-weight:700;letter-spacing:-.01em}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .eventAddress{font-weight:400}
+}
+@media screen and (min-width:701px) and (max-width:900px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .dayTitle{
+   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center;padding:6px 8px;margin-bottom:6px;text-align:left;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .dayTitle b{justify-self:end;line-height:1.1}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .dayTitle small{grid-column:1/-1}
+}
