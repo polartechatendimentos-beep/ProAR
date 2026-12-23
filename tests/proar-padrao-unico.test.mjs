@@ -23,3 +23,13 @@ test('cabeçalho mantém um título, subtítulo visível e ferramentas agrupadas
  for(const part of ['header-field-link','header-global-search','{messageAlerts}','header-pending','sync-state'])assert.ok(group.includes(part),part);
  assert.ok(!group.includes('switch-user-btn'));
 });
+
+test('cards resumo do painel e módulos reduzem altura sem cortar dados ou usar cores novas',()=>{
+ const css=read('app/proar-padrao-unico.css').split('/* Cards-resumo:')[1];
+ assert.match(css,/@media screen and \(min-width:901px\) and \(pointer:fine\) and \(forced-colors:none\)/);
+ assert.match(css,/\.dashboard-order-card \{\s*min-height:98px!important;height:auto!important/);
+ assert.match(css,/\.role-shortcuts>button \{\s*min-height:50px!important;height:auto!important/);
+ assert.match(css,/\.overdue-totals>div/);
+ for(const group of ['module-summary','finance-kpis','report-kpis','bidding-summary','tender-kpis'])assert.ok(css.includes(group));
+ assert.doesNotMatch(css,/\b(?:max-height|overflow\s*:\s*hidden|background|color)\s*:/);
+});

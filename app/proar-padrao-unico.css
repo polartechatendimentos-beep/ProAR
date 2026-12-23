@@ -53,3 +53,58 @@
     font-family:inherit;font-size:13px!important;border-radius:var(--proar-density-radius)!important;
   }
 }
+
+/* Cards-resumo: informação primeiro, sem espaço vazio obrigatório.
+   Não reduz cartões de execução, produtos do PDV nem células da agenda. */
+@media screen and (min-width:901px) and (pointer:fine) and (forced-colors:none) {
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .role-shortcuts {
+    gap:var(--proar-density-gap)!important;margin-bottom:var(--proar-density-gap)!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .role-shortcuts>button {
+    min-height:50px!important;height:auto!important;padding:6px 8px!important;gap:8px!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .role-shortcuts .shortcut-icon {
+    flex-basis:28px!important;height:28px!important;border-radius:8px!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .stat-grid {
+    gap:var(--proar-density-gap)!important;margin-bottom:var(--proar-density-section)!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .dashboard-order-card {
+    min-height:98px!important;height:auto!important;padding:9px 12px!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .dashboard-order-card .stat-icon {
+    width:28px!important;height:28px!important;border-radius:8px!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .dashboard-order-card .stat-icon svg {
+    width:17px;height:17px;flex-shrink:0;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .dashboard-order-card .stat-value {
+    margin-top:5px!important;gap:3px 7px;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .dashboard-order-card .stat-value strong {
+    font-size:clamp(24px,2.1vw,30px)!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .dashboard-order-card>small {
+    margin-top:3px!important;line-height:1.3;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .overdue-panel {
+    margin-bottom:var(--proar-density-section)!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-totals {
+    padding:0 8px 8px!important;gap:var(--proar-density-gap)!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-totals>div {
+    padding:6px 10px!important;min-width:0;
+  }
+  /* Indicadores de OS, financeiro, relatórios e licitações. Apenas resumos
+     sem impor altura máxima, para valores grandes e textos legíveis. */
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content :is(.module-summary,.finance-kpis,.report-kpis,.bidding-summary,.tender-kpis) {
+    gap:var(--proar-density-gap)!important;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content :is(.module-summary,.finance-kpis,.report-kpis,.bidding-summary,.tender-kpis)>article {
+    min-height:0!important;height:auto!important;padding:8px 10px!important;gap:8px!important;min-width:0;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content .module-summary>article>span:has(>svg) {
+    width:30px!important;height:30px!important;flex:0 0 30px;
+  }
+}
