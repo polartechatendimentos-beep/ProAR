@@ -152,3 +152,39 @@
     margin:8px 8px 0!important;border-radius:12px!important;padding:8px 10px!important;min-height:0!important;
   }
 }
+
+/* Compact operational pattern for the shared ERP shell, in dark and light.
+   Explicit toolbar/controls only: product tiles, service cards, PDV keypad,
+   dialogs, calendar cells, touch and high-contrast keep their own layouts. */
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .main>.topbar{
+  padding:6px var(--proar-density-panel-inline)!important;margin:8px 12px 0!important;gap:var(--proar-density-gap)!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content{
+  padding:var(--proar-density-section) 12px 18px!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content .module-page{
+  gap:var(--proar-density-section)!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.module-toolbar,.command-row,.panel-head,.header-actions){
+  gap:var(--proar-density-gap)!important;flex-wrap:wrap;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.module-toolbar,.command-row,.panel-head,.header-actions) :is(.primary-btn,.outline-btn,.filter-btn){
+  min-height:var(--proar-density-action)!important;height:auto!important;padding:5px 10px!important;line-height:1.3;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.module-toolbar,.command-row) .list-search{
+  height:auto!important;min-height:var(--proar-density-control)!important;padding-block:3px!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.panel,.settings-card):not(:is(.panel,.settings-card,.modal) *){
+  padding:var(--proar-density-panel-block) var(--proar-density-panel-inline)!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.command-row,.panel-head){
+  margin-bottom:var(--proar-density-gap)!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(.stat-grid,.content-grid){
+  gap:var(--proar-density-gap)!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content .stat-card{
+  padding:var(--proar-density-panel-block) var(--proar-density-panel-inline)!important;
+ }
+}

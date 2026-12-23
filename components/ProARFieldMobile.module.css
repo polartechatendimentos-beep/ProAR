@@ -538,3 +538,23 @@
 .customerAccessNote{display:grid;gap:4px;margin:8px 0;padding:10px 12px;border-radius:12px;border:1px solid color-mix(in srgb,#fbbf24 50%,transparent);background:rgba(251,191,36,.08)}
 .customerAccessNote p{margin:0;white-space:pre-wrap;line-height:1.45}
 .customerAccessNote small{opacity:.85}
+
+/* Mobile shares panel rhythm but never uses the desktop control height.
+   Keep technician hit targets and the safe-area navigation. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .content{padding:14px 12px 24px}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .header{
+  height:auto;min-height:64px;padding:8px 12px;gap:8px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .header .iconButton{
+  min-width:var(--proar-density-touch,44px);min-height:var(--proar-density-touch,44px);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .subtitle{margin-bottom:14px}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .detailCard{
+  padding:14px;margin-block:12px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .hero{
+  padding:14px;gap:4px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .heroBottom{margin-top:12px;padding-top:9px}
+}
