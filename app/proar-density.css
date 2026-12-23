@@ -9,3 +9,12 @@
  --proar-density-touch:44px;
  --proar-density-radius:10px;
 }
+
+/* Next/font disponibiliza Inter na variável do body. Use-a antes dos fallbacks
+   do sistema, sem depender de uma instalação local chamada "Inter". */
+body {
+ --proar-ui-font:var(--font-geist-sans, Inter),Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+@media screen {
+ body.antialiased {font-family:var(--proar-ui-font)!important}
+}
