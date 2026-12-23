@@ -127,3 +127,22 @@
  .budget-summary-bar>div:not(.budget-final-actions):nth-child(3){grid-column:1/-1}
 }
 
+
+/* Orçamento com opções (Bom, Melhor, Ótimo): o cliente escolhe uma no link de aprovação */
+.budget-options-panel{padding:0!important}
+.budget-options-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px}
+.budget-options-panel h3{margin:3px 0 0;color:#e9f3fb;font-size:12px}
+.budget-options-panel header p{margin:2px 0 0;color:#7690a8;font-size:9px}
+.budget-options-toggle{display:flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid #25435d;border-radius:8px;background:#091b2d;color:#9fdcf7;font-size:9px;font-weight:850;white-space:nowrap;cursor:pointer}
+.budget-options-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 14px 10px;border-bottom:1px solid #18354e}
+.budget-options-tabs button{display:grid;gap:2px;padding:8px 10px;border:1px solid #25435d;border-radius:9px;background:#091b2d;color:#9db5c9;text-align:left;cursor:pointer}
+.budget-options-tabs button b{font-size:11px}.budget-options-tabs button small{font-size:8px;color:#7690a8}
+.budget-options-tabs button.active{border-color:#2c91d0;background:#0d2d49;color:#69cef5;box-shadow:0 0 0 2px rgba(44,145,208,.25)}
+.budget-options-fields{display:grid;grid-template-columns:minmax(220px,1fr) minmax(260px,1.4fr) auto;align-items:end;gap:9px;padding:12px 14px}
+.budget-options-fields label{display:grid;gap:5px;min-width:0;color:#83a0b8;font-size:8px;font-weight:800}
+.budget-options-fields input:not([type=radio]),.budget-options-fields textarea{width:100%;min-width:0;padding:8px 10px;border:1px solid #25435d;border-radius:8px;background:#091b2d;color:#e9f3fb;font:inherit;font-size:10px}
+.budget-options-actions{display:grid;gap:6px;justify-items:start}
+.budget-options-actions label{display:flex;align-items:center;gap:6px;font-size:9px;color:#9fdcf7}
+.budget-options-hint{display:block;padding:0 14px 12px;color:#6d899f;font-size:8px}
+.budget-options-summary{color:#69cef5!important}
+@media(max-width:900px){.budget-options-fields{grid-template-columns:1fr}.budget-options-panel>header{flex-direction:column;align-items:flex-start}}
