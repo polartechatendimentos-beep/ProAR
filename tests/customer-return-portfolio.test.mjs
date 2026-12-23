@@ -53,7 +53,7 @@ test("fica de fora: inativo, sem telefone, telefone repetido e OS em aberto",()=
   customer("5"),customer("6",{doNotContact:true}),
  ],serviceOrders:[os("OS-1","5","2024-01-01"),os("OS-2","5","2026-12-15",{status:"Agendada"})]});
  assert.equal(rows.length,0);
- assert.deepEqual(summary.skipped,{inactive:2,noPhone:1,sharedPhone:2,openOrder:1,upToDate:0});
+ assert.deepEqual(summary.skipped,{inactive:2,noPhone:1,sharedPhone:2,openOrder:1,openQuote:0,upToDate:0});
 });
 
 test("cadastro antigo sem nenhum serviço vira primeira compra",()=>{
@@ -69,4 +69,35 @@ test("sugestão de mensagem é só um texto para a equipe revisar",()=>{
 
 test("data inválida é recusada",()=>{
  assert.throws(()=>customerReturnPortfolio({customers:[],serviceOrders:[],moduleRecords:{}},{today:"18/12/2026"}));
+});
+
+test("retorno não sugere reativação com orçamento comercial ativo",()=>{
+ const {rows,summary}=run({customers:[customer("1")],serviceOrders:[os("OS-1","1","2024-01-01")],
+  moduleRecords:{"Orçamentos":[{id:"ORC-1",customerId:"1",createdAt:"2026-12-17",status:"Em negociação"}]}});
+ assert.equal(rows.length,0);
+ assert.equal(summary.skipped.openQuote,1);
+});
+
+test("checkout registrado evita sugerir retorno pela data antiga da agenda",()=>{
+ const {rows}=run({customers:[customer("1")],serviceOrders:[os("OS-1","1","2024-01-01",{checkOutAt:"2026-12-17T17:00:00Z"})]});
+ assert.equal(rows.length,0);
+});
+
+test("telefone que consta como secundário em cadastro inativo também é ambíguo",()=>{
+ const {rows,summary}=run({customers:[customer("1"),customer("2",{contactOptOut:true,phone:"+55 17 99100-0001"})]});
+ assert.equal(rows.length,0);
+ assert.equal(summary.skipped.sharedPhone,1);
+});
+
+test("aprovação sem vínculo ou com OS de outro cliente não libera reativação",()=>{
+ const {rows,summary}=run({customers:[customer("1")],serviceOrders:[os("OS-1","1","2024-01-01"),
+  os("OS-2","2","2026-12-01",{sourceBudgetId:"ORC-1"})],
+  moduleRecords:{"Orçamentos":[{id:"ORC-1",customerId:"1",status:"Aprovado"}]}});
+ assert.equal(rows.length,0);
+ assert.equal(summary.skipped.openQuote,1);
+});
+
+test("data da conclusão é interpretada no fuso de Brasília",()=>{
+ const {rows}=run({customers:[customer("1")],serviceOrders:[os("OS-1","1","2024-01-01",{checkOutAt:"2025-12-18T01:00:00Z"})]});
+ assert.equal(rows[0].refDate,"2025-12-17");
 });

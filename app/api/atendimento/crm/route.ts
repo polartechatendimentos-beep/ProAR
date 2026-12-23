@@ -7,6 +7,7 @@ import {hasPermission} from "../../../../lib/permissions";
 import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-confirmation";
 
+import {customerIdentityReview} from "@/lib/chatdesk-customer-identity";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -37,7 +38,13 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);
  if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
-  if(request.nextUrl.searchParams.get("report")==="conversion"){
+  const report=request.nextUrl.searchParams.get("report");
+  if(report==="identity"){
+   if(!access.actor.admin||!hasPermission(access.session,"clientes.visualizar"))return reply({error:"Revisão de identidade restrita à administração."},403);
+   const state=await operationalState(request,access);
+   return reply({companyId:access.companyId,revision:state._revision,report:customerIdentityReview(state.customers)});
+  }
+  if(report==="conversion"){
    if(!access.actor.admin)return reply({error:"Relatório restrito à administração."},403);
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
