@@ -47,3 +47,13 @@ test('Central de pendências distribui cinco indicadores pela largura útil e co
  assert.match(css,/operations-center>\.operations-filters/);
  assert.doesNotMatch(css,/display\s*:\s*none|overflow\s*:\s*hidden/);
 });
+
+test('tipografia usa Inter carregado pelo Next e mantém fallback sem serifa em todos os ambientes',()=>{
+ const density=read('app/proar-density.css'),root=read('app/layout.tsx'),css=read('app/proar-padrao-unico.css');
+ assert.match(root,/Inter\(\{[\s\S]*?variable: "--font-geist-sans"/);
+ assert.match(density,/--proar-ui-font:var\(--font-geist-sans, Inter\)/);
+ assert.match(density,/body\.antialiased \{font-family:var\(--proar-ui-font\)!important\}/);
+ for(const path of ['app/atendimento/workspace.module.css','app/automacoes/automation.module.css','components/ProARFieldMobile.module.css'])assert.match(read(path),/var\(--proar-ui-font,Inter,/);
+ assert.match(css,/font-variant-numeric:tabular-nums/);
+ assert.match(css,/font-weight:650!important;letter-spacing:\.025em/);
+});
