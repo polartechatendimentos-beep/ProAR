@@ -119,3 +119,9 @@ test('Agenda no computador mostra filtros, indicadores recolhidos e logo depois 
  assert.match(html,/class="timeChip"><svg[\s\S]*?<\/svg>08:30/);
  assert.match(html,/class="timeChip timeMissing">/);
 });
+
+test('Agenda oferece o Modo TV no computador e não no celular',()=>{
+ assert.match(markup([row('OS-TV')]),/Modo TV<\/span>/);
+ narrow=true;
+ try{assert.doesNotMatch(markup([row('OS-TV')]),/Modo TV/);}finally{narrow=false;}
+});
