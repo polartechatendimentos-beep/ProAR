@@ -2,8 +2,9 @@
 import {useEffect,useRef,useState} from "react";
 import {barcodeScannerSupported,openRearCamera,scanBarcodeFromVideo} from "@/lib/mobile-barcode";
 import {resolveEquipmentLabel} from "@/lib/mobile-experience";
+import {readTechnicalEquipmentScan} from "@/lib/mobile-equipment-scan";
 import styles from "./ProARFieldMobile.module.css";
-export function FieldEquipmentLookup({options,onFound,disabled}:{options:{id:string;label:string}[];onFound:(id:string)=>void;disabled:boolean}) {
+export function FieldEquipmentLookup({options,onFound,onLabel,disabled}:{options:{id:string;label:string}[];onFound:(id:string)=>void;onLabel:(label:string)=>void;disabled:boolean}) {
   const [value,setValue]=useState(""),[scanning,setScanning]=useState(false),[notice,setNotice]=useState("");
   const video=useRef<HTMLVideoElement|null>(null);
   useEffect(()=>{
@@ -13,8 +14,10 @@ export function FieldEquipmentLookup({options,onFound,disabled}:{options:{id:str
   },[]);
   function lookup(raw:string) {
     const id=resolveEquipmentLabel(raw,window.location.origin,options.map(item=>item.id));
-    if(!id){setNotice("Etiqueta não reconhecida nos equipamentos autorizados desta OS. Selecione o equipamento na lista.");return;}
-    setNotice("");onFound(id);
+    if(id){setNotice("");onFound(id);return;}
+    const label=readTechnicalEquipmentScan(raw,window.location.origin);
+    if(label){setNotice("");onLabel(label);return;}
+    setNotice("Etiqueta não reconhecida. Cole o código PT, o link da etiqueta ou selecione o equipamento na lista.");
   }
   useEffect(()=>{
     if(!scanning||disabled)return;
@@ -37,7 +40,7 @@ export function FieldEquipmentLookup({options,onFound,disabled}:{options:{id:str
     void start();
     return()=>{cancelled=true;if(timer)clearTimeout(timer);stop?.();};
   },[scanning,disabled]);
-  return <div><label className={styles.formLabel}>Etiqueta • ID do equipamento ou link com equipmentId<input maxLength={2048} value={value} disabled={disabled} onChange={e=>setValue(e.target.value)}/></label>
+  return <div><label className={styles.formLabel}>Etiqueta • código PT, link ou ID do equipamento<input maxLength={2048} value={value} disabled={disabled} onChange={e=>setValue(e.target.value)}/></label>
     <button type="button" className={styles.secondaryAction} disabled={disabled||!value.trim()} onClick={()=>lookup(value)}>Consultar etiqueta</button>
     <button type="button" className={styles.secondaryAction} disabled={disabled} aria-pressed={scanning} onClick={()=>setScanning(v=>!v)}>{scanning?"Fechar câmera":"Ler QR Code pela câmera"}</button>
     {scanning&&!disabled&&<video ref={video} muted playsInline autoPlay aria-label="Leitor de etiqueta" style={{width:"100%",maxHeight:240}}/>}

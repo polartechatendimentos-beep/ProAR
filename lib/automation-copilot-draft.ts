@@ -1,6 +1,6 @@
 import {parseAdvanced,evaluateAdvanced,type Step} from "./automation-advanced.ts";
 import type {Definition,Trigger} from "./automation-production";
-import {WORK_STATUSES} from "./work-status.ts";
+import {normalizeWorkStatus,UNKNOWN_WORK_STATUS,WORK_STATUSES} from "./work-status.ts";
 
 const object=(v:unknown):Record<string,unknown>=>{
  if(!v||typeof v!=="object"||Array.isArray(v))throw Error("Rascunho inválido.");
@@ -14,9 +14,18 @@ export function prepareCopilotDraft(raw:unknown,allowed:readonly string[]):Defin
  const x=object(raw);
  const trigger=text(x.trigger,100,true);
  if(!allowed.includes(trigger))throw Error("Gatilho indisponível.");
- const fromStatus=x.fromStatus===undefined?"":text(x.fromStatus,120);
+ let fromStatus=x.fromStatus===undefined?"":text(x.fromStatus,120);
  if(fromStatus&&!trigger.endsWith(".status_alterado"))throw Error("Status anterior incompatível.");
  const advanced=parseAdvanced(x.advanced);
+ if(trigger==="unidade_obra.status_alterado"){
+  const checked=(status:string)=>{
+   const canonical=normalizeWorkStatus(status);
+   if(canonical===UNKNOWN_WORK_STATUS)throw Error("Use uma etapa de obra reconhecida.");
+   return canonical;
+  };
+  if(fromStatus)fromStatus=checked(fromStatus);
+  advanced.rules=advanced.rules.map(rule=>rule.field==="status"?{...rule,equals:checked(rule.equals)}:rule);
+ }
  const clear=(s:Step):Step=>({kind:s.kind,title:s.title,detail:s.detail,responsible:"",delayMinutes:s.delayMinutes,slaMinutes:s.slaMinutes,assignee:"",escalateTo:""});
  const clean={...advanced,onTrue:advanced.onTrue.map(clear),onFalse:advanced.onFalse.map(clear)};
  const first=clean.onTrue[0];

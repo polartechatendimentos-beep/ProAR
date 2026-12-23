@@ -43,7 +43,7 @@ export function planPilotFollowUp(chat: ChatConversation | null, settings: Setti
   const lastInput = chat.messages.findLastIndex(message => message.direction === "in");
   if (lastInput < 0 || chat.messages.slice(lastInput + 1).some(message => message.direction === "note"
     || (message.direction === "event" && message.actor !== "local-assistant"))) return null;
-  const messages = chat.messages.filter(message => message.direction === "in" || message.direction === "out");
+  const messages = chat.messages.filter(message => (message.direction === "in" && !message.historicalInbound) || message.direction === "out");
   const lastCustomer = messages.findLastIndex(message => message.direction === "in");
   if (lastCustomer < 0) return null;
   const input = messages[lastCustomer];

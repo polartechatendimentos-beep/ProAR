@@ -73,3 +73,16 @@ test("mensagem de pedido de avaliação leva o link da OS", () => {
   assert.match(text, /https:\/\/polartech\.proar\.online\/os\/abc$/);
   assert.match(text, /com a PolarTech/);
 });
+
+test("relatório rejeita nota ausente, responde pelo escopo exato e declara amostra truncada",async()=>{
+ const {npsReportSample}=await import("../lib/service-order-nps.ts");
+ const base={companyId:"empresa.a",orderId:"OS1",score:0,answeredAt:"2026-12-18T12:00:00Z"};
+ const data=npsReportSample([{payload:base},{payload:{...base,score:10}},
+  {payload:{...base,orderId:"OS2",score:null}},{payload:{...base,orderId:"OS3",score:"0"}},
+  {payload:{...base,orderId:"OS4",companyId:"empresaa",score:10}},
+  {payload:{...base,orderId:"OS5",score:10}}],"empresa.a",5);
+ assert.equal(data.summary.count,1);
+ assert.equal(data.summary.score,-100);
+ assert.deepEqual(data.sample,{limit:5,partial:true});
+ assert.equal(npsReportSample([{payload:{...base,score:null}}],"empresa.a").summary.score,null);
+});

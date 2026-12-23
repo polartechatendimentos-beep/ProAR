@@ -6,13 +6,13 @@ import {previewCopilotDraft,copilotTemplates,buildCopilotTemplate} from "@/lib/a
 import {WORK_STATUSES} from "@/lib/work-status";
 import styles from "./automation.module.css";
 
-export default function AutomationCopilot({labels,onApply,disabled}:{labels:Readonly<Record<string,string>>;onApply:(d:Definition)=>void;disabled:boolean}){
+export default function AutomationCopilot({labels,onApply,disabled,aiPaused}:{aiPaused:boolean;labels:Readonly<Record<string,string>>;onApply:(d:Definition)=>void;disabled:boolean}){
  const [description,setDescription]=useState(""),[draft,setDraft]=useState<Definition|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [facts,setFacts]=useState({status:"",category:"",previousStatus:""});
  const [applied,setApplied]=useState(false);
  const preview=draft?previewCopilotDraft(draft,facts):null;
  async function suggest(){
-  if(disabled||busy||description.trim().length<12)return;
+  if(disabled||busy||aiPaused||description.trim().length<12)return;
   setBusy(true);setError("");setDraft(null);setApplied(false);
   try{
    const response=await fetch("/api/automation",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"draft_ai",description})});
@@ -24,8 +24,9 @@ export default function AutomationCopilot({labels,onApply,disabled}:{labels:Read
  return <details className={`${styles.step} ${styles.copilot}`} data-tone="blue">
   <summary><BrainCircuit size={17} aria-hidden="true"/> Copilot — criar automação por descrição</summary>
   <p>Descreva a rotina sem nomes, telefones, documentos ou valores confidenciais. A descrição será enviada à IA configurada para esta empresa. Nenhum registro do ERP será enviado junto.</p>
-  <label>O que deve acontecer?<textarea value={description} maxLength={1200} disabled={busy||disabled} placeholder="Ex.: ao concluir uma unidade de obra, criar tarefa de conferência das fotos e depois solicitar aprovação do gestor." onChange={e=>setDescription(e.target.value)}/></label>
-  <button type="button" disabled={busy||disabled||description.trim().length<12} onClick={()=>void suggest()}>{busy?"Gerando rascunho…":"Gerar rascunho com IA"}</button>
+  {aiPaused&&<p role="status">A IA está pausada. Os modelos locais e o editor manual continuam disponíveis.</p>}
+  <label>O que deve acontecer?<textarea value={description} maxLength={1200} disabled={busy||disabled||aiPaused} placeholder="Ex.: ao concluir uma unidade de obra, criar tarefa de conferência das fotos e depois solicitar aprovação do gestor." onChange={e=>setDescription(e.target.value)}/></label>
+  <button type="button" disabled={busy||disabled||aiPaused||description.trim().length<12} onClick={()=>void suggest()}>{busy?"Gerando rascunho…":"Gerar rascunho com IA"}</button>
   <h4>Modelos operacionais prontos — sem IA</h4>
   <p>Selecione uma rotina para visualizar um rascunho pausado. Nenhum prazo ou funcionário é definido automaticamente.</p>
   <div className={styles.templateGrid}>{copilotTemplates.filter(t=>Object.hasOwn(labels,t.trigger)).map(t=><button type="button" key={t.id} disabled={disabled||busy} onClick={()=>{try{setDraft(buildCopilotTemplate(t.id,Object.keys(labels)));setFacts({status:t.status,category:"",previousStatus:""});setApplied(false);setError("");}catch{setError("Modelo indisponível para esta versão.");}}}>{t.label}</button>)}</div>
