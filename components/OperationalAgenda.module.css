@@ -457,69 +457,6 @@
 .tomorrowConfirm li span{display:grid;gap:2px}
 .tomorrowConfirm li a{min-height:40px;display:inline-flex;align-items:center}
 
-/* Desktop density: reduce the upper chrome, not the events, colors or TV mode.
-   Keep touch layouts and high-contrast accessibility unchanged. */
-@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen){
-  padding:14px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .hero{
-  padding:8px 12px;gap:12px;margin-bottom:10px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions{
-  gap:6px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions :is(button,a){
-  min-height:34px;padding:5px 10px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions a{
-  padding-inline:5px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats{
-  gap:8px;margin-bottom:10px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats>:is(div,button){
-  min-height:64px;padding:9px 12px;gap:3px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats b{
-  margin-top:2px;line-height:1.15;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .toolbar{
-  gap:8px;margin-bottom:8px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .navigation{
-  gap:5px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .navigation button{
-  min-height:32px;padding:4px 9px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .modes{
-  padding:3px;gap:2px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .modes button{
-  min-height:30px;padding:4px 9px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters{
-  padding:8px 10px;gap:8px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters label{
-  gap:4px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters :is(input,select){
-  min-height:32px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .search svg{
-  top:8px;
- }
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .fieldManagement{
-  margin-block:10px;
- }
-}
-/* The four metrics fit in one row at the reported desktop width. */
-@media screen and (min-width:1000px) and (pointer:fine) and (forced-colors:none){
- :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats{
-  grid-template-columns:repeat(4,minmax(0,1fr));
- }
 /* Agenda em primeiro lugar (23/12/2026): cabeçalho compacto com ações agrupadas, filtros rápidos
    numa linha, indicadores gerenciais recolhíveis e cards com horário e situação coloridos.
    A paleta continua a mesma: só muda a ordem, o tamanho e o espaçamento. */
@@ -586,4 +523,69 @@
  .agenda.agenda.agenda .filters{flex-direction:column;align-items:stretch}
  .agenda.agenda.agenda .filters>label{flex:none;width:100%}
  .agenda.agenda .list .event .eventTime{flex-direction:row;align-items:center}
+}
+
+/* Desktop density: reduce the upper chrome, not the events, colors or TV mode.
+   Keep touch layouts and high-contrast accessibility unchanged. */
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen){
+  padding:14px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .hero{
+  padding:8px 12px;gap:12px;margin-bottom:10px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions{
+  gap:6px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions :is(button,a){
+  min-height:34px;padding:5px 10px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .heroActions a{
+  padding-inline:5px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats{
+  gap:8px;margin-bottom:10px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats>:is(div,button){
+  min-height:64px;padding:9px 12px;gap:3px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats b{
+  margin-top:2px;line-height:1.15;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .toolbar{
+  gap:8px;margin-bottom:8px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .navigation{
+  gap:5px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .navigation button{
+  min-height:32px;padding:4px 9px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .modes{
+  padding:3px;gap:2px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .modes button{
+  min-height:30px;padding:4px 9px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters{
+  padding:8px 10px;gap:8px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters label{
+  gap:4px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .filters :is(input,select){
+  min-height:32px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .search svg{
+  top:8px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .fieldManagement{
+  margin-block:10px;
+ }
+}
+/* The four metrics fit in one row at the reported desktop width. */
+@media screen and (min-width:1000px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .stats{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+ }
 }
