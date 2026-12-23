@@ -33,3 +33,17 @@ test('cards resumo do painel e módulos reduzem altura sem cortar dados ou usar 
  for(const group of ['module-summary','finance-kpis','report-kpis','bidding-summary','tender-kpis'])assert.ok(css.includes(group));
  assert.doesNotMatch(css,/\b(?:max-height|overflow\s*:\s*hidden|background|color)\s*:/);
 });
+
+test('Central de pendências distribui cinco indicadores pela largura útil e compacta os filtros',()=>{
+ const css=read('app/proar-padrao-unico.css').split('/* Central de pendências:')[1];
+ const center=read('components/OperationsActionCenter.tsx');
+ const summary=center.split('<div className="operations-summary">')[1].split('<div className="management-toolbar operations-filters">')[0];
+ assert.equal((summary.match(/<article\b/g)||[]).length,5);
+ assert.match(css,/container-name:proar-pendencias/);
+ assert.match(css,/@container proar-pendencias \(min-width:820px\)/);
+ assert.match(css,/grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+ assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/operations-center>\.management-hero/);
+ assert.match(css,/operations-center>\.operations-filters/);
+ assert.doesNotMatch(css,/display\s*:\s*none|overflow\s*:\s*hidden/);
+});
