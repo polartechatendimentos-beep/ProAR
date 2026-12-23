@@ -1,3 +1,4 @@
+import { unfilledQuickReplyFields } from "./chatdesk-quick-reply-vars.ts";
 import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
@@ -768,6 +769,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
       const text = String(command.text || "").trim();
       if (!text || text.length > 3000) throw new Error("Escreva uma mensagem de até 3.000 caracteres.");
       if (command.action === "send" && next.assignee && next.assignee !== actor.username && !actor.admin) throw new Error("Assuma o atendimento ou solicite transferência ao responsável.");
+      if (command.action === "send" && unfilledQuickReplyFields(text).length) throw new Error("Preencha os campos do modelo antes de enviar.");
       if (command.action === "send" && next.optOut) throw new Error("O cliente solicitou a interrupção das mensagens. Confira a solicitação antes de responder.");
       next.messages.push({ id: command.requestId, direction: command.action === "note" ? "note" : "out", text: command.action === "note" ? text : `${chatSignature(actor)}\n${text}`, at: now, actor: actor.username, ...(command.action === "send" ? { status: "processing" } : {}) });
       if (command.action === "send") { next.assignee ||= actor.username; next.botPaused = true; }

@@ -39,7 +39,7 @@ import { ProspectPanel } from "./ProspectPanel";
 import { CustomerReturnPortfolio } from "./CustomerReturnPortfolio";
 import { Radar } from "lucide-react";
 import { MessageFlowDrafts } from "./MessageFlowDrafts";
-import { inboxItems, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
+import { inboxItems, mailInboxKey, uniqueInboxMail, type InboxChannel, type MailInbox, type MailPreview } from "@/lib/chatdesk-inbox";
 import type {MailPalette} from "@/lib/webmail-palette";
 import { useAttendancePalette } from "./useAttendancePalette";
 
@@ -88,7 +88,6 @@ export default function Atendimento() {
   const [showNew,setShowNew]=useState(false);
   const [automationView,setAutomationView]=useState<typeof automationViews[number]>("Fluxos de conversa");
   const mailRequestSequence=useRef(0);
-  const updateInbox=useCallback((snapshot:MailInbox)=>setMailInbox(snapshot),[]);
   const openMail=(item:MailPreview)=>{setMailRequest({item,requestId:++mailRequestSequence.current});setFullMailbox(false);setTab("Atendimentos");setWebmailOpen(true);};
   const openBox=(full=false)=>{setMailRequest(null);setFullMailbox(full);setTab("Atendimentos");setInboxChannel("email");setWebmailOpen(true);};
 
@@ -239,8 +238,18 @@ export default function Atendimento() {
   }, [tab,mobilePane,webmailOpen]);
   const pending = useRef<{ key: string; id: string } | null>(null);
   const companyId = queue?.companyId || "";
+  const mailboxScope=queue?JSON.stringify([queue.companyId,queue.actor.username,queue.actor.admin]):"";
+  const updateInbox=useCallback((snapshot:MailInbox)=>{
+    if(mailboxScope&&queueScope.current===mailboxScope)setMailInbox({...snapshot,items:uniqueInboxMail(snapshot.items)});
+  },[mailboxScope]);
+  const updateMailSelection=useCallback((next:MailSelection|null)=>{
+    if(mailboxScope&&queueScope.current===mailboxScope)setMailSelection(next);
+  },[mailboxScope]);
+  const updateMailPalette=useCallback((palette:MailPalette)=>{
+    if(mailboxScope&&queueScope.current===mailboxScope)setMailPalette(palette);
+  },[mailboxScope]);
   const timelinePhone=chat?.phone||"";
-  const timelineScope=JSON.stringify([companyId,queue?.actor.username||"",timelinePhone]);
+  const timelineScope=JSON.stringify([mailboxScope,timelinePhone]);
   const authorizedMail=timelineMail.scope===timelineScope?timelineMail.items:noTimelineMail;
   const mailFreshness=JSON.stringify([mailInbox.connected,mailInbox.markers||[]]);
   const timeline=useMemo(()=>mixedTimeline(chat?.messages||[],searchingThread?noTimelineMail:authorizedMail),[chat,searchingThread,authorizedMail]);
@@ -723,7 +732,7 @@ export default function Atendimento() {
           if(entry.channel==="email"){
             const item=entry.mail;
             const chosen=webmailOpen&&!fullMailbox&&mailSelection?.accountId===item.accountId&&mailSelection.validity===item.validity&&mailSelection.uid===item.uid;
-            return <Fragment key={item.accountId+":"+item.validity+":"+item.uid}><div className={styles.queueCard} data-channel="email" data-mail-tone={mailPalette[item.accountId]} data-unread={item.unread}><button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}><span className={styles.inboxAvatar} data-channel="email"><ContactAvatar name={item.sender} stableKey={item.sender}/><i aria-hidden="true"><Mail size={10}/></i></span><span className={styles.contactBody}><span className={styles.inboxCardHeader}><strong>{item.sender}</strong>{item.date&&<time dateTime={item.date}>{inboxStamp(item.date)}</time>}</span><span className={styles.mailSubject}>{item.subject}</span><span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address.split("@")[0]}@ · E-mail</small>{item.unread&&<small className={styles.unreadMarker}>Não lido</small>}</span></span></button></div></Fragment>;
+            return <Fragment key={mailInboxKey(item)}><div className={styles.queueCard} data-channel="email" data-mail-tone={mailPalette[item.accountId]} data-unread={item.unread}><button type="button" className={styles.contact} aria-current={chosen?"true":undefined} onClick={()=>{preserveQueuePosition();openMail(item);}}><span className={styles.inboxAvatar} data-channel="email"><ContactAvatar name={item.sender} stableKey={item.sender}/><i aria-hidden="true"><Mail size={10}/></i></span><span className={styles.contactBody}><span className={styles.inboxCardHeader}><strong>{item.sender}</strong>{item.date&&<time dateTime={item.date}>{inboxStamp(item.date)}</time>}</span><span className={styles.mailSubject}>{item.subject}</span><span className={styles.cardMeta}><small className={styles.channelBadge} data-channel="email" title={item.address}>{item.address.split("@")[0]}@ · E-mail</small>{item.unread&&<small className={styles.unreadMarker}>Não lido</small>}</span></span></button></div></Fragment>;
           }
           const item=entry.chat;
           const priority = chatQueuePriority(item, queueClock);
@@ -868,7 +877,7 @@ export default function Atendimento() {
     </div>
     {queue && <div className={styles.webmailPane} data-dock-hidden={!webmailOpen&&tab!=="Atendimentos"}>
       <button type="button" className={styles.mailBack} hidden={!webmailOpen} onClick={()=>{setWebmailOpen(false);setMobilePane("fila");}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à fila</button>
-      <Webmail admin={queue.actor.admin} companyName={queue.settings.companyName||"da empresa"} onInbox={updateInbox} onSelection={setMailSelection} onPalette={setMailPalette} request={mailRequest} key={companyId+":"+queue.actor.username} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} fullMailbox={fullMailbox} onMailboxView={setFullMailbox} onOpen={()=>openBox()}/>
+      <Webmail admin={queue.actor.admin} companyName={queue.settings.companyName||"da empresa"} onInbox={updateInbox} onSelection={updateMailSelection} onPalette={updateMailPalette} request={mailRequest} key={mailboxScope} companyId={companyId} operator={queue.actor.username} canWrite={queue.actor.canWrite} expanded={webmailOpen} fullMailbox={fullMailbox} onMailboxView={setFullMailbox} onOpen={()=>openBox()}/>
     </div>}
     </div>
     <footer className={styles.footer}><span>ProAR • Central de relacionamento</span><span><ShieldCheck size={12}/> Informações protegidas por empresa e perfil de acesso</span></footer>
