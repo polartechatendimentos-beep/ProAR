@@ -3,19 +3,22 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL(`../${path}`,import.meta.url),'utf8');
 
-test('padrão único é carregado depois do padrão visual e só vale no computador',()=>{
- const page=read('app/page.tsx');
+test('padrão único reutiliza tokens e protege telas de toque, contraste e impressão',()=>{
+ const page=read('app/page.tsx'),css=read('app/proar-padrao-unico.css');
  assert.ok(page.indexOf('import "./proar-padrao-unico.css"')>page.indexOf('import "./proar-editor-pattern.css"'));
- const css=read('app/proar-padrao-unico.css');
- assert.match(css,/@media screen and \(min-width:901px\) and \(forced-colors:none\)/);
- assert.match(css,/--proar-control-h:32px/);
- for(const kind of ['primary-btn','outline-btn','icon-btn'])assert.match(css,new RegExp(kind));
- assert.doesNotMatch(css,/background:(#|linear-gradient)[^;]*;[^}]*\.primary-btn/,'não troca a cor dos botões');
+ assert.match(css,/@media screen and \(min-width:901px\) and \(pointer:fine\) and \(forced-colors:none\)/);
+ assert.match(css,/:not\(\[data-proar-high-contrast="true"\]\)/);
+ for(const token of ['--proar-density-action','--proar-density-control','--proar-density-gap','--proar-density-radius'])assert.ok(css.includes(token));
+ assert.match(css,/\.header-action-group \{ display:contents; \}/);
+ assert.doesNotMatch(css,/\bbackground\s*:/);
+ assert.match(css,/height:auto!important/);
+ assert.match(css,/white-space:normal/);
 });
-
-test('cabeçalho agrupa as ferramentas e guarda o subtítulo no título',()=>{
- const page=read('app/page.tsx');
- assert.match(page,/<div className="headline-copy" title=\{subtitle\|\|undefined\}>/);
+test('cabeçalho mantém um título, subtítulo visível e ferramentas agrupadas',()=>{
+ const page=read('app/page.tsx'),css=read('app/proar-padrao-unico.css');
+ assert.match(page,/currentModule==="Painel inicial"&&<><ChevronRight size=\{10\}\/><b>\{currentModule\}<\/b>/);
+ assert.match(page,/<ProarModuleTitle moduleName=\{currentModule\} icon=\{ModuleIcon\}>\{title\}<\/ProarModuleTitle><p>\{subtitle\}<\/p>/);
+ assert.doesNotMatch(css,/headline-copy>p[^}]*display:none/);
  const group=page.match(/<div className="header-action-group"[\s\S]*?sync-state[\s\S]*?<\/button>\s*<\/div>/)?.[0]||'';
  for(const part of ['header-field-link','header-global-search','{messageAlerts}','header-pending','sync-state'])assert.ok(group.includes(part),part);
  assert.ok(!group.includes('switch-user-btn'));

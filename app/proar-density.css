@@ -1,0 +1,11 @@
+/* Shared density tokens: shape and spacing only. Brand, status and channel colors stay in their existing themes. */
+:root{
+ --proar-density-gap:8px;
+ --proar-density-section:12px;
+ --proar-density-panel-inline:12px;
+ --proar-density-panel-block:10px;
+ --proar-density-action:34px;
+ --proar-density-control:34px;
+ --proar-density-touch:44px;
+ --proar-density-radius:10px;
+}

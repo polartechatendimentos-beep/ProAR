@@ -1,90 +1,55 @@
-/* ProAR — padrão único (23/12/2026).
-   1. Cabeçalho compacto: título, caminho e ferramentas numa linha só, sem espaço vazio.
-      O subtítulo continua no título da página (aparece ao parar o mouse em cima).
-   2. Mesma altura de botões e campos, mesma fonte, mesmo tamanho de ícone e mesmo espaçamento
-      em todos os módulos. Só tamanho e espaço: as cores continuam as do tema (azul-petróleo).
-   Vale no computador (tema claro e escuro). Celular, impressão e alto contraste ficam como estão. */
-.app-shell.proar-full-system {
-  --proar-control-h:32px;
-  --proar-control-h-sm:28px;
-  --proar-control-radius:9px;
-  --proar-control-font:12.5px;
-  --proar-control-icon:15px;
-  --proar-gap:8px;
-}
+/* Complemento ao padrão de densidade publicado: uma identidade para os
+   controles administrativos, sem alterar cores, PDV, calendário ou toque.
+   Os mesmos tokens atendem tema claro e escuro. */
+.header-action-group { display:contents; }
 
-@media screen and (min-width:901px) and (forced-colors:none) {
-  /* Cabeçalho: uma linha */
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .main>.topbar {
-    height:auto!important;min-height:0!important;padding:6px 10px 6px 14px!important;
+@media screen and (min-width:901px) and (pointer:fine) and (forced-colors:none) {
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .main>.topbar {
+    height:auto!important;min-height:0!important;align-items:center;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .headline {
-    align-items:center!important;gap:8px!important;min-width:0;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .headline {
+    min-width:0;flex:1 1 auto;gap:var(--proar-density-gap)!important;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .headline-copy {
-    display:flex!important;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:4px 12px;flex-wrap:wrap;min-width:0;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .headline-copy {
+    display:flex!important;align-items:center;flex-wrap:wrap;gap:3px var(--proar-density-gap);min-width:0;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .headline-copy>p {
-    display:none!important;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .headline-copy>.eyebrow {
+    order:1;flex:none;margin:0!important;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar :is(h1,.proar-module-title) {
-    margin:0!important;white-space:nowrap;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .headline-copy>h1 {
+    order:0;white-space:normal;min-width:0;margin:0!important;overflow-wrap:anywhere;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .eyebrow {
-    margin:0!important;opacity:.85;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .headline-copy>p {
+    order:2;flex-basis:100%;font-size:12px!important;line-height:1.3;margin:0!important;max-width:100%;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .header-action-group {
+    display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .top-actions {
+    flex:0 0 auto;max-width:min(100%,460px);flex-wrap:wrap;justify-content:flex-end;gap:var(--proar-density-gap)!important;min-width:0;
+  }
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .topbar .header-action-group .header-tool-button {
+    width:var(--proar-density-action)!important;height:var(--proar-density-action)!important;min-width:var(--proar-density-action)!important;
   }
 
-  /* Ferramentas do cabeçalho agrupadas numa barra só */
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .header-action-group {
-    display:inline-flex;align-items:center;gap:2px;padding:2px;
-    border:1px solid var(--pe-line,var(--ux-border,#285367));border-radius:11px;background:var(--pe-chip,var(--ux-card,#061c29));
+  /* Apenas grupos de ações convencionais. Não impõe altura fixa a textos longos
+     ou a cartões interativos; controles específicos mantêm seu próprio layout. */
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content :is(.table-actions,.panel-actions,.header-actions,.toolbar-actions,.form-actions,.modal-actions,.settings-footer-actions) {
+    gap:var(--proar-density-gap)!important;flex-wrap:wrap;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .header-action-group .header-tool-button {
-    width:30px!important;height:30px!important;min-width:30px!important;border-color:transparent!important;background:transparent!important;border-radius:8px!important;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content :is(.module-toolbar,.command-row,.panel-head,.header-actions,.table-actions,.panel-actions,.toolbar-actions,.form-actions,.modal-actions,.settings-footer-actions) :is(.primary-btn,.outline-btn,.secondary-btn,.danger-primary-btn) {
+    min-height:var(--proar-density-action)!important;height:auto!important;padding:5px 10px!important;gap:6px;
+    font-family:inherit;font-size:13px!important;line-height:1.3;white-space:normal;
+    border-radius:var(--proar-density-radius)!important;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .header-action-group .header-tool-button:is(:hover,:focus-visible,[aria-expanded="true"]) {
-    background:var(--ux-soft,#164454)!important;border-color:var(--pe-cyan,var(--ux-focus,#58e6f3))!important;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content :is(.module-toolbar,.command-row,.header-actions,.table-actions,.panel-actions,.toolbar-actions,.form-actions,.modal-actions) :is(.primary-btn,.outline-btn,.secondary-btn,.danger-primary-btn)>svg {
+    width:16px;height:16px;flex-shrink:0;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar .top-actions {
-    gap:var(--proar-gap)!important;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content :is(.form-grid,.module-toolbar,.management-toolbar,.report-filter-bar) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),select) {
+    min-height:var(--proar-density-control)!important;
+    font-family:inherit;font-size:13px!important;border-radius:var(--proar-density-radius)!important;
   }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .topbar :is(.switch-user-btn,.profile) {
-    min-height:var(--proar-control-h)!important;
-  }
-
-  /* Botões: mesma altura, fonte, ícone e espaçamento */
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content :is(.primary-btn,.outline-btn,.secondary-btn,.danger-primary-btn) {
-    display:inline-flex;align-items:center;justify-content:center;gap:6px!important;
-    height:var(--proar-control-h);min-height:var(--proar-control-h)!important;padding:0 12px!important;
-    border-radius:var(--proar-control-radius)!important;
-    font-family:inherit!important;font-size:var(--proar-control-font)!important;line-height:1!important;white-space:nowrap;
-  }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content :is(.primary-btn,.outline-btn,.secondary-btn,.danger-primary-btn).compact {
-    height:var(--proar-control-h-sm);min-height:var(--proar-control-h-sm)!important;padding:0 10px!important;font-size:12px!important;
-  }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content .icon-btn {
-    width:var(--proar-control-h)!important;height:var(--proar-control-h)!important;min-width:var(--proar-control-h)!important;min-height:var(--proar-control-h)!important;
-    padding:0!important;display:inline-grid;place-items:center;border-radius:var(--proar-control-radius)!important;
-  }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content :is(.primary-btn,.outline-btn,.secondary-btn,.danger-primary-btn,.icon-btn) svg {
-    width:var(--proar-control-icon)!important;height:var(--proar-control-icon)!important;flex:none;
-  }
-  /* Botão com texto que quebra em duas linhas (ex.: cartões de ação) não fica cortado */
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content :is(.primary-btn,.outline-btn):has(>span>small,>div) {
-    height:auto;padding-block:5px!important;white-space:normal;
-  }
-
-  /* Campos: mesma altura e fonte; área de texto continua crescendo */
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),select) {
-    min-height:var(--proar-control-h)!important;border-radius:var(--proar-control-radius)!important;
-    font-family:inherit!important;font-size:13px!important;
-  }
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content textarea {
-    border-radius:var(--proar-control-radius)!important;font-family:inherit!important;font-size:13px!important;
-  }
-
-  /* Espaçamento: grupos de botões e barras de ações com o mesmo respiro */
-  html:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.proar-full-system .page-content :is(.table-actions,.panel-actions,.header-actions,.toolbar-actions,.form-actions,.modal-actions,.settings-footer-actions) {
-    gap:var(--proar-gap)!important;
+  html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .page-content .form-grid textarea {
+    font-family:inherit;font-size:13px!important;border-radius:var(--proar-density-radius)!important;
   }
 }

@@ -859,7 +859,7 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
   return <header className="topbar topbar-user-only">
     <div className="headline">
       <button className="menu-toggle" aria-label="Abrir menu" onClick={onMenu}><Menu size={20}/></button>
-      <div className="headline-copy" title={subtitle||undefined}><div className="eyebrow"><span>PROAR</span><ChevronRight size={10}/><b>{currentModule}</b><i>BY TAV's</i></div><ProarModuleTitle moduleName={currentModule} icon={ModuleIcon}>{title}</ProarModuleTitle><p>{subtitle}</p></div>
+      <div className="headline-copy"><div className="eyebrow" aria-hidden="true"><span>PROAR</span>{currentModule==="Painel inicial"&&<><ChevronRight size={10}/><b>{currentModule}</b></>}<i>BY TAV's</i></div><ProarModuleTitle moduleName={currentModule} icon={ModuleIcon}>{title}</ProarModuleTitle><p>{subtitle}</p></div>
     </div>
     <div className="top-actions top-actions-user-only">
       <div className="header-action-group" role="group" aria-label="Ferramentas do cabeçalho">
