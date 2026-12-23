@@ -83,6 +83,7 @@ import "./os-list-responsive.css";
 import "./layout-audit.css";
 import "./work-mode-layout.css";
 import "./proar-editor-pattern.css";
+import "./proar-padrao-unico.css";
 import { SystemAppearanceSlot } from "@/components/SystemAppearance";
 import { GlobalMessageAlerts } from "@/components/GlobalMessageAlerts";
 import { ServiceOrderMobileList } from "@/components/ServiceOrderMobileList";
@@ -858,9 +859,10 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
   return <header className="topbar topbar-user-only">
     <div className="headline">
       <button className="menu-toggle" aria-label="Abrir menu" onClick={onMenu}><Menu size={20}/></button>
-      <div className="headline-copy"><div className="eyebrow"><span>PROAR</span><ChevronRight size={10}/><b>{currentModule}</b><i>BY TAV's</i></div><ProarModuleTitle moduleName={currentModule} icon={ModuleIcon}>{title}</ProarModuleTitle><p>{subtitle}</p></div>
+      <div className="headline-copy" title={subtitle||undefined}><div className="eyebrow"><span>PROAR</span><ChevronRight size={10}/><b>{currentModule}</b><i>BY TAV's</i></div><ProarModuleTitle moduleName={currentModule} icon={ModuleIcon}>{title}</ProarModuleTitle><p>{subtitle}</p></div>
     </div>
     <div className="top-actions top-actions-user-only">
+      <div className="header-action-group" role="group" aria-label="Ferramentas do cabeçalho">
       <a href="/mobile" className="header-tool-button header-field-link" aria-label="Abrir ProAR Mobile no celular" title="ProAR Mobile — versão mobile"><Smartphone size={16}/></a>
       <div className="header-global-search">
         <button className="header-tool-button" aria-label="Busca global" title="Busca global (Ctrl+K)" aria-expanded={searchOpen} aria-controls="proar-global-search-popover" onClick={()=>{setSearchOpen(value=>!value);setPendingOpen(false)}}><Search size={16}/></button>
@@ -885,6 +887,7 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
         {pendingOpen&&<div className="header-popover pending-popover"><div className="header-popover-title"><b>Próximas ações</b><span>{pendingItems.length}</span></div>{pendingItems.length?<div className="header-result-list">{pendingItems.slice(0,10).map(item=><button key={item.id} className={item.tone} onClick={()=>{onPendingSelect(item);setPendingOpen(false)}}><b>{item.title}</b><span>{item.detail}</span><em>{item.module}</em></button>)}</div>:<small>Nenhuma pendência identificada.</small>}</div>}
       </div>
       <button className={`header-tool-button sync-state ${online?"online":"offline"}`} aria-label={online?"Atualizar dados":"Sem conexão"} title={online?"Atualizar dados do banco":"Sem conexão"} disabled={!online||syncing} onClick={onPull}><RefreshCw size={16} className={syncing?"spin":""}/></button>
+      </div>
       <div className="profile"><div className="profile-avatar">{userName.split(" ").map(word => word[0]).slice(0,2).join("").toUpperCase()}<span /></div><div><strong>{userName}</strong><small>{userRole}</small></div></div>
       <button className="switch-user-btn" aria-label="Trocar utilizador" title="Trocar utilizador" onClick={onSwitchUser}><UserRound size={15}/><span>Trocar</span><LogOut size={14}/></button>
     </div>
