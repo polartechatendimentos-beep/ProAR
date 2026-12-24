@@ -1,3 +1,4 @@
+import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
 import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
@@ -49,7 +50,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
-    unresolvedEvolutionMessages,originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance,accountNumber:ownerNumber}),preserveUnresolvedMessages:async(_,channel,instance,events)=>held.push(...events.map(event=>({channel,instance,event}))),
+    unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance,accountNumber:ownerNumber}),preserveUnresolvedMessages:async(_,channel,instance,events)=>held.push(...events.map(event=>({channel,instance,event}))),
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
     changeChat:async (_, phone, change)=>{
       const previous=chats.get(phone)??null; const next=change(previous);

@@ -57,7 +57,13 @@ export function parseEvolutionReactions(value:unknown,expectedInstance:string){
 }
 function contentDetails(message:Record<string,unknown>){
  const kind=message.imageMessage||message.stickerMessage?"foto" as const:message.audioMessage?"áudio" as const:message.videoMessage||message.ptvMessage?"vídeo" as const:message.documentMessage?"documento" as const:undefined;
- const text=message.conversation||object(message.extendedTextMessage).text||object(message.imageMessage).caption||object(message.videoMessage).caption||object(message.documentMessage).caption||object(message.buttonsResponseMessage).selectedDisplayText;
+ const location=object(message.locationMessage||message.liveLocationMessage),contact=object(message.contactMessage),contacts=object(message.contactsArrayMessage);
+ const lat=location.degreesLatitude,lon=location.degreesLongitude;
+ const locationText=typeof lat==="number"&&Number.isFinite(lat)&&Math.abs(lat)<=90&&typeof lon==="number"&&Number.isFinite(lon)&&Math.abs(lon)<=180?`Localização compartilhada: ${lat.toFixed(6)}, ${lon.toFixed(6)}`:undefined;
+ const vcard=typeof contact.vcard==="string"?contact.vcard.slice(0,8000):"";
+ const phone=/^TEL(?:;[^:\r\n]*)?:\s*(\+?[0-9() .-]{10,30})\s*$/mi.exec(vcard)?.[1]?.trim();
+ const contactText=typeof contact.displayName==="string"?"Contato compartilhado: "+contact.displayName.slice(0,120)+(phone?" · "+phone:""):Array.isArray(contacts.contacts)?`Contatos compartilhados (${contacts.contacts.length})`:undefined;
+ const text=locationText||contactText||message.conversation||object(message.extendedTextMessage).text||object(message.imageMessage).caption||object(message.videoMessage).caption||object(message.documentMessage).caption||object(message.buttonsResponseMessage).selectedDisplayText;
  const filename=object(message.documentMessage).fileName;
  return {mediaKind:kind,text,mediaFileName:typeof filename==="string"?filename.slice(0,180):undefined};
 }

@@ -6,6 +6,7 @@ import {runInNewContext} from "node:vm";
 import {createHash} from "node:crypto";
 import {additionalChannel,additionalChannelScope} from "../lib/whatsapp-channel-identity.ts";
 import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
+import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
 import {applyChatDeliveryReceipt} from "../lib/chatdesk-delivery.ts";
 import {localTriage} from "../lib/chatdesk-local.ts";
@@ -14,7 +15,7 @@ test("same customer and message id on two channels stay isolated, including a re
  const company="fixture",phone="5517999990000",secret="fixture-secret".repeat(4);
  const source=stripTypeScriptTypes(await readFile(new URL("../app/api/whatsapp/channels/events/[companyId]/[channel]/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const store=new Map(),held=[];let owner="5517111111111";
- const process=runInNewContext(source+"\nPOST",{NextResponse:{json:(body,opts)=>({body,status:opts.status})},additionalChannel,additionalChannelScope,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages,
+ const process=runInNewContext(source+"\nPOST",{NextResponse:{json:(body,opts)=>({body,status:opts.status})},additionalChannel,additionalChannelScope,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages,parseEvolutionReactions,
   requireSecret:()=>secret,requiredSecret:()=>secret,assertActiveWhatsAppCompany:async id=>assert.equal(id,company),extraEvolutionConfig:(_,ch)=>({instance:"instance-"+ch}),
   originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({instance:config.instance,channel,accountNumber:owner}),
   preserveUnresolvedMessages:async(c,channel,instance,events)=>held.push(...events.map(event=>({c,channel,instance,event}))),

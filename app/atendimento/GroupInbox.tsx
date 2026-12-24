@@ -1,14 +1,15 @@
 "use client";
 import {useState} from "react";
+import type {InboxWhatsAppChannel} from "@/lib/whatsapp-multi-inbox";
 type Group={id:string;name:string};
-type Message={id:string;at:number;author:string;text:string};
-export function GroupInbox({companyId}:{companyId:string}) {
+type Message={id:string;at:number;author:string;participant?:string;text:string};
+export function GroupInbox({companyId,channel="principal"}:{companyId:string;channel?:InboxWhatsAppChannel}) {
   const [groups,setGroups]=useState<Group[]>([]), [selected,select]=useState("");
   const [messages,setMessages]=useState<Message[]>([]), [busy,setBusy]=useState(false),[status,setStatus]=useState("");
   async function load(id:string) {
     select(id);setMessages([]);setBusy(true);setStatus("");
     try {
-      const response=await fetch("/api/atendimento/grupos"+(id?"?id="+encodeURIComponent(id):""),{cache:"no-store",headers:{"X-Proar-Company-ID":companyId}});
+      const response=await fetch("/api/atendimento/grupos?channel="+encodeURIComponent(channel)+(id?"&id="+encodeURIComponent(id):""),{cache:"no-store",headers:{"X-Proar-Company-ID":companyId}});
       const data=await response.json();
       if (!response.ok) throw Error(data.error);
       if (id) {setMessages(data.messages);if (!data.messages.length)setStatus("Nenhuma mensagem disponível.");}
@@ -16,8 +17,8 @@ export function GroupInbox({companyId}:{companyId:string}) {
     } catch {setStatus("Não foi possível carregar. Confira a conexão do WhatsApp.");}
     finally {setBusy(false);}
   }
-  return <section><h2>Grupos de atendimento</h2><button disabled={busy} onClick={()=>void load("")}>Consultar grupos</button>
+  return <section><h2>Grupos de atendimento</h2><small>Consulta deste número • somente leitura</small><button disabled={busy} onClick={()=>void load("")}>Consultar grupos</button>
     {!!groups.length&&<label>Grupo do WhatsApp<select disabled={busy} value={selected} onChange={e=>void load(e.target.value)}><option value="">Selecione o grupo</option>{groups.map(g=><option value={g.id} key={g.id}>{g.name}</option>)}</select></label>}
     {selected&&<button disabled={busy} onClick={()=>void load(selected)}>Atualizar mensagens</button>}
-    <p role="status">{busy?"Carregando…":status}</p>{messages.map(m=><article key={m.id}><strong>{m.author}</strong> · <small>{new Date(m.at*1000).toLocaleString("pt-BR")}</small><p>{m.text}</p></article>)}</section>;
+    <p role="status">{busy?"Carregando…":status}</p>{messages.map(m=><article key={m.id}><strong>{m.author}{m.participant?" · +"+m.participant:""}</strong> · <small>{new Date(m.at*1000).toLocaleString("pt-BR")}</small><p>{m.text}</p></article>)}</section>;
 }

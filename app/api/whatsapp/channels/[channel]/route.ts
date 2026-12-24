@@ -77,7 +77,7 @@ export async function POST(request:NextRequest,context:Context){
       if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
       return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
     }
-    if(["claim","transfer","stage","note","markAnswered"].includes(body.action)){
+    if(["claim","transfer","stage","note","markAnswered","pinChat","unpinChat","readChat","unreadChat"].includes(body.action)){
       if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
       const result=await changeChat(access.companyId,body.phone,current=>{
         if(!current)throw new Error("Atendimento indisponível.");
