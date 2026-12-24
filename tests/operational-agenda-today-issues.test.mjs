@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import * as mobileActions from '../lib/agenda-mobile-actions.ts';
 import * as calendar from '../lib/agenda-calendar.ts';
+import * as agendaTv from '../lib/agenda-tv.ts';
 import * as insights from '../lib/agenda-insights.ts';
 import * as workspace from '../lib/order-workspace-state.ts';
 import * as usability from '../lib/daily-usability.ts';
@@ -23,6 +24,7 @@ const today='2026-11-27';
 const modules={
  '../lib/agenda-mobile-actions':mobileActions,
  '../lib/agenda-calendar':{...calendar,agendaToday:()=>today},
+ '../lib/agenda-tv':agendaTv,
  '../lib/agenda-insights':insights,
  '../lib/order-workspace-state':workspace,
  '../lib/daily-usability':usability,
@@ -35,10 +37,11 @@ const modules={
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
 let narrow=false;
+let simulateTv=false;let hookCall=0;
 const mod={exports:{}};
-runInNewContext(js,{exports:mod.exports,module:mod,require:name=>name==="react"?{...React,useSyncExternalStore:()=>narrow}:modules[name]??require(name)});
+runInNewContext(js,{exports:mod.exports,module:mod,require:name=>name==="react"?{...React,useSyncExternalStore:()=>narrow,useState:(initial)=>{const call=hookCall++;return React.useState(simulateTv&&call===12?true:simulateTv&&call===13?"Semana":initial);}}:modules[name]??require(name)});
 const row=(id,changes={})=>({id,client:'Cliente teste',unit:'Unidade teste',service:'Instalação',address:'Rua teste',status:'Agendada',tone:'blue',date:today,time:'08:30',tech:'Técnico A',...changes});
-const markup=(orders,editable=true,props={})=>renderToStaticMarkup(React.createElement(mod.exports.OperationalAgenda,{companyId:'synthetic',orders,onCreate(){},onSelect(){},onScheduleUpdate:editable?async()=>true:undefined,...props}));
+const markup=(orders,editable=true,props={})=>{hookCall=0;return renderToStaticMarkup(React.createElement(mod.exports.OperationalAgenda,{companyId:'synthetic',orders,onCreate(){},onSelect(){},onScheduleUpdate:editable?async()=>true:undefined,...props}));};
 const block=html=>html.match(/<section class="todayIssues"[\s\S]*?<\/section>/)?.[0]||'';
 
 test('Agenda real destaca hoje, distingue as duas pendências e mantém os demais casos fora do bloco',()=>{
@@ -129,4 +132,25 @@ test('Agenda sem dependência de preferência antiga mantém o calendário e os 
  assert.match(html,/aria-label="Data de referência"/);
  assert.match(html,/aria-label="Técnico"/);
  assert.match(html,/aria-label="Situação"/);
+});
+
+test('Agenda oferece o Modo TV no computador e não no celular',()=>{
+ assert.match(markup([row('OS-TV')]),/Modo TV<\/span>/);
+ narrow=true;
+ try{assert.doesNotMatch(markup([row('OS-TV')]),/Modo TV/);}finally{narrow=false;}
+});
+
+test('Modo TV semanal renderiza cliente, técnico, status e horário sem endereço ou cadastro de ações',()=>{
+ simulateTv=true;
+ try{
+  const html=markup([row('OS-TV',{service:'Higienização, Rua Oculta 100',address:'Rua Oculta 100',tech:'Kaio'}),row('OS-TV-FUTURA',{date:'2026-11-28',client:'Cliente da semana',tech:'Kaio',status:'Faturada'}),row('OS-CANCELADA',{status:'Cancelada',client:'Cliente cancelado'})]);
+  assert.match(html,/Agenda em Modo TV/);
+  assert.match(html,/AGENDA DA SEMANA/);
+  assert.match(html,/Cliente da semana/);
+  assert.match(html,/Kaio/);
+  assert.match(html,/Higienização/);
+  assert.match(html,/1 concluído\(s\)/);
+  assert.match(html,/Atualização não confirmada/);
+  assert.doesNotMatch(html,/Rua Oculta|Cliente cancelado|Agendar serviço/);
+ }finally{simulateTv=false;}
 });
