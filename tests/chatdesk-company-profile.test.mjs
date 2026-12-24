@@ -1,3 +1,6 @@
+import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
+import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
+import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
 import test from "node:test";
@@ -60,6 +63,7 @@ test("actual profile store and event handler keep two companies and one identica
   NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
   process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
+  unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance}),preserveUnresolvedMessages:async()=>{},
   chatSettings:store.chatSettings,localTriage,isMarketingRefusal,revokeMarketingConsent,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
   companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,
   recordAppointmentReply:async()=>false,changeChat:async(company,to,change)=>{const key=company+":"+to,old=chats.get(key)||null,next=change(old);if(next)chats.set(key,next);return {chat:next||old,changed:Boolean(next)};},

@@ -1,6 +1,10 @@
+import {parseEvolutionReactions} from "@/lib/chatdesk-events";
+import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
+import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
 import {NextRequest,NextResponse} from "next/server";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
-import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery} from "@/lib/chatdesk-events";
+import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages} from "@/lib/chatdesk-events";
 import {requiredSecret} from "@/lib/security-env";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
@@ -25,26 +29,45 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
     await assertActiveWhatsAppCompany(companyId);
     const config=extraEvolutionConfig(companyId,channel);
     if(!config||body?.instance!==config.instance)return reply({error:"Instância inválida."},403);
+    const unresolved=unresolvedEvolutionMessages(body,config.instance);
+    await preserveUnresolvedMessages(companyId,channel,config.instance,unresolved);
+    if(unresolved.length)console.warn("chatdesk-channel: unresolved_private_conversation",{channel,count:unresolved.length});
     const profile=await readChannelProfile(companyId,channel);
     const inbound=parseEvolutionInbound(body,config.instance),outbound=parseEvolutionOutbound(body,config.instance),receipts=parseEvolutionDelivery(body,config.instance);
-    for(const event of receipts)await changeChat(companyId,event.phone,current=>applyChatDeliveryReceipt(current,event),channel);
-    for(const event of outbound)await changeChat(companyId,event.phone,current=>{
+    const reactions=parseEvolutionReactions(body,config.instance);
+    const origin=inbound.length||outbound.length||receipts.length||reactions.length?await verifiedWhatsAppOrigin(config,channel):{channel,instance:config.instance};
+    let held=unresolved.length,heldInbound=0,heldOutbound=0;
+    for(const reaction of reactions)await changeChat(companyId,reaction.phone,current=>originMatchesChat(current,origin)?applyProviderReaction(current,reaction,origin):null,channel);
+    for(const event of receipts)await changeChat(companyId,event.phone,current=>originMatchesChat(current,origin)?applyChatDeliveryReceipt(current,event):null,channel);
+    for(const event of outbound){
+      const result=await changeChat(companyId,event.phone,current=>{
+      if(!originMatchesChat(current,origin))return null;
       if(current?.messages.some(message=>message.id===event.id||message.providerMessageId===event.id))return null;
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.phone,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
-      next.messages.push({id:event.id,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind});
+      next.messages.push({id:event.id,origin,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName});
       next.updatedAt=new Date().toISOString();return next;
     },channel);
-    for(const event of inbound)await changeChat(companyId,event.phone,current=>{
+      if(!originMatchesChat(result.chat,origin)){
+        await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
+      }
+    }
+    for(const event of inbound){
+      const result=await changeChat(companyId,event.phone,current=>{
+      if(!originMatchesChat(current,origin))return null;
       if(current?.messages.some(message=>message.id===event.id&&message.direction==="in"))return null;
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.name,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
       next.optOut||=localTriage(event.text).optOut||isMarketingRefusal(event.text);
       if(next.stage==="Concluído")next.stage="Novo contato";
       if(next.name===event.phone)next.name=event.name;
-      next.messages.push({id:event.id,direction:"in",text:event.text,at:event.at,mediaKind:event.mediaKind,replyToId:event.replyToId});
+      next.messages.push({id:event.id,origin,direction:"in",text:event.text,at:event.at,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName,replyToId:event.replyToId});
       next.updatedAt=new Date().toISOString();return next;
     },channel);
-    return reply({received:inbound.length,outgoing:outbound.length,receipts:receipts.length});
+      if(!originMatchesChat(result.chat,origin)){
+        await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
+      }
+    }
+    return reply({received:inbound.length-heldInbound,outgoing:outbound.length-heldOutbound,receipts:receipts.length,held});
   }catch{return reply({error:"Não foi possível processar o evento do canal."},503);}
 }

@@ -1,10 +1,14 @@
+import {parseEvolutionReactions} from "@/lib/chatdesk-events";
+import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
+import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
 import { NextRequest, NextResponse, after } from "next/server";
 import {notifyInboxInbound} from "../../../../../../lib/chatdesk-inbox-push-store";
 import type {PushInbound} from "../../../../../../lib/chatdesk-inbox-push";
-import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound, evolutionInboundSkips } from "../../../../../../lib/chatdesk-events";
+import { validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, canReplyToNewInbound, evolutionInboundSkips, unresolvedEvolutionMessages } from "../../../../../../lib/chatdesk-events";
 import { requiredSecret } from "../../../../../../lib/security-env";
 import { assertActiveWhatsAppCompany, evolutionConnection, tenantEvolutionAutomationEnabled } from "../../../../../../lib/evolution-tenant";
 import { isMarketingRefusal,revokeMarketingConsent } from "../../../../../../lib/chatdesk-marketing-consent";
@@ -26,18 +30,31 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const connection = await evolutionConnection(companyId);
     if (!connection) return NextResponse.json({ error: "Instância indisponível." }, { status: 403 });
     if (body.instance !== connection.config.instance) {console.warn("chatdesk-webhook: instance_mismatch");return NextResponse.json({ error: "Instância inválida." }, { status: 403 });}
+    const unresolved=unresolvedEvolutionMessages(body,connection.config.instance);
+    await preserveUnresolvedMessages(companyId,"principal",connection.config.instance,unresolved);
+    if(unresolved.length)console.warn("chatdesk-webhook: unresolved_private_conversation",{count:unresolved.length});
     const events = parseEvolutionInbound(body, connection.config.instance);
     const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
-    for (const receipt of receipts) await changeChat(companyId, receipt.phone, current => applyChatDeliveryReceipt(current, receipt));
-    for (const event of outgoingEvents) await changeChat(companyId, event.phone, previous => {
+    const reactions=parseEvolutionReactions(body,connection.config.instance);
+    const origin=events.length||outgoingEvents.length||receipts.length||reactions.length?await verifiedWhatsAppOrigin(connection.config,"principal"):{channel:"principal" as const,instance:connection.config.instance};
+    let held=unresolved.length,heldInbound=0,heldOutbound=0;
+    for(const reaction of reactions)await changeChat(companyId,reaction.phone,current=>originMatchesChat(current,origin)?applyProviderReaction(current,reaction,origin):null);
+    for (const receipt of receipts) await changeChat(companyId, receipt.phone, current => originMatchesChat(current,origin)?applyChatDeliveryReceipt(current, receipt):null);
+    for (const event of outgoingEvents) {
+      const result=await changeChat(companyId,event.phone,previous=>{
+      if(!originMatchesChat(previous,origin))return null;
       if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
       const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
-      next.messages.push({ id: event.id, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) });
+      next.messages.push({ id: event.id, origin, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) , ...(event.mediaFileName?{mediaFileName:event.mediaFileName}:{}) });
       next.updatedAt = new Date().toISOString();
       return next;
     });
-    if (!events.length) {if(!outgoingEvents.length&&!receipts.length)console.info("chatdesk-webhook: no_supported_events",{skipped:evolutionInboundSkips(body)});return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });}
+      if(!originMatchesChat(result.chat,origin)){
+        await preserveUnresolvedMessages(companyId,"principal",origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
+      }
+    }
+    if (!events.length) {if(!outgoingEvents.length&&!receipts.length)console.info("chatdesk-webhook: no_supported_events",{skipped:evolutionInboundSkips(body)});return NextResponse.json({ received: 0, outgoing: outgoingEvents.length-heldOutbound, receipts: receipts.length, held });}
     const settings = await chatSettings(companyId);
     const pushEvents:PushInbound[]=[];
     let pushScheduled=false;
@@ -53,6 +70,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const freshContext = contextual && canReplyToNewInbound({activatedAt:settings.botActivatedAt!,testPhone:settings.botTestPhone,eventAt:event.at,phone:event.phone,text:event.text,acceptNewTurns:true});
       const freshPilot = pilot && freshContext;
       const result = await changeChat(companyId, event.phone, previous => {
+        if(!originMatchesChat(previous,origin))return null;
         if (previous?.messages.some(message => message.id === event.id && message.direction === "in")) return null;
         if (previous && previous.messages.length >= 1500) throw new Error("Histórico cheio.");
         const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
@@ -63,13 +81,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             && Date.now() - Date.parse(message.at) < 30 * 60_000);
         if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
         if (next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
-        next.messages.push({ id: event.id, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
+        next.messages.push({ id: event.id, origin, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(event.mediaFileName?{mediaFileName:event.mediaFileName}:{}), ...(freshPilot ? { pilotTurn: true } : {}) });
         if (freshContext && !next.optOut && !next.assignee && (!next.botPaused || next.assistantHandoffAt)) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
         next.updatedAt = new Date().toISOString();
         return next;
       });
       // Runs on redelivery too: if the chat write succeeded but the agenda failed, retry safely.
       const chat = result.chat;
+      if(!originMatchesChat(chat,origin)){
+        await preserveUnresolvedMessages(companyId,"principal",origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;continue;
+      }
       if(result.changed&&chat&&chat.companyId===companyId&&chat.phone===event.phone){
         const persisted=chat.messages.find(message=>message.direction==="in"&&message.id===event.id);
         if(persisted){
@@ -151,8 +172,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         (reserved.chat.assistantHandoffAt===reservedMessage.at||reservedMessage.assistantReplyKey?.startsWith("suplemento:"))
         ?reserved.chat.assistantHandoffAt:undefined;
       try {
-        const sent=await dispatchEvolutionJob(companyId,`chatbot:${event.phone}:${event.id}`,event.phone,reservedMessage.text,async()=>
-          (await changeChat(companyId,event.phone,current=>authorizeAutomaticDelivery(current,botId,expectedHandoffAt))).changed);
+        const sent=await dispatchEvolutionJob(companyId,`chatbot:${event.phone}:${event.id}`,event.phone,reservedMessage.text,async()=>{
+          const activeConnection=await evolutionConnection(companyId);
+          if(!activeConnection)return false;
+          const activeOrigin=await verifiedWhatsAppOrigin(activeConnection.config,"principal");
+          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
+        });
         status=sent.status;
         if(sent.status==="accepted")providerMessageId=sent.messageId;
       }catch { /* Keep an auditable uncertain result. */ }
@@ -171,6 +196,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       });
     }
     console.info("chatdesk-webhook: processed", {inbound:events.length});
-    return NextResponse.json({ received: events.length });
+    return NextResponse.json({ received: events.length-heldInbound, held });
   } catch {console.error("chatdesk-webhook: processing_failed");return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
 }
