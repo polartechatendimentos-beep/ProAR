@@ -61,7 +61,7 @@ export function providerMutationAccepted(action:MessageAction,target:{id:string;
 
 export function applyProviderReaction(chat:ChatConversation|null,event:{targetId:string;targetDirection:"in"|"out";fromMe:boolean;reaction:string;at:string},origin:{accountNumber?:string;instance:string;channel:string}){
  if(!chat||!origin.accountNumber)return null;
- const next=structuredClone(chat),matching=next.messages.filter(m=>m.direction===event.targetDirection&&(m.providerMessageId||m.id)===event.targetId&&m.origin?.accountNumber===origin.accountNumber&&m.origin.instance===origin.instance&&m.origin.channel===origin.channel);
+ const next=structuredClone(chat),matching=next.messages.filter(m=>m.direction===event.targetDirection&&(m.providerMessageId||m.id)===event.targetId&&m.origin?.accountNumber===origin.accountNumber&&m.origin?.instance===origin.instance&&m.origin?.channel===origin.channel);
  if(matching.length!==1)return null;
  const message=matching[0];
  const previous=event.fromMe?message.ownReactionAt:message.customerReactionAt;

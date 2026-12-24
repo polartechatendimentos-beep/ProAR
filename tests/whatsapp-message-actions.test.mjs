@@ -36,6 +36,7 @@ test("reaction never becomes a new message or changes the queue; source exact an
  const reaction=parseEvolutionReactions(event,instance)[0];assert.equal(reaction.targetId,message.id);
  const next=applyProviderReaction(chat,reaction,origin);assert.equal(next.messages[0].customerReaction,"👍");assert.equal(next.updatedAt,chat.updatedAt);assert.equal(next.messages.length,1);
  assert.equal(applyProviderReaction(chat,reaction,{...origin,accountNumber:"551721222806"}),null);
+ assert.equal(applyProviderReaction({...chat,messages:[{...message,origin:undefined}]},reaction,origin),null);
  assert.equal(applyProviderReaction(next,reaction,origin),null);
  assert.equal(applyProviderReaction(next,{...reaction,reaction:"",at:new Date(Date.parse(at)+1000).toISOString()},origin).messages[0].customerReaction,undefined);
 });
