@@ -1,3 +1,4 @@
+import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { readSession } from "../../../../lib/proar-auth";
 import { assertActiveWhatsAppCompany, ensureEvolutionConnection, evolutionConnection, managedEvolutionAvailable, setEvolutionAutomation } from "../../../../lib/evolution-tenant";
@@ -25,7 +26,8 @@ async function connection(request: NextRequest, pair: boolean) {
     const status = await evolutionRequestWithConfig(stored.config, "instance/connectionState");
     const state = status.instance?.state;
     if (!["open", "connecting", "close"].includes(state)) throw new Error("Estado de conexão não reconhecido.");
-    const result = { configured: true, state, automationEnabled: stored.automationEnabled, automationAvailable: process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED === "true" };
+    const origin=state==="open"?await verifiedWhatsAppOrigin(stored.config,"principal"):null;
+    const result = { configured: true, state, accountNumber:origin?.accountNumber, automationEnabled: stored.automationEnabled, automationAvailable: process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED === "true" };
     if (!pair || state === "open") return NextResponse.json(result, { headers });
     const connected = await evolutionRequestWithConfig(stored.config, "instance/connect");
     const qr = connected.base64;

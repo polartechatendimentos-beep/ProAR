@@ -1,3 +1,4 @@
+import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
 import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
@@ -39,7 +40,9 @@ export async function GET(request:NextRequest,context:Context){
     if(request.nextUrl.searchParams.has("connection")){
       const config=extraEvolutionConfig(access.companyId,channel);
       if(!config)return reply({configured:false,state:"close"});
-      return reply({configured:true,...await extraConnectionState(config)});
+      const state=await extraConnectionState(config);
+      const origin=state.state==="open"?await verifiedWhatsAppOrigin(config,channel):null;
+      return reply({configured:true,...state,accountNumber:origin?.accountNumber});
     }
     const phone=request.nextUrl.searchParams.get("phone");
     if(phone){
