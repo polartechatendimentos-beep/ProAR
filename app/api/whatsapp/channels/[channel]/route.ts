@@ -1,4 +1,7 @@
-import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {displayChatMessage} from "@/lib/chatdesk-local";
+import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
+import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
+import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
 import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
@@ -42,7 +45,8 @@ export async function GET(request:NextRequest,context:Context){
       if(!config)return reply({configured:false,state:"close"});
       const state=await extraConnectionState(config);
       const origin=state.state==="open"?await verifiedWhatsAppOrigin(config,channel):null;
-      return reply({configured:true,...state,accountNumber:origin?.accountNumber});
+      const review=access.actor.admin?await unresolvedMessageSummary(access.companyId,channel).catch(()=>null):undefined;
+      return reply({configured:true,...state,accountNumber:origin?.accountNumber,review});
     }
     const phone=request.nextUrl.searchParams.get("phone");
     if(phone){
@@ -51,7 +55,7 @@ export async function GET(request:NextRequest,context:Context){
       if(!chat||!canReadChat(access.actor,chat))return reply({error:"Atendimento indisponível."},404);
       const {pendingDeliveryReceipts:_pending,...visible}=chat;
       const canManage=access.actor.admin||access.actor.writeSectors.includes(chat.sector);
-      return reply({chat:{...visible,requests:[]},canManage,canMarkAnswered:canMarkChatAnswered(access.actor,chat,Date.now()),canReply:!chat.optOut&&chat.messages.some(message=>message.direction==="in")&&canManage&&(access.actor.admin||!chat.assignee||chat.assignee===access.actor.username)});
+      return reply({chat:{...visible,messages:chat.messages.map(displayChatMessage),requests:[]},canManage,canMarkAnswered:canMarkChatAnswered(access.actor,chat,Date.now()),canReply:!chat.optOut&&chat.messages.some(message=>message.direction==="in")&&canManage&&(access.actor.admin||!chat.assignee||chat.assignee===access.actor.username)});
     }
     const offset=Number(request.nextUrl.searchParams.get("offset")||0);
     if(!Number.isSafeInteger(offset)||offset<0||offset>100000)return reply({error:"Página inválida."},400);
@@ -73,7 +77,7 @@ export async function POST(request:NextRequest,context:Context){
       if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
       return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
     }
-    if(["claim","transfer","stage","note","markAnswered"].includes(body.action)){
+    if(["claim","transfer","stage","note","markAnswered","pinChat","unpinChat","readChat","unreadChat"].includes(body.action)){
       if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
       const result=await changeChat(access.companyId,body.phone,current=>{
         if(!current)throw new Error("Atendimento indisponível.");
@@ -107,20 +111,32 @@ export async function POST(request:NextRequest,context:Context){
     if(!before.messages.some(message=>message.direction==="in"))return reply({error:"Este canal permite responder somente a conversas recebidas."},409);
     if(await isWhatsAppContactBlocked(access.companyId,phone))return reply({error:"O cliente solicitou a interrupção de mensagens."},409);
     if((await extraConnectionState(config)).state!=="open")return reply({error:"Canal desconectado. Nenhuma mensagem enviada."},409);
+    const origin=await verifiedWhatsAppOrigin(config,channel);
+    if(!manualWhatsAppOriginAllowed(before,origin,body.expectedAccountNumber,body.legacyConfirmed))return reply({error:"Confirme o número real e o histórico antes de enviar. Nenhuma mensagem enviada."},409);
+    let quoted:VerifiedWhatsAppQuote|undefined;
+    if(body.quoteId!==undefined){
+      if(typeof body.quoteId!=="string"||!["in","out"].includes(body.quoteDirection))return reply({error:"Citação inválida."},400);
+      const matches=before.messages.filter(message=>message.id===body.quoteId&&message.direction===body.quoteDirection);
+      if(matches.length!==1||matches[0].hiddenLocally||matches[0].remoteAction?.action==="deleteEveryone")return reply({error:"Mensagem original não localizada."},404);
+      quoted=await findWhatsAppTextQuote(config,phone,matches[0]);
+    }
     const saved=await changeChat(access.companyId,phone,previous=>{
-      if(!previous||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
+      if(!previous||!manualWhatsAppOriginAllowed(previous,origin,body.expectedAccountNumber,body.legacyConfirmed)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
       const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
-      return result.replay?null:result.chat;
+      if(result.replay)return null;
+      const reserved=result.chat.messages.find(message=>message.id===requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}
+      return result.chat;
     },channel);
     if(!saved.changed)return reply({status:"duplicate",message:"Operação já registrada. Confira o histórico."});
     let status="unknown",providerMessageId:string|undefined;
     try{
       const current=await readChat(access.companyId,phone,channel);
-      if(!current||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
+      const liveOrigin=await verifiedWhatsAppOrigin(config,channel);
+      if(!current||liveOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(current,liveOrigin)||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
       else{
         const outbound=saved.chat?.messages.find(message=>message.id===requestId);
         if(!outbound)throw new Error("Registro não encontrado.");
-        const sent=await sendEvolutionTextWithConfig(config,phone,outbound.text);
+        const sent=await sendEvolutionTextWithConfig(config,phone,outbound.text,quoted);
         status=sent.status;providerMessageId=sent.messageId;
       }
     }catch{/* No automatic retry when provider acceptance is uncertain. */}

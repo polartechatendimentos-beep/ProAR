@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {applyChatCommand,chatUnread,chatQueueSummary,comparePinnedChats,chatQueuePriority} from "../lib/chatdesk-local.ts";
+import {parseEvolutionInbound,parseEvolutionOutbound} from "../lib/chatdesk-events.ts";
+const at="2026-12-23T20:00:00Z",now="2026-12-23T20:10:00Z";
+const actor={username:"ana",displayName:"Ana",role:"Técnico",admin:false,sectors:["Técnico"],writeSectors:["Técnico"],canWrite:true};
+const fixture=(channelId)=>({companyId:"fixture",channelId,phone:"5517999990000",name:"Cliente",sector:"Técnico",stage:"Novo contato",assignee:"",revision:1,botPaused:false,optOut:false,messages:[{id:"a",direction:"in",text:"Oi",at}],requests:[],updatedAt:at});
+let seq=0;
+const run=(chat,action,inboundId,who=actor)=>applyChatCommand(chat,who,{action,inboundId,requestId:"00000000-0000-4000-a000-"+String(++seq).padStart(12,"0")},now).chat;
+test("pin and reading are internal, channel specific, permission checked and do not dismiss SLA",()=>{
+ const first=fixture(undefined),second=fixture("2");
+ assert.equal(chatUnread(first),true);
+ const pinned=run(first,"pinChat"); assert.ok(pinned.pinnedAt);assert.equal(second.pinnedAt,undefined);
+ assert.equal(comparePinnedChats(pinned,second),-1);
+ const read=run(pinned,"readChat","a");
+ assert.equal(chatUnread(chatQueueSummary(read)),false);assert.equal(read.updatedAt,at);
+ assert.deepEqual(read.messages,first.messages);assert.equal(read.markedAsAnswered,undefined);
+ assert.equal(chatQueuePriority(read,Date.parse(now)).waiting,chatQueuePriority(first,Date.parse(now)).waiting);
+ assert.equal(chatUnread(second),true);
+ const newer={...read,messages:[...read.messages,{id:"b",direction:"in",text:"Nova",at:now}]};
+ assert.equal(chatUnread(chatQueueSummary(newer)),true);
+ assert.throws(()=>run(newer,"readChat","a"),/nova mensagem/);
+ assert.equal(chatUnread(run(read,"unreadChat")),true);
+ assert.equal(run(read,"unpinChat").pinnedAt,undefined);
+ assert.throws(()=>run({...first,assignee:"outro"},"pinChat"),/outro colaborador/);
+ assert.throws(()=>run(first,"readChat","a",{...actor,writeSectors:[]}),/Acesso negado/);
+});
+test("location and contact are rendered without trusting arbitrary URLs or invalid coordinates",()=>{
+ const event=(message,fromMe=false)=>({instance:"test",event:"MESSAGES_UPSERT",data:{key:{id:"id",remoteJid:"5517999990000@s.whatsapp.net",fromMe},messageTimestamp:Math.floor(Date.now()/1000),message}});
+ assert.equal(parseEvolutionInbound(event({locationMessage:{degreesLatitude:-20.8,degreesLongitude:-49.5,url:"https://invalid.example"}}),"test")[0].text,"Localização compartilhada: -20.800000, -49.500000");
+ assert.equal(parseEvolutionOutbound(event({contactMessage:{displayName:"Maria"}},true),"test")[0].text,"Contato compartilhado: Maria");
+ assert.match(parseEvolutionInbound(event({locationMessage:{degreesLatitude:999,degreesLongitude:0}}),"test")[0].text,/Mensagem sem texto/);
+});

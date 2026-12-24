@@ -1,3 +1,6 @@
+import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
+import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
+import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting} from "../lib/chatdesk-company-profile.ts";
 import test from 'node:test';
@@ -34,6 +37,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const pilotPhone = '5517999990000', otherPhone = '5517999990001';
   const chats = new Map(), jobs = [], pushCallbacks=[], pushBatches=[];
   let failPush=false;
+  let ownerNumber="5517111111111";const held=[];
   const now = Math.floor(Date.now() / 1000) - 4;
   let bookingFailure = false, appointmentHandled = false, failReservation = false, failDispatch = false;
   let beforeConnectorGate, afterConnectorGate;
@@ -46,6 +50,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
+    unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,hasLegacyWhatsAppHistory,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance,accountNumber:ownerNumber}),preserveUnresolvedMessages:async(_,channel,instance,events)=>held.push(...events.map(event=>({channel,instance,event}))),
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
     changeChat:async (_, phone, change)=>{
       const previous=chats.get(phone)??null; const next=change(previous);
@@ -166,7 +171,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   // release and not replied to. Only the fresh point may trigger a reply.
   const chat = chats.get(pilotPhone);
   const at = (minutes) => new Date((instant()-60*minutes)*1000).toISOString();
-  const row = (id,text,minutes,fields={})=>({id,text,at:at(minutes),direction:"in",...fields});
+  const row = (id,text,minutes,fields={})=>({id,text,at:at(minutes),direction:"in",origin:{channel:"principal",instance,accountNumber:ownerNumber},...fields});
   Object.assign(chat,{messages:[
     row('symptom','Ar condicionado pingando',37),
     row('old-question','A água está saindo da unidade de dentro ou da unidade de fora?',37,{direction:"out",actor:"local-assistant",status:"accepted",assistantReplyKey:"leak:where"}),
@@ -282,6 +287,16 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(after.messages.find(m=>m.id==="local:hold-after-connector").status,"accepted");
   assert.equal(after.messages.find(m=>m.actor===actor.username&&m.direction==="out").status,"processing");
   assert.equal(after.intake.lastQuestion,undefined);
+  // Re-pairing the same instance to another number cannot append to the old
+  // conversation, start an assistant turn or overwrite the customer history.
+  const original=structuredClone(chats.get(pilotPhone));const count=jobs.length;
+  ownerNumber="5517222222222";
+  const mismatch=await inbound("other-account",pilotPhone,instant(),"Mensagem de outro número");
+  assert.equal(mismatch.status,200);assert.equal(mismatch.body.received,0);assert.equal(mismatch.body.held,1);
+  assert.deepEqual(chats.get(pilotPhone),original);assert.equal(jobs.length,count);
+  assert.equal(held.at(-1).channel,"principal");assert.equal(held.at(-1).event.accountNumber,ownerNumber);
+  assert.equal(held.at(-1).event.reason,"account_mismatch");
+
 
 
 
@@ -335,7 +350,7 @@ test('reception diagnosis is read-only, scoped, and never exposes provider crede
       if(providerIncomplete)return {};
       return action==='instance/connectionState'?{instance:{state:'open'}}:{webhook:{enabled:true,url:'https://empresa-a.proar.online/api/whatsapp/web/events/fixture-a',headers:{'x-proar-webhook-secret':correctHook?chatWebhookToken(companyId,secret):'invalid'},events:['MESSAGES_UPSERT','MESSAGES_UPDATE'],byEvents:false}};
     },
-    listFullVisibleChats:async(id,actor,offset,limit)=>{
+    unresolvedMessageSummary:async()=>({count:0,partial:false}),listFullVisibleChats:async(id,actor,offset,limit)=>{
       assert.equal(id,companyId);assert.equal(offset,0);assert.equal(limit,100);
       return {items:[{messages:[{at,text:'private-message-fixture',direction:'in'}]}],hasMore:true};
     },

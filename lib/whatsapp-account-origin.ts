@@ -1,4 +1,5 @@
 import type {EvolutionConfig} from "./proar-evolution";
+import type {ChatConversation} from "./chatdesk-local";
 import type {InboxWhatsAppChannel} from "./whatsapp-multi-inbox";
 type ObjectValue=Record<string,unknown>;
 const object=(x:unknown):ObjectValue=>x&&typeof x==="object"&&!Array.isArray(x)?x as ObjectValue:{};
@@ -26,4 +27,25 @@ export async function verifiedWhatsAppOrigin(config:EvolutionConfig,channel:Inbo
   const accountNumber=confirmedWhatsAppOwner(await res.json(),config.instance);
   return accountNumber?{...origin,accountNumber}:origin;
  }catch{return origin;}
+}
+/** Existing records without provenance remain reviewable, never guessed.
+ * If an instance is re-paired to a different verified number, hold the new
+ * messages separately instead of mixing two account histories. */
+export function originMatchesChat(chat:ChatConversation|null,origin:WhatsAppOrigin){
+ if(!chat)return true;
+ if((chat.channelId??"principal")!==origin.channel)return false;
+ const recorded=chat.messages.flatMap(m=>m.origin?[m.origin]:[]);
+ if(recorded.some(m=>m.channel!==origin.channel||m.instance!==origin.instance))return false;
+ const numbers=new Set(recorded.flatMap(m=>m.accountNumber?[m.accountNumber]:[]));
+ return numbers.size===0||Boolean(origin.accountNumber&&numbers.size===1&&numbers.has(origin.accountNumber));
+}
+
+/** A stored legacy row has no proof of its original account. The operator
+ * may explicitly choose the verified live sender, but this never retroactively
+ * assigns the old message to that number. */
+export function hasLegacyWhatsAppHistory(chat:ChatConversation):boolean{
+ return chat.messages.some(m=>(m.direction==="in"||m.direction==="out")&&!m.origin?.accountNumber);
+}
+export function manualWhatsAppOriginAllowed(chat:ChatConversation,origin:WhatsAppOrigin,expected:unknown,legacyConfirmed:unknown):boolean{
+ return Boolean(origin.accountNumber&&expected===origin.accountNumber&&originMatchesChat(chat,origin)&&(!hasLegacyWhatsAppHistory(chat)||legacyConfirmed===true));
 }
