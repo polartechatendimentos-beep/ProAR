@@ -33,6 +33,23 @@ function evolutionPhoneJid(row: Record<string, unknown>, key: Record<string, unk
   const candidates = [...new Set([key.senderPn, row.senderPn].filter((value): value is string => typeof value === "string" && phoneJid.test(value)))];
   return candidates.length === 1 ? candidates[0] : undefined;
 }
+// Companion devices may wrap a sent message; documents can wrap captions.
+ // Never unwrap view-once content or provider URLs.
+function messageContent(row:Record<string,unknown>){
+ let message=object(row.message);
+ for(let depth=0;depth<4;depth++){
+  const wrapper=message.deviceSentMessage??message.documentWithCaptionMessage??message.ephemeralMessage;
+  if(!wrapper)break;
+  message=object(object(wrapper).message);
+ }
+ return message;
+}
+function contentDetails(message:Record<string,unknown>){
+ const kind=message.imageMessage||message.stickerMessage?"foto" as const:message.audioMessage?"áudio" as const:message.videoMessage||message.ptvMessage?"vídeo" as const:message.documentMessage?"documento" as const:undefined;
+ const text=message.conversation||object(message.extendedTextMessage).text||object(message.imageMessage).caption||object(message.videoMessage).caption||object(message.documentMessage).caption||object(message.buttonsResponseMessage).selectedDisplayText;
+ const filename=object(message.documentMessage).fileName;
+ return {mediaKind:kind,text,mediaFileName:typeof filename==="string"?filename.slice(0,180):undefined};
+}
 export type UnresolvedEvolutionMessage = {reason?:"account_mismatch";accountNumber?:string;id:string;direction:"in"|"out";remote:string;alternate?:string;at:string;text:string;mediaKind?:"foto"|"áudio"|"vídeo"|"documento"};
 /** Preserve unresolved private messages separately, never under a guessed phone.
  * Do not copy the raw provider body, credentials, URLs or attachment bytes. */
@@ -45,9 +62,8 @@ export function unresolvedEvolutionMessages(value:unknown,expectedInstance:strin
   if(typeof remote!=="string"||(!phoneJid.test(remote)&&!/^\d+@lid$/.test(remote))||(key.fromMe!==true&&key.fromMe!==false)||typeof key.id!=="string"||!key.id||key.id.length>512||evolutionPhoneJid(row,key,key.fromMe===false))return [];
   const timestamp=Number(row.messageTimestamp),ms=timestamp>1000000000000?timestamp:timestamp*1000;
   if(!Number.isFinite(ms)||ms<=0||ms>Date.now()+300000)return [];
-  let msg=object(row.message);if(msg.ephemeralMessage)msg=object(object(msg.ephemeralMessage).message);
-  const text=msg.conversation||object(msg.extendedTextMessage).text||object(msg.imageMessage).caption||object(msg.buttonsResponseMessage).selectedDisplayText;
-  const mediaKind=msg.imageMessage?"foto" as const:msg.audioMessage?"áudio" as const:msg.videoMessage?"vídeo" as const:msg.documentMessage?"documento" as const:undefined;
+  const msg=messageContent(row);
+  const {text,mediaKind}=contentDetails(msg);
   const alternate=[key.remoteJidAlt,row.remoteJidAlt].find((v):v is string=>typeof v==="string"&&phoneJid.test(v));
   return [{id:key.id,direction:key.fromMe?"out" as const:"in" as const,remote,alternate,at:new Date(ms).toISOString(),text:typeof text==="string"&&text.trim()?text.slice(0,8000):"Mensagem sem texto. Consulte o anexo no WhatsApp.",mediaKind}];
  });
@@ -75,18 +91,15 @@ export function parseEvolutionInbound(value: unknown, expectedInstance: string) 
     if (key.fromMe !== false || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
     const jid = evolutionPhoneJid(row, key, key.fromMe === false);
     if (typeof jid !== "string") return [];
-    let message = object(row.message);
-    if (message.ephemeralMessage) message = object(object(message.ephemeralMessage).message);
+    const message = messageContent(row);
     const extendedText = object(message.extendedTextMessage);
     const reference = object(extendedText.contextInfo).stanzaId;
     const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;
-    const text = message.conversation || extendedText.text || object(message.imageMessage).caption || object(message.buttonsResponseMessage).selectedDisplayText;
-    const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
-      : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
+    const {text,mediaKind,mediaFileName}=contentDetails(message);
     const timestamp = Number(row.messageTimestamp);
     const millis = timestamp > 1000000000000 ? timestamp : timestamp * 1000;
     if (!Number.isFinite(millis) || millis <= 0 || millis > Date.now() + 300000 || !Number.isFinite(new Date(millis).getTime())) return [];
-    return [{ id: key.id, ...(replyToId ? { replyToId } : {}), ...(mediaKind ? { mediaKind } : {}), phone: jid.split("@")[0], name: typeof row.pushName === "string" ? row.pushName.slice(0, 100) : jid.split("@")[0], text: typeof text === "string" && text.trim() ? text.slice(0, 8000) : "Mensagem sem texto. Consulte o anexo no WhatsApp.", at: new Date(millis).toISOString() }];
+    return [{ id: key.id, ...(replyToId ? { replyToId } : {}), ...(mediaKind ? { mediaKind } : {}), ...(mediaFileName?{mediaFileName}:{}), phone: jid.split("@")[0], name: typeof row.pushName === "string" ? row.pushName.slice(0, 100) : jid.split("@")[0], text: typeof text === "string" && text.trim() ? text.slice(0, 8000) : "Mensagem sem texto. Consulte o anexo no WhatsApp.", at: new Date(millis).toISOString() }];
   });
 }
 
@@ -126,24 +139,21 @@ export function parseEvolutionDelivery(value: unknown, expectedInstance: string)
 
 export function parseEvolutionOutbound(value: unknown, expectedInstance: string) {
   const body = object(value);
-  if (body.instance !== expectedInstance || String(body.event).toUpperCase().replace(/\./g, "_") !== "MESSAGES_UPSERT") return [];
+  if (body.instance !== expectedInstance || !["MESSAGES_UPSERT","SEND_MESSAGE"].includes(String(body.event).toUpperCase().replace(/\./g, "_"))) return [];
   const data = Array.isArray(body.data) ? body.data : [body.data];
   return data.slice(0, 50).flatMap(item => {
     const row = object(item), key = object(row.key);
     if (key.fromMe !== true || typeof key.id !== "string" || !key.id || key.id.length > 512) return [];
     const jid = evolutionPhoneJid(row, key, false);
     if (typeof jid !== "string") return [];
-    let message = object(row.message);
-    if (message.ephemeralMessage) message = object(object(message.ephemeralMessage).message);
+    const message = messageContent(row);
     const extendedText = object(message.extendedTextMessage);
     const reference = object(extendedText.contextInfo).stanzaId;
     const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;
-    const text = message.conversation || extendedText.text || object(message.imageMessage).caption || object(message.buttonsResponseMessage).selectedDisplayText;
-    const mediaKind = message.imageMessage ? "foto" as const : message.audioMessage ? "áudio" as const
-      : message.videoMessage ? "vídeo" as const : message.documentMessage ? "documento" as const : undefined;
+    const {text,mediaKind,mediaFileName}=contentDetails(message);
     const timestamp = Number(row.messageTimestamp);
     const millis = timestamp > 1000000000000 ? timestamp : timestamp * 1000;
     if (!Number.isFinite(millis) || millis <= 0 || millis > Date.now() + 300000 || !Number.isFinite(new Date(millis).getTime())) return [];
-    return [{ id: key.id, phone: jid.split("@")[0], text: typeof text === "string" && text.trim() ? text.slice(0,8000) : "Mensagem sem texto. Consulte o anexo no WhatsApp.", at: new Date(millis).toISOString(), ...(replyToId ? {replyToId}:{}), ...(mediaKind ? {mediaKind}:{}) }];
+    return [{ id: key.id, phone: jid.split("@")[0], text: typeof text === "string" && text.trim() ? text.slice(0,8000) : "Mensagem sem texto. Consulte o anexo no WhatsApp.", at: new Date(millis).toISOString(), ...(replyToId ? {replyToId}:{}), ...(mediaKind ? {mediaKind}:{}),...(mediaFileName?{mediaFileName}:{}) }];
   });
 }

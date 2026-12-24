@@ -42,7 +42,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       if(!originMatchesChat(previous,origin))return null;
       if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
       const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
-      next.messages.push({ id: event.id, origin, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) });
+      next.messages.push({ id: event.id, origin, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) , ...(event.mediaFileName?{mediaFileName:event.mediaFileName}:{}) });
       next.updatedAt = new Date().toISOString();
       return next;
     });
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             && Date.now() - Date.parse(message.at) < 30 * 60_000);
         if (!next.assignee && !next.botPaused && !contextualDetail) next.sector = sector;
         if (next.stage === "Concluído") { next.stage = "Novo contato"; delete next.intake; }
-        next.messages.push({ id: event.id, origin, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(freshPilot ? { pilotTurn: true } : {}) });
+        next.messages.push({ id: event.id, origin, direction: "in", text: event.text, at: event.at, ...(event.replyToId ? { replyToId: event.replyToId } : {}), ...(event.mediaKind ? { mediaKind: event.mediaKind } : {}), ...(event.mediaFileName?{mediaFileName:event.mediaFileName}:{}), ...(freshPilot ? { pilotTurn: true } : {}) });
         if (freshContext && !next.optOut && !next.assignee && (!next.botPaused || next.assistantHandoffAt)) next.intake = updateServiceIntake(next.intake, next.messages, event.id);
         next.updatedAt = new Date().toISOString();
         return next;

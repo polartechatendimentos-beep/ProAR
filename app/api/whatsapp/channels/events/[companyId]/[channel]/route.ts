@@ -41,7 +41,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       if(current?.messages.some(message=>message.id===event.id||message.providerMessageId===event.id))return null;
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.phone,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
-      next.messages.push({id:event.id,origin,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind});
+      next.messages.push({id:event.id,origin,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName});
       next.updatedAt=new Date().toISOString();return next;
     },channel);
       if(!originMatchesChat(result.chat,origin)){
@@ -57,7 +57,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       next.optOut||=localTriage(event.text).optOut||isMarketingRefusal(event.text);
       if(next.stage==="Concluído")next.stage="Novo contato";
       if(next.name===event.phone)next.name=event.name;
-      next.messages.push({id:event.id,origin,direction:"in",text:event.text,at:event.at,mediaKind:event.mediaKind,replyToId:event.replyToId});
+      next.messages.push({id:event.id,origin,direction:"in",text:event.text,at:event.at,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName,replyToId:event.replyToId});
       next.updatedAt=new Date().toISOString();return next;
     },channel);
       if(!originMatchesChat(result.chat,origin)){
