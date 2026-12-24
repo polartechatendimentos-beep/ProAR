@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import {Mic,Paperclip,Square,Trash2,Send} from "lucide-react";
 import {maxWhatsAppCaption,maxWhatsAppImageBytes} from "@/lib/chatdesk-whatsapp-image";
 import {detectWhatsAppMedia,whatsAppMediaAccept,whatsAppMediaTypes} from "@/lib/chatdesk-whatsapp-media";
-export function MediaUpload({phone,companyId,channel="principal",disabled=false,onSent}:{phone:string;companyId:string;channel?:string;disabled?:boolean;onSent?:()=>void}){
+export function MediaUpload({phone,companyId,channel="principal",disabled=false,onSent,accountNumber,legacy=false}:{phone:string;companyId:string;channel?:string;disabled?:boolean;onSent?:()=>void;accountNumber?:string;legacy?:boolean}){
  const [file,pick]=useState<File|null>(null),[busy,lock]=useState(false),[status,say]=useState(""),[recording,record]=useState(false),[permission,setPermission]=useState(false);
  const [caption,setCaption]=useState(""),[preview,setPreview]=useState(""),[elapsed,setElapsed]=useState(0);
  const kind=file?whatsAppMediaTypes[file.type]:undefined;
@@ -38,10 +38,12 @@ export function MediaUpload({phone,companyId,channel="principal",disabled=false,
  }
  async function send(){
   if(!file||busy||disabled||sending.current||recording)return;
+  if(!accountNumber){say("Número de origem não confirmado.");return;}
+  if(legacy&&!window.confirm("Há mensagens antigas sem origem confirmada. Enviar este arquivo pelo número +"+accountNumber+"?"))return;
   sending.current=true;lock(true);say("Enviando arquivo…");
   try{
    if(!detectWhatsAppMedia(file.type,new Uint8Array(await file.slice(0,12).arrayBuffer()),file.size)){say("Formato inválido ou arquivo acima de 4 MB.");return;}
-   const data=new FormData();if(kind!=="áudio"&&caption.trim())data.set("caption",caption.trim());data.set("file",file);data.set("phone",phone);data.set("channel",channel);data.set("requestId",id.current);
+   const data=new FormData();if(kind!=="áudio"&&caption.trim())data.set("caption",caption.trim());data.set("file",file);data.set("phone",phone);data.set("channel",channel);data.set("requestId",id.current);data.set("expectedAccountNumber",accountNumber);if(legacy)data.set("legacyConfirmed","true");
    const res=await fetch("/api/atendimento/midia",{method:"POST",headers:{"X-Proar-Company-ID":companyId},body:data});
    const result=await res.json();if(!alive.current)return;
    say(result.message||"Sem confirmação. Confira o histórico.");

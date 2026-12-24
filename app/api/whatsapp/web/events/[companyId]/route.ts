@@ -1,6 +1,6 @@
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
-import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {originMatchesChat,verifiedWhatsAppOrigin,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
 import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
@@ -102,6 +102,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           }
         }
       }
+      // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
+      if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
       const newest = chat?.messages.findLast(message => message.direction === "in");
@@ -162,7 +164,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           next.assistantHandoffAt = at;
           next.botPaused = true;
         }
-        next.messages.push({ id: botId, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
+        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
         return next;
       });
       const reservedMessage = reserved.chat?.messages.find(message => message.id === botId);

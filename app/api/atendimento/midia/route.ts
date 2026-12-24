@@ -5,7 +5,7 @@ import {completeChatSend} from "../../../../lib/chatdesk-delivery";
 import {assertActiveWhatsAppCompany,evolutionConnection} from "../../../../lib/evolution-tenant";
 import {extraEvolutionConfig} from "../../../../lib/evolution-extra-channel";
 import {additionalChannel} from "../../../../lib/whatsapp-channel-identity";
-import {originMatchesChat,verifiedWhatsAppOrigin} from "../../../../lib/whatsapp-account-origin";
+import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} from "../../../../lib/whatsapp-account-origin";
 import {isWhatsAppContactBlocked} from "../../../../lib/whatsapp-channel-optout";
 import {evolutionRequestWithConfig} from "../../../../lib/proar-evolution";
 import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload} from "../../../../lib/chatdesk-whatsapp-media";
@@ -35,10 +35,10 @@ export async function POST(req:NextRequest){
   const state=await evolutionRequestWithConfig(config,"instance/connectionState");
   if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
-  if(!origin.accountNumber||!originMatchesChat(before,origin))return reply("Número de origem não confirmado. Nenhum arquivo enviado.",409);
+  if(!manualWhatsAppOriginAllowed(before,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true"))return reply("Confirme o número real e o histórico antes de enviar. Nenhum arquivo enviado.",409);
   const name=safeMediaFilename(file.name,kind);
   const saved=await changeChat(access.companyId,phone,chat=>{
-   if(!chat||!originMatchesChat(chat,origin)||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
+   if(!chat||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
    const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
    const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;

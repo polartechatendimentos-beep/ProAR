@@ -39,3 +39,13 @@ export function originMatchesChat(chat:ChatConversation|null,origin:WhatsAppOrig
  const numbers=new Set(recorded.flatMap(m=>m.accountNumber?[m.accountNumber]:[]));
  return numbers.size===0||Boolean(origin.accountNumber&&numbers.size===1&&numbers.has(origin.accountNumber));
 }
+
+/** A stored legacy row has no proof of its original account. The operator
+ * may explicitly choose the verified live sender, but this never retroactively
+ * assigns the old message to that number. */
+export function hasLegacyWhatsAppHistory(chat:ChatConversation):boolean{
+ return chat.messages.some(m=>(m.direction==="in"||m.direction==="out")&&!m.origin?.accountNumber);
+}
+export function manualWhatsAppOriginAllowed(chat:ChatConversation,origin:WhatsAppOrigin,expected:unknown,legacyConfirmed:unknown):boolean{
+ return Boolean(origin.accountNumber&&expected===origin.accountNumber&&originMatchesChat(chat,origin)&&(!hasLegacyWhatsAppHistory(chat)||legacyConfirmed===true));
+}

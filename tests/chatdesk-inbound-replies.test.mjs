@@ -1,5 +1,5 @@
 import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
-import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
+import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
 import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {companyProfileFaq,configuredChatDepartment,configuredChatGreeting} from "../lib/chatdesk-company-profile.ts";
@@ -50,7 +50,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
-    unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance,accountNumber:ownerNumber}),preserveUnresolvedMessages:async(_,channel,instance,events)=>held.push(...events.map(event=>({channel,instance,event}))),
+    unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,hasLegacyWhatsAppHistory,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance,accountNumber:ownerNumber}),preserveUnresolvedMessages:async(_,channel,instance,events)=>held.push(...events.map(event=>({channel,instance,event}))),
     recordAppointmentReply:async()=>{if(bookingFailure)throw new Error("Sem agenda");return appointmentHandled;}, tenantEvolutionAutomationEnabled:async()=>false,
     changeChat:async (_, phone, change)=>{
       const previous=chats.get(phone)??null; const next=change(previous);
@@ -171,7 +171,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   // release and not replied to. Only the fresh point may trigger a reply.
   const chat = chats.get(pilotPhone);
   const at = (minutes) => new Date((instant()-60*minutes)*1000).toISOString();
-  const row = (id,text,minutes,fields={})=>({id,text,at:at(minutes),direction:"in",...fields});
+  const row = (id,text,minutes,fields={})=>({id,text,at:at(minutes),direction:"in",origin:{channel:"principal",instance,accountNumber:ownerNumber},...fields});
   Object.assign(chat,{messages:[
     row('symptom','Ar condicionado pingando',37),
     row('old-question','A água está saindo da unidade de dentro ou da unidade de fora?',37,{direction:"out",actor:"local-assistant",status:"accepted",assistantReplyKey:"leak:where"}),

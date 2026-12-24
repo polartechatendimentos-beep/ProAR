@@ -6,7 +6,7 @@ import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
-import {originMatchesChat,verifiedWhatsAppOrigin,type WhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed,type WhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import { assertActiveWhatsAppCompany, evolutionConnection } from "../../../lib/evolution-tenant";
 import { completeChatSend } from "../../../lib/chatdesk-delivery";
 import { dispatchEvolutionJob, evolutionSendHistory } from "../../../lib/evolution-jobs";
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
     }
     const committed = await changeChat(access.companyId, phone, previous => {
       if (!previous) throw new Error("Atendimento não encontrado.");
-      if(command.action==="send"&&(!origin?.accountNumber||!originMatchesChat(previous,origin)))throw new Error("Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada.");
+      if(command.action==="send"&&(!origin||!manualWhatsAppOriginAllowed(previous,origin,body.expectedAccountNumber,body.legacyConfirmed)))throw new Error("Confirme o número real e a origem do histórico antes de enviar. Nenhuma mensagem enviada.");
       const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
       if(result.replay)return null;
       if(command.action==="send"&&origin){const reserved=result.chat.messages.find(message=>message.id===command.requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}}

@@ -1,7 +1,7 @@
 import {displayChatMessage} from "@/lib/chatdesk-local";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
-import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
 import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
@@ -112,7 +112,7 @@ export async function POST(request:NextRequest,context:Context){
     if(await isWhatsAppContactBlocked(access.companyId,phone))return reply({error:"O cliente solicitou a interrupção de mensagens."},409);
     if((await extraConnectionState(config)).state!=="open")return reply({error:"Canal desconectado. Nenhuma mensagem enviada."},409);
     const origin=await verifiedWhatsAppOrigin(config,channel);
-    if(!origin.accountNumber||!originMatchesChat(before,origin))return reply({error:"Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada."},409);
+    if(!manualWhatsAppOriginAllowed(before,origin,body.expectedAccountNumber,body.legacyConfirmed))return reply({error:"Confirme o número real e o histórico antes de enviar. Nenhuma mensagem enviada."},409);
     let quoted:VerifiedWhatsAppQuote|undefined;
     if(body.quoteId!==undefined){
       if(typeof body.quoteId!=="string"||!["in","out"].includes(body.quoteDirection))return reply({error:"Citação inválida."},400);
@@ -121,7 +121,7 @@ export async function POST(request:NextRequest,context:Context){
       quoted=await findWhatsAppTextQuote(config,phone,matches[0]);
     }
     const saved=await changeChat(access.companyId,phone,previous=>{
-      if(!previous||!originMatchesChat(previous,origin)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
+      if(!previous||!manualWhatsAppOriginAllowed(previous,origin,body.expectedAccountNumber,body.legacyConfirmed)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
       const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
       if(result.replay)return null;
       const reserved=result.chat.messages.find(message=>message.id===requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}
