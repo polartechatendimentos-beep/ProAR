@@ -1,3 +1,4 @@
+import type {VerifiedWhatsAppQuote} from "./whatsapp-history-media";
 export type EvolutionConfig = { base: URL; key: string; instance: string };
 export class EvolutionError extends Error {
   status: number;
@@ -41,13 +42,14 @@ export async function sendEvolutionText(companyId: string, to: string, text: str
   return sendEvolutionTextWithConfig(config, to, text);
 }
 
-export async function sendEvolutionTextWithConfig(config: EvolutionConfig, to: string, text: string) {
+export async function sendEvolutionTextWithConfig(config: EvolutionConfig, to: string, text: string, quoted?:VerifiedWhatsAppQuote) {
   const number = to.replace(/\D/g, "");
   if (!/^[1-9]\d{9,14}$/.test(number)) throw new Error("Informe o telefone com código do país e DDD.");
   if (!text.trim() || text.length > 4000) throw new Error("A mensagem deve ter entre 1 e 4.000 caracteres.");
   const state = await evolutionRequestWithConfig(config, "instance/connectionState");
   if (state?.instance?.state !== "open") throw new Error("WhatsApp desconectado. Faça o pareamento pelo QR Code.");
-  const result = await evolutionRequestWithConfig(config, "message/sendText", { number, text });
+  if(quoted&&quoted.key.remoteJid!==number+"@s.whatsapp.net")throw new Error("Citação pertence a outra conversa.");
+  const result = await evolutionRequestWithConfig(config, "message/sendText", { number, text, ...(quoted?{quoted}:{}) });
   if (typeof result?.key?.id !== "string" || !result.key.id.trim()) {
     throw new Error("O servidor não confirmou a aceitação da mensagem. Confira o histórico antes de reenviar.");
   }

@@ -56,3 +56,24 @@ export async function readWhatsAppHistory(config:EvolutionConfig,phone:string,pa
  }).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
  return {items,hasMore:page<Number(data.pages)};
 }
+export type VerifiedWhatsAppQuote={key:{id:string;remoteJid:string;fromMe:boolean};message:{conversation:string}|{extendedTextMessage:{text:string}}};
+/** Only quote an exact provider record in the same private conversation.
+ * Never fabricate a quotation or replay a media/view-once payload. */
+export async function findWhatsAppTextQuote(config:EvolutionConfig,phone:string,message:ChatMessage,fetcher:typeof fetch=fetch):Promise<VerifiedWhatsAppQuote>{
+ if(message.direction!=="in"&&message.direction!=="out")throw new Error("Selecione uma mensagem do WhatsApp.");
+ const id=message.providerMessageId||message.id;
+ if(!/^[A-Za-z0-9_-]{1,512}$/.test(id)||!/^[1-9]\d{9,14}$/.test(phone)||message.mediaKind)throw new Error("Somente mensagens de texto podem ser citadas nesta versão.");
+ const response=await jsonBounded(await fetcher(new URL("chat/findMessages/"+encodeURIComponent(config.instance),config.base.href.replace(/\/$/,"")+"/"),{method:"POST",headers:{apikey:config.key,"Content-Type":"application/json"},body:JSON.stringify({where:{key:{id}},offset:2,page:1}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)}),512*1024);
+ const page=obj(response.messages);
+ if(page.total!==1||!Array.isArray(page.records)||page.records.length!==1)throw new Error("Mensagem original não localizada com segurança.");
+ const row=obj(page.records[0]),key=obj(row.key);
+ const event={instance:config.instance,event:"MESSAGES_UPSERT",data:row};
+ const parsed=(message.direction==="in"?parseEvolutionInbound:parseEvolutionOutbound)(event,config.instance)[0];
+ if(!parsed||parsed.id!==id||parsed.phone!==phone||key.remoteJid!==phone+"@s.whatsapp.net"||parsed.mediaKind||Math.abs(Date.parse(parsed.at)-Date.parse(message.at))>(message.direction==="out"&&message.origin?.accountNumber&&message.providerMessageId?120000:1000))throw new Error("Mensagem original não pertence a esta conversa.");
+ const original=obj(row.message),extended=obj(original.extendedTextMessage);
+ // Preserve the exact visible provider text, not the local signature, and
+ // only quote text types the provider can verify without fetching media.
+ const text=typeof original.conversation==="string"?{conversation:original.conversation}:typeof extended.text==="string"?{extendedTextMessage:{text:extended.text}}:null;
+ if(!text||parsed.text==="Mensagem sem texto. Consulte o anexo no WhatsApp.")throw new Error("Formato de citação não suportado.");
+ return {key:{id,remoteJid:phone+"@s.whatsapp.net",fromMe:message.direction==="out"},message:text};
+}
