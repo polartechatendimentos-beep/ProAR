@@ -175,3 +175,6 @@
  .root .composer>[role=group]>button{min-height:44px!important}
 }
 @media(max-width:360px){.root .metrics>button{display:grid!important;gap:3px!important;justify-items:start}.metricIcon{display:none}.header{grid-template-columns:minmax(0,1fr)}.header>button{justify-self:start}}
+
+.root[data-compact=true] .channelNav[hidden]{display:none!important}.root[data-compact=true] .channel{min-width:0}.root[data-compact=true] .metrics{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.root[data-compact=true] .metrics button{min-height:40px;flex:0 1 180px}.root[data-compact=true] .contactCard{padding:8px;min-height:64px}.root[data-compact=true] .header{padding-block:8px}
+@media(max-width:720px){.root[data-compact=true] .channel:has(.workspace[data-selected=true])>.header,.root[data-compact=true] .channel:has(.workspace[data-selected=true])>.metrics{display:none}}
