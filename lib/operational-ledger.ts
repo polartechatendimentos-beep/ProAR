@@ -9,8 +9,9 @@ import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
+import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
-import {quoteMarginWarnings} from "./catalog-operational-costs.ts";
+import {budgetApprovalRequirement,validBudgetConversionApproval} from "./budget-approval-risk.ts";
 import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -61,7 +62,7 @@ const cash = (value: number) => value / 100;
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const canceled = (record: ErpRecord) => /cancelad/i.test(record.status || "");
 const permissionFor: Record<string, string> = {
-  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar", [COST_RATE_MODULE]:"financeiro.editar",
+  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar", [COST_RATE_MODULE]:"financeiro.editar", [ORDER_COST_MODULE]:"financeiro.editar",
   Produtos: "estoque.editar", Estoque: "estoque.editar", Ferramentas: "estoque.editar", Compras: "compras.editar",
   Equipamentos: "equipamentos.editar", "Unidades e setores": "clientes.editar",
   "Acompanhamento de licitações": "licitacoes.editar", "Documentação / Habilitação": "licitacoes.editar", "Composições de licitação": "licitacoes.editar", Funcionários: "configuracoes.editar", Certames: "licitacoes.editar", Empenhos: "licitacoes.editar",
@@ -174,6 +175,9 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (managed.has(module) || module === "Auditoria") continue;
     validateRecords(list(oldModules[module]), list(modules[module]), module, actor);
   }
+  assertAppendOnly(list(oldModules[ORDER_COST_MODULE]),list(modules[ORDER_COST_MODULE]),"Apontamentos de custo OS");
+  const priorCostEntries=[...list(oldModules[ORDER_COST_MODULE])];
+  for(const entry of list(modules[ORDER_COST_MODULE])){if(priorCostEntries.some(row=>row.id===entry.id))continue;try{verifyNewOrderCostEntry(entry,priorCostEntries,list(old.serviceOrders));}catch(error){throw new OperationError(error instanceof Error?error.message:"Apontamento inválido.",409);}priorCostEntries.push(entry);}
   assertAppendOnly(list(oldModules[COST_RATE_MODULE]),list(modules[COST_RATE_MODULE]),"Referências de custo");
   for(const record of list(modules[COST_RATE_MODULE]))if(!list(oldModules[COST_RATE_MODULE]).some(row=>row.id===record.id)&&!validCostRate(record))throw new OperationError("Referência de custo inválida.");
   for (const module of ["Produtos","Serviços"]) for(const record of list(modules[module])) {
@@ -299,30 +303,38 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       }
     }
   }
+  const pricingCatalog=[...list(modules.Produtos),...list(modules.Serviços)].map(item=>({...item,id:String(item.id)}));
+  // Convert only a previously persisted quote whose required approval was actually granted.
+  const oldConversions=[...list(old.serviceOrders),...list(oldModules.Vendas)];
+  const convertedNow=[...list(next.serviceOrders).filter(row=>!list(old.serviceOrders).some(prior=>prior.id===row.id)),...list(modules.Vendas).filter(row=>!list(oldModules.Vendas).some(prior=>prior.id===row.id))].filter(row=>row.sourceBudgetId);
+  const convertedIds=new Set<string>();
+  for(const row of convertedNow){
+    const sourceId=String(row.sourceBudgetId);
+    if(convertedIds.has(sourceId)||oldConversions.some(prior=>prior.sourceBudgetId===sourceId))throw new OperationError("Orçamento já convertido.",409);
+    convertedIds.add(sourceId);
+    const source=list(oldModules.Orçamentos).find(item=>item.id===sourceId);
+    const nextSource=list(modules.Orçamentos).find(item=>item.id===sourceId);
+    if(!source||!nextSource||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
+    if(["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(source[key],nextSource[key])))throw new OperationError("Salve e aprove as novas condições antes de converter.",409);
+    if(!Number.isFinite(Number(source.value))||!Number.isFinite(Number(row.total??row.value))||Math.abs(Number(source.value)-Number(row.total??row.value))>0.005)throw new OperationError("Valor da conversão diverge do orçamento aprovado.",409);
+    if(!validBudgetConversionApproval(source,pricingCatalog,list(oldModules["Aprovações"])))throw new OperationError("Este orçamento depende de aprovação gerencial válida antes da conversão.",409);
+  }
   for(const budget of list(modules.Orçamentos)){
-    const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
-    const discountPercent=Number(budget.discountPercent||0);
-    const changed=!same(before,budget);
-    const lines=list(budget.purchaseItems).map(item=>({id:String(item.productId||item.id||""),quantity:Number(item.quantity),unitPrice:Number(item.unitValue),discountPercent:Number(item.discountPercent||0)}));
-    const catalog=[...list(modules.Produtos),...list(modules.Serviços)].map(item=>({...item,id:String(item.id)}));
-    const knownLoss=lines.length>0&&lines.every(row=>Number.isFinite(row.quantity)&&row.quantity>0&&Number.isFinite(row.unitPrice)&&row.unitPrice>=0&&Number.isFinite(row.discountPercent))&&quoteMarginWarnings(lines,catalog,Number(budget.discount||0),Number(budget.surcharge||0)).belowCost>0;
-    if(changed && knownLoss && !canceled(budget) && !/convertid/i.test(String(budget.status||""))) {
-      const fingerprint=JSON.stringify({lines,discount:Number(budget.discount||0),surcharge:Number(budget.surcharge||0),value:Number(budget.value||0)});
-      const approval=ensureApproval("Orçamentos",budget,"Orçamento contém item abaixo do equilíbrio estimado. Requer aprovação gerencial.",Number(budget.value||0),"budget-loss:"+fingerprint);
-      for(const pending of approvals.filter(item=>item.sourceModule==="Orçamentos"&&item.sourceId===budget.id&&item.status==="Pendente"&&item.id!==approval.id)){pending.status="Cancelado";pending.decidedAt=now;pending.decidedBy="sistema";pending.decisionReason="Substituída por análise atual de rentabilidade.";}
-    } else if(changed && discountPercent>10) {
-      ensureApproval("Orçamentos",budget,`Desconto comercial de ${discountPercent.toFixed(1)}% acima da alçada de 10%.`,Number(budget.value||0),`budget-discount:${discountPercent.toFixed(4)}:value:${Number(budget.value||0).toFixed(2)}`);
-    } else if(!knownLoss && discountPercent<=10 && budget.approvalRequired) {
+    const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id),risk=budgetApprovalRequirement(budget,pricingCatalog),changed=!same(before,budget);
+    if(changed && risk.required && !canceled(budget) && !/convertid/i.test(String(budget.status||""))) {
+      const approval=ensureApproval("Orçamentos",budget,risk.reason,Number(budget.value||0),risk.fingerprint);
+      for(const pending of approvals.filter(item=>item.sourceModule==="Orçamentos"&&item.sourceId===budget.id&&item.status==="Pendente"&&item.id!==approval.id)){pending.status="Cancelado";pending.decidedAt=now;pending.decidedBy="sistema";pending.decisionReason="Substituída por análise atual de rentabilidade ou desconto.";}
+    } else if(!risk.required && budget.approvalRequired) {
       budget.approvalRequired=false;
       budget.approvalStatus="Dispensado";
       budget.approvalDecidedAt=now;
       budget.approvalDecidedBy="sistema";
-      budget.approvalDecisionReason="Desconto atualizado dentro da alçada automática de 10%.";
+      budget.approvalDecisionReason="Desconto e preço dentro da alçada automática.";
       for(const approval of approvals.filter(item=>item.sourceModule==="Orçamentos" && item.sourceId===budget.id && item.status==="Pendente")){
         approval.status="Cancelado";
         approval.decidedAt=now;
         approval.decidedBy="sistema";
-        approval.decisionReason="Solicitação cancelada automaticamente: desconto atualizado dentro da alçada.";
+        approval.decisionReason="Solicitação cancelada automaticamente: valores atualizados dentro da alçada.";
       }
     }
   }

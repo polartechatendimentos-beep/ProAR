@@ -52,7 +52,7 @@ export function commercialPriceReview(item:PricingRecord,products:PricingRecord[
  const maxDiscount=minimum!==null&&nonnegative(base)&&base>0&&base>=minimum?Math.floor((1-minimum/base)*10000)/100:null;
  return {tables,increases,missing,maxDiscount};
 }
-export function profitabilityByLink(orders:Row[],catalog:Row[],ledger:Row[],mode:"customerId"|"certameId"){
+export function profitabilityByLink(orders:Row[],catalog:Row[],ledger:Row[],mode:"customerId"|"certameId",entries:Row[]=[]){
  const groups=new Map<string,{id:string;label:string;count:number;complete:number;revenue:number;cost:number;result:number;reference:number;comparable:number;comparableCost:number}>();
  let unlinked=0;
  for(const order of orders){
@@ -60,7 +60,7 @@ export function profitabilityByLink(orders:Row[],catalog:Row[],ledger:Row[],mode
   const id=typeof order[mode]==="string"?String(order[mode]).trim():"";
   if(!id){unlinked++;continue;}
   const group=groups.get(id)??{id,label:mode==="customerId"?String(order.client||id):id,count:0,complete:0,revenue:0,cost:0,result:0,reference:0,comparable:0,comparableCost:0};
-  const evidence=orderCostEvidence(order,catalog,ledger);group.count++;
+  const evidence=orderCostEvidence(order,catalog,ledger,entries);group.count++;
   if(evidence.result!==null&&evidence.revenue!==null){group.complete++;group.revenue+=evidence.revenue;group.cost+=evidence.identified;group.result+=evidence.result;
    if(evidence.plannedReference!==null){group.comparable++;group.reference+=evidence.plannedReference;group.comparableCost+=evidence.identified;}
   }
