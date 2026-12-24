@@ -42,7 +42,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  },[companyId,expanded,flowRetry]);
  const [accounts,setAccounts]=useState<Account[]>([]);
  const lastInbox=useRef<MailInbox>({items:[],connected:0,unavailable:0,state:"loading"});
- const publishInbox=useCallback((snapshot:MailInbox)=>{lastInbox.current=snapshot;onInbox(snapshot);},[onInbox]);
+ const [previewInbox,setPreviewInbox]=useState<MailInbox>({items:[],connected:0,unavailable:0,state:"loading"});
+ const publishInbox=useCallback((snapshot:MailInbox)=>{lastInbox.current=snapshot;setPreviewInbox(snapshot);onInbox(snapshot);},[onInbox]);
  const [palette,setPalette]=useState<MailPalette>({});
  useEffect(()=>{
    const key="proar-mailbox-colors:"+JSON.stringify([companyId,operator]);
@@ -319,7 +320,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
      <div className={styles.accountBar}>
-       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span className={styles.accountAddress}>{a.address}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
+       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span className={styles.accountAddress}>{a.address}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}{previewInbox.state==="ready"&&previewInbox.items.some(item=>item.accountId===a.id&&item.unread)&&<strong className={styles.newFlag} title="Não lidos nos e-mails recentes carregados">{previewInbox.items.filter(item=>item.accountId===a.id&&item.unread).length}</strong>}</button>)}
        <button disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
      <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>{!busy&&notice.text&&sync&&<small role="status" className={styles.syncNotice}>{sync}</small>}

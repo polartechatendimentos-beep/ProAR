@@ -1924,3 +1924,8 @@
 .workspace .messages [data-message-kind="note"]{--message-origin-accent:#f59e0b}
 .workspace .messageOrigin{display:flex;gap:5px;align-items:center;flex-wrap:wrap;line-height:1.2;overflow-wrap:anywhere}
 .workspace .messageOrigin>span{font-size:10px;font-weight:750;border-radius:5px;padding:2px 5px;background:color-mix(in srgb,var(--message-origin-accent) 17%,var(--surface));color:color-mix(in srgb,var(--message-origin-accent) 65%,var(--ink))}
+
+/* The conversation owns the phone viewport; the accessible back button restores the channel list. */
+.workspace .inboxRailBadge{margin-inline-start:auto;flex:none}.workspace .inboxRailLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace .conversation .chatHeader{position:sticky;top:0;z-index:3;background:var(--surface)}
+@media(max-width:760px){.workspace:has([data-extra-thread-open="true"])>.inboxRail{display:none!important}.workspace:has([data-extra-thread-open="true"]) .withInboxRail{margin-inline-start:0!important;padding:4px!important;width:100%!important;min-width:0}.workspace:has([data-extra-thread-open="true"]) .clearWorkspace>.header{display:none!important}.workspace:has([data-extra-thread-open="true"]) .clearWorkspace>.footer{display:none!important}}
