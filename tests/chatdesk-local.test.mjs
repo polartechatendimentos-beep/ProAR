@@ -1,3 +1,5 @@
+import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
+import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';import {runInNewContext} from 'node:vm';import {createHash} from 'node:crypto';
@@ -84,6 +86,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
   NextResponse:{json:(body,options={})=>({body,status:options.status??200})},validChatWebhookToken:()=>true,requiredSecret:()=> 's'.repeat(32),
   process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'}},Date,JSON,structuredClone,assertActiveWhatsAppCompany:async()=>{},
   evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],
+  unresolvedEvolutionMessages,originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance}),preserveUnresolvedMessages:async()=>{},
   chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
   changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},
   localTriage,welcomeMenuReply,canReplyToNewInbound,isMarketingRefusal,revokeMarketingConsent,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,

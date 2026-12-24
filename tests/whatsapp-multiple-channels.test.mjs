@@ -45,3 +45,22 @@ assert.equal(multiWhatsAppKey(rows[0]),"2:"+contact.phone);
 assert.equal(new Set(rows.map(multiWhatsAppKey)).size,3);
 assert.ok(rows.some(row=>row.channel==="principal"));
 assert.ok(rows.some(row=>row.channel==="3"));
+
+import {confirmedWhatsAppOwner,originMatchesChat,verifiedWhatsAppOrigin} from "../lib/whatsapp-account-origin.ts";
+const own="5517111111111",otherOwn="5517222222222",inst="test-instance";
+assert.equal(confirmedWhatsAppOwner([{name:inst,ownerJid:own+":12@s.whatsapp.net",connectionStatus:"open"}],inst),own);
+assert.equal(confirmedWhatsAppOwner([{name:"another",ownerJid:own+"@s.whatsapp.net"}],inst),undefined);
+assert.equal(confirmedWhatsAppOwner([{name:inst,ownerJid:own+"@lid"}],inst),undefined);
+assert.equal(confirmedWhatsAppOwner([{name:inst,ownerJid:own+"@s.whatsapp.net",connectionStatus:"close"}],inst),undefined);
+const origin={channel:"2",instance:inst,accountNumber:own};
+const chat={...contact,channelId:"2",messages:[{id:"m",origin}]};
+assert.equal(originMatchesChat(chat,origin),true);
+assert.equal(originMatchesChat(chat,{...origin,accountNumber:otherOwn}),false);
+assert.equal(originMatchesChat(chat,{...origin,accountNumber:undefined}),false);
+assert.equal(originMatchesChat(chat,{...origin,channel:"3"}),false);
+assert.equal(originMatchesChat({...chat,messages:[]},origin),true);
+const requested=await verifiedWhatsAppOrigin({base:new URL("https://example.invalid/"),key:"scoped",instance:inst},"2",async(url,opts)=>{
+ assert.equal(url.searchParams.get("instanceName"),inst);assert.equal(opts.headers.apikey,"scoped");
+ return Response.json([{name:inst,ownerJid:own+"@s.whatsapp.net",connectionStatus:"open",token:"not-exposed"}]);
+});
+assert.deepEqual(requested,origin);
