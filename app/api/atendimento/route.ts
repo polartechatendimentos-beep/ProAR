@@ -1,3 +1,4 @@
+import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import { createHash, randomUUID } from "node:crypto";
 import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
 import { latestChatInbound } from "@/lib/chatdesk-next-action";
@@ -87,17 +88,27 @@ export async function POST(request: NextRequest) {
       const state = rows[0]?.payload;
       if ((state?._companyId && state._companyId !== access.companyId) || !state?.serviceOrders?.some((order: { id: string }) => order.id === command.orderId)) return reply({ error: "A OS não foi encontrada nesta empresa." }, 400);
     }
-    let origin:WhatsAppOrigin|undefined;
+    let origin:WhatsAppOrigin|undefined,quoted:VerifiedWhatsAppQuote|undefined;
     if(command.action==="send"){
       const connection=await evolutionConnection(access.companyId);
-      if(connection)origin=await verifiedWhatsAppOrigin(connection.config,"principal");
+      if(connection){
+        origin=await verifiedWhatsAppOrigin(connection.config,"principal");
+        if(body.quoteId!==undefined){
+          if(typeof body.quoteId!=="string"||!["in","out"].includes(body.quoteDirection))return reply({error:"Citação inválida."},400);
+          const current=await readChat(access.companyId,phone);
+          if(!current||!origin.accountNumber||!originMatchesChat(current,origin)||!canReadChat(access.actor,current)||(!access.actor.admin&&!access.actor.writeSectors.includes(current.sector)))return reply({error:"Citação indisponível."},403);
+          const matches=current.messages.filter(message=>message.id===body.quoteId&&message.direction===body.quoteDirection);
+          if(matches.length!==1)return reply({error:"Mensagem não localizada."},404);
+          quoted=await findWhatsAppTextQuote(connection.config,phone,matches[0]);
+        }
+      }
     }
     const committed = await changeChat(access.companyId, phone, previous => {
       if (!previous) throw new Error("Atendimento não encontrado.");
       if(command.action==="send"&&(!origin?.accountNumber||!originMatchesChat(previous,origin)))throw new Error("Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada.");
       const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
       if(result.replay)return null;
-      if(command.action==="send"&&origin){const reserved=result.chat.messages.find(message=>message.id===command.requestId);if(reserved)reserved.origin=origin;}
+      if(command.action==="send"&&origin){const reserved=result.chat.messages.find(message=>message.id===command.requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}}
       return result.chat;
     });
     if (command.action === "markAnswered" && committed.chat) {
@@ -112,8 +123,8 @@ export async function POST(request: NextRequest) {
           const connection=await evolutionConnection(access.companyId),current=await readChat(access.companyId,phone);
           if(!connection||!current||!origin?.accountNumber)return false;
           const liveOrigin=await verifiedWhatsAppOrigin(connection.config,"principal");
-          return Boolean(liveOrigin.accountNumber===origin.accountNumber&&originMatchesChat(current,liveOrigin));
-        });
+          return Boolean(liveOrigin.instance===origin.instance&&liveOrigin.accountNumber===origin.accountNumber&&originMatchesChat(current,liveOrigin));
+        },quoted);
         status = result.status;
         if (result.status === "accepted") providerMessageId = result.messageId;
       } catch { /* Persist uncertain result; never retry an ambiguous send automatically. */ }

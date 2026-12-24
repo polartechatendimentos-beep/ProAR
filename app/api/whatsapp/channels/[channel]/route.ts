@@ -1,3 +1,4 @@
+import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
 import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
@@ -111,11 +112,18 @@ export async function POST(request:NextRequest,context:Context){
     if((await extraConnectionState(config)).state!=="open")return reply({error:"Canal desconectado. Nenhuma mensagem enviada."},409);
     const origin=await verifiedWhatsAppOrigin(config,channel);
     if(!origin.accountNumber||!originMatchesChat(before,origin))return reply({error:"Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada."},409);
+    let quoted:VerifiedWhatsAppQuote|undefined;
+    if(body.quoteId!==undefined){
+      if(typeof body.quoteId!=="string"||!["in","out"].includes(body.quoteDirection))return reply({error:"Citação inválida."},400);
+      const matches=before.messages.filter(message=>message.id===body.quoteId&&message.direction===body.quoteDirection);
+      if(matches.length!==1)return reply({error:"Mensagem original não localizada."},404);
+      quoted=await findWhatsAppTextQuote(config,phone,matches[0]);
+    }
     const saved=await changeChat(access.companyId,phone,previous=>{
       if(!previous||!originMatchesChat(previous,origin)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
       const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
       if(result.replay)return null;
-      const reserved=result.chat.messages.find(message=>message.id===requestId);if(reserved)reserved.origin=origin;
+      const reserved=result.chat.messages.find(message=>message.id===requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}
       return result.chat;
     },channel);
     if(!saved.changed)return reply({status:"duplicate",message:"Operação já registrada. Confira o histórico."});
@@ -127,7 +135,7 @@ export async function POST(request:NextRequest,context:Context){
       else{
         const outbound=saved.chat?.messages.find(message=>message.id===requestId);
         if(!outbound)throw new Error("Registro não encontrado.");
-        const sent=await sendEvolutionTextWithConfig(config,phone,outbound.text);
+        const sent=await sendEvolutionTextWithConfig(config,phone,outbound.text,quoted);
         status=sent.status;providerMessageId=sent.messageId;
       }
     }catch{/* No automatic retry when provider acceptance is uncertain. */}
