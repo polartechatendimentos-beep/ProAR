@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Browser still asks permission. Enable microphone and local media
+      // preview only in the first-party Atendimento document, not all ERP.
+      { source: "/atendimento", headers: securityHeaders.filter(h=>h.key==="Permissions-Policy"||h.key==="Content-Security-Policy").map(h=>({
+        ...h,value:h.key==="Permissions-Policy"?h.value.replace("microphone=()","microphone=(self)"):h.value.replace("img-src ","media-src 'self' blob:; img-src ")
+      })) },
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
     ];
   },

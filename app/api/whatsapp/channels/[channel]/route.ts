@@ -110,17 +110,20 @@ export async function POST(request:NextRequest,context:Context){
     if(await isWhatsAppContactBlocked(access.companyId,phone))return reply({error:"O cliente solicitou a interrupção de mensagens."},409);
     if((await extraConnectionState(config)).state!=="open")return reply({error:"Canal desconectado. Nenhuma mensagem enviada."},409);
     const origin=await verifiedWhatsAppOrigin(config,channel);
-    if(!originMatchesChat(before,origin))return reply({error:"Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada."},409);
+    if(!origin.accountNumber||!originMatchesChat(before,origin))return reply({error:"Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada."},409);
     const saved=await changeChat(access.companyId,phone,previous=>{
       if(!previous||!originMatchesChat(previous,origin)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
       const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
-      return result.replay?null:result.chat;
+      if(result.replay)return null;
+      const reserved=result.chat.messages.find(message=>message.id===requestId);if(reserved)reserved.origin=origin;
+      return result.chat;
     },channel);
     if(!saved.changed)return reply({status:"duplicate",message:"Operação já registrada. Confira o histórico."});
     let status="unknown",providerMessageId:string|undefined;
     try{
       const current=await readChat(access.companyId,phone,channel);
-      if(!current||!originMatchesChat(current,await verifiedWhatsAppOrigin(config,channel))||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
+      const liveOrigin=await verifiedWhatsAppOrigin(config,channel);
+      if(!current||liveOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(current,liveOrigin)||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
       else{
         const outbound=saved.chat?.messages.find(message=>message.id===requestId);
         if(!outbound)throw new Error("Registro não encontrado.");

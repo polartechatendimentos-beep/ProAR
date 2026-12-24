@@ -94,9 +94,11 @@ export async function POST(request: NextRequest) {
     }
     const committed = await changeChat(access.companyId, phone, previous => {
       if (!previous) throw new Error("Atendimento não encontrado.");
-      if(command.action==="send"&&(!origin||!originMatchesChat(previous,origin)))throw new Error("Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada.");
+      if(command.action==="send"&&(!origin?.accountNumber||!originMatchesChat(previous,origin)))throw new Error("Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada.");
       const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
-      return result.replay ? null : result.chat;
+      if(result.replay)return null;
+      if(command.action==="send"&&origin){const reserved=result.chat.messages.find(message=>message.id===command.requestId);if(reserved)reserved.origin=origin;}
+      return result.chat;
     });
     if (command.action === "markAnswered" && committed.chat) {
       return reply({ saved: true, item: chatQueueSummary(committed.chat) });
@@ -108,12 +110,20 @@ export async function POST(request: NextRequest) {
       try {
         const result = await dispatchEvolutionJob(access.companyId, `chat:${phone}:${command.requestId}`, phone, outbound.text,async()=>{
           const connection=await evolutionConnection(access.companyId),current=await readChat(access.companyId,phone);
-          return Boolean(connection&&current&&originMatchesChat(current,await verifiedWhatsAppOrigin(connection.config,"principal")));
+          if(!connection||!current||!origin?.accountNumber)return false;
+          const liveOrigin=await verifiedWhatsAppOrigin(connection.config,"principal");
+          return Boolean(liveOrigin.accountNumber===origin.accountNumber&&originMatchesChat(current,liveOrigin));
         });
         status = result.status;
         if (result.status === "accepted") providerMessageId = result.messageId;
       } catch { /* Persist uncertain result; never retry an ambiguous send automatically. */ }
-      await changeChat(access.companyId, phone, previous => completeChatSend(previous, command.requestId, status, providerMessageId));
+      await changeChat(access.companyId, phone, previous => {
+        const next=completeChatSend(previous,command.requestId,status,providerMessageId);
+        if(!next||!providerMessageId)return next;
+        const duplicate=next.messages.find(message=>message.id!==command.requestId&&message.direction==="out"&&message.providerMessageId===providerMessageId);
+        if(duplicate)next.messages=next.messages.filter(message=>message!==duplicate).map(message=>message.id===command.requestId?{...message,deliveryStatus:duplicate.deliveryStatus||message.deliveryStatus}:message);
+        return next;
+      });
       return reply({ status, message: status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : status==="blocked-context"?"Número de origem não confirmado. Nenhuma mensagem enviada.":"Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
     }
     return reply({ saved: true });
