@@ -18,7 +18,7 @@ export function hasReachablePhone(...values:Array<string|undefined|null>){
  return values.some(value=>{const digits=String(value||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");return digits.length===10||digits.length===11;});
 }
 
-/** OS agendada precisa de um telefone para confirmação de visita, cobrança e lembretes. */
+/** Validação para fluxos que exigem contato antes de agendar (por exemplo, atendimento automático). */
 export function orderContactProblem(input:{phone?:string|null;whatsapp?:string|null;draft:boolean}):OrderCreateProblem|null{
  if(input.draft||hasReachablePhone(input.phone,input.whatsapp))return null;
  return {field:"contact",message:"Cadastre o telefone ou WhatsApp com DDD do cliente para agendar. Sem ele não há confirmação de visita, cobrança nem lembrete. Ou salve como rascunho."};
@@ -34,4 +34,11 @@ export function orderScheduleProblem(input:{time:string;tech:string;description:
 export function shortOrderSchedule(date:string,time:string){
  const match=/^\d{4}-(\d{2})-(\d{2})$/.exec(date);
  return match&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?`${match[2]}/${match[1]} às ${time}`:"";
+}
+
+/** Manual scheduling remains independent from outbound customer communication. */
+export function orderContactPlan(input:{phone?:string|null;whatsapp?:string|null;updates:boolean;reminder:boolean;statusUpdates:boolean;nps:boolean}){
+ const phone=[input.whatsapp,input.phone].find(value=>hasReachablePhone(value))?.trim()||"";
+ const available=Boolean(phone);
+ return {phone,available,whatsappUpdatesEnabled:available&&input.updates,whatsappAppointmentReminderEnabled:available&&input.updates&&input.reminder,whatsappStatusUpdatesEnabled:available&&input.updates&&input.statusUpdates,npsEnabled:available&&input.nps};
 }

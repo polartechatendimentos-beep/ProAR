@@ -37,3 +37,23 @@ test("OS agendada exige telefone com DDD do cliente; rascunho não",async()=>{
  assert.equal(hasReachablePhone("1234"),false);
  assert.equal(hasReachablePhone("1733334444"),true);
 });
+
+ test("manual OS can be scheduled without a phone and never enables outbound messages",async()=>{
+ const {orderContactPlan}=await import("../lib/order-create-validation.ts");
+ const options={updates:true,reminder:true,statusUpdates:true,nps:true};
+ for(const fields of [{},{phone:"1234"},{phone:"",whatsapp:""}])assert.deepEqual(orderContactPlan({...options,...fields}),{phone:"",available:false,whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,npsEnabled:false});
+ assert.deepEqual(orderContactPlan({...options,phone:"1234",whatsapp:"(17) 99123-4567"}),{phone:"(17) 99123-4567",available:true,whatsappUpdatesEnabled:true,whatsappAppointmentReminderEnabled:true,whatsappStatusUpdatesEnabled:true,npsEnabled:true});
+ const off=orderContactPlan({...options,phone:"1733334444",updates:false,nps:false});
+ assert.equal(off.whatsappUpdatesEnabled,false);assert.equal(off.whatsappAppointmentReminderEnabled,false);assert.equal(off.whatsappStatusUpdatesEnabled,false);assert.equal(off.npsEnabled,false);
+ });
+
+ test("desktop allows explicit manual confirmation but retains schedule and customer validation",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const source=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const start=source.indexOf("const saveNewOrder = async");
+ const end=source.indexOf("const [quickSectorBusy",start);
+ const save=source.slice(start,end);
+ assert.match(save,/orderCreationProblem\(/);assert.match(save,/orderScheduleProblem\(/);assert.match(save,/if\(!confirmed\)\{setReviewStatus\(status\);return;\}/);
+ assert.match(save,/phone: orderContact\.phone/);assert.match(save,/whatsappUpdatesEnabled:orderContact\.whatsappUpdatesEnabled/);assert.match(save,/npsEnabled:orderContact\.npsEnabled/);
+ assert.match(source,/Agendar sem telefone/);assert.match(source,/Agendamento sem telefone/);assert.match(source,/Cadastrar telefone/);
+ });
