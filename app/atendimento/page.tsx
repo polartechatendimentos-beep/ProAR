@@ -1,5 +1,6 @@
 "use client";
 import {inferFeedbackTone} from "@/lib/ui-feedback";
+import {messageVisualKind,messageVisualLabel} from "@/lib/chatdesk-message-visual";
 import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Zap, Tag, History, MousePointer2, ArrowRightLeft, Flag, Check } from "lucide-react";
 import {resolveWhatsAppDefault} from "@/lib/whatsapp-default-inbox";
 import {confirmedInboxAccounts,secondaryInboxAccounts} from "@/lib/whatsapp-inbox-navigation";
@@ -824,7 +825,7 @@ export default function Atendimento() {
           }
           const item=entry.item;
           const quoted = item.replyToId ? quotedMessages.get(item.replyToId) : undefined;
-          return <Fragment key={`${item.direction}-${item.id}`}>{day&&day!==previousDay&&<div className={styles.threadDay}><time dateTime={item.at}>{day}</time></div>}<article id={"proar-chat-msg-"+item.direction+"-"+item.id} aria-current={scrollMessageKey === item.direction+"-"+item.id ? "true" : undefined} className={item.direction === "in" ? styles.incoming : item.direction === "out" ? styles.outgoing : item.direction === "note" ? styles.note : styles.event}><small>{item.direction === "in" ? chat.name : item.direction === "note" ? `Nota interna • ${item.actor}` : item.actor || "Sistema"}</small>
+          return <Fragment key={`${item.direction}-${item.id}`}>{day&&day!==previousDay&&<div className={styles.threadDay}><time dateTime={item.at}>{day}</time></div>}<article id={"proar-chat-msg-"+item.direction+"-"+item.id} data-message-kind={messageVisualKind(item)} aria-current={scrollMessageKey === item.direction+"-"+item.id ? "true" : undefined} className={item.direction === "in" ? styles.incoming : item.direction === "out" ? styles.outgoing : item.direction === "note" ? styles.note : styles.event}><small className={styles.messageOrigin}><span>{messageVisualLabel(item)}</span>{item.direction==="in"?chat.name:item.actor&&item.actor!=="local-assistant"?item.actor:null}</small>
           {quoted && quoted !== item && <blockquote>
             <b>{quoted.direction === "in" ? chat.name : quoted.actor || "Equipe"}</b>
             <p>{quoted.text || (quoted.mediaKind ? "Anexo: "+quoted.mediaKind : "Mensagem")}</p>
