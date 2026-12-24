@@ -27,6 +27,7 @@ export async function GET(request:NextRequest){
   const history=await readWhatsAppHistory(config,phone,page);
   const after=await verifiedWhatsAppOrigin(config,channel??"principal");
   if(after.accountNumber!==origin.accountNumber)return reply({error:"Número mudou durante a consulta."},409);
-  return reply({...history,accountNumber:origin.accountNumber});
+  const hidden=new Set(chat.messages.filter(m=>m.hiddenLocally||m.remoteAction?.action==="deleteEveryone"&&m.remoteAction.status==="accepted").map(m=>m.direction+":"+(m.providerMessageId||m.id)));
+  return reply({...history,items:history.items.filter(m=>!hidden.has(m.direction+":"+m.id)),accountNumber:origin.accountNumber});
  }catch{return reply({error:"Não foi possível consultar o histórico no WhatsApp."},422);}
 }

@@ -1,3 +1,5 @@
+import {parseEvolutionReactions} from "@/lib/chatdesk-events";
+import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
@@ -34,8 +36,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const events = parseEvolutionInbound(body, connection.config.instance);
     const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
-    const origin=events.length||outgoingEvents.length||receipts.length?await verifiedWhatsAppOrigin(connection.config,"principal"):{channel:"principal" as const,instance:connection.config.instance};
+    const reactions=parseEvolutionReactions(body,connection.config.instance);
+    const origin=events.length||outgoingEvents.length||receipts.length||reactions.length?await verifiedWhatsAppOrigin(connection.config,"principal"):{channel:"principal" as const,instance:connection.config.instance};
     let held=unresolved.length,heldInbound=0,heldOutbound=0;
+    for(const reaction of reactions)await changeChat(companyId,reaction.phone,current=>originMatchesChat(current,origin)?applyProviderReaction(current,reaction,origin):null);
     for (const receipt of receipts) await changeChat(companyId, receipt.phone, current => originMatchesChat(current,origin)?applyChatDeliveryReceipt(current, receipt):null);
     for (const event of outgoingEvents) {
       const result=await changeChat(companyId,event.phone,previous=>{
