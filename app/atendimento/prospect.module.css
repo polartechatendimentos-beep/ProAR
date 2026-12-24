@@ -93,3 +93,5 @@
  .listTools label{min-width:0}
  .listTools select{min-width:0;max-width:100%;width:100%}
 }
+
+.portfolioPriority{display:inline-block;margin:3px 0;padding:2px 6px;border-radius:5px;border:1px solid var(--line);font-size:10px;font-weight:700;color:var(--ink)}.portfolioPriority[data-tone=late]{border-color:#ef4444;background:#ef444418}.portfolioPriority[data-tone=upcoming]{border-color:#0ea5e9;background:#0ea5e915}.portfolioPriority[data-tone=review]{border-color:#f59e0b;background:#f59e0b15}
