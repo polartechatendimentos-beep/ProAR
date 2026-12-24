@@ -1896,3 +1896,20 @@
 .workspace .channelFilters[hidden]{display:none!important}
 
 .automationStatusCompact{padding:10px 14px!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.automationStatusCompact h2{margin:0!important;font-size:14px!important}.automationStatusCompact>p{margin:0!important}.automationStatusCompact>p[data-status-tone]{flex-basis:100%;padding:7px 10px!important}.automationStatusCompact>details{flex:1;min-width:150px}.automationStatusCompact>button{min-height:34px!important;padding:6px 12px!important}.automationStatusCompact>details summary{cursor:pointer;font-size:12px}
+
+/* Shared inbox density. Keep urgent warnings and action labels readable. */
+.workspace .queueList .queueBadges{display:flex;align-items:center;gap:3px 5px;flex-wrap:wrap;min-width:0;line-height:1.2}
+.workspace .queueList .queueBadges>small{display:inline-flex!important;align-items:center;max-width:100%;width:auto!important;margin:0!important;padding:2px 5px!important;min-width:0;border-radius:5px;font-size:10px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+.workspace .queueList .queueCard .contact{min-height:64px!important;padding-block:7px!important}
+.workspace .composerTools{display:flex;flex-wrap:wrap;gap:5px;align-items:start;min-width:0}
+.workspace .composerTools>details{flex:0 1 auto;min-width:0;max-width:100%!important}.workspace .composerTools>details[open]{flex-basis:100%}
+.workspace .composerTools summary{display:flex;gap:6px;align-items:center;cursor:pointer;list-style:none;padding:6px 9px;border:1px solid var(--line);border-radius:7px;min-height:32px}
+.workspace .conversation .composer .sendBar{gap:5px;flex-wrap:wrap}.workspace .conversation .composer .sendBar>small{min-width:0;font-size:10px;overflow-wrap:anywhere}
+.workspace .conversation .chatEmpty .heroArtwork{max-height:90px;width:150px}.workspace .conversation .chatEmpty .heroArtwork svg{max-height:90px}
+.workspace .conversation .chatEmpty .queueSummary article{padding:9px!important;min-height:60px!important}
+.workspace .conversation .chatEmpty .queueSummary article strong{font-size:22px!important}
+.workspace .conversation .chatEmpty .nextActionsPanel{padding:9px!important}
+.workspace.workspaceDark .inboxRailLinks button[data-proar-brand="azul-turquesa"][aria-current="page"]{border-color:#38bdf8!important;background:#38bdf81b!important}
+.workspace.workspaceDark .inboxRailLinks button[data-proar-brand="esmeralda"][aria-current="page"]{border-color:#10b981!important;background:#10b9811b!important}
+.workspace.workspaceDark .inboxRailLinks button[data-proar-brand="violeta"][aria-current="page"]{border-color:#8b5cf6!important;background:#8b5cf61b!important}
+@media(max-width:760px){.workspace .composerTools summary{min-height:40px}.workspace .queueList .queueCard .contact{min-height:72px!important}}
