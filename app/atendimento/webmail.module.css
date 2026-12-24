@@ -294,3 +294,23 @@
 .readerAttachments h4 svg {color:var(--proar-amber,#b45309)}
 .readerAttachments a {width:fit-content;max-width:100%;min-height:36px;font-size:.85rem;font-weight:700}
 .mailReferences summary:focus-visible,.readerAttachments a:focus-visible {outline:2px solid var(--mail-accent);outline-offset:3px;border-radius:3px}
+
+/* Webmail: ações e filtros seguem a Agenda sem alterar cores das contas. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .panel :is(.accountBar,.actions,.filters,.tools){min-width:0;max-width:100%;flex-wrap:wrap;gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .panel .filters>label{min-width:0;max-width:100%}
+ :global(html:not([data-proar-high-contrast="true"])) .panel .identity>div{min-width:0;overflow-wrap:anywhere}
+}
+@media screen and (min-width:761px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .panel .filters{align-items:flex-end;margin-bottom:var(--proar-density-section,12px)}
+ :global(html:not([data-proar-high-contrast="true"])) .panel .filters input[type=search]{min-height:var(--proar-density-control,34px);height:var(--proar-density-control,34px);padding:5px 8px;box-sizing:border-box}
+ :global(html:not([data-proar-high-contrast="true"])) .panel :is(.accountBar,.actions,.filters,.tools)>button{min-height:var(--proar-density-action,34px);padding:5px 10px;max-width:100%;white-space:normal}
+ :global(html:not([data-proar-high-contrast="true"])) .panel .accountBar{padding:8px 10px;margin-bottom:var(--proar-density-section,12px)}
+}
+@media screen and (pointer:coarse) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .panel .filters :is(input[type=search],button){min-height:var(--proar-density-touch,44px)!important}
+}
+
+/* Distinguish persisted mailboxes from temporary sessions without exposing credentials. */
+.account .accountPersistence{font-size:10px;white-space:nowrap;font-weight:650;opacity:.85}
+.syncNotice{display:block;overflow-wrap:anywhere;font-size:12px;margin:4px 0;color:inherit}

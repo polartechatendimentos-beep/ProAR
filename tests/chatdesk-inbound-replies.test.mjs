@@ -320,7 +320,7 @@ test('reception diagnosis is read-only, scoped, and never exposes provider crede
   const file = new URL('../app/api/atendimento/recebimento/route.ts', import.meta.url);
   const source = stripTypeScriptTypes(await readFile(file,'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
   const secret='fixture-secret'.repeat(3),companyId='fixture-a';
-  let admin=true,correctHook=true,providerFails=false,providerCalls=0;
+  let admin=true,correctHook=true,providerFails=false,providerCalls=0,providerIncomplete=false;
   const at='2026-12-13T12:13:00.000Z';
   const handle=runInNewContext(source+'\nGET',{
     URL,process:{env:{PROAR_WHATSAPP_WEBHOOK_BASE_URL:'https://proar.online'}},tenantSlugFromHost,chatWebhookToken,
@@ -332,6 +332,7 @@ test('reception diagnosis is read-only, scoped, and never exposes provider crede
       assert.equal(config.id,companyId);providerCalls++;
       assert.ok(['instance/connectionState','webhook/find'].includes(action));
       if(providerFails)throw Error('provider offline');
+      if(providerIncomplete)return {};
       return action==='instance/connectionState'?{instance:{state:'open'}}:{webhook:{enabled:true,url:'https://empresa-a.proar.online/api/whatsapp/web/events/fixture-a',headers:{'x-proar-webhook-secret':correctHook?chatWebhookToken(companyId,secret):'invalid'},events:['MESSAGES_UPSERT','MESSAGES_UPDATE'],byEvents:false}};
     },
     listFullVisibleChats:async(id,actor,offset,limit)=>{
@@ -347,7 +348,10 @@ test('reception diagnosis is read-only, scoped, and never exposes provider crede
   assert.doesNotMatch(JSON.stringify(valid),/private-key-fixture|private-message-fixture|fixture-secret|x-proar-webhook-secret/);
   correctHook=false;
   assert.equal((await check('https://empresa-a.proar.online')).body.webhook,'needs_setup');
-  providerFails=true;
+  providerIncomplete=true;
+  const incomplete=await check('https://empresa-a.proar.online');
+  assert.equal(incomplete.body.connection,'unknown');assert.equal(incomplete.body.webhook,'unknown');
+  providerIncomplete=false;providerFails=true;
   const failed=await check('https://empresa-a.proar.online');
   assert.equal(failed.body.connection,'unknown');assert.equal(failed.body.webhook,'unknown');
   const calls=providerCalls;

@@ -558,3 +558,44 @@
  }
  :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .heroBottom{margin-top:12px;padding-top:9px}
 }
+
+/* Mesma proporção visual, preservando alvos de toque do técnico. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) :is(.header,.headerRight,.orderToolbar){flex-wrap:wrap;min-width:0;gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .brandIcon{flex-shrink:0}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .brand>span:last-child{min-width:0;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .homeSummary{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .homeSummary button{min-width:0;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .orderToolbar :is(button,select){min-height:var(--proar-density-touch,44px);max-width:100%;box-sizing:border-box}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .formLabel :is(input,select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+}
+
+/* Ordem em campo: nome do cliente em primeiro plano; a próxima ação mantém contexto
+ * ao rolar sem retirar nenhum controle obrigatório. */
+.orderScreen .back{margin-bottom:8px;min-height:44px}
+.orderScreen .osIdentity{padding:10px 12px}
+.orderScreen .osIdentity .osCustomer{font-size:1.15rem;font-weight:850;display:block;line-height:1.25;margin:4px 0;color:inherit;overflow-wrap:anywhere}
+.osServiceSummary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.9rem}
+.osTimeSummary{color:var(--field-muted,#a9bfce);font-size:.78rem;font-variant-numeric:tabular-nums}
+.orderScreen .osDisclosure{margin:4px 0;padding:2px 0}
+.orderScreen .osDisclosure summary{min-height:44px;line-height:1.35;display:flex;align-items:center;gap:6px}
+.orderScreen .osDisclosure summary::before{content:"›";font-size:1.1em}
+.orderScreen .osDisclosure[open] summary::before{transform:rotate(90deg)}
+.orderScreen .orderEditor{margin-block:10px;padding:12px}
+.orderScreen .orderEditor>h2{margin:0 0 6px;font-size:1rem}
+.orderScreen .orderEditor>.syncBanner{margin-block:4px;padding:6px 8px}
+.orderScreen .fieldJourneyActions{margin:8px 0;gap:6px}
+.orderScreen .fieldJourneyAction{padding:8px;gap:6px;grid-template-columns:28px minmax(0,1fr)}
+.orderScreen .fieldJourneyIcon{width:26px;height:26px}
+.orderScreen .fieldJourneyAction button{margin:0;min-height:44px;padding:7px}
+.orderScreen .osStepNav{margin:6px 0}
+.orderScreen .osActionContext{font-size:.78rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orderScreen .osStepPanel .formLabel{margin-block:8px}
+@media(max-width:560px){
+  .orderScreen .fieldJourneyActions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .orderScreen .fieldJourneyAction{grid-template-columns:minmax(0,1fr);align-items:start}
+  .orderScreen .fieldJourneyIcon{display:none}
+  .orderScreen .fieldJourneyAction button{align-self:end;min-width:0;overflow-wrap:anywhere;font-size:.78rem}
+}
+@media(max-width:350px){.orderScreen .fieldJourneyActions{grid-template-columns:1fr}}
+@media(forced-colors:active){.orderScreen .fieldJourneyIcon{display:grid}}

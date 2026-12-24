@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { automaticFieldEvidence, fieldOrderStepFor, fieldOrderSteps } from "../lib/mobile-order-steps.ts";
 import { mobileChecklist } from "../lib/mobile-service-checklists.ts";
+import { fieldDateTime,hasFieldDraftChanges } from "../lib/mobile-field-presentation.ts";
 
 test("requisitos continuam acessíveis na etapa certa e sem confirmação manual duplicada",()=>{
  const ids=fieldOrderSteps.map(item=>item.id);
@@ -53,9 +54,10 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
   "@/lib/mobile-order-steps":{fieldOrderSteps,fieldOrderStepFor,automaticFieldEvidence},
   "@/lib/mobile-service-checklists":{mobileChecklist},
   "@/lib/mobile-experience":{equipmentInspection:()=>[]},
+  "@/lib/mobile-field-presentation":{fieldDateTime,hasFieldDraftChanges},
   "@/lib/mobile-report-details":{fieldMeasurements:[],reportTemplates:[]},
  };
- const component=Object.fromEntries(["FieldServicePicker","FieldPhotoComparison","LocalFieldAssistant","FieldPhotoCollection","FieldAttendanceControls","FieldOrderTools"].map(name=>[name,()=>null]));
+ const component=Object.fromEntries(["FieldServicePicker","FieldPhotoComparison","LocalFieldAssistant","FieldPhotoCollection","FieldAttendanceControls","FieldOrderTools","FieldEquipmentRegistration","FieldEquipmentLookup"].map(name=>[name,()=>null]));
  const module={exports:{}};
  runInNewContext(output,{exports:module.exports,module,require:name=>{
   if(name==="react"||name==="react/jsx-runtime"||name==="lucide-react")return require(name);
@@ -73,6 +75,8 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
  assert.match(begun,/<section class="osStepPanel" aria-label="Execução">/);
  assert.match(begun,/<section hidden="" class="osStepPanel" aria-label="Conclusão">/);
  assert.match(begun,/>Registrar execução<\/button>/);
+ assert.match(begun,/Registrado • 26\/11\/2026,? 16:00/);
+ assert.doesNotMatch(begun,/2026-11-26T19:00:00Z/);
  const primaryBar = html => html.match(/aria-label="Próxima ação da OS">([\s\S]*?)<\/div>/)?.[1] || "";
  for(const view of [first,begun,render("2026-11-26T19:00:00Z",{},{"initialStep":"conclusao"})]) {
   assert.equal((primaryBar(view).match(/<button /g)||[]).length,1);

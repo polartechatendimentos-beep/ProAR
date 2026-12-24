@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCheck2, FileClock, FileText, Landmark, ReceiptText, RefreshCw, Settings, ShieldCheck } from "lucide-react";
+import { fiscalReviewState } from "@/lib/operational-review-queue";
 import { fiscalCorrection, fiscalPreflight } from "@/lib/fiscal-preflight";
 import type { FiscalValidationIssue } from "@/lib/fiscal-validation";
 import { notifyError, notifySuccess } from "@/lib/ui-feedback";
@@ -80,12 +81,14 @@ export function FiscalWorkspace({
   ];
   const authorized=fiscalRecords.filter(item=>/autorizad|emitid|faturad/i.test(String(item.status??""))||item.invoiceNumber).length;
   const rejected=fiscalRecords.filter(item=>/rejeitad|erro|cancelad/i.test(String(item.status??""))).length;
-  const pending=finance.filter(item=>/pronto para faturar|aguardando emiss|pendente/i.test(`${item.status??""} ${item.description??""}`)).length
+  const pendingFinancial=finance.filter(item=>/pronto para faturar|aguardando emiss|pendente/i.test(`${item.status??""} ${item.description??""}`)).length
     + commitments.filter(item=>/pronto para faturar/i.test(String(item.status??""))).length;
-  const completedServices=serviceOrders.filter(item=>/conclu[ií]da/i.test(String(item.status??"")));
   const certificateOk=config?.certificate?.status==="Válido";
 
-  const nfseCandidates=useMemo(()=>completedServices.filter(item=>!item.invoiceNumber),[serviceOrders]);
+  const nfseReview=serviceOrders.map(item=>({item,state:fiscalReviewState(item,fiscalRecords)}));
+  const nfseCandidates=nfseReview.filter(({state})=>state==="pending").map(({item})=>item);
+  const nfseBlocked=nfseReview.filter(({state})=>state==="review"||state==="processing");
+  const pending=nfseCandidates.length+nfseBlocked.length;
   const nfceCandidates=useMemo(()=>sales.filter(item=>!item.invoiceNumber&&item.status!=="Aguardando conferência"&&((item.purchaseItems??[]).some((x:FiscalRecord)=>x.kind==="Produto")||item.kind==="Produto")),[sales]);
   const nfeCandidates=useMemo(()=>sales.filter(item=>!item.invoiceNumber&&item.status!=="Aguardando conferência"),[sales]);
 
@@ -111,7 +114,7 @@ export function FiscalWorkspace({
     </div>
 
     <div className="fiscal-kpis">
-      <article><FileClock size={19}/><div><small>PENDENTES</small><strong>{pending}</strong><span>aguardando fluxo fiscal</span></div></article>
+      <article><FileClock size={19}/><div><small>PENDENTES</small><strong>{pending}</strong><span>OS a revisar • {pendingFinancial} título(s)/empenho(s) em revisão</span></div></article>
       <article><FileCheck2 size={19}/><div><small>AUTORIZADAS</small><strong>{authorized}</strong><span>documentos confirmados</span></div></article>
       <article><AlertTriangle size={19}/><div><small>REJEIÇÕES / ERROS</small><strong>{rejected}</strong><span>requerem tratamento</span></div></article>
       <article className={certificateOk?"ok":"warning"}><ShieldCheck size={19}/><div><small>CERTIFICADO A1</small><strong>{loading?"...":certificateOk?"Válido":"Verificar"}</strong><span>{config?.certificate?.daysToExpiry!=null?`${config.certificate.daysToExpiry} dia(s) restantes`:"configuração fiscal"}</span></div></article>
@@ -126,6 +129,7 @@ export function FiscalWorkspace({
       <article><div className="fiscal-card-icon"><RefreshCw size={20}/></div><div><small>DISTRIBUIÇÃO</small><h3>NF-e destinadas / DF-e</h3><p>Consulta de documentos destinados ao CNPJ da empresa usando certificado e provedor configurados.</p><button onClick={()=>setTab("DF-e")}>Consultar DF-e</button></div></article>
       <section className="fiscal-config-summary">
         <header><div><b>Saúde da configuração fiscal</b><small>Os dados sensíveis permanecem no cofre fiscal.</small></div><button onClick={()=>void loadConfig()}><RefreshCw size={14}/> Atualizar</button></header>
+        {!loading&&!config&&<p role="alert">Configuração indisponível: não foi possível confirmar o ambiente, certificado ou integração. Nenhuma transmissão foi realizada.</p>}{!loading&&config&&!certificateOk&&<p role="status">Revise o certificado no cadastro fiscal e confirme o provedor, ambiente e regime antes de emitir. Nenhum documento é autorizado apenas por esta tela.</p>}
         <div><span className={certificateOk?"ok":"warn"}><i/>{certificateOk?"Certificado A1 válido":"Certificado A1 não confirmado"}</span><span><i/>Ambiente: {config?.company?.environment||"não informado"}</span><span><i/>Regime: {config?.company?.taxRegime||"não informado"}</span><span><i/>CSC NFC-e: {config?.nfce?.cscConfigured?"configurado":"não confirmado"}</span></div>
       </section>
     </div>}
@@ -142,7 +146,8 @@ export function FiscalWorkspace({
           </>}
         </div>
       </section>}
-      {candidateRows.length?<div className="table-wrap"><table><thead><tr><th>ORIGEM</th><th>CLIENTE</th><th>DESCRIÇÃO</th><th>VALOR</th><th>SITUAÇÃO</th></tr></thead><tbody>{candidateRows.map(item=><tr key={item.id}><td><b>{item.id}</b></td><td>{item.client||"—"}</td><td>{item.service||item.name||item.description||"—"}</td><td>{Number(item.total??item.value??0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</td><td><button type="button" className="outline-btn" disabled={!config||loading||reviewing} aria-label={`Validar ${tab} de ${item.id}`} onClick={()=>void reviewCandidate(tab,item)}><FileCheck2 size={14}/> Validar {tab}</button></td></tr>)}</tbody></table></div>:<div className="fiscal-empty"><CheckCircle2 size={24}/><b>Nenhum documento pendente nesta fila.</b><span>Novas operações elegíveis aparecerão automaticamente aqui.</span></div>}
+      {candidateRows.length?<div className="table-wrap"><table><thead><tr><th>ORIGEM</th><th>CLIENTE</th><th>DESCRIÇÃO</th><th>VALOR</th><th>SITUAÇÃO</th></tr></thead><tbody>{candidateRows.map(item=><tr key={item.id}><td><b>{item.id}</b></td><td>{item.client||"—"}</td><td>{item.service||item.name||item.description||"—"}</td><td>{Number(item.total??item.value??0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</td><td><button type="button" className="outline-btn" disabled={!config||loading||reviewing} aria-label={`Validar ${tab} de ${item.id}`} onClick={()=>void reviewCandidate(tab,item)}><FileCheck2 size={14}/> Validar {tab}</button></td></tr>)}</tbody></table></div>:<div className="fiscal-empty"><CheckCircle2 size={24}/><b>Nenhum documento elegível nesta fila.</b><span>Novas operações elegíveis aparecerão automaticamente aqui. Registros com situação incerta devem ser revisados separadamente.</span></div>}
+      {tab==="NFS-e"&&nfseBlocked.length>0&&<section className="fiscal-flow-note" aria-label="OS com situação fiscal a conferir"><AlertTriangle size={19}/><div><h4>{nfseBlocked.length} OS precisam de conferência do estado fiscal</h4><p>Não repetir emissão sem confirmar o documento anterior, ou o motivo de ausência de cobrança.</p><ul>{nfseBlocked.map(({item,state})=><li key={item.id}><b>{item.id}</b> · {state==="processing"?"Aguardando processamento/contingência":"Revisar documento, situação ou motivo de ausência de cobrança"}</li>)}</ul></div></section>}
       <div className="fiscal-flow-note"><ShieldCheck size={17}/><span><b>Fluxo protegido</b><small>Pré-validar → Transmitir → Processando/Autorizada/Rejeitada → armazenar XML, protocolo e representação fiscal.</small></span></div>
     </div>}
 

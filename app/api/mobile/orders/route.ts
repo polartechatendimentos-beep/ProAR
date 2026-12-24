@@ -30,6 +30,7 @@ export async function POST(request:NextRequest) {
     if(!/^[A-Za-z0-9_-]{8,100}$/.test(command.requestId||"")||!Number.isInteger(command.expectedVersion)||command.expectedVersion<0)throw new FieldSupportError("Operação inválida.");
     if(!/^[a-f0-9]{64}$/.test(command.expectedToken||""))throw new FieldSupportError("Atualize os dados da OS antes de salvar.",409);
     const fingerprint=createHash("sha256").update(JSON.stringify({command,username:session.username})).digest("hex");
+    const confirmationOnly=request.headers.get("x-proar-confirmation-only")==="1";
     for(let attempt=0;attempt<3;attempt++){
       const c=await routeContext(session);
       const state=c.state as ErpState;
@@ -40,6 +41,8 @@ export async function POST(request:NextRequest) {
         if(!confirmed||!assignedToSession(confirmed,{...session,employeeId:c.actor?.employeeId}))throw new FieldSupportError("OS não disponível para este perfil.",403);
         return reply({saved:true,replay:true,orderId:command.orderId,version:confirmed.fieldVersion,item:fieldCatalogReceipt(confirmed,command.action,"serviceId" in command?command.serviceId:undefined),status:confirmed.status,equipmentIds:confirmed.equipmentIds||[],completedAt:confirmed.checkOutAt||null});
       }
+      // Confirmation-only never falls through to a mutation if the original receipt is absent.
+      if(confirmationOnly)return reply({error:"O servidor ainda não registrou a confirmação desta operação. O rascunho permanece no aparelho."},404);
       if(technicianRole(session.role))await activeJourneyContext(session);
       if(Object.keys(state._mobileFieldOps||{}).length>=10000)throw new FieldSupportError("Limite de auditoria mobile atingido. Solicite arquivamento.",409);
       const order=(state.serviceOrders||[]).find(item=>item.id===command.orderId);if(!order)throw new FieldSupportError("Esta OS não está disponível para edição no Mobile. Abra a ordem no ProAR principal ou fale com o responsável.",404);

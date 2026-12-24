@@ -7,6 +7,7 @@ import { dashboardOrderPeriodStart, matchesDashboardOrderScope, type DashboardOr
 import { orderVisualTone } from "@/lib/proar-visual-status";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
+import {readDashboardAttendanceQueue,dashboardAttendanceQueueLabel,type DashboardAttendanceQueue} from "@/lib/dashboard-attendance-queue";
 import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
 import { OverduePanel } from "./OverduePanel";
 
@@ -33,17 +34,31 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
   const [status, setStatus] = useState("Todos");
   const today = new Date();
   const todayIso = agendaToday(today);
-  const [attendance,setAttendance]=useState<{day:string; total:number; complete:boolean}|null>(null);
+  const [attendance,setAttendance]=useState<DashboardAttendanceQueue|null>(null);
   const [attendanceError,setAttendanceError]=useState(false);
   useEffect(()=>{
     if(!isAdmin)return;
     const controller=new AbortController();
-    void fetch("/api/atendimento/pendencias",{signal:controller.signal,cache:"no-store"}).then(async response=>{
-      if(!response.ok)throw new Error("Fila indisponível");
-      const digest=await response.json() as DailyActionableDigest;
-      if(!controller.signal.aborted)setAttendance({day:digest.today,total:digest.conversations.total,complete:digest.complete});
-    }).catch(()=>{if(!controller.signal.aborted)setAttendanceError(true);});
-    return ()=>controller.abort();
+    let inFlight=false;
+    const refresh=async()=>{
+      if(inFlight||controller.signal.aborted||document.visibilityState==="hidden")return;
+      inFlight=true;
+      try{
+        const response=await fetch("/api/atendimento/pendencias",{signal:controller.signal,cache:"no-store"});
+        if(!response.ok)throw new Error("Fila indisponível");
+        const digest=await response.json() as DailyActionableDigest & {queue?: {waiting:number; complete:boolean}|null};
+        if(!controller.signal.aborted){
+          const queue=readDashboardAttendanceQueue(digest.today,digest.queue);
+          setAttendance(queue);setAttendanceError(!queue);
+        }
+      }catch{if(!controller.signal.aborted){setAttendance(null);setAttendanceError(true);}}
+      finally{inFlight=false;}
+    };
+    void refresh();
+    const interval=window.setInterval(()=>void refresh(),60000);
+    const onVisibility=()=>void refresh();
+    document.addEventListener("visibilitychange",onVisibility);
+    return ()=>{controller.abort();window.clearInterval(interval);document.removeEventListener("visibilitychange",onVisibility);};
   },[isAdmin,todayIso]);
   const startOfPeriod = dashboardOrderPeriodStart(todayIso,period);
   const scopeFor = (filters:DashboardOrderFilter):DashboardOrderScope => ({filters,today:todayIso,since:startOfPeriod,technician,status});
@@ -111,11 +126,12 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
     { label:"Financeiro", module:"Financeiro", accent:"emerald", caption:"Caixa e lançamentos", icon:WalletCards },
     { label:"Relatórios", module:"Relatórios", accent:"violet", caption:"PDF e indicadores", icon:FileChartColumn },
   ];
+  const metricsReady=dataStatus==="synced"||dataStatus==="offline";
   const dashboardStats = [
     { icon: ClipboardList, filter:"Em aberto", label: "OS em aberto", note: "Por data agendada no período", tone: "blue", accent: "cyan", trend: period },
     { icon: Activity, filter:"Em andamento", label: "Em andamento", note: "Por data agendada no período", tone: "cyan", accent: "violet", trend: period },
     { icon: CheckCircle2, filter:"Concluídas", label: "Concluídas", note: "Por data agendada no período", tone: "green", accent: "emerald", trend: period },
-    { icon: AlertTriangle, filter:"Atrasadas", label: "Atrasadas", note: overdueCount ? "Abertas com data anterior a hoje" : "Nenhuma OS atrasada", tone: "red", accent: overdueCount ? "rose" : "neutral", trend: "Até ontem" },
+    { icon: AlertTriangle, filter:"Atrasadas", label: "Atrasadas", note: !metricsReady ? "Aguardando leitura" : overdueCount ? "Abertas com data anterior a hoje" : "Nenhuma OS atrasada", tone: "red", accent: overdueCount ? "rose" : "neutral", trend: "Até ontem" },
   ] as const;
   const dataLabels = {synced:"Dados sincronizados",syncing:"Sincronizando dados",offline:"Dados locais",pending:"Aguardando sincronização"};
   const visibleShortcuts = roleShortcuts.filter(item=>canNavigate(item.module));
@@ -135,11 +151,10 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
     </section>}
     <section className="stat-grid" aria-label="Indicadores das ordens de serviço">{dashboardStats.map(({icon: Icon, filter, label, note, tone, accent, trend}) => {
       const content=<><span className="stat-top"><span className={`stat-icon ${tone}`}><Icon size={21} strokeWidth={1.8} aria-hidden="true"/></span><span className={`trend ${tone}`}>{trend}</span></span>
-        <span className="stat-value"><strong>{String(countFor(filter)).padStart(2,"0")}</strong><span>{label}</span></span><small>{note}</small></>;
+        <span className="stat-value"><strong>{metricsReady?String(countFor(filter)).padStart(2,"0"):"—"}</strong><span>{label}</span></span><small>{note}</small></>;
       const className=`stat-card dashboard-order-card ${tone}`;
       return onOrderFilter ? <button type="button" className={className} data-dashboard-accent={accent} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} data-dashboard-accent={accent} key={filter}>{content}</article>;
     })}</section>
-    <OverduePanel serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} modules={modules as unknown as Record<string,Record<string,unknown>[]>} onOpen={onPendingSelect} onReschedule={onRescheduleOrder} onShowAllOrders={onOrderFilter?()=>onOrderFilter(scopeFor("Atrasadas")):undefined} onShowAllTitles={canNavigate("Financeiro")?()=>onNavigate("Financeiro"):undefined}/>
     <section className="content-grid">
       <div className="panel orders-panel dashboard-today-orders" data-dashboard-accent="cyan">
         <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button type="button" className="dashboard-today-agenda" onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>
@@ -169,26 +184,27 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
             ))}
           </ul>
         </>}
-        {!todayOrders.length && <div className="linked-empty"><CalendarDays size={22}/><h4>Nenhum atendimento para hoje</h4><p>As ordens com data agendada aparecerão aqui.</p></div>}
+        {!todayOrders.length && <div className="linked-empty"><CalendarDays size={22}/><h4>{metricsReady?"Nenhum atendimento para hoje":"Conferindo a agenda…"}</h4><p>{metricsReady?"As ordens com data agendada aparecerão aqui.":"Aguarde a leitura dos registros antes de interpretar a agenda."}</p></div>}
       </div>
       <aside className="side-stack">
         <div className="panel financial" data-dashboard-accent="emerald">
-          <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
-          <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{moneyDashboard(predictedResult)}</strong><span><TrendingUp size={12}/> {period}</span></div>
-          <div className="finance-split"><div><span className="money-icon green" data-dashboard-accent="emerald"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{moneyDashboard(receivableOpen)}</strong></div><div><span className="money-icon red" data-dashboard-accent="rose"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{moneyDashboard(payableOpen)}</strong></div></div>
+          <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{!metricsReady?"Aguardando leitura":financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
+          <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{metricsReady?moneyDashboard(predictedResult):"—"}</strong><span><TrendingUp size={12}/> {period}</span></div>
+          <div className="finance-split"><div><span className="money-icon green" data-dashboard-accent="emerald"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{metricsReady?moneyDashboard(receivableOpen):"—"}</strong></div><div><span className="money-icon red" data-dashboard-accent="rose"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{metricsReady?moneyDashboard(payableOpen):"—"}</strong></div></div>
           <div className="finance-split" aria-label="Situação dos vencimentos">
-            <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos</small><strong>{overdueFinancialCount}</strong></div>
-            <div><span className="money-icon" data-dashboard-accent="amber"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{dueTodayFinancialCount}</strong></div>
+            <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos</small><strong>{metricsReady?overdueFinancialCount:"—"}</strong></div>
+            <div><span className="money-icon" data-dashboard-accent="amber"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{metricsReady?dueTodayFinancialCount:"—"}</strong></div>
           </div>
         </div>
         <div className="panel alerts" data-dashboard-accent="amber">
           <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Somente o que precisa de atenção agora.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{workItems.length} ação(ões)</button></div>
           {isAdmin&&<a className="outline-btn compact" href="/atendimento/pendencias">
-            {attendance&&attendance.day===todayIso?(`${attendance.total} conversa(s) sem resposta${attendance.complete?"":" • consulta parcial"}`):attendanceError?"Conferir fila do WhatsApp":"Conferindo fila do WhatsApp…"}
+            {dashboardAttendanceQueueLabel(attendance,todayIso,attendanceError)}
           </a>}
-          {workItems.length ? <div className="workday-list">{workItems.map(item=><button key={item.id} className={item.tone} onClick={()=>onPendingSelect(item)}><i/><span><b>{item.title}</b><small>{item.detail}</small></span><ChevronRight size={15}/></button>)}</div> : <div className="linked-empty"><CheckCircle2 size={22}/><h4>Tudo certo por aqui</h4><p>Não há ações operacionais pendentes.</p></div>}
+          {workItems.length ? <div className="workday-list">{workItems.map(item=><button key={item.id} className={item.tone} onClick={()=>onPendingSelect(item)}><i/><span><b>{item.title}</b><small>{item.detail}</small></span><ChevronRight size={15}/></button>)}</div> : <div className="linked-empty"><CheckCircle2 size={22}/><h4>{metricsReady?"Tudo certo por aqui":"Conferindo pendências…"}</h4><p>{metricsReady?"Não há ações operacionais pendentes.":"Aguarde a leitura dos dados."}</p></div>}
         </div>
       </aside>
     </section>
+    <OverduePanel serviceOrders={serviceOrders as unknown as Record<string,unknown>[]} modules={modules as unknown as Record<string,Record<string,unknown>[]>} onOpen={onPendingSelect} onReschedule={onRescheduleOrder} onShowAllOrders={onOrderFilter?()=>onOrderFilter(scopeFor("Atrasadas")):undefined} onShowAllTitles={canNavigate("Financeiro")?()=>onNavigate("Financeiro"):undefined}/>
   </div>;
 }

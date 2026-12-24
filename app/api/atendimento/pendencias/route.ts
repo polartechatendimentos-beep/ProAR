@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getOperationalState } from "../../state/route";
-import { chatAccess, chatDb, chatPrefix, chatSettings } from "../../../../lib/chatdesk-store";
+import { chatAccess, chatDb, chatPrefix, chatSettings, listChats } from "../../../../lib/chatdesk-store";
 import { databaseFetch } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { dailyActionableDigest, digestDayStart } from "../../../../lib/daily-actionable-digest";
+import { loadedChatdeskQueue } from "@/lib/chatdesk-summary";
 import type { ChatConversation } from "../../../../lib/chatdesk-local";
 import type { AccessState } from "../../../../lib/state-access";
 
@@ -44,14 +45,15 @@ export async function GET(request: NextRequest) {
   if (!access?.actor.admin || !access.session.companyId) return reply({ error: "O fechamento está disponível para administradores da empresa." }, 403);
   try {
     const now = new Date();
-    const [stateResponse, recent, settings] = await Promise.all([
+    const [stateResponse, recent, settings, queue] = await Promise.all([
       getOperationalState(request),
       readRecentChats(access.companyId, digestDayStart(now)),
       chatSettings(access.companyId),
+      listChats(access.companyId,access.actor,0,pageSize).then(page=>loadedChatdeskQueue(page.items,now.getTime(),page.hasMore)).catch(()=>null),
     ]);
     const result: { state?: AccessState } = await stateResponse.json();
     if (!stateResponse.ok || !result.state) return reply({ error: "Não foi possível conferir orçamento e agenda da empresa." }, 503);
-    return reply(dailyActionableDigest({ ...recent, pilotPhone: settings.botTestPhone, orders: result.state.serviceOrders || [], quotes: result.state.moduleRecords?.["Orçamentos"] || [], sales: result.state.moduleRecords?.["Vendas"] || [] }, now));
+    return reply({...dailyActionableDigest({ ...recent, pilotPhone: settings.botTestPhone, orders: result.state.serviceOrders || [], quotes: result.state.moduleRecords?.["Orçamentos"] || [], sales: result.state.moduleRecords?.["Vendas"] || [] }, now),queue});
   } catch {
     return reply({ error: "Não foi possível conferir todas as pendências da empresa agora." }, 503);
   }

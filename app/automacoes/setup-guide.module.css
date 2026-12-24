@@ -1,0 +1,9 @@
+/* Onboarding operacional, sem ativação nem salvamento automático. */
+.setupGuide{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-block:10px;padding:12px;border:1px solid var(--ux-border,#29445b);border-radius:12px;background:var(--ux-panel,#0c2435);color:var(--ux-text,inherit)}
+.setupGuide h2{font-size:1rem;margin:0 0 4px}
+.setupGuide p{font-size:.83rem;margin:0 0 4px;line-height:1.45;overflow-wrap:anywhere}
+.setupGuide a{text-decoration:underline;color:inherit}
+.setupChoices{display:flex;flex-wrap:wrap;gap:6px}
+.setupChoices button{padding:7px 10px;min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;font:inherit;font-size:.82rem;border-radius:8px;border:1px solid var(--ux-border,#29445b);background:var(--ux-soft,transparent);color:inherit;text-align:start;cursor:pointer}
+.setupChoices button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(min-width:901px) and (pointer:fine){.setupChoices button{min-height:34px}}

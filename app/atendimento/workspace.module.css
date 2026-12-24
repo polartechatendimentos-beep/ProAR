@@ -1835,3 +1835,45 @@
   padding:6px 10px;gap:6px;
  }
 }
+
+/* Alinhamento comum: quebra cabeçalhos antes de sobrepor ações. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.header,.headerActions,.chatHeader,.filters){flex-wrap:wrap;min-width:0;gap:var(--proar-density-gap,8px)}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.header,.headerActions,.chatHeader,.chatIdentity,.operator)>div{min-width:0;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .headerActions{flex-shrink:1;max-width:100%}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.company,.operator,.chatIdentity){min-width:0;max-width:100%;overflow-wrap:anywhere}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.company,.operator,.chatIdentity)>svg{flex-shrink:0}
+}
+@media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .header{padding:8px 12px;margin-bottom:var(--proar-density-section,12px)}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .filters select{min-height:var(--proar-density-control,34px);flex:1 1 100px;max-width:100%}
+}
+@media screen and (pointer:coarse) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.filters,.headerActions) :is(select,button){min-height:var(--proar-density-touch,44px)!important}
+}
+
+/* Audit: channel labels and counts remain distinct even with a narrow inbox column. */
+.workspace .channelFilters button {min-width:0;max-width:100%;white-space:normal}
+.workspace .channelFilters button .channelLabel {min-width:0;overflow-wrap:anywhere}
+@media screen {
+ .workspace.workspace .withInboxRail .channelFilters button {
+  display:grid!important;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;
+  gap:2px!important;min-height:42px;padding:4px 2px!important;line-height:1.15;overflow:hidden;
+ }
+ .workspace.workspace .withInboxRail .channelFilters button svg {display:none}
+ .workspace.workspace .withInboxRail .channelFilters .channelCount {display:inline-block;min-width:0;max-width:100%;font-size:10px;margin:0}
+ .workspace.workspace .queueList .priorityBar {flex-wrap:wrap;gap:4px;padding:4px}
+ .workspace.workspace .queueList .priorityBar strong {flex:1 1 90px;min-width:0;overflow-wrap:anywhere}
+ .workspace.workspace .queueList .priorityBar small {flex:1 1 100%;margin:0;white-space:normal}
+ .workspace.workspace .queueList .contactBody>small {padding-block:2px;margin-block:2px;line-height:1.25}
+ .workspace.workspace .queueList .contactBody .previewLine {margin-block:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .workspace .queueList .contactBody .mediaKind {font-size:inherit;color:var(--muted);display:inline;padding:0;margin:0}
+}
+@media screen and (pointer:coarse) {
+ .workspace.workspace .withInboxRail .channelFilters button {min-height:44px!important}
+}
+.receptionHealth {border:1px solid var(--line);border-inline-start:4px solid #7dd3fc;border-radius:8px;background:var(--surface-soft);padding:8px 12px}
+.receptionHealth[data-status-tone=warning] {border-inline-start-color:#f59e0b}
+.receptionHealth[data-status-tone=error] {border-inline-start-color:#f43f5e}
+.receptionHealth p {margin:5px 0 0}
+.digestQueueStatus {padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);margin:10px 0}

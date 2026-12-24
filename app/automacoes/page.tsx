@@ -15,6 +15,7 @@ import AutomationCopilot from "./AutomationCopilot";
 import WorkOperationsInsight from "./WorkOperationsInsight";
 import {customerLifecycleTemplates} from "@/lib/automation-lifecycle-templates";
 import styles from "./automation.module.css";
+import guide from "./setup-guide.module.css";
 import type {Definition,Trigger,Condition,Action} from "@/lib/automation-production";
 
 type Flow=Definition&{id:string};
@@ -68,12 +69,25 @@ export default function AutomationPage(){
   }
   function reset(t=blank()){setEditing(null);setDraft(t);setNotice("");}
   const saved=flows.find(f=>f.id===editing);
+  // Suggestions only load a disabled, editable draft; they never save or execute.
+  const firstSetupNames=["Ordem de serviço: conferir agendamento","Pós-venda: OS concluída","Financeiro: revisar recebimento vencido","PMOC: planejar manutenção"];
+  const setupChoices=firstSetupNames.flatMap(name=>{
+    const model=templates.find(t=>t.name===name);
+    return model&&!flows.some(flow=>flow.name.trim().toLocaleLowerCase("pt-BR")===name.toLocaleLowerCase("pt-BR"))?[model]:[];
+  });
+
   return <main className={styles.shell}>
     <Link className={styles.back} href="/"><ArrowLeft size={17}/> Voltar ao ProAR</Link>
     <header className={styles.hero}><div><small>CENTRAL DE GESTÃO • POLARTECH</small><ProarModuleTitle icon={Workflow} moduleName="Automações">Automação Inteligente</ProarModuleTitle><p>Fluxos internos, tarefas e aprovações com dados reais do ERP.</p></div><div className={styles.actions}><button disabled={!loaded||busy} onClick={()=>reset()}><Plus size={17}/> Novo fluxo</button></div></header>
     <nav className={styles.moduleNav} aria-label="Centrais de automação"><Link href="/automacoes/minhas-tarefas">Minhas tarefas</Link><Link href="/automacoes/rpa">Robôs RPA</Link><Link href="/automacoes/dossies">Dossiês de licitações</Link><Link href="/automacoes/certidoes">Certidões</Link><Link href="/automacoes/contratos">Contratos privados</Link><Link href="/automacoes/gestao">Fiscal e integrações</Link><Link href="/automacoes/ged">Gestão documental</Link><Link href="/automacoes/relacionamento">Pós-venda e cobranças</Link></nav>
     {error&&<p role="alert" className={styles.error}>{error}</p>}{notice&&<p role="status" className={styles.notice}>{notice}</p>}
     {!loaded?<section className={styles.panel}><p>{error?"Entre com a conta administrativa da PolarTech para acessar a central.":"Carregando central..."}</p><button onClick={()=>void load().catch(e=>setError(e.message))}>Tentar novamente</button></section>:<>
+      <section className={guide.setupGuide} aria-label="Preparação da automação operacional">
+        <div><h2>{flows.some(f=>f.enabled)?"Próximos passos das automações":"Comece pelas automações internas"}</h2>
+        <p>Os fluxos deste ERP criam tarefas e aprovações internas. As respostas e mensagens do WhatsApp usam uma configuração separada na <Link href="/atendimento">Central de Atendimento</Link>. Fluxo cadastrado não comprova execução.</p>
+        {setupChoices.length>0&&<p>Escolha um modelo para revisar o gatilho, as condições e a ação. Os modelos iniciam desativados; eventos anteriores à ativação não são processados retroativamente.</p>}</div>
+        {setupChoices.length>0&&<div className={guide.setupChoices}>{setupChoices.map(model=><button type="button" disabled={busy} key={model.name} onClick={()=>reset({...model,enabled:false})}>{model.name}</button>)}</div>}
+      </section>
       <div className={styles.metrics}>{[[flows.length,"Fluxos"],[flows.filter(f=>f.enabled).length,"Ativos"],[summary.approvals,"Aprovações pendentes"],[summary.tasks,"Tarefas pendentes"]].map(([n,t])=><article key={t}><strong>{n}</strong><span>{t}</span></article>)}</div>
       <div className={styles.grid}>
         <aside className={styles.panel}><h2>Meus fluxos</h2>{!flows.length&&<p>Nenhum fluxo cadastrado.</p>}{flows.map(f=><button className={styles.flow} aria-pressed={editing===f.id} key={f.id} onClick={()=>{setEditing(f.id);setDraft(f);}}><b>{f.name}</b><small>{f.enabled?"Ativo":"Desativado"}</small></button>)}<h2>Modelos prontos</h2>{templates.map(t=><button className={styles.flow} key={t.name} onClick={()=>reset(t)}>{t.name}</button>)}</aside>
