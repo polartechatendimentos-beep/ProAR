@@ -11,7 +11,7 @@ import type {MultiWhatsAppRow} from "@/lib/whatsapp-multi-inbox";
 const channels=["2","3","4"] as const;
 const contactInitials=(name:string)=>name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]?.toUpperCase()).join("")||"?";
 const shortTime=(value:string)=>{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";};
-type Connection={configured:boolean;state:"open"|"connecting"|"close";exists?:boolean;qr?:string};
+type Connection={review?:{count:number;partial:boolean}|null;accountNumber?:string;configured:boolean;state:"open"|"connecting"|"close";exists?:boolean;qr?:string};
 type Page={items:ChatConversation[];hasMore:boolean;nextOffset:number};
 type Thread={chat:ChatConversation;canReply:boolean;canManage:boolean;canMarkAnswered:boolean};
 type Props={companyId:string;admin:boolean;onMain:(phone?:string)=>void};
@@ -40,9 +40,9 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyI
   const refresh=useCallback(async(signal?:AbortSignal)=>{
     const [page,status]=await Promise.all([request<Page>("",undefined,signal),request<Connection>("?connection=1",undefined,signal)]);
     if(signal?.aborted)return;
-    setItems(page.items);setNextOffset(page.hasMore?page.nextOffset:null);
+    setItems(page.items.filter(item=>item.companyId===companyId&&item.channelId===channel));setNextOffset(page.hasMore?page.nextOffset:null);
     setConnection(previous=>({...status,qr:status.state==="connecting"?previous?.qr:undefined}));
-  },[request]);
+  },[request,companyId,channel]);
   useEffect(()=>{
     const controller=new AbortController();
     const update=()=>void refresh(controller.signal).catch(()=>{if(!controller.signal.aborted)setNotice("Não foi possível atualizar o canal. Confira a conexão.");});
@@ -54,8 +54,9 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyI
   const loadThread=useCallback(async(phone:string,signal?:AbortSignal)=>{
     if(!phone)return;
     const result=await request<Thread>("?phone="+encodeURIComponent(phone),undefined,signal);
+    if(result.chat.companyId!==companyId||result.chat.channelId!==channel||result.chat.phone!==phone)throw new Error("Conversa de outro número recusada.");
     if(!signal?.aborted)setThread(result);
-  },[request]);
+  },[request,companyId,channel]);
   useEffect(()=>{
     if(!selected)return;
     const controller=new AbortController();
@@ -89,7 +90,7 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyI
   const more=async()=>{
     if(nextOffset===null||busy)return;
     setBusy(true);
-    try{const page=await request<Page>("?offset="+nextOffset);setItems(previous=>[...new Map([...previous,...page.items].map(item=>[item.phone,item])).values()]);setNextOffset(page.hasMore?page.nextOffset:null);}
+    try{const page=await request<Page>("?offset="+nextOffset);setItems(previous=>[...new Map([...previous,...page.items.filter(item=>item.companyId===companyId&&item.channelId===channel)].map(item=>[item.phone,item])).values()]);setNextOffset(page.hasMore?page.nextOffset:null);}
     catch{setNotice("Não foi possível carregar mais conversas.");}finally{setBusy(false);}
   };
   const saveProfile=async()=>{
@@ -108,10 +109,11 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyI
   const waiting=items.filter(item=>chatQueuePriority(item,Date.now()).waiting).length;
   const visible=items.filter(item=>(!waitingOnly||chatQueuePriority(item,Date.now()).waiting)&&[item.name,item.phone,item.messages.at(-1)?.text].some(value=>value?.toLowerCase().includes(search.toLowerCase())));
   return <section className={styles.channel} aria-label={"WhatsApp "+channel}>
-    <header className={styles.header}><div className={styles.channelIdentity}><span className={styles.channelIcon}><MessageSquare size={22}/></span><div><h3>{channelName}</h3><p>Canal {channel} · {profile?.department||"Geral"}</p></div></div><span className={styles.status} data-open={connection?.state==="open"}>{connection?.state==="open"?"Conectado":connection?.state==="connecting"?"Aguardando pareamento":connection?.configured===false?"Servidor indisponível":connection?"Desconectado":"Consultando"}</span><div className={styles.headerActions}><button type="button" disabled={busy} onClick={()=>void refresh().catch(()=>setNotice("Não foi possível atualizar."))}><RefreshCw size={15}/> Atualizar</button>{admin&&profile&&<button type="button" disabled={busy} onClick={()=>setEditProfile(profile)}><Settings2 size={15}/> Configurar</button>}{admin&&<button className={styles.primaryAction} type="button" disabled={busy||connection?.configured===false} onClick={()=>void pair()}><Plug size={15}/> {connection?.state==="open"?"Verificar recebimento":"Conectar número"}</button>}</div></header>
+    <header className={styles.header}><div className={styles.channelIdentity}><span className={styles.channelIcon}><MessageSquare size={22}/></span><div><h3>{channelName}</h3><p>Canal {channel} · {profile?.department||"Geral"}{connection?.accountNumber? ` · +${connection.accountNumber}`:connection?.state==="open"?" · Número não confirmado":""}</p></div></div><span className={styles.status} data-open={connection?.state==="open"}>{connection?.state==="open"?"Conectado":connection?.state==="connecting"?"Aguardando pareamento":connection?.configured===false?"Servidor indisponível":connection?"Desconectado":"Consultando"}</span><div className={styles.headerActions}><button type="button" disabled={busy} onClick={()=>void refresh().catch(()=>setNotice("Não foi possível atualizar."))}><RefreshCw size={15}/> Atualizar</button>{admin&&profile&&<button type="button" disabled={busy} onClick={()=>setEditProfile(profile)}><Settings2 size={15}/> Configurar</button>}{admin&&<button className={styles.primaryAction} type="button" disabled={busy||connection?.configured===false} onClick={()=>void pair()}><Plug size={15}/> {connection?.state==="open"?"Verificar recebimento":"Conectar número"}</button>}</div></header>
     {editProfile&&<div className={styles.pair}><label>Nome do canal<input value={editProfile.name} maxLength={60} onChange={event=>setEditProfile({...editProfile,name:event.target.value})}/></label><label>Departamento para novas conversas<select value={editProfile.department} onChange={event=>setEditProfile({...editProfile,department:event.target.value as ChannelProfile["department"]})}>{["Geral","Comercial","Financeiro","Técnico","PMOC"].map(value=><option key={value}>{value}</option>)}</select></label><button type="button" disabled={busy} onClick={()=>void saveProfile()}>Salvar configuração</button><button type="button" disabled={busy} onClick={()=>setEditProfile(null)}>Cancelar</button></div>}
     <div className={styles.metrics}><button type="button" aria-pressed={!waitingOnly} onClick={()=>setWaitingOnly(false)}><span className={styles.metricIcon}><Inbox size={19}/></span><span><small>Conversas</small><strong>{items.length}</strong></span></button><button type="button" aria-pressed={waitingOnly} onClick={()=>setWaitingOnly(true)}><span className={styles.metricIcon} data-tone="waiting"><Clock3 size={19}/></span><span><small>Aguardando</small><strong>{waiting}</strong></span></button><small>{nextOffset!==null?"Fila parcial · carregue mais conversas":"Indicadores dos registros carregados"}</small></div>
     {connection?.qr&&<div className={styles.pair}><p>Abra WhatsApp → Aparelhos conectados → Conectar aparelho.</p>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={connection.qr} width={240} height={240} alt={"QR Code do WhatsApp "+channel}/></div>}
+    {connection?.review&&connection.review.count>0&&<p className={styles.notice} role="status">{connection.review.count}{connection.review.partial?"+":""} mensagem(ns) preservada(s) para conferência de origem deste número. Nenhuma foi misturada com outro contato.</p>}
     {notice&&<p className={styles.notice} role="status">{notice}</p>}
     <div className={styles.workspace} data-selected={Boolean(selected)}>
       <aside className={styles.queue}><div className={styles.queueHeading}><strong>Conversas</strong><small>{visible.length} nesta visão</small></div><label className={styles.search}><Search size={16}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar conversa" aria-label="Buscar conversa neste número"/></label>
@@ -126,7 +128,7 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone}:{companyI
   </section>;
 }
 export function AdditionalWhatsAppInbox({companyId,admin,onMain}:Props){
-  const [channel,setChannel]=useState<AdditionalWhatsAppChannel|"all">("all");
+  const [channel,setChannel]=useState<AdditionalWhatsAppChannel|"all">("2");
   const [initialPhone,setInitialPhone]=useState("");
   const [profiles,setProfiles]=useState<Partial<Record<AdditionalWhatsAppChannel,ChannelProfile>>>({});
   const updateProfile=useCallback((profile:ChannelProfile)=>setProfiles(previous=>({...previous,[profile.channelId]:profile})),[]);
@@ -136,5 +138,5 @@ export function AdditionalWhatsAppInbox({companyId,admin,onMain}:Props){
     return()=>controller.abort();
   },[companyId,updateProfile]);
   const open=(row:MultiWhatsAppRow)=>{if(row.channel==="principal"){onMain(row.chat.phone);return;}setInitialPhone(row.chat.phone);setChannel(row.channel);};
-  return <div className={styles.root}><div className={styles.channelNav} role="group" aria-label="Selecionar número de WhatsApp"><button type="button" aria-pressed={channel==="all"} onClick={()=>{setInitialPhone("");setChannel("all");}}><Inbox size={16}/> Todos os números</button><button type="button" onClick={()=>onMain()}><MessageSquare size={15}/> Principal</button>{channels.map(item=><button type="button" key={item} aria-pressed={item===channel} onClick={()=>{setInitialPhone("");setChannel(item);}}><MessageSquare size={15}/>{profiles[item]?.name||"WhatsApp "+item}</button>)}</div>{channel==="all"?<UnifiedWhatsAppQueue companyId={companyId} labels={{principal:"WhatsApp principal","2":profiles["2"]?.name||"WhatsApp 2","3":profiles["3"]?.name||"WhatsApp 3","4":profiles["4"]?.name||"WhatsApp 4"}} onOpen={open}/>:<ChannelInbox key={companyId+":"+channel+":"+initialPhone} companyId={companyId} admin={admin} channel={channel} initialPhone={initialPhone} onProfile={updateProfile}/>}</div>;
+  return <div className={styles.root}><div className={styles.channelNav} role="group" aria-label="Selecionar número de WhatsApp"><button type="button" aria-pressed={channel==="all"} onClick={()=>{setInitialPhone("");setChannel("all");}}><Inbox size={16}/> Ver todos (consulta)</button><button type="button" onClick={()=>onMain()}><MessageSquare size={15}/> Principal</button>{channels.map(item=><button type="button" key={item} aria-pressed={item===channel} onClick={()=>{setInitialPhone("");setChannel(item);}}><MessageSquare size={15}/>{profiles[item]?.name||"WhatsApp "+item}</button>)}</div>{channel==="all"?<UnifiedWhatsAppQueue companyId={companyId} labels={{principal:"WhatsApp principal","2":profiles["2"]?.name||"WhatsApp 2","3":profiles["3"]?.name||"WhatsApp 3","4":profiles["4"]?.name||"WhatsApp 4"}} onOpen={open}/>:<ChannelInbox key={companyId+":"+channel+":"+initialPhone} companyId={companyId} admin={admin} channel={channel} initialPhone={initialPhone} onProfile={updateProfile}/>}</div>;
 }

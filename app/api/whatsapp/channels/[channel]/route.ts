@@ -1,3 +1,5 @@
+import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
+import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
 import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
@@ -39,7 +41,10 @@ export async function GET(request:NextRequest,context:Context){
     if(request.nextUrl.searchParams.has("connection")){
       const config=extraEvolutionConfig(access.companyId,channel);
       if(!config)return reply({configured:false,state:"close"});
-      return reply({configured:true,...await extraConnectionState(config)});
+      const state=await extraConnectionState(config);
+      const origin=state.state==="open"?await verifiedWhatsAppOrigin(config,channel):null;
+      const review=access.actor.admin?await unresolvedMessageSummary(access.companyId,channel).catch(()=>null):undefined;
+      return reply({configured:true,...state,accountNumber:origin?.accountNumber,review});
     }
     const phone=request.nextUrl.searchParams.get("phone");
     if(phone){
@@ -104,8 +109,10 @@ export async function POST(request:NextRequest,context:Context){
     if(!before.messages.some(message=>message.direction==="in"))return reply({error:"Este canal permite responder somente a conversas recebidas."},409);
     if(await isWhatsAppContactBlocked(access.companyId,phone))return reply({error:"O cliente solicitou a interrupção de mensagens."},409);
     if((await extraConnectionState(config)).state!=="open")return reply({error:"Canal desconectado. Nenhuma mensagem enviada."},409);
+    const origin=await verifiedWhatsAppOrigin(config,channel);
+    if(!originMatchesChat(before,origin))return reply({error:"Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada."},409);
     const saved=await changeChat(access.companyId,phone,previous=>{
-      if(!previous||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
+      if(!previous||!originMatchesChat(previous,origin)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
       const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
       return result.replay?null:result.chat;
     },channel);
@@ -113,7 +120,7 @@ export async function POST(request:NextRequest,context:Context){
     let status="unknown",providerMessageId:string|undefined;
     try{
       const current=await readChat(access.companyId,phone,channel);
-      if(!current||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
+      if(!current||!originMatchesChat(current,await verifiedWhatsAppOrigin(config,channel))||!canReadChat(access.actor,current)||(!access.actor.admin&&(!access.actor.writeSectors.includes(current.sector)||current.assignee!==access.actor.username))||await isWhatsAppContactBlocked(access.companyId,phone))status="blocked-context";
       else{
         const outbound=saved.chat?.messages.find(message=>message.id===requestId);
         if(!outbound)throw new Error("Registro não encontrado.");

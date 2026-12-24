@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Connection = { configured?: boolean; needsProvisioning?: boolean; state?: "open" | "connecting" | "close"; qr?: string; error?: string; automationEnabled?: boolean; automationAvailable?: boolean };
+type Connection = { accountNumber?:string; configured?: boolean; needsProvisioning?: boolean; state?: "open" | "connecting" | "close"; qr?: string; error?: string; automationEnabled?: boolean; automationAvailable?: boolean };
 
 export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -85,6 +85,7 @@ export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
         connection?.needsProvisioning ? "Pronto para conectar o WhatsApp da empresa." :
         connection?.state === "close" ? "WhatsApp desconectado" :
         connection?.configured === false ? "A conexão aguarda a configuração segura do servidor Evolution API da NexoCloud pela gestão do ProAR." : "Consultando a conexão desta empresa…")}</p>
+      {connection?.state==="open"&&<p>WhatsApp principal: {connection.accountNumber? "+"+connection.accountNumber:"Número não confirmado pelo servidor"}</p>}
       {connection?.qr && <div>
         <p>No celular, abra Aparelhos conectados e escolha Conectar um aparelho.</p>
         {/* The QR comes from the paired server and expires shortly. */}

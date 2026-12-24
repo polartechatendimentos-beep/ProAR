@@ -4,7 +4,8 @@ import { latestChatInbound } from "@/lib/chatdesk-next-action";
 import { NextRequest, NextResponse } from "next/server";
 import { chatAccess, listChats, readChat, changeChat, chatSettings, saveChatSettings, chatDb } from "../../../lib/chatdesk-store";
 import { applyChatCommand, ChatPendingChanged, chatQueueSummary, canReadChat, localTriage, localOrderDraft } from "../../../lib/chatdesk-local";
-import { assertActiveWhatsAppCompany } from "../../../lib/evolution-tenant";
+import {originMatchesChat,verifiedWhatsAppOrigin,type WhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import { assertActiveWhatsAppCompany, evolutionConnection } from "../../../lib/evolution-tenant";
 import { completeChatSend } from "../../../lib/chatdesk-delivery";
 import { dispatchEvolutionJob, evolutionSendHistory } from "../../../lib/evolution-jobs";
 import { hasPermission, sessionFromRequest } from "../../../lib/permissions";
@@ -86,8 +87,14 @@ export async function POST(request: NextRequest) {
       const state = rows[0]?.payload;
       if ((state?._companyId && state._companyId !== access.companyId) || !state?.serviceOrders?.some((order: { id: string }) => order.id === command.orderId)) return reply({ error: "A OS não foi encontrada nesta empresa." }, 400);
     }
+    let origin:WhatsAppOrigin|undefined;
+    if(command.action==="send"){
+      const connection=await evolutionConnection(access.companyId);
+      if(connection)origin=await verifiedWhatsAppOrigin(connection.config,"principal");
+    }
     const committed = await changeChat(access.companyId, phone, previous => {
       if (!previous) throw new Error("Atendimento não encontrado.");
+      if(command.action==="send"&&(!origin||!originMatchesChat(previous,origin)))throw new Error("Número de origem mudou ou não pôde ser confirmado. Nenhuma mensagem enviada.");
       const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
       return result.replay ? null : result.chat;
     });
@@ -99,12 +106,15 @@ export async function POST(request: NextRequest) {
       const outbound = committed.chat!.messages.find(message => message.id === command.requestId)!;
       let status = "unknown", providerMessageId: string | undefined;
       try {
-        const result = await dispatchEvolutionJob(access.companyId, `chat:${phone}:${command.requestId}`, phone, outbound.text);
+        const result = await dispatchEvolutionJob(access.companyId, `chat:${phone}:${command.requestId}`, phone, outbound.text,async()=>{
+          const connection=await evolutionConnection(access.companyId),current=await readChat(access.companyId,phone);
+          return Boolean(connection&&current&&originMatchesChat(current,await verifiedWhatsAppOrigin(connection.config,"principal")));
+        });
         status = result.status;
         if (result.status === "accepted") providerMessageId = result.messageId;
       } catch { /* Persist uncertain result; never retry an ambiguous send automatically. */ }
       await changeChat(access.companyId, phone, previous => completeChatSend(previous, command.requestId, status, providerMessageId));
-      return reply({ status, message: status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : "Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
+      return reply({ status, message: status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : status==="blocked-context"?"Número de origem não confirmado. Nenhuma mensagem enviada.":"Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
     }
     return reply({ saved: true });
   } catch (error) { return reply({ error: error instanceof Error ? error.message : "Não foi possível salvar o atendimento." }, error instanceof ChatPendingChanged ? 409 : 400); }
