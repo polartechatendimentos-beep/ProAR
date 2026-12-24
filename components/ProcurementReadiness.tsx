@@ -1,7 +1,7 @@
 "use client";
 import {useMemo,useState} from "react";
 import {agendaToday} from "@/lib/agenda-calendar";
-import {procurementReadiness} from "@/lib/procurement-readiness";
+import {procurementReadiness} from "@/lib/purchase-demand-readiness";
 import styles from "./CatalogMarginOverview.module.css";
 type Row=Record<string,unknown>;
 const format=(n:number|null)=>n===null?"—":n.toLocaleString("pt-BR",{maximumFractionDigits:3});
