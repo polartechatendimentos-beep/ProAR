@@ -54,7 +54,7 @@ test("the simplified inbox keeps quick triage under a disclosure scoped to Whats
 });
 
 test("phone focus hides only secondary chrome and retains switches to the inbox and customer",()=>{
- assert.match(page,/data-phone-view=\{queue&&tab==="Atendimentos"&&!webmailOpen\?mobilePane:undefined\}/);
+ assert.match(page,/data-phone-view=\{queue&&tab==="Atendimentos"&&!webmailOpen&&!showPreferred&&!preferredUnavailable\?mobilePane:undefined\}/);
  assert.match(page,/aria-label="Visão do atendimento"[\s\S]*setMobilePane\("fila"\)[\s\S]*setMobilePane\("ficha"\)/);
  assert.match(css,/\.workspace\[data-phone-view=conversa\] \.clearWorkspace \.supervisionDisclosure/);
  assert.doesNotMatch(css,/\.workspace\[data-phone-view=(conversa|ficha)\][^\n]+\.mobileNav/);
@@ -68,3 +68,5 @@ test("the unified list preserves readable channel, latest message and visual tim
  assert.match(page,/priority\.deliveryIssue/);
  assert.match(css,/\.inboxCardHeader strong \{[^}]*text-overflow:ellipsis/);
 });
+
+test("preferred WhatsApp uses separate panel without inheriting primary thread focus",()=>{assert.match(page,/!showPreferred&&!preferredUnavailable/);});
