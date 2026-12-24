@@ -8,7 +8,7 @@ import { orderVisualTone } from "@/lib/proar-visual-status";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
 import {readDashboardAttendanceQueue,dashboardAttendanceQueueLabel,type DashboardAttendanceQueue} from "@/lib/dashboard-attendance-queue";
-import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
+import { deriveOperationalActions, summarizeOperationalActions,type OperationalAction } from "@/lib/action-center";
 import { OverduePanel } from "./OverduePanel";
 import { financialDueCounts, isPayableTitle, titleBalance, titleDateOnly, openFinancialTitle } from "@/lib/overdue-panel";
 
@@ -76,7 +76,10 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
     category: "OS",
   });
   const overdueCount=countFor("Atrasadas");
-  const workItems = deriveOperationalActions(serviceOrders, modules).slice(0, 8);
+  const [priorityFilter,setPriorityFilter]=useState<"all"|1|2|3>("all");
+  const allWorkItems = deriveOperationalActions(serviceOrders, modules).filter(item=>canNavigate(item.module));
+  const prioritySummary=summarizeOperationalActions(allWorkItems);
+  const workItems = allWorkItems.filter(item=>priorityFilter==="all"||item.priority===priorityFilter).slice(0,8);
   const financialRecords = (modules.Financeiro ?? []).filter(record => {
     const date = titleDateOnly(record.date || record.firstDueDate);
     return !date || (date >= startOfPeriod && date <= todayIso);
@@ -183,11 +186,13 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
           </div>
         </div>
         <div className="panel alerts" data-dashboard-accent="amber">
-          <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Somente o que precisa de atenção agora.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{workItems.length} ação(ões)</button></div>
+          <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Somente o que precisa de atenção agora.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{metricsReady?prioritySummary.total:"—"} ação(ões)</button></div>
+          <div className="manager-priority-filters" role="group" aria-label="Prioridades das ações" style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}>{([["all","Todas",prioritySummary.total,"neutral"],[1,"Críticas",prioritySummary.critical,"rose"],[2,"Atenção",prioritySummary.attention,"amber"],[3,"Acompanhar",prioritySummary.followUp,"cyan"]] as const).map(([key,label,count,tone])=><button key={key} type="button" className="outline-btn compact" aria-pressed={priorityFilter===key} data-proar-tone={tone} onClick={()=>setPriorityFilter(key)}>{label} <b>{metricsReady?count:"—"}</b></button>)}</div>
+          {isAdmin&&<a className="outline-btn compact" href="/automacoes#monitoramento-fluxos">Monitoramento de automações</a>}
           {isAdmin&&<a className="outline-btn compact" href="/atendimento/pendencias">
             {dashboardAttendanceQueueLabel(attendance,todayIso,attendanceError)}
           </a>}
-          {workItems.length ? <div className="workday-list">{workItems.map(item=><button key={item.id} className={item.tone} onClick={()=>onPendingSelect(item)}><i/><span><b>{item.title}</b><small>{item.detail}</small></span><ChevronRight size={15}/></button>)}</div> : <div className="linked-empty"><CheckCircle2 size={22}/><h4>{metricsReady?"Tudo certo por aqui":"Conferindo pendências…"}</h4><p>{metricsReady?"Não há ações operacionais pendentes.":"Aguarde a leitura dos dados."}</p></div>}
+          {workItems.length ? <div className="workday-list">{workItems.map(item=><button key={item.id} className={item.tone} onClick={()=>onPendingSelect(item)}><i/><span><b>{item.title}</b><small>{item.detail}</small></span><ChevronRight size={15}/></button>)}</div> : <div className="linked-empty"><CheckCircle2 size={22}/><h4>{metricsReady?(priorityFilter==="all"?"Nenhuma ação nas fontes visíveis":"Nenhuma ação nesta prioridade"):"Conferindo pendências…"}</h4><p>{metricsReady?"Os indicadores usam somente dados disponíveis ao seu perfil.":"Aguarde a leitura dos dados."}</p></div>}
         </div>
       </aside>
     </section>

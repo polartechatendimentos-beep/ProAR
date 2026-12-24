@@ -5,7 +5,7 @@ import {hasPermission} from "../../../../lib/permissions";
 import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {isWhatsAppContactBlocked} from "../../../../lib/whatsapp-channel-optout";
 import {agendaToday} from "../../../../lib/agenda-calendar";
-import {customerReturnPortfolio,returnKinds,type ReturnKind} from "../../../../lib/customer-return-portfolio";
+import {customerReturnPortfolio,filterReturnPortfolio,returnKinds,returnPriorities,type ReturnKind,type ReturnPriority} from "../../../../lib/customer-return-portfolio";
 import type {ActionState} from "../../../../lib/chatdesk-actions";
 
 export const runtime="nodejs";
@@ -34,7 +34,7 @@ const num=(request:NextRequest,name:string)=>{const v=request.nextUrl.searchPara
 
 export async function GET(request:NextRequest){
  const access=chatAccess(request);
- if(!access?.actor.admin||!hasPermission(access.session,"clientes.visualizar"))return reply({error:"Carteira restrita à administração."},403);
+ if(!access?.actor.admin||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"comercial.editar")||!hasPermission(access.session,"os.visualizar"))return reply({error:"Carteira restrita à administração."},403);
  try{
   const kind=request.nextUrl.searchParams.get("tipo")||"";
   if(kind&&!returnKinds.includes(kind as ReturnKind))return reply({error:"Tipo inválido."},400);
@@ -43,7 +43,17 @@ export async function GET(request:NextRequest){
   await assertActiveWhatsAppCompany(access.companyId);
   const state=await operationalState(request,access);
   const {rows,summary}=customerReturnPortfolio(state,{today:agendaToday(),inactiveDays:num(request,"inativo"),maintenanceDays:num(request,"manutencao"),quoteDays:num(request,"orcamento")});
-  const filtered=kind?rows.filter(row=>row.kind===kind):rows;
+  const priority=request.nextUrl.searchParams.get("prioridade")||"all",query=request.nextUrl.searchParams.get("q")||"";
+  if(!returnPriorities.includes(priority as ReturnPriority)||query.length>120)return reply({error:"Filtro inválido."},400);
+  const review=request.nextUrl.searchParams.get("revisar");
+  if(review!==null){
+   const ref=request.nextUrl.searchParams.get("referencia")||"";
+   if(!kind||!review||review.length>96||!ref||ref.length>96)return reply({error:"Referência inválida."},400);
+   const matches=rows.filter(row=>row.customerId===review&&row.refId===ref&&row.kind===kind);
+   if(matches.length!==1||await isWhatsAppContactBlocked(access.companyId,matches[0].phone).catch(()=>true))return reply({error:"Oportunidade alterada ou contato não liberado. Atualize a carteira."},409);
+   return reply({companyId:access.companyId,row:matches[0],checkedAt:new Date().toISOString()});
+  }
+  const filtered=filterReturnPortfolio(rows,kind as ReturnKind|"",query,priority as ReturnPriority);
   const page=filtered.slice(offset,offset+PAGE);
   // Quem pediu para não receber mensagens em qualquer número da empresa não aparece para contato.
   const blocked=await Promise.all(page.map(row=>isWhatsAppContactBlocked(access.companyId,row.phone).catch(()=>true)));
