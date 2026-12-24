@@ -8,6 +8,7 @@ import { managerPlan } from "../../../lib/manager-plans";
 import { tenantHeaders } from "../../../lib/tenant-rest";
 
 import { hasPermission, type Permission } from "../../../lib/permissions";
+import { PROJECT_COST_MODULE } from "../../../lib/project-cost-control";
 import { prepareOperationalState, independentOperationalRows, OperationError } from "../../../lib/operational-ledger";
 import { createStateSnapshot } from "../../../lib/state-snapshots";
 import { recordSystemIncident } from "../../../lib/system-observability";
@@ -237,6 +238,9 @@ export async function PUT(request: NextRequest) {
     const withPmocRepeats=appendCompletedPmocRepeats(current,mergedBody,new Date());
     const validated = prepareOperationalState(current || null, withPmocRepeats, { username: session.username, displayName: session.displayName, can: permission => hasPermission(session, permission as Permission) });
     beginPhase("tenant_checks");
+    const oldProjectCostIds=new Set((current?.moduleRecords?.[PROJECT_COST_MODULE]||[]).map(row=>row.id));
+    const newWorkCosts=(validated.moduleRecords?.[PROJECT_COST_MODULE]||[]).filter(row=>row.scope==="work"&&!oldProjectCostIds.has(row.id));
+    if(newWorkCosts.length){const workStateId=db.dedicated?"workprojects":`workprojects-${company}`;const response=await stateRest(db,`proar_state?id=eq.${encodeURIComponent(workStateId)}&select=payload`);if(!response.ok)throw new OperationError("Não foi possível conferir o cadastro da obra.",503);const rows=await response.json() as {payload?:{companyId?:string;projects?:Array<{id?:string}>}}[];const payload=rows.length===1?rows[0].payload:undefined;if(!payload||payload.companyId&&payload.companyId!==company||!Array.isArray(payload.projects)||newWorkCosts.some(row=>payload.projects!.filter(project=>project.id===row.projectId).length!==1))throw new OperationError("Obra não confirmada no cadastro desta empresa. Salve a obra antes de lançar custos.",409);}
     const currentUsers=employeeUsernames(current);
     const nextUsers=employeeUsernames(validated as StatePayload);
     const userListChanged=currentUsers.size!==nextUsers.size||[...currentUsers].some(username=>!nextUsers.has(username));

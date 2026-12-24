@@ -9,6 +9,7 @@ import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
+import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-control.ts";
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
 import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
@@ -62,7 +63,7 @@ const cash = (value: number) => value / 100;
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const canceled = (record: ErpRecord) => /cancelad/i.test(record.status || "");
 const permissionFor: Record<string, string> = {
-  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar", [COST_RATE_MODULE]:"financeiro.editar", [ORDER_COST_MODULE]:"financeiro.editar",
+  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar", [COST_RATE_MODULE]:"financeiro.editar", [ORDER_COST_MODULE]:"financeiro.editar", [PROJECT_COST_MODULE]:"financeiro.editar",
   Produtos: "estoque.editar", Estoque: "estoque.editar", Ferramentas: "estoque.editar", Compras: "compras.editar",
   Equipamentos: "equipamentos.editar", "Unidades e setores": "clientes.editar",
   "Acompanhamento de licitações": "licitacoes.editar", "Documentação / Habilitação": "licitacoes.editar", "Composições de licitação": "licitacoes.editar", Funcionários: "configuracoes.editar", Certames: "licitacoes.editar", Empenhos: "licitacoes.editar",
@@ -175,6 +176,9 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (managed.has(module) || module === "Auditoria") continue;
     validateRecords(list(oldModules[module]), list(modules[module]), module, actor);
   }
+  assertAppendOnly(list(oldModules[PROJECT_COST_MODULE]),list(modules[PROJECT_COST_MODULE]),"Controle financeiro de projetos");
+  const priorProjectCosts=[...list(oldModules[PROJECT_COST_MODULE])];
+  for(const entry of list(modules[PROJECT_COST_MODULE])){if(priorProjectCosts.some(row=>row.id===entry.id))continue;try{verifyProjectCostRevision(entry,priorProjectCosts,list(oldModules.Certames),new Date(now));if(entry.scope==="work")requireAction(actor,"obras.visualizar");if(entry.scope==="contract")requireAction(actor,"licitacoes.visualizar");}catch(error){if(error instanceof OperationError)throw error;throw new OperationError(error instanceof Error?error.message:"Controle financeiro inválido.",409);}priorProjectCosts.push(entry);}
   assertAppendOnly(list(oldModules[ORDER_COST_MODULE]),list(modules[ORDER_COST_MODULE]),"Apontamentos de custo OS");
   const priorCostEntries=[...list(oldModules[ORDER_COST_MODULE])];
   for(const entry of list(modules[ORDER_COST_MODULE])){if(priorCostEntries.some(row=>row.id===entry.id))continue;try{verifyNewOrderCostEntry(entry,priorCostEntries,list(old.serviceOrders));}catch(error){throw new OperationError(error instanceof Error?error.message:"Apontamento inválido.",409);}priorCostEntries.push(entry);}
@@ -1063,6 +1067,6 @@ export function independentOperationalRows(companyId: string, state: ErpState, p
   });
   append("Clientes", list(state.customers));
   append("OS", list(state.serviceOrders));
-  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas", COST_RATE_MODULE, ORDER_COST_MODULE]) append(module, list(state.moduleRecords?.[module]));
+  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas", COST_RATE_MODULE, ORDER_COST_MODULE, PROJECT_COST_MODULE]) append(module, list(state.moduleRecords?.[module]));
   return result;
 }
