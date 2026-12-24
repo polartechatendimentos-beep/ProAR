@@ -1896,3 +1896,40 @@
 .workspace .channelFilters[hidden]{display:none!important}
 
 .automationStatusCompact{padding:10px 14px!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.automationStatusCompact h2{margin:0!important;font-size:14px!important}.automationStatusCompact>p{margin:0!important}.automationStatusCompact>p[data-status-tone]{flex-basis:100%;padding:7px 10px!important}.automationStatusCompact>details{flex:1;min-width:150px}.automationStatusCompact>button{min-height:34px!important;padding:6px 12px!important}.automationStatusCompact>details summary{cursor:pointer;font-size:12px}
+
+/* Shared inbox density. Keep urgent warnings and action labels readable. */
+.workspace .queueList .queueBadges{display:flex;align-items:center;gap:3px 5px;flex-wrap:wrap;min-width:0;line-height:1.2}
+.workspace .queueList .queueBadges>small{display:inline-flex!important;align-items:center;max-width:100%;width:auto!important;margin:0!important;padding:2px 5px!important;min-width:0;border-radius:5px;font-size:10px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+.workspace .queueList .queueCard .contact{min-height:64px!important;padding-block:7px!important}
+.workspace .composerTools{display:flex;flex-wrap:wrap;gap:5px;align-items:start;min-width:0}
+.workspace .composerTools>details{flex:0 1 auto;min-width:0;max-width:100%!important}.workspace .composerTools>details[open]{flex-basis:100%}
+.workspace .composerTools summary{display:flex;gap:6px;align-items:center;cursor:pointer;list-style:none;padding:6px 9px;border:1px solid var(--line);border-radius:7px;min-height:32px}
+.workspace .conversation .composer .sendBar{gap:5px;flex-wrap:wrap}.workspace .conversation .composer .sendBar>small{min-width:0;font-size:10px;overflow-wrap:anywhere}
+.workspace .conversation .chatEmpty .heroArtwork{max-height:90px;width:150px}.workspace .conversation .chatEmpty .heroArtwork svg{max-height:90px}
+.workspace .conversation .chatEmpty .queueSummary article{padding:9px!important;min-height:60px!important}
+.workspace .conversation .chatEmpty .queueSummary article strong{font-size:22px!important}
+.workspace .conversation .chatEmpty .nextActionsPanel{padding:9px!important}
+.workspace.workspaceDark .inboxRailLinks button[data-proar-brand="azul-turquesa"][aria-current="page"]{border-color:#38bdf8!important;background:#38bdf81b!important}
+.workspace.workspaceDark .inboxRailLinks button[data-proar-brand="esmeralda"][aria-current="page"]{border-color:#10b981!important;background:#10b9811b!important}
+.workspace.workspaceDark .inboxRailLinks button[data-proar-brand="violeta"][aria-current="page"]{border-color:#8b5cf6!important;background:#8b5cf61b!important}
+@media(max-width:760px){.workspace .composerTools summary{min-height:40px}.workspace .queueList .queueCard .contact{min-height:72px!important}}
+
+.workspace .quickQueuePills{display:flex!important;gap:4px;flex-wrap:wrap;align-items:center;padding:4px 5px!important}.workspace .quickQueuePills button{font-size:11px!important;min-height:31px!important;padding:5px 7px!important;flex:0 1 auto}.workspace .quickQueuePills button[data-filter-tone="waiting"][aria-pressed=true]{border-color:#f59e0b!important;background:#f59e0b22!important}.workspace .quickQueuePills button[data-filter-tone="unread"][aria-pressed=true]{border-color:#38bdf8!important;background:#38bdf822!important}.workspace .quickQueuePills button[data-filter-tone="pinned"][aria-pressed=true]{border-color:#8b5cf6!important;background:#8b5cf622!important}@media(max-width:760px){.workspace .quickQueuePills button{min-height:44px!important}}
+
+/* Message origin colors communicate the action without inventing delivery or authorship. */
+.workspace .messages [data-message-kind]{--message-origin-accent:#64748b;border-inline-start:3px solid var(--message-origin-accent)!important;box-sizing:border-box}
+.workspace .messages [data-message-kind="customer"]{--message-origin-accent:#38bdf8}
+.workspace .messages [data-message-kind="outbound"]{--message-origin-accent:#10b981}
+.workspace .messages [data-message-kind="automation"]{--message-origin-accent:#8b5cf6;background:color-mix(in srgb,#8b5cf6 14%,var(--surface))!important}
+.workspace .messages [data-message-kind="note"]{--message-origin-accent:#f59e0b}
+.workspace .messageOrigin{display:flex;gap:5px;align-items:center;flex-wrap:wrap;line-height:1.2;overflow-wrap:anywhere}
+.workspace .messageOrigin>span{font-size:10px;font-weight:750;border-radius:5px;padding:2px 5px;background:color-mix(in srgb,var(--message-origin-accent) 17%,var(--surface));color:color-mix(in srgb,var(--message-origin-accent) 65%,var(--ink))}
+
+/* The conversation owns the phone viewport; the accessible back button restores the channel list. */
+.workspace .inboxRailBadge{margin-inline-start:auto;flex:none}.workspace .inboxRailLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace .conversation .chatHeader{position:sticky;top:0;z-index:3;background:var(--surface)}
+@media(max-width:760px){.workspace:has([data-extra-thread-open="true"])>.inboxRail{display:none!important}.workspace:has([data-extra-thread-open="true"]) .withInboxRail{margin-inline-start:0!important;padding:4px!important;width:100%!important;min-width:0}.workspace:has([data-extra-thread-open="true"]) .clearWorkspace>.header{display:none!important}.workspace:has([data-extra-thread-open="true"]) .clearWorkspace>.footer{display:none!important}}
+
+.workspace .headerActions>:is(details,div){min-width:0}.workspace .headerActions details summary{max-width:100%}
+
+.workspace .customerContext [data-warranty-state]{display:inline-flex;padding:3px 6px;border-radius:5px;border:1px solid currentColor;font-weight:650;font-size:11px;max-width:100%;white-space:normal}.workspace .customerContext [data-warranty-state="within"]{color:var(--status-success,#10b981);background:#10b98114}.workspace .customerContext [data-warranty-state="expired"]{color:var(--status-error,#ef4444);background:#ef444414}.workspace .customerContext [data-warranty-state="pending-date"],.workspace .customerContext [data-warranty-state="future"]{color:var(--status-warning,#f59e0b);background:#f59e0b14}
