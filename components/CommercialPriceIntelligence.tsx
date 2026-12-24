@@ -1,0 +1,13 @@
+"use client";
+import {useMemo,useState} from "react";
+import {commercialPriceReview,type PricingRecord} from "@/lib/pricing-intelligence";
+import {marginLabels} from "@/lib/catalog-margin-audit";
+import styles from "./CatalogMarginOverview.module.css";
+const cash=(n:number|null)=>n===null?"—":n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+export function CommercialPriceIntelligence<T extends PricingRecord>({records,products,onOpen}:{records:T[];products:PricingRecord[];onOpen:(row:T)=>void}){
+ const [onlyRisk,setOnlyRisk]=useState(true),[limit,setLimit]=useState(20);
+ const rows=useMemo(()=>records.filter(r=>!/^inativ/i.test(r.status||"")).map(row=>({row,review:commercialPriceReview(row,products)})),[records,products]);
+ const atRisk=(r:typeof rows[number])=>r.review.increases.length>0||r.review.tables.some(t=>t.state!=="healthy")||r.review.missing.length>0;
+ const visible=rows.filter(r=>!onlyRisk||atRisk(r));
+ return <details className={styles.panel}><summary><strong>Inteligência de preços e reajustes</strong><span>{rows.filter(atRisk).length} registros a revisar</span></summary><p>Compara as tabelas já cadastradas e o custo atual dos materiais com o custo importado na última composição. Não altera preços automaticamente.</p><label><input type="checkbox" checked={onlyRisk} onChange={e=>{setOnlyRisk(e.target.checked);setLimit(20);}}/> Apenas pendências</label><div className={styles.rows}>{visible.slice(0,limit).map(({row,review})=><article key={row.id} data-state={atRisk({row,review})?"review":"healthy"}><div><strong>{row.name}</strong>{review.increases.map(r=><span key={r.id}>{r.name}: {cash(r.previous)} → {cash(r.current)}. Revisar custo.</span>)}{review.missing.length>0&&<small>{review.missing.length} material(is) sem comparação histórica válida.</small>}</div><div><small>Preço mínimo cadastrado estimado</small><b>{cash(review.tables[0].minimum)}</b></div><div><small>Limite desconto (equilíbrio)</small><b>{review.maxDiscount===null?"—":review.maxDiscount.toFixed(2)+"%"}</b></div><div style={{gridColumn:"span 2"}}>{review.tables.map(t=><small key={t.name}>{t.name}: {cash(t.price)} · {marginLabels[t.state]}</small>)}</div><button type="button" className="outline-btn" onClick={()=>onOpen(row)}>Revisar</button></article>)}</div>{!visible.length&&<p>Nenhuma pendência identificada neste filtro.</p>}{visible.length>limit&&<button type="button" className="outline-btn" onClick={()=>setLimit(n=>n+20)}>Mostrar mais</button>}<small>Não confunda limite econômico calculado com autorização para conceder desconto; a alçada de orçamento e as permissões atuais continuam valendo.</small></details>;
+}

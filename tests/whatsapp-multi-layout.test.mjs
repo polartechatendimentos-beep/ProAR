@@ -6,7 +6,9 @@ const [page,unified,css]=await Promise.all(["AdditionalWhatsAppInbox.tsx","Unifi
 test("secondary channels retain independent navigation, connection, and safe reply actions",()=>{
  assert.match(page,/aria-label="Selecionar número de WhatsApp"/);
  assert.match(page,/onClick=\{\(\)=>void pair\(\)\}/);
- assert.match(page,/action:note\?"note":"send",phone:selected,text:draft,requestId:requestId.current/);
+ assert.match(page,/action:note\?"note":"send",phone:selected,text:draft,requestId:operationId/);
+ assert.match(page,/const operationId=\(note\?entry.noteId:entry.replyId\)\|\|crypto.randomUUID\(\)/);
+ assert.match(page,/patchFor\(selected,previous=>\(\{\.\.\.previous,\[note\?"noteId":"replyId"\]:operationId\}\)\)/);
  assert.match(page,/note\?!thread.canManage:!thread.canReply/);
  assert.match(page,/key=\{companyId\+":"\+channel\+":"\+initialPhone\}/);
  assert.match(page,/styles\.contactCard/);

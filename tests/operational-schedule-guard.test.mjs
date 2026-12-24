@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assertOrderScheduleChanges,OrderScheduleConflict} from '../lib/order-schedule-validation.ts';
 import {prepareOperationalState,OperationError} from '../lib/operational-ledger.ts';
+import {PROJECT_COST_MODULE} from '../lib/project-cost-control.ts';
 
 const row=(id,changes={})=>({id,date:'2026-11-28',time:'08:00',status:'Agendada',tech:'João Silva',...changes});
 const staff=[{id:'TEC-A',name:'João Silva'},{id:'TEC-B',name:'João Silva'}];
@@ -73,7 +74,7 @@ test('PUT /api/state accepts only one of two simultaneous overlapping saves agai
    resolveTenantDb:async()=>({url:direct?'https://neon.test':'https://rest.test',key:'test-only'}),
    tenantHeaders:()=>({}),databaseFetch,PRIMARY_DATABASE_URL:'https://neon.test',
    commitNeonOperationalState:async(_id,expected,payload)=>commit(expected,payload),
-   guardTechnicianOsChanges:async()=>{},prepareOperationalState,independentOperationalRows,OperationError,appendCompletedPmocRepeats,
+   guardTechnicianOsChanges:async()=>{},prepareOperationalState,independentOperationalRows,OperationError,appendCompletedPmocRepeats,PROJECT_COST_MODULE,
    projectOperationalState,mergeOperationalView,FieldSupportError:class extends Error {},
    classifyProarError:error=>{throw error;},
   });
@@ -121,4 +122,30 @@ test('legacy GET consolidation cannot overwrite a newer canonical save',async()=
  const data=await response.json();
  assert.equal(data.state._revision,4);
  assert.deepEqual(data.state.serviceOrders.map(item=>item.id),['OS-NOVA']);
+});
+
+
+test('PUT /api/state verifies new work cost revisions against the current company work register before writing',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {runInNewContext}=await import('node:vm');
+ const {createSaveTiming}=await import('../lib/save-timing.ts');
+ const {projectOperationalState,mergeOperationalView}=await import('../lib/state-access.ts');
+ const {independentOperationalRows}=await import('../lib/operational-ledger.ts');
+ const {appendCompletedPmocRepeats}=await import('../lib/pmoc-repeat.ts');
+ const source=stripTypeScriptTypes(await readFile(new URL('../app/api/state/route.ts',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
+ for(const registered of [false,true]){
+  let stored={...state(),_companyId:'polartech-principal',_revision:3,_updatedAt:new Date().toISOString()},workReads=0,writes=0;
+  const entry={id:'PCOST-fixture',scope:'work',projectId:'W1',supersedesId:null,plannedRevenue:1000,costBudget:500,remainingCost:null,manualActualCost:null,manualEarnedRevenue:null,remainingConfirmed:false,reason:'Teste registro',asOf:'2026-11-28',createdAt:'2026-11-28T10:00:00Z',status:'Ativo'};
+  const put=runInNewContext(source+'\nPUT;',{orderMediaStorageReady:()=>false,externalizeOrderMedia:async state=>({state,uploaded:0,kept:0}),blobMediaPut:async()=>{},process:{env:{}},NextResponse:{json:Response.json},createSaveTiming,
+   readSession:()=>({companyId:'polartech-principal',username:'teste',role:'Administrador',permissions:['*']}),hasPermission:()=>true,resolveTenantDb:async()=>({url:'https://rest.test',key:'test-only'}),tenantHeaders:()=>({}),PRIMARY_DATABASE_URL:'https://neon.test',
+   databaseFetch:async(input,init)=>{const url=new URL(input);if(url.searchParams.get('id')==='eq.workprojects-polartech-principal'){workReads++;return Response.json([{payload:{companyId:'polartech-principal',projects:[{id:registered?'W1':'OTHER'}]}}]);}
+    if(init.method==='PATCH'){writes++;stored=JSON.parse(init.body).payload;return Response.json([{payload:stored}]);}return Response.json([{payload:structuredClone(stored)}]);},
+   guardTechnicianOsChanges:async()=>{},prepareOperationalState,independentOperationalRows,OperationError,appendCompletedPmocRepeats,PROJECT_COST_MODULE,projectOperationalState,mergeOperationalView,FieldSupportError:class extends Error{},classifyProarError:error=>{throw error;}
+  });
+  const response=await put({cookies:{get:()=>({value:'test'})},json:async()=>({...state(),moduleRecords:{'Funcionários':staff,[PROJECT_COST_MODULE]:[entry]},_baseRevision:3})});
+  assert.equal(workReads,1);
+  if(registered){assert.equal(response.status,200);assert.equal(writes,1);assert.equal(stored.moduleRecords[PROJECT_COST_MODULE][0].projectId,'W1');}
+  else{assert.equal(response.status,409);assert.equal(writes,0);assert.match((await response.json()).error,/Obra não confirmada/);}
+ }
 });

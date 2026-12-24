@@ -9,6 +9,11 @@ import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
+import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-control.ts";
+import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
+import {snapshotOrderCost} from "./order-cost-evidence.ts";
+import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
+import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
 import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
@@ -58,7 +63,7 @@ const cash = (value: number) => value / 100;
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const canceled = (record: ErpRecord) => /cancelad/i.test(record.status || "");
 const permissionFor: Record<string, string> = {
-  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar",
+  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar", [COST_RATE_MODULE]:"financeiro.editar", [ORDER_COST_MODULE]:"financeiro.editar", [PROJECT_COST_MODULE]:"financeiro.editar",
   Produtos: "estoque.editar", Estoque: "estoque.editar", Ferramentas: "estoque.editar", Compras: "compras.editar",
   Equipamentos: "equipamentos.editar", "Unidades e setores": "clientes.editar",
   "Acompanhamento de licitações": "licitacoes.editar", "Documentação / Habilitação": "licitacoes.editar", "Composições de licitação": "licitacoes.editar", Funcionários: "configuracoes.editar", Certames: "licitacoes.editar", Empenhos: "licitacoes.editar",
@@ -171,13 +176,21 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (managed.has(module) || module === "Auditoria") continue;
     validateRecords(list(oldModules[module]), list(modules[module]), module, actor);
   }
+  assertAppendOnly(list(oldModules[PROJECT_COST_MODULE]),list(modules[PROJECT_COST_MODULE]),"Controle financeiro de projetos");
+  const priorProjectCosts=[...list(oldModules[PROJECT_COST_MODULE])];
+  for(const entry of list(modules[PROJECT_COST_MODULE])){if(priorProjectCosts.some(row=>row.id===entry.id))continue;try{verifyProjectCostRevision(entry,priorProjectCosts,list(oldModules.Certames),new Date(now));if(entry.scope==="work")requireAction(actor,"obras.visualizar");if(entry.scope==="contract")requireAction(actor,"licitacoes.visualizar");}catch(error){if(error instanceof OperationError)throw error;throw new OperationError(error instanceof Error?error.message:"Controle financeiro inválido.",409);}priorProjectCosts.push(entry);}
+  assertAppendOnly(list(oldModules[ORDER_COST_MODULE]),list(modules[ORDER_COST_MODULE]),"Apontamentos de custo OS");
+  const priorCostEntries=[...list(oldModules[ORDER_COST_MODULE])];
+  for(const entry of list(modules[ORDER_COST_MODULE])){if(priorCostEntries.some(row=>row.id===entry.id))continue;try{verifyNewOrderCostEntry(entry,priorCostEntries,list(old.serviceOrders));}catch(error){throw new OperationError(error instanceof Error?error.message:"Apontamento inválido.",409);}priorCostEntries.push(entry);}
+  assertAppendOnly(list(oldModules[COST_RATE_MODULE]),list(modules[COST_RATE_MODULE]),"Referências de custo");
+  for(const record of list(modules[COST_RATE_MODULE]))if(!list(oldModules[COST_RATE_MODULE]).some(row=>row.id===record.id)&&!validCostRate(record))throw new OperationError("Referência de custo inválida.");
   for (const module of ["Produtos","Serviços"]) for(const record of list(modules[module])) {
     const before=list(oldModules[module]).find(item=>item.id===record.id);
-    const keys=["costLines","costTaxPercent","costMarginPercent","costCardFeePercent"];
+    const keys=["costLines","costTaxPercent","costMarginPercent","costCardFeePercent","costExpensePercent"];
     if(keys.every(key=>same(before?.[key],record[key]))||keys.every(key=>record[key]===undefined))continue;
     try {
       for(const key of keys.slice(1))if(record[key]!==undefined&&(!Number.isFinite(record[key])||record[key]<0||record[key]>=100))throw new Error("Percentual de custo inválido.");
-      calculateCatalogPrice(record.costLines===undefined?[]:record.costLines,{taxPercent:record.costTaxPercent??0,marginPercent:record.costMarginPercent??0,cardFeePercent:record.costCardFeePercent??0});
+      calculateCatalogPrice(record.costLines===undefined?[]:record.costLines,{taxPercent:record.costTaxPercent??0,marginPercent:record.costMarginPercent??0,cardFeePercent:record.costCardFeePercent??0,expensePercent:record.costExpensePercent??0});
     }catch(error){throw new OperationError(error instanceof Error?error.message:"Composição de custos inválida.");}
   }
   for (const record of list(modules["Documentação / Habilitação"])) {
@@ -229,6 +242,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for(const employee of list(modules.Funcionários)) {
     const before=list(oldModules.Funcionários).find(item=>item.id===employee.id);
+    if(!same(employee.employeeDiscountLimitPercent,before?.employeeDiscountLimitPercent)){requireAction(actor,"configuracoes.usuarios");requireAction(actor,"aprovacoes.aprovar");if(employee.employeeDiscountLimitPercent!==undefined&&!validDiscountLimit(employee.employeeDiscountLimitPercent))throw new OperationError("Alçada de desconto inválida. Informe percentual de 0 a 100 com até duas casas decimais.");}
     if(before && (!same(employee.employeePermissions,before.employeePermissions)||employee.employeeRole!==before.employeeRole||employee.accessProfile!==before.accessProfile))requireAction(actor,"configuracoes.usuarios");
     if(!same(employee.serviceCompetencies,before?.serviceCompetencies)){
       requireAction(actor,"configuracoes.editar");
@@ -294,22 +308,42 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       }
     }
   }
+  const pricingCatalog=[...list(modules.Produtos),...list(modules.Serviços)].map(item=>({...item,id:String(item.id)}));
+  // Convert only a previously persisted quote whose required approval was actually granted.
+  const oldConversions=[...list(old.serviceOrders),...list(oldModules.Vendas)];
+  const convertedNow=[...list(next.serviceOrders).filter(row=>!list(old.serviceOrders).some(prior=>prior.id===row.id)),...list(modules.Vendas).filter(row=>!list(oldModules.Vendas).some(prior=>prior.id===row.id))].filter(row=>row.sourceBudgetId);
+  const convertedIds=new Set<string>();
+  for(const row of convertedNow){
+    const sourceId=String(row.sourceBudgetId);
+    if(convertedIds.has(sourceId)||oldConversions.some(prior=>prior.sourceBudgetId===sourceId))throw new OperationError("Orçamento já convertido.",409);
+    convertedIds.add(sourceId);
+    const source=list(oldModules.Orçamentos).find(item=>item.id===sourceId);
+    const nextSource=list(modules.Orçamentos).find(item=>item.id===sourceId);
+    if(!source||!nextSource||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
+    if(["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(source[key],nextSource[key])))throw new OperationError("Salve e aprove as novas condições antes de converter.",409);
+    if(!Number.isFinite(Number(source.value))||!Number.isFinite(Number(row.total??row.value))||Math.abs(Number(source.value)-Number(row.total??row.value))>0.005)throw new OperationError("Valor da conversão diverge do orçamento aprovado.",409);
+    if(!validBudgetConversionApproval(source,pricingCatalog,list(oldModules["Aprovações"]),commercialDiscountLimit(list(oldModules.Funcionários),source.commercialPriceOwner)))throw new OperationError("Este orçamento depende de aprovação gerencial válida antes da conversão.",409);
+  }
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
-    const discountPercent=Number(budget.discountPercent||0);
-    if(!same(before,budget) && discountPercent>10) {
-      ensureApproval("Orçamentos",budget,`Desconto comercial de ${discountPercent.toFixed(1)}% acima da alçada de 10%.`,Number(budget.value||0),`budget-discount:${discountPercent.toFixed(4)}:value:${Number(budget.value||0).toFixed(2)}`);
-    } else if(discountPercent<=10 && budget.approvalRequired) {
+    const priceChanged=!before||["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(before[key],budget[key]));
+    // Ownership of pricing is supplied by the authenticated actor, never a browser field.
+    if(priceChanged)budget.commercialPriceOwner=actor.username;else if(before?.commercialPriceOwner!==undefined)budget.commercialPriceOwner=before.commercialPriceOwner;else delete budget.commercialPriceOwner;
+    const limit=commercialDiscountLimit(list(oldModules.Funcionários),budget.commercialPriceOwner),risk=budgetApprovalRequirement(budget,pricingCatalog,limit),changed=!same(before,budget);
+    if(changed && risk.required && !canceled(budget) && !/convertid/i.test(String(budget.status||""))) {
+      const approval=ensureApproval("Orçamentos",budget,risk.reason,Number(budget.value||0),risk.fingerprint);
+      for(const pending of approvals.filter(item=>item.sourceModule==="Orçamentos"&&item.sourceId===budget.id&&item.status==="Pendente"&&item.id!==approval.id)){pending.status="Cancelado";pending.decidedAt=now;pending.decidedBy="sistema";pending.decisionReason="Substituída por análise atual de rentabilidade ou desconto.";}
+    } else if(!risk.required && budget.approvalRequired) {
       budget.approvalRequired=false;
       budget.approvalStatus="Dispensado";
       budget.approvalDecidedAt=now;
       budget.approvalDecidedBy="sistema";
-      budget.approvalDecisionReason="Desconto atualizado dentro da alçada automática de 10%.";
+      budget.approvalDecisionReason="Desconto e preço dentro da alçada automática.";
       for(const approval of approvals.filter(item=>item.sourceModule==="Orçamentos" && item.sourceId===budget.id && item.status==="Pendente")){
         approval.status="Cancelado";
         approval.decidedAt=now;
         approval.decidedBy="sistema";
-        approval.decisionReason="Solicitação cancelada automaticamente: desconto atualizado dentro da alçada.";
+        approval.decisionReason="Solicitação cancelada automaticamente: valores atualizados dentro da alçada.";
       }
     }
   }
@@ -334,6 +368,8 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const order of list(next.serviceOrders)) {
     const before = list(old.serviceOrders).find(item => item.id === order.id);
+    // The initial cost reference is server-derived and frozen. Never backfill an old order using today’s prices.
+    if(before){if(before.plannedCostSnapshot!==undefined)order.plannedCostSnapshot=before.plannedCostSnapshot;else delete order.plannedCostSnapshot;}else{const estimate=snapshotOrderCost(order,[...list(modules.Produtos).map(row=>({...row,kind:"Produto"})),...list(modules.Serviços).map(row=>({...row,kind:"Serviço"}))],now);if(estimate)order.plannedCostSnapshot=estimate;else delete order.plannedCostSnapshot;}
     // Item 126: o servidor conta cada reagendamento (troca de data de OS em aberto) e guarda de/para, quando e o motivo.
     if (before) {
       const history = Array.isArray(before.rescheduleHistory) ? before.rescheduleHistory as ErpRecord[] : [];
@@ -599,7 +635,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     }
   }
   for (const catalogItem of [...products, ...list(modules.Serviços)]) {
-    if(catalogItem.tablePrices!==undefined&&(catalogItem.kind!=="Produto"||!validProductTablePrices(catalogItem.tablePrices)))throw new OperationError(`Tabela de preços inválida em ${catalogItem.name}. Informe preços positivos com até duas casas decimais.`);
+    if(catalogItem.tablePrices!==undefined&&(!validProductTablePrices(catalogItem.tablePrices)))throw new OperationError(`Tabela de preços inválida em ${catalogItem.name}. Informe preços positivos com até duas casas decimais.`);
     const wholesalePrice = catalogItem.wholesalePrice;
     const minimumQuantity = catalogItem.wholesaleMinimumQuantity;
     if ((wholesalePrice != null || minimumQuantity != null) && (!Number.isFinite(Number(wholesalePrice)) || Number(wholesalePrice) < 0 || !Number.isFinite(Number(minimumQuantity)) || Number(minimumQuantity) <= 0)) {
@@ -1031,6 +1067,6 @@ export function independentOperationalRows(companyId: string, state: ErpState, p
   });
   append("Clientes", list(state.customers));
   append("OS", list(state.serviceOrders));
-  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas"]) append(module, list(state.moduleRecords?.[module]));
+  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas", COST_RATE_MODULE, ORDER_COST_MODULE, PROJECT_COST_MODULE]) append(module, list(state.moduleRecords?.[module]));
   return result;
 }

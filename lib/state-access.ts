@@ -9,7 +9,7 @@ const technician=(actor:StateActor)=>/^(tecnico(?: de campo)?|prestador(?: de se
 const rules:Record<string,string[]>={
  "Clientes":["clientes.visualizar"],"Unidades e setores":["clientes.visualizar","os.visualizar"],
  "Equipamentos":["equipamentos.visualizar"],"Funcionários":["configuracoes.usuarios"],
- "Financeiro":["financeiro.visualizar"],"Contas financeiras":["financeiro.visualizar"],"Razão financeiro":["financeiro.visualizar"],"Conciliações":["financeiro.visualizar"],
+ "Controle financeiro de projetos":["financeiro.visualizar"],"Apontamentos de custo OS":["financeiro.visualizar"],"Referências de custo":["financeiro.visualizar"],"Financeiro":["financeiro.visualizar"],"Contas financeiras":["financeiro.visualizar"],"Razão financeiro":["financeiro.visualizar"],"Conciliações":["financeiro.visualizar"],
  "Estoque":["estoque.visualizar"],"Livro de estoque":["estoque.visualizar"],"Reservas de estoque":["estoque.visualizar"],"Ferramentas":["estoque.visualizar"],
  "Produtos":["estoque.visualizar"],"Compras":["compras.visualizar"],"Fornecedores":["compras.visualizar"],
  "Orçamentos":["comercial.editar"],"Vendas":["comercial.editar"],"Serviços":["catalogo.editar"],
@@ -22,14 +22,14 @@ const rules:Record<string,string[]>={
 function moduleVisible(module:string,actor:StateActor,can:Can){
  if(admin(actor))return true;
  const allowed=can(module)||(rules[module]||[]).some(can);
- if(technician(actor)&&["Financeiro","Contas financeiras","Razão financeiro","Conciliações","Funcionários","Auditoria","Auditoria operacional"].includes(module))return false;
+ if(technician(actor)&&["Controle financeiro de projetos","Apontamentos de custo OS","Referências de custo","Financeiro","Contas financeiras","Razão financeiro","Conciliações","Funcionários","Auditoria","Auditoria operacional"].includes(module))return false;
  return allowed;
 }
 const secret=(key:string)=>{
  const name=key.replace(/[_-]/g,"").toLowerCase();
  return /password|senha/.test(name)||["secret","encryptedsecret","clientsecret","apikey","servicekey","servicerolekey"].includes(name)||/privatekey$|accesstoken$|refreshtoken$/.test(name);
 };
-const financial=(key:string)=>["total","cost","unitValue","servicesTotal","productsTotal","discount","nfseValue","costLines","costMarginPercent","costTaxPercent"].includes(key);
+const financial=(key:string)=>["total","cost","unitValue","servicesTotal","productsTotal","discount","nfseValue","costLines","costMarginPercent","costTaxPercent","costCardFeePercent","costExpensePercent","plannedCostSnapshot","laborCost","travelCost","materialCost","otherCosts","commission"].includes(key);
 function protectedField(key:string,actor:StateActor,write=false){
  return (secret(key)&&(!write||!admin(actor)))||(technician(actor)&&financial(key));
 }

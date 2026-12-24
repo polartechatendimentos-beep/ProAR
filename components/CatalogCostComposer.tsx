@@ -1,27 +1,62 @@
 "use client";
 import {useMemo,useState} from "react";
-import {calculateCatalogPrice,explainCatalogPrice,type CostLine} from "@/lib/catalog-cost-engine";
-export function CatalogCostComposer({onApply,initialLines,initialTax=0,initialMargin=0,initialFee=0,onCompositionChange}:{onApply:(cost:number,price:number)=>void;initialLines?:CostLine[];initialTax?:number;initialMargin?:number;initialFee?:number;onCompositionChange?:(lines:CostLine[],tax:number,margin:number,fee:number)=>void}){
- const [lines,setLines]=useState<CostLine[]>(initialLines?.length?initialLines:[{id:"material",label:"Materiais",quantity:1,unitCost:0,category:"material"},{id:"labor",label:"Mão de obra",quantity:1,unitCost:0,category:"labor"},{id:"travel",label:"Deslocamento",quantity:1,unitCost:0,category:"travel"},{id:"overhead",label:"Despesas indiretas",quantity:1,unitCost:0,category:"overhead"}]);
- const [tax,setTax]=useState(initialTax),[margin,setMargin]=useState(initialMargin),[fee,setFee]=useState(initialFee);
- const changeLines=(next:CostLine[])=>{setLines(next);onCompositionChange?.(next,tax,margin,fee);};
- const changeScenario=(t:number,m:number,f:number)=>{setTax(t);setMargin(m);setFee(f);onCompositionChange?.(lines,t,m,f);};
- const result=useMemo(()=>{try{return calculateCatalogPrice(lines,{taxPercent:tax,marginPercent:margin,cardFeePercent:fee});}catch{return null;}},[lines,tax,margin,fee]);
- const format=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
- return <details className="wide catalog-pricing-tool" style={{border:"1px solid #cbd5e1",borderRadius:12,padding:12,display:"grid",gap:10}}>
-  <summary>Composição de custos • Assistente de preços</summary>
-  <small>Preencha os custos reais. Impostos e margem devem ser revisados para este cadastro. A análise usa regras de cálculo.</small>
-  {lines.map((line,index)=><div key={line.id} className="catalog-simulator-cost-row">
-   <label>{line.label}<input type="text" value={line.label} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,label:e.target.value}:v))}/></label>
-   <label>Qtd.<input type="number" min="0" step=".01" value={line.quantity} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,quantity:Number(e.target.value)}:v))}/></label>
-   <label>R$/un.<input type="number" min="0" step=".01" value={line.unitCost} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,unitCost:Number(e.target.value)}:v))}/></label>
-  </div>)}
-  <button type="button" className="outline-btn" onClick={()=>changeLines([...lines,{id:`extra-${crypto.randomUUID()}`,label:"Insumo adicional",quantity:1,unitCost:0,category:"other"}])}>+ Adicionar insumo</button>
-  <div className="catalog-simulator-fields">
-   <label>Impostos %<input type="number" min="0" max="99" value={tax} onChange={e=>changeScenario(Number(e.target.value),margin,fee)}/></label>
-   <label>Margem %<input type="number" min="0" max="99" value={margin} onChange={e=>changeScenario(tax,Number(e.target.value),fee)}/></label>
-   <label>Taxa cartão %<input type="number" min="0" max="99" value={fee} onChange={e=>changeScenario(tax,margin,Number(e.target.value))}/></label>
+import {calculateCatalogPrice,catalogMarkupDetails,explainCatalogPrice,type CostLine,type PriceScenario} from "@/lib/catalog-cost-engine";
+import styles from "./CatalogCostComposer.module.css";
+import {currentCostRates} from "@/lib/company-cost-rates";
+import {brazilDay} from "@/lib/procurement-readiness";
+import {technicalSheetCost,workforceCostLine,travelCostLines,replaceCostGroup} from "@/lib/catalog-operational-costs";
+import type {TechnicalSheetLine} from "@/lib/catalog-quantity-pricing";
+const categories={material:"Materiais / mercadoria",labor:"Mão de obra",travel:"Deslocamento / frete",overhead:"Despesas fixas rateadas",other:"Outros custos"} as const;
+function defaults(kind:"Produto"|"Serviço",baseCost:number):CostLine[]{
+ if(baseCost>0&&Number.isFinite(baseCost))return [{id:"base",label:"Custo informado no cadastro",quantity:1,unitCost:baseCost,category:"other"}];
+ return kind==="Produto"?[{id:"material",label:"Compra / mercadoria",quantity:1,unitCost:0,category:"material"},{id:"travel",label:"Frete e logística",quantity:1,unitCost:0,category:"travel"},{id:"overhead",label:"Despesas rateadas",quantity:1,unitCost:0,category:"overhead"}]:[{id:"material",label:"Materiais e insumos",quantity:1,unitCost:0,category:"material"},{id:"labor",label:"Horas de mão de obra",quantity:1,unitCost:0,category:"labor"},{id:"travel",label:"Deslocamento",quantity:1,unitCost:0,category:"travel"},{id:"overhead",label:"Despesas fixas rateadas",quantity:1,unitCost:0,category:"overhead"}];
+}
+export function CatalogCostComposer({onApply,initialLines,initialTax=0,initialMargin=0,initialFee=0,initialExpense=0,onCompositionChange,baseCost=0,currentPrice=0,kind="Serviço",technicalSheet=[],products=[],currentId,estimatedMinutes=0,costRates=[]}:{onApply:(cost:number,price:number)=>void;initialLines?:CostLine[];initialTax?:number;initialMargin?:number;initialFee?:number;initialExpense?:number;baseCost?:number;currentPrice?:number;kind?:"Produto"|"Serviço";technicalSheet?:TechnicalSheetLine[];products?:{id:string;name:string;cost?:number;kind?:string;status?:string}[];currentId?:string;estimatedMinutes?:number;costRates?:Record<string,unknown>[];onCompositionChange?:(lines:CostLine[],tax:number,margin:number,fee:number,expense:number)=>void}){
+ const [lines,setLines]=useState<CostLine[]>(initialLines?.length?initialLines:defaults(kind,baseCost));
+ const [tax,setTax]=useState(initialTax),[margin,setMargin]=useState(initialMargin),[fee,setFee]=useState(initialFee),[expense,setExpense]=useState(initialExpense);
+ const [feedback,setFeedback]=useState("");
+ const [reference,setReference]=useState(""),[referenceQuantity,setReferenceQuantity]=useState(1);
+ const rates=currentCostRates(costRates,brazilDay());
+ const [salary,setSalary]=useState(0),[burden,setBurden]=useState(0),[benefits,setBenefits]=useState(0),[hours,setHours]=useState(0),[people,setPeople]=useState(1),[serviceHours,setServiceHours]=useState(estimatedMinutes>0?estimatedMinutes/60:0);
+ const [km,setKm]=useState(0),[kmPerLiter,setKmPerLiter]=useState(0),[fuel,setFuel]=useState(0),[vehicle,setVehicle]=useState(0),[tolls,setTolls]=useState(0);
+ const sheet=useMemo(()=>technicalSheetCost(technicalSheet,products,currentId),[technicalSheet,products,currentId]);
+ const safeAdd=(next:CostLine[],prefix:string)=>{if(lines.some(line=>line.id==="base"&&line.unitCost*line.quantity>0)&&!window.confirm("Já existe um custo consolidado. Os novos itens serão adicionais. Confirma que não haverá duplicidade?"))return;changeLines(replaceCostGroup(lines,next,prefix));};
+ const numberField=(label:string,value:number,set:(n:number)=>void)=><label>{label}<input type="number" min="0" step=".01" value={value} onChange={e=>set(Number(e.target.value))}/></label>;
+ const changeLines=(next:CostLine[])=>{setLines(next);setFeedback("");onCompositionChange?.(next,tax,margin,fee,expense);};
+ const changeScenario=(t:number,m:number,f:number,e:number)=>{setTax(t);setMargin(m);setFee(f);setExpense(e);setFeedback("");onCompositionChange?.(lines,t,m,f,e);};
+ const result=useMemo(()=>{try{const scenario:PriceScenario={taxPercent:tax,marginPercent:margin,cardFeePercent:fee,expensePercent:expense};const price=calculateCatalogPrice(lines,scenario);return {price,markup:catalogMarkupDetails(price,scenario,currentPrice)};}catch{return null;}},[lines,tax,margin,fee,expense,currentPrice]);
+ const format=(n:number|null|undefined)=>n===null||n===undefined||!Number.isFinite(n)?"—":n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+ const percent=(n:number|null)=>n===null?"—":n.toLocaleString("pt-BR",{maximumFractionDigits:2})+"%";
+ const decimal=(n:number|null)=>n===null?"—":n.toLocaleString("pt-BR",{maximumFractionDigits:4});
+ const apply=()=>{if(!result?.price.suggestedPrice||result.price.cost<=0)return;onCompositionChange?.(lines,tax,margin,fee,expense);onApply(result.price.cost,result.price.suggestedPrice);setFeedback("Custo e preço sugerido preenchidos no cadastro. Confira e salve para aplicar.");};
+ return <details className={"wide catalog-pricing-tool "+styles.panel}>
+  <summary><strong>Markup • Formação de preço</strong><small>{kind} · custo, margem e preço sugerido</small></summary>
+  <p>Some custos diretos e rateios fixos. Informe os percentuais sobre o valor da venda. Não repita despesas já incluídas no custo.</p>
+  {baseCost>0&&<button type="button" className="outline-btn" onClick={()=>{if(result?.price.cost&&result.price.cost!==baseCost&&!window.confirm("Substituir a composição atual pelo custo informado no cadastro?"))return;changeLines(defaults(kind,baseCost));}}>Usar custo do cadastro ({format(baseCost)})</button>}
+  <div className={styles.lines}>{lines.map((line,index)=><div key={line.id} className={styles.line}>
+   <label>Descrição<input value={line.label} maxLength={500} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,label:e.target.value}:v))}/></label>
+   <label>Categoria<select value={line.category} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,category:e.target.value as CostLine["category"]}:v))}>{Object.entries(categories).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+   <label>Qtd. / horas<input type="number" min="0" step=".001" value={line.quantity} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,quantity:Number(e.target.value)}:v))}/></label>
+   <label>Custo unitário (R$)<input type="number" min="0" step=".01" value={line.unitCost} onChange={e=>changeLines(lines.map((v,i)=>i===index?{...v,unitCost:Number(e.target.value)}:v))}/></label>
+   <span className={styles.subtotal}>{format(line.quantity*line.unitCost)}</span><button type="button" aria-label={"Remover custo "+line.label} onClick={()=>changeLines(lines.filter((_,i)=>i!==index))}>×</button>
+  </div>)}</div>
+  <button type="button" className="outline-btn" disabled={lines.length>=500} onClick={()=>changeLines([...lines,{id:"extra-"+crypto.randomUUID(),label:"Novo custo",quantity:1,unitCost:0,category:"other"}])}>+ Adicionar custo</button>
+  {rates.length>0&&<details className={styles.formula}><summary>Referência de custo da empresa</summary><div className={styles.fields}><label>Referência vigente<select value={reference} onChange={e=>setReference(e.target.value)}><option value="">Selecione</option>{rates.map(rate=><option key={rate.id} value={rate.id}>{rate.name} · {rate.category} · {format(rate.value)}</option>)}</select></label>{numberField("Quantidade de horas ou km",referenceQuantity,setReferenceQuantity)}</div><button type="button" className="outline-btn" disabled={!rates.some(rate=>rate.id===reference)||referenceQuantity<=0} onClick={()=>{const rate=rates.find(r=>r.id===reference);if(rate&&Number.isFinite(referenceQuantity)&&referenceQuantity>0)safeAdd([{id:"rate:"+(rate.category==="Hora técnica"?"hour":"km"),label:rate.name+" ("+rate.date+")",quantity:referenceQuantity,unitCost:rate.value,category:rate.category==="Hora técnica"?"labor":"travel"}],"rate:"+(rate.category==="Hora técnica"?"hour":"km"));}}>Incluir referência</button><small>Não some novamente as mesmas horas ou quilômetros nas outras composições.</small></details>}
+  <details className={styles.formula}><summary>Importar ficha técnica de materiais</summary><p>Usa a quantidade por unidade e o custo atual dos produtos; não informa custo ausente como zero.</p>{sheet.issues.map((issue,index)=><p role="alert" key={index}>{issue}</p>)}{sheet.lines.length>0&&<p>{sheet.lines.length} material(is) · {format(sheet.lines.reduce((sum,line)=>sum+line.quantity*line.unitCost,0))}</p>}<button type="button" className="outline-btn" disabled={!sheet.complete} onClick={()=>safeAdd(sheet.lines,"sheet:")}>Carregar materiais da ficha no markup</button></details>
+  <details className={styles.formula}><summary>Custo da hora técnica</summary><div className={styles.fields}>{numberField("Salário mensal por pessoa",salary,setSalary)}{numberField("Encargos mensais por pessoa",burden,setBurden)}{numberField("Benefícios por pessoa",benefits,setBenefits)}{numberField("Horas produtivas por mês",hours,setHours)}{numberField("Profissionais na equipe",people,setPeople)}{numberField("Horas para executar o serviço",serviceHours,setServiceHours)}</div><small>Informe horas produtivas reais, não simplesmente a jornada contratual. O cálculo é por equipe.</small><button type="button" className="outline-btn" onClick={()=>{try{safeAdd([workforceCostLine({monthlySalary:salary,monthlyBurden:burden,benefits,productiveHours:hours,people},serviceHours)],"generated:workforce");}catch(error){setFeedback(error instanceof Error?error.message:"Revise a hora técnica.");}}}>Incluir mão de obra calculada</button></details>
+  <details className={styles.formula}><summary>Custo de deslocamento</summary><div className={styles.fields}>{numberField("Km ida e volta",km,setKm)}{numberField("Consumo km/l",kmPerLiter,setKmPerLiter)}{numberField("Combustível R$/l",fuel,setFuel)}{numberField("Custo veículo R$/km (sem combustível)",vehicle,setVehicle)}{numberField("Pedágios totais",tolls,setTolls)}</div><button type="button" className="outline-btn" onClick={()=>{try{safeAdd(travelCostLines({kilometers:km,kmPerLiter,fuelPerLiter:fuel,vehiclePerKm:vehicle,tolls}),"generated:travel:");}catch(error){setFeedback(error instanceof Error?error.message:"Revise o deslocamento.");}}}>Incluir deslocamento calculado</button></details>
+  <div className={styles.fields}>
+   <label>Impostos sobre venda %<input type="number" min="0" max="99.99" step=".01" value={tax} onChange={e=>changeScenario(Number(e.target.value),margin,fee,expense)}/></label>
+   <label>Despesas variáveis %<input type="number" min="0" max="99.99" step=".01" value={expense} onChange={e=>changeScenario(tax,margin,fee,Number(e.target.value))}/></label>
+   <label>Taxa cartão %<input type="number" min="0" max="99.99" step=".01" value={fee} onChange={e=>changeScenario(tax,margin,Number(e.target.value),expense)}/></label>
+   <label>Margem desejada sobre venda %<input type="number" min="0" max="99.99" step=".01" value={margin} onChange={e=>changeScenario(tax,Number(e.target.value),fee,expense)}/></label>
   </div>
-  {result?<><strong>Custo: {format(result.cost)} • Preço sugerido: {result.suggestedPrice===null?"Inviável":format(result.suggestedPrice)}</strong><p aria-live="polite">{explainCatalogPrice(result)}</p><button type="button" className="outline-btn" disabled={result.suggestedPrice===null||result.cost<=0} onClick={()=>{if(result.suggestedPrice!==null)onApply(result.cost,result.suggestedPrice);}}>Aplicar custo e preço sugeridos no cadastro</button></>:<p role="alert">Revise os custos e percentuais informados.</p>}
+  {result?<><div className={styles.metrics} aria-live="polite"><article><small>Custo total</small><strong>{format(result.price.cost)}</strong></article><article data-tone="amber"><small>Preço mínimo sem lucro</small><strong>{format(result.markup.minimumPrice)}</strong></article><article data-tone="green"><small>Preço sugerido</small><strong>{result.price.suggestedPrice===null?"Inviável":format(result.price.suggestedPrice)}</strong></article><article data-tone="violet"><small>Markup multiplicador</small><strong>{decimal(result.markup.factor)}×</strong><small>{percent(result.markup.markupPercent)} sobre o custo</small></article><article data-tone="green"><small>Lucro estimado</small><strong>{format(result.price.estimatedProfit)}</strong><small>Margem efetiva {percent(result.price.effectiveMarginPercent)}</small></article></div>
+  <p className={styles.formula}>Preço = custo ÷ [1 − (impostos + despesas variáveis + taxa + margem)/100]. Divisor: {decimal(result.markup.divisor)}. Markup sobre custo é diferente da margem sobre venda.</p>
+  {currentPrice>0&&<div className={styles.compare}><b>Com o preço atual de {format(currentPrice)}:</b><span>Lucro estimado {format(result.markup.currentProfit)} · margem {percent(result.markup.currentMarginPercent)} · custo máximo para atingir a margem-alvo {format(result.markup.maximumCost)}.</span></div>}
+  <small>{explainCatalogPrice(result.price)}</small>
+  <button type="button" className="outline-btn" disabled={result.price.suggestedPrice===null||result.price.cost<=0} onClick={apply}>Aplicar custo e preço sugerido ao cadastro</button></>:<p role="alert">Revise os custos e percentuais informados.</p>}
+  {feedback&&<p role="status" className={styles.feedback}>{feedback}</p>}
+  <small>Simulação gerencial. Confirme tributos, regime e custos com os dados da empresa. Não altera estoque, fiscal, tabela de preços especiais ou venda já realizada.</small>
  </details>;
 }

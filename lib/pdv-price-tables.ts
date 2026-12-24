@@ -2,7 +2,10 @@ import { quantityPrice } from "./catalog-quantity-pricing.ts";
 
 export const PDV_PRICE_TABLES = ["Padrão", "Varejo", "Atacado", "Construtora", "Cliente especial"] as const;
 export type PdvPriceTable = typeof PDV_PRICE_TABLES[number];
-export const PRODUCT_PRICE_TABLES = ["Varejo", "Atacado", "Construtora", "Cliente especial"] as const;
+export const PRODUCT_PRICE_TABLES = ["Varejo", "Atacado", "Construtora", "Cliente especial", "Empresas", "PMOC", "Obras", "Contrato", "Licitação", "Promocional"] as const;
+export const BUDGET_PRICE_TABLES=["Padrão",...PRODUCT_PRICE_TABLES] as const;
+export type BudgetPriceTable=typeof BUDGET_PRICE_TABLES[number];
+export function normalizeBudgetPriceTable(value:unknown):BudgetPriceTable{return BUDGET_PRICE_TABLES.find(table=>table===value)??"Padrão";}
 export type ProductPriceTable = typeof PRODUCT_PRICE_TABLES[number];
 export type ProductTablePrices = Partial<Record<ProductPriceTable, number>>;
 
@@ -32,4 +35,9 @@ export function resolvePdvUnitPrice(record: {kind?:unknown;value?:unknown;price?
     ? record.wholesalePrice!=null&&minimum>0?[{minimumQuantity:minimum,unitPrice:Number(record.wholesalePrice)}]:[] : [];
   const pricing=quantityPrice(base,quantity,rules);
   return {...pricing,priceRule:pricing.minimumQuantity?`Atacado a partir de ${pricing.minimumQuantity}`:"Padrão"};
+}
+
+export function resolveBudgetUnitPrice(record:{value?:number;tablePrices?:ProductTablePrices},table:BudgetPriceTable){
+ const custom=table!=="Padrão"&&validProductTablePrices(record.tablePrices)?record.tablePrices?.[table]:undefined;
+ return {price:custom??record.value??0,rule:custom===undefined?"Padrão":`Tabela ${table}`};
 }

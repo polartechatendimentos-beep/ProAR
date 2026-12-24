@@ -7,12 +7,14 @@ function decodeKey(key:string){const value=key.replace(/-/g,"+").replace(/_/g,"/
 async function withDeadline<T>(task:Promise<T>,message:string,ms=12000):Promise<T>{let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([task,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),ms);})]);}finally{if(timer)clearTimeout(timer);}}
 async function localDeviceKey(endpoint:string){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");}
 export function InboxPushSettings({companyId}:{companyId:string}){
+ const [browserPermission,setBrowserPermission]=useState<NotificationPermission|"unsupported"|"unknown">("unknown"),[pushSupport,setPushSupport]=useState<boolean|null>(null);
  const [status,setStatus]=useState<Status|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[mail,setMail]=useState(false),[consent,setConsent]=useState(false),[details,setDetails]=useState(false),[refresh,setRefresh]=useState(0),[localKey,setLocalKey]=useState(""),[failure,setFailure]=useState(""),[stage,setStage]=useState(""),[checking,setChecking]=useState(true),[needsCheck,setNeedsCheck]=useState(false);
  const locked=busy||checking;
  const activeHere=Boolean(status?.active&&status.deviceKey&&status.deviceKey===localKey);
  useEffect(()=>{
   const controller=new AbortController();
   setChecking(true);
+  setBrowserPermission("Notification" in window?Notification.permission:"unsupported");setPushSupport("serviceWorker" in navigator&&"PushManager" in window);
   readPushResponse(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal},12000).then(async({response,data:d}:{response:Response;data:Status})=>{
     if(!response.ok||typeof d?.enabled!=="boolean")throw Error();
     let key="";
@@ -27,7 +29,7 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   setBusy(true);setNotice("");setFailure("");setStage("Solicitando permissão…");
   try{
    const permission=await withDeadline(Notification.requestPermission(),"O navegador não confirmou a permissão. Confira as configurações.",30000);
-   if(permission!=="granted")throw Error("Permissão de notificações não concedida. Confira as configurações do navegador.");
+   setBrowserPermission(permission);if(permission!=="granted")throw Error("Permissão de notificações não concedida. Confira as configurações do navegador.");
    setStage("Preparando navegador…");
    await withDeadline(navigator.serviceWorker.register("/sw.js",{scope:"/"}),"Não foi possível iniciar o serviço de notificações. Abra no Chrome.");
    const worker=await withDeadline(navigator.serviceWorker.ready,"O navegador não ativou o serviço de notificações. Abra no Chrome e atualize a página.");
@@ -74,9 +76,9 @@ export function InboxPushSettings({companyId}:{companyId:string}){
   }catch(e){setNotice(e instanceof Error?e.message:"Falha ao desativar.");}
   finally{setBusy(false);}
  }
- if(!status?.enabled){const reasons:Record<string,string>={admin_required:"Entre com um administrador autorizado.",company_not_enabled:"Notificações ainda não habilitadas para esta empresa.",server_unavailable:"Servidor de notificações indisponível ou configuração inválida.",operator_not_enabled:"O login desta sessão não está autorizado para o piloto."};return <section><small>{notice||(status?reasons[status.reason||""]||"Notificações indisponíveis.":"Consultando servidor de notificações…")}</small><button type="button" disabled={checking} onClick={()=>{setChecking(true);setRefresh(n=>n+1);}}>Consultar novamente</button></section>;}
+ if(!status?.enabled){const reasons:Record<string,string>={admin_required:"Entre com um administrador autorizado.",company_not_enabled:"Notificações ainda não habilitadas para esta empresa.",server_unavailable:"Servidor de notificações indisponível ou configuração inválida.",operator_not_enabled:"O login desta sessão não está autorizado para o piloto."};return <section><small>{notice||(status?reasons[status.reason||""]||"Notificações indisponíveis.":"Consultando servidor de notificações…")}</small><small>Permissão do navegador: {browserPermission==="granted"?"concedida":browserPermission==="denied"?"bloqueada":browserPermission==="default"?"não concedida":browserPermission==="unsupported"?"incompatível":"a verificar"}. Web Push: {pushSupport===null?"a verificar":pushSupport?"compatível":"indisponível"}.</small><button type="button" disabled={checking} onClick={()=>{setChecking(true);setRefresh(n=>n+1);}}>Consultar novamente</button></section>;}
  return <section aria-label="Notificações no celular">
-  <strong>Notificações no celular</strong>
+  <strong>Notificações no celular</strong><div role="status" style={{display:"grid",gap:3}}><small>Navegador: {browserPermission==="granted"?"Permissão concedida":browserPermission==="denied"?"Permissão bloqueada":browserPermission==="default"?"Permissão ainda não concedida":browserPermission==="unsupported"?"Não compatível":"Verificando…"}</small><small>Web Push: {pushSupport===null?"Verificando…":pushSupport?"Compatível":"Indisponível"}</small><small>Inscrição local: {checking?"Verificando…":localKey?"Encontrada":"Não encontrada"}</small><small>Vínculo no servidor: {needsCheck?"Não confirmado":activeHere?"Mesma inscrição":status.active?"Outro aparelho":"Nenhuma inscrição ativa"}</small></div>
   <small>No Android, abra o endereço no Chrome e permita notificações do site. WhatsApp e, opcionalmente, e-mail. Escolha se deseja mostrar prévias no aparelho. Piloto: um dispositivo por empresa, autorização de até uma hora.</small>
   {needsCheck?<p role="status">Estado atual não confirmado.</p>:activeHere&&status.until?<p role="status"><strong>Ativo neste aparelho.</strong> Salvo até {new Date(status.until).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}. WhatsApp{status.mailboxes?" e "+status.mailboxes+" caixa(s) de e-mail":""}.</p>:<p role="status">{status.active?"Existe uma inscrição em outro aparelho. Ativar aqui substituirá a inscrição anterior.":"Ainda não há inscrição ativa. Confirme as opções e salve."}</p>}
   <label><input type="checkbox" checked={mail} disabled={locked||needsCheck} onChange={e=>{setMail(e.target.checked);setConsent(false);}}/> Incluir caixas de e-mail conectadas</label>
