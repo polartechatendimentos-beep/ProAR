@@ -1,44 +1,68 @@
 import {NextRequest,NextResponse} from "next/server";
-import {chatAccess,changeChat} from "../../../../lib/chatdesk-store";
-import {applyChatCommand} from "../../../../lib/chatdesk-local";
+import {chatAccess,changeChat,readChat} from "../../../../lib/chatdesk-store";
+import {applyChatCommand,canReadChat} from "../../../../lib/chatdesk-local";
 import {completeChatSend} from "../../../../lib/chatdesk-delivery";
 import {assertActiveWhatsAppCompany,evolutionConnection} from "../../../../lib/evolution-tenant";
+import {extraEvolutionConfig} from "../../../../lib/evolution-extra-channel";
+import {additionalChannel} from "../../../../lib/whatsapp-channel-identity";
+import {originMatchesChat,verifiedWhatsAppOrigin} from "../../../../lib/whatsapp-account-origin";
+import {isWhatsAppContactBlocked} from "../../../../lib/whatsapp-channel-optout";
 import {evolutionRequestWithConfig} from "../../../../lib/proar-evolution";
-import {matchesWhatsAppImage,maxWhatsAppImageBytes,whatsAppMediaCaption} from "../../../../lib/chatdesk-whatsapp-image";
-const types:Record<string,"foto"|"áudio"|"vídeo">={"image/jpeg":"foto","image/png":"foto","audio/mpeg":"áudio","audio/ogg":"áudio","audio/webm":"áudio","audio/mp4":"áudio","video/mp4":"vídeo"};
+import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload} from "../../../../lib/chatdesk-whatsapp-media";
+import {maxWhatsAppImageBytes} from "../../../../lib/chatdesk-whatsapp-image";
+export const runtime="nodejs";
+export const maxDuration=60;
 const reply=(message:string,status:number)=>NextResponse.json({message},{status,headers:{"Cache-Control":"private,no-store"}});
 export async function POST(req:NextRequest){
-  const access=chatAccess(req);
-  if(!access||req.headers.get("sec-fetch-site")!=="same-origin"||req.headers.get("origin")!==req.nextUrl.origin)return reply("Acesso negado.",403);
-  const len=Number(req.headers.get("content-length"));
-  if(!len||len>4200000)return reply("Selecione um arquivo de até 4 MB.",413);
+ const access=chatAccess(req);
+ if(!access||req.headers.get("sec-fetch-site")!=="same-origin"||req.headers.get("origin")!==req.nextUrl.origin)return reply("Acesso negado.",403);
+ const len=Number(req.headers.get("content-length"));
+ if(!len||len>4200000)return reply("Selecione um arquivo de até 4 MB.",413);
+ try{
+  const data=await req.formData(),file=data.get("file"),phone=String(data.get("phone")),requestId=String(data.get("requestId")),rawChannel=data.get("channel");
+  if(!(file instanceof File)||!file.size||file.size>maxWhatsAppImageBytes||!/^\d{10,15}$/.test(phone)||!(/^[a-f0-9-]{36}$/i.test(requestId)))return reply("Arquivo ou conversa inválida.",400);
+  const channel=rawChannel===null||rawChannel==="principal"?undefined:additionalChannel(rawChannel);
+  const kind=detectWhatsAppMedia(file.type,new Uint8Array(await file.slice(0,12).arrayBuffer()),file.size);
+  if(!kind)return reply("Formato de arquivo inválido. Use JPG, PNG, MP3, OGG, WEBM, MP4 ou PDF.",400);
+  let caption:string;try{caption=mediaCaption(data.get("caption"),kind);}catch(error){return reply((error as Error).message,400);}
+  await assertActiveWhatsAppCompany(access.companyId);
+  const config=channel?extraEvolutionConfig(access.companyId,channel):(await evolutionConnection(access.companyId))?.config;
+  if(!config)return reply("Conecte o WhatsApp deste número.",409);
+  const before=await readChat(access.companyId,phone,channel);
+  if(!before||!canReadChat(access.actor,before)||(!access.actor.admin&&!access.actor.writeSectors.includes(before.sector)))return reply("Atendimento indisponível.",403);
+  if(channel&&!before.messages.some(message=>message.direction==="in"))return reply("Este canal permite responder somente a conversas recebidas.",409);
+  if(before.optOut||await isWhatsAppContactBlocked(access.companyId,phone))return reply("O cliente solicitou a interrupção de mensagens.",409);
+  const state=await evolutionRequestWithConfig(config,"instance/connectionState");
+  if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
+  const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
+  if(!origin.accountNumber||!originMatchesChat(before,origin))return reply("Número de origem não confirmado. Nenhum arquivo enviado.",409);
+  const name=safeMediaFilename(file.name,kind);
+  const saved=await changeChat(access.companyId,phone,chat=>{
+   if(!chat||!originMatchesChat(chat,origin)||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
+   const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
+   if(result.replay)return null;
+   const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;
+   return result.chat;
+  },channel);
+  if(!saved.changed)return reply("Solicitação já registrada. Confira o histórico.",200);
+  let id:string|undefined,status="unknown";
   try{
-    const data=await req.formData(),file=data.get("file"),phone=String(data.get("phone")),requestId=String(data.get("requestId"));
-    if(!(file instanceof File)||!file.size||file.size>maxWhatsAppImageBytes||!Object.hasOwn(types,file.type)||!/^\d{10,15}$/.test(phone))return reply("Arquivo ou conversa inválida.",400);
-    const isImage=types[file.type]==="foto";
-    let caption:string;
-    try{caption=whatsAppMediaCaption(data.get("caption"),isImage);}catch(error){return reply((error as Error).message,400);}
-    if(isImage&&!matchesWhatsAppImage(file.type,new Uint8Array(await file.slice(0,8).arrayBuffer())))return reply("Arquivo JPG ou PNG inválido.",400);
-    await assertActiveWhatsAppCompany(access.companyId);
-    const conn=await evolutionConnection(access.companyId);
-    if(!conn)return reply("Conecte o WhatsApp.",409);
-    const kind=types[file.type],name=file.name.replace(/[\\/\p{C}]/gu,"").slice(-120)||kind;
-    const saved=await changeChat(access.companyId,phone,chat=>{
-      if(!chat)throw Error();
-      const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
-      if(result.replay)return null;
-      const message=result.chat.messages.find(m=>m.id===requestId)!;
-      message.mediaKind=kind;message.mediaFileName=name;
-      return result.chat;
-    });
-    if(!saved.changed)return reply("Solicitação já registrada. Confira o histórico.",200);
-    let id:string|undefined;
-    try{
-      const media=Buffer.from(await file.arrayBuffer()).toString("base64");
-      const response=await evolutionRequestWithConfig(conn.config,kind==="áudio"?"message/sendWhatsAppAudio":"message/sendMedia",kind==="áudio"?{number:phone,audio:media}:{number:phone,media,mediatype:kind==="foto"?"image":"video",mimetype:file.type,fileName:name,...(caption?{caption}:{})});
-      if(typeof response?.key?.id==="string"&&response.key.id.trim())id=response.key.id;
-    }catch{}
-    await changeChat(access.companyId,phone,chat=>completeChatSend(chat,requestId,id?"accepted":"unknown",id));
-    return reply(id?"Arquivo aceito pelo WhatsApp.":"Envio sem confirmação. Confira o histórico.",id?200:502);
-  }catch{return reply("Não foi possível confirmar o envio. Confira a conversa e suas permissões.",409);}
+   const latest=await readChat(access.companyId,phone,channel),currentOrigin=await verifiedWhatsAppOrigin(config,channel??"principal");
+   if(!latest||!canReadChat(access.actor,latest)||(!access.actor.admin&&(!access.actor.writeSectors.includes(latest.sector)||latest.assignee!==access.actor.username))||latest.optOut||await isWhatsAppContactBlocked(access.companyId,phone)||currentOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(latest,currentOrigin))status="blocked-context";
+   else{
+    const media=Buffer.from(await file.arrayBuffer()).toString("base64"),payload=whatsAppMediaPayload(phone,kind,file.type,media,name,caption);
+    const response=await evolutionRequestWithConfig(config,payload.path,payload.body);
+    const key=response?.key;
+    if(typeof key?.id==="string"&&key.id.trim()&&(!key.remoteJid||key.remoteJid===phone+"@s.whatsapp.net")&&key.fromMe!==false){id=key.id;status="accepted";}
+   }
+  }catch{/* No auto retry after uncertain acceptance. */}
+  await changeChat(access.companyId,phone,chat=>{
+   const next=completeChatSend(chat,requestId,status,id);
+   if(!next||!id)return next;
+   const duplicate=next.messages.find(message=>message.id!==requestId&&message.direction==="out"&&message.providerMessageId===id);
+   if(duplicate)next.messages=next.messages.filter(message=>message!==duplicate).map(message=>message.id===requestId?{...message,deliveryStatus:duplicate.deliveryStatus||message.deliveryStatus}:message);
+   return next;
+  },channel);
+  return reply(id?"Arquivo aceito pelo WhatsApp.":status==="blocked-context"?"Envio bloqueado. Confira número e permissões.":"Envio sem confirmação. Confira o histórico antes de repetir.",id?200:status==="blocked-context"?409:502);
+ }catch{return reply("Não foi possível confirmar o envio. Confira a conversa e suas permissões.",409);}
 }

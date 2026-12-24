@@ -27,7 +27,7 @@ export async function findWhatsAppAttachment(config:EvolutionConfig,phone:string
  const row=obj(records[0]),key=obj(row.key);
  const event={instance:config.instance,event:"MESSAGES_UPSERT",data:row};
  const parsed=(message.direction==="in"?parseEvolutionInbound:parseEvolutionOutbound)(event,config.instance)[0];
- if(!parsed||parsed.id!==id||parsed.phone!==phone||Math.abs(Date.parse(parsed.at)-Date.parse(message.at))>1000||!parsed.mediaKind||(message.mediaKind&&message.mediaKind!==parsed.mediaKind))throw new Error("Origem do arquivo não confirmada.");
+ if(!parsed||parsed.id!==id||parsed.phone!==phone||Math.abs(Date.parse(parsed.at)-Date.parse(message.at))>(message.direction==="out"&&message.providerMessageId&&message.id!==message.providerMessageId&&message.origin?.accountNumber?120000:1000)||!parsed.mediaKind||(message.mediaKind&&message.mediaKind!==parsed.mediaKind))throw new Error("Origem do arquivo não confirmada.");
  const media=await request("getBase64FromMediaMessage",{message:{key:{id,remoteJid:key.remoteJid,fromMe:key.fromMe}},convertToMp4:false},4*Math.ceil(MAX_WHATSAPP_MEDIA/3)+16384);
  const payloadKey=obj(media.key);
  if((payloadKey.id&&payloadKey.id!==id)||(payloadKey.remoteJid&&payloadKey.remoteJid!==key.remoteJid)||(typeof payloadKey.fromMe==="boolean"&&payloadKey.fromMe!==key.fromMe))throw new Error("Origem do arquivo não confirmada.");
