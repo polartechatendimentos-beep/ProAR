@@ -57,3 +57,10 @@ test("OS agendada exige telefone com DDD do cliente; rascunho não",async()=>{
  assert.match(save,/phone: orderContact\.phone/);assert.match(save,/whatsappUpdatesEnabled:orderContact\.whatsappUpdatesEnabled/);assert.match(save,/npsEnabled:orderContact\.npsEnabled/);
  assert.match(source,/Agendar sem telefone/);assert.match(source,/Agendamento sem telefone/);assert.match(source,/Cadastrar telefone/);
  });
+
+ test("draft button submits directly and review is outside the clipped modal",async()=>{
+ const {readFileSync}=await import("node:fs");const source=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ assert.match(source,/saveNewOrder\("Rascunho",true\)/);
+ assert.match(source,/<\/footer>\s*<\/section>\s*\{reviewStatus&&<div className="os-review-overlay"/);
+ assert.match(source,/Feche ou salve o cadastro do cliente antes de salvar a OS/);
+ });
