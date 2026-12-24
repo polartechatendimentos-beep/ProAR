@@ -19,7 +19,7 @@ export function simulateBatch(input:BatchScenario){
  const suggestedRevenue=global.suggestedPrice;
  const revenue=input.negotiatedRevenue??(suggestedRevenue===null?null:suggestedRevenue*(1-(input.pricing.discountPercent??0)/100));
  if(revenue!==null&&(!Number.isFinite(revenue)||revenue<0||revenue>1e12))throw Error("Receita inválida");
- const taxAndFee=(input.pricing.taxPercent+(input.pricing.cardFeePercent??0))/100;
+ const taxAndFee=(input.pricing.taxPercent+(input.pricing.cardFeePercent??0)+(input.pricing.expensePercent??0))/100;
  const profit=revenue===null?null:Math.round((revenue*(1-taxAndFee)-totalCost)*100)/100;
  return {unitCost:unit.cost,totalCost,suggestedRevenue,negotiatedRevenue:input.negotiatedRevenue??null,profit,marginPercent:revenue&&profit!==null?Math.round(profit/revenue*10000)/100:null,warnings:unit.warnings};
 }
