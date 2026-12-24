@@ -1,0 +1,28 @@
+"use client";
+import {useMemo,useState} from "react";
+import {agendaToday} from "@/lib/agenda-calendar";
+import {procurementReadiness} from "@/lib/purchase-demand-readiness";
+import styles from "./CatalogMarginOverview.module.css";
+type Row=Record<string,unknown>;
+const format=(n:number|null)=>n===null?"—":n.toLocaleString("pt-BR",{maximumFractionDigits:3});
+const date=(d:string)=>d?d.split("-").reverse().join("/"):"—";
+export function ProcurementReadiness({products,services,orders,works,purchases,ledger,dataStatus}:{products:Row[];services:Row[];orders:Row[];works:Row[];purchases:Row[];ledger:Row[];dataStatus:"synced"|"offline"|"pending"}){
+ const [horizon,setHorizon]=useState(30),[filter,setFilter]=useState<"shortage"|"review"|"all">("shortage"),[query,setQuery]=useState("");
+ const today=agendaToday();
+ const result=useMemo(()=>procurementReadiness(products,services,orders,works,purchases,ledger,today,horizon),[products,services,orders,works,purchases,ledger,today,horizon]);
+ const c=result.coverage,shortage=result.rows.filter(r=>r.upper!==null&&r.upper>0),review=result.rows.filter(r=>r.issue||r.undated>0||r.ordered>0||r.work>0);
+ const search=query.trim().toLocaleLowerCase("pt-BR");
+ const visible=result.rows.filter(row=>(filter==="all"||filter==="shortage"&&row.upper!==null&&row.upper>0||filter==="review"&&(row.issue||row.undated>0||row.ordered>0||row.work>0))&&(!search||[row.name,row.id,...row.references].some(v=>v.toLocaleLowerCase("pt-BR").includes(search))));
+ return <details className={"panel erp-card "+styles.panel} aria-label="Planejamento inteligente de compras"><summary><strong>Planejamento de compras e estoque</strong><span>{dataStatus==="pending"?"Aguardando base":shortage.length+" itens com falta estimada"} · {horizon} dias</span></summary>
+ <p>Compara saldos do cadastro, demanda da agenda e compras registradas. A previsão não reserva estoque nem cria pedido. Obras com itens vinculados aparecem separadamente para evitar somar a mesma necessidade duas vezes.</p>
+ {dataStatus==="pending"?<p role="status">Aguarde a sincronização antes de consultar necessidades.</p>:<>
+ {dataStatus==="offline"&&<p role="status">Consulta da base local; pode estar desatualizada. Conecte-se para conferir antes de comprar.</p>}
+ <div className="catalog-simulator-fields"><label>Horizonte da agenda<select value={horizon} onChange={e=>setHorizon(Number(e.target.value))}>{[7,30,60].map(d=><option key={d} value={d}>{d} dias</option>)}</select></label><label>Buscar produto ou referência<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nome, código, OS ou compra"/></label></div>
+ <div className={styles.filters}><button type="button" aria-pressed={filter==="shortage"} data-state="below-cost" onClick={()=>setFilter("shortage")}>Falta estimada <b>{shortage.length}</b></button><button type="button" aria-pressed={filter==="review"} onClick={()=>setFilter("review")}>Revisar <b>{review.length}</b></button><button type="button" aria-pressed={filter==="all"} onClick={()=>setFilter("all")}>Todos <b>{result.rows.length}</b></button></div>
+ <p>Até {date(result.until)}. OS analisadas: {c.orders}; {c.ordersUndated} sem data válida (fora da falta estimada); {c.ordersIncomplete} com cobertura incompleta ou situação não reconhecida; {c.ordersOutside} fora do período. Obras com itens: {c.works}; {c.worksIncomplete} sem dados suficientes. Pedidos conferidos: {c.purchases}; {c.purchasesIncomplete} inconsistentes, {c.purchasesUndated} sem entrega válida ou atrasada. Cadastros excluídos/inativos/ambíguos: {c.catalogConflicts}.</p>
+ <div className="w-full overflow-x-auto min-w-0 table-wrap"><table><thead><tr><th>PRODUTO</th><th>SALDO / MÍNIMO</th><th>OS NO PERÍODO</th><th>OBRAS (BRUTO)</th><th>EM PEDIDO</th><th>FALTA ESTIMADA</th></tr></thead><tbody>{visible.slice(0,100).map(row=><tr key={row.id}><td><strong>{row.name}</strong><br/><small>{row.id} · {row.unit}</small>{row.references.length>0&&<details><summary>Referências</summary>{row.references.map(r=><div key={r}>{r}</div>)}</details>}</td><td>{format(row.stock)} / {format(row.min)}<br/><small>Reserva declarada: {format(row.reserved)}</small></td><td><strong>{format(row.os)}</strong><br/><small>{row.firstDue?"1ª data "+date(row.firstDue):"Sem data programada"}{row.undated>0?" · sem data: "+format(row.undated):""}{row.estimated?" · ficha atual (estimativa)":""}</small></td><td>{format(row.work)}<br/><small>Sem abatimento de materiais da obra</small></td><td>{format(row.ordered)}<br/><small>Previsão até a primeira OS / horizonte: {format(row.arriving)}</small></td><td><strong>{row.lower===null||row.upper===null?"A conferir":row.lower===row.upper?format(row.upper):format(row.lower)+"–"+format(row.upper)}</strong><br/><small>{row.afterArrivals===null?"Saldo indisponível":"Cenário após entregas previstas: "+format(row.afterArrivals)}{row.issue?" · dados a revisar":""}</small></td></tr>)}</tbody></table></div>
+ {!visible.length&&<p>Nenhum item corresponde ao filtro. Isso não confirma estoque suficiente se houver dados pendentes.</p>}{visible.length>100&&<small>Exibindo os primeiros 100 itens; use a busca para localizar outros.</small>}
+ <p><small>Falta estimada considera OS datadas (incluindo atrasadas) e mínimo informado. Sem mínimo cadastrado, calcula apenas a demanda conhecida. Quando não sabemos se reservas já correspondem às OS, mostramos uma faixa. Recebimentos parciais são descontados do pedido, mas entrega prevista não é estoque recebido. O detalhamento de casas, insumos sem vínculo e planejamento não confirmado não entra nesta conta. Não somamos consumo histórico ao consumo programado.</small></p>
+ </>}
+ </details>;
+}
