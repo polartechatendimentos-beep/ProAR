@@ -1,8 +1,9 @@
 "use client";
 import {useEffect,useState} from "react";
 import type {InboxWhatsAppChannel} from "@/lib/whatsapp-multi-inbox";
-type Account={channel:InboxWhatsAppChannel;accountNumber?:string;conflict?:boolean};
+type Account={channel:InboxWhatsAppChannel;accountNumber?:string;conflict?:boolean;label?:string};
 export function useWhatsAppAccounts(companyId:string){
+ const [version,bump]=useState(0);
  const [state,setState]=useState<{companyId:string;accounts:Account[]}>({companyId:"",accounts:[]});
  useEffect(()=>{
   if(!companyId)return;
@@ -11,8 +12,8 @@ export function useWhatsAppAccounts(companyId:string){
    .then(async res=>{if(!res.ok)throw Error();const data=await res.json();if(!Array.isArray(data.accounts))throw Error();if(!controller.signal.aborted)setState({companyId,accounts:data.accounts});})
    .catch(()=>{if(!controller.signal.aborted)setState({companyId,accounts:[]});});
   refresh();const timer=window.setInterval(refresh,60_000);return()=>{controller.abort();window.clearInterval(timer);};
- },[companyId]);
- return state.companyId===companyId?state.accounts:[];
+ },[companyId,version]);
+ return {accounts:state.companyId===companyId?state.accounts:[],refresh:()=>bump(v=>v+1)};
 }
 export function formatWhatsAppNumber(number?:string){
  if(!number)return "Número não confirmado";
