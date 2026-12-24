@@ -98,6 +98,9 @@
 .shell .panel h2,.shell .copilot summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:700px){.shell .workInsight .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.shell .panel .actions>label{flex:1 1 100%}}
 
+/* Semáforo de monitoramento, mantendo a paleta existente. */
+.metrics article[data-monitor-tone="red"]{border-top-color:var(--auto-bad)}.metrics article[data-monitor-tone="red"] strong{color:var(--auto-bad)}.metrics article[data-monitor-tone="amber"]{border-top-color:var(--auto-warn)}.metrics article[data-monitor-tone="amber"] strong{color:var(--auto-warn)}
+
 /* Same administrative cadence in Automation 360, excluding touch and high-contrast. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .shell{
@@ -135,6 +138,3 @@
 @media screen and (pointer:coarse) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,button){min-height:var(--proar-density-touch,44px)!important}
 }
-
-/* Semáforo de monitoramento, mantendo a paleta existente. */
-.metrics article[data-monitor-tone="red"]{border-top-color:var(--auto-bad)}.metrics article[data-monitor-tone="red"] strong{color:var(--auto-bad)}.metrics article[data-monitor-tone="amber"]{border-top-color:var(--auto-warn)}.metrics article[data-monitor-tone="amber"] strong{color:var(--auto-warn)}
