@@ -135,3 +135,6 @@
 @media screen and (pointer:coarse) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,button){min-height:var(--proar-density-touch,44px)!important}
 }
+
+/* Semáforo de monitoramento, mantendo a paleta existente. */
+.metrics article[data-monitor-tone="red"]{border-top-color:var(--auto-bad)}.metrics article[data-monitor-tone="red"] strong{color:var(--auto-bad)}.metrics article[data-monitor-tone="amber"]{border-top-color:var(--auto-warn)}.metrics article[data-monitor-tone="amber"] strong{color:var(--auto-warn)}
