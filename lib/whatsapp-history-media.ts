@@ -77,3 +77,21 @@ export async function findWhatsAppTextQuote(config:EvolutionConfig,phone:string,
  if(!text||parsed.text==="Mensagem sem texto. Consulte o anexo no WhatsApp.")throw new Error("Formato de citação não suportado.");
  return {key:{id,remoteJid:phone+"@s.whatsapp.net",fromMe:message.direction==="out"},message:text};
 }
+
+/** Read-only evidence for a legacy inbound message that was mistakenly filed
+ * under a group participant's phone. Never infer the original owning account
+ * from an instance that might have been re-paired. */
+export async function findLegacyGroupEvidence(config:EvolutionConfig,phone:string,message:ChatMessage,fetcher:typeof fetch=fetch){
+ if(message.direction!=="in"||message.origin?.accountNumber||!/^[1-9]\d{9,14}$/.test(phone))return null;
+ const id=message.providerMessageId||message.id;if(!/^[A-Za-z0-9_-]{1,512}$/.test(id))return null;
+ const res=await jsonBounded(await fetcher(new URL("chat/findMessages/"+encodeURIComponent(config.instance),config.base.href.replace(/\/$/,"")+"/"),{method:"POST",headers:{apikey:config.key,"Content-Type":"application/json"},body:JSON.stringify({where:{key:{id}},offset:2,page:1}),cache:"no-store",redirect:"error",signal:AbortSignal.timeout(7000)}),512*1024);
+ const page=obj(res.messages);if(page.total!==1||!Array.isArray(page.records)||page.records.length!==1)return null;
+ const row=obj(page.records[0]),key=obj(row.key);
+ const group=[key.remoteJid,row.remoteJid,key.remoteJidAlt,row.remoteJidAlt,key.groupJid,row.groupJid].find((value):value is string=>typeof value==="string"&&/^\d{5,25}(?:-\d{5,15})?@g\.us$/.test(value));
+ if(!group||key.id!==id||key.fromMe!==false)return null;
+ const holder=phone+"@s.whatsapp.net",participants=[key.participant,key.participantAlt,key.participantPn,row.participant,row.participantAlt,row.participantPn,key.senderPn,row.senderPn];
+ if(!participants.includes(holder))return null;
+ const timestamp=Number(row.messageTimestamp),ms=timestamp>1000000000000?timestamp:timestamp*1000;
+ if(!Number.isFinite(ms)||Math.abs(ms-Date.parse(message.at))>1000)return null;
+ return {id,groupId:group};
+}

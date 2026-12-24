@@ -15,8 +15,16 @@ const phoneJid = /^[1-9]\d{9,14}@s\.whatsapp\.net$/;
 // instead identify the company's own account or another chat participant.
 // Never let those fields override a valid remote phone or convert a group,
 // status or broadcast into a private conversation.
+function hasNonPrivateConversationEvidence(row:Record<string,unknown>,key:Record<string,unknown>){
+ const envelope=[key.remoteJid,row.remoteJid,key.remoteJidAlt,row.remoteJidAlt,key.groupJid,row.groupJid];
+ return key.isGroup===true||row.isGroup===true||envelope.some(value=>typeof value==="string"&&/@(?:g\.us|broadcast|newsletter)$/i.test(value));
+}
 function evolutionPhoneJid(row: Record<string, unknown>, key: Record<string, unknown>, inbound: boolean) {
   const remote = key.remoteJid ?? row.remoteJid;
+  // Some provider variants normalize the top-level address to a participant.
+  // A group, broadcast or newsletter indicator anywhere in the conversation
+  // envelope must win over a private-phone fallback.
+  if(hasNonPrivateConversationEvidence(row,key))return undefined;
   if (typeof remote !== "string") return undefined;
   if (phoneJid.test(remote)) {
     const alternate = [key.remoteJidAlt, row.remoteJidAlt, row.remoteJid].filter(value => typeof value === "string" && phoneJid.test(value));
@@ -76,7 +84,7 @@ export function unresolvedEvolutionMessages(value:unknown,expectedInstance:strin
  const data=Array.isArray(body.data)?body.data:[body.data];
  return data.slice(0,50).flatMap(item=>{
   const row=object(item),key=object(row.key),remote=key.remoteJid??row.remoteJid;
-  if(typeof remote!=="string"||(!phoneJid.test(remote)&&!/^\d+@lid$/.test(remote))||(key.fromMe!==true&&key.fromMe!==false)||typeof key.id!=="string"||!key.id||key.id.length>512||evolutionPhoneJid(row,key,key.fromMe===false))return [];
+  if(hasNonPrivateConversationEvidence(row,key)||typeof remote!=="string"||(!phoneJid.test(remote)&&!/^\d+@lid$/.test(remote))||(key.fromMe!==true&&key.fromMe!==false)||typeof key.id!=="string"||!key.id||key.id.length>512||evolutionPhoneJid(row,key,key.fromMe===false))return [];
   const timestamp=Number(row.messageTimestamp),ms=timestamp>1000000000000?timestamp:timestamp*1000;
   if(!Number.isFinite(ms)||ms<=0||ms>Date.now()+300000)return [];
   const msg=messageContent(row);
