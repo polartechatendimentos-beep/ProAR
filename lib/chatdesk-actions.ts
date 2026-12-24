@@ -1,5 +1,6 @@
 import { uppercaseRegistrationText } from "./registration-uppercase.ts";
 import { isWaitingOnThirdParty } from "./order-guards.ts";
+import { equipmentWarranty } from "./chatdesk-equipment-warranty.ts";
 
 /** Deliberately bounded local commands. Incoming WhatsApp text is never executed. */
 export type ActionRow = Record<string, unknown>;
@@ -157,6 +158,6 @@ export function chatCustomerContext(state: ActionState, rawPhone: string, filter
     customer:{id:customer.id,name:customer.name,address:customer.address,phone:customer.phone},
     ambiguous:false, orderCount:orders.length, equipmentCount:equipment.length, filteredOrderCount:filteredOrders.length,
     units, equipmentOptions, upcoming, orders:filteredOrders.slice(0,5).map(projectOrder), lateCount:orders.filter(lateOrder).length, linkedOrder:linked?projectOrder(linked):null,
-    equipment:equipment.slice(0,5).map(row=>({id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber})),
+    equipment:equipment.slice(0,5).map(row=>{const warranty=equipmentWarranty({warrantyMonths:row.warrantyMonths,installationDate:row.installationDate,nextMaintenanceDate:row.nextMaintenanceDate},today);return {id:row.id,name:row.name,brand:row.brand,model:row.model,capacityBtus:row.capacityBtus,serialNumber:row.serialNumber,...(warranty.months||warranty.installationDate||warranty.nextMaintenanceDate?{warranty}:{})};}),
   };
 }
