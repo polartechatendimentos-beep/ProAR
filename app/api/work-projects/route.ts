@@ -2,6 +2,7 @@ import { databaseFetch } from "../../../lib/supabase-rest";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
+import { estimateWorkMaterials,type WorkMaterialPlanning } from "../../../lib/work-material-estimate";
 import { mutateWorkExternalAccess, type WorkExternalAccessMutation } from "../../../lib/work-external-access";
 const safeCompany = (value: unknown) => String(value || "polartech-principal").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || "polartech-principal";
 const stateId = (company: string, dedicated: boolean) => dedicated ? "workprojects" : `workprojects-${safeCompany(company)}`;
@@ -15,7 +16,20 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const auth=requirePermission(request,"obras.editar"); if(!auth.ok)return NextResponse.json({error:auth.error},{status:auth.status}); const body=await request.json(); const scope=sessionCompany(auth.session,body.companyId); if(!scope.ok)return NextResponse.json({error:scope.error},{status:scope.status}); const company=scope.companyId; const db=await resolveTenantDb(company); if(!db.url||!db.key)return NextResponse.json({error:"Base de dados indisponível."},{status:503});
   const id=stateId(company,db.dedicated), h=tenantHeaders(db.key); const currentResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`,{headers:h,cache:"no-store"}); if(!currentResponse.ok)return NextResponse.json({error:"Não foi possível carregar a versão atual da obra. Tente novamente."},{status:502}); const currentRows=await currentResponse.json() as {payload?:{revision?:number;projects?:unknown[]}}[]; const current=currentRows[0]?.payload; const currentRevision=Number(current?.revision||0); const baseRevision=Number(body.baseRevision||0);
-  if(current&&baseRevision!==currentRevision)return NextResponse.json({error:"A lista de obras possui uma versão mais recente.",conflict:true,state:current},{status:409}); const payload={companyId:company,projects:Array.isArray(body.projects)?body.projects:[],revision:currentRevision+1,updatedAt:new Date().toISOString(),updatedBy:auth.session.username};
+  if(current&&baseRevision!==currentRevision)return NextResponse.json({error:"A lista de obras possui uma versão mais recente.",conflict:true,state:current},{status:409});
+  const previousProjects=Array.isArray(current?.projects)?current.projects as Array<Record<string,unknown>>:[];
+  const incomingProjects=Array.isArray(body.projects)?body.projects as Array<Record<string,unknown>>:[];
+  if(incomingProjects.some(project=>!project||typeof project!=="object"||Array.isArray(project)||typeof project.id!=="string"))return NextResponse.json({error:"Cadastro de obra inválido."},{status:422});
+  for(const project of incomingProjects){
+    const before=previousProjects.find(row=>row.id===project.id);
+    if(project.materialPlanning===undefined||JSON.stringify(before?.materialPlanning)===JSON.stringify(project.materialPlanning))continue;
+    if(!project.materialPlanning||typeof project.materialPlanning!=="object"||Array.isArray(project.materialPlanning)||!Array.isArray(project.blocks))return NextResponse.json({error:"Planejamento de materiais inválido."},{status:422});
+    const blocks=project.blocks as Array<{houses?:number}>;
+    if(blocks.some(block=>!block||!Number.isInteger(block.houses)||Number(block.houses)<0))return NextResponse.json({error:"Revise as quantidades de casas da obra."},{status:422});
+    const total=blocks.reduce((sum,block)=>sum+Number(block.houses),0),estimate=estimateWorkMaterials(project.materialPlanning as WorkMaterialPlanning,total);
+    if(estimate.errors.length)return NextResponse.json({error:estimate.errors.join(" ")},{status:422});
+  }
+  const payload={companyId:company,projects:Array.isArray(body.projects)?body.projects:[],revision:currentRevision+1,updatedAt:new Date().toISOString(),updatedBy:auth.session.username};
   // proar_state is shared by both providers; the author is recorded inside payload.updatedBy.
   const saveResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?on_conflict=id`,{method:"POST",headers:{...h,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id,payload,updated_at:payload.updatedAt})}).catch(()=>null);
   return saveResponse?.ok?NextResponse.json({saved:true,state:payload,dedicatedDatabase:db.dedicated}):NextResponse.json({error:"Não foi possível salvar o cadastro da obra. Tente novamente."},{status:502});
