@@ -22,5 +22,12 @@ export function orderCostEvidence(order:Row,catalog:Row[],ledger:Row[]){
  const start=Date.parse(String(order.checkInAt||"")),end=Date.parse(String(order.checkOutAt||""));
  const elapsedHours=Number.isFinite(start)&&Number.isFinite(end)&&end>=start?(end-start)/3600000:null;
  const result=complete&&revenue!==null?money(revenue-identified):null;
- return {plannedReference,materials,materialSource,discrepancy,reversal,unvalued:withdrawals.length-valued.length,valuablePartial:valuedTotal,labor,travel,other,commission,revenue,identified,complete,elapsedHours,result,margin:result!==null&&revenue!==null&&revenue>0?money(result/revenue*100):null};
+ const snapshot=order.plannedCostSnapshot as Row|undefined;const originalEstimate=snapshot?.source==="catalog-at-creation"?number(snapshot.amount):null;
+ return {originalEstimate,variance:originalEstimate!==null&&complete?money(identified-originalEstimate):null,plannedReference,materials,materialSource,discrepancy,reversal,unvalued:withdrawals.length-valued.length,valuablePartial:valuedTotal,labor,travel,other,commission,revenue,identified,complete,elapsedHours,result,margin:result!==null&&revenue!==null&&revenue>0?money(result/revenue*100):null};
+}
+
+/** Frozen estimate from the catalog at OS creation, not reconstructed for old orders. */
+export function snapshotOrderCost(order:Row,catalog:Row[],at:string){
+ const evidence=orderCostEvidence(order,catalog,[]);
+ return evidence.plannedReference===null?null:{amount:evidence.plannedReference,at,source:"catalog-at-creation" as const};
 }

@@ -9,6 +9,9 @@ import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
+import {snapshotOrderCost} from "./order-cost-evidence.ts";
+import {quoteMarginWarnings} from "./catalog-operational-costs.ts";
+import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
 import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
@@ -58,7 +61,7 @@ const cash = (value: number) => value / 100;
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
 const canceled = (record: ErpRecord) => /cancelad/i.test(record.status || "");
 const permissionFor: Record<string, string> = {
-  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar",
+  Financeiro: "financeiro.editar", "Contas financeiras": "financeiro.editar", [COST_RATE_MODULE]:"financeiro.editar",
   Produtos: "estoque.editar", Estoque: "estoque.editar", Ferramentas: "estoque.editar", Compras: "compras.editar",
   Equipamentos: "equipamentos.editar", "Unidades e setores": "clientes.editar",
   "Acompanhamento de licitações": "licitacoes.editar", "Documentação / Habilitação": "licitacoes.editar", "Composições de licitação": "licitacoes.editar", Funcionários: "configuracoes.editar", Certames: "licitacoes.editar", Empenhos: "licitacoes.editar",
@@ -171,6 +174,8 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if (managed.has(module) || module === "Auditoria") continue;
     validateRecords(list(oldModules[module]), list(modules[module]), module, actor);
   }
+  assertAppendOnly(list(oldModules[COST_RATE_MODULE]),list(modules[COST_RATE_MODULE]),"Referências de custo");
+  for(const record of list(modules[COST_RATE_MODULE]))if(!list(oldModules[COST_RATE_MODULE]).some(row=>row.id===record.id)&&!validCostRate(record))throw new OperationError("Referência de custo inválida.");
   for (const module of ["Produtos","Serviços"]) for(const record of list(modules[module])) {
     const before=list(oldModules[module]).find(item=>item.id===record.id);
     const keys=["costLines","costTaxPercent","costMarginPercent","costCardFeePercent","costExpensePercent"];
@@ -297,9 +302,17 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
     const discountPercent=Number(budget.discountPercent||0);
-    if(!same(before,budget) && discountPercent>10) {
+    const changed=!same(before,budget);
+    const lines=list(budget.purchaseItems).map(item=>({id:String(item.productId||item.id||""),quantity:Number(item.quantity),unitPrice:Number(item.unitValue),discountPercent:Number(item.discountPercent||0)}));
+    const catalog=[...list(modules.Produtos),...list(modules.Serviços)].map(item=>({...item,id:String(item.id)}));
+    const knownLoss=lines.length>0&&lines.every(row=>Number.isFinite(row.quantity)&&row.quantity>0&&Number.isFinite(row.unitPrice)&&row.unitPrice>=0&&Number.isFinite(row.discountPercent))&&quoteMarginWarnings(lines,catalog,Number(budget.discount||0),Number(budget.surcharge||0)).belowCost>0;
+    if(changed && knownLoss && !canceled(budget) && !/convertid/i.test(String(budget.status||""))) {
+      const fingerprint=JSON.stringify({lines,discount:Number(budget.discount||0),surcharge:Number(budget.surcharge||0),value:Number(budget.value||0)});
+      const approval=ensureApproval("Orçamentos",budget,"Orçamento contém item abaixo do equilíbrio estimado. Requer aprovação gerencial.",Number(budget.value||0),"budget-loss:"+fingerprint);
+      for(const pending of approvals.filter(item=>item.sourceModule==="Orçamentos"&&item.sourceId===budget.id&&item.status==="Pendente"&&item.id!==approval.id)){pending.status="Cancelado";pending.decidedAt=now;pending.decidedBy="sistema";pending.decisionReason="Substituída por análise atual de rentabilidade.";}
+    } else if(changed && discountPercent>10) {
       ensureApproval("Orçamentos",budget,`Desconto comercial de ${discountPercent.toFixed(1)}% acima da alçada de 10%.`,Number(budget.value||0),`budget-discount:${discountPercent.toFixed(4)}:value:${Number(budget.value||0).toFixed(2)}`);
-    } else if(discountPercent<=10 && budget.approvalRequired) {
+    } else if(!knownLoss && discountPercent<=10 && budget.approvalRequired) {
       budget.approvalRequired=false;
       budget.approvalStatus="Dispensado";
       budget.approvalDecidedAt=now;
@@ -334,6 +347,8 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const order of list(next.serviceOrders)) {
     const before = list(old.serviceOrders).find(item => item.id === order.id);
+    // The initial cost reference is server-derived and frozen. Never backfill an old order using today’s prices.
+    if(before){if(before.plannedCostSnapshot!==undefined)order.plannedCostSnapshot=before.plannedCostSnapshot;else delete order.plannedCostSnapshot;}else{const estimate=snapshotOrderCost(order,[...list(modules.Produtos).map(row=>({...row,kind:"Produto"})),...list(modules.Serviços).map(row=>({...row,kind:"Serviço"}))],now);if(estimate)order.plannedCostSnapshot=estimate;else delete order.plannedCostSnapshot;}
     // Item 126: o servidor conta cada reagendamento (troca de data de OS em aberto) e guarda de/para, quando e o motivo.
     if (before) {
       const history = Array.isArray(before.rescheduleHistory) ? before.rescheduleHistory as ErpRecord[] : [];
@@ -599,7 +614,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     }
   }
   for (const catalogItem of [...products, ...list(modules.Serviços)]) {
-    if(catalogItem.tablePrices!==undefined&&(catalogItem.kind!=="Produto"||!validProductTablePrices(catalogItem.tablePrices)))throw new OperationError(`Tabela de preços inválida em ${catalogItem.name}. Informe preços positivos com até duas casas decimais.`);
+    if(catalogItem.tablePrices!==undefined&&(!validProductTablePrices(catalogItem.tablePrices)))throw new OperationError(`Tabela de preços inválida em ${catalogItem.name}. Informe preços positivos com até duas casas decimais.`);
     const wholesalePrice = catalogItem.wholesalePrice;
     const minimumQuantity = catalogItem.wholesaleMinimumQuantity;
     if ((wholesalePrice != null || minimumQuantity != null) && (!Number.isFinite(Number(wholesalePrice)) || Number(wholesalePrice) < 0 || !Number.isFinite(Number(minimumQuantity)) || Number(minimumQuantity) <= 0)) {
