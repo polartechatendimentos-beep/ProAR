@@ -17,6 +17,7 @@ import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
 import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
+import {contractReviewError} from "./public-contract-monitor.ts";
 import { validateProcurementData, priceComposition, qualificationReadiness, brazilDay } from "./procurement-readiness.ts";
 import { prepareOrderSignatures, safeSignatureImage } from "./service-order-signatures.ts";
 import { expandTechnicalSheet } from "./catalog-quantity-pricing.ts";
@@ -219,6 +220,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const record of list(modules.Certames)) {
     const before = list(oldModules.Certames).find(item => item.id === record.id);
+    if(["contractAdjustmentReviewDate","contractAdjustmentReference","date","endDate"].some(k=>!same(before?.[k],record[k]))){const error=contractReviewError(record);if(error)throw new OperationError(error,422);}
     if (before?.status === record.status || !["Participaremos", "Proposta enviada"].includes(record.status)) continue;
     const readiness = qualificationReadiness(list(modules["Documentação / Habilitação"]).map(item=>({id:String(item.id),name:String(item.name),status:item.status,procurement:item.procurement})), brazilDay(new Date(now)));
     if (!readiness.eligible) throw new OperationError(`Habilitação pendente: ${readiness.items.filter(item=>!item.eligible).map(item=>item.kind).join(", ")}.`);

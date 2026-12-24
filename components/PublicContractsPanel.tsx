@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Edit3, FileText, Landmark, Plus, Trash2 } from "lucide-react";
 import { hierarchySelection, type HierarchySelection } from "@/lib/customer-hierarchy";
+import {contractReviewError} from "@/lib/public-contract-monitor";
 import { useCustomerHierarchy } from "./CustomerHierarchyContext";
 import { CustomerSearchSelect } from "@/components/CustomerSearchSelect";
 import {
@@ -27,6 +28,8 @@ export type PublicContractRecord = {
   status?: string;
   date?: string;
   endDate?: string;
+  contractAdjustmentReviewDate?: string;
+  contractAdjustmentReference?: string;
   value?: number;
   category?: string;
   certameCustomerId?: string;
@@ -106,6 +109,8 @@ export function PublicContractsPanel({
   const [object, setObject] = useState("");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [adjustmentReview,setAdjustmentReview]=useState("");
+  const [adjustmentReference,setAdjustmentReference]=useState("");
   const [status, setStatus] = useState<CertameStatus>("Em vigência");
   const [items, setItems] = useState<DraftItem[]>([emptyItem()]);
   const [message, setMessage] = useState("");
@@ -137,7 +142,7 @@ export function PublicContractsPanel({
     setContractNumber("");
     setObject("");
     setStartsAt("");
-    setEndsAt("");
+    setEndsAt("");setAdjustmentReview("");setAdjustmentReference("");
     setStatus("Em vigência");
     setItems([emptyItem()]);
   };
@@ -154,6 +159,8 @@ export function PublicContractsPanel({
       setMessage("Informe o objeto do Certame.");
       return;
     }
+    const adjustmentError=contractReviewError({date:startsAt,endDate:endsAt,contractAdjustmentReviewDate:adjustmentReview,contractAdjustmentReference:adjustmentReference.trim()});
+    if(adjustmentError){setMessage(adjustmentError);return;}
     const validItems = items.filter(item => item.description.trim());
     if (!validItems.length) {
       setMessage("Adicione pelo menos um item contratual.");
@@ -189,6 +196,8 @@ export function PublicContractsPanel({
       status,
       date: startsAt,
       endDate: endsAt,
+      contractAdjustmentReviewDate:adjustmentReview,
+      contractAdjustmentReference:adjustmentReference.trim(),
       value: total,
       category: "Certame público",
       certameCustomerId: customer.id,
@@ -224,7 +233,7 @@ export function PublicContractsPanel({
     setContractNumber(record.contractNumber || "");
     setObject(record.contractObject || record.description || "");
     setStartsAt(record.date || "");
-    setEndsAt(record.endDate || "");
+    setEndsAt(record.endDate || "");setAdjustmentReview(record.contractAdjustmentReviewDate||"");setAdjustmentReference(record.contractAdjustmentReference||"");
     setStatus((record.status as CertameStatus) || "Em vigência");
     setItems((record.certameItems || []).length ? (record.certameItems || []).map(item=>({code:item.code||"",description:item.description||"",unit:item.unit||"UN",contractedQuantity:String(item.contractedQuantity||""),unitValue:String(item.unitValue??"")})) : [emptyItem()]);
     setCreating(true);
@@ -267,6 +276,9 @@ export function PublicContractsPanel({
         <label>Situação<select value={status} onChange={event => setStatus(event.target.value as CertameStatus)}>{["Em vigência", "Próximo do vencimento", "Encerrado", "Suspenso", "Cancelado"].map(option => <option key={option}>{option}</option>)}</select></label>
         <label>Data inicial<input type="date" value={startsAt} onChange={event => setStartsAt(event.target.value)} /></label>
         <label>Data final<input type="date" value={endsAt} onChange={event => setEndsAt(event.target.value)} /></label>
+        <label>Data de revisão do reajuste (opcional)<input type="date" value={adjustmentReview} onChange={e=>setAdjustmentReview(e.target.value)}/></label>
+        <label>Referência contratual da revisão<input value={adjustmentReference} maxLength={180} onChange={e=>setAdjustmentReference(e.target.value)} placeholder="Ex.: cláusula / índice acordado"/></label>
+        <small className="wide">A data gera apenas sinalização no painel; não altera automaticamente os valores do contrato.</small>
         <label className="wide">Objeto<textarea value={object} onChange={event => setObject(event.target.value)} required /></label>
       </div>
       <section className="public-contract-items">
