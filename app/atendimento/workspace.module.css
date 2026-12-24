@@ -1929,3 +1929,5 @@
 .workspace .inboxRailBadge{margin-inline-start:auto;flex:none}.workspace .inboxRailLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .workspace .conversation .chatHeader{position:sticky;top:0;z-index:3;background:var(--surface)}
 @media(max-width:760px){.workspace:has([data-extra-thread-open="true"])>.inboxRail{display:none!important}.workspace:has([data-extra-thread-open="true"]) .withInboxRail{margin-inline-start:0!important;padding:4px!important;width:100%!important;min-width:0}.workspace:has([data-extra-thread-open="true"]) .clearWorkspace>.header{display:none!important}.workspace:has([data-extra-thread-open="true"]) .clearWorkspace>.footer{display:none!important}}
+
+.workspace .headerActions>:is(details,div){min-width:0}.workspace .headerActions details summary{max-width:100%}
