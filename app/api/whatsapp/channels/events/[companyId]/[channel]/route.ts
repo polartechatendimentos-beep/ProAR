@@ -1,3 +1,5 @@
+import {parseEvolutionReactions} from "@/lib/chatdesk-events";
+import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
 import {NextRequest,NextResponse} from "next/server";
@@ -32,8 +34,10 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
     if(unresolved.length)console.warn("chatdesk-channel: unresolved_private_conversation",{channel,count:unresolved.length});
     const profile=await readChannelProfile(companyId,channel);
     const inbound=parseEvolutionInbound(body,config.instance),outbound=parseEvolutionOutbound(body,config.instance),receipts=parseEvolutionDelivery(body,config.instance);
-    const origin=inbound.length||outbound.length||receipts.length?await verifiedWhatsAppOrigin(config,channel):{channel,instance:config.instance};
+    const reactions=parseEvolutionReactions(body,config.instance);
+    const origin=inbound.length||outbound.length||receipts.length||reactions.length?await verifiedWhatsAppOrigin(config,channel):{channel,instance:config.instance};
     let held=unresolved.length,heldInbound=0,heldOutbound=0;
+    for(const reaction of reactions)await changeChat(companyId,reaction.phone,current=>originMatchesChat(current,origin)?applyProviderReaction(current,reaction,origin):null,channel);
     for(const event of receipts)await changeChat(companyId,event.phone,current=>originMatchesChat(current,origin)?applyChatDeliveryReceipt(current,event):null,channel);
     for(const event of outbound){
       const result=await changeChat(companyId,event.phone,current=>{

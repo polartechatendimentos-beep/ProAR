@@ -44,6 +44,17 @@ function messageContent(row:Record<string,unknown>){
  }
  return message;
 }
+function isControlMessage(message:Record<string,unknown>){return Boolean(message.reactionMessage||message.protocolMessage||message.editedMessage);}
+export function parseEvolutionReactions(value:unknown,expectedInstance:string){
+ const body=object(value);if(body.instance!==expectedInstance||!["MESSAGES_UPSERT","SEND_MESSAGE"].includes(String(body.event).toUpperCase().replace(/\./g,"_")))return [];
+ const data=Array.isArray(body.data)?body.data:[body.data];
+ return data.slice(0,50).flatMap(item=>{
+  const row=object(item),key=object(row.key),reaction=object(messageContent(row).reactionMessage),target=object(reaction.key);
+  const remote=evolutionPhoneJid(row,key,key.fromMe===false),text=reaction.text,ts=Number(row.messageTimestamp),ms=ts>1000000000000?ts:ts*1000;
+  if(!remote||target.remoteJid!==remote||typeof target.id!=="string"||!target.id||target.id.length>512||typeof target.fromMe!=="boolean"||typeof key.fromMe!=="boolean"||typeof key.id!=="string"||!key.id||typeof text!=="string"||text.length>32||text!==""&&!/\p{Extended_Pictographic}/u.test(text)||!Number.isFinite(ms)||ms<=0||ms>Date.now()+300000)return [];
+  return [{phone:remote.split("@")[0],id:key.id,targetId:target.id,targetDirection:target.fromMe?"out" as const:"in" as const,fromMe:key.fromMe,reaction:text,at:new Date(ms).toISOString()}];
+ });
+}
 function contentDetails(message:Record<string,unknown>){
  const kind=message.imageMessage||message.stickerMessage?"foto" as const:message.audioMessage?"áudio" as const:message.videoMessage||message.ptvMessage?"vídeo" as const:message.documentMessage?"documento" as const:undefined;
  const text=message.conversation||object(message.extendedTextMessage).text||object(message.imageMessage).caption||object(message.videoMessage).caption||object(message.documentMessage).caption||object(message.buttonsResponseMessage).selectedDisplayText;
@@ -63,6 +74,7 @@ export function unresolvedEvolutionMessages(value:unknown,expectedInstance:strin
   const timestamp=Number(row.messageTimestamp),ms=timestamp>1000000000000?timestamp:timestamp*1000;
   if(!Number.isFinite(ms)||ms<=0||ms>Date.now()+300000)return [];
   const msg=messageContent(row);
+  if(isControlMessage(msg))return [];
   const {text,mediaKind}=contentDetails(msg);
   const alternate=[key.remoteJidAlt,row.remoteJidAlt].find((v):v is string=>typeof v==="string"&&phoneJid.test(v));
   return [{id:key.id,direction:key.fromMe?"out" as const:"in" as const,remote,alternate,at:new Date(ms).toISOString(),text:typeof text==="string"&&text.trim()?text.slice(0,8000):"Mensagem sem texto. Consulte o anexo no WhatsApp.",mediaKind}];
@@ -92,6 +104,7 @@ export function parseEvolutionInbound(value: unknown, expectedInstance: string) 
     const jid = evolutionPhoneJid(row, key, key.fromMe === false);
     if (typeof jid !== "string") return [];
     const message = messageContent(row);
+    if(isControlMessage(message))return [];
     const extendedText = object(message.extendedTextMessage);
     const reference = object(extendedText.contextInfo).stanzaId;
     const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;
@@ -147,6 +160,7 @@ export function parseEvolutionOutbound(value: unknown, expectedInstance: string)
     const jid = evolutionPhoneJid(row, key, false);
     if (typeof jid !== "string") return [];
     const message = messageContent(row);
+    if(isControlMessage(message))return [];
     const extendedText = object(message.extendedTextMessage);
     const reference = object(extendedText.contextInfo).stanzaId;
     const replyToId = typeof reference === "string" && /^[a-zA-Z0-9_-]{1,512}$/.test(reference) ? reference : undefined;

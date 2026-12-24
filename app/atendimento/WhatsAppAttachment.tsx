@@ -6,7 +6,7 @@ export function WhatsAppAttachment({companyId,phone,channel,message}:{companyId:
  const [file,setFile]=useState<{url:string;type:string;name:string}|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const active=useRef<AbortController|null>(null),urlRef=useRef("");
  useEffect(()=>()=>{active.current?.abort();if(urlRef.current)URL.revokeObjectURL(urlRef.current);},[]);
- if(!["in","out"].includes(message.direction)||(!message.mediaKind&&message.text!==placeholder))return null;
+ if(message.hiddenLocally||message.remoteAction?.action==="deleteEveryone"||!["in","out"].includes(message.direction)||(!message.mediaKind&&message.text!==placeholder))return null;
  async function load(){
   const controller=new AbortController();active.current=controller;setBusy(true);setError("");
   try{

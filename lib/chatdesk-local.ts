@@ -30,7 +30,7 @@ export type ServiceIntake = {
   lastQuestion?: string;
   responses?: {key:string; text:string; at:string}[];
 };
-export type ChatMessage = { origin?: import("./whatsapp-account-origin").WhatsAppOrigin; mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
+export type ChatMessage = { hiddenLocally?: {at:string;by:string}; starred?:boolean; ownReaction?:string; customerReaction?:string; ownReactionAt?:string; customerReactionAt?:string; remoteAction?:{id:string;action:"react"|"deleteEveryone"|"edit";status:"pending"|"accepted"|"unknown";at:string;by:string}; editedAt?:string; editHistory?:{text:string;at:string;by:string}[]; origin?: import("./whatsapp-account-origin").WhatsAppOrigin; mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
 export type ChatConversation = { channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
@@ -839,11 +839,16 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
 export function sortChatQueue(items: ChatConversation[], nowMs: number) {
   return [...items].sort((a,b)=>{const first=chatQueuePriority(a,nowMs),second=chatQueuePriority(b,nowMs);return first.band-second.band || second.waitingMinutes-first.waitingMinutes || Date.parse(b.updatedAt)-Date.parse(a.updatedAt);});
 }
+export function displayChatMessage(message:ChatMessage):ChatMessage {
+  const {editHistory:_edits,...visible}=message;
+  if(message.hiddenLocally||message.remoteAction?.action==="deleteEveryone"&&message.remoteAction.status==="accepted")return {...visible,text:message.hiddenLocally?"Mensagem ocultada no ProAR.":"Solicitação de exclusão aceita pelo WhatsApp.",mediaKind:undefined,mediaFileName:undefined};
+  return visible;
+}
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   // Internal notes and receipt buffering never leave the summary or count as a public reply.
   const { pendingDeliveryReceipts: _pending, intake, mediaTrial: _mediaTrial, ...visible } = chat;
   const incoming = chat.messages.findLast(message => message.direction === "in");
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming, humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1).map(displayChatMessage), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming:incoming&&displayChatMessage(incoming), humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }

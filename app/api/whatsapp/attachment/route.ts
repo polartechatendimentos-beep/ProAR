@@ -21,6 +21,7 @@ export async function GET(request:NextRequest){
   if(!chat||!canReadChat(access.actor,chat))return fail("Arquivo indisponível.",404);
   const matches=chat.messages.filter(m=>m.id===id&&m.direction===direction&&isRecoverableMedia(m));
   if(matches.length!==1)return fail("Arquivo indisponível.",404);
+  if(matches[0].hiddenLocally||matches[0].remoteAction?.action==="deleteEveryone")return fail("Mensagem ocultada ou excluída.",404);
   const message=matches[0],config=channel?extraEvolutionConfig(access.companyId,channel):(await evolutionConnection(access.companyId))?.config;
   if(!config)return fail("WhatsApp desconectado.",503);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");

@@ -1,3 +1,4 @@
+import {displayChatMessage} from "@/lib/chatdesk-local";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import { createHash, randomUUID } from "node:crypto";
 import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
       const chat = await readChat(access.companyId, phone);
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Atendimento indisponível para este usuário." }, 404);
       const { pendingDeliveryReceipts: _pending, ...visibleChat } = chat;
-      return reply({ chat: { ...visibleChat, requests: [] }, assistant: localTriage(chat.messages.filter(message => message.direction === "in").at(-1)?.text || ""), orderDraft: localOrderDraft(chat) });
+      return reply({ chat: { ...visibleChat, messages:chat.messages.map(displayChatMessage), requests: [] }, assistant: localTriage(chat.messages.filter(message => message.direction === "in").at(-1)?.text || ""), orderDraft: localOrderDraft(chat) });
     }
     const offset = Number(request.nextUrl.searchParams.get("offset") || 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return reply({ error: "Página inválida." }, 400);
@@ -98,7 +99,7 @@ export async function POST(request: NextRequest) {
           const current=await readChat(access.companyId,phone);
           if(!current||!origin.accountNumber||!originMatchesChat(current,origin)||!canReadChat(access.actor,current)||(!access.actor.admin&&!access.actor.writeSectors.includes(current.sector)))return reply({error:"Citação indisponível."},403);
           const matches=current.messages.filter(message=>message.id===body.quoteId&&message.direction===body.quoteDirection);
-          if(matches.length!==1)return reply({error:"Mensagem não localizada."},404);
+          if(matches.length!==1||matches[0].hiddenLocally||matches[0].remoteAction?.action==="deleteEveryone")return reply({error:"Mensagem não localizada."},404);
           quoted=await findWhatsAppTextQuote(connection.config,phone,matches[0]);
         }
       }
