@@ -1894,3 +1894,5 @@
 .workspace .channelLayout[data-email=true] .webmailPane{width:100%;min-width:0;grid-column:1/-1}
 .groupPage{display:grid;gap:12px;min-width:0}.groupSelector{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:600}.groupSelector select{min-width:215px;max-width:100%;width:auto}
 .workspace .channelFilters[hidden]{display:none!important}
+
+.automationStatusCompact{padding:10px 14px!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.automationStatusCompact h2{margin:0!important;font-size:14px!important}.automationStatusCompact>p{margin:0!important}.automationStatusCompact>p[data-status-tone]{flex-basis:100%;padding:7px 10px!important}.automationStatusCompact>details{flex:1;min-width:150px}.automationStatusCompact>button{min-height:34px!important;padding:6px 12px!important}.automationStatusCompact>details summary{cursor:pointer;font-size:12px}
