@@ -1877,3 +1877,13 @@
 .receptionHealth[data-status-tone=error] {border-inline-start-color:#f43f5e}
 .receptionHealth p {margin:5px 0 0}
 .digestQueueStatus {padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);margin:10px 0}
+
+/* Sinal da fila principal: compacto, sem esconder o conteúdo da conversa. */
+.inboxReceptionBanner {display:flex;align-items:center;gap:9px;min-width:0;margin:0 0 8px;padding:8px 11px;border:1px solid var(--line);border-inline-start:4px solid var(--proar-amber,#f59e0b);border-radius:9px;background:var(--surface-soft);color:var(--ink)}
+.inboxReceptionBanner>svg {flex:none;color:var(--proar-amber,#f59e0b)}
+.inboxReceptionBanner>div {display:grid;gap:3px;flex:1;min-width:0}
+.inboxReceptionBanner strong {font-size:12px;line-height:1.25}
+.inboxReceptionBanner small {font-size:11px;color:var(--muted);line-height:1.35}
+.inboxReceptionBanner button {flex:none;display:inline-flex;align-items:center;gap:3px;font-size:11px;min-height:34px}
+.workspace .queueList .contactBody [data-sla] {display:inline-block;max-inline-size:100%;min-inline-size:0;overflow-wrap:normal;line-height:1.25;font-size:10px}
+@media(max-width:700px){.inboxReceptionBanner{flex-wrap:wrap}.inboxReceptionBanner button{min-height:44px;margin-inline-start:auto}}

@@ -7,7 +7,7 @@ import { humanWaitingChats,loadedChatdeskQueue } from "../lib/chatdesk-summary.t
 import { chatQueueSummary } from "../lib/chatdesk-local.ts";
 import { chatServiceLevel,defaultServiceLevel } from "../lib/chatdesk-service-level.ts";
 import { matchesWorkFilter } from "../lib/chatdesk-work-filter.ts";
-import { receptionHealth } from "../lib/chatdesk-reception-health.ts";
+import { inboxReceptionSignal, receptionHealth } from "../lib/chatdesk-reception-health.ts";
 import { dailyActionableDigest,digestDayStart } from "../lib/daily-actionable-digest.ts";
 
 const now=Date.parse("2026-12-23T23:00:00Z"),at="2026-12-15T20:00:00Z";
@@ -79,4 +79,16 @@ test("workbench routes context without sending, and explicit scope and mailbox s
  assert.match(mail,/result.persistence==="saved"\?"Conta de e-mail conectada e salva com sucesso/);
  assert.match(mail,/if\(await openAccount\(result.accountId\)\)/);
  assert.match(mail,/if\(!active&&current.accounts.length&&!draft.trim\(\)\)/);
+});
+
+test("principal inbox reception signal ignores outgoing activity and future inbound dates",()=>{
+ const old=row(phone(1),{messages:[inbound,{id:"out",direction:"out",at:new Date(now).toISOString(),text:"x"}]});
+ const future=row(phone(2),{messages:[{...inbound,at:new Date(now+1000).toISOString()}]});
+ const warning=inboxReceptionSignal([old,future],now,true);
+ assert.equal(warning.tone,"warning");assert.match(warning.title,/8 dias/);assert.match(warning.detail,/parcial/);
+ assert.equal(warning.lastInbound,new Date(at).toISOString());
+ assert.match(inboxReceptionSignal([] ,now,false).title,/Nenhuma entrada/);
+ assert.match(inboxReceptionSignal([old],now,false,true).title,/indisponível/);
+ const recent=row(phone(3),{messages:[{...inbound,at:new Date(now-1000).toISOString()}]});
+ assert.equal(inboxReceptionSignal([old,recent],now,false).tone,"info");
 });

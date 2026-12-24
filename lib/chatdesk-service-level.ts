@@ -85,7 +85,7 @@ export function chatServiceLevel(chat: ChatConversation, nowMs: number, settings
 /** Texto curto para o selo da fila: "faltam 12 min", "estourado há 1 h 05". */
 export function serviceLevelLabel(level: ChatServiceLevel) {
   if (level.state === "sem pendência") return "";
-  const span = (value: number) => value >= 60 ? `${Math.floor(value / 60)} h ${String(value % 60).padStart(2, "0")}` : `${value} min`;
+  const span = (value: number) => value >= 60 ? `${Math.floor(value / 60)}h${String(value % 60).padStart(2, "0")}` : `${value} min`;
   return level.state === "estourado" ? `SLA estourado há ${span(-level.remainingMinutes)}` : `SLA: faltam ${span(level.remainingMinutes)}`;
 }
 

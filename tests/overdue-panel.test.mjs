@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildOverduePanel, rescheduleError } from "../lib/overdue-panel.ts";
+import { buildOverduePanel, financialDueCounts, isPayableTitle, rescheduleError } from "../lib/overdue-panel.ts";
 
 const now = new Date("2026-12-17T15:00:00Z");
 const orders = [
@@ -41,4 +41,16 @@ test("reschedule only accepts today or a later valid date", () => {
   assert.equal(rescheduleError("2026-12-20", "2026-12-17"), "");
   assert.match(rescheduleError("2026-12-16", "2026-12-17"), /hoje ou uma data futura/);
   assert.match(rescheduleError("2026-02-30", "2026-12-17"), /data válida/);
+});
+
+test("dashboard counts and overdue panel share the same partial-settlement logic and due dates",()=>{
+ const extra=[{id:"F8",name:"Compra de fornecedor",transactionType:"Receber",value:100,settledValue:50,status:"Recebida parcialmente",dueDate:"2026-12-17"},
+ {id:"F9",status:"Paga parcialmente",value:984.70,settledValue:500,dueDate:"2026-12-01",transactionType:"Pagar"},
+ {id:"F10",status:"Em aberto",value:100,dueDate:"2026-02-30"},
+ {id:"F11",status:"Paga",value:100,dueDate:"2026-12-01"}];
+ const records=[...finance,...extra],panel=buildOverduePanel([],{Financeiro:records},now);
+ const counts=financialDueCounts(records,panel.today);
+ assert.equal(counts.overdue,panel.totals.titles);
+ assert.equal(counts.overdue,5);assert.equal(counts.today,2);
+ assert.equal(isPayableTitle(extra[0]),false);
 });

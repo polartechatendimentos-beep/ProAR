@@ -10,6 +10,7 @@ import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
 import {readDashboardAttendanceQueue,dashboardAttendanceQueueLabel,type DashboardAttendanceQueue} from "@/lib/dashboard-attendance-queue";
 import { deriveOperationalActions, type OperationalAction } from "@/lib/action-center";
 import { OverduePanel } from "./OverduePanel";
+import { financialDueCounts, isPayableTitle, titleBalance, titleDateOnly, openFinancialTitle } from "@/lib/overdue-panel";
 
 type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
 type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
@@ -77,32 +78,17 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
   const overdueCount=countFor("Atrasadas");
   const workItems = deriveOperationalActions(serviceOrders, modules).slice(0, 8);
   const financialRecords = (modules.Financeiro ?? []).filter(record => {
-    const date = String(record.date || record.firstDueDate || "").slice(0,10);
+    const date = titleDateOnly(record.date || record.firstDueDate);
     return !date || (date >= startOfPeriod && date <= todayIso);
   });
-  const isPayable = (record: DashboardRecord) => record.transactionType === "Pagar" || /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`);
-  const outstandingFinancial = (record: DashboardRecord) => /cancelad/i.test(record.status || "") ? 0 : Math.max(0, Number(record.value || 0) - Number(record.settledValue || 0));
-  const receivableOpen = financialRecords.filter(record => !isPayable(record)).reduce((sum,record)=>sum+outstandingFinancial(record),0);
-  const payableOpen = financialRecords.filter(record => isPayable(record)).reduce((sum,record)=>sum+outstandingFinancial(record),0);
+  const receivableOpen = financialRecords.filter(record => !isPayableTitle(record) && openFinancialTitle(record)).reduce((sum,record)=>sum+titleBalance(record),0);
+  const payableOpen = financialRecords.filter(record => isPayableTitle(record) && openFinancialTitle(record)).reduce((sum,record)=>sum+titleBalance(record),0);
   const predictedResult = receivableOpen - payableOpen;
   const moneyDashboard = (value:number) => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  const dashboardDateOnly = (value: unknown) => {
-    const raw = String(value || "").trim();
-    const iso = /^([0-9]{4}-[0-9]{2}-[0-9]{2})/.exec(raw)?.[1];
-    if (iso) return iso;
-    const br = /^([0-9]{2})[/]([0-9]{2})[/]([0-9]{4})/.exec(raw);
-    return br ? `${br[3]}-${br[2]}-${br[1]}` : "";
-  };
-  const openFinancialRecords = (modules.Financeiro ?? []).filter(record =>
-    outstandingFinancial(record) > 0 && !/paga|recebida|cancelad/i.test(record.status || "")
-  );
-  const overdueFinancialCount = openFinancialRecords.filter(record =>
-    dashboardDateOnly(record.dueDate || record.date || record.firstDueDate) < todayIso
-      && Boolean(dashboardDateOnly(record.dueDate || record.date || record.firstDueDate))
-  ).length;
-  const dueTodayFinancialCount = openFinancialRecords.filter(record =>
-    dashboardDateOnly(record.dueDate || record.date || record.firstDueDate) === todayIso
-  ).length;
+  // Vencimentos abrangem toda a carteira, independentemente do recorte mensal acima.
+  const dueCounts = financialDueCounts(modules.Financeiro ?? [], todayIso);
+  const overdueFinancialCount = dueCounts.overdue;
+  const dueTodayFinancialCount = dueCounts.today;
   const technicians = ["Todos", ...Array.from(new Set(serviceOrders.map(order=>order.tech).filter(Boolean)))];
   const statuses = ["Todos", ...Array.from(new Set(serviceOrders.map(order=>order.status).filter(Boolean)))];
   const roleShortcuts = /t[eé]cnico/i.test(role || "") ? [
@@ -191,8 +177,8 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
           <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{!metricsReady?"Aguardando leitura":financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
           <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{metricsReady?moneyDashboard(predictedResult):"—"}</strong><span><TrendingUp size={12}/> {period}</span></div>
           <div className="finance-split"><div><span className="money-icon green" data-dashboard-accent="emerald"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{metricsReady?moneyDashboard(receivableOpen):"—"}</strong></div><div><span className="money-icon red" data-dashboard-accent="rose"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{metricsReady?moneyDashboard(payableOpen):"—"}</strong></div></div>
-          <div className="finance-split" aria-label="Situação dos vencimentos">
-            <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos</small><strong>{metricsReady?overdueFinancialCount:"—"}</strong></div>
+          <div className="finance-split" aria-label="Situação dos vencimentos de toda a carteira">
+            <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos (todos)</small><strong>{metricsReady?overdueFinancialCount:"—"}</strong></div>
             <div><span className="money-icon" data-dashboard-accent="amber"><CalendarDays size={16}/></span><small>Vencem hoje</small><strong>{metricsReady?dueTodayFinancialCount:"—"}</strong></div>
           </div>
         </div>

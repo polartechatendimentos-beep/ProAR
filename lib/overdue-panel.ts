@@ -12,7 +12,7 @@ export type OverduePanel = {
   totals: { orders: number; titles: number; receivable: number; payable: number };
 };
 
-function dateOnly(value: unknown) {
+export function titleDateOnly(value: unknown) {
   const raw = String(value ?? "").trim();
   const iso = /^(\d{4}-\d{2}-\d{2})/.exec(raw)?.[1];
   if (iso) return iso;
@@ -35,19 +35,36 @@ export function isPayableTitle(record: GenericRecord) {
   return record.transactionType === "Pagar" || (record.transactionType !== "Receber" && /pagar|compra|fornecedor/i.test(`${record.name ?? ""} ${record.category ?? ""}`));
 }
 
+/** A title partially paid/received still has a balance. Only final states are excluded. */
+export function openFinancialTitle(record: GenericRecord) {
+  return Boolean(record.id) && titleBalance(record) > 0 && !/^(paga|recebida)$/i.test(String(record.status ?? "").trim());
+}
+
+export function financialDueCounts(records: readonly GenericRecord[], today: string) {
+  let overdue = 0, todayCount = 0;
+  for (const record of records) {
+    if (!openFinancialTitle(record)) continue;
+    const dueDate = titleDateOnly(record.dueDate || record.date || record.firstDueDate);
+    if (!validAgendaDate(dueDate)) continue;
+    if (dueDate < today) overdue++;
+    else if (dueDate === today) todayCount++;
+  }
+  return { overdue, today: todayCount };
+}
+
 export function buildOverduePanel(serviceOrders: GenericRecord[], modules: Record<string, GenericRecord[]>, now = new Date()): OverduePanel {
   const today = agendaToday(now);
   const orders: OverdueOrder[] = [];
   for (const order of serviceOrders || []) {
-    const shaped = { status: String(order.status ?? ""), date: dateOnly(order.date), tech: String(order.tech ?? "") };
+    const shaped = { status: String(order.status ?? ""), date: titleDateOnly(order.date), tech: String(order.tech ?? "") };
     if (!order.id || !matchesServiceOrderFilter(shaped, "Atrasadas", today)) continue;
     orders.push({ id: String(order.id), client: String(order.client ?? ""), service: String(order.service ?? ""), tech: shaped.tech, date: shaped.date, time: String(order.time ?? ""), status: shaped.status, daysLate: daysBetween(shaped.date, today) });
   }
   const titles: OverdueTitle[] = [];
   for (const record of modules?.Financeiro || []) {
     const balance = titleBalance(record);
-    if (!record.id || balance <= 0 || /^(paga|recebida)$/i.test(String(record.status ?? "").trim())) continue;
-    const dueDate = dateOnly(record.dueDate || record.date || record.firstDueDate);
+    if (!openFinancialTitle(record)) continue;
+    const dueDate = titleDateOnly(record.dueDate || record.date || record.firstDueDate);
     if (!validAgendaDate(dueDate) || dueDate >= today) continue;
     titles.push({ id: String(record.id), name: String(record.name || record.id), client: String(record.client ?? record.supplier ?? ""), dueDate, daysLate: daysBetween(dueDate, today), balance, kind: isPayableTitle(record) ? "Pagar" : "Receber" });
   }

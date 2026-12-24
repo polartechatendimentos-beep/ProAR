@@ -127,3 +127,18 @@
  .budget-summary-bar>div:not(.budget-final-actions):nth-child(3){grid-column:1/-1}
 }
 
+
+/* Keep empty estimates short and preserve useful reading space for actual rows. */
+.app-shell .budget-workspace .budget-line-items[data-empty="true"] {min-height:0}
+.app-shell .budget-workspace .budget-lines-empty {min-height:88px;padding:12px;gap:4px}
+.app-shell .budget-workspace .budget-lines-empty>div {width:30px;height:30px}
+.app-shell .budget-workspace .budget-lines-empty>div svg {width:16px;height:16px}
+.app-shell .budget-workspace .budget-lines-empty b,.app-shell .budget-workspace .budget-lines-empty p {margin:0;font-size:12px;line-height:1.35}
+.app-shell .budget-workspace .budget-line-items:not([data-empty="true"]) {min-height:0}
+@media (min-width:1181px) {
+ .app-shell .budget-workspace .budget-order-head>header {padding:10px 14px}
+ .app-shell .budget-workspace .budget-order-fields {grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr));padding:10px 12px;gap:8px}
+ .app-shell .budget-workspace .budget-customer-field {min-width:0}
+ .app-shell .budget-workspace .budget-item-entry>header {padding:8px 12px}
+ .app-shell .budget-workspace .budget-item-command {padding:8px 12px}
+}
