@@ -12,6 +12,7 @@ import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-sched
 import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-control.ts";
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
+import {assertReturnLinks} from "./service-return-links.ts";
 import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
 import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
@@ -169,6 +170,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   validateRecords(list(old.customers), list(next.customers), "Clientes", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "clientes.editar" : permission) });
   validateRecords(list(old.serviceOrders), list(next.serviceOrders), "OS", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "os.editar" : permission) });
+  try{assertReturnLinks(list(old.serviceOrders),list(next.serviceOrders));}catch(error){throw new OperationError(error instanceof Error?error.message:"Vínculo de retorno inválido.",409);}
   const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
   if(creationIdentityIssue)throw new OperationError(creationIdentityIssue,409,"OS_CREATION_IDENTITY");
   const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional"]);
