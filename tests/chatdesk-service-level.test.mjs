@@ -59,3 +59,7 @@ test("somente a supervisão distribui e não toma conversa de outro atendente", 
   assert.throws(() => applyChatCommand(chat(), agent, cmd("bruno"), "2026-12-14T13:00:00Z"), /supervisão/);
   assert.throws(() => applyChatCommand(chat({ assignee:"carla" }), admin, cmd("bruno"), "2026-12-14T13:00:00Z"), /já foi assumido/);
 });
+
+test("long SLA values fit the badge without treating 24 useful hours as one working day",()=>{
+ assert.equal(serviceLevelLabel({state:"estourado",remainingMinutes:-(348*60+57)}),"SLA estourado há 348h57");
+});
