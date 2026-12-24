@@ -30,3 +30,13 @@ test("/mobile owns a dedicated touch shell",async()=>{
 });
 
 console.log("mobile-dedicated-layout.test.mjs: ok");
+
+test("menu lateral aberto no celular é limitado a 260 px, mantém rótulos completos e saída acessível",async()=>{
+ const css=await readFile(new URL("../app/work-mode-layout.css",import.meta.url),"utf8");
+ const page=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8");
+ assert.match(css,/@media\(max-width:800px\)\{[\s\S]*?#proar-modules-sidebar\.sidebar\.open[\s\S]*?width:min\(260px,calc\(100vw - 28px\)\)!important/);
+ assert.match(css,/button>span:nth-child\(2\)\{[^}]*white-space:normal!important;overflow:visible!important/);
+ assert.match(css,/button>\.nav-icon\{flex-shrink:0/);
+ assert.match(css,/button\{height:auto!important;min-height:34px!important/);
+ assert.match(page,/className="proar-mobile-menu-close" aria-label="Fechar menu principal"/);
+});
