@@ -314,3 +314,12 @@
 /* Distinguish persisted mailboxes from temporary sessions without exposing credentials. */
 .account .accountPersistence{font-size:10px;white-space:nowrap;font-weight:650;opacity:.85}
 .syncNotice{display:block;overflow-wrap:anywhere;font-size:12px;margin:4px 0;color:inherit}
+
+/* Dedicated mailbox: readable sender, full email account and compact Outlook-like list. */
+.livePanel .accountBar{gap:6px!important;padding:6px!important;margin-bottom:6px!important}.livePanel .account{max-width:100%;min-width:0;flex:0 1 auto;padding:6px 9px!important}
+.livePanel .account .accountAddress{max-width:min(45ch,66vw);white-space:normal;overflow-wrap:anywhere;text-align:left;font-size:12px}
+.livePanel .rows>.row{grid-template-columns:34px minmax(0,1fr)!important;gap:8px!important;padding:7px 9px!important;align-items:center!important;margin-bottom:4px!important}
+.mailRowAvatar{display:grid;place-items:center;inline-size:32px;block-size:32px;border-radius:50%;background:var(--mail-tint);color:var(--mail-accent);font-weight:800;flex:none}
+.mailRowContent{display:grid;gap:3px;min-width:0;width:100%}.mailRowSender{color:var(--ink);font-size:13px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mailRowContent>strong{font-size:12px;line-height:1.35;overflow-wrap:anywhere;font-weight:500}.row[data-unread=true] .mailRowSender,.row[data-unread=true] .mailRowContent>strong{font-weight:800}.mailRowContent small{display:flex;flex-wrap:wrap;gap:4px;font-size:10px}.livePanel .mailViewBar{padding:5px 0 8px}.livePanel .liveFooter:empty{display:none!important}.livePanel .inbox,.livePanel .reader{min-width:0}
+@media(min-width:1100px){.livePanel .columns[data-full=false][data-reading=true]{display:grid!important;grid-template-columns:minmax(235px,34%) minmax(0,1fr)!important;gap:10px!important;align-items:start}.livePanel .columns[data-full=false][data-reading=true] .inbox{display:block!important}.livePanel .columns[data-full=false][data-reading=true] .reader{display:block!important}.livePanel .columns[data-full=false][data-reading=true] .reader .messageBody{max-width:none}.livePanel .rows{max-height:60dvh}}
+@media(max-width:760px){.livePanel .account .accountAddress{max-width:51vw}.livePanel .rows>.row{min-height:72px!important}.livePanel .reader .messageBody{font-size:14px}}

@@ -319,7 +319,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
      <div className={styles.accountBar}>
-       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span>{a.address.split("@")[0]}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
+       {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span className={styles.accountAddress}>{a.address}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}</button>)}
        <button disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
      </div>
      <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>{!busy&&notice.text&&sync&&<small role="status" className={styles.syncNotice}>{sync}</small>}
@@ -392,7 +392,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          })}><Sparkles size={15} aria-hidden="true"/> Classificar assuntos com IA</button>
          {Object.keys(labels).length>0&&<label>Categoria<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option>{[...new Set(Object.values(labels))].map(value=><option key={value}>{value}</option>)}</select></label>}</div>
          {!highlighted.length&&<p>Nenhuma mensagem neste filtro.</p>}
-         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><strong>{row.subject}</strong><span>{row.from}</span><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&<time dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR")}</time>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></button>)}</div>
+         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><span className={styles.mailRowAvatar} aria-hidden="true">{(row.from.trim().match(/[\p{L}\d]/u)||["?"])[0].toUpperCase()}</span><span className={styles.mailRowContent}><span className={styles.mailRowSender}>{row.from}</span><strong>{row.subject||"Sem assunto"}</strong><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&<time dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR")}</time>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></span></button>)}</div>
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
        {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à pasta</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Para</dt><dd>{letter.to||account.address}</dd></div></dl></header>{canWrite&&<div className={styles.tools}>
@@ -436,14 +436,14 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          })}><Sparkles size={15} aria-hidden="true"/> Sugerir resposta com IA</button><button className={styles.primary} disabled={busy||!draft.trim()||!signatureReady||replyUncertain} onClick={()=>sendMessage({action:"reply",account:letter.accountId,folder:letter.folder,uid:letter.uid,validity:letter.validity,text:draft,useSignature:useReplySignature},letter.subject,()=>setDraft(""),()=>setReplyUncertain(true))}>Enviar resposta</button></div></section>}
        </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail da fila à esquerda</strong><small>Use Caixa completa para encontrar mensagens anteriores.</small></div>}
      </div>}
-     <footer className={styles.liveFooter}>
-       {account&&<button disabled={busy||!!compose} onClick={()=>{if(mayDiscard())void run(async()=>{
+     {account&&<footer className={styles.liveFooter}>
+       <button disabled={busy||!!compose} onClick={()=>{if(mayDiscard())void run(async()=>{
          const result=await api<{accounts:Account[]}>("",{action:"disconnect",account:active});
          setAccounts(result.accounts);setList(empty);clearLetter();setActive("");delete markers.current[active];
          if(result.accounts.length)await openAccount(result.accounts[0].id);
          setStatus("Conta de e-mail desconectada.","success");
-       });}}>Desconectar esta conta</button>}
-     </footer>
+       });}}>Desconectar esta conta</button>
+     </footer>}
    </>}
  </section>;
 }

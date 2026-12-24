@@ -11,7 +11,7 @@ type PdfDocument=Awaited<ReturnType<typeof import("pdfjs-dist")["getDocument"]>[
 type PdfTask=ReturnType<typeof import("pdfjs-dist")["getDocument"]>;
 type RenderTask=ReturnType<Awaited<ReturnType<PdfDocument["getPage"]>>["render"]>;
 
-function PdfAttachment({blob}:{blob:Blob}) {
+export function PdfAttachment({blob}:{blob:Blob}) {
  const host=useRef<HTMLDivElement>(null);
  const [page,setPage]=useState(1);
  const [document,setDocument]=useState<PdfDocument|null>(null);
