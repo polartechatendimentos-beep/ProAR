@@ -1,7 +1,7 @@
 import test from "node:test";import assert from "node:assert/strict";
 import {ORDER_COST_MODULE,validOrderCostEntry,orderCostEntryHistory,verifyNewOrderCostEntry} from "../lib/order-cost-entries.ts";
 import {orderCostEvidence} from "../lib/order-cost-evidence.ts";
-import {budgetApprovalRequirement,validBudgetConversionApproval} from "../lib/budget-approval-risk.ts";
+import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "../lib/budget-approval-risk.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
 import {projectOperationalState,mergeOperationalView} from "../lib/state-access.ts";
 const order={id:"OS1",status:"Concluída",client:"Teste",customerId:"C1",total:200,materialCost:20,laborCost:20,travelCost:0,otherCosts:0,commission:0};
@@ -24,9 +24,9 @@ test("cost revision requires completed order, matching parent, explicit cents an
  const base={customers:[{id:"C1",name:"Teste"}],serviceOrders:[order],moduleRecords:{[ORDER_COST_MODULE]:[]}};
  const next=structuredClone(base);next.moduleRecords[ORDER_COST_MODULE]=[entry];
  assert.throws(()=>prepareOperationalState(base,next,{username:"viewer",can:()=>false}),error=>error.status===403);
- const actor={username:"finance",can:()=>true};const saved=prepareOperationalState(base,next,actor);
+ const actor={username:"finance",can:()=>true};const baseline=prepareOperationalState(base,structuredClone(base),actor);const candidate=structuredClone(baseline);candidate.moduleRecords[ORDER_COST_MODULE]=[entry];const saved=prepareOperationalState(baseline,candidate,actor);
  assert.equal(saved.moduleRecords[ORDER_COST_MODULE].length,1);
- assert.equal(saved.moduleRecords["Razão financeiro"].length,0);
+ assert.deepEqual(saved.moduleRecords["Razão financeiro"],baseline.moduleRecords["Razão financeiro"]);assert.deepEqual(saved.moduleRecords["Livro de estoque"],baseline.moduleRecords["Livro de estoque"]);
  const altered=structuredClone(saved);altered.moduleRecords[ORDER_COST_MODULE][0].amounts.laborCost=5;
  assert.throws(()=>prepareOperationalState(saved,altered,actor),/imutável/);
  const technician={username:"tech",role:"Técnico",permissions:["financeiro.visualizar"]};
@@ -43,4 +43,17 @@ test("combined item discounts require genuine approved request, never browser fl
  const base={customers:[],serviceOrders:[],moduleRecords:{Produtos:[{...catalog[0],name:"Produto",stockCurrent:2}],Orçamentos:[budget],Vendas:[],Aprovações:[]}};
  const next=structuredClone(base);next.moduleRecords.Vendas=[{id:"S1",sourceBudgetId:"ORC1",status:"Pedido confirmado",value:80}];next.moduleRecords.Orçamentos[0].status="Convertido em pedido";
  assert.throws(()=>prepareOperationalState(base,next,{username:"vendedor",can:()=>true}),/aprovação gerencial/);
+});
+
+test("individual discount authority uses exact employee login and never bypasses known economic loss",()=>{
+ const employees=[{employeeUsername:"Bruna",employeeDiscountLimitPercent:5,status:"Ativo"},{employeeUsername:"gerente",employeeDiscountLimitPercent:20,status:"Ativo"}];
+ const budget={id:"ORC1",value:90,discount:10,discountPercent:10,purchaseItems:[{productId:"P1",quantity:1,unitValue:100,discountPercent:0}],commercialPriceOwner:"bruna"};
+ assert.equal(commercialDiscountLimit(employees,"BRUNA"),5);assert.equal(commercialDiscountLimit(employees,"Outro"),10);
+ const catalog=[{id:"P1",cost:50}];assert.equal(budgetApprovalRequirement(budget,catalog,5).required,true);assert.equal(budgetApprovalRequirement(budget,catalog,20).required,false);
+ assert.equal(budgetApprovalRequirement(budget,[{id:"P1",cost:95}],100).knownLoss,true);assert.equal(validDiscountLimit(-1),false);assert.equal(validDiscountLimit(0),true);
+ const risk=budgetApprovalRequirement(budget,catalog,5),approved={sourceModule:"Orçamentos",sourceId:"ORC1",status:"Aprovado",decidedBy:"gestor",controlFingerprint:risk.fingerprint};
+ assert.equal(validBudgetConversionApproval(budget,catalog,[approved],5),true);assert.equal(validBudgetConversionApproval(budget,catalog,[approved],3),false);
+ const base={customers:[],serviceOrders:[],moduleRecords:{Funcionários:[{id:"E",name:"Bruna",employeeUsername:"bruna",employeeDiscountLimitPercent:5,status:"Ativo"}]}};
+ const modified=structuredClone(base);modified.moduleRecords.Funcionários[0].employeeDiscountLimitPercent=20;
+ assert.throws(()=>prepareOperationalState(base,modified,{username:"bruna",can:p=>p==="configuracoes.editar"}),error=>error.status===403);
 });

@@ -11,7 +11,7 @@ import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSched
 import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
-import {budgetApprovalRequirement,validBudgetConversionApproval} from "./budget-approval-risk.ts";
+import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
 import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -238,6 +238,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for(const employee of list(modules.Funcionários)) {
     const before=list(oldModules.Funcionários).find(item=>item.id===employee.id);
+    if(!same(employee.employeeDiscountLimitPercent,before?.employeeDiscountLimitPercent)){requireAction(actor,"configuracoes.usuarios");requireAction(actor,"aprovacoes.aprovar");if(employee.employeeDiscountLimitPercent!==undefined&&!validDiscountLimit(employee.employeeDiscountLimitPercent))throw new OperationError("Alçada de desconto inválida. Informe percentual de 0 a 100 com até duas casas decimais.");}
     if(before && (!same(employee.employeePermissions,before.employeePermissions)||employee.employeeRole!==before.employeeRole||employee.accessProfile!==before.accessProfile))requireAction(actor,"configuracoes.usuarios");
     if(!same(employee.serviceCompetencies,before?.serviceCompetencies)){
       requireAction(actor,"configuracoes.editar");
@@ -317,10 +318,14 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if(!source||!nextSource||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
     if(["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(source[key],nextSource[key])))throw new OperationError("Salve e aprove as novas condições antes de converter.",409);
     if(!Number.isFinite(Number(source.value))||!Number.isFinite(Number(row.total??row.value))||Math.abs(Number(source.value)-Number(row.total??row.value))>0.005)throw new OperationError("Valor da conversão diverge do orçamento aprovado.",409);
-    if(!validBudgetConversionApproval(source,pricingCatalog,list(oldModules["Aprovações"])))throw new OperationError("Este orçamento depende de aprovação gerencial válida antes da conversão.",409);
+    if(!validBudgetConversionApproval(source,pricingCatalog,list(oldModules["Aprovações"]),commercialDiscountLimit(list(oldModules.Funcionários),source.commercialPriceOwner)))throw new OperationError("Este orçamento depende de aprovação gerencial válida antes da conversão.",409);
   }
   for(const budget of list(modules.Orçamentos)){
-    const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id),risk=budgetApprovalRequirement(budget,pricingCatalog),changed=!same(before,budget);
+    const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
+    const priceChanged=!before||["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(before[key],budget[key]));
+    // Ownership of pricing is supplied by the authenticated actor, never a browser field.
+    if(priceChanged)budget.commercialPriceOwner=actor.username;else if(before?.commercialPriceOwner!==undefined)budget.commercialPriceOwner=before.commercialPriceOwner;else delete budget.commercialPriceOwner;
+    const limit=commercialDiscountLimit(list(oldModules.Funcionários),budget.commercialPriceOwner),risk=budgetApprovalRequirement(budget,pricingCatalog,limit),changed=!same(before,budget);
     if(changed && risk.required && !canceled(budget) && !/convertid/i.test(String(budget.status||""))) {
       const approval=ensureApproval("Orçamentos",budget,risk.reason,Number(budget.value||0),risk.fingerprint);
       for(const pending of approvals.filter(item=>item.sourceModule==="Orçamentos"&&item.sourceId===budget.id&&item.status==="Pendente"&&item.id!==approval.id)){pending.status="Cancelado";pending.decidedAt=now;pending.decidedBy="sistema";pending.decisionReason="Substituída por análise atual de rentabilidade ou desconto.";}
@@ -1058,6 +1063,6 @@ export function independentOperationalRows(companyId: string, state: ErpState, p
   });
   append("Clientes", list(state.customers));
   append("OS", list(state.serviceOrders));
-  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas"]) append(module, list(state.moduleRecords?.[module]));
+  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas", COST_RATE_MODULE, ORDER_COST_MODULE]) append(module, list(state.moduleRecords?.[module]));
   return result;
 }
