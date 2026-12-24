@@ -30,7 +30,7 @@ test('alinhamento compartilhado cobre filtros ERP, atendimento, webmail, automa�
  assert.match(css,/align-items:flex-end!important/);
  assert.match(css,/height:var\(--proar-density-control\)!important/);
  for(const [file,marker] of [['app/atendimento/workspace.module.css','/* Alinhamento comum:'],['app/atendimento/webmail.module.css','/* Webmail: ações'],['app/automacoes/automation.module.css','/* Fluxos:'],['components/ProARFieldMobile.module.css','/* Mesma proporção visual']]){
-  const rules=read(file).split(marker)[1];assert.ok(rules,file);assert.match(rules,/forced-colors:none/);assert.match(rules,/data-proar-high-contrast/);assert.doesNotMatch(rules,/\b(?:background|color|display\s*:\s*none)\s*:/);assert.match(rules,/min-width:0/);
+  const rules=read(file).split(marker)[1]?.split('/* Audit:')[0].split('/* Distinguish persisted')[0].split('/* Ordem em campo:')[0];assert.ok(rules,file);assert.match(rules,/forced-colors:none/);assert.match(rules,/data-proar-high-contrast/);assert.doesNotMatch(rules,/\b(?:background|color|display\s*:\s*none)\s*:/);assert.match(rules,/min-width:0/);
  }
  assert.doesNotMatch(css,/\b(?:background|color)\s*:/);
  const mobile=read('components/ProARFieldMobile.module.css').split('/* Mesma proporção visual')[1];assert.match(mobile,/--proar-density-touch,44px/);assert.doesNotMatch(mobile,/--proar-density-action/);

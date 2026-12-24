@@ -34,7 +34,7 @@ async function credentials(req:NextRequest,scope:Scope) {
   return saved;
 }
 function accountList(accounts:Awaited<ReturnType<typeof credentials>>) {
-  return Array.from(accounts.values(),({id,login})=>({id,address:login.user}));
+  return Array.from(accounts.values(),({id,login,name})=>({id,address:login.user,persistence:name===""?"saved":"session"}));
 }
 async function withClient<T>(auth: Login, work: (client: ImapFlow) => Promise<T>) {
   const client = new ImapFlow({host, port:993, secure:true, auth, logger:false, connectionTimeout:8000, greetingTimeout:8000, socketTimeout:15000});
@@ -255,7 +255,9 @@ export async function POST(req: NextRequest) {
       let backgroundRevoked=true;
       if(process.env.PROAR_INBOX_PUSH_OPERATOR){try{const {revokeInboxPush,pushCompany}=await import("@/lib/chatdesk-inbox-push-store");if(scope.companyId===pushCompany())await revokeInboxPush(scope.companyId,scope.actor.username);}catch{backgroundRevoked=false;}}
       const response = json({connected:accounts.size>0,accounts:accountList(accounts),backgroundRevoked});
-      response.cookies.set(selected.name,"",{...options,maxAge:0});
+      // The saved-credential record has an empty cookie name. Clear its canonical session cookie too.
+      response.cookies.set(cookie+"_"+selected.id,"",{...options,maxAge:0});
+      if(selected.name&&selected.name!==cookie+"_"+selected.id)response.cookies.set(selected.name,"",{...options,maxAge:0});
       const legacy = readWebmailAccounts(req.cookies.getAll().filter((entry)=>entry.name===cookie),mailScope(scope),decryptTenantSecret);
       if (legacy.has(selected.id)) response.cookies.set(cookie,"",{...options,maxAge:0});
       return response;
@@ -280,7 +282,7 @@ export async function POST(req: NextRequest) {
       if(remember)await saveWebmailAccount(mailScope(scope),id,{user,pass});
       else if(previous?.name==="")await saveWebmailAccount(mailScope(scope),id,null);
       accounts.set(id,{id,name:remember?"":name,login:{user,pass}});
-      const response = json({connected:true,accountId:id,accounts:accountList(accounts)});
+      const response = json({connected:true,accountId:id,persistence:remember?"saved":"session",accounts:accountList(accounts)});
       if(remember)response.cookies.set(name,"",{...options,maxAge:0});
       else response.cookies.set(name,sealed,{...options,maxAge:webmailSessionSeconds});
       if (previous?.name === cookie) response.cookies.set(cookie,"",{...options,maxAge:0});

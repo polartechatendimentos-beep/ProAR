@@ -41,11 +41,12 @@ export async function GET(request:NextRequest){
     evolutionRequestWithConfig(connection.config,"webhook/find"),
     listFullVisibleChats(access.companyId,access.actor,0,100)
   ]);
-  const connected=state.status==="fulfilled"?state.value?.instance?.state==="open"?"open":"closed":"unknown";
+  const providerState=state.status==="fulfilled"?state.value?.instance?.state:undefined;
+  const connected=providerState==="open"?"open":typeof providerState==="string"&&providerState.trim()?"closed":"unknown";
   const webhook=hook.status==="fulfilled"?(hook.value?.webhook||hook.value):null;
   const configured=webhook?.enabled===true&&webhook.url===url&&webhook.headers?.["x-proar-webhook-secret"]===token&&Array.isArray(webhook.events)&&["MESSAGES_UPSERT","MESSAGES_UPDATE"].every(event=>webhook.events.includes(event))&&webhook.byEvents!==true;
   const last=queue.status==="fulfilled"?queue.value.items.flatMap(chat=>{const msg=latestChatInbound(chat);return msg&&Number.isFinite(Date.parse(msg.at))?[Date.parse(msg.at)]:[];}):[];
-  return reply({connection:connected,webhook:hook.status==="rejected"?"unknown":configured?"configured":"needs_setup",lastInbound:last.length?new Date(Math.max(...last)).toISOString():null,queueChecked:queue.status==="fulfilled",partial:queue.status==="fulfilled"&&queue.value.hasMore,checkedAt:new Date().toISOString()});
+  return reply({connection:connected,webhook:hook.status==="rejected"||!webhook||typeof webhook.enabled!=="boolean"?"unknown":configured?"configured":"needs_setup",lastInbound:last.length?new Date(Math.max(...last)).toISOString():null,queueChecked:queue.status==="fulfilled",partial:queue.status==="fulfilled"&&queue.value.hasMore,checkedAt:new Date().toISOString()});
  }catch(error){return error instanceof ReceptionTargetError?reply({error:error.message},error.status):reply({error:"Não foi possível consultar a recepção nesta empresa."},503);}
 }
 export async function POST(request: NextRequest) {

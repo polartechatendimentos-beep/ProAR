@@ -570,3 +570,13 @@
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .dayTitle b{justify-self:end;line-height:1.1}
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .dayTitle small{grid-column:1/-1}
 }
+
+/* Compact calendar cards: full details remain available on opening the OS. */
+@media screen and (forced-colors:none){
+ .agenda.agenda .event.compact .eventIdentity{gap:3px}
+ .agenda.agenda .event.compact :is(.eventClient,.eventService,.eventContext){
+   display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+   overflow:hidden;overflow-wrap:anywhere;max-width:100%;
+ }
+ .agenda.agenda .event.compact .eventContext{-webkit-line-clamp:1}
+}

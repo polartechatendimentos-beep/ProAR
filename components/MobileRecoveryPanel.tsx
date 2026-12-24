@@ -9,6 +9,7 @@ import {loadDayPackage,loadOfflineSnapshot,saveDayHistories,saveDayPackage} from
 import {createDayPackage,rememberOfflineLease,clearOfflineLease,readOfflineSnapshotLease,draftRecoveryState,type MobileDayData,type CachedHistory,type MobileDayPackage,type MobileOfflineSnapshot} from "@/lib/mobile-day-policy";
 import {orderSubmissionConfirmed,orderSubmissionFailure} from "@/lib/mobile-order-submission";
 import {mobileOsQueueDisplay} from "@/lib/os-sync-display";
+import {fieldDateTime} from "@/lib/mobile-field-presentation";
 import {isOpenMobileOrder} from "@/lib/mobile-field";
 import styles from "./ProARFieldMobile.module.css";
 
@@ -31,16 +32,17 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
       const updated=await loadOfflineSnapshot(scope);
       if(!updated||updated.preparedAt<=previous)throw new Error("A cópia offline não foi atualizada. Confirme a conexão e tente novamente.");
       setSnapshot(updated);setReadyShell(shell);await refresh();
-      setNotice(`${updated.data.orders.length} O.S. autorizadas atualizadas em ${new Date(updated.preparedAt).toLocaleString("pt-BR")}. Disponíveis até ${new Date(updated.validUntil).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.`);
+      setNotice(`${updated.data.orders.length} O.S. autorizadas atualizadas em ${fieldDateTime(updated.preparedAt)}. Disponíveis até ${fieldDateTime(updated.validUntil)}.`);
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível atualizar a cópia offline.");}
     finally{setBusy(false);}
   }
-  async function retryPending(draft:OrderDraft){
+  async function retryPending(draft:OrderDraft,confirmationOnly=false){
     const pending=draft.pendingSubmission,id=pending?.command.orderId;
     if(!pending||!id||busy||pending.blocked||(!pending.sentAt&&["start","finish"].includes(pending.command.action)))return;
     if(!navigator.onLine||data?.connected!==true){setNotice("Conecte e atualize os dados antes de reenviar esta O.S.");return;}
-    if(!orderIds.includes(id)){setNotice("Esta O.S. não está mais autorizada para o usuário atual. O rascunho foi preservado.");return;}
-    setBusy(true);setNotice(`Reenviando a operação original de ${id}…`);
+    if(confirmationOnly&&!pending.sentAt)return;
+    if(!orderIds.includes(id)&&!confirmationOnly){setNotice("Esta O.S. não está mais autorizada para o usuário atual. O rascunho foi preservado.");return;}
+    setBusy(true);setNotice(confirmationOnly?`Consultando confirmação de ${id}, sem executar uma operação…`:`Reenviando a operação original de ${id}…`);
     let status:number|undefined;
     let sent=pending;
     try{
@@ -49,10 +51,11 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
         await saveOrderDraft(scope,id,{...draft,pendingSubmission:candidate,savedAt:sentAt});
         sent=candidate;
       }
-      const response=await fetch("/api/mobile/orders",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(pending.command),signal:AbortSignal.timeout(45000)});
+      const response=await fetch("/api/mobile/orders",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(confirmationOnly?{"x-proar-confirmation-only":"1"}:{})},body:JSON.stringify(pending.command),signal:AbortSignal.timeout(45000)});
       status=response.status;const body=await response.json().catch(()=>({}));
       if(status===401||status===403){onSessionExpired();throw new Error(body.error||"A sessão ou a permissão precisa ser atualizada.");}
       if(!response.ok){
+        if(confirmationOnly){setNotice(String(body?.error||"Confirmação não localizada. O registro local permanece preservado."));return;}
         const conflict=body?.conflict;
         const message=conflict? `${body.error||"A O.S. mudou no servidor."} Versão local: ${conflict.expectedVersion}; versão atual: ${conflict.currentVersion}. Revise antes de reenviar.` : String(body?.error||"Envio não confirmado.");
         await saveOrderDraft(scope,id,{...draft,pendingSubmission:orderSubmissionFailure(sent,message,status),savedAt:Date.now()});
@@ -64,13 +67,13 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
       setNotice(`O.S. ${id}: envio confirmado pelo servidor.${cleared?"":" Não foi possível limpar a cópia neste aparelho."}`);
     }catch(error){
       const message=error instanceof Error?error.message:"Não foi possível confirmar o envio.";
-      if(status===401||status===403){setNotice(message);return;}
+      if(confirmationOnly||status===401||status===403){setNotice(message);return;}
       await saveOrderDraft(scope,id,{...draft,pendingSubmission:orderSubmissionFailure(sent,message,status),savedAt:Date.now()}).catch(()=>{});
       setNotice(message);await refresh();
     }finally{setBusy(false);}
   }
   async function prepareHistories(){
-    if(busy)return;if(!navigator.onLine){setNotice("Conecte para preparar os históricos do dia.");return;}
+    if(busy)return;if(!navigator.onLine||data?.connected!==true){setNotice("Conecte ao ProAR antes de preparar os históricos do dia.");return;}
     setBusy(true);const controller=new AbortController();abort.current=controller;
     try{
       const current=await loadDayPackage(scope);if(!current)throw new Error("Atualize os atendimentos para preparar um pacote com sessão válida.");
@@ -91,7 +94,7 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
   }
   async function prepareSelected(){
     if(!data||busy)return;setBusy(true);
-    try{if(!navigator.onLine)throw new Error("Conecte para preparar a seleção autorizada.");
+    try{if(!navigator.onLine||data.connected!==true)throw new Error("Conecte ao ProAR para preparar a seleção autorizada.");
       const value=createDayPackage(data,Date.now(),selectedIds);if(!value.data.orders.length)throw new Error("Selecione ao menos uma OS em aberto.");
       await saveDayPackage(value);rememberOfflineLease(sessionStorage,value);await refresh();setNotice(`${value.data.orders.length} OS selecionada(s) preparadas. Prepare também a interface e os históricos abaixo. Fotos e PDFs externos não foram baixados.`);
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível preparar a seleção.");}finally{setBusy(false);}
@@ -106,8 +109,8 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
     <OfflineReadinessPanel mobile shell={readyShell===null?"unknown":readyShell?"ready":"unavailable"} deadline={snapshotAccess} hasCopy={snapshotAccess!==null} preparedAt={snapshotAccess!==null?snapshot?.preparedAt:undefined} online={data?.connected===true} busy={busy} onPrepare={()=>void refreshOfflineCopy()}
       groups={[{label:"OS aguardando envio ou revisão",count:localChecked.drafts?drafts.filter(d=>Boolean(d.pendingSubmission)).length:null},{label:"Outras OS em rascunho",count:localChecked.drafts?drafts.filter(d=>!d.pendingSubmission).length:null},{label:"Frota e jornada na fila",count:localChecked.queue?queue.length:null}]}/>
     <h3>Pacote e históricos</h3>
-    <article className={styles.supportItem} aria-live="polite"><strong>Cópia completa das O.S.</strong>{snapshot?<p>{snapshot.data.orders.length} O.S. salvas neste aparelho. Atualizada em {new Date(snapshot.preparedAt).toLocaleString("pt-BR")}; disponível até {new Date(snapshot.validUntil).toLocaleString("pt-BR")}.</p>:<p>Nenhuma cópia offline válida foi encontrada para este usuário.</p>}</article>
-    {pack?<><p>{pack.data.orders.length} OS autorizada(s) no pacote do dia • {Object.keys(pack.histories).length} histórico(s). Preparado em {new Date(pack.preparedAt).toLocaleString("pt-BR")}. Leitura offline até {new Date(pack.validUntil).toLocaleString("pt-BR")}.{pack.truncated?" Pacote parcial: limite de 200 OS.":""}</p><button type="button" disabled={busy} className={styles.primaryAction} onClick={()=>void prepareHistories()}>{busy?"Preparando históricos…":"Preparar históricos e interface offline"}</button></>:<p>Prepare históricos e interface com conexão. Fotos e PDFs externos precisam ser baixados separadamente.</p>}
+    <article className={styles.supportItem} aria-live="polite"><strong>Cópia completa das O.S.</strong>{snapshot&&snapshotAccess!==null?<p>{snapshot.data.orders.length} O.S. salvas neste aparelho. Atualizada em {fieldDateTime(snapshot.preparedAt)}; disponível até {fieldDateTime(snapshot.validUntil)} (Brasília).</p>:<p>Nenhuma cópia offline válida foi encontrada para este usuário.</p>}</article>
+    {pack?<><p>{pack.data.orders.length} OS autorizada(s) no pacote do dia • {Object.keys(pack.histories).length} histórico(s). Preparado em {fieldDateTime(pack.preparedAt)}. Leitura offline até {fieldDateTime(pack.validUntil)} (Brasília). O pacote de históricos expira separadamente às 00:00 ou antes, conforme a sessão.{pack.truncated?" Pacote parcial: limite de 200 OS.":""}</p><button type="button" disabled={busy} className={styles.primaryAction} onClick={()=>void prepareHistories()}>{busy?"Preparando históricos…":"Preparar históricos e interface offline"}</button></>:<p>Prepare históricos e interface com conexão. Fotos e PDFs externos precisam ser baixados separadamente.</p>}
     <details className={styles.requirementsList}><summary>Estado de sincronização por O.S. ({(data?.orders||snapshot?.data.orders||[]).length})</summary>{(data?.orders||snapshot?.data.orders||[]).slice(0,100).map(order=>{
       const local=drafts.find(item=>(item.orderSnapshot?.id||item.pendingSubmission?.command.orderId)===order.id);
       const pending=local?.pendingSubmission;
@@ -118,21 +121,22 @@ export function MobileRecoveryPanel({scope,orderIds,readAt,onResume,onCentral,on
       return <article key={order.id} className={styles.supportItem}><strong>{order.id} • {order.client}</strong><p>{status.label}{expected!==undefined? ` • versão local ${expected}, ${data?.connected?"servidor":"cópia offline"} ${current}`:""}</p>{pending?.error&&<p>{pending.error}</p>}{status.hint&&<p>{status.hint}</p>}{status.showRetry&&local&&<button type="button" className={styles.secondaryAction} disabled={!status.canRetry} onClick={()=>void retryPending(local)}>Reenviar operação original</button>}</article>;
     })}{(data?.orders||snapshot?.data.orders||[]).length>100&&<p>Mostrando as primeiras 100 O.S. O pacote offline conserva a lista completa autorizada.</p>}</details>
     {notice&&<p role="status" className={styles.warning}>{notice}</p>}
-    <MobileCloudDrafts key={scope} scope={scope} drafts={drafts} orderIds={orderIds} canEdit={data?.user.canEdit===true} onResume={onResume} onRefresh={()=>void refresh()}/>
+    <MobileCloudDrafts key={scope} scope={scope} drafts={drafts} orderIds={orderIds} canEdit={data?.user.canEdit===true} online={data?.connected===true} onResume={onResume} onRefresh={()=>void refresh()}/>
     <h3>OS neste aparelho • {drafts.length}</h3>{!drafts.length&&<p>Nenhum rascunho recuperável neste usuário.</p>}
     {drafts.map((draft,index)=>{
       const pending=draft.pendingSubmission,id=draft.orderSnapshot?.id||pending?.command.orderId||"";
-      const authorized=orderIds.includes(id),canResume=Boolean(id&&draft.orderSnapshot&&(authorized||pending));
+      const authorized=orderIds.includes(id),canResume=Boolean(id&&draft.orderSnapshot&&authorized);
       const order=(data?.orders||snapshot?.data.orders||[]).find(row=>row.id===id);
       const expected=pending?.command.expectedVersion??draft.version;
       const changed=Boolean(order&&Number.isFinite(expected)&&Number(expected)!==Number(order.fieldVersion||0));
       const status=mobileOsQueueDisplay({blocked:Boolean(pending?.blocked),changed,pending:Boolean(pending),sent:Boolean(pending?.sentAt),requiresEditor:["start","finish"].includes(pending?.command.action||""),local:true,connected:data?.connected===true,authorized,busy});
       return <article key={`${id}-${index}`} className={styles.supportItem}>
         <strong>{id||"Rascunho sem identificação"}</strong>
-        <p>{status.label} • salvo em {new Date(draft.savedAt).toLocaleString("pt-BR")}</p>
+        <p>{status.label} • salvo em {fieldDateTime(draft.savedAt)}</p>
         {pending?.error&&<p>{pending.error}</p>}{status.hint&&<p>{status.hint}</p>}
-        <p>{(draft.beforePhotos?.length||0)+(draft.afterPhotos?.length||0)+(draft.before?1:0)+(draft.after?1:0)} foto(s) no rascunho.</p>
-        {status.showRetry&&<button type="button" className={styles.secondaryAction} disabled={!status.canRetry} onClick={()=>void retryPending(draft)}>Reenviar operação original</button>}
+        <p>{(draft.beforePhotos?.length||0)+(draft.afterPhotos?.length||0)+(draft.equipmentLabelPhotos?.length||0)+(draft.before?1:0)+(draft.after?1:0)} foto(s) no rascunho (incluindo etiquetas).</p>
+        {status.showRetry&&authorized&&<button type="button" className={styles.secondaryAction} disabled={!status.canRetry} onClick={()=>void retryPending(draft)}>Reenviar operação original</button>}
+        {!authorized&&pending?.sentAt&&!pending.blocked&&<button type="button" className={styles.secondaryAction} disabled={busy||data?.connected!==true||data?.user.canEdit!==true} onClick={()=>void retryPending(draft,true)}>Consultar confirmação • sem executar</button>}
         <button type="button" className={styles.secondaryAction} disabled={!canResume} onClick={()=>onResume(draft)}>Retomar e revisar OS</button>
         {!canResume&&<p>Não foi possível retomar esta OS com os dados autorizados atuais. O rascunho permanece no aparelho.</p>}
       </article>;

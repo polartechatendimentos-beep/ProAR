@@ -22,6 +22,7 @@ const late = (days: number) => `${days} dia${days === 1 ? "" : "s"} de atraso`;
 
 export function OverduePanel({ serviceOrders, modules, onOpen, onReschedule, onShowAllOrders, onShowAllTitles, limit = 6 }: Props) {
   const panel = useMemo(() => buildOverduePanel(serviceOrders, modules), [serviceOrders, modules]);
+  const [expanded,setExpanded]=useState(false);
   const [editing, setEditing] = useState<string>("");
   const [date, setDate] = useState(panel.today);
   const [busy, setBusy] = useState(false);
@@ -53,6 +54,7 @@ export function OverduePanel({ serviceOrders, modules, onOpen, onReschedule, onS
   return <section className="panel overdue-panel" data-dashboard-accent="rose" aria-label="Painel de atrasados">
     <div className="panel-head">
       <div><span className="section-kicker"><AlertTriangle size={12} aria-hidden="true"/> ATRASADOS</span><h2>{panel.totals.orders} OS atrasada(s) e {panel.totals.titles} título(s) vencido(s)</h2><p>Valores em aberto até ontem.</p></div>
+      <button type="button" className="outline-btn compact overdue-expand" aria-expanded={expanded} aria-controls="dashboard-overdue-detail" onClick={()=>setExpanded(value=>!value)}>{expanded?"Recolher detalhes":"Revisar pendências"} <ChevronRight size={14} aria-hidden="true"/></button>
     </div>
     <div className="overdue-totals">
       <div><small>OS atrasadas</small><strong>{panel.totals.orders}</strong></div>
@@ -60,11 +62,11 @@ export function OverduePanel({ serviceOrders, modules, onOpen, onReschedule, onS
       <div><small>A pagar vencido</small><strong className="payable">{money(panel.totals.payable)}</strong></div>
     </div>
     {notice && <p className="overdue-notice" role="status">{notice}</p>}
-    <div className="overdue-columns">
+    <div className="overdue-columns" id="dashboard-overdue-detail" hidden={!expanded}>
       <div>
         <header><CalendarClock size={14} aria-hidden="true"/><b>Ordens de serviço</b>{onShowAllOrders && panel.orders.length > limit && <button type="button" onClick={onShowAllOrders}>Ver todas <ChevronRight size={13}/></button>}</header>
         {panel.orders.length ? <ul>{panel.orders.slice(0, limit).map(order => <li key={order.id}>
-          <span><b>{order.id} • {order.client || "Cliente não informado"}</b><small>{[order.service, order.tech, brDate(order.date), late(order.daysLate)].filter(Boolean).join(" • ")}</small></span>
+          <span title={[order.client,order.service,order.tech,brDate(order.date)].filter(Boolean).join(" • ")}><b>{order.id} • {order.client || "Cliente não informado"}</b><small>{[order.service, order.tech, brDate(order.date), late(order.daysLate)].filter(Boolean).join(" • ")}</small></span>
           {editing === order.id ? <span className="overdue-reschedule">
             <input type="date" aria-label={`Nova data para ${order.id}`} min={panel.today} value={date} onChange={event => setDate(event.target.value)}/>
             <button type="button" className="primary-btn compact" disabled={busy} onClick={() => void saveReschedule(order)}>{busy ? "Salvando…" : "Salvar"}</button>

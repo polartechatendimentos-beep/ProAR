@@ -319,3 +319,20 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .service-quality .heatmap td{text-align:center;min-width:32px;border-radius:4px}
 .service-quality .hint{font-size:.78em;opacity:.75;margin:2px 0 6px}
 .service-quality ul{margin:0;padding-left:16px}
+
+/* Revisão de obra: prioridades sem alterar etapas, eixos e dados armazenados. */
+.app-shell .houses-app .work-today-kpis button[aria-pressed="true"],
+.app-shell .houses-app .work-next-actions button[aria-pressed="true"]{outline:2px solid #38bdf8;outline-offset:-2px}
+.app-shell .houses-app .work-today-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+.app-shell .houses-app .work-next-actions{flex-wrap:wrap}
+.app-shell .houses-app .work-next-actions>button{white-space:normal;flex:0 1 auto}
+.app-shell .houses-app .work-priority-groups{margin-top:10px}
+.app-shell .houses-app .work-priority-groups>p{margin:8px 12px;font-size:12px;line-height:1.5}
+.app-shell .houses-app .work-priority-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;padding:8px;max-height:320px;overflow:auto}
+.app-shell .houses-app .work-priority-list article{display:flex;align-items:start;flex-wrap:wrap;gap:6px;padding:8px;border:1px solid var(--ux-border2,#52677b);border-radius:9px}
+.app-shell .houses-app .work-priority-list article>div{width:100%;display:flex;gap:5px;flex-wrap:wrap;justify-content:space-between;align-items:baseline}
+.app-shell .houses-app .work-priority-list article small{font-size:11px;overflow-wrap:anywhere}
+.app-shell .houses-app .work-priority-list article button{min-height:34px;white-space:normal;max-width:100%;font-size:11px}
+.app-shell .houses-app .houses-toolbar{flex-wrap:wrap}
+.app-shell .houses-app .houses-toolbar select{min-width:0;max-width:100%}
+@media (max-width:767px){.app-shell .houses-app .work-priority-list{grid-template-columns:minmax(0,1fr)}.app-shell .houses-app .work-priority-list article button{min-height:44px}}

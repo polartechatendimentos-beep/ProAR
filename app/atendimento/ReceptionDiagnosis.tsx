@@ -2,9 +2,11 @@
 import {useEffect,useRef,useState} from "react";
 import {RefreshCw,Radio} from "lucide-react";
 import styles from "./workspace.module.css";
-type Diagnosis={connection:"open"|"closed"|"unknown"|"not_configured";webhook:"configured"|"needs_setup"|"unknown";lastInbound:string|null;queueChecked?:boolean;partial?:boolean;checkedAt:string};
+import {receptionHealth,type ReceptionHealthInput as Diagnosis} from "@/lib/chatdesk-reception-health";
+const timeLabel=(value:string)=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}):"Não confirmado";
 export function ReceptionDiagnosis({companyId}:{companyId:string}){
  const [diagnosis,setDiagnosis]=useState<Diagnosis|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
+ const health=diagnosis?receptionHealth(diagnosis):null;
  const active=useRef<AbortController|null>(null);
  useEffect(()=>()=>active.current?.abort(),[]);
  async function check(){
@@ -20,7 +22,7 @@ export function ReceptionDiagnosis({companyId}:{companyId:string}){
  return <section className={styles.panel} aria-label="Diagnóstico do recebimento">
   <h3><Radio size={17}/> Diagnóstico de recebimento</h3><p>Confira se a conexão está aberta, se o servidor confirmou o webhook correto e se existe entrada no histórico recente. Não envia mensagens nem altera configurações.</p>
   <button type="button" disabled={busy} onClick={()=>void check()}><RefreshCw size={15}/>{busy?"Consultando…":"Verificar recebimento"}</button>
-  {diagnosis&&<div role="status"><p><strong>Conexão:</strong> {{open:"Aberta",closed:"Fechada ou aguardando pareamento",unknown:"Não confirmada",not_configured:"Não configurada"}[diagnosis.connection]}</p><p><strong>Webhook:</strong> {{configured:"Configuração confirmada pelo servidor",needs_setup:"Incorreto ou incompleto — use Ativar recebimento de mensagens",unknown:"Não confirmado"}[diagnosis.webhook]}</p><p><strong>Última entrada registrada:</strong> {diagnosis.lastInbound?new Date(diagnosis.lastInbound).toLocaleString("pt-BR"):diagnosis.queueChecked?"Nenhuma nas conversas consultadas":"Consulta não confirmada"}{diagnosis.partial?" (histórico parcial)":""}</p><p>Consulta realizada em {new Date(diagnosis.checkedAt).toLocaleString("pt-BR")}. Webhook configurado não comprova entrega. Envie uma nova mensagem de outro número e confira se o horário da última entrada muda.</p></div>}
+  {diagnosis&&health&&<div role="status"><div className={styles.receptionHealth} data-status-tone={health.tone}><strong>{health.title}</strong><p>{health.detail}</p></div><p><strong>Conexão:</strong> {{open:"Aberta",closed:"Fechada ou aguardando pareamento",unknown:"Não confirmada",not_configured:"Não configurada"}[diagnosis.connection]}</p><p><strong>Webhook:</strong> {{configured:"Configuração confirmada pelo servidor",needs_setup:"Incorreto ou incompleto — use Ativar recebimento de mensagens",unknown:"Não confirmado"}[diagnosis.webhook]}</p><p><strong>Última entrada registrada:</strong> {diagnosis.lastInbound?timeLabel(diagnosis.lastInbound):diagnosis.queueChecked?"Nenhuma nas conversas consultadas":"Consulta não confirmada"}{diagnosis.partial?" (histórico parcial)":""}</p><p>Consulta realizada em {timeLabel(diagnosis.checkedAt)}. Horário de Brasília. Para verificar o recebimento, envie manualmente uma nova mensagem de um número de teste autorizado e confira se o horário da última entrada muda. A Central não enviará mensagens por esta ação.</p></div>}
   {notice&&<p role="alert">{notice}</p>}
  </section>;
 }

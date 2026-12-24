@@ -310,3 +310,7 @@
 @media screen and (pointer:coarse) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .panel .filters :is(input[type=search],button){min-height:var(--proar-density-touch,44px)!important}
 }
+
+/* Distinguish persisted mailboxes from temporary sessions without exposing credentials. */
+.account .accountPersistence{font-size:10px;white-space:nowrap;font-weight:650;opacity:.85}
+.syncNotice{display:block;overflow-wrap:anywhere;font-size:12px;margin:4px 0;color:inherit}

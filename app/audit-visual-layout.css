@@ -1,0 +1,44 @@
+/* Auditoria visual: concentra operações e deixa indicadores expansíveis. */
+@media screen {
+ .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-columns[hidden]{display:none!important}
+ .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-columns>div,
+ .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-columns li{min-width:0;max-width:100%;box-sizing:border-box}
+ .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-columns li>span:first-child{flex:1 1 0;min-width:0;max-width:100%;overflow:hidden}
+ .app-shell.proar-full-system .dashboard-accents .overdue-panel .overdue-actions{flex-wrap:wrap;max-width:100%}
+ .app-shell.proar-full-system .dashboard-accents .overdue-panel .panel-head{flex-wrap:wrap;gap:6px}
+ .app-shell.proar-full-system .os-operations-details{border:1px solid var(--ux-border);border-radius:9px;background:var(--ux-surface);padding:0 9px;min-width:0}
+ .app-shell.proar-full-system .os-operations-details>summary{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;cursor:pointer;list-style:none;min-height:37px;font-size:12px}
+ .app-shell.proar-full-system .os-operations-details>summary::-webkit-details-marker{display:none}
+ .app-shell.proar-full-system .os-operations-details>summary>span{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+ .app-shell.proar-full-system .os-operations-details>summary>span:last-child{color:var(--ux-muted)}
+ .app-shell.proar-full-system .os-operations-details[open]>summary>span:last-child>svg{transform:rotate(180deg)}
+ .app-shell.proar-full-system .os-operations-details>summary:focus-visible{outline:2px solid var(--ux-accent);outline-offset:2px}
+}
+@media screen and (min-width:901px) and (pointer:fine) and (forced-colors:none){
+ html:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .os-premium-directory .os-premium-heading{padding:8px 12px!important;min-height:0!important;gap:8px!important}
+ html:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .os-premium-directory .os-premium-heading :is(p,.section-kicker){margin-block:2px!important}
+ html:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .os-premium-directory .os-list-toolbar{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px!important;padding:6px!important;min-height:0!important}
+ html:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .os-premium-directory .os-list-toolbar>.list-search{flex:1 1 180px!important;min-width:150px!important;width:auto!important}
+ html:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .os-premium-directory .os-list-toolbar>.list-search>input{flex:1;min-width:0;width:100%!important}
+ html:not([data-proar-high-contrast="true"]) .app-shell.proar-full-system .os-premium-directory .os-list-toolbar> :is(.status-filter,button){flex:0 0 auto!important;width:auto!important;min-height:34px!important}
+}
+@media screen and (max-width:900px){.app-shell.proar-full-system .os-operations-details>summary{min-height:44px}}
+
+
+/* Venda de balcão: duas linhas do nome, preço sempre visível, carrinho compacto. */
+@media screen and (min-width:901px) and (pointer:fine) and (forced-colors:none){
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-catalog>button{
+   grid-template-rows:auto 1fr!important;min-height:0!important;height:auto!important;align-self:stretch;gap:3px!important;
+ }
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-catalog>button>.pdv-catalog-thumb{height:58px!important;min-height:0!important}
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta{gap:2px!important;grid-template-rows:auto auto auto auto;align-content:start}
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>strong{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:2lh!important;max-height:2lh;overflow-wrap:anywhere;text-align:center}
+}
+@media screen and (min-width:1101px) and (min-height:700px) and (pointer:fine) and (forced-colors:none){
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-cart{
+    display:flex!important;flex-direction:column!important;position:sticky!important;top:82px!important;
+    align-self:start!important;min-height:0!important;max-height:calc(100dvh - 96px)!important;overflow:auto;
+ }
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-cart-items{flex:1 1 auto;min-height:0;overflow-y:auto}
+ html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-cart :is(.pdv-cart-head,.pdv-summary){flex:0 0 auto}
+}

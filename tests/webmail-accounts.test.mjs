@@ -81,6 +81,8 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  const second=await post({action:"connect",user:sample2,pass:"test"});
  const id1=first.body.accountId,id2=second.body.accountId;
  assert.equal(cookies.size,2);
+ assert.equal(first.body.persistence,"session");
+ assert.equal((await get("?accounts=1")).body.accounts[0].persistence,"session");
  assert.equal((await get("?account="+id1)).body.messages[0].subject,sample);
  assert.equal((await get("?account="+id2)).body.messages[0].subject,sample2);
  const watch=(await get("?watch=1")).body;
@@ -129,8 +131,9 @@ test("two mailboxes retain independent cookies, provider check, inbox reads, and
  assert.equal((await get(ref)).status,403);
  assert.equal(outbound.length,2);
  const saved=await post({action:"connect",user:sample2,pass:"test",remember:true});
- assert.equal(saved.status,200);assert.ok([...cookies.keys()].some(name=>name.endsWith("_"+id2)));
+ assert.equal(saved.status,200);assert.equal(saved.body.persistence,"saved");assert.ok([...cookies.keys()].some(name=>name.endsWith("_"+id2)));
  cookies.clear();assert.equal((await get("?account="+id2)).body.connected,true);
+ assert.equal((await get("?accounts=1")).body.accounts[0].persistence,"saved");
  scope={...scope,companyId:other.company};assert.equal((await get("?account="+id2)).body.connected,false);
  scope={...scope,companyId:tenant.company};assert.equal((await post({action:"disconnect",account:id2})).status,200);
  assert.equal((await get("?account="+id2)).body.connected,false);

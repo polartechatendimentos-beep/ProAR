@@ -27,6 +27,7 @@ import { listPendingOrderDrafts } from "@/lib/mobile-order-drafts";
 import { MOBILE_RELEASE } from "@/lib/mobile-release";
 import { filterFieldOrders, fieldOrderTone, openFieldWorkQueue, type OrderFilter } from "@/lib/mobile-order-display";
 import { FieldOrderEditor } from "./FieldOrderEditor";
+import {fieldDateTime,allowedMobileOrder} from "@/lib/mobile-field-presentation";
 import { mobileWeekDates } from "@/lib/mobile-agenda";
 import { isOpenMobileOrder,type MobileFieldOrder } from "@/lib/mobile-field";
 import styles from "./ProARFieldMobile.module.css";
@@ -78,7 +79,7 @@ export function ProARFieldMobile() {
   const snapshotTag = useRef("");
   const lastFullSync = useRef(0);
   const [syncUnavailable, setSyncUnavailable] = useState(false);
-  const [offlineNotice,setOfflineNotice]=useState(""),[offlineCopy,setOfflineCopy]=useState(false),[recovery,setRecovery]=useState<{scope:string;order:FieldOrder}|null>(null);
+  const [offlineNotice,setOfflineNotice]=useState(""),[offlineCopy,setOfflineCopy]=useState(false);
   const [tab, setTab] = useState<Tab>("inicio");
   const [data, setData] = useState<FieldData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,12 +105,13 @@ export function ProARFieldMobile() {
   const [agendaMode,setAgendaMode]=useState<"day"|"week">("day");
   const [mapApp,setMapApp]=useState("google");
   const [completion,setCompletion]=useState<{orderId:string;completedAt:string}|null>(null);
-  const restoreOfflineSnapshot=useCallback(async()=>{
+  const restoreOfflineSnapshot=useCallback(async(run:number)=>{
     const lease=readOfflineSnapshotLease(localStorage),cached=lease?await loadOfflineSnapshot(lease.scope):null;
-    if(!lease||!cached||cached.preparedAt!==lease.preparedAt||cached.validUntil!==lease.validUntil)return false;
+    const currentLease=readOfflineSnapshotLease(localStorage);
+    if(run!==generation.current||!lease||!currentLease||currentLease.scope!==lease.scope||currentLease.preparedAt!==lease.preparedAt||currentLease.validUntil!==lease.validUntil||!cached||cached.preparedAt!==lease.preparedAt||cached.validUntil!==lease.validUntil)return false;
     snapshotTag.current = "";
     setData({...cached.data,connected:false});setOfflineCopy(true);setLoginRequired(false);setOnline(false);setError("");
-    setOfflineNotice(`Cópia local com ${cached.data.orders.length} OS, salva em ${new Date(cached.preparedAt).toLocaleString("pt-BR")}. Os dados ficam disponíveis até ${new Date(cached.validUntil).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})} ou até a sessão validada expirar.`);
+    setOfflineNotice(`Cópia local com ${cached.data.orders.length} OS, atualizada em ${fieldDateTime(cached.preparedAt)}. Leitura autorizada até ${fieldDateTime(cached.validUntil)} (Brasília).`);
     return true;
   },[]);
   const refresh = useCallback(async (background = false) => {
@@ -120,8 +122,8 @@ export function ProARFieldMobile() {
     try {
       if (!navigator.onLine) {
         if(run!==generation.current)return;
-        if(await restoreOfflineSnapshot())return;
-        setData(null);setSelected(null);setRecovery(null);
+        if(await restoreOfflineSnapshot(run))return;
+        setData(null);setSelected(null);
         throw new Error("Este aparelho ainda não tem uma cópia offline válida. Entre com conexão para carregar as ordens de serviço.");
       }
       let response:Response;
@@ -136,7 +138,7 @@ export function ProARFieldMobile() {
       } catch (reason) {
         if (run !== generation.current) return;
         if (background) { setSyncUnavailable(true); return; }
-        if (await restoreOfflineSnapshot()) return;
+        if (await restoreOfflineSnapshot(run)) return;
         throw reason;
       }
       if (run !== generation.current || controller.signal.aborted) return;
@@ -145,6 +147,7 @@ export function ProARFieldMobile() {
         setSyncUnavailable(false);
         return;
       }
+      if(response.status===401||response.status===403){snapshotTag.current="";setData(null);setSelected(null);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}setLoginRequired(response.status===401);throw new Error("A sessão ou a permissão precisa ser atualizada.");}
       const result = await response.json();
       if(run!==generation.current||controller.signal.aborted)return;
       if (!response.ok) {
@@ -152,9 +155,8 @@ export function ProARFieldMobile() {
           setSyncUnavailable(true);
           return;
         }
-        if(response.status>=500&&await restoreOfflineSnapshot())return;
+        if(response.status>=500&&await restoreOfflineSnapshot(run))return;
         setLoginRequired(response.status === 401);
-        if(response.status===401||response.status===403){snapshotTag.current="";setData(null);setSelected(null);setRecovery(null);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}}
         throw new Error(result.error || "Não foi possível carregar os atendimentos.");
       }
       snapshotTag.current = response.headers.get("etag") || "";
@@ -175,7 +177,7 @@ export function ProARFieldMobile() {
         if(run!==generation.current||controller.signal.aborted)return;
         rememberOfflineSnapshotLease(localStorage,snapshot);
         try{const previous=await loadDayPackage(result.user.scope);const pack=createDayPackage(result as FieldData,Date.now(),previous?.selectedOrderIds);await saveDayPackage(pack);rememberOfflineLease(sessionStorage,pack);}catch{}
-        setOfflineNotice(`${snapshot.data.orders.length} OS autorizadas salvas neste aparelho para uso offline por até 8 horas, respeitando o prazo da sessão.`);
+        setOfflineNotice(`${snapshot.data.orders.length} OS autorizadas neste aparelho. Leitura offline até ${fieldDateTime(snapshot.validUntil)} (Brasília; limite de 8 horas e da sessão).`);
       }catch{setOfflineNotice("Dados carregados do servidor; não foi possível confirmar a cópia offline. Seus rascunhos continuam separados.");}
     } catch (reason) {
       if (run !== generation.current) return;
@@ -183,8 +185,8 @@ export function ProARFieldMobile() {
         setSyncUnavailable(true);
         return;
       }
-      if(!navigator.onLine){setData(null);setSelected(null);setRecovery(null);}
-      if(navigator.onLine&&reason instanceof SyntaxError&&await restoreOfflineSnapshot())return;
+      if(!navigator.onLine){setData(null);setSelected(null);}
+      if(navigator.onLine&&reason instanceof SyntaxError&&await restoreOfflineSnapshot(run))return;
       setError(reason instanceof Error ? reason.message : "Falha de conexão com o ProAR.");
     } finally {
       window.clearTimeout(timeout);
@@ -203,15 +205,30 @@ export function ProARFieldMobile() {
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
     void refresh();
-    const expiryTimer=setInterval(()=>{if(!navigator.onLine){const valid=Boolean(readOfflineSnapshotLease(localStorage));if(!valid){setData(null);setSelected(null);setRecovery(null);setError("A leitura offline expirou. Conecte para validar a sessão.");}}},60000);
     return () => {
-      clearInterval(expiryTimer);generation.current++;requestAbort.current?.abort();
+      generation.current++;requestAbort.current?.abort();
       window.removeEventListener("online", change);
       window.removeEventListener("offline", change);
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
     };
   }, [refresh]);
+  // A valid browser network connection is not proof that ProAR is reachable.
+  // During an outage, enforce the same scoped offline lease as after a reload.
+  useEffect(()=>{
+    if(!data||online&&!offlineCopy&&!syncUnavailable&&!error)return;
+    const expire=()=>{
+      const lease=readOfflineSnapshotLease(localStorage);
+      if(!lease||lease.scope!==data.user.scope||lease.validUntil>Number(data.offlineAccessUntil||0)){
+        generation.current++;requestAbort.current?.abort();requestAbort.current=null;
+        setLoading(false);setOfflineNotice("");setData(null);setSelected(null);
+        setError("A leitura offline expirou. Conecte para validar a sessão; seus rascunhos permanecem no aparelho.");
+      }
+    };
+    expire();
+    const timer=window.setInterval(expire,1000);
+    return()=>window.clearInterval(timer);
+  },[data,online,offlineCopy,syncUnavailable,error]);
   const signedIn = Boolean(data) && !loginRequired;
   useEffect(() => {
     if (!signedIn) return;
@@ -236,13 +253,14 @@ export function ProARFieldMobile() {
     return()=>{cancelled=true;};
   },[pendingScope,selected,data?.lastReadAt,pendingReadRetry]);
   async function signOutMobile(){
-    setError("");try{const response=await fetch("/api/auth",{method:"DELETE",credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Não foi possível encerrar a sessão. Tente novamente com conexão.");generation.current++;requestAbort.current?.abort();requestAbort.current=null;snapshotTag.current="";setLoading(false);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}try{if(data?.user.scope)await clearOfflineSnapshot(data.user.scope);}catch{}setData(null);setRecovery(null);setSelected(null);setCompletion(null);setCatalogReceipt(undefined);setExecutionSavedFor(null);setTab("inicio");setQuery("");setOrderFilter("open");setLoginRequired(true);}catch(error){setError(error instanceof Error?error.message:"Não foi possível sair.");}
+    setError("");try{const response=await fetch("/api/auth",{method:"DELETE",credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Não foi possível encerrar a sessão. Tente novamente com conexão.");generation.current++;requestAbort.current?.abort();requestAbort.current=null;snapshotTag.current="";setLoading(false);clearOfflineSnapshotLease(localStorage);try{clearOfflineLease(sessionStorage);}catch{}try{if(data?.user.scope)await clearOfflineSnapshot(data.user.scope);}catch{}setData(null);setSelected(null);setCompletion(null);setCatalogReceipt(undefined);setExecutionSavedFor(null);setTab("inicio");setQuery("");setOrderFilter("open");setLoginRequired(true);}catch(error){setError(error instanceof Error?error.message:"Não foi possível sair.");}
   }
   async function checkVersion(){try{const response=await fetch("/api/mobile/version",{cache:"no-store"});if(!response.ok)throw new Error();const result=await response.json();const changed=result.version!==MOBILE_RELEASE;setUpdateAvailable(changed);setVersionNotice(changed?"Nova versão disponível. Seus rascunhos permanecem neste aparelho.":"Você está usando a versão atual.");}catch{setVersionNotice("Não foi possível consultar a versão. Tente novamente com conexão.");}}
   const openOrders = useMemo(() => openFieldWorkQueue(orders,todayISO()), [orders]);
   const week=useMemo(()=>mobileWeekDates(day),[day]);
   const agendaOrders = useMemo(() => orders.filter(order => agendaMode==="week"?week.includes(order.date):order.date === day), [orders, day,agendaMode,week]);
-  const current = orders.find(order => order.id === selected)||pendingOrders.find(order=>order.id===selected)||(recovery?.scope===data?.user.scope&&recovery?.order.id===selected?recovery.order:undefined);
+  const current = allowedMobileOrder(orders,selected);
+  const serverConnected=Boolean(data?.connected&&online&&!offlineCopy&&!syncUnavailable&&!error);
   const currentAddress=usableAddress(current?.address);
   const editingOrder=Boolean(current&&data?.user.canEdit&&isOpenMobileOrder(current.status));
   const supervision=mobileSupervision(orders,todayISO());
@@ -288,7 +306,7 @@ export function ProARFieldMobile() {
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
         <div className={styles.headerRight}>
           <button type="button" className={styles.iconButton} aria-label={sunlightMode ? "Desativar modo sol forte" : "Ativar modo sol forte"} aria-pressed={sunlightMode} title="Modo sol forte" onClick={()=>setSunlightMode(value=>!value)}><span aria-hidden="true">☀</span></button>
-          <span className={`${styles.connection} ${online && !error && !syncUnavailable ? styles.connectionOn : styles.connectionOff}`} aria-label={online && !error && !syncUnavailable ? "Conectado à internet e sincronizado" : "Sem sincronização confirmada"}>{online && !error && !syncUnavailable ? <Wifi size={14} aria-hidden="true"/> : <CloudOff size={14} aria-hidden="true"/>}<span>{online && !error && !syncUnavailable ? "Conectado" : "Sem sincronização"}</span></span>
+          <span className={`${styles.connection} ${serverConnected ? styles.connectionOn : styles.connectionOff}`} aria-label={serverConnected ? "Conectado à internet e sincronizado" : "Sem sincronização confirmada"}>{serverConnected ? <Wifi size={14} aria-hidden="true"/> : <CloudOff size={14} aria-hidden="true"/>}<span>{serverConnected ? "Conectado" : "Sem sincronização"}</span></span>
           <button type="button" className={styles.iconButton} aria-label="Atualizar dados" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={19} className={loading ? styles.spin : ""}/></button>
         </div>
       </header>
@@ -296,13 +314,13 @@ export function ProARFieldMobile() {
         {offlineNotice&&(tab!=="acervo"||current||offlineCopy)&&<p role="status" className={styles.syncBanner}>{offlineCopy?"Leitura offline • ":""}{offlineNotice}</p>}
         {online && syncUnavailable && <p role="status" className={styles.warning}><AlertTriangle size={17} aria-hidden="true"/> A sincronização foi interrompida. Mostrando a última leitura enquanto o Mobile tenta reconectar.</p>}
         {!online && <div className={styles.warning}><CloudOff size={19}/>{current?"Offline: rascunho no aparelho. A conclusão depende da sincronização.":"Sem conexão. Você pode preencher o rascunho da OS neste aparelho. Você também pode deixar o envio preparado e sincronizar ao retornar a conexão. A conclusão só é confirmada pelo servidor."}</div>}
-        {completion&&<div role="status" className={styles.successPanel}><h2><CheckCircle2 size={20} aria-hidden="true"/> OS concluída • {completion.orderId}</h2><p>Confirmada no servidor em {new Date(completion.completedAt).toLocaleString("pt-BR")}.</p><FieldOrderReceipt orderId={completion.orderId}/><button type="button" className={styles.secondaryAction} onClick={()=>setCompletion(null)}>Fechar confirmação</button></div>}
+        {completion&&<div role="status" className={styles.successPanel}><h2><CheckCircle2 size={20} aria-hidden="true"/> OS concluída • {completion.orderId}</h2><p>Confirmada no servidor em {fieldDateTime(completion.completedAt)} (Brasília).</p><FieldOrderReceipt orderId={completion.orderId}/><button type="button" className={styles.secondaryAction} onClick={()=>setCompletion(null)}>Fechar confirmação</button></div>}
         {error && !loginRequired && <div role="alert" className={styles.error}>{error}<button type="button" onClick={()=>void refresh()}>Tentar novamente</button><button type="button" onClick={()=>{setData(null);setSelected(null);setLoginRequired(true);}}>Entrar com outra conta</button></div>}
         {loginRequired&&!data&&<MobileLogin onAuthenticated={refresh}/>}
         {loading && !data && <div role="status" aria-label="Carregando atendimentos" className={styles.skeletonGrid}><p>Conectando aos atendimentos reais do ProAR...</p>{[1,2,3].map(i=><div key={i} className={styles.skeletonCard} aria-hidden="true"/>)}</div>}
         {data && <>
           {pendingScope&&pendingReadError===pendingScope&&!current&&<section className={styles.pendingPanel} role="status"><p>Não foi possível conferir todos os envios locais. A lista pode estar incompleta; não repita um envio sem verificar a OS.</p><button type="button" className={styles.secondaryAction} onClick={()=>setPendingReadRetry(value=>value+1)}>Conferir envios novamente</button></section>}
-          {pendingOrders.length>0&&!current&&<section className={styles.pendingPanel}><h2>{pendingOrders.length} envio(s) aguardando confirmação</h2><p>Retome cada envio para sincronizar ou consultar a confirmação, sem duplicar o registro.</p>{pendingOrders.map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Retomar envio • {order.id}</button>)}</section>}
+          {pendingOrders.length>0&&!current&&<section className={styles.pendingPanel}><h2>{pendingOrders.length} envio(s) aguardando confirmação</h2><p>Retome cada envio para sincronizar ou consultar a confirmação, sem duplicar o registro.</p>{pendingOrders.map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>{if(allowedMobileOrder(orders,order.id)&&isOpenMobileOrder(allowedMobileOrder(orders,order.id)?.status))setSelected(order.id);else{setSelected(null);setTab("mais");}}}>Retomar envio • {order.id}</button>)}</section>}
           {!current&&tab!=="acervo"&&<button type="button" data-proar-brand="violeta" data-proar-brand-detail className={`${styles.secondaryAction} ${styles.syncShortcut}`} onClick={()=>{setSelected(null);setTab("mais");}}>Central de sincronização • pacote offline e rascunhos</button>}
           <details hidden={tab==="acervo"&&!current} className={styles.journeyPanel}><summary>{current?"Jornada de trabalho":"Ponto e jornada • entrada, pausa e saída"}</summary><MobilePunchClock scope={data.user.scope} employeeId={data.user.employeeId} employeeName={data.user.employeeName} manager={data.user.manager}/><details className={styles.journeyPanel}><summary>Acompanhamento de rota • GPS informado e visível</summary><MobileRouteControls /></details></details>
           {tab==="central"&&!current&&<div className={styles.screen}><ProarModuleTitle icon={ShieldCheck} moduleName="Central de pendências" className={styles.title}>Central de campo</ProarModuleTitle></div>}
@@ -311,19 +329,20 @@ export function ProARFieldMobile() {
           <FieldSupportPanel visible={tab === "central" && !current}/>
           {tab==="central"&&!current&&data.user.manager&&<section className={styles.detailCard}><h2>Solicitações e atrasos de atendimento</h2>{orders.filter(order=>order.requests?.some(item=>item.status==="Pendente")||order.delay).map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Revisar {order.id} • {order.delay?`Atraso ${order.delay.minutes} min`:"Solicitação pendente"}</button>)}{!orders.some(order=>order.requests?.some(item=>item.status==="Pendente")||order.delay)&&<p>Nenhuma solicitação ou atraso registrado.</p>}</section>}
           {tab==="central"&&!current&&data.user.canApprove&&<section className={styles.detailCard}><h2>Exceções de OS aguardando aprovação</h2>{orders.filter(order=>order.fieldExceptions?.some(item=>item.status==="Pendente")).map(order=><button key={order.id} type="button" className={styles.secondaryAction} onClick={()=>setSelected(order.id)}>Revisar {order.id} • {order.client}</button>)}{!orders.some(order=>order.fieldExceptions?.some(item=>item.status==="Pendente"))&&<p>Nenhuma solicitação pendente.</p>}</section>}
-          {current ? <section className={styles.screen}>
+          {current ? <section className={`${styles.screen} ${styles.orderScreen}`}>
             <button type="button" className={styles.back} onClick={()=>{setSelected(null);setExecutionSavedFor(null);setCatalogReceipt(undefined);}}><ArrowLeft size={18}/> Voltar</button>
             <div className={styles.osIdentity}>
               <div className={styles.osTitleRow}><ProarModuleTitle icon={ClipboardList} moduleName="Ordens de serviço" className={styles.title}>{current.id}</ProarModuleTitle><span className={`${styles.status} ${statusTone(current.status)}`}>{current.status || "Sem status"}</span></div>
-              <h2>{current.service || "Atendimento técnico"}</h2>
-              <p><strong>{current.client || "Cliente não informado"}</strong> · {formatDate(current.date)} · {displayTime(current.time)}</p>
+              <h2 className={styles.osCustomer}>{current.client || "Cliente não informado"}</h2>
+              <p className={styles.osServiceSummary}>{current.service || "Atendimento técnico"}</p><p className={styles.osTimeSummary}>{formatDate(current.date)} · {displayTime(current.time)} {current.tech&&` · ${current.tech}`}</p>
               {currentAddress&&<div className={styles.osRoute}><p>{currentAddress}</p><a className={styles.secondaryAction} href={mapApp==="waze"?`https://www.waze.com/ul?q=${encodeURIComponent(currentAddress)}&navigate=yes`:`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(currentAddress)}`} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> Abrir rota</a></div>}
               <details className={styles.osDisclosure}><summary>Detalhes da OS</summary>
                 <dl className={styles.detailList}>
+                  <div><dt>Serviço solicitado</dt><dd>{current.service||"Não informado"}</dd></div>
                   <div><dt>Unidade</dt><dd>{current.unit || "Não informada"}</dd></div>
                   <div><dt>Técnico responsável</dt><dd>{current.tech || "Não definido"}</dd></div>
-                  <div><dt>Equipamentos vinculados</dt><dd>{current.equipmentIds.length ? current.equipmentIds.join(", ") : "Nenhum vínculo informado"}</dd></div>
-                  {current.checkInAt && <div><dt>Check-in registrado</dt><dd>{current.checkInAt}</dd></div>}
+                  <div><dt>Equipamentos vinculados</dt><dd>{current.equipmentIds.length ? current.equipmentIds.map(id=>current.equipmentOptions?.find(item=>item.id===id)?.label||id).join(", ") : "Nenhum vínculo informado"}</dd></div>
+                  {current.checkInAt && <div><dt>Check-in registrado</dt><dd>{fieldDateTime(current.checkInAt)} (Brasília)</dd></div>}
                   {!isOpenMobileOrder(current.status)&&<><div><dt>Diagnóstico</dt><dd>{current.diagnosis||"Não informado"}</dd></div><div><dt>Serviço executado</dt><dd>{current.executedService||"Não informado"}</dd></div></>}
                 </dl>
                 {currentAddress&&<label className={styles.formLabel}>Aplicativo de navegação<select value={mapApp} onChange={event=>setMapApp(event.target.value)}><option value="google">Google Maps</option><option value="waze">Waze</option></select></label>}
@@ -334,7 +353,7 @@ export function ProARFieldMobile() {
             {pendingOrders.some(order=>order.id===current.id)&&<p role="status" className={styles.syncBanner}><CloudOff size={16}/> Envio pendente nesta OS. A conclusão ainda não foi confirmada no servidor.</p>}
             {!isOpenMobileOrder(current.status)&&<p className={styles.disclaimer}>OS encerrada: consulta do histórico. Os dados de execução permanecem preservados.</p>}
             {!data.user.canEdit && <p role="alert" className={styles.warning}>Seu perfil não tem permissão para alterar esta OS. Solicite a liberação ao administrador.</p>}
-            {data.user.canEdit && isOpenMobileOrder(current.status) && <FieldOrderEditor key={`${current.id}:${current.fieldVersion}:${current.editToken}`} scope={data.user.scope} canApprove={data.user.canApprove} order={current} catalogReceipt={catalogReceipt?.orderId===current.id?catalogReceipt:undefined} onCatalogReceipt={setCatalogReceipt} initialStep={executionSavedFor===current.id?"conclusao":undefined} online={online&&!offlineCopy} requiresJourney={/tecnico|prestador/i.test(data.user.role.normalize("NFD").replace(/[\u0300-\u036f]/g,""))} onSaved={async (result,nextStep)=>{if(nextStep==="conclusao")setExecutionSavedFor(current.id);if(result){setCompletion(result);setSelected(null);setExecutionSavedFor(null);setTab("ordens");setData(previous=>previous?{...previous,orders:previous.orders.filter(order=>order.id!==result.orderId)}:previous);}if(result){try{await removeDayOrder(data.user.scope,result.orderId);}catch{try{clearOfflineLease(sessionStorage);}catch{}}}await refresh();}}/>}
+            {data.user.canEdit && isOpenMobileOrder(current.status) && <FieldOrderEditor key={`${current.id}:${current.fieldVersion}:${current.editToken}`} scope={data.user.scope} canApprove={data.user.canApprove} order={current} catalogReceipt={catalogReceipt?.orderId===current.id?catalogReceipt:undefined} onCatalogReceipt={setCatalogReceipt} initialStep={executionSavedFor===current.id?"conclusao":undefined} online={serverConnected} requiresJourney={/tecnico|prestador/i.test(data.user.role.normalize("NFD").replace(/[\u0300-\u036f]/g,""))} onSaved={async (result,nextStep)=>{if(nextStep==="conclusao")setExecutionSavedFor(current.id);if(result){setCompletion(result);setSelected(null);setExecutionSavedFor(null);setTab("ordens");setData(previous=>previous?{...previous,orders:previous.orders.filter(order=>order.id!==result.orderId)}:previous);}if(result){try{await removeDayOrder(data.user.scope,result.orderId);}catch{try{clearOfflineLease(sessionStorage);}catch{}}}await refresh();}}/>}
 
           </section> : <>
             {tab === "inicio" && <section className={styles.screen}>
@@ -394,7 +413,7 @@ export function ProARFieldMobile() {
               <button type="button" className={styles.primaryAction} onClick={()=>setTab("acervo")}>Abrir Acervo Técnico</button>
               <section className={styles.detailCard}><h2>Leitura e preferências</h2><label className={styles.formLabel}>Tamanho do texto<select value={preferences.value.textScale} onChange={e=>preferences.update({textScale:e.target.value==="large"?"large":"normal"})}><option value="normal">Padrão</option><option value="large">Ampliado</option></select></label><p>Filtro favorito, ordenação, agrupamento e densidade são guardados neste navegador por empresa e usuário.</p>{preferences.notice&&<p role="status">{preferences.notice}</p>}</section>
               <MobileThemeControl theme={appearance.theme} onChange={appearance.changeTheme} notice={appearance.storageNotice}/>
-              <MobileRecoveryPanel key={data.user.scope} data={data} scope={data.user.scope} orderIds={orders.map(o=>o.id)} readAt={data.lastReadAt} onCentral={()=>setTab("central")} onSessionExpired={()=>void refresh()} onRefreshOnline={()=>refresh()} onResume={draft=>{if(draft.orderSnapshot){setRecovery({scope:data.user.scope,order:draft.orderSnapshot});setSelected(draft.orderSnapshot.id);setTab("ordens");}}}/>
+              <MobileRecoveryPanel key={data.user.scope} data={{...data,connected:serverConnected}} scope={data.user.scope} orderIds={orders.map(o=>o.id)} readAt={data.lastReadAt} onCentral={()=>setTab("central")} onSessionExpired={()=>void refresh()} onRefreshOnline={()=>refresh()} onResume={draft=>{if(draft.orderSnapshot&&allowedMobileOrder(orders,draft.orderSnapshot.id)){setSelected(draft.orderSnapshot.id);setTab("ordens");}}}/>
               <div className={styles.profile}><div className={styles.avatar}><UserRound size={26}/></div><div><strong>{data.user.displayName}</strong><span>{data.user.role}</span></div></div>
               <div className={styles.detailCard}><h2><ShieldCheck size={20}/> Integração segura</h2><p>O aplicativo utiliza sua sessão do ProAR, respeita a empresa e mostra somente as OS permitidas para o perfil. Não há usuários ou atendimentos fictícios.</p>
               <p><strong>Sincronização:</strong> OS podem ser preparadas offline e ficam pendentes até sincronizar. Jornada, GPS, permissões e conflitos são validados no envio; checklist da frota, abastecimento e ajustes também usam fila local.</p>

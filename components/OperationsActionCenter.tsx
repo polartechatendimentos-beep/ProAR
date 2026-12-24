@@ -7,6 +7,7 @@ import { resolutionPlan } from "@/lib/action-resolution";
 import { buildCommandCenter } from "@/lib/command-center";
 import { deriveExceptionCenter } from "@/lib/exception-derivation";
 import "./operations-action-center.css";
+import { OperationalReviewQueue } from "./OperationalReviewQueue";
 
 type Props = {
   serviceOrders: Record<string, unknown>[];
@@ -14,12 +15,13 @@ type Props = {
   onNavigate: (module: string) => void;
   onPendingSelect?: (item:OperationalAction)=>void;
   extraActions?: OperationalAction[];
+  canNavigate?: (module:string)=>boolean;
 };
 
 const categories = ["Todas", "OS", "Financeiro", "Estoque", "PMOC", "Fiscal", "Compras", "Comercial", "Aprovação", "Operação", "Equipe"] as const;
 const priorityLabel: Record<number,string> = {1:"Crítica",2:"Atenção",3:"Follow-up"};
 
-export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onPendingSelect, extraActions }: Props) {
+export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onPendingSelect, extraActions, canNavigate }: Props) {
   const [category,setCategory]=useState<(typeof categories)[number]>("Todas");
   const [priority,setPriority]=useState("Todas");
   const [query,setQuery]=useState("");
@@ -62,6 +64,7 @@ export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onP
       <article className="follow"><TimerReset size={19}/><div><small>FOLLOW-UP</small><strong>{summary.followUp}</strong><span>Acompanhamento comercial/operacional</span></div></article>
       <article><Bell size={19}/><div><small>TOTAL</small><strong>{summary.total}</strong><span>Fila única de trabalho</span></div></article>
     </div>
+    {onPendingSelect && canNavigate?.("Ordens de serviço") && <OperationalReviewQueue orders={serviceOrders} modules={modules} onOpen={onPendingSelect} canViewFiscal={canNavigate("Fiscal")}/>}
     <div className="management-toolbar operations-filters">
       <label className="list-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar cliente, OS, título, produto..." /></label>
       <label className="status-filter"><Filter size={14}/><select value={category} onChange={e=>setCategory(e.target.value as (typeof categories)[number])}>{categories.map(item=><option key={item}>{item}</option>)}</select></label>

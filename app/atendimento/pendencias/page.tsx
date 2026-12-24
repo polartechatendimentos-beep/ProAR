@@ -6,6 +6,7 @@ import {Bell} from "lucide-react";
 import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import type { ConversationBottlenecks, DailyActionableDigest } from "../../../lib/daily-actionable-digest";
 import styles from "../workspace.module.css";
+import type { ChatdeskQueueSnapshot } from "@/lib/chatdesk-summary";
 import { useAttendancePalette } from "../useAttendancePalette";
 
 const dayLabel = (day: string) => day.split("-").reverse().join("/");
@@ -28,7 +29,7 @@ function BottleneckCounts({ heading, counts }: { heading: string; counts: Conver
 export default function DailyPendingDigestPage() {
   const { darkMode } = useAttendancePalette();
   const [refresh, setRefresh] = useState(0);
-  const [data, setData] = useState<DailyActionableDigest | null>(null);
+  const [data, setData] = useState<(DailyActionableDigest & {queue?:ChatdeskQueueSnapshot|null}) | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +59,12 @@ export default function DailyPendingDigestPage() {
       {!data && !error && <section className={styles.panel} role="status"><p>Conferindo mensagens, orçamentos e agenda…</p></section>}
       {data && <div className={styles.panel}>
         <p>Dados de {dayLabel(data.today)}, consultados às {timeLabel(data.generatedAt)} (Brasília).</p>
+        <section className={styles.digestQueueStatus} aria-label="Fila do WhatsApp — todas as datas">
+          <h2>Fila do WhatsApp (todas as datas)</h2>
+          {data.queue ? <><div className={styles.contextStats}><span><b>{data.queue.waiting}</b> aguardando resposta humana</span><span><b>{data.queue.unassigned}</b> sem responsável</span><span><b>{data.queue.total}</b> conversas consultadas</span></div><p>{data.queue.complete?"Contagem equivalente à fila principal de Atendimento.":"Contagem parcial da fila carregada. Há mais conversas a consultar."}</p></>:<p role="status">Não foi possível confirmar a fila geral. Abra o Atendimento para conferir.</p>}
+          <Link href="/atendimento?canal=whatsapp&fila=aguardando">Abrir fila de espera</Link>
+          <p>As pendências abaixo consideram a janela do dia de hoje, não as conversas antigas.</p>
+        </section>
         {!data.complete && <p role="alert">Consulta parcial: o limite de conversas da busca foi atingido. Confira a fila antes de concluir que não há pendências.</p>}
         {data.bottlenecks && <section aria-label="Gargalos do WhatsApp">
           <h2>Gargalos do WhatsApp</h2>
@@ -66,7 +73,7 @@ export default function DailyPendingDigestPage() {
           {data.bottlenecks.pilot && <BottleneckCounts heading="Número de teste" counts={data.bottlenecks.pilot} />}
           <small>Considera apenas sinais registrados no ProAR. Pergunta repetida é a mesma pergunta feita novamente pelo assistente; falhas de agenda e transferências não registradas não entram na contagem.</small>
         </section>}
-        {!hasItems && data.complete && <p role="status">Nenhuma pendência acionável encontrada.</p>}
+        {!hasItems && data.complete && <p role="status">Nenhuma pendência acionável encontrada na janela do dia.</p>}
         {sections.map(({ heading, total, items, href, link }) => <section key={heading}>
           <h2>{heading}</h2>
           {total > 0 ? <ul>{items.map(item => <li key={item.reference}>{item.kind === "quote" || item.kind === "visit" ? <Link href={`/?tab=${item.kind === "quote" ? "orcamento" : "os"}&registro=${encodeURIComponent(item.reference)}`}><strong>{item.title}</strong></Link> : <strong>{item.title}</strong>} • {item.detail}{item.urgent ? " • prioridade" : ""}</li>)}</ul> : <p>{data.complete ? "Nenhuma encontrada." : "Nenhuma encontrada nos dados conferidos."}</p>}
