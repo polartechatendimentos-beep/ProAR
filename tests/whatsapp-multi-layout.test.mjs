@@ -22,3 +22,5 @@ test("unified view keeps channel identity and opens the source conversation",()=
  assert.match(unified,/onClick=\{\(\)=>onOpen\(row\)\}/);
  assert.match(unified,/labels\[row.channel\]/);
 });
+
+test("rows do not shrink or overlap in WhatsApp queues",()=>{assert.match(css,/\.root \.unifiedList>button\{[^}]+flex:0 0 auto!important[^}]+height:auto!important/);assert.match(css,/\.root \.queue \.contactCard\{height:auto!important/);assert.match(unified,/data-channel=\{row.channel\}/);});
