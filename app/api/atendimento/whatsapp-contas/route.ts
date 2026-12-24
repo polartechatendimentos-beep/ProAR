@@ -11,7 +11,7 @@ import {commitJsonState} from "@/lib/state-commit";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const labelKey=(companyId:string)=>"whatsapp-account-labels:"+createHash("sha256").update(companyId).digest("hex");
-type Labels={companyId:string;revision:number;names:Record<string,string>};
+type Labels={companyId:string;revision:number;names:Record<string,string>;defaultAccountNumber?:string};
 async function labels(companyId:string){
  const db=await chatDb(companyId);
  const id=labelKey(companyId);
@@ -37,7 +37,7 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);if(!access)return reply({error:"Acesso negado."},403);
  try{
   const [accounts,stored]=await Promise.all([realAccounts(access.companyId),labels(access.companyId)]);
-  return reply({accounts:accounts.map(a=>({...a,label:a.accountNumber?stored.previous?.names[a.accountNumber]:undefined}))});
+  return reply({accounts:accounts.map(a=>({...a,label:a.accountNumber?stored.previous?.names[a.accountNumber]:undefined})),defaultAccountNumber:stored.previous?.defaultAccountNumber});
  }catch{return reply({error:"Não foi possível confirmar os números."},503);}
 }
 export async function POST(request:NextRequest){
@@ -52,7 +52,7 @@ export async function POST(request:NextRequest){
   const {db,id,previous}=await labels(access.companyId);
   const names={...(previous?.names||{}),[number]:label};
   if(Object.keys(names).length>100)return reply({error:"Limite de nomes atingido."},409);
-  const next={companyId:access.companyId,revision:(previous?.revision||0)+1,names};
+  const next={companyId:access.companyId,revision:(previous?.revision||0)+1,names,...(body.makeDefault===true?{defaultAccountNumber:number}:previous?.defaultAccountNumber?{defaultAccountNumber:previous.defaultAccountNumber}:{})};
   const result=await commitJsonState(databaseFetch,db.url,tenantHeaders(db.key),id,previous||null,next);
   if(!result.ok)return reply({error:"Configuração alterada. Atualize e tente novamente."},409);
   return reply({saved:true,message:"Identificação salva com sucesso."});
