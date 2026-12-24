@@ -11,7 +11,8 @@ test("the workbench keeps supervision collapsed and the daily workflow in three 
  const conversation=page.indexOf('aria-label="Conversa"');
  const customer=page.indexOf('aria-label="Resumo do cliente"');
  assert.ok(overview>=0&&overview<inbox&&inbox<conversation&&conversation<customer);
- assert.match(page,/useState\(true\);\n  const \[detailView/);
+ assert.match(page,/const \[assistantOpen, setAssistantOpen\] = useState\(false\)/);
+ assert.match(page,/aria-expanded=\{assistantOpen\} aria-controls="proar-chat-context" onClick=\{\(\)=>setAssistantOpen\(value=>!value\)\}/);
  assert.match(page,/key:"whatsapp",label:"WhatsApp"},{key:"email",label:"E-mail"/);
  assert.match(css,/\.desk\[data-pane="fila"\]>\.conversation/);
  assert.match(css,/\.desk\[data-pane="ficha"\]>\.conversation/);
@@ -40,13 +41,13 @@ test("one lateral navigation keeps CRM and admin tools without a duplicated top 
  assert.match(css,/margin-inline-start:var\(--inbox-rail-width\)/);
 });
 
-test("the simplified inbox keeps quick triage under a disclosure scoped to WhatsApp",()=>{
+test("the simplified inbox exposes quick triage before advanced filters and stays scoped to WhatsApp",()=>{
  const quick=page.indexOf('aria-label="Filtros rápidos da caixa de entrada"');
  const advanced=page.indexOf("<details className={styles.whatsAppFilters}>");
  const cards=page.indexOf("unifiedRows.map(entry");
- assert.ok(advanced>0&&quick>advanced&&cards>quick);
+ assert.ok(quick>0&&advanced>quick&&cards>advanced);
  assert.match(page,/inboxChannel!=="email"&&<>[\s\S]*<div className=\{styles.quickQueuePills\}/);
- for (const mode of ["all","mine","waiting"]) assert.ok(page.includes('chooseQuickQueue("'+mode+'")'));
+ for (const mode of ["all","mine","waiting","unread","pinned"]) assert.ok(page.includes('chooseQuickQueue("'+mode+'")'));
  const choose=page.slice(page.indexOf("function chooseQuickQueue"),page.indexOf("const unifiedRows"));
  assert.match(choose,/clearAdvancedQueueFilters\(\);setMine\(mode==="mine"\);setWaitingOnly\(mode==="waiting"\)/);
  assert.match(choose,/if\(mode!=="all"\)setInboxChannel\("whatsapp"\)/);

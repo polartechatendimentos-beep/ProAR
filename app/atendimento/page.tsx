@@ -440,7 +440,7 @@ export default function Atendimento() {
     const hits = new Map<string, ChatConversation["messages"][number]>();
     const items = invalidQueueDates ? [] : (queue?.items || []).filter(item => {
       if ((mine && item.assignee !== queue?.actor.username) || (sector !== "Todos" && item.sector !== sector)) return false;
-      if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue), workFilter==="sla"&&chatServiceLevel(item,queueClock,serviceLevelSettings,queue?.settings.businessHours).state==="estourado")) return false;
+      if (!matchesWorkFilter(item, workFilter, queueClock, workFilter === "delivery" && Boolean(chatQueuePriority(item,queueClock).deliveryIssue), workFilter==="sla"&&chatServiceLevel(item,queueClock,serviceLevelSettings,queue?.settings.businessHours).state==="estourado",chatUnread(item))) return false;
       if (!term && !queueFilterActive) return true;
       const identity = normalizeSearch(`${item.name} ${item.phone} ${item.orderId || ""}`);
       const identityMatch = Boolean(term && (identity.includes(term) || (phoneTerm.length >= 3 && item.phone.replace(/\D/g, "").includes(phoneTerm))));
@@ -479,8 +479,9 @@ export default function Atendimento() {
   function clearAdvancedQueueFilters() {
     setSupervisorOnly(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});
   }
-  function chooseQuickQueue(mode:"all"|"mine"|"waiting") {
+  function chooseQuickQueue(mode:"all"|"mine"|"waiting"|"unread"|"pinned") {
     clearAdvancedQueueFilters();setMine(mode==="mine");setWaitingOnly(mode==="waiting");
+    if(mode==="unread"||mode==="pinned")setWorkFilter(mode);
     if(mode!=="all")setInboxChannel("whatsapp");
   }
   const pinnedFiltered=supervisorOnly||waitingOnly?filtered:[...filtered].sort(comparePinnedChats);
@@ -734,11 +735,11 @@ export default function Atendimento() {
           </div>
           <small>Consulta o WhatsApp conectado desta empresa. Não envia mensagem automaticamente.</small>
           {startNotice && <p role="status" className={styles.newContactNotice}>{startNotice}</p>}
-        </form>}<details className={styles.whatsAppFilters}><summary><ListFilter size={15} aria-hidden="true"/> Filtros <span>{onlyWhatsAppFilters?"Ativos":""}</span></summary>{<div className={styles.quickQueuePills} role="group" aria-label="Filtros rápidos da caixa de entrada">
+        </form>}<div className={styles.quickQueuePills} role="group" aria-label="Filtros rápidos da caixa de entrada">
         <button type="button" aria-pressed={!onlyWhatsAppFilters} onClick={()=>chooseQuickQueue("all")}>Todas</button>
         <button type="button" aria-pressed={mine&&!advancedQueueFilters} onClick={()=>chooseQuickQueue("mine")}><UserRound size={13} aria-hidden="true"/> Minhas</button>
-        <button type="button" aria-pressed={waitingOnly&&!advancedQueueFilters} onClick={()=>chooseQuickQueue("waiting")}><Clock3 size={13} aria-hidden="true"/> Aguardando</button>
-      </div>}<details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
+        <button type="button" aria-pressed={waitingOnly&&!advancedQueueFilters} onClick={()=>chooseQuickQueue("waiting")} data-filter-tone="waiting"><Clock3 size={13} aria-hidden="true"/> Aguardando</button><button type="button" aria-pressed={workFilter==="unread"&&!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>chooseQuickQueue("unread")} data-filter-tone="unread"><Bell size={13}/> Não lidas</button><button type="button" aria-pressed={workFilter==="pinned"&&!mine&&!waitingOnly&&!supervisorOnly} onClick={()=>chooseQuickQueue("pinned")} data-filter-tone="pinned">📌 Fixadas</button>
+      </div><details className={styles.whatsAppFilters}><summary><ListFilter size={15} aria-hidden="true"/> Mais filtros <span>{advancedQueueFilters?"Ativos":""}</span></summary><details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
           <label>De <input type="date" value={queueFilters.from} onChange={event=>setQueueFilters({...queueFilters,from:event.target.value})}/></label>
           <label>Até <input type="date" value={queueFilters.to} onChange={event=>setQueueFilters({...queueFilters,to:event.target.value})}/></label>
           <label>Anexo <select value={queueFilters.media} onChange={event=>setQueueFilters({...queueFilters,media:event.target.value})}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
@@ -749,7 +750,7 @@ export default function Atendimento() {
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
           <small>Contagem das conversas carregadas com os filtros atuais.{queue.hasMore?" Carregue mais para ampliar a busca.":""}</small>
-        </section>}</details></>}<div className={styles.priorityBar}><ListFilter size={16} aria-hidden="true"/><strong>{supervisorOnly&&queue.actor.admin?"Espera mais antiga":waitingOnly?"Aguardando resposta humana":workFilter==="sla"?"SLA fora do prazo":recentFirst?"Mais recentes":"Por prioridade"}</strong><button type="button" aria-pressed={recentFirst} onClick={()=>{setRecentFirst(value=>!value);setSupervisorOnly(false);setWaitingOnly(false);}}> {recentFirst?"Por prioridade":"Mais recentes"} </button><small>Registros carregados</small></div>
+        </section>}</details></>}<div className={styles.priorityBar}><ListFilter size={16} aria-hidden="true"/><strong>{supervisorOnly&&queue.actor.admin?"Espera mais antiga":waitingOnly?"Aguardando resposta humana":workFilter==="sla"?"SLA fora do prazo":workFilter==="unread"?"Não lidas":workFilter==="pinned"?"Fixadas":recentFirst?"Mais recentes":"Por prioridade"}</strong><button type="button" aria-pressed={recentFirst} onClick={()=>{setRecentFirst(value=>!value);setSupervisorOnly(false);setWaitingOnly(false);}}> {recentFirst?"Por prioridade":"Mais recentes"} </button><small>Registros carregados</small></div>
         {inboxChannel!=="whatsapp"&&(mailInbox.unavailable>0||mailInbox.state==="unavailable")&&<small className={styles.queueScope}>Consulta de e-mail indisponível ou parcial. As conversas de WhatsApp continuam visíveis.</small>}
         {inboxChannel==="all"&&onlyWhatsAppFilters&&<small className={styles.queueScope}>Os filtros de atendimento ativos mostram só WhatsApp.</small>}
         {inboxChannel==="email"&&!mailInbox.connected&&mailInbox.state!=="loading"&&mailInbox.state!=="unavailable"&&<button type="button" onClick={()=>openBox()}>Conectar caixa de e-mail</button>}
