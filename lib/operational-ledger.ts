@@ -173,11 +173,11 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const module of ["Produtos","Serviços"]) for(const record of list(modules[module])) {
     const before=list(oldModules[module]).find(item=>item.id===record.id);
-    const keys=["costLines","costTaxPercent","costMarginPercent","costCardFeePercent"];
+    const keys=["costLines","costTaxPercent","costMarginPercent","costCardFeePercent","costExpensePercent"];
     if(keys.every(key=>same(before?.[key],record[key]))||keys.every(key=>record[key]===undefined))continue;
     try {
       for(const key of keys.slice(1))if(record[key]!==undefined&&(!Number.isFinite(record[key])||record[key]<0||record[key]>=100))throw new Error("Percentual de custo inválido.");
-      calculateCatalogPrice(record.costLines===undefined?[]:record.costLines,{taxPercent:record.costTaxPercent??0,marginPercent:record.costMarginPercent??0,cardFeePercent:record.costCardFeePercent??0});
+      calculateCatalogPrice(record.costLines===undefined?[]:record.costLines,{taxPercent:record.costTaxPercent??0,marginPercent:record.costMarginPercent??0,cardFeePercent:record.costCardFeePercent??0,expensePercent:record.costExpensePercent??0});
     }catch(error){throw new OperationError(error instanceof Error?error.message:"Composição de custos inválida.");}
   }
   for (const record of list(modules["Documentação / Habilitação"])) {
