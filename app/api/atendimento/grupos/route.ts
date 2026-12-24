@@ -25,9 +25,9 @@ export async function GET(request: NextRequest) {
       url.searchParams.set("getParticipants","false");
       const response = await fetch(url,{headers:{apikey:config.key},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
       if (!response.ok) throw Error();
-      const rows = await response.json();
-      if (!Array.isArray(rows)) throw Error();
-      const groups=rows.filter(row=>typeof row?.id==="string"&&groupId.test(row.id)).map(row=>({id:row.id,name:String(row.subject||row.id)}));
+      const groupRows = await response.json();
+      if (!Array.isArray(groupRows)) throw Error();
+      const groups=groupRows.filter(row=>typeof row?.id==="string"&&groupId.test(row.id)).map(row=>({id:row.id,name:String(row.subject||row.id)}));
       if(id===null)return reply({groups});
       if(!groups.some(group=>group.id===id))return reply({error:"Grupo não pertence ao número selecionado."},404);
       const current=await verifiedWhatsAppOrigin(config,channel);
