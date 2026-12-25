@@ -196,8 +196,8 @@ Em 7 de dezembro, a lista privada foi lida integralmente e passou na conferênci
 | --- | --- | --- | ---: |
 | Atendimento | Existente | 2, 4, 41, 295 | 4 |
 | Atendimento | Implementado na branch | 5, 12, 15–16, 18–19, 37, 40, 42–43, 53, 91, 93, 96, 98, 148 | 16 |
-| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 59, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–166, 169, 171–180, 181–185, 187, 189, 192, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 189 |
-| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–58, 60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 167–168, 170, 186, 188, 190–191, 193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 91 |
+| Atendimento | Parcialmente validado | 1, 3, 6–11, 14, 17, 20–30, 32–36, 39, 47, 54, 59, 61–68, 70, 72–78, 80–90, 92, 94–95, 97, 99, 103, 105–107, 111–112, 115–118, 121–122, 126, 127–137, 139–147, 149–154, 156–157, 159–166, 169, 171–180, 181–185, 187–189, 192, 194, 196–197, 200, 205, 207–209, 211–212, 221–225, 227–234, 238–240, 242, 244–248, 250–254, 258, 263–265, 268–275, 279–280, 282, 284, 288, 293–294, 296–297, 300 | 190 |
+| Atendimento | Pendente de auditoria ou implementação | 13, 31, 38, 44–46, 48–52, 55–58, 60, 69, 71, 79, 100–102, 104, 108–110, 113–114, 119–120, 123–125, 138, 155, 158, 167–168, 170, 186, 190–191, 193, 195, 198–199, 201–204, 206, 210, 213–220, 226, 235–237, 241, 243, 249, 255–257, 259–262, 266–267, 276–278, 281, 283, 285–287, 289–292, 298–299 | 90 |
 | Gestão | Parcialmente validado | 342 | 1 |
 | Gestão | Pendente de auditoria ou implementação | 301–341, 343–400 | 99 |
 | Mobile | Parcialmente validado | 408 | 1 |
@@ -975,3 +975,11 @@ A fila reconhece “remarcar” e “remarque” e considera a negação imediat
 A ficha identifica relatos iguais de defeito em duas ou mais OS distintas do aparelho selecionado, preservando o texto e os números das OS. Exclui relatos de OS com vários aparelhos para evitar atribuição ambígua. A próxima preventiva usa a data cadastrada no equipamento, considera hoje e datas futuras e respeita cliente, unidade e aparelho. O filtro inclui unidades com equipamentos mesmo sem OS.
 
 Lista original conferida, 500 IDs únicos. 66 testes locais aprovados nas suítes de orçamento, despacho, inbound, perfil e evidência. A regressão cobre vínculos antigos e atuais de aparelho, unidades diferentes e cadastro de outro cliente. A prévia anteriormente desativada voltou a responder HTTP 200 em /atendimento, mas não homologou esta alteração. Pendentes sessão autenticada com perfis distintos e conferência visual. Itens parcialmente validados.
+
+## Atendimento · 25/12/2026
+
+**188 — parcialmente validado.** A ficha do aparelho selecionado apresenta os endereços distintos registrados em OS individuais concluídas, com OS e data. Considera o vínculo singular legado e a lista de equipamentos. O cenário fictício excluiu outro cliente, outro aparelho, OS compartilhada e OS aberta, e consolidou variações de grafia do mesmo endereço. A observação de locais distintos não confirma substituição. Pendências: registrar ou recuperar evidência explícita de troca e homologar a ficha na prévia autenticada por perfil.
+
+Regressão local: 67 testes aprovados nas suítes chatdesk-budget-dispatch, budget-preview, company-profile, inbound-replies e message-evidence, sem envio real. A homologação integrada dos canais e a entrega conjunta permanecem pendentes.
+
+**Frente externa ProFood.** O histórico de Integração ProFood cita o pacote v0.23 e solicita pedidos pela Smart PagSeguro. O histórico de recuperação aponta para polartechatendimentos-beep/ProFood. Próxima ação: confirmar a branch dessa frente e comparar o pacote com o repositório antes de testar o pedido em homologação. Fora da contagem dos 500.
