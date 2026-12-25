@@ -89,6 +89,9 @@ test("gravação de obras só usa colunas comuns ao Neon e ao Supabase",async()=
   const route=await readFile(new URL("../app/api/work-projects/route.ts",import.meta.url),"utf8");
   assert.doesNotMatch(route,/\bupdated_by\b/);
   assert.match(route,/updatedBy:auth\.session\.username/);
-  assert.match(route,/JSON\.stringify\(\{id,payload,updated_at:payload\.updatedAt\}\)/);
-  assert.match(route,/JSON\.stringify\(\{ id, payload, updated_at: now \}\)/);
+  assert.match(route,/commitJsonState\(databaseFetch,db\.url,h,id,current\?\?null,payload\)/);
+  assert.match(route,/commitJsonState\(databaseFetch,tenantDb\.url,h,id,current,payload\)/);
+  const shared=await readFile(new URL("../lib/state-commit.ts",import.meta.url),"utf8");
+  assert.doesNotMatch(shared,/\bupdated_by\b/);
+  assert.match(shared,/payload, updated_at:/);
 });

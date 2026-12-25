@@ -3446,7 +3446,12 @@ function HousesWorkModule({ companyId, company, responsibleUser = "Utilizador do
         } else {
           const seed = normalizeProjects(local);
           const save = await fetch('/api/work-projects',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({companyId,projects:seed,baseRevision:0})});
-          const saved = await save.json(); if(save.ok)setProjectsRevision(Number(saved.state?.revision||1)); setProjects(seed); localStorage.setItem(projectsKey,JSON.stringify(seed));
+          const saved = await save.json().catch(()=>({}));
+          if((save.status===409||save.ok&&saved.saved===true)&&Array.isArray(saved.state?.projects)){
+            const authoritative=normalizeProjects(saved.state.projects as WorkProject[]);
+            setProjects(authoritative);setProjectsRevision(Number(saved.state.revision||0));localStorage.setItem(projectsKey,JSON.stringify(authoritative));
+            if(save.status===409)setReportNotice("Outro aparelho inicializou as obras. A versão online foi carregada.");
+          }else throw new Error("Não foi possível confirmar o cadastro inicial de obras.");
         }
       } catch { setProjects(local); setReportNotice("Obras online indisponíveis. Exibindo a cópia local deste aparelho somente para consulta."); }
       finally { setProjectsReady(true); }
