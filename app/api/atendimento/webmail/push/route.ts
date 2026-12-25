@@ -35,7 +35,7 @@ export async function POST(request:NextRequest){
    return reply({result},result==="accepted"?200:result==="rate_limited"?429:result==="failed"?502:409);
   }
   if(body.action==="disable"){await revokeInboxPush(s.a.companyId,s.a.actor.username);return reply({active:false});}
-  if(body.action!=="enable"||typeof body.includeMail!=="boolean"||typeof body.showDetails!=="boolean"||body.consent!==true)return reply({error:"Confirme os canais e a autorização de notificações."},400);
-  return reply(await registerInboxPush(s.a.companyId,s.a.actor.username,body.endpoint,request.cookies.getAll(),body.includeMail,sessionUntil(request),body.keys,body.showDetails,body.registrationId));
+  if(body.action!=="enable"||typeof body.includeMail!=="boolean"||typeof body.showDetails!=="boolean"||(body.includeAgenda!==undefined&&typeof body.includeAgenda!=="boolean")||body.consent!==true)return reply({error:"Confirme os canais e a autorização de notificações."},400);
+  return reply(await registerInboxPush(s.a.companyId,s.a.actor.username,body.endpoint,request.cookies.getAll(),body.includeMail,sessionUntil(request),body.keys,body.showDetails,body.registrationId,body.includeAgenda===true));
  }catch(e){if(e instanceof InboxPushRegistrationError){console.warn("chatdesk-push: registration_failed",e.code);return reply({error:e.message,code:e.code},e.status);}return reply({error:e instanceof AuthRequestError?e.message:"Não foi possível habilitar notificações. Consulte novamente o estado da inscrição."},e instanceof AuthRequestError?e.status:409);}
 }
