@@ -20,7 +20,7 @@ test("second device takes a free slot, renewal preserves slot, third cannot over
 test("worker, webhook, test and revocation use exact slot and device",()=>{
  const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
  const store=read("lib/chatdesk-inbox-push-store.ts"),route=read("app/api/atendimento/webmail/push/route.ts"),ui=read("app/atendimento/InboxPushSettings.tsx");
- assert.match(store,/readDevices\(pushCompany\(\)\)/);assert.match(store,/devices\.map\(data=>runInboxPushSlot/);assert.match(store,/devices\.map\(data=>notifyInboxInboundSlot/);
+ assert.match(store,/readDevices\(pushCompany\(\)\)/);assert.match(store,/devices\.map\(async data=>\{[^]*?runInboxPushSlot\(data,config\)/);assert.match(store,/devices\.map\(data=>notifyInboxInboundSlot/);
  assert.match(store,/read\(companyId,data\.slot\)/);assert.match(store,/row\.lease\?\.endpoint===checked&&row\.lease\.actor===actor/);
  assert.match(route,/revokeInboxPushDevice\(s\.a\.companyId,s\.a\.actor\.username,body\.endpoint\)/);
  assert.match(ui,/action:"disable",endpoint:sub\.endpoint/);assert.match(ui,/Ative em cada aparelho/);
