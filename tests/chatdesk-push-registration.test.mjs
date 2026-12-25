@@ -4,8 +4,11 @@ import {runInNewContext} from "node:vm";
 import {stripTypeScriptTypes} from "node:module";
 import {createHash,createECDH,randomBytes} from "node:crypto";
 import {safePushEndpoint,pushKeys,changedInbox,validatePushSubscriptionKeys,allowedPushOperator,inboxInboundKey,selectImmediateInbound,inboxConversationTarget} from "../lib/chatdesk-inbox-push.ts";
-import {PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours} from "../lib/inbox-push-devices.ts";
+import {PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,pushDeviceLabel} from "../lib/inbox-push-devices.ts";
 import {mergePushHealth,publicPushHealth} from "../lib/inbox-push-health.ts";
+import {pushPreferences,hasPushChannels,samePushPreferences,filterAgendaSignals} from "../lib/inbox-push-preferences.ts";
+import {agendaPushSignals,newAgendaPush} from "../lib/agenda-push-alerts.ts";
+import {agendaToday} from "../lib/agenda-calendar.ts";
 const source=stripTypeScriptTypes(await readFile(new URL("../lib/chatdesk-inbox-push-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const company="fixture-company",actor="admin",endpoint="https://fcm.googleapis.com/fcm/send/test-device-123";
 // getPrivateKey() drops a leading zero byte about once in 300 keys; pushKeys needs 32.
@@ -13,20 +16,20 @@ const key=createECDH("prime256v1");do key.generateKeys();while(key.getPrivateKey
 const client=createECDH("prime256v1");client.generateKeys();
 const subscription={p256dh:client.getPublicKey().toString("base64url"),auth:randomBytes(16).toString("base64url")};
 const rows=new Map(),firstSlot="inbox-push:"+createHash("sha256").update(company).digest("hex");
-let stored=null,failSave=false,failRead=false,failReadAfterWrite=false,failMail=false,queueReads=0;
+let stored=null,failSave=false,failRead=false,failReadAfterWrite=false,failMail=false,queueReads=0,mailNext=10; const deliveries=[];
 const cookie={name:"webmail-fixture",value:"opaque-test-value"};
 class FixtureMail {
  on(){}
  async connect(){if(failMail)throw Error("fixture mail down");}
- async mailboxOpen(){this.mailbox={uidValidity:123,uidNext:10};}
+ async mailboxOpen(){this.mailbox={uidValidity:123,uidNext:mailNext};}
  close(){}
 }
-const api=runInNewContext(source+"\n({registerInboxPush,inboxPushStatus,revokeInboxPushDevice,InboxPushRegistrationError})",{
+const api=runInNewContext(source+"\n({registerInboxPush,inboxPushStatus,revokeInboxPushDevice,revokeInboxPushByKey,runInboxPush,notifyInboxInbound,InboxPushRegistrationError})",{
  createHash,process:{env:{PROAR_PRIMARY_COMPANY_ID:company,PROAR_INBOX_PUSH_OPERATOR:actor,PROAR_INBOX_PUSH_ENABLED:"true",PROAR_INBOX_PUSH_PRIVATE_KEY:key.getPrivateKey().toString("base64url"),PROAR_INBOX_PUSH_SUBJECT:"mailto:fixture@example.com"}},
- pushKeys,safePushEndpoint,validatePushSubscriptionKeys,allowedPushOperator,changedInbox,inboxInboundKey,selectImmediateInbound,inboxConversationTarget,PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,mergePushHealth,publicPushHealth,
+ pushKeys,safePushEndpoint,validatePushSubscriptionKeys,allowedPushOperator,changedInbox,inboxInboundKey,selectImmediateInbound,inboxConversationTarget,PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,pushDeviceLabel,mergePushHealth,publicPushHealth,pushPreferences,hasPushChannels,samePushPreferences,filterAgendaSignals,agendaPushSignals,newAgendaPush,notificationPayload:channel=>({channel}),sendInboxPush:async(url,_key,_subject,_fetch,options)=>{deliveries.push({url,payload:options?.payload});return "accepted";},fetch:async()=>{throw Error("Unexpected external request");},
  requiredSecret:()=> "fixture-secret-for-push-test-only",assertActiveWhatsAppCompany:async id=>assert.equal(id,company),
- chatDb:async()=>({url:"https://db.invalid",key:"fixture"}),tenantHeaders:()=>({}),
- databaseFetch:async url=>{const id=new URL(url).searchParams.get("id")?.slice(3);const row=rows.get(id);return {ok:!failRead,json:async()=>row?[{payload:structuredClone(row)}]:[]};},
+ chatDb:async()=>({url:"https://db.invalid",key:"fixture"}),resolveTenantDb:async()=>({url:"https://db.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),
+ databaseFetch:async url=>{const id=new URL(url).searchParams.get("id")?.slice(3);if(id==="main")return {ok:true,json:async()=>[{payload:{_companyId:company,serviceOrders:[{id:"past",date:"2020-01-01",time:"08:00",status:"Agendada"},{id:"today",date:agendaToday(new Date()),time:"23:59",status:"Agendada"}]}}]};const row=rows.get(id);return {ok:!failRead,json:async()=>row?[{payload:structuredClone(row)}]:[]};},
  commitJsonState:async(_fetch,_url,_headers,id,previous,payload)=>{if(failSave||JSON.stringify(rows.get(id)??null)!==JSON.stringify(previous??null))return {ok:false};rows.set(id,structuredClone(payload));if(id===firstSlot)stored=structuredClone(payload);if(failReadAfterWrite)failRead=true;return {ok:true};},
  encryptTenantSecret:v=>v,decryptTenantSecret:v=>v,readWebmailAccounts:items=>items.length?new Map([["fixture",{name:cookie.name,id:"box",login:{}}]]):new Map(),ImapFlow:FixtureMail,
  listFullVisibleChats:async()=>{queueReads++;throw Error("queue unavailable in fixture");},chatSectors:[],AbortSignal,
@@ -82,3 +85,59 @@ await assert.rejects(()=>api.registerInboxPush(company,actor,third,[],false,Date
 assert.equal((await api.revokeInboxPushDevice(company,actor,computer)).active,false);
 assert.equal((await api.inboxPushStatus(company,actor,createHash("sha256").update(endpoint).digest("hex"))).active,true);
 assert.deepEqual(stored,cellBefore,"revoking the computer leaves the phone's lease unchanged");
+
+const phoneKey=createHash("sha256").update(endpoint).digest("hex");
+const computerKey=createHash("sha256").update(computer).digest("hex");
+const registerComputer=(label,id)=>api.registerInboxPush(company,actor,computer,[],false,Date.now()+10*3600000,subscription,false,id,false,8,label);
+await assert.rejects(()=>registerComputer("untrusted label"),e=>e.code==="invalid_device_label");
+const firstComputer=await registerComputer("Computador","8143486e-db21-4381-932a-23b768c0ed9e");
+assert.equal(firstComputer.deviceLabel,"Computador");
+assert.equal(firstComputer.devices.length,2);
+assert.equal(firstComputer.devices.find(d=>d.deviceKey===computerKey).label,"Computador");
+assert.equal(JSON.stringify(firstComputer.devices).includes(computer),false);
+assert.equal(JSON.stringify(firstComputer.devices).includes("keys"),false);
+assert.equal((await api.inboxPushStatus(company,"other")).devices.length,0);
+const stale=firstComputer.devices.find(d=>d.deviceKey===computerKey);
+await assert.rejects(()=>api.revokeInboxPushByKey(company,"other",stale.deviceKey,stale.leaseVersion),e=>e.code==="not_authorized");
+const renewed=await registerComputer("Tablet","7143486e-db21-4381-932a-23b768c0ed9e");
+const exact=renewed.devices.find(d=>d.deviceKey===computerKey);
+assert.notEqual(stale.leaseVersion,exact.leaseVersion);
+await assert.rejects(()=>api.revokeInboxPushByKey(company,actor,stale.deviceKey,stale.leaseVersion),e=>e.code==="device_changed");
+assert.equal((await api.inboxPushStatus(company,actor,computerKey)).active,true);
+failSave=true;await assert.rejects(()=>api.revokeInboxPushByKey(company,actor,exact.deviceKey,exact.leaseVersion),e=>e.code==="save_unconfirmed");failSave=false;
+assert.equal((await api.inboxPushStatus(company,actor,computerKey)).active,true);
+assert.equal((await api.revokeInboxPushByKey(company,actor,exact.deviceKey,exact.leaseVersion)).revoked,true);
+assert.equal((await api.inboxPushStatus(company,actor,computerKey)).active,false);
+assert.equal((await api.inboxPushStatus(company,actor,phoneKey)).active,true);
+assert.deepEqual(stored,cellBefore,"remote revocation must preserve the other device");
+const finalStatus=await api.inboxPushStatus(company,actor,phoneKey);
+assert.equal(finalStatus.devices.length,1);assert.equal(finalStatus.devices[0].deviceKey,phoneKey);
+console.log("Push: rótulos por aparelho, isolamento e revogação remota com versão exata.");
+
+const registerPrefs=(end,mail,agenda,wa,categories,id)=>api.registerInboxPush(company,actor,end,mail?[cookie]:[],mail,Date.now()+10*3600000,subscription,false,id,agenda,8,"Outro",wa,categories);
+await assert.rejects(()=>registerPrefs(endpoint,false,false,false,[]),e=>e.code==="no_channels");
+await assert.rejects(()=>registerPrefs(endpoint,false,true,false,[]),e=>e.code==="invalid_channels");
+await assert.rejects(()=>registerPrefs(endpoint,false,true,false,["overdue","fake"]),e=>e.code==="invalid_channels");
+const emailOnly=await registerPrefs(endpoint,true,false,false,[],"6143486e-db21-4381-932a-23b768c0ed9e");
+assert.equal(emailOnly.includeWhatsApp,false);assert.equal(emailOnly.mailboxes,1);
+const agendaOnly=await registerPrefs(computer,false,true,false,["overdue"],"5143486e-db21-4381-932a-23b768c0ed9e");
+assert.equal(agendaOnly.includeWhatsApp,false);
+assert.deepEqual(Array.from(agendaOnly.agendaCategories),["overdue"]);
+await assert.rejects(()=>registerPrefs(computer,false,true,false,["today"],"5143486e-db21-4381-932a-23b768c0ed9e"),e=>e.code==="save_unconfirmed");
+const beforeChecks=queueReads;mailNext=11;
+await api.runInboxPush();
+assert.equal(queueReads,beforeChecks,"disabled WhatsApp must not read its queue");
+assert.equal(deliveries.length,2);
+assert.equal(deliveries.find(d=>d.url===endpoint).payload.channel,"email");
+const agendaDelivery=deliveries.find(d=>d.url===computer).payload;
+assert.equal(agendaDelivery.channel,"agenda");
+assert.equal(agendaDelivery.counts.overdue,1);assert.equal(agendaDelivery.counts.today,0);assert.equal(agendaDelivery.counts.upcoming,0);
+assert.equal(await api.notifyInboxInbound(company,[{phone:"5517999999999",id:"fixture-event",at:new Date().toISOString()}]),"inactive");
+assert.equal(deliveries.length,2,"disabled WhatsApp webhook must not deliver");
+await registerPrefs(endpoint,true,false,true,[],"4143486e-db21-4381-932a-23b768c0ed9e");
+mailNext=12;await api.runInboxPush();
+assert.equal(queueReads,beforeChecks+1,"enabled WhatsApp was attempted");
+assert.equal(deliveries.length,3,"mail remains independent during WhatsApp outage");
+assert.equal(deliveries[2].payload.channel,"email");
+assert.equal((await api.inboxPushStatus(company,actor,phoneKey)).health.check,"partial");
+console.log("Push: preferências por aparelho aplicadas ao webhook e cron, com canais independentes.");
