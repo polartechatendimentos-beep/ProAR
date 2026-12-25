@@ -4,7 +4,8 @@ import {ImapFlow} from "imapflow";
 import {chatDb,listFullVisibleChats} from "@/lib/chatdesk-store";
 import {chatSectors,type ChatActor} from "@/lib/chatdesk-local";
 import {latestChatInbound} from "@/lib/chatdesk-next-action";
-import {tenantHeaders} from "@/lib/tenant-rest";
+import {tenantHeaders,resolveTenantDb} from "@/lib/tenant-rest";
+import {agendaPushSignals,newAgendaPush} from "@/lib/agenda-push-alerts";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {commitJsonState} from "@/lib/state-commit";
 import {encryptTenantSecret,decryptTenantSecret} from "@/lib/tenant-crypto";
@@ -12,7 +13,7 @@ import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,inboxConversationTarget,inboxInboundKey,selectImmediateInbound,type PushInbound,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
-export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number;registrationId?:string};
+export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number;registrationId?:string;includeAgenda?:boolean;agendaKeys?:string[]};
 type Stored={companyId:string;revision:number;encrypted:string|null};
 export class InboxPushRegistrationError extends Error {status:number;code:string;constructor(code:string,message:string,status=409){super(message);this.code=code;this.status=status;}}
 const deviceKey=(endpoint:string)=>createHash("sha256").update(endpoint).digest("hex");
@@ -31,7 +32,7 @@ async function read(companyId:string){
  const rows=await r.json(),previous=(rows[0]?.payload||null) as Stored|null;
  if(previous&&(previous.companyId!==companyId||!Number.isSafeInteger(previous.revision)))throw Error("Registro inconsistente.");
  const lease=previous?.encrypted?JSON.parse(decryptTenantSecret(previous.encrypted)) as PushLease:null;
- if(lease&&(lease.companyId!==companyId||typeof lease.actor!=="string"||!Number.isFinite(lease.until)||!Number.isFinite(lease.started)||!Array.isArray(lease.cookies)||lease.cookies.length>4||!Array.isArray(lease.cursor?.wa)||lease.cursor.wa.length>2000||!lease.cursor.mail))throw Error("Inscrição inconsistente.");
+ if(lease&&(lease.companyId!==companyId||typeof lease.actor!=="string"||!Number.isFinite(lease.until)||!Number.isFinite(lease.started)||!Array.isArray(lease.cookies)||lease.cookies.length>4||!Array.isArray(lease.cursor?.wa)||lease.cursor.wa.length>2000||!lease.cursor.mail||(lease.agendaKeys!==undefined&&(!Array.isArray(lease.agendaKeys)||lease.agendaKeys.length>2000||lease.agendaKeys.some(key=>typeof key!=="string"||!/^[a-f0-9]{64}$/.test(key))))))throw Error("Inscrição inconsistente.");
  return {db,headers,id,previous,lease};
 }
 async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null){
@@ -64,12 +65,22 @@ async function snapshot(lease:PushLease,mailOnly=false):Promise<{cursor:InboxCur
  }));
  return {cursor:{wa,mail},whatsapp,whatsappTarget,email:mailPreviews.sort((a,b)=>b.at-a.at)[0]?.preview};
 }
+async function snapshotAgenda(companyId:string,now:number){
+ const db=await resolveTenantDb(companyId);
+ if(!db.url||!db.key)throw Error("Agenda indisponível");
+ const id=db.dedicated?"main":companyId;
+ const r=await databaseFetch(db.url+"/rest/v1/proar_state?id=eq."+encodeURIComponent(id)+"&select=payload&limit=2",{headers:tenantHeaders(db.key),cache:"no-store",signal:AbortSignal.timeout(5000)});
+ if(!r.ok)throw Error("Agenda indisponível");
+ const rows=await r.json();
+ if(!Array.isArray(rows)||rows.length!==1)throw Error("Agenda não confirmada");
+ return agendaPushSignals(rows[0]?.payload,companyId,now);
+}
 export async function inboxPushStatus(companyId:string,actor:string){
  const data=await read(companyId),l=data.lease;
  const own=l?.actor===actor?l:null,active=Boolean(own&&own.until>Date.now());
- return {active,until:own?.until??null,showDetails:own?.showDetails===true,mailboxes:own?.cookies.length??0,deviceKey:active&&own?deviceKey(own.endpoint):null};
+ return {active,until:own?.until??null,showDetails:own?.showDetails===true,includeAgenda:own?.includeAgenda===true,mailboxes:own?.cookies.length??0,deviceKey:active&&own?deviceKey(own.endpoint):null};
 }
-export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number,subscriptionKeys:unknown,showDetails:boolean,registrationId?:unknown){
+export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number,subscriptionKeys:unknown,showDetails:boolean,registrationId?:unknown,includeAgenda=false){
  const config=pushConfig();
  if(!config||companyId!==pushCompany()||!pushOperatorAllowed(actor))throw Error("Piloto não configurado para este operador.");
  const data=await read(companyId),now=Date.now();
@@ -82,10 +93,11 @@ export async function registerInboxPush(companyId:string,actor:string,endpoint:u
  if(registrationId!==undefined&&(typeof registrationId!=="string"||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i).test(registrationId)))throw new InboxPushRegistrationError("invalid_registration","Tentativa de ativação inválida. Abra o painel novamente.",400);
  const existing=data.lease;
  if(typeof registrationId==="string"&&existing?.registrationId===registrationId){
-  if(existing.actor!==actor||existing.endpoint!==checkedEndpoint||existing.showDetails!==showDetails||Boolean(existing.cookies.length)!==includeMail)throw new InboxPushRegistrationError("save_unconfirmed","A inscrição mudou. Consulte novamente antes de ativar.");
-  return {active:existing.until>now,until:existing.until,showDetails:existing.showDetails,mailboxes:existing.cookies.length,deviceKey:existing.until>now?deviceKey(existing.endpoint):null};
+  if(existing.actor!==actor||existing.endpoint!==checkedEndpoint||existing.showDetails!==showDetails||Boolean(existing.cookies.length)!==includeMail||Boolean(existing.includeAgenda)!==includeAgenda)throw new InboxPushRegistrationError("save_unconfirmed","A inscrição mudou. Consulte novamente antes de ativar.");
+  return {active:existing.until>now,until:existing.until,showDetails:existing.showDetails,includeAgenda:existing.includeAgenda===true,mailboxes:existing.cookies.length,deviceKey:existing.until>now?deviceKey(existing.endpoint):null};
  }
- const lease:PushLease={companyId,actor,endpoint:checkedEndpoint,started:now,until:Math.min(now+3600000,sessionUntil),cookies:sealed,cursor:{wa:[],mail:{}},keys,showDetails,registrationId:typeof registrationId==="string"?registrationId:undefined};
+ if(includeAgenda){try{await snapshotAgenda(companyId,now);}catch{throw new InboxPushRegistrationError("agenda_unavailable","Não foi possível confirmar a agenda desta empresa. Confira a conexão antes de ativar lembretes de OS.");}}
+ const lease:PushLease={companyId,actor,endpoint:checkedEndpoint,started:now,until:Math.min(now+3600000,sessionUntil),cookies:sealed,cursor:{wa:[],mail:{}},keys,showDetails,includeAgenda,agendaKeys:includeAgenda&&existing?.actor===actor&&existing.endpoint===checkedEndpoint?existing.agendaKeys||[]:[],registrationId:typeof registrationId==="string"?registrationId:undefined};
  // WhatsApp only notifies events at or after the lease start. Do not block consent
  // or lose arrivals during registration by requiring a read of the conversation queue.
  if(includeMail){
@@ -95,7 +107,7 @@ export async function registerInboxPush(companyId:string,actor:string,endpoint:u
  try{await write(data,lease);}catch{throw new InboxPushRegistrationError("save_failed","A gravação não foi confirmada. Consulte o estado e tente novamente.");}
  let saved:Awaited<ReturnType<typeof inboxPushStatus>>;
  try{saved=await inboxPushStatus(companyId,actor);}catch{throw new InboxPushRegistrationError("save_unconfirmed","Não foi possível conferir a inscrição depois da gravação. Consulte novamente.");}
- if(!saved.active||saved.deviceKey!==deviceKey(checkedEndpoint)||saved.until!==lease.until||saved.mailboxes!==sealed.length||saved.showDetails!==showDetails)throw new InboxPushRegistrationError("save_unconfirmed","A inscrição mudou durante a gravação. Consulte novamente antes de ativar.");
+ if(!saved.active||saved.deviceKey!==deviceKey(checkedEndpoint)||saved.until!==lease.until||saved.mailboxes!==sealed.length||saved.showDetails!==showDetails||saved.includeAgenda!==includeAgenda)throw new InboxPushRegistrationError("save_unconfirmed","A inscrição mudou durante a gravação. Consulte novamente antes de ativar.");
  return saved;
 }
 export async function revokeInboxPush(companyId:string,actor:string){
@@ -110,17 +122,21 @@ export async function runInboxPush(){
  if(!lease)return {enabled:true,active:false};
  if(lease.until<=Date.now()||!pushOperatorAllowed(lease.actor)){await write(data,null);return {enabled:true,active:false};}
  const current=await snapshot(lease),change=changedInbox(lease.cursor,current.cursor);
- if(!change.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false};}
+ let agenda=newAgendaPush(lease.agendaKeys||[],[]),agendaUnavailable=false;
+ if(lease.includeAgenda){try{agenda=newAgendaPush(lease.agendaKeys||[],await snapshotAgenda(lease.companyId,Date.now()));}catch{agendaUnavailable=true;}}
+ if(!change.changed&&!agenda.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false,agendaUnavailable};}
  // Claim the cursor first to prevent concurrent cron runs from sending the same alert.
  // A failed delivery is not retried blindly; the next new message may wake the device.
- await write(data,{...lease,cursor:change.cursor});
+ await write(data,{...lease,cursor:change.cursor,agendaKeys:agenda.keys});
  const latest=await read(lease.companyId);
  if(!latest.lease||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return {enabled:true,active:false};
  const channels=(["whatsapp","email"] as const).filter(channel=>change[channel]);
- const results=await Promise.allSettled(lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:{...notificationPayload(channel,lease.showDetails===true,current[channel]),...(channel==="whatsapp"&&current.whatsappTarget?{target:current.whatsappTarget}:{})}})): [sendInboxPush(lease.endpoint,config.key,config.subject)]);
+ const deliveries=lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:{...notificationPayload(channel,lease.showDetails===true,current[channel]),...(channel==="whatsapp"&&current.whatsappTarget?{target:current.whatsappTarget}:{})}})):change.changed?[sendInboxPush(lease.endpoint,config.key,config.subject)]:[];
+ if(agenda.changed&&lease.keys&&latest.lease.includeAgenda)deliveries.push(sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload:{channel:"agenda",counts:agenda.counts}}));
+ const results=await Promise.allSettled(deliveries);
  const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
  if(result==="expired"){try{const stale=await read(lease.companyId);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
- return {enabled:true,active:result!=="expired",newMessage:true,result};
+ return {enabled:true,active:result!=="expired",newMessage:change.changed,newAgenda:agenda.changed,agendaUnavailable,result};
 }
 
 export async function testInboxPush(companyId:string,actor:string,endpoint:unknown){
