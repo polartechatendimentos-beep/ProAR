@@ -949,8 +949,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
   return <>
     {open && <button className="backdrop" aria-label="Fechar menu" onClick={close} />}
     <aside id="proar-modules-sidebar" className={`sidebar ${open ? "open" : ""}`}>
-      <button type="button" className="proar-mobile-menu-close" aria-label="Fechar menu principal" onClick={close}><X size={20}/></button>
-      <div className="brand"><div className="brand-mark brand-logo"><img src="/brand/proar-system-512.png?v=20261015" alt="Ícone ProAR"/></div><div className="brand-copy"><strong>ProAR</strong><small>GESTÃO DE SERVIÇOS</small><em>BY TAV's</em></div></div>
+      <div className="brand"><div className="brand-mark brand-logo"><img src="/brand/proar-system-512.png?v=20261015" alt="Ícone ProAR"/></div><div className="brand-copy"><strong>ProAR</strong><small>GESTÃO DE SERVIÇOS</small><em>BY TAV's</em></div><button type="button" className="proar-mobile-menu-close" aria-label="Fechar menu principal" onClick={close}><X size={20}/></button></div>
       <nav aria-label="Módulos do ProAR completo">
         {pinnedItems.length>0&&<div className="nav-group nav-pinned"><p>PRINCIPAIS</p>{pinnedItems.map(renderNavItem)}</div>}
         {otherCount>0&&<div className="nav-group nav-show-all-group"><button type="button" className="nav-show-all" aria-expanded={showAll} aria-controls="proar-nav-all" onClick={toggleShowAll}><span className="nav-icon">{showAll?<ChevronDown size={17}/>:<ChevronRight size={17}/>}</span><span>{showAll?"Recolher módulos":`Todos os módulos (${otherCount})`}</span></button></div>}
