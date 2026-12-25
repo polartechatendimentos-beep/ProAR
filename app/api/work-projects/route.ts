@@ -1,4 +1,5 @@
 import { databaseFetch } from "../../../lib/supabase-rest";
+import { commitJsonState } from "../../../lib/state-commit";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
@@ -15,11 +16,13 @@ export async function GET(request: NextRequest) {
 }
 export async function PUT(request: NextRequest) {
   const auth=requirePermission(request,"obras.editar"); if(!auth.ok)return NextResponse.json({error:auth.error},{status:auth.status}); const body=await request.json(); const scope=sessionCompany(auth.session,body.companyId); if(!scope.ok)return NextResponse.json({error:scope.error},{status:scope.status}); const company=scope.companyId; const db=await resolveTenantDb(company); if(!db.url||!db.key)return NextResponse.json({error:"Base de dados indisponível."},{status:503});
-  const id=stateId(company,db.dedicated), h=tenantHeaders(db.key); const currentResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`,{headers:h,cache:"no-store"}); if(!currentResponse.ok)return NextResponse.json({error:"Não foi possível carregar a versão atual da obra. Tente novamente."},{status:502}); const currentRows=await currentResponse.json() as {payload?:{revision?:number;projects?:unknown[]}}[]; const current=currentRows[0]?.payload; const currentRevision=Number(current?.revision||0); const baseRevision=Number(body.baseRevision||0);
-  if(current&&baseRevision!==currentRevision)return NextResponse.json({error:"A lista de obras possui uma versão mais recente.",conflict:true,state:current},{status:409});
+  const id=stateId(company,db.dedicated), h=tenantHeaders(db.key); const load=()=>databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`,{headers:h,cache:"no-store"}); const currentResponse=await load().catch(()=>null); if(!currentResponse?.ok)return NextResponse.json({error:"Não foi possível carregar a versão atual da obra. Tente novamente."},{status:502}); const currentRows=await currentResponse.json() as {payload?:{revision?:number;projects?:unknown[]}}[]; const current=currentRows[0]?.payload; const currentRevision=Number(current?.revision||0); const baseRevision=Number(body.baseRevision||0);
+  if(!Number.isSafeInteger(currentRevision)||currentRevision<0||!Number.isSafeInteger(baseRevision)||baseRevision<0)return NextResponse.json({error:"Revisão da obra inválida. Recarregue a lista."},{status:422});
+  if(baseRevision!==currentRevision)return NextResponse.json({error:"A lista de obras possui uma versão mais recente.",conflict:true,state:current},{status:409});
   const previousProjects=Array.isArray(current?.projects)?current.projects as Array<Record<string,unknown>>:[];
-  const incomingProjects=Array.isArray(body.projects)?body.projects as Array<Record<string,unknown>>:[];
-  if(incomingProjects.some(project=>!project||typeof project!=="object"||Array.isArray(project)||typeof project.id!=="string"))return NextResponse.json({error:"Cadastro de obra inválido."},{status:422});
+  if(!Array.isArray(body.projects))return NextResponse.json({error:"Lista de obras inválida."},{status:422});
+  const incomingProjects=body.projects as Array<Record<string,unknown>>;
+  if(incomingProjects.some(project=>!project||typeof project!=="object"||Array.isArray(project)||typeof project.id!=="string"||!project.id.trim())||new Set(incomingProjects.map(project=>project.id)).size!==incomingProjects.length)return NextResponse.json({error:"Cadastro de obra inválido."},{status:422});
   for(const project of incomingProjects){
     const before=previousProjects.find(row=>row.id===project.id);
     if(project.materialPlanning===undefined||JSON.stringify(before?.materialPlanning)===JSON.stringify(project.materialPlanning))continue;
@@ -29,10 +32,15 @@ export async function PUT(request: NextRequest) {
     const total=blocks.reduce((sum,block)=>sum+Number(block.houses),0),estimate=estimateWorkMaterials(project.materialPlanning as WorkMaterialPlanning,total);
     if(estimate.errors.length)return NextResponse.json({error:estimate.errors.join(" ")},{status:422});
   }
-  const payload={companyId:company,projects:Array.isArray(body.projects)?body.projects:[],revision:currentRevision+1,updatedAt:new Date().toISOString(),updatedBy:auth.session.username};
+  const payload={...current,companyId:company,projects:incomingProjects,revision:currentRevision+1,updatedAt:new Date().toISOString(),updatedBy:auth.session.username};
   // proar_state is shared by both providers; the author is recorded inside payload.updatedBy.
-  const saveResponse=await databaseFetch(`${db.url}/rest/v1/proar_state?on_conflict=id`,{method:"POST",headers:{...h,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id,payload,updated_at:payload.updatedAt})}).catch(()=>null);
-  return saveResponse?.ok?NextResponse.json({saved:true,state:payload,dedicatedDatabase:db.dedicated}):NextResponse.json({error:"Não foi possível salvar o cadastro da obra. Tente novamente."},{status:502});
+  const save=await commitJsonState(databaseFetch,db.url,h,id,current??null,payload).catch(()=>null);
+  if(save&&!save.ok&&save.conflict){
+    const fresh=await load().catch(()=>null);
+    const rows=fresh?.ok?await fresh.json().catch(()=>[]):[];
+    return NextResponse.json({error:"Outro aparelho salvou a obra. Recarregue a versão atual antes de tentar novamente.",conflict:true,state:rows[0]?.payload??null},{status:409});
+  }
+  return save?.ok?NextResponse.json({saved:true,state:payload,dedicatedDatabase:db.dedicated}):NextResponse.json({error:"Não foi possível confirmar o salvamento da obra. Tente novamente."},{status:502});
 }
 
 export async function PATCH(request: NextRequest) {
@@ -126,23 +134,12 @@ export async function PATCH(request: NextRequest) {
     updatedBy: auth.session.username,
   };
 
-  const saveResponse = await databaseFetch(
-    `${tenantDb.url}/rest/v1/proar_state?on_conflict=id`,
-    {
-      method: "POST",
-      headers: { ...h, Prefer: "resolution=merge-duplicates,return=minimal" },
-      body: JSON.stringify({ id, payload, updated_at: now }),
-    },
-  );
-
-  if (!saveResponse.ok) {
-    return NextResponse.json(
-      {
-        error: "Não foi possível salvar o acesso externo da obra.",
-        code: "WORK_EXTERNAL_ACCESS_SAVE_FAILED",
-      },
-      { status: 502 },
-    );
+  const save=await commitJsonState(databaseFetch,tenantDb.url,h,id,current,payload).catch(()=>null);
+  if(save&&!save.ok&&save.conflict){
+    return NextResponse.json({error:"A lista de obras foi alterada em outro aparelho. Atualize antes de tentar novamente.",code:"WORK_PROJECTS_REVISION_CONFLICT",conflict:true},{status:409});
+  }
+  if(!save?.ok){
+    return NextResponse.json({error:"Não foi possível confirmar o salvamento do acesso externo da obra.",code:"WORK_EXTERNAL_ACCESS_SAVE_FAILED"},{status:502});
   }
 
   return NextResponse.json({
