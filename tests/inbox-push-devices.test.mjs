@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {pushSlotStorageId,choosePushSlot,activePushSlots,PUSH_DEVICE_LIMIT} from "../lib/inbox-push-devices.ts";
+import {pushSlotStorageId,choosePushSlot,activePushSlots,PUSH_DEVICE_LIMIT,pushLeaseExpiry,pushLeaseHours} from "../lib/inbox-push-devices.ts";
 import {readFileSync} from "node:fs";
 const cell={actor:"admin",endpoint:"cell",until:1000},pc={actor:"admin",endpoint:"pc",until:1000},now=100;
 test("two independent storage keys retain the original pilot registration",()=>{
@@ -24,4 +24,15 @@ test("worker, webhook, test and revocation use exact slot and device",()=>{
  assert.match(store,/read\(companyId,data\.slot\)/);assert.match(store,/row\.lease\?\.endpoint===checked&&row\.lease\.actor===actor/);
  assert.match(route,/revokeInboxPushDevice\(s\.a\.companyId,s\.a\.actor\.username,body\.endpoint\)/);
  assert.match(ui,/action:"disable",endpoint:sub\.endpoint/);assert.match(ui,/Ative em cada aparelho/);
+});
+
+test("longer device authorization requires explicit supported duration and never exceeds signed session",()=>{
+ const now=1000,session=now+12*3600000;
+ assert.equal(pushLeaseHours(undefined),1);
+ assert.equal(pushLeaseExpiry(now,session,undefined),now+3600000);
+ assert.equal(pushLeaseExpiry(now,session,4),now+4*3600000);
+ assert.equal(pushLeaseExpiry(now,session,8),now+8*3600000);
+ assert.equal(pushLeaseExpiry(now,now+90*60000,8),now+90*60000);
+ for(const invalid of [0,12,24,"8",null,Infinity])assert.throws(()=>pushLeaseHours(invalid));
+ assert.throws(()=>pushLeaseExpiry(now,now,4));
 });
