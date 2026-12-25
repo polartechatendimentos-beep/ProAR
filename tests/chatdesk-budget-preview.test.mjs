@@ -445,3 +445,22 @@ test("189/192: sintomas por aparelho e próxima preventiva da unidade", () => {
   assert.equal(read({unit:"Sul",equipmentId:"N"}).nextMaintenance,undefined);
   assert.deepEqual(read({equipmentId:"N"}).repeatedDefects,[]);
 });
+
+test("188: endereços observados exigem OS individual concluída do aparelho e cliente selecionados", () => {
+  const state = fixture();
+  state.moduleRecords.Equipamentos = [{id:"E1",customerId:"C1"}];
+  const order = {customerId:"C1",equipmentId:"E1",status:"Concluída"};
+  state.serviceOrders = [
+    {...order,id:"A",date:"2026-12-01",address:"Rua A, 10"},
+    {...order,id:"B",date:"2026-12-02",address:"RUA A 10"},
+    {...order,id:"C",date:"2026-12-03",equipmentIds:["E1"],address:"Rua B"},
+    {...order,id:"D",customerId:"C2",address:"Outro cliente"},
+    {...order,id:"E",equipmentIds:["E1","E2"],address:"Ambíguo"},
+    {...order,id:"F",equipmentId:"E2",address:"Outro aparelho"},
+    {...order,id:"G",status:"Aberta",address:"Pendente"}
+  ];
+  const lookup = () => chatCustomerContext(state,phone,{equipmentId:"E1"});
+  assert.deepEqual(lookup().addressHistory.map(row => row.orderId), ["C","B"]);
+  state.moduleRecords.Equipamentos = [];
+  assert.deepEqual(lookup().addressHistory, []);
+});
