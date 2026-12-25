@@ -2,7 +2,8 @@
 
 import {useEffect,useId,useRef,useState} from "react";
 import Link from "next/link";
-import {Bell,Mail,MessageSquare} from "lucide-react";
+import {Bell,Mail,MessageSquare,CalendarClock,ClipboardList,Settings2} from "lucide-react";
+import {InboxPushSettings} from "@/app/atendimento/InboxPushSettings";
 import {observeInbox,type AlertCursor,type InboxSignal} from "@/lib/operational-alerts";
 import {observeMailNoticeBoxes,type MailNoticeBox} from "@/lib/global-message-alerts";
 import styles from "./global-message-alerts.module.css";
@@ -13,9 +14,12 @@ const empty:ChannelState={count:0,status:"starting"};
 const routes={whatsapp:"/api/atendimento?avisos=1",email:"/api/atendimento/webmail?avisos=1"};
 const period={whatsapp:30_000,email:60_000};
 
-export function GlobalMessageAlerts({companyId,online}:{companyId:string;online:boolean}) {
+type PendingNotice={id:string;title:string;detail:string;module:string;tone:"blue"|"amber"|"red";recordId?:string};
+export function GlobalMessageAlerts({companyId,online,messageAccess=true,pendingItems=[],onPendingSelect}:{companyId:string;online:boolean;messageAccess?:boolean;pendingItems?:PendingNotice[];onPendingSelect?:(item:PendingNotice)=>void}) {
  const [counts,setCounts]=useState<Record<Channel,ChannelState>>({whatsapp:empty,email:empty});
  const [open,setOpen]=useState(false);
+ const [filter,setFilter]=useState<"all"|"agenda"|"pending">("all");
+ const root=useRef<HTMLDivElement>(null);
  const [flash,setFlash]=useState<{channel:Channel;count:number}|null>(null);
  const wa=useRef<AlertCursor|undefined>(undefined);
  const mail=useRef(new Map<string,AlertCursor>());
@@ -23,7 +27,7 @@ export function GlobalMessageAlerts({companyId,online}:{companyId:string;online:
  const button=useRef<HTMLButtonElement>(null);
  const id=useId();
  useEffect(()=>{
-  if(!online||!companyId)return;
+  if(!online||!companyId||!messageAccess)return;
   const lifetime=new AbortController();
   const active=new Set<Channel>();
   const last:{whatsapp:number;email:number}={whatsapp:0,email:0};
@@ -64,9 +68,18 @@ export function GlobalMessageAlerts({companyId,online}:{companyId:string;online:
   refreshVisible();const timer=window.setInterval(refreshVisible,10_000);
   document.addEventListener("visibilitychange",refreshVisible);
   return ()=>{lifetime.abort();window.clearInterval(timer);document.removeEventListener("visibilitychange",refreshVisible);};
- },[companyId,online]);
+ },[companyId,online,messageAccess]);
  useEffect(()=>{if(!flash)return;const timeout=window.setTimeout(()=>setFlash(null),6500);return()=>window.clearTimeout(timeout);},[flash]);
- const total=counts.whatsapp.count+counts.email.count;
+ useEffect(()=>{
+  if(!open)return;
+  const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!root.current?.contains(event.target))setOpen(false);};
+  document.addEventListener("pointerdown",outside);return ()=>document.removeEventListener("pointerdown",outside);
+ },[open]);
+ const messageTotal=messageAccess?counts.whatsapp.count+counts.email.count:0;
+ const agenda=pendingItems.filter(item=>item.id.startsWith("visit-reminder:"));
+ const pending=pendingItems.filter(item=>!item.id.startsWith("visit-reminder:"));
+ const total=messageTotal+agenda.length+pending.length;
+ const notices=(filter==="agenda"?agenda:filter==="pending"?pending:pendingItems).slice(0,10);
  const channelText=(channel:Channel)=>{
   const item=counts[channel];
   if(!online)return "Sem conexão";
@@ -75,15 +88,23 @@ export function GlobalMessageAlerts({companyId,online}:{companyId:string;online:
   if(item.status==="disconnected")return "Nenhuma caixa conectada";
   return item.count?`${item.count} novo(s)`:"Nenhum aviso novo";
  };
- return <div className={styles.anchor} onKeyDown={event=>{if(event.key==="Escape"&&open){setOpen(false);button.current?.focus();}}}>
-  <button ref={button} type="button" className={`header-tool-button ${styles.trigger}`} aria-label={`Mensagens recebidas${total?`: ${total} novo(s) aviso(s)`:""}`} title="Avisos de WhatsApp e e-mail" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(value=>!value)}><Bell size={16} aria-hidden="true"/>{total>0&&<b>{total>99?"99+":total}</b>}</button>
-  <span className={styles.srOnly} role="status">{total>0?`WhatsApp: ${counts.whatsapp.count}. E-mail: ${counts.email.count}. Novos avisos no ProAR.`:""}</span>
-  {flash&&!open&&<button type="button" className={styles.flash} onClick={()=>{setOpen(true);setFlash(null);}}>{flash.channel==="email"?<Mail size={15} aria-hidden="true"/>:<MessageSquare size={15} aria-hidden="true"/>}{flash.channel==="email"?(flash.count===1?"Novo e-mail":`${flash.count} novos e-mails`):(flash.count===1?"Nova mensagem no WhatsApp":`${flash.count} novas no WhatsApp`)}</button>}
-  {open&&<section id={id} className={styles.panel} aria-label="Notificações de mensagens"><strong>Mensagens recebidas</strong>
-   <Link href="/atendimento?canal=whatsapp" data-channel="whatsapp"><MessageSquare size={16} aria-hidden="true"/><span><b>WhatsApp</b><small>{channelText("whatsapp")}</small></span></Link>
-   <Link href="/atendimento?canal=email" data-channel="email"><Mail size={16} aria-hidden="true"/><span><b>E-mail</b><small>{channelText("email")}</small></span></Link>
-   {total>0&&<button type="button" onClick={()=>setCounts(current=>({whatsapp:{...current.whatsapp,count:0},email:{...current.email,count:0}}))}>Limpar avisos</button>}
-   <small>Verificação com o ProAR aberto e visível.</small>
+ return <div ref={root} className={styles.anchor} onKeyDown={event=>{if(event.key==="Escape"&&open){setOpen(false);button.current?.focus();}}}>
+  <button ref={button} type="button" className={`header-tool-button ${styles.trigger}`} aria-label={`Notificações${total?`: ${total} novo(s) aviso(s)`:""}`} title="Central de notificações" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(value=>!value)}><Bell size={16} aria-hidden="true"/>{total>0&&<b>{total>99?"99+":total}</b>}</button>
+  <span className={styles.srOnly} role="status">{total>0?`${messageTotal} novas mensagens, ${agenda.length} lembretes de agenda e ${pending.length} pendências.`:""}</span>
+  {messageAccess&&flash&&!open&&<button type="button" className={styles.flash} onClick={()=>{setOpen(true);setFlash(null);}}>{flash.channel==="email"?<Mail size={15} aria-hidden="true"/>:<MessageSquare size={15} aria-hidden="true"/>}{flash.channel==="email"?(flash.count===1?"Novo e-mail":`${flash.count} novos e-mails`):(flash.count===1?"Nova mensagem no WhatsApp":`${flash.count} novas no WhatsApp`)}</button>}
+  {open&&<section id={id} className={styles.panel} aria-label="Central de notificações"><strong>Notificações</strong>
+   {messageAccess&&<><Link href="/atendimento?canal=whatsapp" data-channel="whatsapp"><MessageSquare size={16} aria-hidden="true"/><span><b>WhatsApp</b><small>{channelText("whatsapp")}</small></span></Link>
+   <Link href="/atendimento?canal=email" data-channel="email"><Mail size={16} aria-hidden="true"/><span><b>E-mail</b><small>{channelText("email")}</small></span></Link></>}
+   <div className={styles.noticeFilters} role="group" aria-label="Filtrar próximas ações">
+    <button type="button" aria-pressed={filter==="all"} onClick={()=>setFilter("all")}>Todas</button>
+    <button data-channel="agenda" type="button" aria-pressed={filter==="agenda"} onClick={()=>setFilter("agenda")}><CalendarClock size={15}/> Agenda · {agenda.length}</button>
+    <button data-channel="pending" type="button" aria-pressed={filter==="pending"} onClick={()=>setFilter("pending")}><ClipboardList size={15}/> Pendências · {pending.length}</button>
+   </div>
+   <div className={styles.noticeList}>{notices.map(item=><button type="button" key={item.id} data-tone={item.tone} onClick={()=>{onPendingSelect?.(item);setOpen(false);}}><b>{item.title}</b><small>{item.detail}</small></button>)}</div>
+   {!notices.length&&<small>Nenhuma ação nesta categoria.</small>}
+   {messageTotal>0&&<button type="button" onClick={()=>setCounts(current=>({whatsapp:{...current.whatsapp,count:0},email:{...current.email,count:0}}))}>Limpar avisos de mensagens</button>}
+   <small>Os indicadores internos de mensagens são atualizados com o ProAR aberto e visível. Para avisos do celular com a tela fechada, configure abaixo.</small>
+   {messageAccess&&<details className={styles.pushSettings}><summary><Settings2 size={16}/> Notificações em segundo plano</summary><InboxPushSettings companyId={companyId}/></details>}
   </section>}
  </div>;
 }
