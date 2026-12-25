@@ -48,6 +48,10 @@ async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null)
  if(!result.ok)throw Error("Inscrição alterada. Atualize e tente novamente.");
 }
 /** Best-effort diagnostics never replace another device or a newer consent/cursor. */
+async function canRetryDevice(data:Awaited<ReturnType<typeof read>>,lease:PushLease){
+ const latest=await read(lease.companyId,data.slot),current=latest.lease;
+ return Boolean(current&&current.actor===lease.actor&&current.endpoint===lease.endpoint&&current.started===lease.started&&current.until>Date.now()&&pushOperatorAllowed(current.actor));
+}
 async function recordHealth(data:Awaited<ReturnType<typeof read>>,lease:PushLease,patch:PushHealth){
  try{
   const latest=await read(lease.companyId,data.slot),current=latest.lease;
@@ -166,8 +170,8 @@ async function runInboxPushSlot(data:Awaited<ReturnType<typeof read>>,config:Non
  const latest=await read(lease.companyId,data.slot);
  if(!latest.lease||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return {enabled:true,active:false};
  const channels=(["whatsapp","email"] as const).filter(channel=>change[channel]);
- const deliveries=lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,payload:{...notificationPayload(channel,lease.showDetails===true,current[channel]),...(channel==="whatsapp"&&current.whatsappTarget?{target:current.whatsappTarget}:{})}})):change.changed?[sendInboxPush(lease.endpoint,config.key,config.subject)]:[];
- if(agenda.changed&&lease.keys&&latest.lease.includeAgenda)deliveries.push(sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload:{channel:"agenda",counts:agenda.counts}}));
+ const deliveries=lease.keys?channels.map(channel=>sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys!,retryGuard:()=>canRetryDevice(data,lease),payload:{...notificationPayload(channel,lease.showDetails===true,current[channel]),...(channel==="whatsapp"&&current.whatsappTarget?{target:current.whatsappTarget}:{})}})):change.changed?[sendInboxPush(lease.endpoint,config.key,config.subject)]:[];
+ if(agenda.changed&&lease.keys&&latest.lease.includeAgenda)deliveries.push(sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,retryGuard:()=>canRetryDevice(data,lease),payload:{channel:"agenda",counts:agenda.counts}}));
  const results=await Promise.allSettled(deliveries);
  const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
  if(result!=="expired")await recordHealth(data,lease,{attemptAt,result,channels:attemptChannels});
@@ -196,7 +200,7 @@ export async function testInboxPush(companyId:string,actor:string,endpoint:unkno
  const latest=await read(companyId,data.slot);
  if(!latest.lease||latest.lease.actor!==actor||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return "inactive" as const;
  try{
-  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload:{channel:"test"}});
+  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,retryGuard:()=>canRetryDevice(data,lease),payload:{channel:"test"}});
   if(result!=="expired")await recordHealth(data,lease,{attemptAt:now,result,channels:["test"]});
   if(result==="expired"){
    try{const stale=await read(companyId,data.slot);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint&&stale.lease.actor===actor)await write(stale,null);}catch{}
@@ -219,7 +223,7 @@ async function notifyInboxInboundSlot(companyId:string,data:Awaited<ReturnType<t
   await write(data,{...lease,cursor:{...lease.cursor,wa:[...lease.cursor.wa,key].slice(-2000)},health:mergePushHealth(lease.health,{attemptAt,result:"pending",channels:["whatsapp"]})});
   const latest=await read(companyId,data.slot);
   if(!latest.lease||latest.lease.actor!==lease.actor||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return "inactive" as const;
-  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload}).catch(async error=>{await recordHealth(data,lease,{attemptAt,result:"failed",channels:["whatsapp"]});throw error;});
+  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,retryGuard:()=>canRetryDevice(data,lease),payload}).catch(async error=>{await recordHealth(data,lease,{attemptAt,result:"failed",channels:["whatsapp"]});throw error;});
   if(result!=="expired")await recordHealth(data,lease,{attemptAt,result,channels:["whatsapp"]});
   if(result==="expired"){
    try{const stale=await read(companyId,data.slot);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint&&stale.lease.actor===lease.actor)await write(stale,null);}catch{}
