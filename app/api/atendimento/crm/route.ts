@@ -7,6 +7,8 @@ import {hasPermission} from "../../../../lib/permissions";
 import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-confirmation";
 
+import {sellerCommercialReport} from "@/lib/seller-commercial-report";
+import {agendaToday,validAgendaDate} from "@/lib/agenda-calendar";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -37,6 +39,14 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);
  if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
+  if(request.nextUrl.searchParams.get("report")==="seller"){
+   if(!access.actor.admin||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"comercial.editar")||!hasPermission(access.session,"os.visualizar")||!hasPermission(access.session,"financeiro.visualizar"))return reply({error:"Indicadores restritos à administração com acesso financeiro."},403);
+   const today=agendaToday(),month=request.nextUrl.searchParams.get("month")||today.slice(0,7);
+   if(!/^\d{4}-\d{2}$/.test(month)||!validAgendaDate(month+"-01")||month>today.slice(0,7))return reply({error:"Mês inválido."},400);
+   await assertActiveWhatsAppCompany(access.companyId);
+   const state=await operationalState(request,access);
+   return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:sellerCommercialReport(state,month,today)});
+  }
   if(request.nextUrl.searchParams.get("report")==="conversion"){
    if(!access.actor.admin)return reply({error:"Relatório restrito à administração."},403);
    await assertActiveWhatsAppCompany(access.companyId);

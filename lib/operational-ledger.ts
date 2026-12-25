@@ -12,11 +12,13 @@ import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-sched
 import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-control.ts";
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
+import {assertReturnLinks} from "./service-return-links.ts";
 import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
 import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
 import { nextPmocDate, type PmocPlan } from "./technical-compliance.ts";
+import {contractReviewError} from "./public-contract-monitor.ts";
 import { validateProcurementData, priceComposition, qualificationReadiness, brazilDay } from "./procurement-readiness.ts";
 import { prepareOrderSignatures, safeSignatureImage } from "./service-order-signatures.ts";
 import { expandTechnicalSheet } from "./catalog-quantity-pricing.ts";
@@ -169,6 +171,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   validateRecords(list(old.customers), list(next.customers), "Clientes", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "clientes.editar" : permission) });
   validateRecords(list(old.serviceOrders), list(next.serviceOrders), "OS", { ...actor, can: permission => actor.can(permission === "configuracoes.editar" ? "os.editar" : permission) });
+  try{assertReturnLinks(list(old.serviceOrders),list(next.serviceOrders));}catch(error){throw new OperationError(error instanceof Error?error.message:"Vínculo de retorno inválido.",409);}
   const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
   if(creationIdentityIssue)throw new OperationError(creationIdentityIssue,409,"OS_CREATION_IDENTITY");
   const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional"]);
@@ -219,6 +222,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const record of list(modules.Certames)) {
     const before = list(oldModules.Certames).find(item => item.id === record.id);
+    if(["contractAdjustmentReviewDate","contractAdjustmentReference","date","endDate"].some(k=>!same(before?.[k],record[k]))){const error=contractReviewError(record);if(error)throw new OperationError(error,422);}
     if (before?.status === record.status || !["Participaremos", "Proposta enviada"].includes(record.status)) continue;
     const readiness = qualificationReadiness(list(modules["Documentação / Habilitação"]).map(item=>({id:String(item.id),name:String(item.name),status:item.status,procurement:item.procurement})), brazilDay(new Date(now)));
     if (!readiness.eligible) throw new OperationError(`Habilitação pendente: ${readiness.items.filter(item=>!item.eligible).map(item=>item.kind).join(", ")}.`);
@@ -379,7 +383,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       if (!order.rescheduleHistory.length) delete order.rescheduleHistory;
       if (!order.rescheduleCount) delete order.rescheduleCount;
     }
-    if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
+    if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && order.noCharge !== true && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
       financial.push({ id: `FIN-OS-${order.id}`, name: `Conta a receber • ${order.id}`, client: order.client, serviceOrderId: order.id, transactionType: "Receber", status: "Em aberto", value: Number(order.total || order.nfseValue || 0), date: now.slice(0, 10), createdAt: now });
     }
     // OS concluída antes de os serviços serem lançados gera título de R$ 0,00.
@@ -408,7 +412,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const previousOrderValue = previousExplicit > 0 ? previousExplicit : catalogValue(before);
     const concluded = /conclu[ií]da/i.test(order.status || "");
     let receivableFilled = false;
-    if (concluded && orderValue > 0) {
+    if (concluded && order.noCharge!==true && orderValue > 0) {
       const receivable = financial.find(item => item.serviceOrderId === order.id && item.transactionType === "Receber" && String(item.id).startsWith("FIN-OS-"));
       if (receivable && !list(receivable.settlementHistory).length && !/cancelad/i.test(receivable.status || "") && cents(receivable.value) !== cents(orderValue)) {
         receivableFilled = cents(receivable.value) === 0;
@@ -420,7 +424,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const valueArrived = concluded && /conclu[ií]da/i.test(before?.status || "") && ((previousOrderValue <= 0 && orderValue > 0) || receivableFilled);
     if ((concluded && !/conclu[ií]da/i.test(before?.status || "")) || valueArrived) {
       const fiscalQueue = modules["Central Fiscal"] ||= [];
-      if (orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:orderValue, valueSource, createdAt:now, automation:"OS concluída → preparar fiscal" });
+      if (order.noCharge!==true && orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:orderValue, valueSource, createdAt:now, automation:"OS concluída → preparar fiscal" });
       const reminders = modules.Lembretes ||= [];
       const reminderDate = String(order.reminderDate || order.nextMaintenanceDate || "").slice(0,10);
       if (reminderDate && !reminders.some(item=>item.serviceOrderId===order.id && item.date===reminderDate)) reminders.push({ id:`REM-OS-${order.id}-${reminderDate}`, name:`Retorno preventivo • ${order.client}`, client:order.client, serviceOrderId:order.id, status:"Pendente", date:reminderDate, description:order.reminderMessage || "Entrar em contato para manutenção preventiva / pós-venda.", createdAt:now, automation:"OS concluída → lembrete futuro" });

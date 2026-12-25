@@ -10,6 +10,7 @@ import * as insights from '../lib/agenda-insights.ts';
 import * as workspace from '../lib/order-workspace-state.ts';
 import * as usability from '../lib/daily-usability.ts';
 import * as suggestions from '../lib/agenda-scheduling-suggestions.ts';
+import * as teamPlanning from '../lib/agenda-team-planning.ts';
 import * as competencies from '../lib/field-service-competencies.ts';
 import * as visualStatus from '../lib/proar-visual-status.ts';
 import * as commercial from '../lib/commercial-opportunities.ts';
@@ -29,6 +30,7 @@ const modules={
  '../lib/order-workspace-state':workspace,
  '../lib/daily-usability':usability,
  '../lib/agenda-scheduling-suggestions':suggestions,
+ '../lib/agenda-team-planning':teamPlanning,
  '../lib/field-service-competencies':competencies,
  './FieldManagementPanel':{FieldManagementPanel:()=>null},
  '../lib/proar-visual-status':visualStatus,

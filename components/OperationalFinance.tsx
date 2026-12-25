@@ -14,6 +14,8 @@ import {ORDER_COST_MODULE,type OrderCostEntry} from "@/lib/order-cost-entries";
 import {CompanyCostRates} from "./CompanyCostRates";
 import {COST_RATE_MODULE,type CostRate} from "@/lib/company-cost-rates";
 import {ProfitabilityPortfolioEvidence} from "./ProfitabilityPortfolioEvidence";
+import {TechnicianProfitability} from "./TechnicianProfitability";
+import {OrderBillingReconciliation} from "./OrderBillingReconciliation";
 import {OrderCostEvidencePanel} from "./OrderCostEvidencePanel";
 import { FinancePeriodAndStatement } from "@/components/FinancePeriodAndStatement";
 import { monthlyCommissions } from "@/lib/commissions";
@@ -29,7 +31,7 @@ import { notifyFeedback } from "@/lib/ui-feedback";
 import { legacySettlementNeedsReview } from "@/lib/operational-review-queue";
 import { useOnDemandAudit } from "@/components/useOnDemandAudit";
 
-type Props = {onSaveProjectCost?:(revision:ProjectCostRevision)=>Promise<boolean>; onSaveOrderCost?:(entry:OrderCostEntry)=>Promise<boolean>; onSaveCostRate?:(rate:CostRate)=>Promise<boolean>; customers?: CadenceCustomer[]; company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; serviceOrders?: ErpRecord[]; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
+type Props = {billingDataStatus?:"synced"|"offline"|"pending";onSaveProjectCost?:(revision:ProjectCostRevision)=>Promise<boolean>; onSaveOrderCost?:(entry:OrderCostEntry)=>Promise<boolean>; onSaveCostRate?:(rate:CostRate)=>Promise<boolean>; customers?: CadenceCustomer[]; company: ReportCompanyProfile; records: ErpRecord[]; modules: Record<string, ErpRecord[]>; serviceOrders?: ErpRecord[]; onOpen: (title: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ErpRecord, number: string) => Promise<boolean> };
 const money = (value: number) => centsToMoney(moneyToCents(value)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const payable = (record: ErpRecord) => record.transactionType === "Pagar" || (record.transactionType !== "Receber" && /pagar|compra|fornecedor/i.test(`${record.name} ${record.category}`));
 const financialOriginLabel = (record: ErpRecord) => {
@@ -46,7 +48,7 @@ const financialOriginLabel = (record: ErpRecord) => {
   return record.id ? `Título: ${record.id}` : "Origem não informada";
 };
 
-export function OperationalFinance({ customers = [], company, records, modules, serviceOrders = [], onOpen, onOperation, onIssueInvoice, onSaveCostRate, onSaveOrderCost,onSaveProjectCost }: Props) {
+export function OperationalFinance({ billingDataStatus,customers = [], company, records, modules, serviceOrders = [], onOpen, onOperation, onIssueInvoice, onSaveCostRate, onSaveOrderCost,onSaveProjectCost }: Props) {
   const [view, setView] = useState("Títulos");
   const onDemandAudit = useOnDemandAudit(view === "Auditoria", (modules["Auditoria operacional"] || []) as Record<string, unknown>[]);
   const [filter, setFilter] = useState("Todos");
@@ -204,6 +206,8 @@ export function OperationalFinance({ customers = [], company, records, modules, 
     {view === "Gestão" && <CompanyCostRates rows={modules[COST_RATE_MODULE]||[]} onSave={onSaveCostRate}/>}
     {view === "Gestão" && (modules.Certames||[]).length>0 && <ContractCostControl contracts={modules.Certames||[]} orders={serviceOrders} products={modules.Produtos||[]} services={modules.Serviços||[]} stock={modules["Livro de estoque"]||[]} costEntries={modules[ORDER_COST_MODULE]||[]} rows={modules[PROJECT_COST_MODULE]||[]} onSave={onSaveProjectCost}/>}
     {view === "Gestão" && <ProfitabilityPortfolioEvidence costEntries={modules[ORDER_COST_MODULE]||[]} orders={serviceOrders} products={modules.Produtos||[]} services={modules.Serviços||[]} ledger={modules["Livro de estoque"]||[]} tenders={modules.Certames||[]}/>}
+    {view === "Gestão" && <TechnicianProfitability orders={serviceOrders} employees={modules.Funcionários||[]} products={modules.Produtos||[]} services={modules.Serviços||[]} ledger={modules["Livro de estoque"]||[]} costEntries={modules[ORDER_COST_MODULE]||[]}/>}
+    {view === "Gestão" && billingDataStatus&&<OrderBillingReconciliation orders={serviceOrders} modules={modules} dataStatus={billingDataStatus}/>}
     {view === "Gestão" && <OrderCostEvidencePanel costEntries={modules[ORDER_COST_MODULE]||[]} onSaveCost={onSaveOrderCost} orders={serviceOrders} products={modules.Produtos||[]} services={modules.Serviços||[]} ledger={modules["Livro de estoque"]||[]}/>}
     {view === "Gestão" && <section className="panel erp-card"><h3>Margem por OS (últimos 90 dias)</h3><div className="erp-balance-row"><span>Receita das OS concluídas</span><strong>{money(marginReport.revenue)}</strong></div><div className="erp-balance-row"><span>Lucro estimado</span><strong>{money(marginReport.profit)}</strong></div><div className="erp-balance-row"><span>Margem média</span><strong>{marginReport.margin===null?"—":`${marginReport.margin.toLocaleString("pt-BR")}%`}</strong></div>{marginReport.rows.length?<div className="w-full overflow-x-auto min-w-0 table-wrap"><table><thead><tr><th>OS</th><th>CLIENTE</th><th>DATA</th><th>COBRADO</th><th>MATERIAL</th><th>OUTROS CUSTOS</th><th>LUCRO</th><th>MARGEM</th></tr></thead><tbody>{marginReport.rows.slice(0,30).map(row=><tr key={row.id}><td>{row.id}</td><td>{row.client}</td><td>{row.date.split("-").reverse().join("/")}</td><td>{money(row.revenue)}</td><td>{money(row.materials)}{row.missingCost&&<small className="table-description">Produto sem custo cadastrado</small>}</td><td>{money(row.otherCosts)}</td><td>{money(row.profit)}</td><td data-status-tone={row.margin!==null&&row.margin<20?"danger":row.margin!==null&&row.margin<40?"warning":"success"}>{row.margin===null?"—":`${row.margin.toLocaleString("pt-BR")}%`}</td></tr>)}</tbody></table></div>:<p>Nenhuma OS concluída com valor nos últimos 90 dias.</p>}<p>Material pelo custo médio do produto; deslocamento, mão de obra e comissão entram quando lançados na OS. As de menor margem aparecem primeiro.</p></section>}
     {view === "Gestão" && <div className="finance-management-grid">

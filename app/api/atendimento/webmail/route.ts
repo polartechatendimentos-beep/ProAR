@@ -122,6 +122,20 @@ export async function GET(req: NextRequest) {
   const query = req.nextUrl.searchParams;
   const available = accountList(accounts);
   if(query.has("context")&&!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Seu perfil não pode consultar clientes."},403);
+  if(query.has("health")){
+    if(!scope.actor.admin)return json({error:"Acesso restrito à administração."},403);
+    const rows=await Promise.all([...accounts.values()].map(async ({id,login})=>{
+      try{return await withInbox(login,async client=>{
+        if(!client.mailbox)throw Error();
+        const end=client.mailbox.exists;
+        const entries=end?await client.fetchAll(Math.max(1,end-11)+":"+end,{internalDate:true}):[];
+        const checkedAt=new Date().toISOString();
+        const times=entries.map(row=>Date.parse(String(row.internalDate||""))).filter(t=>Number.isFinite(t)&&t<=Date.parse(checkedAt));
+        return {id,address:login.user,status:"verified",lastInbound:times.length?new Date(Math.max(...times)).toISOString():null,checkedAt};
+      });}catch{return {id,address:login.user,status:"unavailable",lastInbound:null,checkedAt:new Date().toISOString()};}
+    }));
+    return json({companyId:scope.companyId,rows});
+  }
   if (query.has("accounts")) return json({accounts:available});
   const timelinePhone=query.get("timelinePhone");
   if(timelinePhone!==null) {

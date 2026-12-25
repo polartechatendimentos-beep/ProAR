@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, Download, Edit3, FileText, HandCoins, Plus, XCircle } from "lucide-react";
+import {ContractPortfolioMonitor} from "./ContractPortfolioMonitor";
 import { validateEmpenhoAllocations, type EmpenhoAllocation } from "@/lib/public-contracts";
 import { validateCnpj, validateCpf } from "@/lib/customer-validation";
 import type { PublicContractRecord } from "@/components/PublicContractsPanel";
@@ -195,6 +196,7 @@ export function PublicCommitmentsPanel({ orders, contracts, customers = [], comm
 
   return <section className="public-commitments">
     <header><div><span className="section-kicker"><HandCoins size={13}/> EXECUÇÃO E EMPENHOS</span><h2>Serviços executados — aguardando Empenho</h2><p>O Empenho classifica financeiramente a execução e não movimenta novamente o Saldo do Certame.</p></div><button className="primary-btn" onClick={()=>setCreating(value=>!value)}><Plus size={15}/> Registrar Empenho recebido</button></header>
+    <ContractPortfolioMonitor contracts={contracts} commitments={commitments} orders={orders}/>
     {message && <div className="public-contract-message"><CheckCircle2 size={15}/>{message}</div>}
     <div className="commitment-kpis grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><article className="min-h-0 rounded-xl p-4"><small>OS AGUARDANDO EMPENHO</small><strong>{new Set(eligible.map(entry=>entry.order.id)).size}</strong></article><article className="min-h-0 rounded-xl p-4"><small>VALOR AGUARDANDO</small><strong>{money(eligible.reduce((sum,item)=>sum+item.available,0))}</strong></article><article className="min-h-0 rounded-xl p-4"><small>EMPENHOS RECEBIDOS</small><strong>{commitments.length}</strong></article><article className="min-h-0 rounded-xl p-4"><small>VALOR EMPENHADO</small><strong>{money(commitments.reduce((sum,item)=>sum+(item.value??0),0))}</strong></article></div>
     <div className="public-contract-report-actions flex flex-wrap items-center justify-start gap-2 border-t border-slate-800 pt-3"><button type="button" onClick={exportAwaiting}><Download size={13}/> Serviços aguardando Empenho</button><button type="button" onClick={()=>exportCommitments()}><Download size={13}/> Empenhos recebidos</button><button type="button" onClick={()=>exportCommitments(["Pronto para faturar"])}><Download size={13}/> Pronto para faturar</button><button type="button" onClick={()=>exportCommitments(["Faturado","Recebido"])}><Download size={13}/> Faturados e recebidos</button></div>
