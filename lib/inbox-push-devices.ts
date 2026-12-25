@@ -32,3 +32,10 @@ export function pushLeaseExpiry(now:number,sessionUntil:number,hours:unknown){
  if(!Number.isFinite(now)||!Number.isFinite(sessionUntil)||sessionUntil<=now)throw Error("Sessão expirada.");
  return Math.min(now+pushLeaseHours(hours)*3600000,sessionUntil);
 }
+
+export const PUSH_DEVICE_LABELS=["Celular","Computador","Tablet","Outro"] as const;
+export type PushDeviceLabel=typeof PUSH_DEVICE_LABELS[number];
+/** Only fixed device labels; never collect user-agent strings or arbitrary sensitive names. */
+export function pushDeviceLabel(value:unknown):PushDeviceLabel{
+ return typeof value==="string"&&(PUSH_DEVICE_LABELS as readonly string[]).includes(value)?value as PushDeviceLabel:"Outro";
+}
