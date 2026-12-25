@@ -6,6 +6,7 @@ import {chatSectors,type ChatActor} from "@/lib/chatdesk-local";
 import {latestChatInbound} from "@/lib/chatdesk-next-action";
 import {tenantHeaders,resolveTenantDb} from "@/lib/tenant-rest";
 import {agendaPushSignals,newAgendaPush} from "@/lib/agenda-push-alerts";
+import {mergePushHealth,publicPushHealth,type PushHealth,type PushChannel} from "@/lib/inbox-push-health";
 import {PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,type PushLeaseHours} from "@/lib/inbox-push-devices";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {commitJsonState} from "@/lib/state-commit";
@@ -14,7 +15,7 @@ import {readWebmailAccounts} from "@/lib/webmail-accounts";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {safePushEndpoint,pushKeys,changedInbox,sendInboxPush,validatePushSubscriptionKeys,notificationPayload,previewText,allowedPushOperator,pushTestEligibility,inboxConversationTarget,inboxInboundKey,selectImmediateInbound,type PushInbound,type PushSubscriptionKeys,type InboxPreview,type InboxCursor} from "@/lib/chatdesk-inbox-push";
 type Cookie={name:string;value:string};
-export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number;registrationId?:string;includeAgenda?:boolean;agendaKeys?:string[];durationHours?:PushLeaseHours};
+export type PushLease={companyId:string;actor:string;endpoint:string;started:number;until:number;cookies:Cookie[];cursor:InboxCursor;keys?:PushSubscriptionKeys;showDetails?:boolean;lastTestAt?:number;registrationId?:string;includeAgenda?:boolean;agendaKeys?:string[];durationHours?:PushLeaseHours;health?:PushHealth};
 type Stored={companyId:string;revision:number;encrypted:string|null};
 export class InboxPushRegistrationError extends Error {status:number;code:string;constructor(code:string,message:string,status=409){super(message);this.code=code;this.status=status;}}
 const deviceKey=(endpoint:string)=>createHash("sha256").update(endpoint).digest("hex");
@@ -45,6 +46,15 @@ async function readDevices(companyId:string){
 async function write(data:Awaited<ReturnType<typeof read>>,lease:PushLease|null){
  const result=await commitJsonState(databaseFetch,data.db.url,data.headers,data.id,data.previous,{companyId:data.previous?.companyId||lease?.companyId||pushCompany(),revision:(data.previous?.revision||0)+1,encrypted:lease?encryptTenantSecret(JSON.stringify(lease)):null});
  if(!result.ok)throw Error("Inscrição alterada. Atualize e tente novamente.");
+}
+/** Best-effort diagnostics never replace another device or a newer consent/cursor. */
+async function recordHealth(data:Awaited<ReturnType<typeof read>>,lease:PushLease,patch:PushHealth){
+ try{
+  const latest=await read(lease.companyId,data.slot),current=latest.lease;
+  if(!current||current.actor!==lease.actor||current.endpoint!==lease.endpoint||current.started!==lease.started||current.until<=Date.now())return;
+  const health=mergePushHealth(current.health,patch);
+  if(JSON.stringify(health)!==JSON.stringify(current.health))await write(latest,{...current,health});
+ }catch{/* Diagnostic write cannot interrupt delivery. */}
 }
 async function snapshot(lease:PushLease,mailOnly=false):Promise<{cursor:InboxCursor;whatsapp?:InboxPreview;email?:InboxPreview;whatsappTarget?:string}>{
  const actor:ChatActor={username:lease.actor,displayName:"",role:"Administrador",sectors:[...chatSectors],writeSectors:[],canWrite:false,admin:true};
@@ -85,7 +95,7 @@ async function snapshotAgenda(companyId:string,now:number){
 export async function inboxPushStatus(companyId:string,actor:string,requestedKey?:string){
  const slots=await readDevices(companyId),now=Date.now(),active=activePushSlots(slots,actor,now);
  const own=typeof requestedKey==="string" ? active.find(row=>row.lease&&deviceKey(row.lease.endpoint)===requestedKey)?.lease : active[0]?.lease;
- return {active:Boolean(own),until:own?.until??null,showDetails:own?.showDetails===true,durationHours:own?.durationHours??1,includeAgenda:own?.includeAgenda===true,mailboxes:own?.cookies.length??0,deviceKey:own?deviceKey(own.endpoint):null,activeDevices:active.length,deviceLimit:PUSH_DEVICE_LIMIT};
+ return {active:Boolean(own),until:own?.until??null,showDetails:own?.showDetails===true,durationHours:own?.durationHours??1,includeAgenda:own?.includeAgenda===true,mailboxes:own?.cookies.length??0,deviceKey:own?deviceKey(own.endpoint):null,activeDevices:active.length,deviceLimit:PUSH_DEVICE_LIMIT,health:publicPushHealth(own?.health)};
 }
 export async function registerInboxPush(companyId:string,actor:string,endpoint:unknown,cookies:Cookie[],includeMail:boolean,sessionUntil:number,subscriptionKeys:unknown,showDetails:boolean,registrationId?:unknown,includeAgenda=false,durationHours:unknown=1){
  const config=pushConfig();
@@ -141,13 +151,18 @@ async function runInboxPushSlot(data:Awaited<ReturnType<typeof read>>,config:Non
  const lease=data.lease;
  if(!lease)return {enabled:true,active:false};
  if(lease.until<=Date.now()||!pushOperatorAllowed(lease.actor)){await write(data,null);return {enabled:true,active:false};}
+ const checkedAt=Date.now();
  const current=await snapshot(lease),change=changedInbox(lease.cursor,current.cursor);
  let agenda=newAgendaPush(lease.agendaKeys||[],[]),agendaUnavailable=false;
  if(lease.includeAgenda){try{agenda=newAgendaPush(lease.agendaKeys||[],await snapshotAgenda(lease.companyId,Date.now()));}catch{agendaUnavailable=true;}}
- if(!change.changed&&!agenda.changed){if(JSON.stringify(change.cursor)!==JSON.stringify(lease.cursor))await write(data,{...lease,cursor:change.cursor});return {enabled:true,active:true,newMessage:false,agendaUnavailable};}
+ const check:PushHealth["check"]=agendaUnavailable||Object.keys(current.cursor.mail).length<lease.cookies.length?"partial":"ok";
+ const checked=mergePushHealth(lease.health,{checkedAt,check});
+ if(!change.changed&&!agenda.changed){await write(data,{...lease,cursor:change.cursor,health:checked});return {enabled:true,active:true,newMessage:false,agendaUnavailable};}
  // Claim the cursor first to prevent concurrent cron runs from sending the same alert.
  // A failed delivery is not retried blindly; the next new message may wake the device.
- await write(data,{...lease,cursor:change.cursor,agendaKeys:agenda.keys});
+ const attemptAt=Date.now(),attemptChannels:PushChannel[]=[];
+ if(change.whatsapp)attemptChannels.push("whatsapp");if(change.email)attemptChannels.push("email");if(agenda.changed)attemptChannels.push("agenda");
+ await write(data,{...lease,cursor:change.cursor,agendaKeys:agenda.keys,health:mergePushHealth(checked,{attemptAt,result:"pending",channels:attemptChannels})});
  const latest=await read(lease.companyId,data.slot);
  if(!latest.lease||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return {enabled:true,active:false};
  const channels=(["whatsapp","email"] as const).filter(channel=>change[channel]);
@@ -155,6 +170,7 @@ async function runInboxPushSlot(data:Awaited<ReturnType<typeof read>>,config:Non
  if(agenda.changed&&lease.keys&&latest.lease.includeAgenda)deliveries.push(sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload:{channel:"agenda",counts:agenda.counts}}));
  const results=await Promise.allSettled(deliveries);
  const result=results.some(r=>r.status==="fulfilled"&&r.value==="expired")?"expired":results.every(r=>r.status==="fulfilled"&&r.value==="accepted")?"accepted":"partial_or_failed";
+ if(result!=="expired")await recordHealth(data,lease,{attemptAt,result,channels:attemptChannels});
  if(result==="expired"){try{const stale=await read(lease.companyId,data.slot);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint)await write(stale,null);}catch{}}
  return {enabled:true,active:result!=="expired",newMessage:change.changed,newAgenda:agenda.changed,agendaUnavailable,result};
 }
@@ -163,7 +179,7 @@ export async function runInboxPush(){
  const config=pushConfig();
  if(!config){if(process.env.PROAR_INBOX_PUSH_OPERATOR){const devices=await readDevices(pushCompany());await Promise.all(devices.filter(row=>row.lease).map(row=>write(row,null)));}return {enabled:false};}
  const devices=await readDevices(pushCompany());
- const results=await Promise.allSettled(devices.map(data=>runInboxPushSlot(data,config)));
+ const results=await Promise.allSettled(devices.map(async data=>{const started=Date.now();try{return await runInboxPushSlot(data,config);}catch(error){if(data.lease)await recordHealth(data,data.lease,{checkedAt:started,check:"failed"});throw error;}}));
  return {enabled:true,active:results.some(r=>r.status==="fulfilled"&&r.value.active),devices:results.map(r=>r.status==="fulfilled"?r.value:{active:false,result:"failed"})};
 }
 
@@ -176,16 +192,17 @@ export async function testInboxPush(companyId:string,actor:string,endpoint:unkno
  if(eligibility!=="ready"||!lease)return eligibility==="rate_limited"?"rate_limited" as const:"inactive" as const;
  if(!lease.keys)return "inactive" as const;
  // Reserve the rate limit before sending, using the existing optimistic revision.
- await write(data,{...lease,lastTestAt:now});
+ await write(data,{...lease,lastTestAt:now,health:mergePushHealth(lease.health,{attemptAt:now,result:"pending",channels:["test"]})});
  const latest=await read(companyId,data.slot);
  if(!latest.lease||latest.lease.actor!==actor||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return "inactive" as const;
  try{
   const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload:{channel:"test"}});
+  if(result!=="expired")await recordHealth(data,lease,{attemptAt:now,result,channels:["test"]});
   if(result==="expired"){
    try{const stale=await read(companyId,data.slot);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint&&stale.lease.actor===actor)await write(stale,null);}catch{}
   }
   return result;
- }catch{return "failed" as const;}
+ }catch{await recordHealth(data,lease,{attemptAt:now,result:"failed",channels:["test"]});return "failed" as const;}
 }
 
 /** Best effort fast path. The same optimistic cursor is used by the periodic worker. */
@@ -198,10 +215,12 @@ async function notifyInboxInboundSlot(companyId:string,data:Awaited<ReturnType<t
   const {event,key}=candidate;
   // Prepare all data before claiming. A concurrent cron or webhook may win.
   const payload={...notificationPayload("whatsapp",lease.showDetails===true,{sender:event.name||event.phone,excerpt:event.mediaKind?({foto:"Foto recebida","áudio":"Áudio recebido","vídeo":"Vídeo recebido",documento:"Documento recebido"}[event.mediaKind]||"Anexo recebido"):event.text}),target:inboxConversationTarget(companyId,event.phone,requiredSecret("PROAR_TENANT_MASTER_KEY"))};
-  await write(data,{...lease,cursor:{...lease.cursor,wa:[...lease.cursor.wa,key].slice(-2000)}});
+  const attemptAt=Date.now();
+  await write(data,{...lease,cursor:{...lease.cursor,wa:[...lease.cursor.wa,key].slice(-2000)},health:mergePushHealth(lease.health,{attemptAt,result:"pending",channels:["whatsapp"]})});
   const latest=await read(companyId,data.slot);
   if(!latest.lease||latest.lease.actor!==lease.actor||latest.lease.endpoint!==lease.endpoint||latest.lease.started!==lease.started||latest.lease.until<=Date.now())return "inactive" as const;
-  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload});
+  const result=await sendInboxPush(lease.endpoint,config.key,config.subject,fetch,{keys:lease.keys,payload}).catch(async error=>{await recordHealth(data,lease,{attemptAt,result:"failed",channels:["whatsapp"]});throw error;});
+  if(result!=="expired")await recordHealth(data,lease,{attemptAt,result,channels:["whatsapp"]});
   if(result==="expired"){
    try{const stale=await read(companyId,data.slot);if(stale.lease?.started===lease.started&&stale.lease.endpoint===lease.endpoint&&stale.lease.actor===lease.actor)await write(stale,null);}catch{}
   }
