@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {commitJsonState} from "../lib/state-commit.ts";
-import {estimateWorkMaterials} from "../lib/work-material-estimate.ts";
+import {estimateWorkMaterials,emptyWorkMaterialPlanning} from "../lib/work-material-estimate.ts";
 import {mutateWorkExternalAccess} from "../lib/work-external-access.ts";
 const source=stripTypeScriptTypes(readFileSync(new URL("../app/api/work-projects/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const fixtureAccess={id:"fixture-access",name:"Engenheiro",role:"Engenheiro",username:"fixture",passwordHash:"a".repeat(64),active:true,createdAt:"2026-01-01T00:00:00Z"};
@@ -56,4 +56,14 @@ test("initial work screen loads persisted winner and rejects unconfirmed local s
  assert.match(page,/\(save.status===409\|\|save.ok&&saved.saved===true\)&&Array.isArray\(saved.state\?\.projects\)/);
  assert.match(page,/Outro aparelho inicializou as obras/);
  assert.match(page,/Não foi possível confirmar o cadastro inicial de obras/);
+});
+
+test("purchase coverage uses the same revision and validation gate as work planning",async()=>{
+ const f=fixture(),body={companyId:"test-company",baseRevision:3};
+ const project={...seed.projects[0],blocks:[{houses:5}],materialPlanning:{...emptyWorkMaterialPlanning(),materialCoverage:{pp:{reserved:2,incoming:3}}}};
+ const rejected=await f.put({...body,projects:[{...project,materialPlanning:{...project.materialPlanning,materialCoverage:{pp:{reserved:-1,incoming:3}}}}]});
+ assert.equal(rejected.status,422);assert.equal(f.writes(),0);
+ const result=await f.put({...body,projects:[project]});
+ assert.equal(result.status,200);assert.deepEqual(f.state().projects[0].materialPlanning.materialCoverage,{pp:{reserved:2,incoming:3}});
+ assert.equal((await f.put({...body,projects:[project]})).status,409);
 });
