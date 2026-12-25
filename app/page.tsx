@@ -991,7 +991,7 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
     </section></div>}
     <nav className="mobile-nav" aria-label="Navegação rápida" style={{"--proar-mobile-nav-items":mobileItems.length+1} as React.CSSProperties}>
       {mobileItems.map(({name,label,icon:Icon})=><button key={name} type="button" data-proar-brand-nav data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current===name?"active":""} onClick={()=>{setCurrent(name);close();}}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>)}
-      <button type="button" aria-controls="proar-modules-sidebar" aria-expanded={open} onClick={()=>{if(open)closeDrawer();else toggle();}}><Menu size={18} aria-hidden="true"/><span>Menu</span></button>
+      <button type="button" aria-controls="proar-modules-sidebar" aria-expanded={open} onClick={toggle}><Menu size={18} aria-hidden="true"/><span>Menu</span></button>
     </nav>
   </>;
 }
