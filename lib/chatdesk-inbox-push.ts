@@ -23,7 +23,7 @@ export function vapidHeader(endpoint:string,raw:string,subject:string,now=Date.n
 }
 export type PushSubscriptionKeys={p256dh:string;auth:string};
 export type InboxPreview={sender:string;subject?:string;excerpt?:string};
-export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview;target?:string}|{channel:"test"};
+export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview;target?:string}|{channel:"test"}|{channel:"agenda";counts:{today:number;upcoming:number;overdue:number}};
 export function validatePushSubscriptionKeys(raw:unknown):PushSubscriptionKeys{
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Chaves de inscrição inválidas.");
  const v=raw as Record<string,unknown>;
