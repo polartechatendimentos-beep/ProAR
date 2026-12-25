@@ -97,6 +97,7 @@ import "./proar-padrao-unico.css";
 import "./audit-visual-layout.css";
 import { SystemAppearanceSlot } from "@/components/SystemAppearance";
 import { GlobalMessageAlerts } from "@/components/GlobalMessageAlerts";
+import { agendaOrderNotices } from "@/lib/agenda-order-notices";
 import { ServiceOrderMobileList } from "@/components/ServiceOrderMobileList";
 import { ConnectivityBanner } from "@/components/ResponsivePrimitives";
 import { MobileToday } from "@/components/MobileToday";
@@ -174,7 +175,7 @@ import { EmployeeComplianceEditor } from "@/components/EmployeeComplianceEditor"
 import { technicianAbsence } from "@/lib/employee-absence";
 import { holidayName } from "@/lib/brazil-holidays";
 import { OverdueOrdersReview } from "@/components/OverdueOrdersReview";
-import { sidebarPinned, sidebarShowAll } from "@/lib/sidebar-favorites";
+import { sidebarPinned, sidebarShowAll, sidebarSearch, sidebarSearchMatches } from "@/lib/sidebar-favorites";
 import { pdvQuickPicks, pdvVisibleCatalog } from "@/lib/pdv-catalog-view";
 import { OperationsActionCenter } from "@/components/OperationsActionCenter";
 import { matchesDashboardOrderScope, matchesServiceOrderFilter, serviceOrderStage, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
@@ -904,12 +905,11 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
               <small>Nenhum registro encontrado nos dados carregados.</small>}
         </div>}
       </div>
-      {messageAlerts}
-      <div className="header-pending">
+      {messageAlerts?<div className="header-pending">{messageAlerts}</div>:<div className="header-pending">
         <span className="proar-visit-live" role="status">{visitAlertCount>0?`${visitAlertCount} lembrete(s) de agendamento`:""}</span>
         <button className="header-tool-button" aria-label={visitAlertCount?`Próximas ações: ${visitAlertCount} lembrete(s) de agendamento`:"Próximas ações"} title="Próximas ações e lembretes de agenda" aria-expanded={pendingOpen} onClick={()=>{setPendingOpen(value=>!value);setSearchOpen(false)}}><Bell size={16}/>{pendingItems.length>0&&<i>{Math.min(pendingItems.length,99)}</i>}</button>
         {pendingOpen&&<div className="header-popover pending-popover"><div className="header-popover-title"><b>Próximas ações</b><span>{pendingItems.length}</span></div>{pendingItems.length?<div className="header-result-list">{pendingItems.slice(0,10).map(item=><button key={item.id} className={item.tone} onClick={()=>{onPendingSelect(item);setPendingOpen(false)}}><b>{item.title}</b><span>{item.detail}</span><em>{item.module}</em></button>)}</div>:<small>Nenhuma pendência identificada.</small>}</div>}
-      </div>
+      </div>}
       <button className={`header-tool-button sync-state ${online?"online":"offline"}`} aria-label={online?"Atualizar dados":"Sem conexão"} title={online?"Atualizar dados do banco":"Sem conexão"} disabled={!online||syncing} onClick={onPull}><RefreshCw size={16} className={syncing?"spin":""}/></button>
       </div>
       <div className="profile"><div className="profile-avatar">{userName.split(" ").map(word => word[0]).slice(0,2).join("").toUpperCase()}<span /></div><div><strong>{userName}</strong><small>{userRole}</small></div></div>
@@ -920,6 +920,16 @@ function Header({ title, subtitle, currentModule, onMenu, searchItems, pendingIt
 
 function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, entitledModules }: { current: string; setCurrent: (s: string) => void; open: boolean; toggle: () => void; close: () => void; permissions?: string[]; role?: string; entitledModules?: string[] }) {
   const [versionOpen,setVersionOpen]=useState(false);
+  const [navQuery,setNavQuery]=useState("");
+  const drawerRef=useRef<HTMLElement>(null);
+  const closeRef=useRef<HTMLButtonElement>(null);
+  const closeDrawer=()=>{setNavQuery("");close();};
+  useEffect(()=>{
+    if(!open||!window.matchMedia("(max-width:800px)").matches)return;
+    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    const frame=requestAnimationFrame(()=>closeRef.current?.focus());
+    return ()=>{cancelAnimationFrame(frame);if(previous?.isConnected)previous.focus({preventScroll:true});};
+  },[open]);
   const [selectedVersion,setSelectedVersion]=useState(CURRENT_PROAR_RELEASE.version);
   const selectedRelease=PROAR_RELEASES.find(item=>item.version===selectedVersion)??CURRENT_PROAR_RELEASE;
   const noteClass=(type:ReleaseNoteType)=>type.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -935,7 +945,11 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
   const [showAllStored,setShowAllStored]=useState(()=>{try{return typeof window!=="undefined"&&window.localStorage.getItem("proar:nav:show-all")==="1";}catch{return false;}});
   const showAll = sidebarShowAll(showAllStored, current, pinnedNames);
   const toggleShowAll=()=>{const next=!showAll;setShowAllStored(next);try{window.localStorage.setItem("proar:nav:show-all",next?"1":"0");}catch{/* armazenamento indisponível */}};
-  const renderNavItem=({icon: Icon, name, badge}: NavItem) => <button key={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); close(); }}>
+  const searching=open&&Boolean(navQuery.trim());
+  const searchResults=searching?sidebarSearch(navGroups.flatMap(group=>group.items),navQuery,allowed):[];
+  const showAutomation=role==="Administrador"&&(!searching||sidebarSearchMatches("Automação Inteligente",navQuery));
+  const showTasks=!searching||sidebarSearchMatches("Minhas tarefas automáticas",navQuery);
+  const renderNavItem=({icon: Icon, name, badge}: NavItem) => <button key={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); closeDrawer(); }}>
           <span className="nav-icon"><Icon size={17} strokeWidth={1.9}/></span><span className="nav-label" title={name}>{name}</span>{badge && <em>{badge}</em>}
         </button>;
   const mobileItems = (/t[eé]cnico/i.test(role || "")
@@ -947,21 +961,22 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
     : [home,agenda,os,pdv]
   ).filter(item=>allowed(item.name)).slice(0,4);
   return <>
-    {open && <button className="backdrop" aria-label="Fechar menu" onClick={close} />}
-    <aside id="proar-modules-sidebar" className={`sidebar ${open ? "open" : ""}`}>
-      <button type="button" className="proar-mobile-menu-close" aria-label="Fechar menu principal" onClick={close}><X size={20}/></button>
-      <div className="brand"><div className="brand-mark brand-logo"><img src="/brand/proar-system-512.png?v=20261015" alt="Ícone ProAR"/></div><div className="brand-copy"><strong>ProAR</strong><small>GESTÃO DE SERVIÇOS</small><em>BY TAV's</em></div></div>
+    {open && <button className="backdrop" aria-label="Fechar menu" onClick={closeDrawer} />}
+    <aside ref={drawerRef} id="proar-modules-sidebar" className={`sidebar ${open ? "open" : ""}`} onKeyDown={event=>{if(!open||!window.matchMedia("(max-width:800px)").matches)return;if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeDrawer();}else if(event.key==="Tab"){const focusable=Array.from(drawerRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]),a[href],input:not([disabled])")??[]).filter(item=>item.getClientRects().length>0&&item.tabIndex>=0);const first=focusable[0],last=focusable.at(-1);if(first&&last&&event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(first&&last&&!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}}>
+      <div className="brand"><div className="brand-mark brand-logo"><img src="/brand/proar-system-512.png?v=20261015" alt="Ícone ProAR"/></div><div className="brand-copy"><strong>ProAR</strong><small>GESTÃO DE SERVIÇOS</small><em>BY TAV's</em></div><button type="button" className="proar-mobile-menu-close" aria-label="Fechar menu principal" ref={closeRef} onClick={closeDrawer}><X size={20}/></button></div>
       <nav aria-label="Módulos do ProAR completo">
+        {open&&<div className="proar-mobile-module-search"><label><Search size={17} aria-hidden="true"/><input type="search" value={navQuery} onChange={event=>setNavQuery(event.target.value)} placeholder="Buscar módulo..." aria-label="Buscar módulo do menu"/></label>{navQuery&&<button type="button" aria-label="Limpar busca de módulos" onClick={()=>setNavQuery("")}><X size={16}/></button>}</div>}
+        {searching?<div className="nav-group proar-nav-search-results"><p role="status">{searchResults.length+Number(showAutomation)+Number(showTasks)} resultado(s)</p>{searchResults.map(renderNavItem)}{!searchResults.length&&!showAutomation&&!showTasks&&<span className="proar-nav-search-empty">Nenhum módulo encontrado.</span>}</div>:<>
         {pinnedItems.length>0&&<div className="nav-group nav-pinned"><p>PRINCIPAIS</p>{pinnedItems.map(renderNavItem)}</div>}
         {otherCount>0&&<div className="nav-group nav-show-all-group"><button type="button" className="nav-show-all" aria-expanded={showAll} aria-controls="proar-nav-all" onClick={toggleShowAll}><span className="nav-icon">{showAll?<ChevronDown size={17}/>:<ChevronRight size={17}/>}</span><span>{showAll?"Recolher módulos":`Todos os módulos (${otherCount})`}</span></button></div>}
         <div id="proar-nav-all" hidden={!showAll}>{navGroups.map(group => { const visibleItems = group.items.filter(item => allowed(item.name)&&!pinnedNames.includes(item.name)); return visibleItems.length ? <div className="nav-group" key={group.label}>
         <p>{group.label}</p>
         {visibleItems.map(renderNavItem)}
-      </div> : null; })}</div></nav>
-      {role==="Administrador"&&<div className="nav-group"><p>Automações</p><button type="button" onClick={()=>{window.location.assign("/automacoes");}}><span className="nav-icon"><Zap size={17}/></span><span>Automação Inteligente</span></button></div>}
-      <div className="nav-group"><p>Minhas atividades</p><button type="button" onClick={()=>window.location.assign("/automacoes/minhas-tarefas")}><span className="nav-icon"><ClipboardList size={17}/></span><span>Minhas tarefas automáticas</span></button></div>
-      <div className="help-card"><div><Headphones size={17}/></div><strong>Suporte ProAR</strong><p>Conte com a nossa equipe sempre que precisar.</p><button>Falar com especialista <ArrowRight size={12}/></button></div>
-      <div className="secure"><ShieldCheck size={13}/><span>Ambiente seguro</span><button type="button" className="version-button" onClick={()=>setVersionOpen(true)} title="Ver novidades desta versão">v{CURRENT_PROAR_RELEASE.version}</button></div>
+      </div> : null; })}</div></>}</nav>
+      {showAutomation&&<div className="nav-group"><p>Automações</p><button type="button" onClick={()=>{window.location.assign("/automacoes");}}><span className="nav-icon"><Zap size={17}/></span><span>Automação Inteligente</span></button></div>}
+      {showTasks&&<div className="nav-group"><p>Minhas atividades</p><button type="button" onClick={()=>window.location.assign("/automacoes/minhas-tarefas")}><span className="nav-icon"><ClipboardList size={17}/></span><span>Minhas tarefas automáticas</span></button></div>}
+      {!searching&&<div className="help-card"><div><Headphones size={17}/></div><strong>Suporte ProAR</strong><p>Conte com a nossa equipe sempre que precisar.</p><button>Falar com especialista <ArrowRight size={12}/></button></div>}
+      {!searching&&<div className="secure"><ShieldCheck size={13}/><span>Ambiente seguro</span><button type="button" className="version-button" onClick={()=>setVersionOpen(true)} title="Ver novidades desta versão">v{CURRENT_PROAR_RELEASE.version}</button></div>}
     </aside>
     {versionOpen&&<div className="version-modal-layer" role="dialog" aria-modal="true" aria-label="Novidades do ProAR"><button className="version-modal-backdrop" aria-label="Fechar histórico de versões" onClick={()=>setVersionOpen(false)}/><section className="version-modal">
       <header><div><span><Sparkles size={14}/> NOVIDADES DO PROAR</span><h2>Versão {selectedRelease.version}</h2><p>{selectedRelease.title} • {selectedRelease.date}</p></div><button type="button" aria-label="Fechar" onClick={()=>setVersionOpen(false)}><X size={18}/></button></header>
@@ -6931,6 +6946,7 @@ export default function Home() {
     return()=>{window.clearInterval(timer);window.removeEventListener("focus",tick);};
   },[agendaAlertsEnabled]);
   const visitAlerts=useMemo(()=>agendaAlertsEnabled&&alertClock?dueVisitAlerts(serviceOrders,alertClock):[],[agendaAlertsEnabled,serviceOrders,alertClock]);
+  const agendaNoticeRows=useMemo(()=>agendaAlertsEnabled&&alertClock?agendaOrderNotices(serviceOrders,alertClock):[],[agendaAlertsEnabled,serviceOrders,alertClock]);
   const [certificateValidTo,setCertificateValidTo]=useState("");
   useEffect(()=>{
     if(!authenticatedUser)return;
@@ -6989,7 +7005,7 @@ export default function Home() {
   return <CustomerHierarchyProvider customers={customerRecords} records={moduleRecords["Unidades e setores"] ?? []} equipment={(moduleRecords.Equipamentos ?? []) as unknown as Record<string,unknown>[]} orders={serviceOrders as unknown as Record<string,unknown>[]}><div className={`app-shell ${mobileExperience?"mobile-operation-policy mobile-dedicated-experience":"proar-full-system has-mobile-nav"}`}>{!selectedOrder&&<CompanyReportLetterhead company={activeCompany}/>}<a className="proar-skip-link" href="#conteudo-principal">Pular para o conteúdo</a><ConnectivityBanner/><ChatGPTAssistant/>
     <div data-testid="proar-sidebar"><Sidebar current={current} setCurrent={setCurrent} open={menuOpen} toggle={()=>setMenuOpen(value=>!value)} close={() => setMenuOpen(false)} permissions={authenticatedUser.permissions} role={authenticatedUser.role} entitledModules={effectiveEntitledModules}/></div>
     <main id="conteudo-principal" tabIndex={-1} className="main" data-proar-brand={moduleBrandTone(current)}>
-      <Header currentModule={current} title={current === "Painel inicial" ? `Olá, ${authenticatedUser.displayName.split(" ")[0]}` : titles[current] || current} subtitle={subtitles[current] || "Controle integrado da sua operação."} onMenu={() => setMenuOpen(true)} onNew={openNew} searchItems={globalSearchItems} pendingItems={pendingItems} visitAlertCount={visitAlerts.length} onSearchSelect={openGlobalSearch} onPendingSelect={openPending} userName={authenticatedUser.displayName} userRole={authenticatedUser.role ?? "Utilizador"} onSwitchUser={logout} online={online} syncing={syncing} onPull={() => void pullFromDatabase()} onPush={() => void pushToDatabase()} messageAlerts={activeCompany.id&&(authenticatedUser.role==="Administrador"||["clientes.visualizar","os.visualizar","financeiro.visualizar"].some(permission=>authenticatedUser.permissions?.includes(permission)||authenticatedUser.permissions?.includes("*")))?<GlobalMessageAlerts key={JSON.stringify([activeCompany.id,authenticatedUser.username])} companyId={activeCompany.id} online={online}/>:undefined}/>
+      <Header currentModule={current} title={current === "Painel inicial" ? `Olá, ${authenticatedUser.displayName.split(" ")[0]}` : titles[current] || current} subtitle={subtitles[current] || "Controle integrado da sua operação."} onMenu={() => setMenuOpen(true)} onNew={openNew} searchItems={globalSearchItems} pendingItems={pendingItems} visitAlertCount={visitAlerts.length} onSearchSelect={openGlobalSearch} onPendingSelect={openPending} userName={authenticatedUser.displayName} userRole={authenticatedUser.role ?? "Utilizador"} onSwitchUser={logout} online={online} syncing={syncing} onPull={() => void pullFromDatabase()} onPush={() => void pushToDatabase()} messageAlerts={activeCompany.id?<GlobalMessageAlerts key={JSON.stringify([activeCompany.id,authenticatedUser.username])} companyId={activeCompany.id} online={online} agendaAllowed={canNavigateModule("Ordens de serviço",authenticatedUser,effectiveEntitledModules)} agendaReady={Boolean(agendaAlertsEnabled&&alertClock)} agendaRows={agendaNoticeRows} messageAccess={authenticatedUser.role==="Administrador"||["clientes.visualizar","os.visualizar","financeiro.visualizar"].some(permission=>authenticatedUser.permissions?.includes(permission)||authenticatedUser.permissions?.includes("*"))} pendingItems={pendingItems.filter(item=>canNavigateModule(item.module,authenticatedUser,effectiveEntitledModules))} onPendingSelect={openPending}/>:undefined}/>
       {syncPhase !== "idle" && <div className={`sync-progress ${syncPhase}`} role="status" aria-label={syncPhase === "complete" ? "Dados atualizados" : "Sincronizando dados"}><i/></div>}
       {databaseMode !== "online" && <div className={`database-contingency ${databaseMode}`} role="status">
         <AlertTriangle size={16}/>

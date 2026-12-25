@@ -10,3 +10,12 @@
 @media(max-width:600px){.panel{position:fixed;top:70px;right:12px}}
 .flash{position:absolute;top:calc(100% + 8px);right:0;z-index:61;display:flex;align-items:center;gap:7px;white-space:nowrap;padding:9px 11px;border:1px solid #287b8f;border-radius:9px;background:#103047;color:#f0fbff;box-shadow:0 10px 25px #07172655;font:inherit;font-size:12px;cursor:pointer}
 @media(max-width:600px){.flash{position:fixed;top:70px;right:12px}}
+
+.noticeFilters{display:flex;flex-wrap:wrap;gap:5px}.noticeFilters button{display:flex;align-items:center;gap:4px;font-size:12px;min-height:34px}.noticeFilters button[aria-pressed=true]{border-color:#40c8e2;box-shadow:inset 0 -2px #40c8e2}.noticeFilters button[data-channel=agenda]{border-inline-start:3px solid #f59e0b}.noticeFilters button[data-channel=pending]{border-inline-start:3px solid #8b5cf6}
+.noticeList{display:grid;gap:5px;max-height:220px;overflow:auto}.noticeList button{display:grid;width:100%;text-align:left;gap:3px}.noticeList button[data-tone=red]{border-inline-start:3px solid #ef4444}.noticeList button[data-tone=amber]{border-inline-start:3px solid #f59e0b}.noticeList button[data-tone=blue]{border-inline-start:3px solid #38bdf8}
+.pushSettings{border-top:1px solid var(--line,#53758d);padding-top:8px}.pushSettings summary{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer;font-weight:600}.pushSettings section{display:grid;gap:8px}.pushSettings label{display:flex;gap:8px;align-items:flex-start}.pushSettings button{min-height:44px;max-width:100%;white-space:normal}.pushSettings p{margin:0}
+.panel{width:min(360px,calc(100vw - 24px));max-height:min(75dvh,660px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:600px){.panel{top:104px;left:12px;right:12px;margin:0 auto;width:auto;max-width:420px;max-height:calc(100dvh - 120px)}.panel button{min-height:44px}}
+
+.noticeFilters button[data-channel=today]{border-inline-start:3px solid #38bdf8}.noticeFilters button[data-channel=overdue]{border-inline-start:3px solid #ef4444}
+.noticeFilters button[aria-pressed=true]{font-weight:700}.noticeList button small{overflow-wrap:anywhere}

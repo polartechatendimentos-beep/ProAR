@@ -23,7 +23,7 @@ export function vapidHeader(endpoint:string,raw:string,subject:string,now=Date.n
 }
 export type PushSubscriptionKeys={p256dh:string;auth:string};
 export type InboxPreview={sender:string;subject?:string;excerpt?:string};
-export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview;target?:string}|{channel:"test"};
+export type InboxPushPayload={channel:"whatsapp"|"email";preview?:InboxPreview;target?:string}|{channel:"test"}|{channel:"agenda";counts:{today:number;upcoming:number;overdue:number}};
 export function validatePushSubscriptionKeys(raw:unknown):PushSubscriptionKeys{
  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Chaves de inscrição inválidas.");
  const v=raw as Record<string,unknown>;
@@ -55,12 +55,28 @@ export function encryptPushPayload(keys:PushSubscriptionKeys,payload:InboxPushPa
  const rs=Buffer.alloc(4);rs.writeUInt32BE(4096);
  return Buffer.concat([salt,rs,Buffer.from([pub.length]),pub,encrypted]);
 }
-export async function sendInboxPush(endpoint:string,privateKey:string,subject:string,fetcher:typeof fetch=fetch,details?:{keys:PushSubscriptionKeys;payload:InboxPushPayload}){
+/** Retry only a provider's explicit refusal, not a timeout or uncertain transport result. */
+export function pushRetryDelay(response:Pick<Response,"status"|"headers">,now=Date.now()):number|null{
+ if(response.status!==429&&response.status!==503)return null;
+ const header=response.headers.get("retry-after");
+ if(!header)return response.status===429?250:null;
+ const value=header.trim();
+ const ms=/^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-now;
+ return Number.isFinite(ms)&&ms>=0&&ms<=2000?ms:null;
+}
+export async function sendInboxPush(endpoint:string,privateKey:string,subject:string,fetcher:typeof fetch=fetch,details?:{keys:PushSubscriptionKeys;payload:InboxPushPayload;retryGuard?:()=>Promise<boolean>}){
  const url=safePushEndpoint(endpoint);
  const headers:Record<string,string>={Authorization:vapidHeader(url,privateKey,subject),TTL:"120",Urgency:"normal",Topic:details?"proar-"+details.payload.channel:"proar-inbox"};
  const body=details?Uint8Array.from(encryptPushPayload(details.keys,details.payload)):undefined;
  if(body){headers["Content-Encoding"]="aes128gcm";headers["Content-Type"]="application/octet-stream";}
- const response=await fetcher(url,{method:"POST",headers,body,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
+ const send=()=>fetcher(url,{method:"POST",headers,body,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)});
+ let response=await send();
+ const retryDelay=pushRetryDelay(response);
+ if(retryDelay!==null&&details?.retryGuard){
+  if(response.body)await response.body.cancel().catch(()=>{});
+  if(retryDelay>0)await new Promise<void>(resolve=>setTimeout(resolve,retryDelay));
+  if(await details.retryGuard().catch(()=>false))response=await send();
+ }
  if(response.status===404||response.status===410)return "expired" as const;
  if(!response.ok)throw Error("Push não confirmado.");
  return "accepted" as const;

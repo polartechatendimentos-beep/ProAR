@@ -4,12 +4,15 @@ import {runInNewContext} from "node:vm";
 import {stripTypeScriptTypes} from "node:module";
 import {createHash,createECDH,randomBytes} from "node:crypto";
 import {safePushEndpoint,pushKeys,changedInbox,validatePushSubscriptionKeys,allowedPushOperator,inboxInboundKey,selectImmediateInbound,inboxConversationTarget} from "../lib/chatdesk-inbox-push.ts";
+import {PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours} from "../lib/inbox-push-devices.ts";
+import {mergePushHealth,publicPushHealth} from "../lib/inbox-push-health.ts";
 const source=stripTypeScriptTypes(await readFile(new URL("../lib/chatdesk-inbox-push-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const company="fixture-company",actor="admin",endpoint="https://fcm.googleapis.com/fcm/send/test-device-123";
 // getPrivateKey() drops a leading zero byte about once in 300 keys; pushKeys needs 32.
 const key=createECDH("prime256v1");do key.generateKeys();while(key.getPrivateKey().length!==32);
 const client=createECDH("prime256v1");client.generateKeys();
 const subscription={p256dh:client.getPublicKey().toString("base64url"),auth:randomBytes(16).toString("base64url")};
+const rows=new Map(),firstSlot="inbox-push:"+createHash("sha256").update(company).digest("hex");
 let stored=null,failSave=false,failRead=false,failReadAfterWrite=false,failMail=false,queueReads=0;
 const cookie={name:"webmail-fixture",value:"opaque-test-value"};
 class FixtureMail {
@@ -18,13 +21,13 @@ class FixtureMail {
  async mailboxOpen(){this.mailbox={uidValidity:123,uidNext:10};}
  close(){}
 }
-const api=runInNewContext(source+"\n({registerInboxPush,inboxPushStatus,InboxPushRegistrationError})",{
+const api=runInNewContext(source+"\n({registerInboxPush,inboxPushStatus,revokeInboxPushDevice,InboxPushRegistrationError})",{
  createHash,process:{env:{PROAR_PRIMARY_COMPANY_ID:company,PROAR_INBOX_PUSH_OPERATOR:actor,PROAR_INBOX_PUSH_ENABLED:"true",PROAR_INBOX_PUSH_PRIVATE_KEY:key.getPrivateKey().toString("base64url"),PROAR_INBOX_PUSH_SUBJECT:"mailto:fixture@example.com"}},
- pushKeys,safePushEndpoint,validatePushSubscriptionKeys,allowedPushOperator,changedInbox,inboxInboundKey,selectImmediateInbound,inboxConversationTarget,
+ pushKeys,safePushEndpoint,validatePushSubscriptionKeys,allowedPushOperator,changedInbox,inboxInboundKey,selectImmediateInbound,inboxConversationTarget,PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,mergePushHealth,publicPushHealth,
  requiredSecret:()=> "fixture-secret-for-push-test-only",assertActiveWhatsAppCompany:async id=>assert.equal(id,company),
  chatDb:async()=>({url:"https://db.invalid",key:"fixture"}),tenantHeaders:()=>({}),
- databaseFetch:async()=>({ok:!failRead,json:async()=>stored?[{payload:structuredClone(stored)}]:[]}),
- commitJsonState:async(_fetch,_url,_headers,_id,_previous,payload)=>{if(failSave)return {ok:false};stored=structuredClone(payload);if(failReadAfterWrite)failRead=true;return {ok:true};},
+ databaseFetch:async url=>{const id=new URL(url).searchParams.get("id")?.slice(3);const row=rows.get(id);return {ok:!failRead,json:async()=>row?[{payload:structuredClone(row)}]:[]};},
+ commitJsonState:async(_fetch,_url,_headers,id,previous,payload)=>{if(failSave||JSON.stringify(rows.get(id)??null)!==JSON.stringify(previous??null))return {ok:false};rows.set(id,structuredClone(payload));if(id===firstSlot)stored=structuredClone(payload);if(failReadAfterWrite)failRead=true;return {ok:true};},
  encryptTenantSecret:v=>v,decryptTenantSecret:v=>v,readWebmailAccounts:items=>items.length?new Map([["fixture",{name:cookie.name,id:"box",login:{}}]]):new Map(),ImapFlow:FixtureMail,
  listFullVisibleChats:async()=>{queueReads++;throw Error("queue unavailable in fixture");},chatSectors:[],AbortSignal,
 });
@@ -67,3 +70,15 @@ assert.deepEqual(stored,storedOnce,"Transport retry must not rewrite an already 
 await assert.rejects(()=>register(false,false,Date.now()+600000,subscription,id),e=>e.code==="save_unconfirmed");
 await assert.rejects(()=>register(false,true,Date.now()+600000,subscription,"bad-id"),e=>e.code==="invalid_registration");
 console.log("Push: confirmação persistida, restauração e falhas de inscrição.");
+
+const computer="https://fcm.googleapis.com/fcm/send/test-computer-456",third="https://fcm.googleapis.com/fcm/send/test-third-789";
+const cellBefore=structuredClone(stored);
+const otherDevice=await api.registerInboxPush(company,actor,computer,[],false,Date.now()+10*3600000,subscription,false,undefined,false,8);
+assert.equal(otherDevice.active,true);assert.equal(otherDevice.activeDevices,2);assert.equal(otherDevice.durationHours,8);
+assert.equal(otherDevice.deviceKey,createHash("sha256").update(computer).digest("hex"));
+assert.deepEqual(stored,cellBefore,"registering computer must not rewrite the phone slot");
+assert.equal((await api.inboxPushStatus(company,actor,createHash("sha256").update(endpoint).digest("hex"))).active,true);
+await assert.rejects(()=>api.registerInboxPush(company,actor,third,[],false,Date.now()+3600000,subscription,false),e=>e.code==="device_limit");
+assert.equal((await api.revokeInboxPushDevice(company,actor,computer)).active,false);
+assert.equal((await api.inboxPushStatus(company,actor,createHash("sha256").update(endpoint).digest("hex"))).active,true);
+assert.deepEqual(stored,cellBefore,"revoking the computer leaves the phone's lease unchanged");

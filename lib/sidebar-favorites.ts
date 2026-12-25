@@ -30,3 +30,26 @@ export function sidebarPinned(role: string | undefined, allModules: string[], al
 export function sidebarShowAll(stored: boolean, current: string, pinned: string[]): boolean {
   return stored || !pinned.includes(current);
 }
+
+
+const MENU_ALIASES:Record<string,readonly string[]>={
+ "Painel inicial":["inicio","dashboard"],
+ "Ordens de serviço":["os","ordem","ordens"],
+ "Vendas":["pdv","caixa"],
+ "Base Técnica":["acervo","manual"],
+ "PMOC e conformidade":["preventiva","pmoc"],
+ "Automação Inteligente":["automacao","fluxos"],
+ "Minhas tarefas automáticas":["tarefas"],
+};
+const menuSearchText=(value:string)=>value.normalize("NFD").replace(/\p{Diacritic}/gu,"").trim().toLowerCase().replace(/\s+/g," ");
+/** Local search of names, always filtered by the caller's existing permission check. */
+export function sidebarSearchMatches(name:string,query:string):boolean{
+ const needle=menuSearchText(query);
+ if(!needle)return true;
+ const aliases=MENU_ALIASES[name]??[];
+ if(needle==="os"||needle==="pdv")return aliases.includes(needle);
+ return needle.split(" ").every(token=>[menuSearchText(name),...aliases].some(value=>value.includes(token)));
+}
+export function sidebarSearch<T extends {name:string}>(items:readonly T[],query:string,allowed:(name:string)=>boolean):T[]{
+ return items.filter(item=>allowed(item.name)&&sidebarSearchMatches(item.name,query));
+}

@@ -126,11 +126,15 @@ self.addEventListener("push", event => {
   const sender=channel?clean(payload?.preview?.sender,80):"";
   const detail=channel==="WhatsApp"?clean(payload?.preview?.excerpt,160):channel==="E-mail"?clean(payload?.preview?.subject,120):"";
   const test=payload?.channel==="test";
-  const title=test?"ProAR • Teste de notificação":channel?"ProAR • "+channel:"ProAR • Atendimento";
-  const body=test?"Se você recebeu este aviso, a entrega de notificações chegou a este aparelho.":sender?[sender,detail].filter(Boolean).join(" — "):channel?"Nova mensagem. Abra a Central para conferir.":"Nova mensagem no WhatsApp ou e-mail. Abra a Central para conferir.";
-  event.waitUntil(self.registration.showNotification(title,{body,icon:"/icon-192.png",badge:"/icon-192.png",tag:test?"proar-push-test":channel==="WhatsApp"?"proar-whatsapp":channel==="E-mail"?"proar-email":"proar-inbox",renotify:true,data:{kind:"proar-inbox",channel:channel==="WhatsApp"?"whatsapp":channel==="E-mail"?"email":"",target:channel==="WhatsApp"&&typeof payload?.target==="string"&&/^[a-f0-9]{64}$/.test(payload.target)?payload.target:""}}));
+  const agenda=payload?.channel==="agenda";
+  const n=value=>Number.isSafeInteger(value)&&value>=0?Math.min(value,999):0;
+  const agendaSummary=agenda?[n(payload.counts?.today)?n(payload.counts.today)+" OS de hoje":"",n(payload.counts?.upcoming)?n(payload.counts.upcoming)+" próximas":"",n(payload.counts?.overdue)?n(payload.counts.overdue)+" horários vencidos":""].filter(Boolean).join(" • "):"";
+  const title=test?"ProAR • Teste de notificação":agenda?"ProAR • Ordens de serviço":channel?"ProAR • "+channel:"ProAR • Atendimento";
+  const body=test?"Se você recebeu este aviso, a entrega de notificações chegou a este aparelho.":agenda?(agendaSummary||"Confira a agenda de serviços.") :sender?[sender,detail].filter(Boolean).join(" — "):channel?"Nova mensagem. Abra a Central para conferir.":"Nova mensagem no WhatsApp ou e-mail. Abra a Central para conferir.";
+  event.waitUntil(self.registration.showNotification(title,{body,icon:"/icon-192.png",badge:"/icon-192.png",tag:test?"proar-push-test":agenda?"proar-agenda":channel==="WhatsApp"?"proar-whatsapp":channel==="E-mail"?"proar-email":"proar-inbox",renotify:true,data:{kind:agenda?"proar-agenda":"proar-inbox",channel:channel==="WhatsApp"?"whatsapp":channel==="E-mail"?"email":"",target:channel==="WhatsApp"&&typeof payload?.target==="string"&&/^[a-f0-9]{64}$/.test(payload.target)?payload.target:""}}));
 });
 self.addEventListener("notificationclick", event => {
+  if(event.notification.data?.kind==="proar-agenda"){event.notification.close();event.waitUntil((async()=>{const url=new URL("/?tab=agenda",self.location.origin);const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});const existing=windows.find(client=>new URL(client.url).origin===self.location.origin&&new URL(client.url).pathname==="/");if(existing){try{const navigated=await existing.navigate(url.href);if(navigated)return navigated.focus();}catch{}}return self.clients.openWindow(url.href);})());return;}
   if(event.notification.data?.kind!=="proar-inbox")return;
   event.notification.close();
   event.waitUntil((async()=>{

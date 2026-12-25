@@ -104,10 +104,10 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 @media(max-width:800px){
  .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open,
  .app-shell.mobile-dedicated-experience #proar-modules-sidebar.sidebar.open{
-  position:fixed!important;inset:0 auto 0 0!important;width:min(340px,calc(100vw - 28px))!important;max-width:100%!important;height:100dvh!important;max-height:100dvh!important;box-sizing:border-box!important;z-index:120!important;transform:translateX(0)!important;overflow-y:auto!important;overscroll-behavior:contain;padding-top:env(safe-area-inset-top)!important;padding-bottom:calc(24px + env(safe-area-inset-bottom))!important;border-radius:0 16px 16px 0!important
+  position:fixed!important;inset:0 auto 0 0!important;width:min(340px,calc(100vw - 28px))!important;max-width:100%!important;height:100dvh!important;max-height:100dvh!important;box-sizing:border-box!important;z-index:1001!important;transform:translateX(0)!important;overflow-y:auto!important;overscroll-behavior:contain;padding-top:env(safe-area-inset-top)!important;padding-bottom:calc(24px + env(safe-area-inset-bottom))!important;border-radius:0 16px 16px 0!important
  }
  .app-shell.proar-full-system.has-mobile-nav .backdrop,
- .app-shell.mobile-dedicated-experience .backdrop{display:block!important;position:fixed!important;inset:0!important;z-index:119!important;border:0!important;background:rgba(0,10,18,.72)!important;backdrop-filter:blur(3px)}
+ .app-shell.mobile-dedicated-experience .backdrop{display:block!important;position:fixed!important;inset:0!important;z-index:1000!important;border:0!important;background:rgba(0,10,18,.72)!important;backdrop-filter:blur(3px)}
  .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-menu-close{display:grid!important;place-items:center;position:absolute;top:calc(8px + env(safe-area-inset-top));right:8px;z-index:2;width:44px;height:44px;border:1px solid var(--ux-border,#315568);border-radius:10px;background:var(--ux-card,#0c2937);color:var(--ux-text,#e4f5ff);cursor:pointer}
  .app-shell #proar-modules-sidebar.sidebar.open .brand{padding-right:60px!important;min-height:64px!important;flex-shrink:0}
  .app-shell #proar-modules-sidebar.sidebar.open .nav-group button{min-height:44px;max-width:100%;box-sizing:border-box}
@@ -336,3 +336,86 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
 .app-shell .houses-app .houses-toolbar{flex-wrap:wrap}
 .app-shell .houses-app .houses-toolbar select{min-width:0;max-width:100%}
 @media (max-width:767px){.app-shell .houses-app .work-priority-list{grid-template-columns:minmax(0,1fr)}.app-shell .houses-app .work-priority-list article button{min-height:44px}}
+
+/* Phone ERP: the drawer must sit above the sticky header (z-index 500).
+   Keep the existing theme and a compact, readable header with full touch targets. */
+@media screen and (max-width:800px){
+ html body .app-shell.proar-full-system.has-mobile-nav .main>.topbar.topbar-user-only{
+  display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;
+  gap:4px 8px!important;padding:6px 8px!important;margin:6px 8px 0!important;height:auto!important;min-height:0!important;max-width:calc(100% - 16px)!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline{
+  min-width:0!important;max-width:100%!important;flex:1 1 156px!important;gap:6px!important;align-items:center!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline-copy{
+  flex:1 1 auto!important;min-width:0!important;max-width:100%!important;display:block!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline-copy>.eyebrow{
+  display:none!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline-copy>h1{
+  display:flex!important;align-items:center!important;gap:6px!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow:visible!important;
+  font-family:var(--proar-ui-font,Inter,sans-serif)!important;font-size:clamp(15px,4vw,18px)!important;line-height:1.2!important;letter-spacing:0!important;margin:0!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .proar-module-title-text{min-width:0;overflow-wrap:anywhere;word-break:normal}
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .proar-module-title-icon{width:26px!important;height:26px!important;min-width:26px!important;flex:0 0 26px}
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline-copy>p{display:none!important}
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .top-actions.top-actions-user-only{
+  min-width:0!important;max-width:100%!important;flex:0 1 auto!important;display:flex!important;flex-wrap:wrap!important;justify-content:flex-end!important;gap:4px!important;padding:0!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .header-action-group{
+  display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:4px!important;min-width:0!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only :is(.menu-toggle,.header-tool-button){
+  width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;flex:0 0 auto!important;padding:0!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open{
+  width:min(360px,100vw)!important;max-width:100vw!important;padding-top:0!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open>.brand{
+  position:sticky!important;top:0!important;z-index:3!important;padding:calc(8px + env(safe-area-inset-top)) 60px 8px 12px!important;min-height:calc(64px + env(safe-area-inset-top))!important;background:var(--ux-rail,#061a32)!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open .brand-copy{min-width:0;overflow-wrap:anywhere;line-height:1.2}
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open .proar-mobile-menu-close{
+  position:absolute!important;top:calc(10px + env(safe-area-inset-top))!important;right:8px!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open .nav-group{
+  padding:2px 8px!important;margin:0!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open .nav-group button{
+  width:100%!important;min-height:44px!important;height:auto!important;padding:5px 9px!important;margin:1px 0!important;gap:8px!important;
+  font-family:var(--proar-ui-font,Inter,sans-serif)!important;font-size:14px!important;font-weight:500;line-height:1.25!important;text-align:left!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open .nav-group button>span:nth-child(2){
+  flex:1 1 auto;min-width:0;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;
+ }
+}
+@media screen and (max-width:480px){
+ html body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar.sidebar.open{
+  width:100vw!important;max-width:100vw!important;border-radius:0!important;border-right:0!important;
+ }
+}
+@media screen and (max-width:360px){
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline{flex-basis:100%!important}
+ html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .top-actions.top-actions-user-only{margin-left:auto!important}
+}
+
+/* Busca no menu do celular: local, sem consultas ao servidor. */
+.proar-mobile-module-search{display:none}
+@media screen and (max-width:800px){
+ html:has(.app-shell #proar-modules-sidebar.sidebar.open),body:has(.app-shell #proar-modules-sidebar.sidebar.open){overflow:hidden!important;overscroll-behavior:none}
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search{
+  display:flex;align-items:center;gap:4px;padding:6px 8px;min-width:0;
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search>label{
+  display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:44px;
+  border:1px solid var(--ux-border,#315568);border-radius:9px;padding:0 10px;color:var(--ux-text,#e4f5ff);
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search input{
+  flex:1;min-width:0;width:100%;border:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;font:inherit;font-size:16px!important;padding:8px 0!important;
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search>button{
+  display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid var(--ux-border,#315568);border-radius:9px;background:transparent;color:inherit;
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-nav-search-empty{display:block;padding:10px;font-size:14px;color:inherit}
+}
