@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {stripTypeScriptTypes} from "node:module";
+import {runInNewContext} from "node:vm";
+import {commitJsonState} from "../lib/state-commit.ts";
+import {estimateWorkMaterials,emptyWorkMaterialPlanning} from "../lib/work-material-estimate.ts";
+import {mutateWorkExternalAccess} from "../lib/work-external-access.ts";
+const source=stripTypeScriptTypes(readFileSync(new URL("../app/api/work-projects/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+const fixtureAccess={id:"fixture-access",name:"Engenheiro",role:"Engenheiro",username:"fixture",passwordHash:"a".repeat(64),active:true,createdAt:"2026-01-01T00:00:00Z"};
+const seed={companyId:"test-company",revision:3,projects:[{id:"work",name:"Obra",externalAccess:[fixtureAccess]}]};
+function fixture(initial=seed){
+ let stored=initial===null?null:structuredClone(initial),writes=0;
+ const databaseFetch=async (url,init={})=>{
+  const query=new URL(url).searchParams,method=init.method||"GET";
+  if(method==="GET")return Response.json(stored?[{payload:structuredClone(stored)}]:[]);
+  writes++;
+  const body=JSON.parse(init.body);
+  if(method==="POST"&&stored)return Response.json([]);
+  if(method==="PATCH"&&(!stored||query.get("payload->>revision")!=="eq."+stored.revision))return Response.json([]);
+  assert.match(init.headers.Prefer,/ignore-duplicates/);
+  stored=structuredClone(body.payload);return Response.json([{payload:stored}]);
+ };
+ const api=runInNewContext(source+"\n({PUT,PATCH})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,mutateWorkExternalAccess,commitJsonState,databaseFetch});
+ const request=body=>({json:async()=>body});
+ return {put:body=>api.PUT(request(body)),patch:body=>api.PATCH(request(body)),state:()=>stored,writes:()=>writes};
+}
+test("two simultaneous work updates cannot overwrite the winning revision",async()=>{
+ const f=fixture(),body={companyId:"test-company",baseRevision:3};
+ const results=await Promise.all([f.put({...body,projects:[{...seed.projects[0],name:"A"}]}),f.put({...body,projects:[{...seed.projects[0],name:"B"}]})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ assert.equal(f.state().revision,4);
+ const conflict=await results.find(r=>r.status===409).json();
+ assert.equal(conflict.state.projects[0].name,f.state().projects[0].name);
+ assert.equal(f.state().updatedBy,"fixture-admin");
+});
+test("first simultaneous creation does not replace the other work list",async()=>{
+ const f=fixture(null),body={companyId:"test-company",baseRevision:0};
+ const responses=await Promise.all([f.put({...body,projects:[{id:"a"}]}),f.put({...body,projects:[{id:"b"}]})]);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);assert.equal(f.state().revision,1);
+ assert.equal((await responses.find(r=>r.status===409).json()).state.projects[0].id,f.state().projects[0].id);
+});
+test("work planning and external access changes use the same revision gate",async()=>{
+ const f=fixture(),body={companyId:"test-company",baseRevision:3};
+ const results=await Promise.all([f.put({...body,projects:[{...seed.projects[0],name:"Nova descrição"}]}),f.patch({...body,action:"external_access_toggle",workId:"work",accessId:fixtureAccess.id,active:false})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);assert.equal(f.state().revision,4);
+ assert.equal(f.state().projects[0].name==="Nova descrição"||f.state().projects[0].externalAccess[0].active===false,true);
+});
+test("invalid or ambiguous project list cannot silently clear existing works",async()=>{
+ const f=fixture(),body={companyId:"test-company",baseRevision:3};
+ for(const projects of [undefined,null,[{id:""}],[{id:"work"},{id:"work"}]])assert.equal((await f.put({...body,projects})).status,422);
+ assert.equal(f.writes(),0);assert.deepEqual(f.state(),seed);
+});
+test("initial work screen loads persisted winner and rejects unconfirmed local seed",()=>{
+ const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ assert.match(page,/\(save.status===409\|\|save.ok&&saved.saved===true\)&&Array.isArray\(saved.state\?\.projects\)/);
+ assert.match(page,/Outro aparelho inicializou as obras/);
+ assert.match(page,/Não foi possível confirmar o cadastro inicial de obras/);
+});
+
+test("purchase coverage uses the same revision and validation gate as work planning",async()=>{
+ const f=fixture(),body={companyId:"test-company",baseRevision:3};
+ const project={...seed.projects[0],blocks:[{houses:5}],materialPlanning:{...emptyWorkMaterialPlanning(),materialCoverage:{pp:{reserved:2,incoming:3}}}};
+ const rejected=await f.put({...body,projects:[{...project,materialPlanning:{...project.materialPlanning,materialCoverage:{pp:{reserved:-1,incoming:3}}}}]});
+ assert.equal(rejected.status,422);assert.equal(f.writes(),0);
+ const result=await f.put({...body,projects:[project]});
+ assert.equal(result.status,200);assert.deepEqual(f.state().projects[0].materialPlanning.materialCoverage,{pp:{reserved:2,incoming:3}});
+ assert.equal((await f.put({...body,projects:[project]})).status,409);
+});

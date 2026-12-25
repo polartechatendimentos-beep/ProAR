@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Calculator, CheckCircle2, CircleDollarSign, Package, Plus, Save, Trash2 } from "lucide-react";
 import "./work-material-planning.css";
 
-import {emptyWorkMaterialPlanning,estimateWorkMaterials,compatibleMaterialCost,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkMaterialPlanning} from "@/lib/work-material-estimate";
+import {emptyWorkMaterialPlanning,estimateWorkMaterials,estimateWorkPurchases,compatibleMaterialCost,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkMaterialPlanning} from "@/lib/work-material-estimate";
 export type {WorkMaterialEnvironment,WorkMaterialPlanning} from "@/lib/work-material-estimate";
 export const RESERVA_MATERIAL_PLANNING:WorkMaterialPlanning={
   remainingFridgeHouses:42,
@@ -38,6 +38,7 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
   const [saving,setSaving]=useState(false),[notice,setNotice]=useState(""),[material,setMaterial]=useState<MaterialKey>("copperQuarter"),[productId,setProductId]=useState("");
   useEffect(()=>setDraft(planning??emptyWorkMaterialPlanning()),[planning]);
   const calc=useMemo(()=>estimateWorkMaterials(draft,totalHouses),[draft,totalHouses]);
+  const purchases=useMemo(()=>estimateWorkPurchases(draft,calc),[draft,calc]);
   const edit=(fn:(current:WorkMaterialPlanning)=>WorkMaterialPlanning)=>setDraft(current=>({...fn(current),quantitiesConfirmed:false}));
   const setNumber=(key:keyof WorkMaterialPlanning,value:string)=>edit(current=>({...current,[key]:Number(value)||0}));
   const fieldByMaterial:Record<MaterialKey,keyof WorkMaterialPlanning>={copperQuarter:"copperQuarterKgPrice",copperThreeEighth:"copperThreeEighthKgPrice",insulationQuarter:"insulationQuarterPriceMeter",insulationThreeEighth:"insulationThreeEighthPriceMeter",pp:"ppPriceMeter",exhaust:"exhaustUnitPrice",finish:"exhaustFinishUnitPrice",exhaustPipe:"exhaustPipePriceMeter"};
@@ -71,6 +72,18 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
     </section>
     <section className="material-exhaust"><h4>Composição da exaustão</h4><div className="material-fields"><label>Exaustor / tubulação forçada R$/un.<input type="number" step=".01" value={draft.exhaustUnitPrice} onChange={e=>setNumber("exhaustUnitPrice",e.target.value)}/></label><label>Acabamento externo R$/un.<input type="number" step=".01" value={draft.exhaustFinishUnitPrice} onChange={e=>setNumber("exhaustFinishUnitPrice",e.target.value)}/></label><label>Tubulação exaustão R$/m<input type="number" step=".01" value={draft.exhaustPipePriceMeter} onChange={e=>setNumber("exhaustPipePriceMeter",e.target.value)}/></label><label>Metros por casa<input type="number" step=".1" value={draft.exhaustPipeMetersPerHouse} onChange={e=>setNumber("exhaustPipeMetersPerHouse",e.target.value)}/></label></div></section>
     <section className="material-environments"><h4>Materiais fornecidos pelo cliente</h4><div className="material-fields">{MATERIAL_KEYS.map(key=><label key={key}><span><input type="checkbox" checked={draft.customerSuppliedMaterials?.includes(key)??false} onChange={e=>edit(current=>({...current,customerSuppliedMaterials:e.target.checked?[...new Set([...(current.customerSuppliedMaterials||[]),key])]:(current.customerSuppliedMaterials||[]).filter(k=>k!==key)}))}/> {MATERIAL_LABELS[key]}</span></label>)}</div><label><input type="checkbox" checked={draft.quantitiesConfirmed===true} onChange={e=>setDraft(current=>({...current,quantitiesConfirmed:e.target.checked}))}/> Confirmei as quantidades, preços e materiais que não terão custo para a empresa.</label>{calc.errors.map(error=><p role="alert" key={error}>{error}</p>)}{calc.issues.map(issue=><p role="status" key={issue}>{issue}</p>)}</section>
+    <details className="material-environments material-purchases"><summary><b>Lista de compras prevista</b></summary>
+      <p>Informe somente o estoque já reservado para esta obra e o material a receber confirmado, sempre na unidade exibida. Campos zerados significam que nenhuma cobertura foi considerada. Esta simulação não baixa estoque, não cria pedidos e não reduz o custo total da obra.</p>
+      <div className="material-purchase-grid">{purchases.rows.map(row=><article key={row.key}>
+        <header><b>{row.label}</b><small>{qty(row.quantity,3)} {row.unit} de consumo</small></header>
+        {row.supplied?<p className="material-purchase-supplied">Fornecido pelo cliente • nenhuma compra prevista</p>:<>
+          <div className="material-fields"><label>Estoque reservado ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.reserved??0} onChange={e=>setDraft(current=>({...current,materialCoverage:{...current.materialCoverage,[row.key]:{reserved:Number(e.target.value)||0,incoming:current.materialCoverage?.[row.key]?.incoming??0}}}))}/></label>
+          <label>A receber ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.incoming??0} onChange={e=>setDraft(current=>({...current,materialCoverage:{...current.materialCoverage,[row.key]:{reserved:current.materialCoverage?.[row.key]?.reserved??0,incoming:Number(e.target.value)||0}}}))}/></label></div>
+          <footer><span>Falta comprar: <b>{qty(row.buy,3)} {row.unit}</b></span><strong>{row.purchaseCost===null?"Preço a conferir":money(row.purchaseCost)}</strong></footer>
+        </>}
+      </article>)}</div>
+      <div className="material-purchase-total" role="status"><span>{purchases.complete?"Previsão de compra":"Simulação parcial • revise a composição"}</span><strong>{money(purchases.knownTotal)}</strong></div>
+    </details>
     <section className="material-summary"><header><div><CircleDollarSign size={18}/><span><b>Necessidade projetada</b><small>Conversão automática de kg ↔ metros para o cobre.</small></span></div></header><div className="material-summary-list">
       <article><span><Package size={15}/><b>Cobre 1/4</b></span><em>{qty(calc.copperMeters)} m • {qty(calc.qKg)} kg</em><strong>{lineCost("copperQuarter")}</strong></article>
       <article><span><Package size={15}/><b>Cobre 3/8</b></span><em>{qty(calc.copperMeters)} m • {qty(calc.eKg)} kg</em><strong>{lineCost("copperThreeEighth")}</strong></article>

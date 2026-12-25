@@ -77,3 +77,14 @@
   .material-room label:first-child { grid-column: 1 / -1; }
   .material-planning :is(.material-fields,.material-room) input { min-height: 44px; font-size: 16px; }
 }
+
+.material-purchases > summary { cursor:pointer; color:var(--ux-text); font-size:.95rem; }
+.material-purchases > p { margin:8px 0; font-size:.82rem; }
+.material-purchase-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:8px; }
+.material-purchase-grid > article { display:grid; gap:8px; background:var(--ux-card); border:1px solid var(--ux-border); border-radius:9px; padding:8px; min-width:0; }
+.material-purchase-grid header { display:grid; gap:3px; }
+.material-purchase-grid footer,.material-purchase-total { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; color:var(--ux-text); font-size:.85rem; }
+.material-purchase-grid footer strong { color:var(--works-accent); }
+.material-purchase-grid .material-purchase-supplied { color:var(--ux-text); font-size:.8rem; }
+.material-purchase-total { margin-top:8px; padding:8px; border:1px solid var(--ux-border); border-inline-start:3px solid var(--works-accent); border-radius:8px; }
+.material-purchase-total strong { font-variant-numeric:tabular-nums; }
