@@ -399,3 +399,23 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
  html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .headline{flex-basis:100%!important}
  html body .app-shell.proar-full-system.has-mobile-nav .topbar.topbar-user-only .top-actions.top-actions-user-only{margin-left:auto!important}
 }
+
+/* Busca no menu do celular: local, sem consultas ao servidor. */
+.proar-mobile-module-search{display:none}
+@media screen and (max-width:800px){
+ html:has(.app-shell #proar-modules-sidebar.sidebar.open),body:has(.app-shell #proar-modules-sidebar.sidebar.open){overflow:hidden!important;overscroll-behavior:none}
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search{
+  display:flex;align-items:center;gap:4px;padding:6px 8px;min-width:0;
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search>label{
+  display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:44px;
+  border:1px solid var(--ux-border,#315568);border-radius:9px;padding:0 10px;color:var(--ux-text,#e4f5ff);
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search input{
+  flex:1;min-width:0;width:100%;border:0!important;background:transparent!important;color:inherit!important;box-shadow:none!important;font:inherit;font-size:16px!important;padding:8px 0!important;
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-mobile-module-search>button{
+  display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid var(--ux-border,#315568);border-radius:9px;background:transparent;color:inherit;
+ }
+ .app-shell #proar-modules-sidebar.sidebar.open .proar-nav-search-empty{display:block;padding:10px;font-size:14px;color:inherit}
+}
