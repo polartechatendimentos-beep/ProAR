@@ -4,7 +4,7 @@ import {runInNewContext} from "node:vm";
 import {stripTypeScriptTypes} from "node:module";
 import {createHash,createECDH,randomBytes} from "node:crypto";
 import {safePushEndpoint,pushKeys,changedInbox,validatePushSubscriptionKeys,allowedPushOperator,inboxInboundKey,selectImmediateInbound,inboxConversationTarget} from "../lib/chatdesk-inbox-push.ts";
-import {PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours} from "../lib/inbox-push-devices.ts";
+import {PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,pushDeviceLabel} from "../lib/inbox-push-devices.ts";
 import {mergePushHealth,publicPushHealth} from "../lib/inbox-push-health.ts";
 const source=stripTypeScriptTypes(await readFile(new URL("../lib/chatdesk-inbox-push-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const company="fixture-company",actor="admin",endpoint="https://fcm.googleapis.com/fcm/send/test-device-123";
@@ -21,9 +21,9 @@ class FixtureMail {
  async mailboxOpen(){this.mailbox={uidValidity:123,uidNext:10};}
  close(){}
 }
-const api=runInNewContext(source+"\n({registerInboxPush,inboxPushStatus,revokeInboxPushDevice,InboxPushRegistrationError})",{
+const api=runInNewContext(source+"\n({registerInboxPush,inboxPushStatus,revokeInboxPushDevice,revokeInboxPushByKey,InboxPushRegistrationError})",{
  createHash,process:{env:{PROAR_PRIMARY_COMPANY_ID:company,PROAR_INBOX_PUSH_OPERATOR:actor,PROAR_INBOX_PUSH_ENABLED:"true",PROAR_INBOX_PUSH_PRIVATE_KEY:key.getPrivateKey().toString("base64url"),PROAR_INBOX_PUSH_SUBJECT:"mailto:fixture@example.com"}},
- pushKeys,safePushEndpoint,validatePushSubscriptionKeys,allowedPushOperator,changedInbox,inboxInboundKey,selectImmediateInbound,inboxConversationTarget,PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,mergePushHealth,publicPushHealth,
+ pushKeys,safePushEndpoint,validatePushSubscriptionKeys,allowedPushOperator,changedInbox,inboxInboundKey,selectImmediateInbound,inboxConversationTarget,PUSH_DEVICE_LIMIT,pushSlotStorageId,choosePushSlot,activePushSlots,pushLeaseExpiry,pushLeaseHours,pushDeviceLabel,mergePushHealth,publicPushHealth,
  requiredSecret:()=> "fixture-secret-for-push-test-only",assertActiveWhatsAppCompany:async id=>assert.equal(id,company),
  chatDb:async()=>({url:"https://db.invalid",key:"fixture"}),tenantHeaders:()=>({}),
  databaseFetch:async url=>{const id=new URL(url).searchParams.get("id")?.slice(3);const row=rows.get(id);return {ok:!failRead,json:async()=>row?[{payload:structuredClone(row)}]:[]};},
@@ -82,3 +82,31 @@ await assert.rejects(()=>api.registerInboxPush(company,actor,third,[],false,Date
 assert.equal((await api.revokeInboxPushDevice(company,actor,computer)).active,false);
 assert.equal((await api.inboxPushStatus(company,actor,createHash("sha256").update(endpoint).digest("hex"))).active,true);
 assert.deepEqual(stored,cellBefore,"revoking the computer leaves the phone's lease unchanged");
+
+const phoneKey=createHash("sha256").update(endpoint).digest("hex");
+const computerKey=createHash("sha256").update(computer).digest("hex");
+const registerComputer=(label,id)=>api.registerInboxPush(company,actor,computer,[],false,Date.now()+10*3600000,subscription,false,id,false,8,label);
+await assert.rejects(()=>registerComputer("untrusted label"),e=>e.code==="invalid_device_label");
+const firstComputer=await registerComputer("Computador","8143486e-db21-4381-932a-23b768c0ed9e");
+assert.equal(firstComputer.deviceLabel,"Computador");
+assert.equal(firstComputer.devices.length,2);
+assert.equal(firstComputer.devices.find(d=>d.deviceKey===computerKey).label,"Computador");
+assert.equal(JSON.stringify(firstComputer.devices).includes(computer),false);
+assert.equal(JSON.stringify(firstComputer.devices).includes("keys"),false);
+assert.equal((await api.inboxPushStatus(company,"other")).devices.length,0);
+const stale=firstComputer.devices.find(d=>d.deviceKey===computerKey);
+await assert.rejects(()=>api.revokeInboxPushByKey(company,"other",stale.deviceKey,stale.leaseVersion),e=>e.code==="not_authorized");
+const renewed=await registerComputer("Tablet","7143486e-db21-4381-932a-23b768c0ed9e");
+const exact=renewed.devices.find(d=>d.deviceKey===computerKey);
+assert.notEqual(stale.leaseVersion,exact.leaseVersion);
+await assert.rejects(()=>api.revokeInboxPushByKey(company,actor,stale.deviceKey,stale.leaseVersion),e=>e.code==="device_changed");
+assert.equal((await api.inboxPushStatus(company,actor,computerKey)).active,true);
+failSave=true;await assert.rejects(()=>api.revokeInboxPushByKey(company,actor,exact.deviceKey,exact.leaseVersion),e=>e.code==="save_unconfirmed");failSave=false;
+assert.equal((await api.inboxPushStatus(company,actor,computerKey)).active,true);
+assert.equal((await api.revokeInboxPushByKey(company,actor,exact.deviceKey,exact.leaseVersion)).revoked,true);
+assert.equal((await api.inboxPushStatus(company,actor,computerKey)).active,false);
+assert.equal((await api.inboxPushStatus(company,actor,phoneKey)).active,true);
+assert.deepEqual(stored,cellBefore,"remote revocation must preserve the other device");
+const finalStatus=await api.inboxPushStatus(company,actor,phoneKey);
+assert.equal(finalStatus.devices.length,1);assert.equal(finalStatus.devices[0].deviceKey,phoneKey);
+console.log("Push: rótulos por aparelho, isolamento e revogação remota com versão exata.");
