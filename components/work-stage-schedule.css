@@ -17,3 +17,11 @@
 .work-schedule-result article[data-tone="warning"] { border-inline-start:3px solid #f59e0b; }
 .work-schedule-result article[data-tone="success"] { border-inline-start:3px solid #10b981; }
 .work-stage-schedule footer button { display:inline-flex; align-items:center; gap:5px; min-height:40px; }
+
+.work-requisition-list { display:grid; gap:6px; }
+.work-requisition-list details { padding:8px; border:1px solid var(--ux-border); border-inline-start:3px solid var(--works-accent); border-radius:8px; background:var(--ux-card); overflow-wrap:anywhere; }
+.work-requisition-list summary { font-size:.86rem; cursor:pointer; }
+.work-requisition-list ul { margin:6px 0; padding-inline-start:20px; font-size:.8rem; }
+.work-requisition-actions { display:flex; flex-wrap:wrap; align-items:end; gap:5px; margin-top:8px; }
+.work-requisition-actions label { display:grid; gap:4px; font-size:.8rem; min-width:0; flex:1 1 160px; }
+.work-requisition-actions button { min-height:40px; border:1px solid var(--ux-border); border-radius:7px; padding:5px 8px; }
