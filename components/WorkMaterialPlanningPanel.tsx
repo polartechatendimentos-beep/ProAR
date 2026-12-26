@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Calculator, CheckCircle2, CircleDollarSign, Package, Plus, Save, Trash2 } from "lucide-react";
 import "./work-material-planning.css";
+import type {MaterialPlanningHistoryEntry} from "@/lib/work-material-history";
 import {reconcileMaterialEditor,hasMaterialConflict,rebaseMaterialEditor,sameMaterialPlan,type MaterialEditor} from "@/lib/work-material-draft";
 
-import {emptyWorkMaterialPlanning,estimateWorkMaterials,estimateWorkPurchases,transferIncomingToReserved,compatibleMaterialCost,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkMaterialPlanning} from "@/lib/work-material-estimate";
+import {emptyWorkMaterialPlanning,estimateWorkMaterials,estimateWorkPurchases,transferIncomingToReserved,compatibleMaterialCost,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkMaterialCoverageEntry,type WorkMaterialPlanning} from "@/lib/work-material-estimate";
 export type {WorkMaterialEnvironment,WorkMaterialPlanning} from "@/lib/work-material-estimate";
 export const RESERVA_MATERIAL_PLANNING:WorkMaterialPlanning={
   remainingFridgeHouses:42,
@@ -34,11 +35,12 @@ export const RESERVA_MATERIAL_PLANNING:WorkMaterialPlanning={
 const money=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const qty=(value:number,digits=2)=>value.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:digits});
 
-export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogProducts=[]}:{planning?:WorkMaterialPlanning;totalHouses:number;onSave:(next:WorkMaterialPlanning)=>Promise<boolean>|boolean;catalogProducts?:{id:string;name:string;cost?:number;unitOfMeasure?:string;status?:string}[]}){
+export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogProducts=[],history=[]}:{planning?:WorkMaterialPlanning;history?:MaterialPlanningHistoryEntry[];totalHouses:number;onSave:(next:WorkMaterialPlanning)=>Promise<boolean>|boolean;catalogProducts?:{id:string;name:string;cost?:number;unitOfMeasure?:string;status?:string}[]}){
   const server=useMemo(()=>planning??emptyWorkMaterialPlanning(),[planning]);
   const [editor,setEditor]=useState<MaterialEditor>(()=>({base:server,draft:server}));
   const draft=editor.draft;
   const setDraft=(fn:(current:WorkMaterialPlanning)=>WorkMaterialPlanning)=>setEditor(current=>({...current,draft:fn(current.draft)}));
+  const setCoverage=(key:MaterialKey,patch:Partial<WorkMaterialCoverageEntry>)=>setDraft(current=>({...current,materialCoverage:{...current.materialCoverage,[key]:{reserved:0,incoming:0,...current.materialCoverage?.[key],...patch}}}));
   const [saving,setSaving]=useState(false),[notice,setNotice]=useState(""),[material,setMaterial]=useState<MaterialKey>("copperQuarter"),[productId,setProductId]=useState("");
   const [receiptMaterial,setReceiptMaterial]=useState<MaterialKey>("copperQuarter"),[receiptQuantity,setReceiptQuantity]=useState("");
   const conflict=hasMaterialConflict(editor,server);
@@ -93,8 +95,9 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
       <div className="material-purchase-grid">{purchases.rows.map(row=><article key={row.key}>
         <header><b>{row.label}</b><small>{qty(row.quantity,3)} {row.unit} de consumo</small></header>
         {row.supplied?<p className="material-purchase-supplied">Fornecido pelo cliente • nenhuma compra prevista</p>:<>
-          <div className="material-fields"><label>Estoque reservado ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.reserved??0} onChange={e=>setDraft(current=>({...current,materialCoverage:{...current.materialCoverage,[row.key]:{reserved:Number(e.target.value)||0,incoming:current.materialCoverage?.[row.key]?.incoming??0}}}))}/></label>
-          <label>A receber ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.incoming??0} onChange={e=>setDraft(current=>({...current,materialCoverage:{...current.materialCoverage,[row.key]:{reserved:current.materialCoverage?.[row.key]?.reserved??0,incoming:Number(e.target.value)||0}}}))}/></label></div>
+          <div className="material-fields"><label>Estoque reservado ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.reserved??0} onChange={e=>setCoverage(row.key,{reserved:Number(e.target.value)||0})}/></label>
+          <label>A receber ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.incoming??0} onChange={e=>setCoverage(row.key,{incoming:Number(e.target.value)||0})}/></label></div>
+          <details className="material-reference"><summary>Referências e previsão de entrega</summary><small>Dados informados manualmente; não confirmam movimentações no estoque.</small><div className="material-fields"><label>Reserva / documento<input maxLength={100} value={draft.materialCoverage?.[row.key]?.reservationRef??""} onChange={e=>setCoverage(row.key,{reservationRef:e.target.value})}/></label><label>Pedido / documento<input maxLength={100} value={draft.materialCoverage?.[row.key]?.purchaseRef??""} onChange={e=>setCoverage(row.key,{purchaseRef:e.target.value})}/></label><label>Previsão de chegada<input type="date" value={draft.materialCoverage?.[row.key]?.expectedDate??""} onChange={e=>setCoverage(row.key,{expectedDate:e.target.value})}/></label></div></details>
           <footer><span>Falta comprar: <b>{qty(row.buy,3)} {row.unit}</b></span><strong>{row.purchaseCost===null?"Preço a conferir":money(row.purchaseCost)}</strong></footer>
         </>}
       </article>)}</div>
@@ -112,5 +115,6 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
       <article><span><Package size={15}/><b>Tubulação de exaustão</b></span><em>{qty(calc.pipeMeters)} m</em><strong>{lineCost("exhaustPipe")}</strong></article>
     </div><footer><span><CheckCircle2 size={16}/> {calc.complete?"Total previsto dos materiais configurados":"Subtotal conhecido; revisão pendente"}</span><strong>{money(calc.knownTotal)}</strong></footer></section>
     </fieldset>
+    <details className="material-environments material-history"><summary><b>Histórico do planejamento</b> · {history.length} registro(s)</summary><p>Até as últimas 30 alterações confirmadas. Somente alterações gravadas entram no histórico.</p>{history.length?history.map((entry,index)=><details key={entry.revision??index}><summary><b>{entry.author}</b> · {new Date(entry.at).toLocaleString("pt-BR")} · {entry.changes.length} alteração(ões)</summary><ul>{entry.changes.map((change,i)=><li key={i}><b>{change.label}</b><span>{change.before} → {change.after}</span></li>)}</ul></details>):<small>Nenhuma alteração registrada desde a implantação deste recurso.</small>}</details>
   </section>;
 }
