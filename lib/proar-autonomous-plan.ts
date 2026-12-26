@@ -32,25 +32,71 @@ function withinBusinessHours(settings:LocalChatSettings,date:string,time:string,
  const mins=(s:string)=>/^\d{2}:\d{2}$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
  return Boolean(window&&mins(time)>=mins(window.opens)&&mins(time)+duration<=mins(window.closes));
 }
+// Reuse only a short, uninterrupted sequence of acknowledged autonomous turns.
+const continuationKeys=new Set(["proar-ia:price","proar-ia:schedule-info","proar-ia:agenda-date","proar-ia:no-slot"]);
+const explicitIntent=(q:string)=>/\b(?:agendar|agende|marcar|marque|horario disponivel|preco|valor|quanto|orcamento|cotacao)\b/.test(q);
+function contextFragment(text:string,address:string,now:Date){
+ const q=norm(text);
+ // Exact address supplied by the customer, never expose the address found in the ERP.
+ if(address&&norm(address).length>=10&&(q===norm(address)||q==="endereco "+norm(address)))return {address:true,date:null,time:null};
+ if(/^(?:sim quero |quero |pode |vamos )?(?:agendar|marcar)$/.test(q))return {address:false,date:null,time:null};
+ // Do not infer dates from arbitrary text, phone numbers, amounts, or a new subject.
+ const v=text.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
+ if(!/^(?:(?:pode ser|prefiro|para|dia|na|no)\s+)*(?:(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?(?: que vem)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})(?:\s+(?:as\s+)?\d{1,2}(?::\d{2}|h\d{0,2})?)?[.!?]?$|^(?:as\s+)?\d{1,2}(?::\d{2}|h\d{0,2})[.!?]?$/.test(v))return null;
+ try{const parsed=parseQuickSchedule(text,now);if(parsed.uncertainDate||!parsed.fields.appointment.date&&!parsed.fields.appointment.time)return null;return {address:false,date:parsed.fields.appointment.date,time:parsed.fields.appointment.time};}catch{return null;}
+}
+function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:Date){
+ if(!settings.autonomous?.bookingEnabled)return null;
+ const customer=uniqueAppointmentCustomer(state.customers,chat.phone),address=clean(customer?.address);
+ const visible=chat.messages.filter(m=>m.direction==="in"||m.direction==="out").slice(-15);
+ const current=visible.at(-1);
+ if(!current||current.id!==eventId||current.direction!=="in"||!current.origin||!contextFragment(current.text,address,now))return null;
+ const origin=current.origin,valid=(m:typeof current)=>!m.hiddenLocally&&!m.editedAt&&!m.mediaKind&&m.origin?.channel==="principal"&&m.origin.instance===origin.instance&&m.origin.accountNumber===accountNumber&&Number.isFinite(Date.parse(m.at))&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now.getTime()-Date.parse(m.at)<=20*60_000&&Date.parse(m.at)<=now.getTime()+60_000;
+ if(!valid(current))return null;
+ const fragments=[contextFragment(current.text,address,now)!];
+ // Walk inbound/reply pairs backwards. A failed send or human/new topic breaks continuity.
+ for(let i=visible.length-2;i>=1;i-=2){
+  const sent=visible[i],inbound=visible[i-1];
+  if(!valid(sent)||!valid(inbound)||sent.direction!=="out"||sent.actor!=="local-assistant"||sent.status!=="accepted"||!continuationKeys.has(sent.assistantReplyKey||"")||inbound.direction!=="in"||sent.id!=="local:"+inbound.id||Date.parse(inbound.at)>Date.parse(sent.at)||Date.parse(sent.at)>Date.parse(visible[i+1].at))return null;
+  const fragment=contextFragment(inbound.text,address,new Date(inbound.at));
+  if(fragment){fragments.unshift(fragment);continue;}
+  const q=norm(inbound.text),triage=localTriage(inbound.text);
+  if(!explicitIntent(q)||triage.urgent||triage.optOut||/\b(?:nao|cancelar|reagendar|boleto|pix|cobranca|contrato|licitacao|atendente|humano)\b/.test(q))return null;
+  const found=sameService(state,settings.autonomous,inbound.text);
+  if(!found||found.selected.quantity!==1)return null;
+  let date:string|null=null,time:string|null=null;
+  try{const p=parseQuickSchedule(inbound.text,new Date(inbound.at));if(p.uncertainDate)return null;date=p.fields.appointment.date;time=p.fields.appointment.time;}catch{return null;}
+  let addressConfirmed=Boolean(address&&norm(address).length>=10&&q.includes(norm(address)));
+  // New requested date supersedes a previous one. Never carry a time onto
+  // another date unless stated in the same or a later customer message.
+  for(const f of fragments){if(f.address)addressConfirmed=true;if(f.date&&f.date!==date){date=f.date;time=f.time;}else if(f.time)time=f.time;}
+  return {found,addressConfirmed,date,time};
+ }
+ return null;
+}
 export function planAutonomousReply(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now=new Date()):AutonomousPlan|null{
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime()))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
- const q=norm(event.text),scheduling=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
- if(!scheduling&&!pricing)return null;
- const found=sameService(state,config,event.text),first=!chat.messages.some(m=>m.direction==="out"&&m.actor==="local-assistant");
+ const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
+ const context=!pricing?recoverScheduleContext(state,settings,chat,eventId,accountNumber,now):null;
+ const scheduling=directSchedule||Boolean(context);
+ if(!scheduling&&!pricing||/\bnao (?:quero|preciso|vou|pode|agende|marque)\b/.test(q))return null;
+ const found=context?.found??sameService(state,config,event.text),first=!chat.messages.some(m=>m.direction==="out"&&m.actor==="local-assistant");
  if(!found)return {key:"proar-ia:review",reply:"Preciso confirmar o serviço e as condições com a equipe antes de informar preço ou horário. Pode indicar o tipo e a capacidade do aparelho?",first,handoff:false};
  const {selected,row}=found;
  const quote=selected.name+": "+money(selected.unitPrice!)+" por "+selected.unit+(selected.quantity!==1?" • "+selected.quantity+" unidades, subtotal "+money(selected.total!):"")+". Valor conforme a tabela cadastrada, sujeito à conferência das condições do local e materiais.";
  if(!scheduling||!config.bookingEnabled)return {key:"proar-ia:price",reply:quote+(scheduling?" A equipe precisa conferir a agenda antes de marcar.": " Se desejar, informe o dia e o endereço do atendimento."),first,handoff:scheduling};
  const customer=uniqueAppointmentCustomer(state.customers,chat.phone),address=clean(customer?.address),duration=Number(row.estimatedMinutes);
- if(!customer||state.customers.filter(c=>c.id===customer.id).length!==1||norm(customer.status)!=="ativo"&&norm(customer.status)!=="ativa"||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true||!address||!norm(event.text).includes(norm(address))||norm(address).length<10||!Number.isInteger(duration)||duration<15||duration>480||selected.quantity!==1)return {key:"proar-ia:schedule-info",reply:quote+" Para consultar a agenda, informe o endereço completo da visita, o dia desejado e confirme que é para um aparelho.",first,handoff:false};
+ if(!customer||state.customers.filter(c=>c.id===customer.id).length!==1||norm(customer.status)!=="ativo"&&norm(customer.status)!=="ativa"||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true||!address||norm(address).length<10||!Number.isInteger(duration)||duration<15||duration>480||selected.quantity!==1)return {key:"proar-ia:schedule-info",reply:quote+" Para consultar a agenda, informe o endereço completo da visita, o dia desejado e confirme que é para um aparelho.",first,handoff:false};
  if(state.serviceOrders.some(o=>open(o)&&(o.customerId===customer.id||!o.customerId&&norm(o.client)===norm(customer.name))))return {key:"proar-ia:existing",reply:"Há um atendimento a conferir no cadastro. A equipe precisa verificar a ordem existente antes de abrir outra visita.",first,handoff:true};
- let fields;try{fields=parseQuickSchedule(event.text,now).fields;}catch{return {key:"proar-ia:agenda-review",reply:"Preciso que a equipe confira os dados e a data antes de agendar.",first,handoff:true};}
- const date=fields.appointment.date;
- if(!date)return {key:"proar-ia:agenda-date",reply:quote+" Qual dia você prefere para o atendimento?",first,handoff:false};
+ let date:string|null,time:string|null;
+ try{const fields=context??parseQuickSchedule(event.text,now).fields.appointment;date=fields.date;time=fields.time;}catch{return {key:"proar-ia:agenda-review",reply:"Preciso que a equipe confira os dados e a data antes de agendar.",first,handoff:true};}
+ const addressConfirmed=context?.addressConfirmed??norm(event.text).includes(norm(address));
+ if(!addressConfirmed)return {key:"proar-ia:schedule-info",reply:(context?"":quote+" ")+"Pode informar o endereço completo da visita?"+(!date?" Qual dia você prefere?":""),first,handoff:false};
+ if(!date)return {key:"proar-ia:agenda-date",reply:(context?"":quote+" ")+"Qual dia você prefere para o atendimento?",first,handoff:false};
  const staff=state.moduleRecords["Funcionários"]??[];
- const candidates=candidateQuickSlots(state.serviceOrders,staff,date,fields.appointment.time,now,duration);
+ const candidates=candidateQuickSlots(state.serviceOrders,staff,date,time,now,duration);
  for(const slot of candidates){
   const employees=staff.filter(r=>r.name===slot.tech&&/^ativ[oa]$/.test(norm(r.status))&&r.id);
   if(employees.length!==1||!withinBusinessHours(settings,slot.date,slot.time,duration))continue;
