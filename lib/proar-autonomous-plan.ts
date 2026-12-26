@@ -3,12 +3,30 @@ import {commercialSeed,contextualCatalog} from "./proar-attendance-commercial.ts
 import {localTriage,type ChatConversation,type LocalChatSettings} from "./chatdesk-local.ts";
 import {verifiedContextEvent} from "./proar-attendance-system-context.ts";
 import {candidateQuickSlots,parseQuickSchedule} from "./quick-schedule-local.ts";
-import {uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
+import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
 import type {AutonomousConfig} from "./proar-autonomous-config.ts";
 type Row=Record<string,unknown>;
 const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const money=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-const open=(r:Row)=>!/cancelad|concluid|finalizad|encerrad|faturad/.test(norm(r.status));
+// Use exact terminal states: "Não concluída" or custom status labels never
+// authorize another booking. An uncertain legacy link is a review, not identity.
+const terminal=(r:Row)=>/^(?:cancelad[oa]|concluid[oa]|finalizad[oa]|encerrad[oa]|faturad[oa])$/.test(norm(r.status));
+const canonicalPhone=(v:unknown)=>{try{return actionPhone(v);}catch{return "";}};
+export function autonomousOrderNeedsReview(state:ActionState,customer:Row,phone:string){
+ const names=new Set([customer.name,customer.legalName,customer.tradeName].map(norm).filter(Boolean));
+ const phones=new Set([phone,customer.phone,customer.whatsapp].map(canonicalPhone).filter(Boolean));
+ const ids=new Map<unknown,number>();for(const o of state.serviceOrders)ids.set(o.id,(ids.get(o.id)??0)+1);
+ return state.serviceOrders.some(o=>{
+  const exactLink=o.customerId===customer.id;
+  const phoneMatch=phones.has(canonicalPhone(o.whatsappPhone));
+  const linkedElsewhere=typeof o.customerId==="string"&&o.customerId.trim()&&state.customers.filter(c=>c.id===o.customerId).length===1;
+  const legacyAlias=!linkedElsewhere&&names.has(norm(o.client));
+  if(!exactLink&&!phoneMatch&&!legacyAlias)return false;
+  // An inconsistent or duplicated identifier must be checked even if marked closed.
+  if(typeof o.id!=="string"||!o.id.trim()||o.id!==o.id.trim()||ids.get(o.id)!==1)return true;
+  return !terminal(o);
+ });
+}
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
 export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number};
@@ -89,7 +107,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  if(!scheduling||!config.bookingEnabled)return {key:"proar-ia:price",reply:quote+(scheduling?" Preciso conferir a agenda com a equipe antes de marcar.": " Quer marcar? Me diga o dia que prefere."),first,handoff:scheduling};
  const customer=uniqueAppointmentCustomer(state.customers,chat.phone),address=clean(customer?.address),duration=Number(row.estimatedMinutes);
  if(!customer||state.customers.filter(c=>c.id===customer.id).length!==1||norm(customer.status)!=="ativo"&&norm(customer.status)!=="ativa"||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true||!address||norm(address).length<10||!Number.isInteger(duration)||duration<15||duration>480||selected.quantity!==1)return {key:"proar-ia:schedule-info",reply:quote+" Preciso que a equipe confira os dados do atendimento para marcar a visita.",first,handoff:true};
- if(state.serviceOrders.some(o=>open(o)&&(o.customerId===customer.id||!o.customerId&&norm(o.client)===norm(customer.name))))return {key:"proar-ia:existing",reply:"Vou pedir à equipe para conferir o seu atendimento antes de marcar outra visita.",first,handoff:true};
+ if(autonomousOrderNeedsReview(state,customer,chat.phone))return {key:"proar-ia:existing",reply:"Vou pedir à equipe para conferir o seu atendimento antes de marcar outra visita.",first,handoff:true};
  let date:string|null,time:string|null;
  try{const fields=context??parseQuickSchedule(event.text,now).fields.appointment;date=fields.date;time=fields.time;}catch{return {key:"proar-ia:agenda-review",reply:"Vamos conferir os dados e a data com a equipe antes de marcar.",first,handoff:true};}
  const addressConfirmed=context?.addressConfirmed??norm(event.text).includes(norm(address));
@@ -151,7 +169,7 @@ export function prepareConfirmedAutonomousBooking(state:ActionState,settings:Loc
  if(!config?.enabled||!config.bookingEnabled||!settings.botEnabled||!config.serviceIds.includes(offer.serviceId)||config.table!==offer.table||!customer||state.customers.filter(c=>c.id===customer.id).length!==1||customer.id!==offer.customerId||clean(customer.address)!==offer.address||!/^ativ[oa]$/.test(norm(customer.status))||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true)throw Error("Configuração, cliente ou endereço alterado.");
  const existing=state.serviceOrders.some(o=>o.id==="OS-CHAT-"+offer.id);
  if(existing){const replay=persistedAutonomousBooking(state.serviceOrders,offer);if(!replay)throw Error("OS existente alterada ou não confirmada. Confira com a equipe.");return {next:state,record:replay,replay:true,summary:"Agendamento já registrado."};}
- if(state.serviceOrders.some(o=>open(o)&&(o.customerId===customer.id||!o.customerId&&norm(o.client)===norm(customer.name))))throw Error("Já existe uma OS para conferir.");
+ if(autonomousOrderNeedsReview(state,customer,chat.phone))throw Error("Já existe uma OS para conferir.");
  const current=contextualCatalog(state,offer.serviceId,1,config.table,["Serviços"],false).find(r=>r.id===offer.serviceId);
  const row=state.moduleRecords.Serviços?.find(r=>r.id===offer.serviceId);
  if(!current||!row||state.moduleRecords.Serviços?.filter(r=>r.id===offer.serviceId).length!==1||!/^ativ[oa]$/.test(norm(row.status))||current.unitPrice!==offer.price||current.name!==offer.service||Number(row?.estimatedMinutes)!==offer.duration||config.table!=="Padrão"&&current.priceRule!=="Tabela "+config.table)throw Error("Preço ou serviço atualizado.");
