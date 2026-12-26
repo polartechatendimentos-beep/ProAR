@@ -87,3 +87,13 @@ test("server records authenticated material changes, rejects forged history and 
  const unrelated=await f.put({companyId:"test-company",baseRevision:4,projects:[{...withoutPlan,name:"Nova descrição",materialPlanningHistory:[]}]});
  assert.equal(unrelated.status,200);assert.deepEqual(f.state().projects[0].materialPlanning,next);assert.deepEqual(f.state().projects[0].materialPlanningHistory,[entry]);
 });
+
+test("the same ERP inventory location cannot be attached to two work plans",async()=>{
+ const materialPlanning={...emptyWorkMaterialPlanning(),inventoryLocationId:"obra-erp-1"};
+ const a={...seed.projects[0],blocks:[{houses:5}],materialPlanning};
+ const b={id:"second",blocks:[{houses:5}],materialPlanning};
+ const f=fixture();
+ const result=await f.put({companyId:"test-company",baseRevision:3,projects:[a,b]});
+ assert.equal(result.status,422);assert.equal(f.writes(),0);
+ assert.equal((await f.put({companyId:"test-company",baseRevision:3,projects:[a,{...b,materialPlanning:{...materialPlanning,inventoryLocationId:"obra-erp-2"}}]})).status,200);
+});
