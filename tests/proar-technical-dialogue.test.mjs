@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {technicalDialoguePlan,technicalAnswerRecord,technicalDialogueCodeEvidence,isNewTechnicalCase} from "../lib/proar-technical-dialogue.ts";
+import {technicalDialoguePlan,technicalAnswerRecord,technicalDialogueCodeEvidence,isNewTechnicalCase,mergeVerifiedTechnicalBursts} from "../lib/proar-technical-dialogue.ts";
 import {localTriage,pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
 const origin={channel:"principal",instance:"fixture",accountNumber:"551721222806"},start=Date.parse("2026-12-26T20:00:00Z"),at=n=>new Date(start+n*1000).toISOString();
 const fixture=()=>({messages:[],intake:undefined});
@@ -152,4 +152,43 @@ test("a correction in an active verified technical model question continues the 
  assert.ok(p.key.startsWith("tecnico:dialogo:erro:"));
  assert.equal(p.key,b.key);assert.doesNotMatch(p.reply,/descarga elevada|compressor/);
  assert.match(f.intake.appliance,/Samsung/i);
+});
+
+test("rapid technical fragments remain a single planning turn while stored messages are unchanged",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar não gela",0);
+ assert.equal(a.key,"tecnico:dialogo:frio:fluxo");
+ inbound(f,"b","Samsung",1);
+ const p=inbound(f,"c","12000 BTUs",2);
+ const before=structuredClone(f.messages);assert.equal(p.key,"tecnico:dialogo:frio:fluxo");
+ const merged=mergeVerifiedTechnicalBursts(f.messages,"c");
+ assert.equal(merged.length,1);assert.equal(merged[0].id,"c");assert.match(merged[0].text,/Samsung, 12000/);
+ assert.deepEqual(f.messages,before);
+ accepted(f,"c",p,3);
+ const next=inbound(f,"d","Sim",4);assert.equal(next.key,"tecnico:dialogo:frio:inicio");
+});
+test("brand and exact model sent in two messages answer the same verified code question",()=>{
+ const f=fixture(),a=inbound(f,"a","Erro E4 no ar",0);accepted(f,"a",a,1);
+ inbound(f,"b","Gree",2);
+ const p=inbound(f,"c","GULD36ZD1/A-S",3);
+ assert.equal(p.key,"tecnico:dialogo:erro:inicio");assert.match(p.reply,/Pelo acervo técnico/);
+ assert.match(f.intake.technicalObservations[0].text,/Gree, GULD36ZD1/);
+ accepted(f,"c",p,4);
+ const q=inbound(f,"d","Ontem",5);assert.equal(q.key,"tecnico:dialogo:erro:cidade");assert.doesNotMatch(q.reply,/Pelo acervo técnico/);
+});
+test("burst refuses another account, a stale fragment, a new subject or a separate equipment",()=>{
+ for(const tail of [
+  {text:"Samsung",origin:{...origin,accountNumber:"5517999991111"},at:at(2)},
+  {text:"Samsung",origin,at:at(60)},
+  {text:"Quanto custa uma instalação?",origin,at:at(2)},
+  {text:"Tenho outro aparelho",origin,at:at(2)},
+  {text:"Samsung",origin,at:at(2),hiddenLocally:{at:at(2),by:"test"}}
+ ]){
+  const raw=[{id:"a",direction:"in",text:"Meu ar não gela",origin,at:at(0)},{id:"b",direction:"in",...tail}];
+  assert.equal(mergeVerifiedTechnicalBursts(raw,"b").length,2);
+ }
+});
+test("risk in a preceding rapid message is not lost when the last text is an equipment detail",()=>{
+ const f=fixture();inbound(f,"a","Cheiro de queimado",1);inbound(f,"b","Samsung",2);
+ const p=pilotReplyPlan(f.messages,"b",at(0),start+2000,false,false,f.intake);
+ assert.equal(p.key,"urgent");assert.equal(p.handoff,true);
 });
