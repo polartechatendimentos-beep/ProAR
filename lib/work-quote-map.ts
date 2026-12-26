@@ -1,3 +1,4 @@
+import {legacyMaterialReplaced} from "./work-stage-composition.ts";
 import {estimateWorkMaterials,estimateWorkPurchases,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkMaterialPlanning} from "./work-material-estimate.ts";
 import {workSourceProducts,inspectWorkPurchaseSource} from "./work-purchase-source.ts";
 type Row=Record<string,unknown>;
@@ -30,6 +31,7 @@ export function buildWorkQuoteMap(plan:WorkMaterialPlanning|undefined,totalHouse
   const coverage=plan.materialCoverage?.[key];
   const productId=str(coverage?.catalogProductId);
   const product=workSourceProducts(products,key).find(p=>p.id===productId);
+  if(legacyMaterialReplaced(plan.stageCompositions,key))issues.push("A etapa já possui ficha personalizada; revise a requisição padrão.");
   if(row.supplied||committed>row.buy+1e-8)issues.push("Previsão mudou ou cobertura já registrada; revise as requisições.");
   if(!productId||!product)issues.push("Vincule um produto único e ativo, com unidade compatível.");
   if(selected.some(({i})=>str(i.catalogProductId)!==productId||i.unit!==row.unit))issues.push("Código do produto ou unidade mudou desde a aprovação.");
