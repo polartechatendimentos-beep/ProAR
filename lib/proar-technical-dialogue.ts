@@ -1,7 +1,7 @@
 import type {ChatMessage,ServiceIntake} from "./chatdesk-local.ts";
 import {catalogCodeLookup,codeQuestion,technicalLookupBrands} from "./proar-technical-code-lookup.ts";
 type Kind="frio"|"gelo"|"liga"|"ruido"|"erro";
-type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato";
+type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato"|"cidade"|"bairro";
 const fold=(s:string)=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
 const keyPrefix="tecnico:dialogo:";
 const questions:Record<Step,string>={
@@ -13,9 +13,11 @@ const questions:Record<Step,string>={
  codigo:"Qual código aparece no visor? Se for mais fácil, pode mandar uma foto.",
  modelo:"Você sabe a marca e o modelo do aparelho? Se não souber, uma foto da etiqueta ajuda.",
  modelo_exato:"Qual é o modelo completo que está na etiqueta? Se não conseguir identificar, tudo bem.",
+ cidade:"Em qual cidade fica o aparelho?",
+ bairro:"Qual é o bairro ou o endereço do atendimento?",
 };
-const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento",modelo_exato:"Modelo completo"};
-const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo"],gelo:["local","inicio","modelo"],liga:["liga","inicio","codigo","modelo"],ruido:["local","inicio","modelo"],erro:["codigo","modelo","inicio"]};
+const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento",modelo_exato:"Modelo completo",cidade:"Município informado",bairro:"Bairro ou endereço informado"};
+const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo","cidade","bairro"],gelo:["local","inicio","modelo","cidade","bairro"],liga:["liga","inicio","codigo","modelo","cidade","bairro"],ruido:["local","inicio","modelo","cidade","bairro"],erro:["codigo","modelo","inicio","cidade","bairro"]};
 const code=/\b[a-z]{1,3}[-]?\d{1,3}\b/i;
 const statedCode=(q:string)=>code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
 function classify(text:string):Kind|null{
@@ -37,9 +39,36 @@ function sameOrigin(a:ChatMessage,b:ChatMessage){
 }
 function acceptedQuestion(m:ChatMessage){return m.direction==="out"&&m.actor==="local-assistant"&&m.status==="accepted"&&m.deliveryStatus!=="failed"&&!m.hiddenLocally&&!m.editedAt;}
 const unknown=/^(?:nao sei|nao tenho certeza|nao consigo ver|nao consigo dizer|nao percebi|nao lembro|nao tenho como saber|nao sei informar)[.! ]*$/;
+type LocationFields={city?:string;district?:string;address?:string};
+const localCities=/\b(?:são josé do rio preto|sao jose do rio preto|rio preto|mirassol|bálsamo|balsamo|jaci|olímpia|olimpia|tanabi|bady bassitt|neves paulista|votuporanga|catanduva|monte aprazível|monte aprazivel|guapiaçu|guapiacu|cedral|potirendaba|uirapuru|mirassolândia|mirassolandia|fronteira|pindorama|barretos|urupês|urupes)\b/iu;
+const compactLocation=(s?:string)=>s?.trim().replace(/[.!?,;\s]+$/u,"").slice(0,125)||undefined;
+/** Capture literal location reported by the customer. A bare place name is
+ * only accepted following the corresponding verified question. Not a geocode. */
+function locationFields(text:string,step?:Step):LocationFields{
+ const q=fold(text),out:LocationFields={};
+ if(!q||unknown.test(q)||/^(?:sim|nao|ok|certo|isso|obrigad[oa]|valeu|beleza|oi|bom dia|boa tarde|boa noite|tudo bem)[.! ]*$/.test(q))return out;
+ if(/\b(?:preco|quanto|orcamento|pix|boleto|cancelar|agendar|atendente|humano|erro|codigo|queimado|fumaca|faisca)\b/.test(q)&&!localCities.test(text))return out;
+ const namedCity=text.match(/\b(?:cidade de|sou de|moro em|fica em)\s+([\p{L}][\p{L} '’-]{1,55}?)(?=\s*(?:,|\bbairro\b|\/|[.!?]|$))/iu)?.[1];
+ const known=text.match(localCities)?.[0];
+ const city=namedCity||(known&&(fold(text).replace(/[.! ,]+$/,"")===fold(known)||step==="cidade"&&!/\b(?:rua|avenida|estrada|travessa|alameda)\b/i.test(text)||q.includes("em "+fold(known))||q.includes("cidade de "+fold(known)))?known:undefined);
+ const district=text.match(/\bbairro\s+([\p{L}][\p{L} '’-]{1,55})(?=[,.!?/]|$)/iu)?.[1];
+ const address=text.match(/\b(?:rua|avenida|av\.|estrada|travessa|alameda)\s+[^\n!?;]{3,125}/iu)?.[0];
+ if(city)out.city=compactLocation(city);
+ if(district)out.district=compactLocation(district);
+ if(address)out.address=compactLocation(address);
+ if(!address&&!district&&known&&(step==="cidade"||step==="bairro")){
+  const parts=text.split(/[,/]/).map(v=>v.trim());
+  if(parts.length===2){const town=parts.find(v=>fold(v)===fold(known));const other=parts.find(v=>v!==town);if(town&&other&&/^[\p{L}][\p{L} '’-]{1,55}$/u.test(other)&&!classify(other)&&!technicalLookupBrands.some(brand=>wordMatch(other,brand))){out.city=town;out.district=other;}}
+ }
+ const bare=/^[\p{L}][\p{L} '’-]{1,55}[.! ]*$/u.test(text)&&!/[?!]/.test(text)&&!classify(text)&&!technicalLookupBrands.some(brand=>wordMatch(text,brand))&&!/\b(?:nao|quero|preciso|pode|consegue|falar|atendimento|ainda|hoje|ontem|amanha|modelo|aparelho|ar condicionado|estou|esperando|estava|vou|manda|mandei|obrigado|obrigada|perfeito|beleza|legal|blz|obg|entendi|ja falei|bom dia|boa tarde|boa noite|tudo bem|aqui|casa)\b/.test(q);
+ if(bare&&step==="cidade"&&!out.city&&!out.address&&!out.district&&!/^(?:(?:no|na|em|do|de)\s+)?centro[.! ]*$/i.test(text.trim()))out.city=compactLocation(text);
+ if(bare&&step==="bairro"&&!out.city&&!out.address&&!out.district)out.district=compactLocation(text);
+ return out;
+}
 function answers(step:Step,text:string,media?:string){
  const q=fold(text);
  if(unknown.test(q))return true;
+ if(step==="cidade"||step==="bairro"){if(media)return false;const loc=locationFields(text,step);return step==="cidade"?Boolean(loc.city):Boolean(loc.district||loc.address);}
  if(media)return media==="foto"&&(step==="codigo"||step==="modelo"||step==="modelo_exato");
  if(step==="fluxo")return /^(?:sim|nao)[.! ]*$|\b(?:ventila|sai ar|nao sai ar|vento|fraco|normalmente|turbina)\b/.test(q);
  if(step==="inicio")return /\b(?:hoje|ontem|anteontem|desde|faz|ha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))\b/.test(q);
@@ -61,6 +90,7 @@ type EvidenceTurn={text:string;step?:Step};
 export function technicalDialogueCodeEvidence(turns:readonly EvidenceTurn[]){
  const brands=new Set<string>(),codes=new Set<string>(),models=new Set<string>();
  for(const turn of turns){
+  if(turn.step==="cidade"||turn.step==="bairro")continue;
   const value=canonical(turn.text);
   for(const brand of technicalLookupBrands)if(wordMatch(value,brand))brands.add(brand);
   const extracted=codeQuestion(turn.text);
@@ -95,6 +125,11 @@ function recentQuestion(messages:ChatMessage[],event:ChatMessage){
  if(!q||!acceptedQuestion(q)||!sameOrigin(event,q)||!parseKey(q.assistantReplyKey)||!Number.isFinite(Date.parse(q.at))||Date.parse(event.at)-Date.parse(q.at)<0||Date.parse(event.at)-Date.parse(q.at)>20*60_000||event.replyToId&&event.replyToId!==q.id&&event.replyToId!==q.providerMessageId)return null;
  return q;
 }
+/** Only the matching verified location question can turn a bare reply into a field. */
+export function technicalLocationAnswer(messages:ChatMessage[],event:ChatMessage):LocationFields{
+ const question=recentQuestion(messages,event),parsed=parseKey(question?.assistantReplyKey);
+ return parsed&&(parsed.step==="cidade"||parsed.step==="bairro")&&!event.hiddenLocally&&!event.editedAt&&!event.mediaKind?locationFields(event.text,parsed.step):{};
+}
 /** Only customer-observed information, never inferred diagnostic conclusions. */
 export function technicalAnswerRecord(messages:ChatMessage[],event:ChatMessage){
  const question=recentQuestion(messages,event),parsed=parseKey(question?.assistantReplyKey);
@@ -121,7 +156,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  if(!event.mediaKind)evidence.push({text:event.text,step:prior&&answer?prior.step:undefined});
  // Sequence is limited to the immediately preceding accepted dialogue turns.
  if(prior&&answer){
-  const history=messages.slice(0,messages.indexOf(event)).filter(m=>m.direction==="in"||m.direction==="out").slice(-12);
+  const history=messages.slice(0,messages.indexOf(event)).filter(m=>m.direction==="in"||m.direction==="out").slice(-16);
   for(let i=history.length-1;i>=0;i-=2){
    const sent=history[i],inbound=history[i-1],response=i===history.length-1?event:history[i+1],parsed=parseKey(sent?.assistantReplyKey);
    if(!inbound||!response||!parsed||parsed.kind!==kind||!acceptedQuestion(sent)||!sameOrigin(event,sent)||!sameOrigin(event,inbound)||!sameOrigin(event,response)||now-Date.parse(sent.at)>20*60_000||sent.id!=="local:"+inbound.id||!answers(parsed.step,response.text,response.mediaKind))break;
@@ -131,13 +166,16 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
   }
   done.add(prior.step);
  }
+ // Do not reuse a previous case location just because it exists on the intake.
+ // The current sequence must contain an explicit report or a matching answer.
+ for(const turn of evidence){const location=locationFields(turn.text,turn.step);if(location.city)done.add("cidade");if(location.district||location.address)done.add("bairro");}
  if(intake?.since)done.add("inicio");
  if(intake?.appliance&&/\b(?:modelo|[a-z]{2,}\d{2,})\b/i.test(intake.appliance))done.add("modelo");
  if(kind==="erro"&&statedCode(fold(anchor)))done.add("codigo");
  const codeContext=technicalDialogueCodeEvidence(evidence);
  if(kind==="erro"&&codeContext.code)done.add("codigo");
  if(kind==="erro"&&codeContext.brand&&codeContext.model)done.add("modelo");
- const referenceAlreadySent=messages.slice(0,messages.indexOf(event)).slice(-12).some(m=>acceptedQuestion(m)&&sameOrigin(event,m)&&m.assistantReplyKey?.startsWith(keyPrefix+kind+":")&&m.text.includes("Pelo acervo técnico")&&now-Date.parse(m.at)<20*60_000);
+ const referenceAlreadySent=messages.slice(0,messages.indexOf(event)).slice(-16).some(m=>acceptedQuestion(m)&&sameOrigin(event,m)&&m.assistantReplyKey?.startsWith(keyPrefix+kind+":")&&m.text.includes("Pelo acervo técnico")&&now-Date.parse(m.at)<20*60_000);
  const document=codeContext.lookup?.status==="matched"&&!referenceAlreadySent
   ?"Pelo acervo técnico, o código "+codeContext.code+" nesse modelo indica: "+codeContext.lookup.answer+" Isso não confirma a causa do problema. Fonte: "+(codeContext.lookup.references[0]?.title||"manual do fabricante")+". ":"";
  if(kind==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(fold(anchor)))done.add("fluxo");
