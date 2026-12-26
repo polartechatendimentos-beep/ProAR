@@ -30,16 +30,20 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
     const outgoingEvents = parseEvolutionOutbound(body, connection.config.instance);
     const receipts = parseEvolutionDelivery(body, connection.config.instance);
     for (const receipt of receipts) await changeChat(companyId, receipt.phone, current => applyChatDeliveryReceipt(current, receipt));
-    for (const event of outgoingEvents) await changeChat(companyId, event.phone, previous => {
-      if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
-      const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
-      next.messages = insertObservedMessage(next.messages, { id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}), ...(event.mediaFileName ? {mediaFileName:event.mediaFileName}:{}) });
-      next.updatedAt = new Date().toISOString();
-      return next;
-    });
+    let outgoingInserted = 0;
+    for (const event of outgoingEvents) {
+      const result = await changeChat(companyId, event.phone, previous => {
+        if (previous?.messages.some(message => message.providerMessageId === event.id || message.id === event.id)) return null;
+        const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
+        next.messages = insertObservedMessage(next.messages, { id: event.id, direction: "out", actor: "WhatsApp Web", status: "observed", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}), ...(event.mediaFileName ? {mediaFileName:event.mediaFileName}:{}) });
+        next.updatedAt = new Date().toISOString();
+        return next;
+      });
+      if (result.changed) outgoingInserted++;
+    }
     if (!events.length) {
       if (outgoingEvents.length || receipts.length) await recordWhatsAppSync(companyId).catch(() => {});
-      return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, receipts: receipts.length });
+      return NextResponse.json({ received: 0, outgoing: outgoingEvents.length, outgoingInserted, receipts: receipts.length });
     }
     const settings = await chatSettings(companyId);
     for (const event of events) {
@@ -176,6 +180,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       });
     }
     await recordWhatsAppSync(companyId).catch(() => {});
-    return NextResponse.json({ received: events.length });
+    return NextResponse.json({ received: events.length, outgoing: outgoingEvents.length, outgoingInserted, receipts: receipts.length });
   } catch { return NextResponse.json({ error: "Não foi possível registrar o evento." }, { status: 503 }); }
 }
