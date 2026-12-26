@@ -29,7 +29,7 @@ export function workCompositionErrors(value:unknown,unitIds?:string[]):string[]{
   stages.add(stage.stageId);
   const ids=new Set<string>(),products=new Set<string>();
   for(const item of stage.items){
-   if(!item||!id(item.id)||!id(item.productId)||ids.has(item.id)||products.has(item.productId)||stageCompositionUnit(item.unit)!==item.unit||!quantity(item.quantityPerHouse,item.unit)||typeof item.optional!=="boolean"||typeof item.customerSupplied!=="boolean")return ["Ficha exige produtos únicos, unidade e quantidade válidas."];
+   if(!item||!id(item.id)||!id(item.productId)||ids.has(item.id)||products.has(item.productId)||(!stageCompositionUnit(item.unit)||stageCompositionUnit(item.unit)!==item.unit)||!quantity(item.quantityPerHouse,item.unit)||typeof item.optional!=="boolean"||typeof item.customerSupplied!=="boolean")return ["Ficha exige produtos únicos, unidade e quantidade válidas."];
    ids.add(item.id);products.add(item.productId);
    if(item.overrides!==undefined&&(!item.overrides||typeof item.overrides!=="object"||Array.isArray(item.overrides)||Object.keys(item.overrides).length>2000||Object.entries(item.overrides).some(([key,v])=>!id(key)||unitIds&&!unitIds.includes(key)||!quantity(v,item.unit,true))))return ["Exceção por casa inválida ou fora da obra."];
   }
