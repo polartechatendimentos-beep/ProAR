@@ -35,7 +35,7 @@ function withinBusinessHours(settings:LocalChatSettings,date:string,time:string,
 export function planAutonomousReply(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now=new Date()):AutonomousPlan|null{
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime()))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
- if(triage.urgent||triage.optOut||triage.mixed||event.mediaKind||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
+ if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),scheduling=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
  if(!scheduling&&!pricing)return null;
  const found=sameService(state,config,event.text),first=!chat.messages.some(m=>m.direction==="out"&&m.actor==="local-assistant");
