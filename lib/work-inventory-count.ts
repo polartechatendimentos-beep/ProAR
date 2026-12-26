@@ -11,7 +11,7 @@ const fail=(error:string,status=422)=>({ok:false as const,error,status});
 export function workCountOptions(plan:WorkMaterialPlanning|undefined,products:Row[],works:Row[],ledger:Row[]):CountEvidence[]{
  const locationId=plan?.inventoryLocationId;
  if(!locationId||!workStockLocations(works).some(w=>w.id===locationId))return [];
- const mapped=MATERIAL_KEYS.map(key=>({key,id:plan.materialCoverage?.[key]?.catalogProductId}));
+ const mapped=MATERIAL_KEYS.map(key=>({key,id:plan?.materialCoverage?.[key]?.catalogProductId}));
  return mapped.flatMap(({key,id})=>{
   if(!id||mapped.filter(row=>row.id===id).length!==1)return [];
   const product=workSourceProducts(products,key).find(p=>p.id===id);
