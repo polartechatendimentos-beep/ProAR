@@ -1,5 +1,6 @@
+import {codeQuestion,type TechnicalCodeInput} from "./proar-technical-code-lookup.ts";
 import {localTriage,updateServiceIntake,type ChatConversation,type ChatMessage,type ServiceIntake} from "./chatdesk-local.ts";
-type CopilotResult={state:"ready"|"blocked"|"none";reply?:string;summary?:string;reason:string;used:number;technicalLookup?:boolean;eventId?:string};
+type CopilotResult={state:"ready"|"blocked"|"none";reply?:string;summary?:string;reason:string;used:number;technicalLookup?:boolean;technicalFields?:TechnicalCodeInput;eventId?:string};
 const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
 const blocked=(reason:string):CopilotResult=>({state:"blocked",used:0,reason});
 export function attendanceCopilot(chat:ChatConversation,companyId:string,channel:string,accountNumber:string|undefined):CopilotResult{
@@ -24,7 +25,7 @@ export function attendanceCopilot(chat:ChatConversation,companyId:string,channel
  const summary=[intake?.service,intake?.symptom,intake?.city,intake?.district,intake?.site,intake?.appliance,intake?.capacity].filter(Boolean).join(" • ").slice(0,600);
  const base={used:verified.length,summary:summary||"Não há dados suficientes para uma ficha técnica.",eventId:latest.id};
  const val=norm(latest.text);
- const ready=(reply:string,reason:string,technicalLookup=false):CopilotResult=>({...base,state:"ready",reply,reason,technicalLookup});
+ const ready=(reply:string,reason:string,technicalLookup=false):CopilotResult=>({...base,state:"ready",reply,reason,technicalLookup,...(technicalLookup?{technicalFields:codeQuestion(latest.text)}:{})});
  if(triage.urgent||intake?.urgent)return ready("Por segurança, interrompa o uso do aparelho. Desligue-o no disjuntor apenas se isso puder ser feito sem contato com água ou partes elétricas. Não toque no equipamento. Precisamos de uma avaliação técnica.","Possível risco técnico; prioridade humana.");
  if(latest.mediaKind&&(!val||val.startsWith("mensagem sem texto.")))return ready(latest.mediaKind==="áudio"?"Recebi seu áudio. Pode me resumir por texto o que está acontecendo?":latest.mediaKind==="foto"?"Recebi a foto. Ela mostra a etiqueta do aparelho ou o problema que você observou?":"Recebi o anexo. Pode me indicar o que precisamos conferir nele?","Anexo recebido; conteúdo não analisado.");
  if(/^(?:eu que agradeco|(?:muito )?obrigad[oa]|valeu)[\s.!😊👍]*$/u.test(val))return ready("Por nada! Ficamos à disposição se precisar de algo mais.","Agradecimento, sem iniciar novas perguntas.");
