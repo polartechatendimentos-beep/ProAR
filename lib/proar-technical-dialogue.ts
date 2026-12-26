@@ -74,7 +74,7 @@ function answers(step:Step,text:string,media?:string){
  if(step==="cidade"||step==="bairro"){if(media)return false;const loc=locationFields(text,step);return step==="cidade"?Boolean(loc.city):Boolean(loc.district||loc.address);}
  if(media)return media==="foto"&&(step==="codigo"||step==="modelo"||step==="modelo_exato");
  if(step==="tipo_cheiro")return /\b(?:mofo|umidade|azedo|esgoto|poeira|sujo|outro|bolor|cheiro ruim|nao sei)\b/.test(q);
- if(step==="momento_cheiro")return /\b(?:ao ligar|quando liga|quando ligo|no inicio|so no comeco|o tempo todo|direto|durante|continua|depois|sempre|só quando|so quando|so ao ligar)\b/.test(q);
+ if(step==="momento_cheiro")return /\b(?:ao ligar|quando liga|quando ligo|no inicio|so no comeco|o tempo todo|direto|durante|continua|depois|sempre|so quando|so ao ligar)\b/.test(q);
  if(step==="fluxo")return /^(?:sim|nao)[.! ]*$|\b(?:ventila|sai ar|nao sai ar|vento|fraco|normalmente|turbina)\b/.test(q);
  if(step==="inicio")return /\b(?:hoje|ontem|anteontem|desde|faz|ha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))\b/.test(q);
  if(step==="gelo_codigo")return /^(?:sim|nao)[.! ]*$|\b(?:gelo|congel|codigo|erro|visor|display)\w*\b/.test(q)||code.test(q);
@@ -179,7 +179,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  for(const turn of evidence){
   if(turn.step==="cidade"||turn.step==="bairro")continue;
   const text=fold(turn.text);
-  if(classify(turn.text)===kind&&answers("inicio",turn.text))done.add("inicio");
+  if(classify(turn.text)===kind&&/\b(?:desde|hoje|ontem|anteontem|(?:faz|ha)\s+(?:\d+|um|uma|dois|duas|tres)\s+(?:dias?|horas?|semanas?|mes(?:es)?|anos?))\b/.test(text))done.add("inicio");
   if(kind==="cheiro"&&/\b(?:cheiro de (?:mofo|umidade|esgoto|bolor)|cheirando mofo)\b/.test(text))done.add("tipo_cheiro");
   if(kind==="cheiro"&&classify(turn.text)===kind&&answers("momento_cheiro",turn.text))done.add("momento_cheiro");
   if(/\bmodelo\s+[a-z0-9][a-z0-9/._-]{4,}/i.test(turn.text)&&technicalLookupBrands.some(brand=>wordMatch(turn.text,brand)))done.add("modelo");
