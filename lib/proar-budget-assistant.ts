@@ -7,7 +7,7 @@ const active=(v:unknown)=>!["inativo","inativa","cancelado","cancelada","bloquea
 export function isBudgetPreparationRequest(value:string){return /^(?:por favor,?\s+)?(?:criar|crie|novo|abrir|abra|preparar|prepare|gerar|gere|montar|monte)\s+(?:um\s+)?orcamento(?:\s|:|$)/.test(norm(value));}
 export function splitBudgetRequest(value:string){
  const parts=value.trim().split(/[\n;]+/).map(x=>x.trim()).filter(Boolean);
- const first=(parts.shift()||"").replace(/^(?:por favor,?\s+)?(?:criar|crie|novo|abrir|abra|preparar|prepare|gerar|gere|montar|monte)\s+(?:um\s+)?orçamento\s*(?:para\s+|:\s*)?/i,"").replace(/^cliente\s*:\s*/i,"").trim();
+ const first=(parts.shift()||"").replace(/^(?:por favor,?\s+)?(?:criar|crie|novo|abrir|abra|preparar|prepare|gerar|gere|montar|monte)\s+(?:um\s+)?or[cç]amento\s*(?:para\s+|:\s*)?/i,"").replace(/^cliente\s*:\s*/i,"").trim();
  return {customer:first,lines:parts.join("\n")};
 }
 export function budgetAssistantDraft(customerText:string,lineText:string,table:BudgetPriceTable,customers:BudgetAssistantCustomer[],catalog:BudgetAssistantProduct[]){
