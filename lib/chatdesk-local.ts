@@ -4,6 +4,7 @@ import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
+import {technicalDialoguePlan,technicalAnswerRecord} from "./proar-technical-dialogue.ts";
 
 export const chatSectors = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"] as const;
 export type ChatSector = typeof chatSectors[number];
@@ -29,6 +30,7 @@ export type ServiceIntake = {
   pending: string[];
   lastQuestion?: string;
   responses?: {key:string; text:string; at:string}[];
+  technicalObservations?: {key:string;label:string;text:string;at:string}[];
 };
 export type ChatMessage = { hiddenLocally?: {at:string;by:string}; starred?:boolean; ownReaction?:string; customerReaction?:string; ownReactionAt?:string; customerReactionAt?:string; remoteAction?:{id:string;action:"react"|"deleteEveryone"|"edit";status:"pending"|"accepted"|"unknown";at:string;by:string}; editedAt?:string; editHistory?:{text:string;at:string;by:string}[]; origin?: import("./whatsapp-account-origin").WhatsAppOrigin; mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
@@ -478,6 +480,8 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   const preference = value.match(/\b(?:de manhã|à tarde|à noite|amanhã|segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira|sábado|domingo)\b(?:\s+(?:de manhã|à tarde|à noite))?/iu)?.[0];
   if (preference && !since) facts.preference = compact(preference);
   if (event.mediaKind) facts.media = event.mediaKind;
+  const observed=technicalAnswerRecord(messages,event);
+  if(observed)facts.technicalObservations=[...(facts.technicalObservations||[]).filter(row=>row.key!==observed.key),observed].slice(-10);
   if (before?.text && usefulQuestion(before.text) && !facts.lastQuestion) facts.lastQuestion = usefulQuestion(before.text);
   if (facts.lastQuestion && (
     (/cidade/i.test(facts.lastQuestion) && (knownCity || namedCity) && (!/bairro/i.test(facts.lastQuestion) || facts.district)) ||
@@ -572,6 +576,8 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
     }
     return handoff("acolhimento:equipe","Entendo a sua preocupação. Já deixei o caso para a equipe dar continuidade por aqui.");
   }
+  const guided=technicalDialoguePlan(messages,eventId,now,first,intake);
+  if(guided)return guided;
   const pendingTechnical = bots.some(message => message.assistantReplyKey === "piloto:detalhes-tecnicos");
   if (pendingTechnical && intake?.since && !intake.appliance && !event.mediaKind
     && !bots.some(message => message.assistantReplyKey === "piloto:etiqueta") && !/\b(?:nao sei|nao tenho|nao consigo)\b/.test(value)) {
