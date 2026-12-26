@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {attendanceSupervision} from "../lib/proar-attendance-supervision.ts";
+import {iaChannelReadiness} from "../lib/proar-ia-channel-readiness.ts";
 const companyId="SIM",account="5517999990000",origin={channel:"principal",instance:"fixture",accountNumber:account},at="2026-12-26T20:00:00Z";
 const inbound={id:"in",direction:"in",text:"Meu ar não gela",at,origin};
 const reply={id:"local:in",direction:"out",actor:"local-assistant",status:"accepted",text:"Entendi. Está saindo ar normalmente?",at,origin};
@@ -32,4 +33,38 @@ test("human response ends old assistant context, and source chat is not mutated"
  const c=chat([inbound,reply,{...reply,id:"human",actor:"Atendente",text:"Vou verificar."}]);
  const before=structuredClone(c),result=inspect(c);
  assert.equal(result.state,"answered");assert.equal(result.reply,undefined);assert.deepEqual(c,before);
+});
+
+test("additional WhatsApp supervision never asks the operator to wait for an autonomous response",()=>{
+ for(const channel of ["2","3","4"]){
+  const number="5517999992222",incoming={...inbound,origin:{channel,instance:"extra-"+channel,accountNumber:number}};
+  const c=chat([incoming],{channelId:channel});
+  const result=attendanceSupervision(c,companyId,channel,number);
+  assert.equal(result.state,"awaiting_response");assert.match(result.next,/A equipe deve responder/);assert.doesNotMatch(result.next,/IA respondeu/);
+  assert.equal(attendanceSupervision(c,companyId,channel,account).state,"unverified");
+ }
+});
+test("channel readiness is based on verified unique accounts and saved settings, not the display label",()=>{
+ const accounts=[{channel:"principal",accountNumber:account,label:"Comercial"},{channel:"2",accountNumber:"551721222806",label:"Geral"},{channel:"3",accountNumber:"5517999993333"}];
+ const config={companyId,botEnabled:true,botActivatedAt:at,botTestPhone:"5517999994444",autonomous:{enabled:true,bookingEnabled:true,serviceIds:["S1"]}};
+ const before=structuredClone({accounts,config});
+ let rows=iaChannelReadiness(companyId,accounts,true,config);
+ assert.deepEqual(rows.map(r=>r.state),["pilot","assisted","assisted","unverified"]);
+ assert.equal(rows[0].label,"Comercial");assert.equal(rows[1].label,"Geral");assert.equal(rows[0].booking,true);
+ assert.equal(rows[1].prices,false);assert.equal(rows[1].booking,false);
+ rows=iaChannelReadiness(companyId,accounts,true,{...config,botTestPhone:""});
+ assert.equal(rows[0].state,"enabled");assert.equal(rows[1].state,"assisted");
+ assert.match(rows[0].description,/Entrega real precisa ser conferida/);
+ assert.equal(iaChannelReadiness(companyId,accounts,true,{...config,botEnabled:false})[0].state,"paused");
+ assert.equal(iaChannelReadiness(companyId,accounts,true,{...config,botActivatedAt:"invalid"})[0].state,"paused");
+ assert.equal(iaChannelReadiness(companyId,accounts,true,{...config,companyId:"OTHER"})[0].state,"unverified");
+ assert.ok(iaChannelReadiness(companyId,accounts,false,config).every(r=>r.state==="unverified"&&!r.number));
+ assert.deepEqual({accounts,config},before);
+});
+test("duplicated account numbers or connection conflicts never appear ready for automation",()=>{
+ const accounts=[{channel:"principal",accountNumber:account},{channel:"2",accountNumber:account},{channel:"3",conflict:true},{channel:"4",accountNumber:"invalid"}];
+ const config={companyId,botEnabled:true,botActivatedAt:at,autonomous:{enabled:true,bookingEnabled:true,serviceIds:["S1"]}};
+ const rows=iaChannelReadiness(companyId,accounts,true,config);
+ assert.deepEqual(rows.map(r=>r.state),["conflict","conflict","conflict","unverified"]);
+ assert.ok(rows.every(r=>!r.number&&!r.prices&&!r.booking));
 });
