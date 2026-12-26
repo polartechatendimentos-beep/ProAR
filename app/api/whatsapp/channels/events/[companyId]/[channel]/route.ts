@@ -9,6 +9,7 @@ import {requiredSecret} from "@/lib/security-env";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
 import {changeChat} from "@/lib/chatdesk-store";
+import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {readChannelProfile} from "@/lib/whatsapp-channel-profile-store";
 import {localTriage,type ChatConversation,type ChatSector} from "@/lib/chatdesk-local";
 import {isMarketingRefusal} from "@/lib/chatdesk-marketing-consent";
@@ -66,7 +67,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
     },channel);
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
-      }
+      }else await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
     }
     return reply({received:inbound.length-heldInbound,outgoing:outbound.length-heldOutbound,receipts:receipts.length,held});
   }catch{return reply({error:"Não foi possível processar o evento do canal."},503);}
