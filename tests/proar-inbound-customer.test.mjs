@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {stripTypeScriptTypes} from "node:module";
+import {runInNewContext} from "node:vm";
 import {matchInboundCustomer,inboundMatchTarget,attachInboundCustomerMatch,customerMatchForChat} from "../lib/proar-inbound-customer.ts";
 const companyId="SIM",phone="5517999990000",account="551721222806",origin={channel:"principal",instance:"test",accountNumber:account},checkedAt="2026-12-26T21:00:00Z";
 const c={id:"C1",phone:"(17) 99999-0000",whatsapp:"+55 17 99999-0000",status:"Ativo",name:"Cliente fictício",address:"Rua fictícia"};
@@ -35,4 +38,18 @@ test("additional channels retain independent matches for the same customer and n
  const matched=attachInboundCustomerMatch(conversation,phone,extra);
  assert.equal(customerMatchForChat(matched,companyId,"2",commercial.accountNumber).customerId,"C1");
  assert.equal(customerMatchForChat(matched,companyId,"principal",account),null);
+});
+
+test("internal registry failure does not drop the incoming message and retry refreshes the exact same turn",async()=>{
+ const source=stripTypeScriptTypes(await readFile(new URL("../lib/proar-inbound-customer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ let current=chat(),fail=true,checks=0;
+ const refresh=runInNewContext(source+"\nrefreshInboundCustomerMatch",{attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer,Date,
+  loadAutonomousState:async(id)=>{assert.equal(id,companyId);checks++;if(fail)throw Error("offline");return {state:{customers:[c]}};},
+  changeChat:async(id,to,fn)=>{assert.equal(id,companyId);assert.equal(to,phone);current=fn(current)||current;return {chat:current};}
+ });
+ assert.equal(await refresh(companyId,phone,origin,row.id,current),undefined);
+ assert.equal(current.inboundCustomerMatch.status,"unavailable");assert.equal(current.messages.length,1);
+ fail=false;await refresh(companyId,phone,origin,row.id,current);
+ assert.equal(current.inboundCustomerMatch.customerId,"C1");assert.equal(current.inboundCustomerMatch.status,"found");
+ await refresh(companyId,phone,origin,row.id,current);assert.equal(checks,2);
 });
