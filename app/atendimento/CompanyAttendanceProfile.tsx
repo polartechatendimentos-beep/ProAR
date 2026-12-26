@@ -26,6 +26,15 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
     <small>Até 20 serviços. Não inclua preços, garantias ou promessas de prazo nesses nomes.</small>
     <label>Link de avaliação no Google (opcional)<input type="url" inputMode="url" value={profile.googleReviewUrl??""} maxLength={300} placeholder="https://g.page/r/..." onChange={event=>onChange({...profile,googleReviewUrl:event.target.value})}/></label>
     <small>Depois de responder à pesquisa da OS, todo cliente vê um convite opcional para avaliar no Google, qualquer que seja a nota. Copie o link em Perfil da Empresa no Google → Pedir avaliações.</small>
+    <section aria-label="Aprendizado revisado">
+      <h3>Aprendizado revisado <span className={styles.badge}>{profile.learnedFaqs?.length||0}/50</span></h3>
+      <p>Respostas gerais criadas a partir de conversas concluídas e revisadas pela administração. A IA só utiliza uma correspondência exata e não executa operações por estas regras.</p>
+      {!profile.learnedFaqs?.length?<small>Nenhuma resposta revisada. Abra um atendimento concluído, na aba Assistente, e selecione Aprender com esta conversa.</small>:profile.learnedFaqs.map(row=><article key={row.id} className={styles.routingReview}>
+        <small>{row.topic} · {row.enabled?"Ativa ao salvar":"Pausada"}</small><strong>{row.question}</strong><p>{row.answer}</p>
+        <div className={styles.actions}><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,enabled:!item.enabled}:item)})}>{row.enabled?"Pausar":"Ativar"}</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.filter(item=>item.id!==row.id)})}>Remover</button></div>
+      </article>)}
+      <small>As mudanças só têm efeito após salvar a configuração.</small>
+    </section>
     <div role="group" aria-label="Setores para triagem automática">
       <strong>Setores para triagem automática</strong>
       {profileDepartments.map(sector=><label key={sector}><input type="checkbox" checked={profile.departments.includes(sector)} disabled={sector==="Geral"} onChange={event=>onChange({...profile,departments:event.target.checked?[...profile.departments,sector]:profile.departments.filter(item=>item!==sector)})}/>{sector}</label>)}
