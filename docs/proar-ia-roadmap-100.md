@@ -1,0 +1,138 @@
+# ProAR IA — roteiro de 100 melhorias
+Data: 26/12/2026. Meta de produto: resolver até 90% dos atendimentos elegíveis com segurança. 
+O percentual é uma meta, não um resultado medido. Nenhum item é considerado entregue em produção apenas porque consta neste roteiro.
+A PR #723 é a base em homologação. Os recursos já existentes devem ser reaproveitados e auditados, sem duplicar módulos.
+
+## Ordem de implantação e critérios
+A. Fundação: identificar empresa, conta e cliente; contexto verificado, consentimento, prioridade de risco, permissões e entrega rastreável. 
+B. Atendimento técnico e comercial: dúvidas, mídia, acervo, catálogo, cálculo, proposta; nunca inventar diagnóstico, preço, estoque, garantia ou disponibilidade.
+C. Operações: agenda, confirmação explícita, OS idempotente, acompanhamento e retorno; versão e estado da operação conferidos antes de executar.
+D. CRM e pós-venda: ciclo de atendimento, consentimento, histórico, campanhas e pagamentos verificados. 
+E. Supervisão: qualidade, métricas, aprendizagem revisada e redução de transferências, sem substituir revisão humana necessária.
+Cada fase exige testes de regressão e integração, teste de interface, comparação com produção e autorização para publicar/ativar. 
+Nunca usar um cliente real em testes de disparo ou criar OS/financeiro de teste em produção.
+Legenda: [ ] verificar/reaproveitar/implementar/homologar. A marcação só é atualizada com evidência de homologação.
+
+## Conversação
+- [ ] 01. Interpretar erros, linguagem informal e abreviações.
+- [ ] 02. Usar contexto recente confirmado.
+- [ ] 03. Entender informação fragmentada em várias mensagens.
+- [ ] 04. Interpretar áudio transcrito.
+- [ ] 05. Reconhecer etiquetas e equipamentos em fotos.
+- [ ] 06. Reconhecer correções de informações.
+- [ ] 07. Separar solicitações de equipamentos diferentes.
+- [ ] 08. Reconhecer intenção sem menu.
+- [ ] 09. Evitar saudações e perguntas repetidas.
+- [ ] 10. Ajustar tom ao perfil e à urgência.
+
+## Cliente
+- [ ] 11. Buscar cadastro pelo telefone exato.
+- [ ] 12. Reconhecer cliente recorrente.
+- [ ] 13. Detectar cadastro duplicado.
+- [ ] 14. Consultar OS abertas sem expor pesquisa.
+- [ ] 15. Consultar histórico após verificar titular.
+- [ ] 16. Identificar equipamentos vinculados.
+- [ ] 17. Consultar garantia vigente.
+- [ ] 18. Reconhecer contratos/PMOC.
+- [ ] 19. Identificar unidades, filiais e setores.
+- [ ] 20. Atualizar cadastro após confirmação.
+
+## Técnico
+- [ ] 21. Consultar acervo em linguagem natural.
+- [ ] 22. Validar código com marca/modelo exato.
+- [ ] 23. Reconhecer foto do visor.
+- [ ] 24. Interpretar LEDs de manual homologado.
+- [ ] 25. Triagem guiada por sintomas.
+- [ ] 26. Indícios de risco elétrico e encaminhamento.
+- [ ] 27. Orientações iniciais seguras.
+- [ ] 28. Distinguir hipótese de diagnóstico confirmado.
+- [ ] 29. Solicitar fotos úteis ao problema.
+- [ ] 30. Resumo técnico para OS.
+
+## Comercial
+- [ ] 31. Consultar preços vigentes.
+- [ ] 32. Consultar disponibilidade de estoque.
+- [ ] 33. Recomendar equipamento com dados do ambiente.
+- [ ] 34. Calcular orçamento por quantidade/material.
+- [ ] 35. Selecionar tabela autorizada para cliente.
+- [ ] 36. Informar condições de pagamento verificadas.
+- [ ] 37. Calcular parcelas.
+- [ ] 38. Gerar PDF padronizado.
+- [ ] 39. Receber aprovação expressa do cliente.
+- [ ] 40. Converter orçamento aprovado em OS idempotente.
+
+## Agenda
+- [ ] 41. Consultar disponibilidade real.
+- [ ] 42. Selecionar profissional habilitado.
+- [ ] 43. Considerar duração registrada.
+- [ ] 44. Organizar região com localização confirmada.
+- [ ] 45. Respeitar disponibilidade, férias e expediente.
+- [ ] 46. Oferecer horários alternativos.
+- [ ] 47. Confirmar serviço, local, data e hora.
+- [ ] 48. Agendar após aceite explícito.
+- [ ] 49. Reagendar mesma OS autorizada.
+- [ ] 50. Lista de espera por vaga.
+
+## Execução
+- [ ] 51. Lembrete de agendamento.
+- [ ] 52. Confirmar presença.
+- [ ] 53. Avisar técnico a caminho com status real.
+- [ ] 54. Consultar status da OS.
+- [ ] 55. Avisar pendência de peças.
+- [ ] 56. Explicar atrasos confirmados.
+- [ ] 57. Enviar relatório somente ao destinatário autorizado.
+- [ ] 58. Retorno e garantia.
+- [ ] 59. Registrar informação nova durante execução.
+- [ ] 60. Notificar conclusão real.
+
+## Financeiro e relacionamento
+- [ ] 61. Classificar solicitação financeira.
+- [ ] 62. Consultar cobrança com titularidade.
+- [ ] 63. Segunda via de título Pix/boleto.
+- [ ] 64. Confirmar pagamento após conciliação.
+- [ ] 65. Vencimentos e condições autorizadas.
+- [ ] 66. Enviar NFS-e emitida ao destinatário autorizado.
+- [ ] 67. Pesquisa de satisfação.
+- [ ] 68. Reclamações prioritárias.
+- [ ] 69. Lembretes de manutenção conforme periodicidade aplicável.
+- [ ] 70. Renovação contratual com autorização.
+
+## CRM e canais
+- [ ] 71. Oportunidades de conversas qualificadas.
+- [ ] 72. Funil por eventos confiáveis.
+- [ ] 73. Segmento e potencial de leads.
+- [ ] 74. Orçamentos pendentes.
+- [ ] 75. Follow-up com consentimento e frequência.
+- [ ] 76. Motivo de perda confirmado.
+- [ ] 77. Histórico omnicanal por identidade confirmada.
+- [ ] 78. Autonomia por conta WhatsApp isolada.
+- [ ] 79. Interpretação de anexos relevantes e autorizados.
+- [ ] 80. Resumo para equipe.
+
+## Aprendizado e confiabilidade
+- [ ] 81. Dúvidas frequentes revisadas.
+- [ ] 82. Respostas humanas aprovadas como conhecimento.
+- [ ] 83. Detectar catálogo desatualizado.
+- [ ] 84. Detectar respostas que não resolveram.
+- [ ] 85. Versionar conhecimento.
+- [ ] 86. Simular fluxo antes de ativar.
+- [ ] 87. Cenários fictícios inesperados.
+- [ ] 88. Nível de confiança baseado em evidência.
+- [ ] 89. Encaminhar fora do conhecimento disponível.
+- [ ] 90. Auditoria de decisões e operações.
+
+## Supervisão
+- [ ] 91. Atendimento resolvido autonomamente com evidência.
+- [ ] 92. Indicador de transferência humana.
+- [ ] 93. Motivo da transferência.
+- [ ] 94. Priorizar urgentes/atrasados.
+- [ ] 95. Monitorar conexões WhatsApp e e-mail.
+- [ ] 96. Recuperar falhas sem duplicação.
+- [ ] 97. Pausar ao assumir conversa.
+- [ ] 98. Retomar de forma controlada.
+- [ ] 99. Isolar empresas e permissões.
+- [ ] 100. Relatório de oportunidades para reduzir atendimento manual.
+
+## Medição
+Distinguir respostas produzidas, aceitas, entregues, resolvidas, aguardando confirmação e transferidas. Uma resposta enviada não comprova solução. 
+Exibir denominador e escopo, excluindo grupos, origem incerta e opt-out; identificar amostras parciais. A meta de 90% só pode ser comparada com medida validada de resolução, não com taxa de mensagens respondidas.
