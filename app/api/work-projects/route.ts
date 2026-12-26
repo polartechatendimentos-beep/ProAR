@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
 import { estimateWorkMaterials,type WorkMaterialPlanning } from "../../../lib/work-material-estimate";
+import {workCompositionErrors,workCompositionHouseIds} from "../../../lib/work-stage-composition";
 import { mutateWorkRequisition } from "../../../lib/work-material-requisition";
 import { materialPlanningHistory } from "../../../lib/work-material-history";
 import { mutateWorkExternalAccess, type WorkExternalAccessMutation } from "../../../lib/work-external-access";
@@ -34,6 +35,7 @@ export async function PUT(request: NextRequest) {
     if(blocks.some(block=>!block||!Number.isInteger(block.houses)||Number(block.houses)<0))return NextResponse.json({error:"Revise as quantidades de casas da obra."},{status:422});
     const total=blocks.reduce((sum,block)=>sum+Number(block.houses),0),estimate=estimateWorkMaterials(project.materialPlanning as WorkMaterialPlanning,total);
     if(estimate.errors.length)return NextResponse.json({error:estimate.errors.join(" ")},{status:422});
+    const compositionErrors=workCompositionErrors((project.materialPlanning as WorkMaterialPlanning).stageCompositions,workCompositionHouseIds(project.blocks));if(compositionErrors.length)return NextResponse.json({error:compositionErrors.join(" ")},{status:422});
   }
   const now=new Date().toISOString(),revision=currentRevision+1;
   const projects=incomingProjects.map(project=>{
