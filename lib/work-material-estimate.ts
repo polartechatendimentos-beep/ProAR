@@ -2,7 +2,8 @@ export type WorkMaterialEnvironment={id:string;name:string;copperMeters:number};
 export const MATERIAL_KEYS=["copperQuarter","copperThreeEighth","insulationQuarter","insulationThreeEighth","pp","exhaust","finish","exhaustPipe"] as const;
 export type MaterialKey=typeof MATERIAL_KEYS[number];
 export const MATERIAL_LABELS:Record<MaterialKey,string>={copperQuarter:"Cobre 1/4",copperThreeEighth:"Cobre 3/8",insulationQuarter:"Isolamento 1/4",insulationThreeEighth:"Isolamento 3/8",pp:"Cabo PP",exhaust:"Exaustor / tubulação forçada",finish:"Acabamento externo",exhaustPipe:"Tubulação de exaustão"};
-export type WorkMaterialCoverage=Partial<Record<MaterialKey,{reserved:number;incoming:number}>>;
+export type WorkMaterialCoverageEntry={reserved:number;incoming:number;reservationRef?:string;purchaseRef?:string;expectedDate?:string};
+export type WorkMaterialCoverage=Partial<Record<MaterialKey,WorkMaterialCoverageEntry>>;
 export type WorkMaterialPlanning={
  remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;
 };
@@ -11,6 +12,8 @@ const positive=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&
 const nonnegative=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1e8;
 const v=(n:unknown)=>nonnegative(n)?n:0;
 const money=(n:number)=>Math.round(n*100)/100;
+const validReference=(value:unknown)=>value===undefined||(typeof value==="string"&&value.length<=100&&!/[\x00-\x1f\x7f]/.test(value));
+const validExpectedDate=(value:unknown)=>{if(value===undefined||value==="")return true;if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;};
 export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number){
  const issues:string[]=[],errors:string[]=[];
  for(const key of ["remainingFridgeHouses","remainingExhaustPipeHouses","remainingExhaustFinishHouses"] as const){if(!Number.isInteger(p[key])||p[key]<0||!Number.isInteger(totalHouses)||p[key]>totalHouses)errors.push("Quantidade pendente deve ser inteira e não ultrapassar as casas da obra.");}
@@ -25,6 +28,7 @@ export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number)
   if(!coverage||typeof coverage!=="object"||Array.isArray(coverage))errors.push("Cobertura de materiais inválida.");
   else for(const [key,entry] of Object.entries(coverage)){
    if(!MATERIAL_KEYS.includes(key as MaterialKey)||!entry||typeof entry!=="object"||Array.isArray(entry)||!nonnegative(entry.reserved)||!nonnegative(entry.incoming)||(["exhaust","finish"].includes(key)&&(!Number.isInteger(entry.reserved)||!Number.isInteger(entry.incoming))))errors.push("Revise estoque reservado e material a receber.");
+   else if(!validReference(entry.reservationRef)||!validReference(entry.purchaseRef)||!validExpectedDate(entry.expectedDate))errors.push("Revise as referências e a data prevista do material.");
   }
  }
  const customerSupplied=Array.isArray(p.customerSuppliedMaterials)?p.customerSuppliedMaterials:[];
@@ -82,5 +86,5 @@ export function transferIncomingToReserved(plan:WorkMaterialPlanning,key:Materia
  if((key==="exhaust"||key==="finish")&&(!Number.isInteger(quantity)||!Number.isInteger(entry.reserved)||!Number.isInteger(entry.incoming)))return null;
  const reserved=Number((entry.reserved+quantity).toFixed(9)),incoming=Number((entry.incoming-quantity).toFixed(9));
  if(!nonnegative(reserved)||!nonnegative(incoming)||reserved<=entry.reserved||incoming>=entry.incoming)return null;
- return {...plan,materialCoverage:{...plan.materialCoverage,[key]:{reserved,incoming}}};
+ return {...plan,materialCoverage:{...plan.materialCoverage,[key]:{...entry,reserved,incoming}}};
 }
