@@ -6,7 +6,7 @@ import "./work-material-planning.css";
 import type {MaterialPlanningHistoryEntry} from "@/lib/work-material-history";
 import {reconcileMaterialEditor,hasMaterialConflict,rebaseMaterialEditor,sameMaterialPlan,type MaterialEditor} from "@/lib/work-material-draft";
 
-import {emptyWorkMaterialPlanning,estimateWorkMaterials,estimateWorkPurchases,transferIncomingToReserved,compatibleMaterialCost,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkMaterialCoverageEntry,type WorkMaterialPlanning} from "@/lib/work-material-estimate";
+import {emptyWorkMaterialPlanning,estimateWorkMaterials,estimateWorkPurchases,workPurchasePriorities,workPlanningBusinessDate,transferIncomingToReserved,compatibleMaterialCost,MATERIAL_KEYS,MATERIAL_LABELS,type MaterialKey,type WorkPurchaseFlag,type WorkMaterialCoverageEntry,type WorkMaterialPlanning} from "@/lib/work-material-estimate";
 export type {WorkMaterialEnvironment,WorkMaterialPlanning} from "@/lib/work-material-estimate";
 export const RESERVA_MATERIAL_PLANNING:WorkMaterialPlanning={
   remainingFridgeHouses:42,
@@ -34,6 +34,8 @@ export const RESERVA_MATERIAL_PLANNING:WorkMaterialPlanning={
 
 const money=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const qty=(value:number,digits=2)=>value.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:digits});
+const purchaseFlagLabels:Record<WorkPurchaseFlag,string>={overdue:"Entrega prevista em atraso",today:"Prevista para hoje",upcoming:"Prevista em até 3 dias",buy:"Falta comprar",missingDate:"Sem previsão",missingReference:"Sem referência do pedido",missingPrice:"Preço a conferir"};
+const purchaseFlagTone:Record<WorkPurchaseFlag,string>={overdue:"danger",today:"info",upcoming:"info",buy:"warning",missingDate:"warning",missingReference:"neutral",missingPrice:"warning"};
 
 export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogProducts=[],history=[]}:{planning?:WorkMaterialPlanning;history?:MaterialPlanningHistoryEntry[];totalHouses:number;onSave:(next:WorkMaterialPlanning)=>Promise<boolean>|boolean;catalogProducts?:{id:string;name:string;cost?:number;unitOfMeasure?:string;status?:string}[]}){
   const historyEntries=Array.isArray(history)?history.filter(entry=>entry&&typeof entry.author==="string"&&typeof entry.at==="string"&&Number.isSafeInteger(entry.revision)&&Array.isArray(entry.changes)&&entry.changes.every(change=>change&&typeof change.label==="string"&&typeof change.before==="string"&&typeof change.after==="string")).slice(0,30):[];
@@ -56,6 +58,12 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
   };
   const calc=useMemo(()=>estimateWorkMaterials(draft,totalHouses),[draft,totalHouses]);
   const purchases=useMemo(()=>estimateWorkPurchases(draft,calc),[draft,calc]);
+  const [today,setToday]=useState(()=>workPlanningBusinessDate());
+  const [purchaseFilter,setPurchaseFilter]=useState<"all"|"attention"|"overdue"|"buy">("all");
+  useEffect(()=>{const refresh=()=>setToday(workPlanningBusinessDate());const timer=window.setInterval(refresh,60000);window.addEventListener("focus",refresh);return()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);};},[]);
+  const priorities=useMemo(()=>workPurchasePriorities(draft,calc,today),[draft,calc,today]);
+  const priorityRows=priorities.usable?priorities.rows:purchases.rows.map(row=>({...row,flags:[] as WorkPurchaseFlag[],expectedDate:"",days:null,priority:99}));
+  const visiblePurchases=priorityRows.filter(row=>!priorities.usable||purchaseFilter==="all"||(purchaseFilter==="attention"?row.flags.length>0:row.flags.includes(purchaseFilter)));
   const edit=(fn:(current:WorkMaterialPlanning)=>WorkMaterialPlanning)=>setDraft(current=>({...fn(current),quantitiesConfirmed:false}));
   const setNumber=(key:keyof WorkMaterialPlanning,value:string)=>edit(current=>({...current,[key]:Number(value)||0}));
   const fieldByMaterial:Record<MaterialKey,keyof WorkMaterialPlanning>={copperQuarter:"copperQuarterKgPrice",copperThreeEighth:"copperThreeEighthKgPrice",insulationQuarter:"insulationQuarterPriceMeter",insulationThreeEighth:"insulationThreeEighthPriceMeter",pp:"ppPriceMeter",exhaust:"exhaustUnitPrice",finish:"exhaustFinishUnitPrice",exhaustPipe:"exhaustPipePriceMeter"};
@@ -91,10 +99,15 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
     </section>
     <section className="material-exhaust"><h4>Composição da exaustão</h4><div className="material-fields"><label>Exaustor / tubulação forçada R$/un.<input type="number" step=".01" value={draft.exhaustUnitPrice} onChange={e=>setNumber("exhaustUnitPrice",e.target.value)}/></label><label>Acabamento externo R$/un.<input type="number" step=".01" value={draft.exhaustFinishUnitPrice} onChange={e=>setNumber("exhaustFinishUnitPrice",e.target.value)}/></label><label>Tubulação exaustão R$/m<input type="number" step=".01" value={draft.exhaustPipePriceMeter} onChange={e=>setNumber("exhaustPipePriceMeter",e.target.value)}/></label><label>Metros por casa<input type="number" step=".1" value={draft.exhaustPipeMetersPerHouse} onChange={e=>setNumber("exhaustPipeMetersPerHouse",e.target.value)}/></label></div></section>
     <section className="material-environments"><h4>Materiais fornecidos pelo cliente</h4><div className="material-fields">{MATERIAL_KEYS.map(key=><label key={key}><span><input type="checkbox" checked={draft.customerSuppliedMaterials?.includes(key)??false} onChange={e=>edit(current=>({...current,customerSuppliedMaterials:e.target.checked?[...new Set([...(current.customerSuppliedMaterials||[]),key])]:(current.customerSuppliedMaterials||[]).filter(k=>k!==key)}))}/> {MATERIAL_LABELS[key]}</span></label>)}</div><label><input type="checkbox" checked={draft.quantitiesConfirmed===true} onChange={e=>setDraft(current=>({...current,quantitiesConfirmed:e.target.checked}))}/> Confirmei as quantidades, preços e materiais que não terão custo para a empresa.</label>{calc.errors.map(error=><p role="alert" key={error}>{error}</p>)}{calc.issues.map(issue=><p role="status" key={issue}>{issue}</p>)}</section>
-    <details className="material-environments material-purchases"><summary><b>Lista de compras prevista</b></summary>
+    <details className="material-environments material-purchases"><summary><b>Lista de compras prevista</b>{priorities.usable&&priorities.attention>0&&<span className="material-priority-count"> · {priorities.attention} item(ns) para conferir</span>}</summary>
       <p>Informe somente o estoque já reservado para esta obra e o material a receber confirmado, sempre na unidade exibida. Campos zerados significam que nenhuma cobertura foi considerada. Esta simulação não baixa estoque, não cria pedidos e não reduz o custo total da obra.</p>
-      <div className="material-purchase-grid">{purchases.rows.map(row=><article key={row.key}>
-        <header><b>{row.label}</b><small>{qty(row.quantity,3)} {row.unit} de consumo</small></header>
+      <section className="material-priority-panel" aria-label="Prioridades das compras">
+        <header><h4>Prioridades de compras</h4><small>{priorities.usable?(priorities.provisional||dirty?"Simulação provisória • revise e salve os dados":"Segundo o planejamento salvo"):"Revise os dados inválidos antes de classificar."}</small></header>
+        {priorities.usable&&<><div className="material-priority-totals"><span data-tone="danger"><b>{priorities.overdue}</b> atrasadas</span><span data-tone="info"><b>{priorities.dueToday+priorities.upcoming}</b> próximas (0–3 dias)</span><span data-tone="warning"><b>{priorities.buy}</b> falta comprar</span><span data-tone="neutral"><b>{priorities.review}</b> a conferir</span></div><small>Datas e referências informadas manualmente. Não confirmam entrega ou estoque real.</small><label>Exibir<select value={purchaseFilter} onChange={e=>setPurchaseFilter(e.target.value as typeof purchaseFilter)}><option value="all">Todos os materiais</option><option value="attention">Com pendências / próximas entregas</option><option value="overdue">Entregas atrasadas</option><option value="buy">Falta comprar</option></select></label></>}
+      </section>
+      {!visiblePurchases.length&&<p role="status">Nenhum material neste filtro.</p>}
+      <div className="material-purchase-grid">{visiblePurchases.map(row=><article key={row.key} data-priority={row.flags[0]??"none"}>
+        <header><b>{row.label}</b><small>{qty(row.quantity,3)} {row.unit} de consumo</small>{row.flags.length>0&&<div className="material-priority-flags">{row.flags.map(flag=><span key={flag} data-tone={purchaseFlagTone[flag]}>{purchaseFlagLabels[flag]}</span>)}</div>}{row.days!==null&&<small>Previsão informada: {row.expectedDate.split("-").reverse().join("/")}{row.days<0?` · ${-row.days} dia(s) após a data prevista`:""}</small>}</header>
         {row.supplied?<p className="material-purchase-supplied">Fornecido pelo cliente • nenhuma compra prevista</p>:<>
           <div className="material-fields"><label>Estoque reservado ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.reserved??0} onChange={e=>setCoverage(row.key,{reserved:Number(e.target.value)||0})}/></label>
           <label>A receber ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.incoming??0} onChange={e=>setCoverage(row.key,{incoming:Number(e.target.value)||0})}/></label></div>
