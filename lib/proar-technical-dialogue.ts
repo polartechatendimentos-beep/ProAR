@@ -75,6 +75,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  const kind=prior&&answer?prior.kind:direct;
  if(!kind)return null;
  const done=new Set<Step>();
+ let anchor=direct?event.text:"";
  // Sequence is limited to the immediately preceding accepted dialogue turns.
  if(prior&&answer){
   const history=messages.slice(0,messages.indexOf(event)).filter(m=>m.direction==="in"||m.direction==="out").slice(-12);
@@ -82,13 +83,14 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
    const sent=history[i],inbound=history[i-1],response=i===history.length-1?event:history[i+1],parsed=parseKey(sent?.assistantReplyKey);
    if(!inbound||!response||!parsed||parsed.kind!==kind||!acceptedQuestion(sent)||!sameOrigin(event,sent)||!sameOrigin(event,inbound)||!sameOrigin(event,response)||now-Date.parse(sent.at)>20*60_000||sent.id!=="local:"+inbound.id||!answers(parsed.step,response.text,response.mediaKind))break;
    done.add(parsed.step);
+   if(classify(inbound.text)===kind)anchor=inbound.text;
   }
   done.add(prior.step);
  }
  if(intake?.since)done.add("inicio");
  if(intake?.appliance&&/\b(?:modelo|[a-z]{2,}\d{2,})\b/i.test(intake.appliance))done.add("modelo");
- if(direct==="erro"&&statedCode(q))done.add("codigo");
- if(direct==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(q))done.add("fluxo");
+ if(kind==="erro"&&statedCode(fold(anchor)))done.add("codigo");
+ if(kind==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(fold(anchor)))done.add("fluxo");
  // Ask at most one question, then let staff evaluate; no repeated demands,
  // no speculative technical diagnosis, no unsafe customer tests.
  const next=steps[kind].find(step=>!done.has(step));
