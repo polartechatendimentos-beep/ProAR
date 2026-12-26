@@ -5,7 +5,7 @@ import {normalizeScheduleText,rankScheduleCustomers,type CustomerCandidate,type 
 import {isQuickClientName,type QuickFields,type QuickSlot} from "@/lib/quick-schedule-local";
 import type {OrderScheduleSeed} from "@/lib/order-workspace-state";
 type Extracted=QuickFields;
-type Props={customers:QuickScheduleCustomer[];technicians:string[];onCreate:(seed:OrderScheduleSeed)=>void;existingOrder?:(requestKey:string)=>{id:string;open:()=>void}|undefined};
+type Props={initialText?:string;customers:QuickScheduleCustomer[];technicians:string[];onCreate:(seed:OrderScheduleSeed)=>void;existingOrder?:(requestKey:string)=>{id:string;open:()=>void}|undefined};
 type SpeechAlternative={transcript:string};type SpeechResult=ArrayLike<SpeechAlternative>&{isFinal?:boolean};type SpeechEvent={resultIndex:number;results:ArrayLike<SpeechResult>};
 type SpeechRecognizer={lang:string;interimResults:boolean;continuous:boolean;onresult:((event:SpeechEvent)=>void)|null;onerror:((event:{error?:string})=>void)|null;onend:(()=>void)|null;start:()=>void;stop:()=>void;abort:()=>void};
 type SpeechConstructor=new()=>SpeechRecognizer;
@@ -25,8 +25,8 @@ const rankExtracted=(fields:Extracted,customers:QuickScheduleCustomer[])=>{
  return [...ranked,...companies.filter(item=>!ranked.some(match=>match.customer.id===item.customer.id))].slice(0,10);
 };
 const buildAddress=(fields:Extracted["address"])=>[fields.street,fields.number,fields.complement,fields.neighborhood,[fields.city,fields.state].filter(Boolean).join(" - "),fields.zipCode].map(value=>value?.trim()).filter(Boolean).join(", ");
-export function QuickScheduleAssistant({customers,technicians,onCreate,existingOrder}:Props){
- const [text,setText]=useState(""),[busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+export function QuickScheduleAssistant({initialText="",customers,technicians,onCreate,existingOrder}:Props){
+ const [text,setText]=useState(initialText.slice(0,3000)),[busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [fields,setFields]=useState<Extracted|null>(null),[candidates,setCandidates]=useState<CustomerCandidate[]>([]),[selectedId,setSelectedId]=useState(""),[homonymChoice,setHomonymChoice]=useState<"same"|"new"|null>(null);
  const [slots,setSlots]=useState<QuickSlot[]>([]),[slot,setSlot]=useState<QuickSlot|null>(null),[registeredAddress,setRegisteredAddress]=useState(false),[checked,setChecked]=useState(false),[requestKey,setRequestKey]=useState("");
  const recognitionRef=useRef<SpeechRecognizer|null>(null),speechBaseRef=useRef("");
