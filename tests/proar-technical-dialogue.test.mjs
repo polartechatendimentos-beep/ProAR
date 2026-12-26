@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {technicalDialoguePlan,technicalAnswerRecord} from "../lib/proar-technical-dialogue.ts";
+import {technicalDialoguePlan,technicalAnswerRecord,technicalDialogueCodeEvidence} from "../lib/proar-technical-dialogue.ts";
 import {pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
 const origin={channel:"principal",instance:"fixture",accountNumber:"551721222806"},start=Date.parse("2026-12-26T20:00:00Z"),at=n=>new Date(start+n*1000).toISOString();
 const fixture=()=>({messages:[],intake:undefined});
@@ -40,4 +40,26 @@ test("risk is routed immediately by existing pilot and does not ask for dangerou
  assert.equal(technicalDialoguePlan(f.messages,"a",start+1000,true,f.intake),null);
  const p=pilotReplyPlan(f.messages,"a",at(0),start+1000,false,false,f.intake);
  assert.equal(p.key,"urgent");assert.equal(p.handoff,true);assert.match(p.reply,/segurança/i);
+});
+
+test("documentary response requires exact model, confirmed brand and code from the same dialogue",()=>{
+ const f=fixture(),a=inbound(f,"a","Erro E4 Gree",0);
+ assert.equal(a.key,"tecnico:dialogo:erro:modelo");assert.match(a.reply,/modelo completo/);assert.doesNotMatch(a.reply,/descarga elevada/);accepted(f,"a",a,1);
+ const b=inbound(f,"b","GULD36ZD1/A-S",2);
+ assert.equal(b.key,"tecnico:dialogo:erro:inicio");assert.match(b.reply,/Pelo acervo técnico/);assert.match(b.reply,/temperatura de descarga elevada/i);assert.match(b.reply,/não confirma a causa/);accepted(f,"b",b,3);
+ const c=inbound(f,"c","Ontem",4);
+ assert.equal(c.handoff,true);assert.doesNotMatch(c.reply,/Pelo acervo técnico/);
+});
+test("unknown or ambiguous model/code never borrows interpretation from another series",()=>{
+ const f=fixture(),a=inbound(f,"a","Erro E4 Gree",0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","GULD36ZD1/A-S-X",2);
+ assert.doesNotMatch(b.reply,/descarga elevada/i);accepted(f,"b",b,3);
+ const c=inbound(f,"c","Ontem",4);assert.match(c.reply,/Não encontrei uma interpretação documental compatível/);assert.equal(c.handoff,true);
+ for(const turns of [[{text:"Erro E4 Gree Carrier modelo GULD36ZD1/A-S"}],[{text:"Erro E4 e F1 Gree modelo GULD36ZD1/A-S"}],[{text:"Erro E4 Gree"},{text:"Carrier modelo GULD36ZD1/A-S",step:"modelo"}]])assert.equal(technicalDialogueCodeEvidence(turns).lookup,null);
+});
+test("a precise model in another account or failed question cannot be combined with a previous code",()=>{
+ for(const extra of [{status:"unknown"},{origin:{...origin,accountNumber:"5517999998888"}}]){
+  const f=fixture(),a=inbound(f,"a","Erro E4 Gree",0);accepted(f,"a",a,1,extra);
+  assert.equal(inbound(f,"b","GULD36ZD1/A-S",2),null);
+ }
 });
