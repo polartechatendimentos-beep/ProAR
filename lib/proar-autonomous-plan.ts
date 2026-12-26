@@ -20,11 +20,11 @@ export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversati
 function sameService(state:ActionState,config:AutonomousConfig,text:string){
  const seed=commercialSeed("valor "+text);
  if(!seed.query)return null;
- const allowed=state.moduleRecords.Serviços?.filter(r=>config.serviceIds.includes(String(r.id)))??[];
- const scope={...state,moduleRecords:{Serviços:allowed}};
- const found=contextualCatalog(scope,seed.query,Number(seed.quantity),config.table,["Serviços"],false);
- if(found.length!==1||found[0].unitPrice===null||found[0].total===null||config.table!=="Padrão"&&found[0].priceRule!==("Tabela "+config.table))return null;
- const selected=found[0],row=allowed.filter(r=>r.id===selected.id);
+ const all=state.moduleRecords.Serviços??[];
+ const found=contextualCatalog(state,seed.query,Number(seed.quantity),config.table,["Serviços"],false);
+ if(found.length!==1||!config.serviceIds.includes(found[0].id)||found[0].unitPrice===null||found[0].total===null||config.table!=="Padrão"&&found[0].priceRule!==("Tabela "+config.table))return null;
+ const selected=found[0],row=all.filter(r=>r.id===selected.id);
+ if(/instala|higieniza/.test(seed.query)&&!/[0-9]/.test(seed.query)&&!norm(text).includes(norm(selected.name))&&norm(selected.name)!==norm(seed.query))return null;
  return row.length===1?{selected,row:row[0]}:null;
 }
 function withinBusinessHours(settings:LocalChatSettings,date:string,time:string,duration:number){
