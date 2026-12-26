@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
 import { estimateWorkMaterials,type WorkMaterialPlanning } from "../../../lib/work-material-estimate";
+import { mutateWorkRequisition } from "../../../lib/work-material-requisition";
 import { materialPlanningHistory } from "../../../lib/work-material-history";
 import { mutateWorkExternalAccess, type WorkExternalAccessMutation } from "../../../lib/work-external-access";
 const safeCompany = (value: unknown) => String(value || "polartech-principal").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || "polartech-principal";
@@ -24,6 +25,7 @@ export async function PUT(request: NextRequest) {
   if(!Array.isArray(body.projects))return NextResponse.json({error:"Lista de obras inválida."},{status:422});
   const incomingProjects=body.projects as Array<Record<string,unknown>>;
   if(incomingProjects.some(project=>!project||typeof project!=="object"||Array.isArray(project)||typeof project.id!=="string"||!project.id.trim())||new Set(incomingProjects.map(project=>project.id)).size!==incomingProjects.length)return NextResponse.json({error:"Cadastro de obra inválido."},{status:422});
+  if(previousProjects.some(project=>Array.isArray(project.materialRequisitions)&&project.materialRequisitions.length>0&&!incomingProjects.some(row=>row.id===project.id)))return NextResponse.json({error:"Não é possível excluir obra com histórico de requisições."},{status:422});
   for(const project of incomingProjects){
     const before=previousProjects.find(row=>row.id===project.id);
     if(project.materialPlanning===undefined||JSON.stringify(before?.materialPlanning)===JSON.stringify(project.materialPlanning))continue;
@@ -39,6 +41,8 @@ export async function PUT(request: NextRequest) {
     const result={...project};
     // Clients cannot supply, replace or erase the server history.
     delete result.materialPlanningHistory;
+    delete result.materialRequisitions;
+    if(Array.isArray(before?.materialRequisitions))result.materialRequisitions=before.materialRequisitions;
     if(Array.isArray(before?.materialPlanningHistory))result.materialPlanningHistory=before.materialPlanningHistory;
     if(project.materialPlanning===undefined){
       if(before?.materialPlanning!==undefined)result.materialPlanning=before.materialPlanning;
@@ -169,3 +173,27 @@ export async function PATCH(request: NextRequest) {
   });
 }
 
+
+export async function POST(request:NextRequest){
+ const auth=requirePermission(request,"obras.editar");if(!auth.ok)return NextResponse.json({error:auth.error},{status:auth.status});
+ const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
+ if(!body||typeof body.workId!=="string"||!body.workId.trim()||!Number.isSafeInteger(body.baseRevision)||Number(body.baseRevision)<0)return NextResponse.json({error:"Requisição inválida."},{status:422});
+ const scope=sessionCompany(auth.session,body.companyId);if(!scope.ok)return NextResponse.json({error:scope.error},{status:scope.status});
+ const company=scope.companyId;
+ const canReview=auth.session.role==="Administrador"||auth.session.permissions?.includes("*")||auth.session.permissions?.includes("aprovacoes.aprovar");
+ const db=await resolveTenantDb(company);if(!db.url||!db.key)return NextResponse.json({error:"Base de dados indisponível."},{status:503});
+ const id=stateId(company,db.dedicated),h=tenantHeaders(db.key);
+ const load=()=>databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`,{headers:h,cache:"no-store"});
+ const response=await load().catch(()=>null);if(!response?.ok)return NextResponse.json({error:"Não foi possível consultar a obra."},{status:502});
+ const current=((await response.json()) as {payload?:{revision?:number;projects?:Record<string,unknown>[]}}[])[0]?.payload;
+ if(!current||!Array.isArray(current.projects))return NextResponse.json({error:"Obra não encontrada."},{status:404});
+ const revision=Number(current.revision||0);
+ if(revision!==body.baseRevision)return NextResponse.json({error:"A obra foi atualizada em outro aparelho. Confira a versão recente.",state:current,conflict:true},{status:409});
+ const project=current.projects.find(row=>row.id===body.workId);if(!project)return NextResponse.json({error:"Obra não encontrada."},{status:404});
+ const now=new Date().toISOString(),result=mutateWorkRequisition(project,body,auth.session.username,now,Boolean(canReview));
+ if(!result.ok)return NextResponse.json({error:result.error},{status:result.status});
+ const payload={...current,companyId:company,revision:revision+1,updatedAt:now,updatedBy:auth.session.username,projects:current.projects.map(row=>row===project?{...row,materialRequisitions:result.records}:row)};
+ const save=await commitJsonState(databaseFetch,db.url,h,id,current,payload).catch(()=>null);
+ if(save&&!save.ok&&save.conflict){const fresh=await load().catch(()=>null);const rows=fresh?.ok?await fresh.json().catch(()=>[]):[];return NextResponse.json({error:"A obra foi atualizada em outro aparelho. Confira a versão recente.",conflict:true,state:rows[0]?.payload??null},{status:409});}
+ return save?.ok?NextResponse.json({saved:true,state:payload}):NextResponse.json({error:"Não foi possível confirmar a requisição. Atualize antes de tentar novamente."},{status:502});
+}
