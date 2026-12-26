@@ -12,6 +12,7 @@ import {canReplyToNewInbound, chatWebhookToken, validChatWebhookToken, parseEvol
 import {applyChatDeliveryReceipt, completeChatSend} from "../lib/chatdesk-delivery.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
 import {applyChatCommand, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
+import {attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer} from "../lib/proar-inbound-customer.ts";
 import {tenantSlugFromHost} from "../lib/tenant-host.ts";
 
 test('first-response eligibility excludes old, future, media-only, and courtesy messages', () => {
@@ -43,8 +44,14 @@ test('authenticated arrival can answer immediately with the reminders switch off
   let beforeConnectorGate, afterConnectorGate;
   let settings = {botEnabled: true, botActivatedAt: new Date((now-30)*1000).toISOString(), botTestPhone: pilotPhone, companyName:'Empresa de teste'};
   const env = {PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'};
+  const lookupSource=stripTypeScriptTypes(await readFile(new URL("../lib/proar-inbound-customer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+  const refreshInboundCustomerMatch=runInNewContext(lookupSource+"\nrefreshInboundCustomerMatch",{
+    attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer,Date,
+    loadAutonomousState:async(id)=>{assert.equal(id,tenant);return {state:{customers:[{id:"CLI-FIXTURE",phone:pilotPhone,status:"Ativo"}]}};},
+    changeChat:async(id,phone,fn)=>{assert.equal(id,tenant);const prev=chats.get(phone)||null,next=fn(prev);if(next)chats.set(phone,next);return {chat:next||prev,changed:Boolean(next)};},
+  });
   const handle = runInNewContext(source+'\nPOST', {
-    NextResponse:{json:(body, init)=>({body,status:init?.status??200})},
+    NextResponse:{json:(body, init)=>({body,status:init?.status??200})},refreshInboundCustomerMatch,
     after:callback=>pushCallbacks.push(callback),
     notifyInboxInbound:async(id,events)=>{assert.equal(id,tenant);for(const event of events)assert.ok(chats.get(event.phone)?.messages.some(m=>m.direction==="in"&&m.id===event.id));pushBatches.push(events.map(e=>e.id));if(failPush)throw Error("Push unavailable");return "accepted";},
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
@@ -79,6 +86,8 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(jobs.length,0);
   assert.equal(chats.get(pilotPhone).messages.length,1);
   assert.equal(chats.get(otherPhone).messages.length,1);
+  assert.equal(chats.get(pilotPhone).inboundCustomerMatch.customerId,'CLI-FIXTURE');
+  assert.equal(chats.get(otherPhone).inboundCustomerMatch.status,'not_found');
   failPush=true;
   assert.equal((await inbound('new',pilotPhone,now,'Orçamento de instalação')).status,200);
   failPush=false;
