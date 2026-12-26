@@ -175,6 +175,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
    done.add(parsed.step);
    if(!inbound.mediaKind){const priorQuestion=history[i-2];const previousStep=parseKey(priorQuestion?.assistantReplyKey);evidence.unshift({text:inbound.text,step:previousStep?.kind===kind&&priorQuestion&&acceptedQuestion(priorQuestion)&&sameOrigin(event,priorQuestion)?previousStep.step:undefined});}
    if(classify(inbound.text)===kind)anchor=inbound.text;
+   if(isNewTechnicalCase(inbound.text))break;
   }
   done.add(prior.step);
  }
@@ -195,7 +196,8 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  const codeContext=technicalDialogueCodeEvidence(evidence);
  if(kind==="erro"&&codeContext.code)done.add("codigo");
  if(kind==="erro"&&codeContext.brand&&codeContext.model)done.add("modelo");
- const referenceAlreadySent=messages.slice(0,messages.indexOf(event)).slice(-16).some(m=>acceptedQuestion(m)&&sameOrigin(event,m)&&m.assistantReplyKey?.startsWith(keyPrefix+kind+":")&&m.text.includes("Pelo acervo técnico")&&now-Date.parse(m.at)<20*60_000);
+ const newCaseBoundary=messages.slice(0,messages.indexOf(event)+1).findLastIndex(m=>m.direction==="in"&&isNewTechnicalCase(m.text)&&sameOrigin(event,m));
+ const referenceAlreadySent=!freshCase&&messages.slice(Math.max(0,newCaseBoundary),messages.indexOf(event)).slice(-16).some(m=>acceptedQuestion(m)&&sameOrigin(event,m)&&m.assistantReplyKey?.startsWith(keyPrefix+kind+":")&&m.text.includes("Pelo acervo técnico")&&now-Date.parse(m.at)<20*60_000);
  const document=codeContext.lookup?.status==="matched"&&!referenceAlreadySent
   ?"Pelo acervo técnico, o código "+codeContext.code+" nesse modelo indica: "+codeContext.lookup.answer+" Isso não confirma a causa do problema. Fonte: "+(codeContext.lookup.references[0]?.title||"manual do fabricante")+". ":"";
  if(kind==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(fold(anchor)))done.add("fluxo");
