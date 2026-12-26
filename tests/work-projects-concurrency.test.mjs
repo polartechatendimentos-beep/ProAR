@@ -5,6 +5,8 @@ import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {commitJsonState} from "../lib/state-commit.ts";
 import {estimateWorkMaterials,emptyWorkMaterialPlanning} from "../lib/work-material-estimate.ts";
+import {mutateWorkRequisition} from "../lib/work-material-requisition.ts";
+import {materialPlanningHistory} from "../lib/work-material-history.ts";
 import {mutateWorkExternalAccess} from "../lib/work-external-access.ts";
 const source=stripTypeScriptTypes(readFileSync(new URL("../app/api/work-projects/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
 const fixtureAccess={id:"fixture-access",name:"Engenheiro",role:"Engenheiro",username:"fixture",passwordHash:"a".repeat(64),active:true,createdAt:"2026-01-01T00:00:00Z"};
@@ -21,9 +23,9 @@ function fixture(initial=seed){
   assert.match(init.headers.Prefer,/ignore-duplicates/);
   stored=structuredClone(body.payload);return Response.json([{payload:stored}]);
  };
- const api=runInNewContext(source+"\n({PUT,PATCH})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,mutateWorkExternalAccess,commitJsonState,databaseFetch});
+ const api=runInNewContext(source+"\n({PUT,PATCH,POST})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,materialPlanningHistory,mutateWorkRequisition,mutateWorkExternalAccess,commitJsonState,databaseFetch});
  const request=body=>({json:async()=>body});
- return {put:body=>api.PUT(request(body)),patch:body=>api.PATCH(request(body)),state:()=>stored,writes:()=>writes};
+ return {put:body=>api.PUT(request(body)),patch:body=>api.PATCH(request(body)),post:body=>api.POST(request(body)),state:()=>stored,writes:()=>writes};
 }
 test("two simultaneous work updates cannot overwrite the winning revision",async()=>{
  const f=fixture(),body={companyId:"test-company",baseRevision:3};
@@ -66,4 +68,50 @@ test("purchase coverage uses the same revision and validation gate as work plann
  const result=await f.put({...body,projects:[project]});
  assert.equal(result.status,200);assert.deepEqual(f.state().projects[0].materialPlanning.materialCoverage,{pp:{reserved:2,incoming:3}});
  assert.equal((await f.put({...body,projects:[project]})).status,409);
+});
+
+test("server records authenticated material changes, rejects forged history and preserves it on unrelated edit",async()=>{
+ const plan={...emptyWorkMaterialPlanning(),materialCoverage:{pp:{reserved:5,incoming:4,purchaseRef:"OC-TESTE",expectedDate:"2027-01-05"}}};
+ const work={...seed.projects[0],blocks:[{houses:5}],materialPlanning:plan};
+ const f=fixture({...seed,projects:[work]});
+ const next={...plan,materialCoverage:{pp:{...plan.materialCoverage.pp,reserved:7,incoming:2}}};
+ const first=await f.put({companyId:"test-company",baseRevision:3,projects:[{...work,materialPlanning:next,materialPlanningHistory:[{author:"forjado"}]}]});
+ assert.equal(first.status,200);
+ const result=f.state().projects[0];
+ assert.equal(result.materialPlanningHistory.length,1);
+ const entry=result.materialPlanningHistory[0];
+ assert.equal(entry.author,"fixture-admin");assert.equal(entry.revision,4);
+ assert.deepEqual(entry.changes.map(c=>[c.label,c.before,c.after]),[["Cabo PP (m) · reservado","5","7"],["Cabo PP (m) · a receber","4","2"]]);
+ const retry=await f.put({companyId:"test-company",baseRevision:3,projects:[{...work,materialPlanning:next}]});
+ assert.equal(retry.status,409);assert.equal(f.state().projects[0].materialPlanningHistory.length,1);
+ const {materialPlanning,materialPlanningHistory:ignored,...withoutPlan}=result;
+ const unrelated=await f.put({companyId:"test-company",baseRevision:4,projects:[{...withoutPlan,name:"Nova descrição",materialPlanningHistory:[]}]});
+ assert.equal(unrelated.status,200);assert.deepEqual(f.state().projects[0].materialPlanning,next);assert.deepEqual(f.state().projects[0].materialPlanningHistory,[entry]);
+});
+
+test("the same ERP inventory location cannot be attached to two work plans",async()=>{
+ const materialPlanning={...emptyWorkMaterialPlanning(),inventoryLocationId:"obra-erp-1"};
+ const a={...seed.projects[0],blocks:[{houses:5}],materialPlanning};
+ const b={id:"second",blocks:[{houses:5}],materialPlanning};
+ const f=fixture();
+ const result=await f.put({companyId:"test-company",baseRevision:3,projects:[a,b]});
+ assert.equal(result.status,422);assert.equal(f.writes(),0);
+ assert.equal((await f.put({companyId:"test-company",baseRevision:3,projects:[a,{...b,materialPlanning:{...materialPlanning,inventoryLocationId:"obra-erp-2"}}]})).status,200);
+});
+
+test("work requisition must use POST with revision protection and cannot be forged or deleted by ordinary PUT",async()=>{
+ const plan={...emptyWorkMaterialPlanning(),remainingExhaustPipeHouses:2,exhaustPipeMetersPerHouse:6,exhaustPipePriceMeter:7,quantitiesConfirmed:true};
+ const work={...seed.projects[0],blocks:[{block:"A",houses:5}],materialPlanning:plan};
+ const f=fixture({...seed,projects:[work]});
+ const fake=await f.put({companyId:"test-company",baseRevision:3,projects:[{...work,materialRequisitions:[{id:"fake",status:"Aprovada"}]}]});
+ assert.equal(fake.status,200);assert.equal(f.state().projects[0].materialRequisitions,undefined);
+ const request={companyId:"test-company",baseRevision:4,workId:"work",action:"requisition_create",requisitionId:"req",scope:"obra",reference:"",note:"Material",items:[{material:"exhaustPipe",quantity:3}]};
+ assert.equal((await f.post(request)).status,200);
+ assert.equal(f.state().projects[0].materialRequisitions[0].status,"Pendente");
+ assert.equal((await f.post(request)).status,409);
+ const blocked=await f.post({...request,baseRevision:5,action:"requisition_approve",reason:"ok"});
+ assert.equal(blocked.status,403);
+ assert.equal((await f.put({companyId:"test-company",baseRevision:5,projects:[]})).status,422);
+ const rename=await f.put({companyId:"test-company",baseRevision:5,projects:[{...work,name:"Renomeada",materialRequisitions:[]}]});
+ assert.equal(rename.status,200);assert.equal(f.state().projects[0].materialRequisitions.length,1);
 });
