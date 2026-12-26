@@ -1,5 +1,6 @@
 import type {ChatConversation,ChatMessage,LocalChatSettings} from "./chatdesk-local.ts";
 import type {ActionState} from "./chatdesk-actions.ts";
+import {iaCoverage} from "./proar-ia-coverage.ts";
 type ExecutionKind="price"|"offer"|"booking"|"handoff"|"other";
 type Delivery="accepted"|"delivered"|"blocked"|"failed"|"unknown"|"pending";
 const time=(v:unknown)=>Date.parse(String(v??""));
@@ -32,5 +33,5 @@ export function autonomousAudit(company:string,chats:ChatConversation[],partial:
  }
  const orders=state?state.serviceOrders.filter(o=>o.source==="ProAR IA"&&typeof o.autonomousOfferId==="string"&&o.id==="OS-CHAT-"+o.autonomousOfferId&&time(o.createdAt)>=cutoff&&time(o.createdAt)<=until):null;
  const uniqueOrders=orders?orders.filter((r,i)=>orders.findIndex(o=>o.id===r.id)===i):null;
- return {checkedAt:now.toISOString(),days,partial,conversations:chats.filter(c=>c.companyId===company&&(c.channelId??"principal")==="principal").length,configuration:{botEnabled:settings.botEnabled,enabled:settings.autonomous?.enabled===true,bookingEnabled:settings.autonomous?.bookingEnabled===true,testMode:Boolean(settings.botTestPhone),table:settings.autonomous?.table??"Padrão",authorizedServices:settings.autonomous?.serviceIds.length??0},counts,deliveries,events:events.sort((a,b)=>b.at.localeCompare(a.at)).slice(0,40),totalEvents:events.length,bookedOrders:uniqueOrders?.length??null,orders:uniqueOrders?.sort((a,b)=>time(b.createdAt)-time(a.createdAt)).slice(0,15).map(r=>({id:String(r.id),date:String(r.date||""),time:String(r.time||""),status:String(r.status||""),createdAt:String(r.createdAt||"")}))??[],notice:"Aceite pelo provedor não comprova leitura. OS confirmadas são consultadas na base operacional, separadamente do envio de mensagens."};
+ return {checkedAt:now.toISOString(),days,partial,coverage:iaCoverage(company,chats,state,partial,days,now),conversations:chats.filter(c=>c.companyId===company&&(c.channelId??"principal")==="principal").length,configuration:{botEnabled:settings.botEnabled,enabled:settings.autonomous?.enabled===true,bookingEnabled:settings.autonomous?.bookingEnabled===true,testMode:Boolean(settings.botTestPhone),table:settings.autonomous?.table??"Padrão",authorizedServices:settings.autonomous?.serviceIds.length??0},counts,deliveries,events:events.sort((a,b)=>b.at.localeCompare(a.at)).slice(0,40),totalEvents:events.length,bookedOrders:uniqueOrders?.length??null,orders:uniqueOrders?.sort((a,b)=>time(b.createdAt)-time(a.createdAt)).slice(0,15).map(r=>({id:String(r.id),date:String(r.date||""),time:String(r.time||""),status:String(r.status||""),createdAt:String(r.createdAt||"")}))??[],notice:"Aceite pelo provedor não comprova leitura. OS confirmadas são consultadas na base operacional, separadamente do envio de mensagens."};
 }
