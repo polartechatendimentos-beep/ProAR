@@ -188,6 +188,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         const next = structuredClone(current);
         const at = new Date().toISOString();
         if (menu?.sector) next.sector=configuredChatDepartment(settings.profile,menu.sector);
+        if (plan.key.startsWith("tecnico:dialogo:"))next.sector=configuredChatDepartment(settings.profile,"Técnico");
         if (flow) {
           if(flow.targetSector)next.sector=configuredChatDepartment(settings.profile,flow.targetSector);
           if(flow.targetStage)next.stage=flow.targetStage;
