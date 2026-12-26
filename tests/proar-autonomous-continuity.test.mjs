@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking} from "../lib/proar-autonomous-plan.ts";
+import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking,autonomousConfirmationKind} from "../lib/proar-autonomous-plan.ts";
 const account="551721222806",phone="5517999990000",companyId="simulation-only",address="Rua Simulação, 123, Cidade Fictícia";
 const origin={channel:"principal",instance:"simulation-only",accountNumber:account},start=Date.parse("2026-12-26T20:00:00Z");
 const now=(offset=0)=>new Date(start+offset*1000);
@@ -55,4 +55,26 @@ test("unrelated or negative message is not a booking; latest catalog and duplica
  const g=fixture();g.state.serviceOrders=f.state.serviceOrders;
  const q=inbound(g,"a","Qual o valor de higienização 12.000 BTUs?",0);accepted(g,"a",q,1);
  assert.equal(inbound(g,"b","28/12",2).key,"proar-ia:existing");
+});
+
+test("natural explicit confirmation remains bound to the exact last accepted offer",()=>{
+ const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+ assert.equal(p.key,"proar-ia:offer");assert.match(p.reply,/CONFIRMO O AGENDAMENTO/);assert.match(p.reply,/Rua Simulação, 123/);assert.ok(!p.reply.includes(p.offer.id));
+ accepted(f,"a",p,1);
+ const before=structuredClone(f.chat);
+ for(const phrase of ["Confirmo","Sim, confirmo","Confirmo o agendamento","Pode agendar","Pode marcar"]){
+  f.chat=structuredClone(before);inbound(f,"b",phrase,2);
+  assert.equal(confirmedOffer(f.chat,"b",account,now(2))?.id,p.offer.id);
+ }
+ for(const phrase of ["sim","ok","confirmo?","confirmo mas outro dia","não confirmo","confirmo ❌","amanhã","👍"]){
+  f.chat=structuredClone(before);inbound(f,"b",phrase,2);
+  assert.equal(autonomousConfirmationKind(phrase),null);assert.equal(confirmedOffer(f.chat,"b",account,now(2)),null);
+ }
+ for(const extra of [{deliveryStatus:"failed"},{status:"unknown"},{origin:{...origin,instance:"different"}},{hiddenLocally:{at:now().toISOString(),by:"test"}},{text:"Oferta antiga. Digite CONFIRMAR AGENDAMENTO "+p.offer.id}]){
+  f.chat=structuredClone(before);Object.assign(f.chat.messages.at(-1),extra);inbound(f,"b","Confirmo",2);
+  assert.equal(confirmedOffer(f.chat,"b",account,now(2)),null);
+ }
+ f.chat=structuredClone(before);inbound(f,"b","Confirmo",2,{replyToId:"different-message"});assert.equal(confirmedOffer(f.chat,"b",account,now(2)),null);
+ f.chat=structuredClone(before);inbound(f,"b","Confirmo",1201);assert.equal(confirmedOffer(f.chat,"b",account,now(1201)),null);
+ f.chat=structuredClone(before);inbound(f,"b","CONFIRMAR AGENDAMENTO "+p.offer.id,2);assert.ok(confirmedOffer(f.chat,"b",account,now(2)));
 });
