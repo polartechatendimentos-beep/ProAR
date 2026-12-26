@@ -1,4 +1,4 @@
-import {normalizeWorkStatus} from "./work-status.ts";
+import {normalizeWorkStatus,WORK_STATUSES} from "./work-status.ts";
 import {MATERIAL_LABELS,estimateWorkMaterials,type MaterialKey,type WorkMaterialPlanning} from "./work-material-estimate.ts";
 import {workSourceProducts} from "./work-purchase-source.ts";
 import {inspectWorkLocatedStock} from "./work-located-stock.ts";
@@ -18,14 +18,23 @@ export function workStageCandidates(project:Row,map:Row):StageCandidate[]{
  return houses.flatMap(h=>{
   const id=str(h.id),block=str(h.block),lot=Number(h.lot),matches=blocks.filter(b=>b.block===block);
   if(!id||block==="Áreas Comuns"||h.kind==="common"||!Number.isSafeInteger(lot)||lot<1||matches.length!==1||!Number.isSafeInteger(matches[0].houses)||lot>Number(matches[0].houses)||id!==block+"-"+String(lot).padStart(2,"0")||houses.filter(x=>x.id===id).length!==1)return [];
-  // Only the current/latest explicit transition qualifies as a preparation event.
-  // Historical status or a skipped stage never implies material use.
-  const history=rows(h.history),event=history[0],eventId=str(event?.id),date=str(event?.createdAt);
-  if(!eventId||history.filter(x=>x.id===eventId).length!==1||!Number.isFinite(Date.parse(date)))return [];
-  const current=normalizeWorkStatus(h.status),previous=normalizeWorkStatus(event.previousStatus);
-  if(normalizeWorkStatus(event.status)!==current)return [];
-  const stage=WORK_CONSUMPTION_STAGES.find(s=>s.from===previous&&s.to===current);
-  return stage?[{unitId:id,block,lot,stageId:stage.id,eventId,date,label:stage.label}]:[];
+  // Each explicit completion stays available while subsequent recorded steps advance
+  // without a reversal or an unverified jump. No status-only retroactive inference.
+  const history=rows(h.history);
+  const current=normalizeWorkStatus(h.status);
+  if(!history.length||normalizeWorkStatus(history[0].status)!==current)return [];
+  const result:StageCandidate[]=[];
+  const seen=new Set<string>();
+  let next=current;
+  const rank=(value:unknown)=>WORK_STATUSES.findIndex(s=>s===normalizeWorkStatus(value));
+  for(const event of history){
+   const eventId=str(event.id),date=str(event.createdAt),previous=normalizeWorkStatus(event.previousStatus),status=normalizeWorkStatus(event.status);
+   if(!eventId||history.filter(x=>x.id===eventId).length!==1||!Number.isFinite(Date.parse(date))||status!==next||rank(previous)<0||rank(status)<rank(previous)||rank(status)-rank(previous)>1)break;
+   const stage=WORK_CONSUMPTION_STAGES.find(s=>s.from===previous&&s.to===status);
+   if(stage&&!seen.has(stage.id)){seen.add(stage.id);result.push({unitId:id,block,lot,stageId:stage.id,eventId,date,label:stage.label});}
+   next=previous;
+  }
+  return result;
  });
 }
 export function stageConsumptionPreview(plan:WorkMaterialPlanning|undefined,stageId:string,products:Row[],works:Row[],ledger:Row[],actual:Partial<Record<MaterialKey,unknown>>={}){
