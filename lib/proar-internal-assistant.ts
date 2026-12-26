@@ -62,9 +62,9 @@ export function answerInternalQuery(q:InternalQuery,state:Row,now=new Date()):In
   const found=unique(rows(state.customers)).filter(r=>[r.name,r.tradeName,r.legalName,r.id].some(x=>norm(x).includes(q.term||"")));
   return list("Clientes localizados",found,r=>[safe(r.name),safe(r.id),safe(r.city,"Cidade não informada"),safe(r.status)].join(" • "),q.module);
  }
- const module=q.kind==="budget"?"Orçamentos":q.kind==="stock"?"Produtos":"Financeiro";
- if(!Array.isArray(modules[module]))return {answer:"Não há uma fonte de dados disponível para esta consulta com seu acesso.",module:q.module};
- const data=unique(rows(modules[module]));
+ const sourceModule=q.kind==="budget"?"Orçamentos":q.kind==="stock"?"Produtos":"Financeiro";
+ if(!Array.isArray(modules[sourceModule]))return {answer:"Não há uma fonte de dados disponível para esta consulta com seu acesso.",module:q.module};
+ const data=unique(rows(modules[sourceModule]));
  if(q.kind==="budget"){
   const wanted=q.filter==="aprovados"?["aprovado"]:q.filter==="enviados"?["enviado"]:["enviado","aguardando retorno","em negociacao"];
   return list("Orçamentos "+q.filter,data.filter(r=>wanted.includes(norm(r.status))),r=>[safe(r.id),safe(r.client||r.name),safe(r.status)].join(" • "),q.module);
