@@ -991,3 +991,9 @@ A prioridade da fila considera a resposta humana observada pelo WhatsApp Web no 
 Os commits de merge de #415, #416 e #417 são ancestrais da branch (GitHub compare). Os PRs #387 e #399 continuam abertos contra production e seus heads divergem da branch do pacote. Há sobreposição concreta: CSS de pdv-history na branch, import do registry-layout.css no layout e estilos de registry-card. Próxima ação: conferir os controles e a navegação em app/page.tsx e CustomerProfileWorkspace.tsx com perfis de teste, sem reaplicar os patches inteiros. A ancestralidade por si só não homologa o Webmail. Repetir comparação com production antes da entrega.
 
 Dynamics: PR #464 aberto contra production na branch feat/dynamics-commercial-insights. O head diverge da branch do pacote. Conferir prioridades e acompanhamento de orçamentos com os itens comerciais antes de incorporar mudanças. Migrações e publicação seguem a homologação da frente.
+
+### 25/12/2026 — Diagnóstico de reentrega no WhatsApp Web
+
+A rota de eventos informa quantas saídas externas foram observadas (outgoing) e quantas efetivamente entraram no histórico (outgoingInserted), inclusive nos lotes mistos. A regressão existente de inbound exercita a rota com duas empresas fictícias, telefone e ID do provedor iguais. A primeira entrega registrou uma inclusão em cada empresa, a segunda registrou zero e a instância divergente recebeu 403. Cada histórico conservou o texto da própria empresa. O teste usa armazenamento em memória e nenhum provedor real.
+
+160 testes locais aprovados, incluindo os fixtures de perfil e os cenários 152–153 de orçamento revisado. Falta homologar persistência e visualização por perfil em sessão autenticada de desenvolvimento. Nenhum ID promovido na matriz.
