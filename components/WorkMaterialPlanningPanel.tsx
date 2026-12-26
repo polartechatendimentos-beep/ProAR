@@ -36,6 +36,7 @@ const money=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",curre
 const qty=(value:number,digits=2)=>value.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:digits});
 
 export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogProducts=[],history=[]}:{planning?:WorkMaterialPlanning;history?:MaterialPlanningHistoryEntry[];totalHouses:number;onSave:(next:WorkMaterialPlanning)=>Promise<boolean>|boolean;catalogProducts?:{id:string;name:string;cost?:number;unitOfMeasure?:string;status?:string}[]}){
+  const historyEntries=Array.isArray(history)?history.filter(entry=>entry&&typeof entry.author==="string"&&typeof entry.at==="string"&&Number.isSafeInteger(entry.revision)&&Array.isArray(entry.changes)&&entry.changes.every(change=>change&&typeof change.label==="string"&&typeof change.before==="string"&&typeof change.after==="string")).slice(0,30):[];
   const server=useMemo(()=>planning??emptyWorkMaterialPlanning(),[planning]);
   const [editor,setEditor]=useState<MaterialEditor>(()=>({base:server,draft:server}));
   const draft=editor.draft;
@@ -115,6 +116,6 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
       <article><span><Package size={15}/><b>Tubulação de exaustão</b></span><em>{qty(calc.pipeMeters)} m</em><strong>{lineCost("exhaustPipe")}</strong></article>
     </div><footer><span><CheckCircle2 size={16}/> {calc.complete?"Total previsto dos materiais configurados":"Subtotal conhecido; revisão pendente"}</span><strong>{money(calc.knownTotal)}</strong></footer></section>
     </fieldset>
-    <details className="material-environments material-history"><summary><b>Histórico do planejamento</b> · {history.length} registro(s)</summary><p>Até as últimas 30 alterações confirmadas. Somente alterações gravadas entram no histórico.</p>{history.length?history.map((entry,index)=><details key={entry.revision??index}><summary><b>{entry.author}</b> · {new Date(entry.at).toLocaleString("pt-BR")} · {entry.changes.length} alteração(ões)</summary><ul>{entry.changes.map((change,i)=><li key={i}><b>{change.label}</b><span>{change.before} → {change.after}</span></li>)}</ul></details>):<small>Nenhuma alteração registrada desde a implantação deste recurso.</small>}</details>
+    <details className="material-environments material-history"><summary><b>Histórico do planejamento</b> · {historyEntries.length} registro(s)</summary><p>Até as últimas 30 alterações confirmadas. Somente alterações gravadas entram no histórico.</p>{historyEntries.length?historyEntries.map((entry,index)=><details key={entry.revision??index}><summary><b>{entry.author}</b> · {new Date(entry.at).toLocaleString("pt-BR")} · {entry.changes.length} alteração(ões)</summary><ul>{entry.changes.map((change,i)=><li key={i}><b>{change.label}</b><span>{change.before} → {change.after}</span></li>)}</ul></details>):<small>Nenhuma alteração registrada desde a implantação deste recurso.</small>}</details>
   </section>;
 }
