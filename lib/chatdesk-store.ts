@@ -84,7 +84,7 @@ export async function chatSettings(companyId: string): Promise<LocalChatSettings
   const rows = await response.json();
   const stored = rows[0]?.payload;
   if (stored && stored.companyId !== companyId) throw new Error("Configuração inválida.");
-  if (stored) return {...stored,profile:validateChatCompanyProfile(stored.profile),quickReplies:stored.quickReplies || defaultChatQuickReplies,flows:validateChatAutomationFlows(stored.flows)};
+  if (stored) return {...stored,autonomous:validateAutonomousConfig(stored.autonomous),profile:validateChatCompanyProfile(stored.profile),quickReplies:stored.quickReplies || defaultChatQuickReplies,flows:validateChatAutomationFlows(stored.flows)};
   const companyResponse = await supabaseRest(`proar_companies?select=id,trade_name,legal_name&id=eq.${encodeURIComponent(companyId)}&limit=1`);
   if (!companyResponse.ok) throw new Error("Não foi possível carregar a identificação da empresa.");
   const companies = await companyResponse.json();
