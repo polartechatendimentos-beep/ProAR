@@ -114,3 +114,6 @@
 .material-priority-count { color:var(--ux-text); font-size:.78rem; }
 .material-purchase-grid article[data-priority="overdue"] { border-inline-start:3px solid #ef4444; }
 .material-purchase-grid article[data-priority="buy"] { border-inline-start:3px solid #f59e0b; }
+
+.material-source>p { margin:6px 0; font-size:.78rem; }
+.material-source-evidence { display:grid; gap:4px; margin-top:8px; padding:7px; border-inline-start:3px solid #38bdf8; background:var(--ux-card); border-radius:6px; overflow-wrap:anywhere; }
