@@ -76,3 +76,6 @@ export function answerInternalQuery(q:InternalQuery,state:Row,now=new Date()):In
  const overdue=data.filter(r=>["em aberto","aguardando aprovacao","vencida","paga parcialmente","recebida parcialmente"].includes(norm(r.status))&&validAgendaDate(str(r.date))&&str(r.date)<today);
  return list("Títulos com situação aberta e vencimento anterior a hoje (valor original, não saldo líquido)",overdue,r=>[safe(r.name||r.client),safe(r.transactionType),dateText(r.date),money(r.value),safe(r.status)].join(" • "),q.module);
 }
+
+/** Intent only: routes the text to a reversible, separately reviewed form. */
+export function isInternalScheduleRequest(message:string){const q=norm(message);return /^(?:por favor,?\s+)?(?:agendar|agende|marcar|marque|programar|programe)(?:\s|$)/.test(q)||/^(?:por favor,?\s+)?(?:criar|crie|abrir|abra|nova|preparar|prepare)\s+(?:uma?\s+)?(?:o\.?s\.?|ordem de servico)(?:\s|$)/.test(q);}
