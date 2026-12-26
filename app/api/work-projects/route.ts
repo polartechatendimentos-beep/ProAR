@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
 import { estimateWorkMaterials,type WorkMaterialPlanning } from "../../../lib/work-material-estimate";
+import { materialPlanningHistory } from "../../../lib/work-material-history";
 import { mutateWorkExternalAccess, type WorkExternalAccessMutation } from "../../../lib/work-external-access";
 const safeCompany = (value: unknown) => String(value || "polartech-principal").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || "polartech-principal";
 const stateId = (company: string, dedicated: boolean) => dedicated ? "workprojects" : `workprojects-${safeCompany(company)}`;
@@ -32,7 +33,24 @@ export async function PUT(request: NextRequest) {
     const total=blocks.reduce((sum,block)=>sum+Number(block.houses),0),estimate=estimateWorkMaterials(project.materialPlanning as WorkMaterialPlanning,total);
     if(estimate.errors.length)return NextResponse.json({error:estimate.errors.join(" ")},{status:422});
   }
-  const payload={...current,companyId:company,projects:incomingProjects,revision:currentRevision+1,updatedAt:new Date().toISOString(),updatedBy:auth.session.username};
+  const now=new Date().toISOString(),revision=currentRevision+1;
+  const projects=incomingProjects.map(project=>{
+    const before=previousProjects.find(row=>row.id===project.id);
+    const result={...project};
+    // Clients cannot supply, replace or erase the server history.
+    delete result.materialPlanningHistory;
+    if(Array.isArray(before?.materialPlanningHistory))result.materialPlanningHistory=before.materialPlanningHistory;
+    if(project.materialPlanning===undefined){
+      if(before?.materialPlanning!==undefined)result.materialPlanning=before.materialPlanning;
+    }else if(JSON.stringify(before?.materialPlanning)!==JSON.stringify(project.materialPlanning)){
+      const entry=materialPlanningHistory(before?.materialPlanning,project.materialPlanning as WorkMaterialPlanning,auth.session.username,revision,now);
+      if(entry)result.materialPlanningHistory=[entry,...(Array.isArray(result.materialPlanningHistory)?result.materialPlanningHistory:[])].slice(0,30);
+    }
+    return result;
+  });
+  const locationIds=projects.map(project=>(project.materialPlanning as WorkMaterialPlanning|undefined)?.inventoryLocationId).filter(Boolean);
+  if(new Set(locationIds).size!==locationIds.length)return NextResponse.json({error:"A localização de estoque já está vinculada a outra obra deste cadastro."},{status:422});
+  const payload={...current,companyId:company,projects,revision,updatedAt:now,updatedBy:auth.session.username};
   // proar_state is shared by both providers; the author is recorded inside payload.updatedBy.
   const save=await commitJsonState(databaseFetch,db.url,h,id,current??null,payload).catch(()=>null);
   if(save&&!save.ok&&save.conflict){
