@@ -13,11 +13,11 @@ export const internalPrompts=["Agenda de hoje","Agenda de amanhã","OS atrasadas
 export function parseInternalQuery(message:string):InternalQuery|null{
  const q=norm(message).replace(/[?!.]+$/,"").trim();
  // Consulta estritamente delimitada. Nenhuma ação de escrita é interpretada.
- if(!q||q.length>300||/\b(apag[ae]|exclu[ai]|cancel[ae]|cri[ae]|cadastr[ae]|alter[ae]|edit[ae]|salv[ae]|envi[ae]|baix[ae]|pag[ae]|agend[ae]|remarqu[ei]|emita|ignore|execute|transfira)\b/.test(q))return null;
+ if(!q||q.length>300||/\b(apag[ae]|exclu[ai]|cancel[ae]|cri[ae]|cadastr[ae]|alter[ae]|edit[ae]|salv[ae]|envi[ae]|baix[ae]|pag[ae]|agende|agendar|remarqu[ei]|emita|ignore|execute|transfira)\b/.test(q))return null;
  const prefix="(?:(?:qual(?: e)?|quais(?: sao)?|quantas|quantos|mostrar|mostre|listar|liste|consultar|consulte|ver|busque|buscar)\\s+)?";
  let m=q.match(new RegExp("^"+prefix+"(?:a )?agenda(?: (?:de|para))? (hoje|amanha)$"));
  if(m)return {kind:"agenda",module:"Agenda",permission:"os.visualizar",offset:m[1]==="amanha"?1:0};
- m=q.match(new RegExp("^"+prefix+"(?:as )?(?:o\\.?s\\.?|ordens de servico) (atrasadas?|em aberto|abertas?)$"));
+ m=q.match(new RegExp("^"+prefix+"(?:as )?(?:o\\.?s\\.?|ordens de servico)(?: estao)? (atrasadas?|em aberto|abertas?)$"));
  if(m)return {kind:"orders",module:"Ordens de serviço",permission:"os.visualizar",filter:m[1].startsWith("atrasad")?"Atrasadas":"Em aberto"};
  m=q.match(new RegExp("^"+prefix+"(?:a )?(?:o\\.?s\\.?|ordem de servico)\\s*#?\\s*([a-z0-9_-]{1,50})$"));
  if(m)return {kind:"order",module:"Ordens de serviço",permission:"os.visualizar",term:m[1]};
