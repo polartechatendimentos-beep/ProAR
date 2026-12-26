@@ -95,3 +95,18 @@ test("reabertura por assunto usa o serviço do encerramento e aceita retomada pe
   assert.deepEqual(groups.map(g=>[g.subject,g.chats[0].phone]),[["Instalação","1"],["Manutenção","1"]]);
   assert.deepEqual(supervisionIndicators([initial],now).reopenings,[]);
 });
+
+test("resposta externa pelo WhatsApp Web encerra a espera na conversa e na fila resumida", async () => {
+  const {chatQueuePriority, chatQueueSummary} = await import("../lib/chatdesk-local.ts");
+  const inbound = {direction:"in", text:"Aguardando retorno", id:"in", at:"2026-12-18T11:00:00Z"};
+  const external = {direction:"out", text:"Respondido", actor:"WhatsApp Web", status:"observed", providerMessageId:"p1", id:"p1", at:"2026-12-18T11:02:00Z"};
+  const record = {phone:"fixture",stage:"Em atendimento",messages:[inbound,external],requests:[]};
+  for (const view of [record, chatQueueSummary(record)]) {
+    assert.equal(chatQueuePriority(view,now).waiting,false);
+  }
+  external.deliveryStatus = "failed";
+  assert.equal(chatQueuePriority(record,now).waiting,true);
+  delete external.deliveryStatus;
+  record.messages.push({...inbound,id:"in2",at:"2026-12-18T11:03:00Z"});
+  assert.equal(chatQueuePriority(chatQueueSummary(record),now).waiting,true);
+});
