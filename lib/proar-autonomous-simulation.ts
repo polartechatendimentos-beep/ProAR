@@ -1,7 +1,7 @@
 import type {ActionState} from "./chatdesk-actions.ts";
 import type {ChatConversation,LocalChatSettings,ChatMessage} from "./chatdesk-local.ts";
 import {resolveBudgetUnitPrice,type BudgetPriceTable,type ProductTablePrices} from "./pdv-price-tables.ts";
-import {validateAutonomousConfig,type AutonomousConfig} from "./proar-autonomous-config.ts";
+import {validateAutonomousConfig} from "./proar-autonomous-config.ts";
 import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking} from "./proar-autonomous-plan.ts";
 import {agendaToday,shiftAgendaDate} from "./agenda-calendar.ts";
 type Row=Record<string,unknown>;
