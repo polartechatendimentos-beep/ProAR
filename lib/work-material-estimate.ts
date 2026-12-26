@@ -88,3 +88,38 @@ export function transferIncomingToReserved(plan:WorkMaterialPlanning,key:Materia
  if(!nonnegative(reserved)||!nonnegative(incoming)||reserved<=entry.reserved||incoming>=entry.incoming)return null;
  return {...plan,materialCoverage:{...plan.materialCoverage,[key]:{...entry,reserved,incoming}}};
 }
+
+export type WorkPurchaseFlag="overdue"|"today"|"upcoming"|"buy"|"missingDate"|"missingReference"|"missingPrice";
+/** Civil day, independent of server/device locale or UTC midnight. */
+export function workPlanningBusinessDate(now:Date=new Date()):string{
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+ const part=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+ return `${part("year")}-${part("month")}-${part("day")}`;
+}
+const purchasePriority:Record<WorkPurchaseFlag,number>={overdue:0,today:1,buy:2,upcoming:3,missingDate:4,missingReference:5,missingPrice:6};
+/** Advisory only. Dates and references are operator-entered, not provider-verified. */
+export function workPurchasePriorities(plan:WorkMaterialPlanning,estimate:ReturnType<typeof estimateWorkMaterials>,today:string){
+ const usable=!estimate.errors.length&&!!today&&validExpectedDate(today);
+ const provisional=!estimate.complete;
+ const rows=usable?estimateWorkPurchases(plan,estimate).rows.map(row=>{
+  const flags:WorkPurchaseFlag[]=[];
+  const entry=plan.materialCoverage?.[row.key],date=entry?.expectedDate||"";
+  const needIncoming=row.incoming>1e-8,needBuy=row.buy>1e-8;
+  if(needBuy){flags.push("buy");if(row.purchaseCost===null)flags.push("missingPrice");}
+  let days:number|null=null;
+  if(needIncoming){
+   if(date&&validExpectedDate(date)){
+    days=(Date.parse(date+"T00:00:00Z")-Date.parse(today+"T00:00:00Z"))/86400000;
+    if(days<0)flags.push("overdue");
+    else if(days===0)flags.push("today");
+    else if(days<=3)flags.push("upcoming");
+   }else flags.push("missingDate");
+   if(!entry?.purchaseRef?.trim())flags.push("missingReference");
+  }
+  flags.sort((a,b)=>purchasePriority[a]-purchasePriority[b]);
+  return {...row,flags,expectedDate:date,days,priority:flags.length?purchasePriority[flags[0]]:99};
+ }):[];
+ rows.sort((a,b)=>a.priority-b.priority||(a.days??999999)-(b.days??999999));
+ const count=(flag:WorkPurchaseFlag)=>rows.filter(row=>row.flags.includes(flag)).length;
+ return {usable,provisional,rows,attention:rows.filter(row=>row.flags.length>0).length,overdue:count("overdue"),dueToday:count("today"),upcoming:count("upcoming"),buy:count("buy"),review:rows.filter(row=>row.flags.some(flag=>flag==="missingDate"||flag==="missingReference"||flag==="missingPrice")).length};
+}
