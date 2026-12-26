@@ -1,3 +1,4 @@
+import {workCompositionErrors,type WorkStageComposition} from "./work-stage-composition.ts";
 export type WorkMaterialEnvironment={id:string;name:string;copperMeters:number};
 export const MATERIAL_KEYS=["copperQuarter","copperThreeEighth","insulationQuarter","insulationThreeEighth","pp","exhaust","finish","exhaustPipe"] as const;
 export type MaterialKey=typeof MATERIAL_KEYS[number];
@@ -5,7 +6,7 @@ export const MATERIAL_LABELS:Record<MaterialKey,string>={copperQuarter:"Cobre 1/
 export type WorkMaterialCoverageEntry={reserved:number;incoming:number;reservationRef?:string;purchaseRef?:string;expectedDate?:string;catalogProductId?:string;purchaseId?:string;purchaseItemId?:string};
 export type WorkMaterialCoverage=Partial<Record<MaterialKey,WorkMaterialCoverageEntry>>;
 export type WorkMaterialPlanning={
- remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;inventoryLocationId?:string;
+ remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;inventoryLocationId?:string;stageCompositions?:WorkStageComposition[];
 };
 export function emptyWorkMaterialPlanning():WorkMaterialPlanning{return {remainingFridgeHouses:0,remainingExhaustPipeHouses:0,remainingExhaustFinishHouses:0,lossPercent:0,copperKgPrice:0,copperQuarterKgPerMeter:0,copperThreeEighthKgPerMeter:0,insulationQuarterPriceMeter:0,insulationThreeEighthPriceMeter:0,ppPriceMeter:0,exhaustUnitPrice:0,exhaustFinishUnitPrice:0,exhaustPipePriceMeter:0,exhaustPipeMetersPerHouse:0,environments:[],customerSuppliedMaterials:[],quantitiesConfirmed:false};}
 const positive=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>0&&n<=1e8;
@@ -15,7 +16,7 @@ const money=(n:number)=>Math.round(n*100)/100;
 const validReference=(value:unknown)=>value===undefined||(typeof value==="string"&&value.length<=100&&!/[\x00-\x1f\x7f]/.test(value));
 const validExpectedDate=(value:unknown)=>{if(value===undefined||value==="")return true;if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;};
 export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number){
- const issues:string[]=[],errors:string[]=[];
+ const issues:string[]=[],errors:string[]=[...workCompositionErrors(p.stageCompositions)];
  for(const key of ["remainingFridgeHouses","remainingExhaustPipeHouses","remainingExhaustFinishHouses"] as const){if(!Number.isInteger(p[key])||p[key]<0||!Number.isInteger(totalHouses)||p[key]>totalHouses)errors.push("Quantidade pendente deve ser inteira e não ultrapassar as casas da obra.");}
  if(!nonnegative(p.lossPercent)||p.lossPercent>100)errors.push("Perdas devem ficar entre 0 e 100%.");
  for(const key of ["copperKgPrice","copperQuarterKgPerMeter","copperThreeEighthKgPerMeter","insulationQuarterPriceMeter","insulationThreeEighthPriceMeter","ppPriceMeter","exhaustUnitPrice","exhaustFinishUnitPrice","exhaustPipePriceMeter","exhaustPipeMetersPerHouse"] as const)if(!nonnegative(p[key]))errors.push("Preço ou conversão inválida: "+key);
