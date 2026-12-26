@@ -33,7 +33,7 @@ test("shortage, unproven location, explicit check and approval are required",()=
 });
 test("advance retains explicit earlier completion; reversal or skipped status cannot authorize a new posting",()=>{
  const advanced={...house,status:"AG. EXAUSTOR",history:[{id:"event2",previousStatus:transition.status,status:"AG. EXAUSTOR",createdAt:now},transition]};
- assert.equal(workStageCandidates(project,{houses:[advanced]})[0].eventId,"event1");
+ assert.ok(workStageCandidates(project,{houses:[advanced]}).some(c=>c.stageId==="tubulacao"&&c.eventId==="event1"));
  assert.equal(post(state,body,actor,project,{houses:[advanced]}).movements.length,1);
  const reopened={...house,status:"AG. TUBULAÇÃO FORÇADA",history:[{id:"event3",previousStatus:transition.status,status:"AG. TUBULAÇÃO FORÇADA",createdAt:now},transition]};
  assert.throws(()=>post(state,body,actor,project,{houses:[reopened]}),/transição/);
