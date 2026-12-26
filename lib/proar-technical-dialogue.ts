@@ -128,6 +128,42 @@ export function technicalDialogueCodeEvidence(turns:readonly EvidenceTurn[]){
  const ambiguous=brands.size>1||codes.size>1||models.size>1;
  return {brand,code,model,ambiguous,lookup:!ambiguous&&brand&&code&&model?catalogCodeLookup({brand,code,model}):null};
 }
+/** Treat short, consecutive technical fragments as one observed message for
+ * planning only. Original messages stay intact, and the reply ID remains the
+ * newest incoming event. Never merge separate intents, corrections or accounts. */
+const fragmentBlocked=(text:string)=>/\b(?:boleto|pix|nota fiscal|cobranca|preco|quanto|orcamento|garantia|contrato|licitacao|agendar|cancelar|atendente|humano|falar com|sair|parar|na verdade|corrigindo|retificando|queimad[oa]|fumaca|faisca|disjuntor|choque eletrico)\b/.test(fold(text))||isNewTechnicalCase(text);
+function technicalFragment(text:string,step?:Step){
+ if(!text.trim()||fragmentBlocked(text)||classify(text)||text.length>160||/\?$/.test(text.trim()))return false;
+ const q=fold(text),location=locationFields(text,step);
+ return Boolean(technicalLookupBrands.some(brand=>wordMatch(text,brand))||modelToken(text)||/\b(?:modelo|\d{1,3}(?:[.,]\d{3})?\s*(?:btus?|kbtus?))\b/.test(q)||location.city||location.district||location.address||/^(?:hoje|ontem|anteontem|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))[.! ]*$/.test(q)||step==="codigo"&&statedCode(q));
+}
+export function mergeVerifiedTechnicalBursts(messages:ChatMessage[],eventId:string):ChatMessage[]{
+ const stop=messages.findIndex(m=>m.direction==="in"&&m.id===eventId);
+ if(stop<0)return messages;
+ const out:ChatMessage[]=[];
+ for(let i=0;i<=stop;){
+  const current=messages[i];
+  if(current.direction!=="in"||current.hiddenLocally||current.editedAt||current.mediaKind||current.replyToId||fragmentBlocked(current.text)||!current.text.trim()||current.text.length>160||!Number.isFinite(Date.parse(current.at))||current.origin?.channel!=="principal"||!current.origin.accountNumber||!current.origin.instance){out.push(current);i++;continue;}
+  const question=out.findLast(m=>m.direction==="in"||m.direction==="out"),parsed=parseKey(question?.assistantReplyKey);
+  const step=question&&parsed&&acceptedQuestion(question)&&sameOrigin(current,question)&&Date.parse(current.at)>=Date.parse(question.at)&&Date.parse(current.at)-Date.parse(question.at)<=20*60_000?parsed.step:undefined;
+  // A symptom followed by explicit metadata, or an answer to a verified
+  // equipment/location/code question followed by complementary metadata.
+  const eligible=Boolean(classify(current.text)||step&&["modelo","modelo_exato","cidade","bairro","codigo","inicio"].includes(step)&&answers(step,current.text));
+  if(!eligible){out.push(current);i++;continue;}
+  const group=[current];
+  while(i+group.length<=stop&&group.length<4){
+   const next=messages[i+group.length],delta=Date.parse(next.at)-Date.parse(current.at),fromPrevious=Date.parse(next.at)-Date.parse(group.at(-1)!.at);
+   if(next.direction!=="in"||next.hiddenLocally||next.editedAt||next.mediaKind||next.replyToId||!sameOrigin(current,next)||!Number.isFinite(delta)||delta<0||delta>45_000||fromPrevious<0||!technicalFragment(next.text,step))break;
+   // Do not combine contradictory bare answers to the same question.
+   if(/^(?:sim|nao|nao sei)[.! ]*$/.test(fold(next.text)))break;
+   group.push(next);
+  }
+  const newest=group.at(-1)!;
+  out.push(group.length===1?current:{...newest,text:group.map(m=>m.text.trim()).join(", ")});
+  i+=group.length;
+ }
+ return [...out,...messages.slice(stop+1)];
+}
 function recentQuestion(messages:ChatMessage[],event:ChatMessage){
  const index=messages.findIndex(m=>m.id===event.id&&m.direction==="in");
  if(index<0)return null;
@@ -137,11 +173,13 @@ function recentQuestion(messages:ChatMessage[],event:ChatMessage){
 }
 /** Only the matching verified location question can turn a bare reply into a field. */
 export function technicalLocationAnswer(messages:ChatMessage[],event:ChatMessage):LocationFields{
+ messages=mergeVerifiedTechnicalBursts(messages,event.id);event=messages.find(m=>m.id===event.id&&m.direction==="in")??event;
  const question=recentQuestion(messages,event),parsed=parseKey(question?.assistantReplyKey);
  return parsed&&!isNewTechnicalCase(event.text)&&(parsed.step==="cidade"||parsed.step==="bairro")&&!event.hiddenLocally&&!event.editedAt&&!event.mediaKind?locationFields(event.text,parsed.step):{};
 }
 /** Only customer-observed information, never inferred diagnostic conclusions. */
 export function technicalAnswerRecord(messages:ChatMessage[],event:ChatMessage){
+ messages=mergeVerifiedTechnicalBursts(messages,event.id);event=messages.find(m=>m.id===event.id&&m.direction==="in")??event;
  const question=recentQuestion(messages,event),parsed=parseKey(question?.assistantReplyKey);
  if(!question||!parsed||isNewTechnicalCase(event.text)||event.hiddenLocally||event.editedAt||!answers(parsed.step,event.text,event.mediaKind))return null;
  // Photos are deliberately not described or transcribed here.
@@ -149,6 +187,7 @@ export function technicalAnswerRecord(messages:ChatMessage[],event:ChatMessage){
  return {key:question.assistantReplyKey!,label:labels[parsed.step],text,at:event.at};
 }
 export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:number,first:boolean,_intake?:ServiceIntake){
+ messages=mergeVerifiedTechnicalBursts(messages,eventId);
  const event=messages.find(m=>m.id===eventId&&m.direction==="in");
  if(!event||event.hiddenLocally||event.editedAt||!event.origin?.accountNumber||event.origin.channel!=="principal"||!event.origin.instance||now-Date.parse(event.at)>15*60_000||Date.parse(event.at)>now+60_000)return null;
  const q=fold(event.text);
