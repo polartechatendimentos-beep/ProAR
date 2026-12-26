@@ -25,7 +25,7 @@ function sameService(state:ActionState,config:AutonomousConfig,text:string){
  if(found.length!==1||!config.serviceIds.includes(found[0].id)||found[0].unitPrice===null||found[0].total===null||config.table!=="Padrão"&&found[0].priceRule!==("Tabela "+config.table))return null;
  const selected=found[0],row=all.filter(r=>r.id===selected.id);
  if(/instala|higieniza/.test(seed.query)&&!/[0-9]/.test(seed.query)&&!norm(text).includes(norm(selected.name))&&norm(selected.name)!==norm(seed.query))return null;
- return row.length===1?{selected,row:row[0]}:null;
+ return row.length===1&&/^ativ[oa]$/.test(norm(row[0].status))&&selected.unitPrice!<=10_000_000&&Math.abs(Math.round(selected.unitPrice!*100)-selected.unitPrice!*100)<1e-6?{selected,row:row[0]}:null;
 }
 function withinBusinessHours(settings:LocalChatSettings,date:string,time:string,duration:number){
  const day=new Date(date+"T12:00:00Z").getUTCDay(),window=settings.businessHours?.find(r=>r.day===day);
@@ -79,7 +79,7 @@ export function prepareConfirmedAutonomousBooking(state:ActionState,settings:Loc
  if(state.serviceOrders.some(o=>open(o)&&(o.customerId===customer.id||!o.customerId&&norm(o.client)===norm(customer.name))))throw Error("Já existe uma OS para conferir.");
  const current=contextualCatalog(state,offer.serviceId,1,config.table,["Serviços"],false).find(r=>r.id===offer.serviceId);
  const row=state.moduleRecords.Serviços?.find(r=>r.id===offer.serviceId);
- if(!current||current.unitPrice!==offer.price||current.name!==offer.service||Number(row?.estimatedMinutes)!==offer.duration||config.table!=="Padrão"&&current.priceRule!=="Tabela "+config.table)throw Error("Preço ou serviço atualizado.");
+ if(!current||!row||!/^ativ[oa]$/.test(norm(row.status))||current.unitPrice!==offer.price||current.name!==offer.service||Number(row?.estimatedMinutes)!==offer.duration||config.table!=="Padrão"&&current.priceRule!=="Tabela "+config.table)throw Error("Preço ou serviço atualizado.");
  const staff=state.moduleRecords["Funcionários"]??[];
  if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!candidateQuickSlots(state.serviceOrders,staff,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&staff.some(e=>e.id===offer.employeeId&&e.name===s.tech)))throw Error("Horário não está mais disponível.");
  const p=prepareDeskAction(state,offerAction(offer),offer.id,now);
