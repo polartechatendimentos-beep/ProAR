@@ -67,7 +67,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
     },channel);
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
-      }else await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+      }else if(origin.accountNumber)await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
     }
     return reply({received:inbound.length-heldInbound,outgoing:outbound.length-heldOutbound,receipts:receipts.length,held});
   }catch{return reply({error:"Não foi possível processar o evento do canal."},503);}
