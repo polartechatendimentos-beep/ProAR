@@ -983,3 +983,11 @@ Lista original conferida, 500 IDs únicos. 66 testes locais aprovados nas suíte
 Regressão local: 67 testes aprovados nas suítes chatdesk-budget-dispatch, budget-preview, company-profile, inbound-replies e message-evidence, sem envio real. A homologação integrada dos canais e a entrega conjunta permanecem pendentes.
 
 **Frente externa ProFood.** O histórico de Integração ProFood cita o pacote v0.23 e solicita pedidos pela Smart PagSeguro. O histórico de recuperação aponta para polartechatendimentos-beep/ProFood. Próxima ação: confirmar a branch dessa frente e comparar o pacote com o repositório antes de testar o pedido em homologação. Fora da contagem dos 500.
+
+### 25/12/2026 — Fila após resposta externa e reconciliação dos PRs
+
+A prioridade da fila considera a resposta humana observada pelo WhatsApp Web no histórico e no resumo da conversa. A regressão cobre mensagem externa posterior à entrada, falha de entrega e nova entrada que reabre a espera. 160 testes locais aprovados nas 21 suítes disponíveis, incluindo inbound, perfil, orçamento revisado (152–153), PDV e isolamento de empresas. Sem envio real. Pendentes sessão autenticada na prévia e webhook com persistência no ambiente de desenvolvimento. Contagem mantida.
+
+Os commits de merge de #415, #416 e #417 são ancestrais da branch (GitHub compare). Os PRs #387 e #399 continuam abertos contra production e seus heads divergem da branch do pacote. Há sobreposição concreta: CSS de pdv-history na branch, import do registry-layout.css no layout e estilos de registry-card. Próxima ação: conferir os controles e a navegação em app/page.tsx e CustomerProfileWorkspace.tsx com perfis de teste, sem reaplicar os patches inteiros. A ancestralidade por si só não homologa o Webmail. Repetir comparação com production antes da entrega.
+
+Dynamics: PR #464 aberto contra production na branch feat/dynamics-commercial-insights. O head diverge da branch do pacote. Conferir prioridades e acompanhamento de orçamentos com os itens comerciais antes de incorporar mudanças. Migrações e publicação seguem a homologação da frente.
