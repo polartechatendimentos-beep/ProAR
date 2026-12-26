@@ -141,3 +141,34 @@ test("native ERP transaction preserves the exact confirmed OS and does not creat
  assert.deepEqual(prepared.moduleRecords.Financeiro,before.moduleRecords.Financeiro);
  assert.deepEqual(prepared.moduleRecords["Livro de estoque"],before.moduleRecords["Livro de estoque"]);
 });
+
+test("automatic offer and confirmed booking both reject legacy OS identified by the real phone or customer alias",()=>{
+ const blockers=[
+  {id:"LEGACY1",client:"Nome antigo",whatsappPhone:"(17) 99999-0000",status:"Agendada"},
+  {id:"LEGACY2",client:"RAZÃO SOCIAL FICTÍCIA",status:"Aguardando peça"},
+  {id:"LEGACY3",client:"NOME FANTASIA FICTÍCIO",customerId:"ID-OBSOLETO",status:"Rascunho"},
+  {id:"LEGACY4",customerId:"C2",whatsappPhone:"5517999990000",status:"Agendada"},
+  {id:"LEGACY5",customerId:"C1",status:"Não concluída"},
+  {id:"LEGACY6",customerId:"C1",status:"Aguardando OS cancelada"},
+  {id:"LEGACY7",customerId:"C1",status:""},
+  {id:"",customerId:"C1",status:"Concluída"}
+ ];
+ const setup=()=>{const f=fixture();Object.assign(f.state.customers[0],{legalName:"RAZÃO SOCIAL FICTÍCIA",tradeName:"NOME FANTASIA FICTÍCIO"});f.state.customers.push({id:"C2",name:"Outra pessoa",phone:"5517999991111",status:"Ativo"});return f;};
+ const request="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ for(const blocker of blockers){
+  const f=setup();f.state.serviceOrders.push(blocker);
+  const plan=inbound(f,"a",request,0);assert.equal(plan.key,"proar-ia:existing",blocker.id);assert.equal(plan.offer,undefined);assert.equal(plan.handoff,true);assert.doesNotMatch(plan.reply,/LEGACY|FICTÍCI/);
+  const g=setup(),offer=inbound(g,"a",request,0);assert.ok(offer.offer);accepted(g,"a",offer,1);inbound(g,"b","Confirmo",2);
+  g.state.serviceOrders.push(blocker);
+  const before=structuredClone(g.state);
+  assert.throws(()=>prepareConfirmedAutonomousBooking(g.state,g.settings,g.chat,offer.offer,now(2)),/Já existe uma OS/);
+  assert.deepEqual(g.state,before);
+ }
+ const f=setup();f.state.serviceOrders.push({id:"A",customerId:"C1",status:"Concluída"},{id:"B",customerId:"C2",client:"CLIENTE FICTÍCIO",status:"Agendada"},{id:"C",whatsappPhone:"(17) 9999-0000",status:"Agendada"});
+ assert.equal(inbound(f,"a",request,0).key,"proar-ia:offer");
+});
+test("duplicate OS identifier does not permit an automatic booking even when marked concluded",()=>{
+ const f=fixture();f.state.serviceOrders.push({id:"DUP",customerId:"C1",status:"Concluída"},{id:"DUP",customerId:"OTHER",status:"Concluída"});
+ const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+ assert.equal(p.key,"proar-ia:existing");assert.equal(p.offer,undefined);
+});
