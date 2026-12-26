@@ -66,6 +66,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  const event=messages.find(m=>m.id===eventId&&m.direction==="in");
  if(!event||event.hiddenLocally||event.editedAt||!event.origin?.accountNumber||event.origin.channel!=="principal"||!event.origin.instance||now-Date.parse(event.at)>15*60_000||Date.parse(event.at)>now+60_000)return null;
  const q=fold(event.text);
+ if(/\b(?:fumaca|faisca|queimad[oa]|choque eletrico|disjuntor.*desarm|fio.*derret)\b/.test(q))return null;
  if(/\b(?:boleto|pix|nota fiscal|cobranca|quanto|preco|orcamento|garantia|licitacao|contrato|agendar|cancelar|atendente|humano|falar com)\b/.test(q))return null;
  const previous=recentQuestion(messages,event),prior=parseKey(previous?.assistantReplyKey);
  const direct=event.mediaKind?null:classify(event.text);
