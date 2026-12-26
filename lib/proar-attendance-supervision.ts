@@ -26,7 +26,7 @@ export function attendanceSupervision(chat:ChatConversation,companyId:string,cha
  if(assistant&&(assistant.deliveryStatus==="failed"||!["accepted","processing","dispatching"].includes(assistant.status??""))&&last===assistant)return {...base,state:"failed",reason:"Não há confirmação do último envio da IA.",next:"Confira o WhatsApp antes de repetir a resposta; evite enviar duas vezes."};
  if(chat.botPaused&&chat.assistantHandoffAt)return {...base,state:"handoff",reason:"A IA registrou o encaminhamento para a equipe.",next:"Revise os dados da ficha e assuma o atendimento."};
  if(!last)return {...base,state:"empty",reason:"Nenhuma mensagem disponível.",next:"Aguarde o primeiro contato."};
- if(last.direction==="in")return {...base,state:"awaiting_response",reason:"A última mensagem é do cliente.",next:"Confira se a IA respondeu ou se a equipe precisa assumir."};
+ if(last.direction==="in")return {...base,state:"awaiting_response",reason:"A última mensagem é do cliente.",next:channel==="principal"?"Confira se a IA respondeu ou se a equipe precisa assumir.":"A equipe deve responder; use a sugestão contextual se necessário."};
  if(last===assistant&&["processing","dispatching"].includes(assistant.status??""))return {...base,state:"pending_delivery",reason:"A resposta automática ainda está em processamento.",next:"Aguarde a confirmação do envio antes de responder novamente."};
  if(last===assistant&&accepted(assistant)){
   const pendingQuestion=assistant.text.match(/(?:^|[.!?]\s+)([^.!?\n]{4,250}\?)\s*$/u)?.[1]?.trim();
