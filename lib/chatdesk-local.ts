@@ -520,7 +520,17 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
   const value = normalized(event.text.trim());
   const triage = localTriage(event.text);
   const plan = eventReplyPlan(messages, eventId, activatedAt, now);
-  if (triage.urgent) return handoff("urgent", "Por segurança, desligue o aparelho apenas se puder fazer isso sem contato com água ou partes elétricas. Evite tocar no equipamento. Registrei o caso para avaliação da equipe técnica.");
+  // A symptom followed by a rapid brand/photo detail must not hide a risk
+  // reported in the preceding verified incoming burst.
+  let previousRisk=false;
+  if(event.origin?.channel==="principal"&&event.origin.accountNumber&&event.origin.instance&&!event.hiddenLocally&&!event.editedAt){
+    for(let i=earlier.length-1;i>=0&&i>=earlier.length-3;i--){
+      const prior=earlier[i],delta=Date.parse(event.at)-Date.parse(prior.at);
+      if(prior.direction!=="in"||prior.hiddenLocally||prior.editedAt||prior.origin?.channel!==event.origin.channel||prior.origin.accountNumber!==event.origin.accountNumber||prior.origin.instance!==event.origin.instance||!Number.isFinite(delta)||delta<0||delta>45_000)break;
+      if(localTriage(prior.text).urgent){previousRisk=true;break;}
+    }
+  }
+  if (triage.urgent||previousRisk) return handoff("urgent", "Por segurança, desligue o aparelho apenas se puder fazer isso sem contato com água ou partes elétricas. Evite tocar no equipamento. Registrei o caso para avaliação da equipe técnica.");
   if (appointmentHandled) return {key:"agenda:recorded",reply:"Registrei sua resposta sobre o agendamento. Se precisar ajustar algum detalhe, me avise por aqui.",first,handoff:false};
   if (agendaFailed) return handoff("agenda:failure", "Não consegui concluir a confirmação na agenda. Deixei a conversa para nossa equipe verificar. Seguimos por aqui.");
   const intents = detectChatIntents(value);
