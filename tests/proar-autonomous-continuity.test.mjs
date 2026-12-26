@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking,autonomousConfirmationKind} from "../lib/proar-autonomous-plan.ts";
+import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking,autonomousConfirmationKind,sameAutonomousOffer,persistedAutonomousBooking} from "../lib/proar-autonomous-plan.ts";
 const account="551721222806",phone="5517999990000",companyId="simulation-only",address="Rua Simulação, 123, Cidade Fictícia";
 const origin={channel:"principal",instance:"simulation-only",accountNumber:account},start=Date.parse("2026-12-26T20:00:00Z");
 const now=(offset=0)=>new Date(start+offset*1000);
@@ -77,4 +77,44 @@ test("natural explicit confirmation remains bound to the exact last accepted off
  f.chat=structuredClone(before);inbound(f,"b","Confirmo",2,{replyToId:"different-message"});assert.equal(confirmedOffer(f.chat,"b",account,now(2)),null);
  f.chat=structuredClone(before);inbound(f,"b","Confirmo",1201);assert.equal(confirmedOffer(f.chat,"b",account,now(1201)),null);
  f.chat=structuredClone(before);inbound(f,"b","CONFIRMAR AGENDAMENTO "+p.offer.id,2);assert.ok(confirmedOffer(f.chat,"b",account,now(2)));
+});
+
+test("legacy UUID and natural confirmation both require accepted reply and source from the verified channel",()=>{
+ for(const phrase of ["Confirmo","code"]){
+  for(const changed of ["source","response"]){
+   const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",p,1);
+   f.chat.messages[changed==="source"?0:1].origin={...origin,accountNumber:"5517999998888"};
+   inbound(f,"b",phrase==="code"?"CONFIRMAR AGENDAMENTO "+p.offer.id:phrase,2);
+   assert.equal(confirmedOffer(f.chat,"b",account,now(2)),null);
+  }
+ }
+});
+test("same id with altered terms is not the offer that the customer confirmed",()=>{
+ const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+ assert.ok(sameAutonomousOffer(structuredClone(p.offer),p.offer));
+ for(const [key,value] of Object.entries({price:181,address:"Outro local",duration:120,date:"2026-12-29",time:"09:00",employeeId:"T2",serviceId:"S2",service:"Outro Serviço",table:"Empresas",sourceEventId:"another",instance:"another",accountNumber:"5517999998888",customerId:"C2",expiresAt:p.offer.expiresAt+1000})){
+  assert.equal(sameAutonomousOffer({...p.offer,[key]:value},p.offer),false,key);
+ }
+});
+test("retry only acknowledges the unique still-confirmed OS, never creates a duplicate or confirms cancelled/changed records",()=>{
+ const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",p,1);inbound(f,"b","Confirmo",2);
+ const offer=confirmedOffer(f.chat,"b",account,now(2));
+ const first=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,offer,now(2));
+ assert.equal(first.replay,false);assert.equal(first.next.serviceOrders.length,1);
+ const saved=structuredClone(first.next);
+ const replay=prepareConfirmedAutonomousBooking(saved,f.settings,f.chat,offer,now(3));
+ assert.equal(replay.replay,true);assert.equal(replay.next.serviceOrders.length,1);
+ assert.equal(persistedAutonomousBooking(saved.serviceOrders,offer).id,first.record.id);
+ for(const change of [{status:"Cancelada"},{status:"Concluída"},{appointmentConfirmation:"Reagendamento solicitado"},{total:181},{address:"Outro local"},{estimatedDurationMinutes:120},{time:"09:00"},{techId:"T2"},{autonomousOfferId:"wrong"},{source:"Central de atendimento"}]){
+  const changed=structuredClone(saved);Object.assign(changed.serviceOrders[0],change);
+  assert.equal(persistedAutonomousBooking(changed.serviceOrders,offer),null);
+  assert.throws(()=>prepareConfirmedAutonomousBooking(changed,f.settings,f.chat,offer,now(3)),/OS existente/);
+ }
+ const duplicate=structuredClone(saved);duplicate.serviceOrders.push(structuredClone(saved.serviceOrders[0]));
+ assert.equal(persistedAutonomousBooking(duplicate.serviceOrders,offer),null);
+ assert.throws(()=>prepareConfirmedAutonomousBooking(duplicate,f.settings,f.chat,offer,now(3)),/OS existente/);
+});
+test("failed provider delivery cannot seed a follow-up price or schedule",()=>{
+ const f=fixture(),p=inbound(f,"a","Qual o valor de higienização 12.000 BTUs?",0);accepted(f,"a",p,1,{deliveryStatus:"failed"});
+ assert.equal(inbound(f,"b","28/12",2),null);
 });
