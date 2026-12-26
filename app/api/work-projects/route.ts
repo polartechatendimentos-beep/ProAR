@@ -48,6 +48,8 @@ export async function PUT(request: NextRequest) {
     }
     return result;
   });
+  const locationIds=projects.map(project=>(project.materialPlanning as WorkMaterialPlanning|undefined)?.inventoryLocationId).filter(Boolean);
+  if(new Set(locationIds).size!==locationIds.length)return NextResponse.json({error:"A localização de estoque já está vinculada a outra obra deste cadastro."},{status:422});
   const payload={...current,companyId:company,projects,revision,updatedAt:now,updatedBy:auth.session.username};
   // proar_state is shared by both providers; the author is recorded inside payload.updatedBy.
   const save=await commitJsonState(databaseFetch,db.url,h,id,current??null,payload).catch(()=>null);
