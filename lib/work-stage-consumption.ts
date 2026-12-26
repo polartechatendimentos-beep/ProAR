@@ -44,8 +44,8 @@ export function workStageCandidates(project:Row,map:Row):StageCandidate[]{
 export function stageConsumptionPreview(plan:WorkMaterialPlanning|undefined,stageId:string,products:Row[],works:Row[],ledger:Row[],actual:Record<string,unknown>={},unitId=""){
  const stage=WORK_CONSUMPTION_STAGES.find(s=>s.id===stageId);
  if(!stage||!plan||plan.quantitiesConfirmed!==true)return {rows:[],issues:["Confirme a composição de materiais da obra."],ready:false};
- const custom=plan.stageCompositions?.find(row=>row.stageId===stageId);
  if(workCompositionErrors(plan.stageCompositions).length)return {rows:[],issues:["Ficha da obra precisa de conferência."],ready:false};
+ const custom=plan.stageCompositions?.find(row=>row.stageId===stageId);
  if(custom){
   const catalog=compositionProducts(products),location=plan.inventoryLocationId??"";
   const items=custom.items.map(item=>{
