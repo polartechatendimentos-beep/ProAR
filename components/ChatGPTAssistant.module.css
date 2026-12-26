@@ -64,3 +64,5 @@
 .learningPrivacy input{margin:2px 0 0;accent-color:#1688db}
 .learningQueue .trainingItemActions{flex-wrap:wrap}
 .learningQueue .trainingPrimary,.learningQueue .trainingSecondary{min-height:30px;padding:6px 8px}
+
+.internalModes{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:8px 12px;border-bottom:1px solid #223b56}.internalModes button{border:1px solid #375878;background:#10253a;color:#bfd6ed;border-radius:8px;padding:8px;font:inherit;font-size:12px;cursor:pointer}.internalModes button[aria-pressed=true]{border-color:#8b5cf6;background:#32265c;color:#faf5ff}.internalSource{display:block;margin-top:7px;color:#a5c7e1;font-size:11px}.internalLink{display:inline-block;color:#7dd3fc;margin-top:6px;font-size:12px;text-decoration:underline}.notice svg{vertical-align:middle;color:#10b981}
