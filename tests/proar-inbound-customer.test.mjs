@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
-import {matchInboundCustomer,inboundMatchTarget,attachInboundCustomerMatch,customerMatchForChat} from "../lib/proar-inbound-customer.ts";
+import {matchInboundCustomer,inboundOrderSummary,inboundMatchTarget,attachInboundCustomerMatch,customerMatchForChat} from "../lib/proar-inbound-customer.ts";
 const companyId="SIM",phone="5517999990000",account="551721222806",origin={channel:"principal",instance:"test",accountNumber:account},checkedAt="2026-12-26T21:00:00Z";
 const c={id:"C1",phone:"(17) 99999-0000",whatsapp:"+55 17 99999-0000",status:"Ativo",name:"Cliente fictício",address:"Rua fictícia"};
 const row={id:"incoming",direction:"in",at:"2026-12-26T20:59:00Z",text:"Olá",origin};
@@ -44,12 +44,35 @@ test("internal registry failure does not drop the incoming message and retry ref
  const source=stripTypeScriptTypes(await readFile(new URL("../lib/proar-inbound-customer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  let current=chat(),fail=true,checks=0;
  const refresh=runInNewContext(source+"\nrefreshInboundCustomerMatch",{attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer,Date,
-  loadAutonomousState:async(id)=>{assert.equal(id,companyId);checks++;if(fail)throw Error("offline");return {state:{customers:[c]}};},
+  loadAutonomousState:async(id)=>{assert.equal(id,companyId);checks++;if(fail)throw Error("offline");return {state:{customers:[c],serviceOrders:[{id:"OS1",customerId:"C1",status:"Agendada",date:"2026-12-28"}]}};},
   changeChat:async(id,to,fn)=>{assert.equal(id,companyId);assert.equal(to,phone);current=fn(current)||current;return {chat:current};}
  });
  assert.equal(await refresh(companyId,phone,origin,row.id,current),undefined);
  assert.equal(current.inboundCustomerMatch.status,"unavailable");assert.equal(current.messages.length,1);
  fail=false;await refresh(companyId,phone,origin,row.id,current);
- assert.equal(current.inboundCustomerMatch.customerId,"C1");assert.equal(current.inboundCustomerMatch.status,"found");
+ assert.equal(current.inboundCustomerMatch.customerId,"C1");assert.equal(current.inboundCustomerMatch.status,"found");assert.equal(current.inboundCustomerMatch.orders.openCount,1);
  await refresh(companyId,phone,origin,row.id,current);assert.equal(checks,2);
+});
+
+test("OS summary counts only explicit unique customer links and separates overdue, drafts and waiting third parties",()=>{
+ const orders=[
+  {id:"1",customerId:"C1",status:"Agendada",date:"2026-12-25"},
+  {id:"2",customerId:"C1",status:"Agendada",date:"2026-12-28"},
+  {id:"3",customerId:"C1",status:"Aguardando peça",date:"2026-12-25"},
+  {id:"4",customerId:"C1",status:"Rascunho",date:"2026-12-25"},
+  {id:"5",customerId:"C1",status:"Concluída",date:"2026-12-25"},
+  {id:"6",customerId:"C1",status:"Cancelada",date:"2026-12-25"},
+  {id:"7",customerId:"C2",client:c.name,status:"Agendada",date:"2026-12-25"},
+  {id:"8",client:c.name,status:"Agendada",date:"2026-12-25"}
+ ];
+ const before=structuredClone(orders),now=new Date("2026-12-26T21:00:00Z");
+ assert.deepEqual(inboundOrderSummary(c,orders,now),{status:"verified",openCount:3,lateCount:1,draftCount:1,legacyUnlinked:true});
+ assert.deepEqual(matchInboundCustomer([c],phone,orders,now).orders,inboundOrderSummary(c,orders,now));
+ assert.equal(matchInboundCustomer([c,{...c,id:"C2"}],phone,orders,now).orders,undefined);
+ assert.deepEqual(orders,before);
+});
+test("duplicate IDs and missing order status prevent a confident history summary",()=>{
+ const now=new Date("2026-12-26T21:00:00Z"),base={id:"X",customerId:"C1",status:"Agendada"};
+ for(const orders of [[base,{...base,customerId:"OTHER"}],[{...base,id:""}],[{...base,status:""}]])assert.deepEqual(inboundOrderSummary(c,orders,now),{status:"needs_review"});
+ assert.deepEqual(inboundOrderSummary(c,[],now),{status:"verified",openCount:0,lateCount:0,draftCount:0,legacyUnlinked:false});
 });
