@@ -2,7 +2,8 @@ export type WorkMaterialEnvironment={id:string;name:string;copperMeters:number};
 export const MATERIAL_KEYS=["copperQuarter","copperThreeEighth","insulationQuarter","insulationThreeEighth","pp","exhaust","finish","exhaustPipe"] as const;
 export type MaterialKey=typeof MATERIAL_KEYS[number];
 export const MATERIAL_LABELS:Record<MaterialKey,string>={copperQuarter:"Cobre 1/4",copperThreeEighth:"Cobre 3/8",insulationQuarter:"Isolamento 1/4",insulationThreeEighth:"Isolamento 3/8",pp:"Cabo PP",exhaust:"Exaustor / tubulação forçada",finish:"Acabamento externo",exhaustPipe:"Tubulação de exaustão"};
-export type WorkMaterialCoverage=Partial<Record<MaterialKey,{reserved:number;incoming:number}>>;
+export type WorkMaterialCoverageEntry={reserved:number;incoming:number;reservationRef?:string;purchaseRef?:string;expectedDate?:string;catalogProductId?:string;purchaseId?:string;purchaseItemId?:string};
+export type WorkMaterialCoverage=Partial<Record<MaterialKey,WorkMaterialCoverageEntry>>;
 export type WorkMaterialPlanning={
  remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;
 };
@@ -11,6 +12,8 @@ const positive=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&
 const nonnegative=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1e8;
 const v=(n:unknown)=>nonnegative(n)?n:0;
 const money=(n:number)=>Math.round(n*100)/100;
+const validReference=(value:unknown)=>value===undefined||(typeof value==="string"&&value.length<=100&&!/[\x00-\x1f\x7f]/.test(value));
+const validExpectedDate=(value:unknown)=>{if(value===undefined||value==="")return true;if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const d=new Date(value+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;};
 export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number){
  const issues:string[]=[],errors:string[]=[];
  for(const key of ["remainingFridgeHouses","remainingExhaustPipeHouses","remainingExhaustFinishHouses"] as const){if(!Number.isInteger(p[key])||p[key]<0||!Number.isInteger(totalHouses)||p[key]>totalHouses)errors.push("Quantidade pendente deve ser inteira e não ultrapassar as casas da obra.");}
@@ -25,6 +28,8 @@ export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number)
   if(!coverage||typeof coverage!=="object"||Array.isArray(coverage))errors.push("Cobertura de materiais inválida.");
   else for(const [key,entry] of Object.entries(coverage)){
    if(!MATERIAL_KEYS.includes(key as MaterialKey)||!entry||typeof entry!=="object"||Array.isArray(entry)||!nonnegative(entry.reserved)||!nonnegative(entry.incoming)||(["exhaust","finish"].includes(key)&&(!Number.isInteger(entry.reserved)||!Number.isInteger(entry.incoming))))errors.push("Revise estoque reservado e material a receber.");
+   else if(!validReference(entry.reservationRef)||!validReference(entry.purchaseRef)||!validExpectedDate(entry.expectedDate))errors.push("Revise as referências e a data prevista do material.");
+   else if(!validReference(entry.catalogProductId)||!validReference(entry.purchaseId)||!validReference(entry.purchaseItemId)||Boolean(entry.purchaseId)!==Boolean(entry.purchaseItemId)||Boolean(entry.purchaseId)&&!entry.catalogProductId?.trim())errors.push("Revise o vínculo ao produto e item de compra.");
   }
  }
  const customerSupplied=Array.isArray(p.customerSuppliedMaterials)?p.customerSuppliedMaterials:[];
@@ -46,11 +51,14 @@ export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number)
  return {baseMeters,ppMeters,copperMeters,ppTotal,qKg,eKg,exhaustUnits,pipeMeters,rows,knownTotal,complete,total:complete?knownTotal:null,issues:[...new Set(issues)],errors:[...new Set(errors)]};
 }
 const unitKey=(u:unknown)=>String(u||"").trim().toLocaleLowerCase("pt-BR").replace(/\./g,"");
+export function compatibleMaterialUnit(unitOfMeasure:unknown,key:MaterialKey){
+ const unit=unitKey(unitOfMeasure);
+ const accepted=key==="copperQuarter"||key==="copperThreeEighth"?["kg","quilograma","quilo"]:key==="exhaust"||key==="finish"?["un","und","unidade"]:["m","mt","metro","metros"];
+ return accepted.includes(unit);
+}
 export function compatibleMaterialCost(product:{cost?:unknown;unitOfMeasure?:unknown;status?:unknown},key:MaterialKey){
  if(!positive(product.cost)||/inativ|cancelad/i.test(String(product.status||"")))return null;
- const unit=unitKey(product.unitOfMeasure);
- const accepted=key==="copperQuarter"||key==="copperThreeEighth"?["kg","quilograma","quilo"]:key==="exhaust"||key==="finish"?["un","und","unidade"]:["m","mt","metro","metros"];
- return accepted.includes(unit)?product.cost:null;
+ return compatibleMaterialUnit(product.unitOfMeasure,key)?product.cost:null;
 }
 export function completionCostEstimate(materials:number|null,labor:number|null,travel:number|null,other:number|null){
  if(![materials,labor,travel,other].every(nonnegative))return null;
@@ -71,4 +79,51 @@ export function estimateWorkPurchases(plan:WorkMaterialPlanning,estimate:ReturnT
  const knownTotal=money(rows.reduce((sum,row)=>sum+(row.purchaseCost??0),0));
  const complete=estimate.complete&&rows.every(row=>row.purchaseCost!==null);
  return {rows,knownTotal,complete,total:complete?knownTotal:null};
+}
+
+/** Reclassifica apenas a previsão da obra: material recebido e já reservado.
+ * Não registra nota de entrada, pedido de compra ou movimentação de estoque. */
+export function transferIncomingToReserved(plan:WorkMaterialPlanning,key:MaterialKey,quantity:number):WorkMaterialPlanning|null{
+ if(!MATERIAL_KEYS.includes(key)||plan.customerSuppliedMaterials?.includes(key)||!positive(quantity))return null;
+ const entry=plan.materialCoverage?.[key];
+ if(!entry||!nonnegative(entry.reserved)||!nonnegative(entry.incoming)||quantity>entry.incoming)return null;
+ if((key==="exhaust"||key==="finish")&&(!Number.isInteger(quantity)||!Number.isInteger(entry.reserved)||!Number.isInteger(entry.incoming)))return null;
+ const reserved=Number((entry.reserved+quantity).toFixed(9)),incoming=Number((entry.incoming-quantity).toFixed(9));
+ if(!nonnegative(reserved)||!nonnegative(incoming)||reserved<=entry.reserved||incoming>=entry.incoming)return null;
+ return {...plan,materialCoverage:{...plan.materialCoverage,[key]:{...entry,reserved,incoming}}};
+}
+
+export type WorkPurchaseFlag="overdue"|"today"|"upcoming"|"buy"|"missingDate"|"missingReference"|"missingPrice";
+/** Civil day, independent of server/device locale or UTC midnight. */
+export function workPlanningBusinessDate(now:Date=new Date()):string{
+ const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+ const part=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+ return `${part("year")}-${part("month")}-${part("day")}`;
+}
+const purchasePriority:Record<WorkPurchaseFlag,number>={overdue:0,today:1,buy:2,upcoming:3,missingDate:4,missingReference:5,missingPrice:6};
+/** Advisory only. Dates and references are operator-entered, not provider-verified. */
+export function workPurchasePriorities(plan:WorkMaterialPlanning,estimate:ReturnType<typeof estimateWorkMaterials>,today:string){
+ const usable=!estimate.errors.length&&!!today&&validExpectedDate(today);
+ const provisional=!estimate.complete;
+ const rows=usable?estimateWorkPurchases(plan,estimate).rows.map(row=>{
+  const flags:WorkPurchaseFlag[]=[];
+  const entry=plan.materialCoverage?.[row.key],date=entry?.expectedDate||"";
+  const needIncoming=row.incoming>1e-8,needBuy=row.buy>1e-8;
+  if(needBuy){flags.push("buy");if(row.purchaseCost===null)flags.push("missingPrice");}
+  let days:number|null=null;
+  if(needIncoming){
+   if(date&&validExpectedDate(date)){
+    days=(Date.parse(date+"T00:00:00Z")-Date.parse(today+"T00:00:00Z"))/86400000;
+    if(days<0)flags.push("overdue");
+    else if(days===0)flags.push("today");
+    else if(days<=3)flags.push("upcoming");
+   }else flags.push("missingDate");
+   if(!entry?.purchaseRef?.trim())flags.push("missingReference");
+  }
+  flags.sort((a,b)=>purchasePriority[a]-purchasePriority[b]);
+  return {...row,flags,expectedDate:date,days,priority:flags.length?purchasePriority[flags[0]]:99};
+ }):[];
+ rows.sort((a,b)=>a.priority-b.priority||(a.days??999999)-(b.days??999999));
+ const count=(flag:WorkPurchaseFlag)=>rows.filter(row=>row.flags.includes(flag)).length;
+ return {usable,provisional,rows,attention:rows.filter(row=>row.flags.length>0).length,overdue:count("overdue"),dueToday:count("today"),upcoming:count("upcoming"),buy:count("buy"),review:rows.filter(row=>row.flags.some(flag=>flag==="missingDate"||flag==="missingReference"||flag==="missingPrice")).length};
 }
