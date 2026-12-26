@@ -33,10 +33,14 @@ export function prepareWorkStageWithdrawal(state:ErpState,companyId:string,workI
  for(const [index,line] of lines.entries()){
   const opKey=key+"-"+String(index+1);
   const reason=`Consumo obra ${workId} / ${unitId} / ${candidate.label}: ${note}`;
+  const priorIds=new Set((next.moduleRecords?.["Livro de estoque"]??[]).map(row=>row.id));
   const result=applyOperationalCommand(next,{idempotencyKey:opKey,action:"stock",data:{productId:line.productId,quantity:line.actual,movementType:"Saída",destinationType:"Obra",destinationId:locationId,destinationName:locationId,reason}},actor,now);
   if(result.replay)throw new OperationError("Operação anterior localizada. Confira o livro antes de repetir.",409);
   next=result.state;
-  const move=next.moduleRecords?.["Livro de estoque"]?.find(row=>row.id==="MAN-OP-"+opKey);
+  const book=next.moduleRecords?.["Livro de estoque"]??[];
+  const additions=book.filter(row=>!priorIds.has(row.id));
+  if(additions.length!==1||additions[0].id!=="MAN-OP-"+opKey)throw new OperationError("Livro de estoque exige conciliação prévia; nenhuma baixa foi registrada.",409);
+  const move=additions[0];
   if(!move||move.productId!==line.productId||move.quantity!==-Number(line.actual))throw new OperationError("A baixa não foi confirmada pelo livro.",409);
   // The immutable book carries the work identity, not the editable status label.
   Object.assign(move,{workStageWithdrawalKey:key,workProjectId:workId,workUnitId:unitId,workStageId:stageId,workEventId:eventId,workEventAt:candidate.date,workMaterial:line.key,workPlannedQuantity:line.planned,workUnit:line.unit});
