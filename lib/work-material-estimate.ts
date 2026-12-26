@@ -5,7 +5,7 @@ export const MATERIAL_LABELS:Record<MaterialKey,string>={copperQuarter:"Cobre 1/
 export type WorkMaterialCoverageEntry={reserved:number;incoming:number;reservationRef?:string;purchaseRef?:string;expectedDate?:string;catalogProductId?:string;purchaseId?:string;purchaseItemId?:string};
 export type WorkMaterialCoverage=Partial<Record<MaterialKey,WorkMaterialCoverageEntry>>;
 export type WorkMaterialPlanning={
- remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;
+ remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;inventoryLocationId?:string;
 };
 export function emptyWorkMaterialPlanning():WorkMaterialPlanning{return {remainingFridgeHouses:0,remainingExhaustPipeHouses:0,remainingExhaustFinishHouses:0,lossPercent:0,copperKgPrice:0,copperQuarterKgPerMeter:0,copperThreeEighthKgPerMeter:0,insulationQuarterPriceMeter:0,insulationThreeEighthPriceMeter:0,ppPriceMeter:0,exhaustUnitPrice:0,exhaustFinishUnitPrice:0,exhaustPipePriceMeter:0,exhaustPipeMetersPerHouse:0,environments:[],customerSuppliedMaterials:[],quantitiesConfirmed:false};}
 const positive=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>0&&n<=1e8;
@@ -23,6 +23,7 @@ export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number)
  const rawEnvironments=Array.isArray(p.environments)?p.environments:[];
  const environments=rawEnvironments.filter(r=>r&&typeof r==="object");
  if(!Array.isArray(p.environments)||rawEnvironments.length!==environments.length||environments.length>100||new Set(environments.map(r=>r.id)).size!==environments.length||environments.some(r=>!r.id||!r.name?.trim()||!nonnegative(r.copperMeters)))errors.push("Revise a composição dos ambientes.");
+ if(!validReference(p.inventoryLocationId)||(p.inventoryLocationId!==undefined&&p.inventoryLocationId!==""&&!p.inventoryLocationId.trim()))errors.push("Revise a localização de estoque vinculada à obra.");
  const coverage=p.materialCoverage;
  if(coverage!==undefined){
   if(!coverage||typeof coverage!=="object"||Array.isArray(coverage))errors.push("Cobertura de materiais inválida.");
