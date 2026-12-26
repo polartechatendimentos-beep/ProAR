@@ -136,6 +136,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             if(!offer)throw Error("Oferta não confirmada.");
             const orderId=await commitAutonomousBooking(companyId,event.phone,event.id,origin.accountNumber,offer);
             dynamicOrder=orderId;
+            // The ERP write is already confirmed; retain an internal trace even
+            // when a human claim wins the subsequent reply reservation.
+            try{await changeChat(companyId,event.phone,current=>{
+              if(!current||!originMatchesChat(current,origin)||current.messages.some(m=>m.id==="proar-ia-booking:"+offer.id))return null;
+              const next=structuredClone(current);
+              if(!next.orderId)next.orderId=orderId;
+              next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:"Agendamento confirmado no ERP: "+orderId});
+              return next;
+            });}catch{/* the authoritative OS remains available in the monitor */}
             dynamicPlan={key:"proar-ia:booked",reply:"Agendamento confirmado no ProAR, OS "+orderId+". Data: "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Obrigado!",first:false,handoff:false};
           }else{
             const storage=await loadAutonomousState(companyId);
