@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Bot, Eraser, ImagePlus, LoaderCircle, MessageCircle, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import styles from "./ChatGPTAssistant.module.css";
+import {InternalAssistant} from "./InternalAssistant";
 
 type PhotoAttachment = { id: string; name: string; dataUrl: string; bytes: number };
 type Message = { role: "user" | "assistant"; content: string; photos?: PhotoAttachment[] };
@@ -11,7 +12,9 @@ type LearningSuggestion = { id: string; topic: string; question: string; answer:
 type LearningDraft = { question: string; answer: string };
 const suggestions = ["Como usar a agenda do ProAR?", "Revise este texto para um cliente", "Resuma estas informações", "Explique este problema de climatização"];
 
-export function ChatGPTAssistant() {
+export function ChatGPTAssistant({companyId}:{companyId?:string} = {}) {
+  const [mode,setMode]=useState<"internal"|"cloud">(companyId?"internal":"cloud");
+  const [internalReset,setInternalReset]=useState(0);
   const [open, setOpen] = useState(false);
   const [topic, setTopic] = useState("ProAR");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -284,14 +287,16 @@ export function ChatGPTAssistant() {
   };
 
   return <div className={`${styles.root} proar-assistant-float`}>
-    {open ? <section className={styles.panel} role="dialog" aria-label="Assistente ChatGPT do ProAR" aria-modal="false">
+    {open ? <section className={styles.panel} role="dialog" aria-label="ProAR IA" aria-modal="false">
       <header className={styles.header}>
-        <div className={styles.identity}><span className={styles.mark}><Sparkles size={17}/></span><div><h2>Assistente ChatGPT</h2><p>Ajuda e rascunhos para sua operação</p></div></div>
+        <div className={styles.identity}><span className={styles.mark}><Sparkles size={17}/></span><div><h2>ProAR IA</h2><p>Assistente da sua operação</p></div></div>
         <div className={styles.headerActions}>
-          <button type="button" className={styles.iconButton} title="Nova conversa" aria-label="Limpar conversa" onClick={() => { setMessages([]); setError(""); setDraft(""); setPhotos([]); }}><Eraser size={15}/></button>
+          <button type="button" className={styles.iconButton} title="Nova conversa" aria-label="Limpar conversa" onClick={() => { setInternalReset(v=>v+1); setMessages([]); setError(""); setDraft(""); setPhotos([]); }}><Eraser size={15}/></button>
           <button type="button" className={styles.iconButton} title="Fechar" aria-label="Fechar assistente" onClick={() => setOpen(false)}><X size={17}/></button>
         </div>
       </header>
+      {companyId&&<div className={styles.internalModes}><button type="button" aria-pressed={mode==="internal"} onClick={()=>setMode("internal")}>Consulta ao sistema</button><button type="button" aria-pressed={mode==="cloud"} onClick={()=>setMode("cloud")}>ChatGPT • textos e fotos</button></div>}
+      {companyId&&mode==="internal"?<InternalAssistant key={companyId} companyId={companyId} reset={internalReset}/>:<>
       <div className={styles.topic}><label className={styles.topicSelect}><span className="sr-only">Área de ajuda</span><select value={topic} onChange={event => setTopic(event.target.value)}><option>ProAR</option><option>Climatização</option><option>Técnicos</option><option>Atendimento</option><option>Comercial</option><option>Licitações</option><option>Relatórios</option><option>Laudos</option></select></label>{canManageTraining && <button type="button" className={styles.trainingToggle} onClick={() => { const nextOpen = !trainingOpen; setTrainingOpen(nextOpen); setTrainingError(""); setTrainingNotice(""); if (nextOpen && canManageTraining) void fetch("/api/ai-knowledge/suggestions", { cache: "no-store" }).then(async response => { if (response.ok) { const result = await response.json(); setLearningSuggestions(Array.isArray(result.suggestions) ? result.suggestions : []); } }).catch(() => {}); }}>{trainingOpen ? "Voltar ao chat" : "Ensinar IA"}</button>}</div>
       <div className={styles.messages} aria-live="polite">
         {trainingOpen ? <div className={styles.training}>
@@ -343,6 +348,7 @@ export function ChatGPTAssistant() {
         <textarea ref={inputRef} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={handleKeyDown} placeholder={configured ? (photos.length ? "Descreva o que o técnico quer verificar..." : "Escreva a dúvida ou anexe uma foto...") : "Configure a chave da OpenAI primeiro"} maxLength={2500} aria-label="Pergunte ao Assistente ChatGPT" disabled={!configured || photoBusy} />
         <button type="submit" className={styles.send} disabled={!configured || busy || photoBusy || (!draft.trim() && !photos.length)} aria-label="Enviar pergunta ou fotos"><Send size={17}/></button>
       </form>}
-    </section> : available ? <button type="button" className={styles.launcher} onClick={() => { setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0); }} aria-label="Abrir Assistente ChatGPT"><Bot size={18}/><span>ChatGPT</span><MessageCircle size={15}/></button> : null}
+      </>}
+    </section> : (available||companyId) ? <button type="button" className={styles.launcher} onClick={() => { setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0); }} aria-label="Abrir ProAR IA"><Bot size={18}/><span>ProAR IA</span><MessageCircle size={15}/></button> : null}
   </div>;
 }
