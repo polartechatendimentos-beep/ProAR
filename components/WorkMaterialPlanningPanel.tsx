@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Calculator, CheckCircle2, CircleDollarSign, Package, Plus, Save, Trash2 } from "lucide-react";
 import "./work-material-planning.css";
+import {WorkMaterialSourcePanel} from "./WorkMaterialSourcePanel";
 import type {MaterialPlanningHistoryEntry} from "@/lib/work-material-history";
 import {reconcileMaterialEditor,hasMaterialConflict,rebaseMaterialEditor,sameMaterialPlan,type MaterialEditor} from "@/lib/work-material-draft";
 
@@ -37,7 +38,7 @@ const qty=(value:number,digits=2)=>value.toLocaleString("pt-BR",{minimumFraction
 const purchaseFlagLabels:Record<WorkPurchaseFlag,string>={overdue:"Entrega prevista em atraso",today:"Prevista para hoje",upcoming:"Prevista em até 3 dias",buy:"Falta comprar",missingDate:"Sem previsão",missingReference:"Sem referência do pedido",missingPrice:"Preço a conferir"};
 const purchaseFlagTone:Record<WorkPurchaseFlag,string>={overdue:"danger",today:"info",upcoming:"info",buy:"warning",missingDate:"warning",missingReference:"neutral",missingPrice:"warning"};
 
-export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogProducts=[],history=[]}:{planning?:WorkMaterialPlanning;history?:MaterialPlanningHistoryEntry[];totalHouses:number;onSave:(next:WorkMaterialPlanning)=>Promise<boolean>|boolean;catalogProducts?:{id:string;name:string;cost?:number;unitOfMeasure?:string;status?:string}[]}){
+export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogProducts=[],history=[],sourceProducts=[],sourcePurchases=[],purchaseSourceStatus}:{planning?:WorkMaterialPlanning;history?:MaterialPlanningHistoryEntry[];sourceProducts?:Record<string,unknown>[];sourcePurchases?:Record<string,unknown>[];purchaseSourceStatus?:"synced"|"offline"|"pending";totalHouses:number;onSave:(next:WorkMaterialPlanning)=>Promise<boolean>|boolean;catalogProducts?:{id:string;name:string;cost?:number;unitOfMeasure?:string;status?:string}[]}){
   const historyEntries=Array.isArray(history)?history.filter(entry=>entry&&typeof entry.author==="string"&&typeof entry.at==="string"&&Number.isSafeInteger(entry.revision)&&Array.isArray(entry.changes)&&entry.changes.every(change=>change&&typeof change.label==="string"&&typeof change.before==="string"&&typeof change.after==="string")).slice(0,30):[];
   const server=useMemo(()=>planning??emptyWorkMaterialPlanning(),[planning]);
   const [editor,setEditor]=useState<MaterialEditor>(()=>({base:server,draft:server}));
@@ -112,6 +113,7 @@ export function WorkMaterialPlanningPanel({planning,totalHouses,onSave,catalogPr
           <div className="material-fields"><label>Estoque reservado ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.reserved??0} onChange={e=>setCoverage(row.key,{reserved:Number(e.target.value)||0})}/></label>
           <label>A receber ({row.unit})<input type="number" min="0" max="100000000" step={row.unit==="un."?1:".001"} value={draft.materialCoverage?.[row.key]?.incoming??0} onChange={e=>setCoverage(row.key,{incoming:Number(e.target.value)||0})}/></label></div>
           <details className="material-reference"><summary>Referências e previsão de entrega</summary><small>Dados informados manualmente; não confirmam movimentações no estoque.</small><div className="material-fields"><label>Reserva / documento<input maxLength={100} value={draft.materialCoverage?.[row.key]?.reservationRef??""} onChange={e=>setCoverage(row.key,{reservationRef:e.target.value})}/></label><label>Pedido / documento<input maxLength={100} value={draft.materialCoverage?.[row.key]?.purchaseRef??""} onChange={e=>setCoverage(row.key,{purchaseRef:e.target.value})}/></label><label>Previsão de chegada<input type="date" value={draft.materialCoverage?.[row.key]?.expectedDate??""} onChange={e=>setCoverage(row.key,{expectedDate:e.target.value})}/></label></div></details>
+          {purchaseSourceStatus&&<WorkMaterialSourcePanel material={row.key} entry={draft.materialCoverage?.[row.key]??{reserved:0,incoming:0}} products={sourceProducts} purchases={sourcePurchases} status={purchaseSourceStatus} onChange={patch=>setCoverage(row.key,patch)}/>}
           <footer><span>Falta comprar: <b>{qty(row.buy,3)} {row.unit}</b></span><strong>{row.purchaseCost===null?"Preço a conferir":money(row.purchaseCost)}</strong></footer>
         </>}
       </article>)}</div>
