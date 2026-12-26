@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {applyOperationalCommand,OperationError,type ErpState,type Actor} from "./operational-ledger.ts";
 import {workStageCandidates,stageConsumptionPreview,type StageCandidate} from "./work-stage-consumption.ts";
-import type {WorkMaterialPlanning,MaterialKey} from "./work-material-estimate.ts";
+import type {WorkMaterialPlanning} from "./work-material-estimate.ts";
 type Row=Record<string,unknown>;
 const str=(v:unknown)=>typeof v==="string"?v.trim():"";
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex").slice(0,40);
@@ -22,10 +22,10 @@ export function prepareWorkStageWithdrawal(state:ErpState,companyId:string,workI
  if(!candidate)throw new OperationError("A transição registrada mudou ou não está comprovada. Atualize a obra.",409);
  const plan=project.materialPlanning as WorkMaterialPlanning|undefined;
  if(!body.actual||typeof body.actual!=="object"||Array.isArray(body.actual))throw new OperationError("Informe o consumo real de cada material.");
- const actual=body.actual as Partial<Record<MaterialKey,unknown>>;
- const preview=stageConsumptionPreview(plan,stageId,modules.Produtos,modules.Obras,ledger,actual);
- if(!preview.ready||Object.keys(actual).some(k=>!preview.rows.some(r=>r.key===k&&!r.supplied)))throw new OperationError("Confira quantidades, produtos, localização e saldo da obra.",409);
- const lines=preview.rows.filter(r=>!r.supplied&&r.actual!==null&&r.actual>0);
+ const actual=body.actual as Record<string,unknown>;
+ const preview=stageConsumptionPreview(plan,stageId,modules.Produtos,modules.Obras,ledger,actual,unitId);
+ if(!preview.ready||Object.keys(actual).some(k=>!preview.rows.some(r=>r.key===k&&!r.supplied&&!r.skipped)))throw new OperationError("Confira quantidades, produtos, localização e saldo da obra.",409);
+ const lines=preview.rows.filter(r=>!r.supplied&&!r.skipped&&r.actual!==null&&r.actual>0);
  const locationId=plan?.inventoryLocationId??"";
  if(!locationId||!lines.length||new Set(lines.map(r=>r.productId)).size!==lines.length)throw new OperationError("Localização ou produto incompatível.");
  let next=state;
