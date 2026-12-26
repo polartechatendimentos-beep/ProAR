@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {technicalDialoguePlan,technicalAnswerRecord,technicalDialogueCodeEvidence} from "../lib/proar-technical-dialogue.ts";
-import {pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
+import {localTriage,pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
 const origin={channel:"principal",instance:"fixture",accountNumber:"551721222806"},start=Date.parse("2026-12-26T20:00:00Z"),at=n=>new Date(start+n*1000).toISOString();
 const fixture=()=>({messages:[],intake:undefined});
 function inbound(f,id,text,t,extra={}){
@@ -92,4 +92,37 @@ test("a bare location answer from the wrong account never updates a location fro
  const d=inbound(f,"d","Midea",6);accepted(f,"d",d,7);
  assert.equal(inbound(f,"e","Sertãozinho",8,{origin:{...origin,accountNumber:"5517999998888"}}),null);
  assert.equal(f.intake.city,undefined);
+});
+
+test("bad odor dialogue collects actual observations and localizes the visit without suggesting disassembly",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar está com mau cheiro",0);
+ assert.equal(localTriage("Meu ar está com mau cheiro").sector,"Técnico");
+ assert.equal(a.key,"tecnico:dialogo:cheiro:tipo_cheiro");assert.equal(f.intake.service,"Avaliação técnica");accepted(f,"a",a,1);
+ const b=inbound(f,"b","Mofo",2);assert.equal(b.key,"tecnico:dialogo:cheiro:momento_cheiro");accepted(f,"b",b,3);
+ const c=inbound(f,"c","Só ao ligar",4);assert.equal(c.key,"tecnico:dialogo:cheiro:inicio");accepted(f,"c",c,5);
+ const d=inbound(f,"d","2 dias",6);assert.equal(d.key,"tecnico:dialogo:cheiro:modelo");accepted(f,"d",d,7);
+ const e=inbound(f,"e","Midea",8);assert.equal(e.key,"tecnico:dialogo:cheiro:cidade");accepted(f,"e",e,9);
+ const end=inbound(f,"g","Mirassol, Centro",10);assert.equal(end.handoff,true);assert.match(end.reply,/equipe precisa avaliar/);assert.doesNotMatch(end.reply,/solte|desmonte o equipamento para|aplique/);
+ assert.equal(f.intake.city,"Mirassol");assert.equal(f.intake.district,"Centro");
+ assert.deepEqual(f.intake.technicalObservations.map(x=>x.text),["Mofo","Só ao ligar","2 dias","Midea","Mirassol, Centro"]);
+});
+test("burnt smell and tripped breaker go directly to safety handoff, not odor troubleshooting",()=>{
+ for(const message of ["Meu ar tem odor de queimado","Ar cheirando queimado","Disjuntor desarmou","Disjuntor cai toda vez que liga","Cheiro de plástico queimado"]){
+  assert.equal(localTriage(message).urgent,true,message);
+  const f=fixture();inbound(f,"a",message,1);
+  assert.equal(technicalDialoguePlan(f.messages,"a",start+1000,true,f.intake),null,message);
+  const p=pilotReplyPlan(f.messages,"a",at(0),start+1000,false,false,f.intake);
+  assert.equal(p.key,"urgent",message);assert.equal(p.handoff,true);assert.match(p.reply,/segurança/);
+ }
+});
+test("explicit odor type/onset are not requested again; stale facts from another intake are not reused",()=>{
+ const f=fixture(),a=inbound(f,"a","Cheiro de mofo desde ontem ao ligar em Mirassol, bairro Centro",0);
+ assert.equal(a.key,"tecnico:dialogo:cheiro:modelo");accepted(f,"a",a,1);
+ assert.equal(inbound(f,"b","Samsung",2).handoff,true);
+ const current={id:"new",direction:"in",origin,text:"Meu ar faz barulho",at:at(1)};
+ const p=technicalDialoguePlan([current],"new",start+1000,true,{updatedAt:at(0),pending:[],since:"Ontem",appliance:"Modelo antigo ABC123"});
+ assert.equal(p.key,"tecnico:dialogo:ruido:local");
+ const next={id:"local:new",direction:"out",origin,text:p.reply,actor:"local-assistant",status:"accepted",assistantReplyKey:p.key,at:at(2)};
+ const answer={id:"b",direction:"in",origin,text:"Dentro",at:at(3)};
+ assert.equal(technicalDialoguePlan([current,next,answer],"b",start+3000,false,{updatedAt:at(0),pending:[],since:"Ontem",appliance:"Modelo antigo ABC123"}).key,"tecnico:dialogo:ruido:inicio");
 });
