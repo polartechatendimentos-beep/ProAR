@@ -58,6 +58,7 @@ import { readOrderSignatures } from "@/lib/service-order-signatures";
 import { serviceOrderDocumentData } from "@/lib/mobile-order-records";
 import { EmployeeRoutesTab } from "@/components/EmployeeRoutesTab";
 import {estimateWorkMaterials} from "@/lib/work-material-estimate";
+import type {MaterialPlanningHistoryEntry} from "@/lib/work-material-history";
 import { WorkMaterialPlanningPanel, RESERVA_MATERIAL_PLANNING, type WorkMaterialPlanning } from "@/components/WorkMaterialPlanningPanel";
 import "./settings.css";
 import "./customer-location-first.css";
@@ -431,7 +432,7 @@ type ExternalObservation = { id: string; author: string; role: string; houseId: 
 type HouseWorkItem = { id: string; block: string; lot: number; kind?: "house" | "common"; name?: string; status: HouseWorkStatus | LegacyHouseWorkStatus; photo?: string; photos?: string[] | HouseStagePhoto[]; note?: string; updatedAt?: string; history: HouseWorkUpdate[]; incidents?: HouseIncident[]; externalObservations?: ExternalObservation[] };
 type WorkBlock = { block: string; houses: number };
 type WorkExternalAccess = { id: string; name: string; role: "Engenheiro" | "Fiscal"; username: string; passwordHash: string; active: boolean; createdAt: string };
-type WorkProject = { id: string; name: string; blocks: WorkBlock[]; commonAreas: string[]; createdAt: string; externalAccess?: WorkExternalAccess[]; materialPlanning?: WorkMaterialPlanning };
+type WorkProject = { id: string; name: string; blocks: WorkBlock[]; commonAreas: string[]; createdAt: string; externalAccess?: WorkExternalAccess[]; materialPlanning?: WorkMaterialPlanning; materialPlanningHistory?: MaterialPlanningHistoryEntry[] };
 
 const HOUSE_BLOCKS = [
   { block: "A", houses: 5 }, { block: "B", houses: 24 }, { block: "C1", houses: 16 },
@@ -3587,9 +3588,10 @@ function HousesWorkModule({ companyId, company, responsibleUser = "Utilizador do
         throw new Error("Outro aparelho atualizou a lista de obras. A versão mais recente foi carregada.");
       }
       if(!response.ok||result.saved!==true)throw new Error(result.error||"Não foi possível confirmar o salvamento da obra.");
-      setProjects(next);setProjectsRevision(Number(result.state?.revision||projectsRevision+1));
+      const confirmed=Array.isArray(result.state?.projects)?result.state.projects as WorkProject[]:next;
+      setProjects(confirmed);setProjectsRevision(Number(result.state?.revision||projectsRevision+1));
       // Cache do aparelho não deve transformar uma gravação confirmada em erro.
-      try { localStorage.setItem(projectsKey,JSON.stringify(next)); } catch {}
+      try { localStorage.setItem(projectsKey,JSON.stringify(confirmed)); } catch {}
       if(nextActiveId){setActiveProjectId(nextActiveId);try { localStorage.setItem(selectedProjectKey,nextActiveId); } catch {}}
       setReportNotice(message);return true;
     }catch(error){setReportNotice(error instanceof Error?error.message:"Não foi possível salvar a alteração da obra.");return false;}
@@ -3944,7 +3946,7 @@ function HousesWorkModule({ companyId, company, responsibleUser = "Utilizador do
     <div className="work-block-overview"><div className="work-block-overview-head"><div><span>PROGRESSO POR QUADRA</span><h3>Visão rápida da execução</h3></div><small>Clique em uma quadra para filtrar as unidades abaixo.</small></div><div className="work-block-summary">{activeProject.blocks.map(({block})=>{const stat=blockProgress(block);return <button key={block} style={{"--block-progress":`${stat.progress}%`} as React.CSSProperties} className={blockFilter===block?"active":""} onClick={()=>setBlockFilter(block)}><div><b>Quadra {block}</b><span>{stat.progress}%</span></div><i><em style={{width:`${stat.progress}%`}}/></i><small>{stat.entries.length} casas • {stat.done} concluídas • {stat.working} em andamento</small></button>})}</div></div>
     <div className="houses-kpis"><article><span><House size={18}/></span><div><small>UNIDADES CADASTRADAS</small><strong>{houses.length}</strong><em>{activeProject.blocks.length} quadras • {activeProject.commonAreas.length} áreas comuns</em></div></article>{HOUSE_STATUSES.map(status => { const total = houses.filter(house => normalizeHouseStatus(house.status) === status.name).length; return <article key={status.name}><i style={{background:status.color}}/><div><small>{status.name}</small><strong>{total}</strong><em>{houses.length ? Math.round(total / houses.length * 100) : 0}% da obra</em></div></article>; })}</div>
     <details className="work-collapsible"><summary><span>PLANEJAMENTO DE MATERIAIS</span><b>Consumo, preços e custo projetado para concluir a obra</b></summary>
-    <WorkMaterialPlanningPanel catalogProducts={catalogProducts} planning={activeProject.materialPlanning} totalHouses={activeProject.blocks.reduce((total,item)=>total+item.houses,0)} onSave={async materialPlanning=>{const next=projects.map(project=>project.id===activeProject.id?{...project,materialPlanning}:project);return await saveProjectsList(next,"Planejamento de materiais salvo na obra.");}}/>
+    {projectsReady&&<WorkMaterialPlanningPanel key={JSON.stringify([companyId,responsibleUser,activeProject.id])} catalogProducts={catalogProducts} planning={activeProject.materialPlanning} history={activeProject.materialPlanningHistory??[]} totalHouses={activeProject.blocks.reduce((total,item)=>total+item.houses,0)} onSave={async materialPlanning=>{const next=projects.map(project=>project.id===activeProject.id?{...project,materialPlanning}:project);return await saveProjectsList(next,"Planejamento de materiais salvo na obra.");}}/>}
     </details>
     {canViewProjectCost&&projectsReady&&<ProjectCostControl key={activeProject.id} scope="work" remainingMaterials={activeProject.materialPlanning?estimateWorkMaterials(activeProject.materialPlanning,activeProject.blocks.reduce((sum,block)=>sum+block.houses,0)).total:null} projectId={activeProject.id} projectName={activeProject.name} rows={projectCosts} onSave={onSaveProjectCost}/>}
     <details className="work-collapsible"><summary><span>ACESSO EXTERNO</span><b>Engenheiros e fiscais com acesso a apontamentos</b></summary>
