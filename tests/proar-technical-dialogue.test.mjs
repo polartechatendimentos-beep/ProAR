@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {technicalDialoguePlan,technicalAnswerRecord,technicalDialogueCodeEvidence} from "../lib/proar-technical-dialogue.ts";
+import {technicalDialoguePlan,technicalAnswerRecord,technicalDialogueCodeEvidence,isNewTechnicalCase} from "../lib/proar-technical-dialogue.ts";
 import {localTriage,pilotReplyPlan,updateServiceIntake} from "../lib/chatdesk-local.ts";
 const origin={channel:"principal",instance:"fixture",accountNumber:"551721222806"},start=Date.parse("2026-12-26T20:00:00Z"),at=n=>new Date(start+n*1000).toISOString();
 const fixture=()=>({messages:[],intake:undefined});
@@ -125,4 +125,31 @@ test("explicit odor type/onset are not requested again; stale facts from another
  const next={id:"local:new",direction:"out",origin,text:p.reply,actor:"local-assistant",status:"accepted",assistantReplyKey:p.key,at:at(2)};
  const answer={id:"b",direction:"in",origin,text:"Dentro",at:at(3)};
  assert.equal(technicalDialoguePlan([current,next,answer],"b",start+3000,false,{updatedAt:at(0),pending:[],since:"Ontem",appliance:"Modelo antigo ABC123"}).key,"tecnico:dialogo:ruido:inicio");
+});
+
+test("explicit new equipment starts an independent technical case without reusing old address or model",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar não gela desde ontem em Mirassol, bairro Centro",0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","Sim",2);accepted(f,"b",b,3);
+ const c=inbound(f,"c","Não",4);accepted(f,"c",c,5);
+ assert.equal(c.key,"tecnico:dialogo:frio:modelo");
+ const next=inbound(f,"d","Tenho outro aparelho que não gela",6);
+ assert.equal(next.key,"tecnico:dialogo:frio:fluxo");assert.equal(f.intake.city,undefined);assert.equal(f.intake.district,undefined);assert.equal(f.intake.since,undefined);
+ assert.equal(f.intake.technicalObservations,undefined);accepted(f,"d",next,7);
+ const follow=inbound(f,"e","Sim",8);assert.equal(follow.key,"tecnico:dialogo:frio:inicio");
+ assert.equal(f.intake.technicalObservations.length,1);
+ assert.equal(f.messages.filter(m=>m.direction==="in").length,5);
+ assert.equal(isNewTechnicalCase("Não é outro aparelho"),false);
+});
+test("an explicit second appliance with no symptom asks only for its own issue",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar não gela",0);accepted(f,"a",a,1);
+ const fresh=inbound(f,"b","Tenho outro aparelho",2);assert.equal(fresh.key,"tecnico:novo-caso");assert.match(fresh.reply,/separar esse aparelho/);assert.equal(fresh.handoff,false);
+ assert.equal(f.intake.symptom,undefined);assert.equal(f.intake.technicalObservations,undefined);
+});
+test("a correction in an active verified technical model question continues the same guided flow without inventing a code interpretation",()=>{
+ const f=fixture(),a=inbound(f,"a","Erro E4 Gree",1);accepted(f,"a",a,2);
+ const b=inbound(f,"b","Na verdade é Samsung",3);
+ const p=pilotReplyPlan(f.messages,"b",at(0),start+3000,false,false,f.intake);
+ assert.ok(p.key.startsWith("tecnico:dialogo:erro:"));
+ assert.equal(p.key,b.key);assert.doesNotMatch(p.reply,/descarga elevada|compressor/);
+ assert.match(f.intake.appliance,/Samsung/i);
 });
