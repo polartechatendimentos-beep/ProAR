@@ -58,7 +58,8 @@ function locationFields(text:string,step?:Step):LocationFields{
  if(/\b(?:preco|quanto|orcamento|pix|boleto|cancelar|agendar|atendente|humano|erro|codigo|queimado|fumaca|faisca)\b/.test(q)&&!localCities.test(text))return out;
  const namedCity=text.match(/\b(?:cidade de|sou de|moro em|fica em)\s+([\p{L}][\p{L} '’-]{1,55}?)(?=\s*(?:,|\bbairro\b|\/|[.!?]|$))/iu)?.[1];
  const known=text.match(localCities)?.[0];
- const city=namedCity||(known&&(fold(text).replace(/[.! ,]+$/,"")===fold(known)||step==="cidade"&&!/\b(?:rua|avenida|estrada|travessa|alameda)\b/i.test(text)||q.includes("em "+fold(known))||q.includes("cidade de "+fold(known)))?known:undefined);
+ const knownPart=Boolean(known&&text.split(/[,/]/).some(part=>fold(part)===fold(known)));
+ const city=namedCity||(known&&(knownPart||(fold(text).replace(/[.! ,]+$/,"")===fold(known)||step==="cidade"&&!/\b(?:rua|avenida|estrada|travessa|alameda)\b/i.test(text)||q.includes("em "+fold(known))||q.includes("cidade de "+fold(known))))?known:undefined);
  const district=text.match(/\bbairro\s+([\p{L}][\p{L} '’-]{1,55})(?=[,.!?/]|$)/iu)?.[1];
  const address=text.match(/\b(?:rua|avenida|av\.|estrada|travessa|alameda)\s+[^\n!?;]{3,125}/iu)?.[0];
  if(city)out.city=compactLocation(city);
