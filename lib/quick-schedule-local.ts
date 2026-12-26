@@ -105,9 +105,9 @@ export type QuickFields=ReturnType<typeof parseQuickSchedule>["fields"];
 type Row=Record<string,unknown>;
 const clockMinutes=(value:string)=>hours.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):-1;
 const formatTime=(minutes:number)=>[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,"0")).join(":");
-export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,requestedTime:string|null,now=new Date()):QuickSlot[]{
+export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,requestedTime:string|null,now=new Date(),duration=QUICK_SCHEDULE_DURATION):QuickSlot[]{
  const today=agendaToday(now), dow=new Date(date+"T12:00:00Z").getUTCDay();
- if(!validAgendaDate(date)||date<today||(dow===0||dow===6)||(!staff.length))return [];
+ if(!Number.isInteger(duration)||duration<15||duration>480||!validAgendaDate(date)||date<today||(dow===0||dow===6)||(!staff.length))return [];
  const current=clockMinutes(spTime(now)), result:QuickSlot[]=[];
  const activeStaff=staff.filter(row=>typeof row.id==="string"&&typeof row.name==="string"&&String(row.name).trim()&&/^ativ[oa]$/.test(fold(String(row.status||"").trim())));
  const staffRows=activeStaff.filter(row=>/tecnic|instalad|mecanic|refriger|campo/.test(fold(String(row.employeeRole||row.category||row.accessProfile||""))));
@@ -119,8 +119,8 @@ export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,request
   if(orders.some(row=>row.date===date&&!closedAgendaOrder({status:String(row.status||"")} as Parameters<typeof closedAgendaOrder>[0])&&!/rascunho/i.test(String(row.status||""))&&
     (row.employeeId===employee.id||row.techId===employee.id||fold(String(row.tech||"").trim())===fold(tech))&&clockMinutes(String(row.time||""))<0))continue;
   const min=requestedTime?clockMinutes(requestedTime):Math.ceil(Math.max(start,date===today?current+1:0)/30)*30;
-  for(let slot=min;slot>=start&&slot+QUICK_SCHEDULE_DURATION<=end;slot+=30){
-   if((date!==today||slot>current)&&!exploreOrderSchedule(orders,staff,{date,time:formatTime(slot),tech,durationMinutes:QUICK_SCHEDULE_DURATION}).overlaps.length)
+  for(let slot=min;slot>=start&&slot+duration<=end;slot+=30){
+   if((date!==today||slot>current)&&!exploreOrderSchedule(orders,staff,{date,time:formatTime(slot),tech,durationMinutes:duration}).overlaps.length)
     result.push({date,time:formatTime(slot),tech});
    if(requestedTime||result.filter(item=>item.tech===tech).length>=3)break;
   }

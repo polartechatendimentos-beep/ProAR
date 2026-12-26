@@ -31,9 +31,12 @@ test("OS conversion respects commercial approval and approval limits", () => {
 
 test("form keeps a stable draft identity and clears only after database confirmation", () => {
   const app=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf-8");
-  const budget=app.slice(app.indexOf("function BudgetPDV"),app.indexOf("function BudgetPDV")+15000);
+  const start=app.indexOf("function BudgetPDV"),end=app.indexOf("const registerAcceptance",start);
+  assert.ok(start>=0&&end>start);
+  const budget=app.slice(start,end);
   assert.ok(budget.indexOf("newBudgetId.current ??=")>0);
-  assert.ok(budget.indexOf("if(!await onSave(record))")<budget.indexOf("clearDraft();"));
+  const confirmed=budget.indexOf("if(!await onSave(record))"),clear=budget.indexOf("clearDraft();");
+  assert.ok(confirmed>=0&&clear>confirmed);
   assert.ok(app.includes("order.creationRequestId===data.creationRequestId"));
   assert.ok(app.includes("serviceCode:nfseConfig.serviceCode"));
   assert.ok(app.includes("window.confirm(`O cliente confirmou o aceite"));

@@ -1,3 +1,4 @@
+import {validateAutonomousConfig} from "../lib/proar-autonomous-config.ts";
 import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
 import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
@@ -39,7 +40,7 @@ test("tenant attendance profiles validate structured facts, keep a general fallb
 test("actual profile store and event handler keep two companies and one identical phone fully separate", async()=>{
  const records=new Map(), chats=new Map(), outbound=[];
  const store=runInNewContext((await load("../lib/chatdesk-store.ts"))+"\n({saveChatSettings,chatSettings,settingsId})",{
-  createHash,encodeURIComponent,validateChatCompanyProfile,validateChatQuickReplies,validateBusinessHours,validateChatAutomationFlows,defaultChatQuickReplies,
+  createHash,encodeURIComponent,validateAutonomousConfig,validateChatCompanyProfile,validateChatQuickReplies,validateBusinessHours,validateChatAutomationFlows,defaultChatQuickReplies,
   assertActiveWhatsAppCompany:async company=>assert.ok(["alfa","beta"].includes(company)),
   resolveTenantDb:async()=>({url:"https://db.fixture",key:"fake"}),tenantHeaders:()=>({}),
   supabaseRest:async query=>{const company=new URL("https://db.fixture/"+query).searchParams.get("id").slice(3);return Response.json([{id:company,trade_name:company}]);},
