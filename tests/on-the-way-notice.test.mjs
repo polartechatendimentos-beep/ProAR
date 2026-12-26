@@ -13,7 +13,7 @@ test("saída recente gera um aviso com previsão de chegada",()=>{
  assert.equal(notice.to,"5517991234567");
  assert.equal(notice.sourceId,"on-the-way:OS-10:2026-12-19T16:55:00Z");
  assert.match(notice.text,/^Olá, Marina! Aqui é a PolarTech\./);
- assert.match(notice.text,/O técnico Carlos saiu agora para o seu atendimento \(OS OS-10\)\./);
+ assert.match(notice.text,/O técnico Carlos está a caminho para o seu atendimento \(OS OS-10\)\./);
  assert.match(notice.text,/Previsão de chegada: entre 14:10 e 14:35\./);
 });
 
@@ -41,8 +41,11 @@ test("cliente é achado só pelo id, nunca pelo nome",()=>{
  assert.equal(onTheWayPhone({customerId:"C1"},[customer()]),"5517991234567");
 });
 
-test("janela de chegada nunca começa no passado",()=>{
- assert.deepEqual(etaWindow("2026-12-19T16:30:00Z",10,now),{from:"14:00",to:"14:15"});
+test("janela não recria previsão vencida nem amplia a janela original",()=>{
+ assert.equal(etaWindow("2026-12-19T16:30:00Z",10,now),null);
+ assert.deepEqual(etaWindow("2026-12-19T16:55:00Z",6,new Date("2026-12-19T17:00:59Z")),{from:"14:05",to:"14:20"});
+ const [notice] = run(order({onTheWayEtaMinutes:3}));
+ assert.doesNotMatch(notice.text,/Previsão|saiu agora/);
  assert.equal(etaWindow("2026-12-19T16:30:00Z",null,now),null);
  assert.throws(()=>validEtaMinutes(500));
  assert.equal(validEtaMinutes(""),null);
@@ -59,4 +62,16 @@ test("app de campo registra a saída uma vez e recusa depois do check-in",()=>{
  assert.throws(()=>applyAttendanceAction(next,{action:"on-the-way",requestId:"r2"},session,false,"2026-12-19T16:56:00Z"),/já foi registrada/);
  assert.throws(()=>applyAttendanceAction({...base,checkInAt:"x"},{action:"on-the-way",requestId:"r3"},session,false,"2026-12-19T16:56:00Z"),/check-in/);
  assert.equal(applyAttendanceAction(base,{action:"on-the-way",requestId:"r4",notify:false},session,false,"2026-12-19T16:55:00Z").onTheWayNotice,false);
+});
+
+
+test("cron não usa telefone avulso da OS se o cliente não é único ou não tem telefone",()=>{
+ const o=order({customerPhone:"(17) 99123-4567"});
+ for(const customers of [[],[customer({id:"outro"})],[customer({whatsapp:""})],[customer(),customer()]]){
+  assert.deepEqual(onTheWayNotices({serviceOrders:[o],customers},"PolarTech",now),[]);
+ }
+});
+
+test("DDD 55 local é normalizado sem ser confundido com o código do Brasil",()=>{
+ assert.equal(onTheWayPhone(order(),[customer({whatsapp:"(55) 99123-4567"})]),"5555991234567");
 });
