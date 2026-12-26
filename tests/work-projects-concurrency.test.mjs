@@ -6,6 +6,7 @@ import {runInNewContext} from "node:vm";
 import {commitJsonState} from "../lib/state-commit.ts";
 import {estimateWorkMaterials,emptyWorkMaterialPlanning} from "../lib/work-material-estimate.ts";
 import {mutateWorkRequisition} from "../lib/work-material-requisition.ts";
+import {workCompositionErrors,workCompositionHouseIds} from "../lib/work-stage-composition.ts";
 import {materialPlanningHistory} from "../lib/work-material-history.ts";
 import {mutateWorkExternalAccess} from "../lib/work-external-access.ts";
 const source=stripTypeScriptTypes(readFileSync(new URL("../app/api/work-projects/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
@@ -23,7 +24,7 @@ function fixture(initial=seed){
   assert.match(init.headers.Prefer,/ignore-duplicates/);
   stored=structuredClone(body.payload);return Response.json([{payload:stored}]);
  };
- const api=runInNewContext(source+"\n({PUT,PATCH,POST})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,materialPlanningHistory,mutateWorkRequisition,mutateWorkExternalAccess,commitJsonState,databaseFetch});
+ const api=runInNewContext(source+"\n({PUT,PATCH,POST})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,workCompositionErrors,workCompositionHouseIds,materialPlanningHistory,mutateWorkRequisition,mutateWorkExternalAccess,commitJsonState,databaseFetch});
  const request=body=>({json:async()=>body});
  return {put:body=>api.PUT(request(body)),patch:body=>api.PATCH(request(body)),post:body=>api.POST(request(body)),state:()=>stored,writes:()=>writes};
 }
