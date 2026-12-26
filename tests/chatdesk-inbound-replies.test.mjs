@@ -47,7 +47,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const lookupSource=stripTypeScriptTypes(await readFile(new URL("../lib/proar-inbound-customer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
   const refreshInboundCustomerMatch=runInNewContext(lookupSource+"\nrefreshInboundCustomerMatch",{
     attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer,Date,
-    loadAutonomousState:async(id)=>{assert.equal(id,tenant);return {state:{customers:[{id:"CLI-FIXTURE",phone:pilotPhone,status:"Ativo"}]}};},
+    loadAutonomousState:async(id)=>{assert.equal(id,tenant);return {state:{customers:[{id:"CLI-FIXTURE",phone:pilotPhone,status:"Ativo"}],serviceOrders:[{id:"OS-FIXTURE",customerId:"CLI-FIXTURE",status:"Agendada"}]}};},
     changeChat:async(id,phone,fn)=>{assert.equal(id,tenant);const prev=chats.get(phone)||null,next=fn(prev);if(next)chats.set(phone,next);return {chat:next||prev,changed:Boolean(next)};},
   });
   const handle = runInNewContext(source+'\nPOST', {
@@ -87,6 +87,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(chats.get(pilotPhone).messages.length,1);
   assert.equal(chats.get(otherPhone).messages.length,1);
   assert.equal(chats.get(pilotPhone).inboundCustomerMatch.customerId,'CLI-FIXTURE');
+  assert.equal(chats.get(pilotPhone).inboundCustomerMatch.orders.openCount,1);
   assert.equal(chats.get(otherPhone).inboundCustomerMatch.status,'not_found');
   failPush=true;
   assert.equal((await inbound('new',pilotPhone,now,'Orçamento de instalação')).status,200);
