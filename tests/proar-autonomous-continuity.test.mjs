@@ -121,17 +121,23 @@ test("failed provider delivery cannot seed a follow-up price or schedule",()=>{
 });
 
 test("native ERP transaction preserves the exact confirmed OS and does not create billing or stock movements",()=>{
- const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",p,1);inbound(f,"b","Confirmo",2);
+ const f=fixture();
+ const actor={username:"proar-ia",displayName:"ProAR IA",can:permission=>permission==="os.editar"};
+ // Materialize the native ledger baseline: default accounts generate zero-value
+ // opening rows even when no operating transaction has taken place.
+ f.state=prepareOperationalState(f.state,f.state,actor,now().toISOString());
+ const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",p,1);inbound(f,"b","Confirmo",2);
  const offer=confirmedOffer(f.chat,"b",account,now(2));
  const before=structuredClone(f.state);
  const first=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,offer,now(2));
- const prepared=prepareOperationalState(f.state,first.next,{username:"proar-ia",displayName:"ProAR IA",can:permission=>permission==="os.editar"},now(2).toISOString());
+ const prepared=prepareOperationalState(f.state,first.next,actor,now(2).toISOString());
  assert.deepEqual(f.state,before);
  assert.equal(prepared.serviceOrders.length,1);
  assert.equal(persistedAutonomousBooking(prepared.serviceOrders,offer)?.id,first.record.id);
  assert.equal(prepared.serviceOrders[0].whatsappAppointmentReminderEnabled,false);
  assert.equal(prepared.serviceOrders[0].whatsappStatusUpdatesEnabled,false);
  assert.equal(prepared.serviceOrders[0].npsEnabled,false);
- assert.equal((prepared.moduleRecords["Razão financeiro"]||[]).length,0);
- assert.equal((prepared.moduleRecords["Livro de estoque"]||[]).length,0);
+ assert.deepEqual(prepared.moduleRecords["Razão financeiro"],before.moduleRecords["Razão financeiro"]);
+ assert.deepEqual(prepared.moduleRecords.Financeiro,before.moduleRecords.Financeiro);
+ assert.deepEqual(prepared.moduleRecords["Livro de estoque"],before.moduleRecords["Livro de estoque"]);
 });
