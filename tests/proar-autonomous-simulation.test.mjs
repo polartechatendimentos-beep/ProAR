@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {autonomousServiceOptions,simulateAutonomousService} from "../lib/proar-autonomous-simulation.ts";
+const service={id:"S1",name:"HIGIENIZAÇÃO 12.000 BTUS",value:180,status:"Ativo",estimatedMinutes:60};
+const variant={...service,id:"S2",name:"INSTALAÇÃO 9.000 BTUS",value:600,tablePrices:{Empresas:550},estimatedMinutes:120};
+const cfg={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:["S1"]},now=new Date("2026-12-26T20:00:00Z");
+test("selector refuses duplicate IDs, missing active status and unconfirmed prices in a selected table",()=>{
+ const rows=autonomousServiceOptions([service,variant,{...service,id:"S3",status:""},{...service,id:"S4",estimatedMinutes:0},{...variant,id:"dup"},{...variant,id:"dup"}],"Empresas");
+ assert.equal(rows.find(r=>r.id==="S1").price,null);
+ assert.equal(rows.find(r=>r.id==="S2").price,550);
+ assert.equal(rows.find(r=>r.id==="S3").selectable,false);
+ assert.ok(rows.filter(r=>r.id==="dup").every(r=>!r.selectable));
+ const regular=autonomousServiceOptions([{...service,estimatedMinutes:0},variant],"Padrão");
+ assert.equal(regular.find(r=>r.id==="S1").selectable,true);
+ assert.equal(regular.find(r=>r.id==="S1").bookingReady,false);
+});
+test("simulation uses current catalog but never changes the configuration or source data",()=>{
+ const rows=[service,variant],before=structuredClone(rows),config=structuredClone(cfg);
+ const p=simulateAutonomousService(rows,config,"S1","preco",now);
+ assert.equal(p.result,"proar-ia:price");assert.match(p.reply,/180,00/);
+ assert.match(p.notice,/não grava OS/);
+ assert.deepEqual(rows,before);assert.deepEqual(config,cfg);
+ assert.throws(()=>simulateAutonomousService(rows,config,"S2","preco",now),/Selecione/);
+ assert.throws(()=>simulateAutonomousService(rows,{...config,table:"Empresas"},"S1","preco",now),/preço/);
+});
+test("simulation explicitly demonstrates offer, confirmation, occupied agenda, human intervention and opt-out",()=>{
+ assert.equal(simulateAutonomousService([service],cfg,"S1","agendamento",now).result,"proar-ia:offer");
+ const confirmed=simulateAutonomousService([service],cfg,"S1","confirmacao",now);
+ assert.match(confirmed.confirmation,/apenas em memória/);
+ assert.equal(simulateAutonomousService([service],cfg,"S1","ocupado",now).result,"proar-ia:no-slot");
+ for(const scenario of ["humano","optout"])assert.equal(simulateAutonomousService([service],cfg,"S1",scenario,now).reply,null);
+});
