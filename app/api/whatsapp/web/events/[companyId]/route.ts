@@ -1,5 +1,6 @@
 import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,persistedAutonomousBooking,type AutonomousOffer,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
+import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
@@ -106,6 +107,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       }
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
+      // Check the current ERP customer by the real sender phone before local or autonomous replies.
+      const customerStorage=await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat);
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
       const newest = chat?.messages.findLast(message => message.direction === "in");
@@ -148,7 +151,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             });}catch{/* the authoritative OS remains available in the monitor */}
             dynamicPlan={key:"proar-ia:booked",reply:"Combinado! Sua visita ficou marcada para "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
           }else{
-            const storage=await loadAutonomousState(companyId);
+            const storage=customerStorage??await loadAutonomousState(companyId);
             dynamicPlan=planAutonomousReply(storage.state,settings,chat,event.id,origin.accountNumber);
             dynamicRevision=storage.state._revision;
           }
