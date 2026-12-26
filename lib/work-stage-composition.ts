@@ -45,3 +45,7 @@ export function workCompositionHouseIds(blocks:unknown):string[]{
  if(!Array.isArray(blocks))return [];
  return blocks.flatMap(b=>b&&typeof b.block==="string"&&Number.isSafeInteger(b.houses)&&b.houses>=0&&b.houses<=2000?Array.from({length:b.houses},(_,i)=>b.block+"-"+String(i+1).padStart(2,"0")):[]);
 }
+
+const LEGACY_MATERIAL_STAGE:Record<string,string>={copperQuarter:"frigorigena",copperThreeEighth:"frigorigena",insulationQuarter:"frigorigena",insulationThreeEighth:"frigorigena",pp:"frigorigena",exhaustPipe:"tubulacao",exhaust:"exaustor",finish:"acabamentoExaustao"};
+export function legacyMaterialStage(key:string){return LEGACY_MATERIAL_STAGE[key]??"";}
+export function legacyMaterialReplaced(stages:WorkStageComposition[]|undefined,key:string){return Boolean(stages?.some(s=>s.stageId===legacyMaterialStage(key)));}
