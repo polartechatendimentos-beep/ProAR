@@ -10,12 +10,19 @@ import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
 import {applyChatDeliveryReceipt} from "../lib/chatdesk-delivery.ts";
 import {localTriage} from "../lib/chatdesk-local.ts";
+import {attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer} from "../lib/proar-inbound-customer.ts";
 import {isMarketingRefusal} from "../lib/chatdesk-marketing-consent.ts";
 test("same customer and message id on two channels stay isolated, including a re-pair and ambiguous outgoing event",async()=>{
  const company="fixture",phone="5517999990000",secret="fixture-secret".repeat(4);
  const source=stripTypeScriptTypes(await readFile(new URL("../app/api/whatsapp/channels/events/[companyId]/[channel]/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const store=new Map(),held=[];let owner="5517111111111";
- const process=runInNewContext(source+"\nPOST",{NextResponse:{json:(body,opts)=>({body,status:opts.status})},additionalChannel,additionalChannelScope,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages,parseEvolutionReactions,
+ const lookupSource=stripTypeScriptTypes(await readFile(new URL("../lib/proar-inbound-customer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ const refreshInboundCustomerMatch=runInNewContext(lookupSource+"\nrefreshInboundCustomerMatch",{
+  attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer,Date,
+  loadAutonomousState:async(id)=>{assert.equal(id,company);return {state:{customers:[{id:"CLI-FIXTURE",phone,status:"Ativo"}]}};},
+  changeChat:async(id,to,fn,ch)=>{assert.equal(id,company);const key=ch+":"+to,prior=store.get(key)||null,next=fn(prior);if(next)store.set(key,next);return {chat:next||prior,changed:Boolean(next)};},
+ });
+ const process=runInNewContext(source+"\nPOST",{NextResponse:{json:(body,opts)=>({body,status:opts.status})},refreshInboundCustomerMatch,additionalChannel,additionalChannelScope,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages,parseEvolutionReactions,
   requireSecret:()=>secret,requiredSecret:()=>secret,assertActiveWhatsAppCompany:async id=>assert.equal(id,company),extraEvolutionConfig:(_,ch)=>({instance:"instance-"+ch}),
   originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({instance:config.instance,channel,accountNumber:owner}),
   preserveUnresolvedMessages:async(c,channel,instance,events)=>held.push(...events.map(event=>({c,channel,instance,event}))),
@@ -32,6 +39,10 @@ test("same customer and message id on two channels stay isolated, including a re
  assert.equal(store.get("2:"+phone).messages[0].text,"A");assert.equal(store.get("3:"+phone).messages[0].text,"B");
  assert.equal(store.get("2:"+phone).messages[0].origin.accountNumber,"5517111111111");
  assert.equal(store.get("3:"+phone).messages[0].origin.accountNumber,"5517222222222");
+ assert.equal(store.get("2:"+phone).inboundCustomerMatch.accountNumber,"5517111111111");
+ assert.equal(store.get("3:"+phone).inboundCustomerMatch.accountNumber,"5517222222222");
+ assert.equal(store.get("2:"+phone).inboundCustomerMatch.customerId,"CLI-FIXTURE");
+ assert.equal(store.get("3:"+phone).inboundCustomerMatch.customerId,"CLI-FIXTURE");
  assert.equal((await send("2",event("2","wrong new account",{id:"new"}))).body.held,1);
  assert.equal(store.get("2:"+phone).messages.length,1);
  assert.equal((await send("3",event("3","not attributed",{id:"lid",remoteJid:"123456789@lid",fromMe:true,senderPn:"5517222222222@s.whatsapp.net"}))).body.held,1);
