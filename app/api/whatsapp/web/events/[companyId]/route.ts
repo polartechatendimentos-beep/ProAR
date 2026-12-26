@@ -128,7 +128,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         })) continue;
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
       let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined;
-      if(freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
+      if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
         const confirmation=/^CONFIRMAR AGENDAMENTO\s+[a-f0-9-]{36}$/i.test(event.text.trim());
         try{
           if(confirmation){
