@@ -1,7 +1,7 @@
 import {WORK_STATUSES,normalizeWorkStatus} from "./work-status.ts";
 import {WORK_CONSUMPTION_STAGES} from "./work-stage-consumption.ts";
-import {compositionProducts,compositionUnitQuantity,stageCompositionUnit,workCompositionErrors,workCompositionHouseIds} from "./work-stage-composition.ts";
-import {estimateWorkMaterials,estimateWorkPurchases,compatibleMaterialUnit,type WorkMaterialPlanning,type MaterialKey} from "./work-material-estimate.ts";
+import {compositionProducts,compositionUnitQuantity,stageCompositionUnit,workCompositionErrors,workCompositionHouseIds,legacyMaterialStage} from "./work-stage-composition.ts";
+import {estimateWorkMaterials,estimateWorkPurchases,compatibleMaterialUnit,type WorkMaterialPlanning} from "./work-material-estimate.ts";
 import {inspectWorkLocatedStock} from "./work-located-stock.ts";
 type Row=Record<string,unknown>;
 type DemandRow={key:string;productId:string;name:string;unit:string;required:number;legacyIncoming:number;legacyReserved:number;unresolved:number;pastUnposted:number;issues:string[];stages:Record<string,number>;balance:number|null;shortage:number|null;cost:number|null};
@@ -10,7 +10,6 @@ const rows=(v:unknown):Row[]=>Array.isArray(v)?v.map(obj):[];
 const str=(v:unknown)=>typeof v==="string"?v.trim():"";
 const round=(n:number)=>Math.round(n*1000)/1000;
 const rank=(status:unknown)=>WORK_STATUSES.findIndex(s=>s===normalizeWorkStatus(status));
-const LEGACY_STAGE:Record<MaterialKey,string>={copperQuarter:"frigorigena",copperThreeEighth:"frigorigena",insulationQuarter:"frigorigena",insulationThreeEighth:"frigorigena",pp:"frigorigena",exhaustPipe:"tubulacao",exhaust:"exaustor",finish:"acabamentoExaustao"};
 /** Combined advisory purchase demand, never a reservation, allocation, or PO. */
 export function workCompositionPurchaseForecast(project:Row,map:Row,products:Row[],works:Row[],ledger:Row[],canSeeCost=false){
  const plan=project.materialPlanning as WorkMaterialPlanning|undefined,errors:string[]=[],demands=new Map<string,DemandRow>();
@@ -59,12 +58,12 @@ export function workCompositionPurchaseForecast(project:Row,map:Row,products:Row
  else {
   const estimate=estimateWorkPurchases(plan,legacy);
   for(const row of estimate.rows){
-   if(configured.has(LEGACY_STAGE[row.key])||row.supplied||row.required<=0)continue;
+   if(configured.has(legacyMaterialStage(row.key))||row.supplied||row.required<=0)continue;
    const entry=plan.materialCoverage?.[row.key],productId=entry?.catalogProductId??"";
    const product=catalog.find(p=>p.id===productId&&compatibleMaterialUnit(p.unitOfMeasure,row.key));
-   add(product?productId:"",row.label,row.unit,LEGACY_STAGE[row.key],row.required,row.incoming,row.reserved,0,0,"legacy:"+row.key);
+   add(product?productId:"",row.label,row.unit,legacyMaterialStage(row.key),row.required,row.incoming,row.reserved,0,0,"legacy:"+row.key);
   }
-  if(estimate.rows.some(row=>!configured.has(LEGACY_STAGE[row.key])&&row.required>0&&!row.supplied))errors.push("Etapas sem ficha usam quantidades manuais da previsão padrão. Confira os saldos e chegadas já informados.");
+  if(estimate.rows.some(row=>!configured.has(legacyMaterialStage(row.key))&&row.required>0&&!row.supplied))errors.push("Etapas sem ficha usam quantidades manuais da previsão padrão. Confira os saldos e chegadas já informados.");
  }
  const output=[...demands.values()];
  for(const line of output){
