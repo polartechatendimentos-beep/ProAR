@@ -705,6 +705,7 @@ test("a mesma saída do WhatsApp Web aparece uma vez por empresa, mesmo com tele
       const key = company + "/" + phone;
       const next = change(chats.get(key));
       if (next) chats.set(key,next);
+      return {chat:next || chats.get(key),changed:Boolean(next)};
     },
   });
   function observe(company, instance, text) {
@@ -713,7 +714,12 @@ test("a mesma saída do WhatsApp Web aparece uma vez por empresa, mesmo com tele
   }
   assert.equal((await observe("alfa","beta","Instância incorreta")).status,403);
   for (const company of ["alfa","beta"]) {
-    for (let attempt=0; attempt<2; attempt++) assert.equal((await observe(company,company,company)).status,200);
+    for (let attempt=0; attempt<2; attempt++) {
+      const response = await observe(company,company,company);
+      assert.equal(response.status,200);
+      assert.equal(response.body.outgoing,1);
+      assert.equal(response.body.outgoingInserted,attempt === 0 ? 1 : 0);
+    }
     const messages=chats.get(company+"/5517999990000").messages;
     assert.equal(messages.length,1);
     const [message]=messages;
