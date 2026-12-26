@@ -108,7 +108,7 @@ export function deriveOperationalActions(
   }
   // Item 213: instalação sem contrato de manutenção.
   for (const item of installationsWithoutMaintenance(serviceOrders, modules.PMOC || [], today, 5)) {
-    actions.push({ id: `cross-sell-${item.orderId}`, title: `Ofereça manutenção • ${item.client}`, detail: `Instalação concluída em ${item.installedAt.split("-").reverse().join("/")} (${item.days} dias) sem PMOC nem manutenção depois.`, module: "Clientes", tone: "blue", priority: 3, category: "Comercial", recordId: item.customerId || item.orderId });
+    actions.push({ id: `cross-sell-${item.orderId}`, title: `Revisar manutenção • ${item.client}`, detail: `Instalação concluída em ${item.installedAt.split("-").reverse().join("/")} (${item.days} dias) sem registro identificado de manutenção posterior. Confira antes de ofertar.`, module: "Clientes", tone: "blue", priority: 3, category: "Comercial", recordId: item.customerId || item.orderId });
   }
   // Item 382: queda forte da receita lançada na semana.
   const revenueDrop = weeklyRevenueDrop(modules.Financeiro || [], today);

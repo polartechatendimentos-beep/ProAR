@@ -17,3 +17,11 @@ test("modelos de ciclo do cliente começam pausados e usam tarefas ou aprovaçõ
  assert.equal(evaluateAdvanced(post,{status:"Pendente"}).matched,false);
  assert.equal(evaluateAdvanced(post,{status:"Concluída"}).steps[1].delayMinutes,1440);
 });
+test("retorno comercial reaproveita o evento existente sem disparo externo",()=>{
+ const followup=customerLifecycleTemplates.find(template=>template.name==="Orçamento: retorno comercial");
+ assert.equal(followup.trigger,"orcamento.status_alterado");
+ assert.equal(followup.enabled,false);
+ assert.equal(evaluateAdvanced(followup.advanced,{status:"Cancelado"}).steps.length,0);
+ const match=evaluateAdvanced(followup.advanced,{status:"Enviado"});
+ assert.deepEqual(match.steps.map(({kind,delayMinutes})=>({kind,delayMinutes})),[{kind:"task",delayMinutes:2880}]);
+});
