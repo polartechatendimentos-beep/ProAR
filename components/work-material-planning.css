@@ -92,3 +92,11 @@
 .material-planning .material-editor-fields { margin:0; padding:0; border:0; min-inline-size:0; display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
 .material-planning .material-notice[role="alert"] { border-inline-start:3px solid #f59e0b; border-radius:8px; background:var(--ux-soft); display:grid; gap:8px; }
 .material-purchases > .material-environments { margin-block-start:8px; display:grid; gap:8px; }
+
+.material-reference,.material-history>details { border:1px solid var(--ux-border); border-radius:8px; padding:8px; background:var(--ux-soft); min-width:0; }
+.material-reference summary,.material-history summary { font-size:.85rem; color:var(--ux-text); cursor:pointer; overflow-wrap:anywhere; }
+.material-reference>small,.material-history>p { display:block; margin:6px 0; }
+.material-history>details { margin-block-start:8px; }
+.material-history ul { display:grid; gap:6px; list-style:none; padding:8px 0 0; }
+.material-history li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; font-size:.8rem; overflow-wrap:anywhere; }
+.material-history li span { color:var(--ux-muted); }
