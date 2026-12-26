@@ -1,3 +1,4 @@
+import {legacyMaterialReplaced} from "./work-stage-composition.ts";
 import {estimateWorkMaterials,estimateWorkPurchases,MATERIAL_KEYS,type MaterialKey,type WorkMaterialPlanning} from "./work-material-estimate.ts";
 import {WORK_STATUSES} from "./work-status.ts";
 type Row=Record<string,unknown>;
@@ -29,7 +30,7 @@ export function mutateWorkRequisition(project:Row,body:Row,author:string,now:str
    const plan=project.materialPlanning as WorkMaterialPlanning,calc=estimateWorkMaterials(plan,blocks.reduce((sum,b)=>sum+Number(b.houses),0));
    if(!calc.complete)return fail("Confirme o planejamento atualizado antes de aprovar.");
    const forecast=estimateWorkPurchases(plan,calc);
-   if(existing.items.some(i=>{const row=forecast.rows.find(r=>r.key===i.material);return !row||row.supplied||requisitionCommitted(records,i.material)>row.buy+1e-8||i.catalogProductId!== (plan.materialCoverage?.[i.material]?.catalogProductId||undefined);} ))return fail("A previsão ou o vínculo mudou; revise as requisições antes de aprovar.",409);
+   if(existing.items.some(i=>{const row=forecast.rows.find(r=>r.key===i.material);return !row||row.supplied||legacyMaterialReplaced(plan.stageCompositions,i.material)||requisitionCommitted(records,i.material)>row.buy+1e-8||i.catalogProductId!== (plan.materialCoverage?.[i.material]?.catalogProductId||undefined);} ))return fail("A previsão ou o vínculo mudou; revise as requisições antes de aprovar.",409);
   }
   const status:WorkRequisition["status"]=action==="requisition_approve"?"Aprovada para cotação":action==="requisition_reject"?"Rejeitada":"Cancelada";
   return {ok:true as const,records:records.map(r=>r.id===id?{...r,status,review:{at:now,by:author,reason:str(body.reason)}}:r)};
@@ -51,7 +52,7 @@ export function mutateWorkRequisition(project:Row,body:Row,author:string,now:str
  for(const raw of body.items){
   const i=obj(raw),key=i.material as MaterialKey;
   const row=purchase.rows.find(r=>r.key===key);
-  if(!row||row.supplied||seen.has(key)||!qty(i.quantity)||(["exhaust","finish"].includes(key)&&!Number.isInteger(i.quantity)))return fail("Material ou quantidade inválida.");
+  if(!row||row.supplied||legacyMaterialReplaced(plan.stageCompositions,key)||seen.has(key)||!qty(i.quantity)||(["exhaust","finish"].includes(key)&&!Number.isInteger(i.quantity)))return fail("Material ou quantidade inválida.");
   const remaining=Math.max(0,row.buy-requisitionCommitted(records,key));
   if(i.quantity>remaining+1e-8)return fail("A quantidade excede a previsão de compra ainda não requisitada.");
   seen.add(key);items.push({material:key,quantity:i.quantity,unit:row.unit,catalogProductId:plan.materialCoverage?.[key]?.catalogProductId||undefined});
