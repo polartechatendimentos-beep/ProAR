@@ -1,4 +1,4 @@
-import {autonomousAllowed,confirmedOffer,planAutonomousReply,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
+import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
@@ -129,7 +129,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
       let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined;
       if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
-        const confirmation=/^CONFIRMAR AGENDAMENTO\s+[a-f0-9-]{36}$/i.test(event.text.trim());
+        const confirmationKind=autonomousConfirmationKind(event.text);
+        const confirmation=confirmationKind==="code"||confirmationKind==="natural"&&Boolean(chat.autonomousOffer);
         try{
           if(confirmation){
             const offer=confirmedOffer(chat,event.id,origin.accountNumber);
@@ -145,14 +146,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
               next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:"Agendamento confirmado no ERP: "+orderId});
               return next;
             });}catch{/* the authoritative OS remains available in the monitor */}
-            dynamicPlan={key:"proar-ia:booked",reply:"Agendamento confirmado no ProAR, OS "+orderId+". Data: "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Obrigado!",first:false,handoff:false};
+            dynamicPlan={key:"proar-ia:booked",reply:"Combinado! Sua visita ficou marcada para "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
           }else{
             const storage=await loadAutonomousState(companyId);
             dynamicPlan=planAutonomousReply(storage.state,settings,chat,event.id,origin.accountNumber);
             dynamicRevision=storage.state._revision;
           }
         }catch{
-          if(confirmation)dynamicPlan={key:"proar-ia:booking-review",reply:"Não consegui confirmar esta reserva com segurança. A equipe precisa conferir a agenda antes de informar se o horário foi registrado.",first:false,handoff:true};
+          if(confirmation)dynamicPlan={key:"proar-ia:booking-review",reply:"Ainda não consegui confirmar esse horário. Vou pedir à equipe que confira a agenda para você.",first:false,handoff:true};
         }
       }
       // Reserve ownership in the conversation as well as in the outbox. A human
@@ -180,7 +181,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           : `*Assistente automático${settings.companyName ? ` — ${settings.companyName}` : ""}:*\n`;
         const notice = freshContext && !triage.urgent ? businessHoursNotice(settings.businessHours) : null;
         const showNotice = notice && !current.messages.some(message=>message.hoursNoticeFor===notice.key);
-        const text = (plan.first ? introduction + (settings.greeting ? settings.greeting + "\n\n" : "") : "")
+        const previouslyIntroduced = current.messages.some(message=>message.direction==="out"&&message.actor==="local-assistant"&&message.status==="accepted"&&message.deliveryStatus!=="failed"&&message.origin?.accountNumber===origin.accountNumber&&message.origin?.instance===origin.instance&&message.origin?.channel===origin.channel&&Date.now()-Date.parse(message.at)>=0&&Date.now()-Date.parse(message.at)<24*60*60_000);
+        const text = (plan.first && !previouslyIntroduced ? introduction + (settings.greeting ? settings.greeting + "\n\n" : "") : "")
           + (showNotice ? notice.text + "\n\n" : "") + (flow && !plan.handoff ? flow.response : plan.reply);
         const next = structuredClone(current);
         const at = new Date().toISOString();
