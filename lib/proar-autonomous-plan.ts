@@ -83,6 +83,6 @@ export function prepareConfirmedAutonomousBooking(state:ActionState,settings:Loc
  const staff=state.moduleRecords["Funcionários"]??[];
  if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!candidateQuickSlots(state.serviceOrders,staff,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&staff.some(e=>e.id===offer.employeeId&&e.name===s.tech)))throw Error("Horário não está mais disponível.");
  const p=prepareDeskAction(state,offerAction(offer),offer.id,now);
- const record=p.record;Object.assign(record,{status:"Cliente confirmado",appointmentConfirmation:"Confirmado",whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,npsEnabled:false,source:"ProAR IA",changeReason:"Agendamento confirmado pelo cliente em oferta verificada"});
+ const record=p.record;Object.assign(record,{status:"Cliente confirmado",appointmentConfirmation:"Confirmado",whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,npsEnabled:false,source:"ProAR IA",catalogItems:[{id:offer.serviceId,name:offer.service,kind:"Serviço",quantity:1}],servicesTotal:offer.price,productsTotal:0,total:offer.price,autonomousOfferId:offer.id,autonomousSourceEventId:offer.sourceEventId,autonomousQuotedPrice:offer.price,autonomousPriceTable:offer.table,changeReason:"Agendamento confirmado pelo cliente em oferta verificada"});
  return p;
 }
