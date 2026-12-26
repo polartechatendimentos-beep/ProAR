@@ -14,10 +14,11 @@ const questions:Record<Step,string>={
 };
 const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento"};
 const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo"],gelo:["local","inicio","modelo"],liga:["liga","inicio","codigo","modelo"],ruido:["local","inicio","modelo"],erro:["codigo","modelo","inicio"]};
-const code=/\b(?:[a-z]{1,3}\s?[-]?\d{1,3}|[0-9]{2,3})\b/i;
+const code=/\b[a-z]{1,3}[-]?\d{1,3}\b/i;
+const statedCode=(q:string)=>code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
 function classify(text:string):Kind|null{
  const q=fold(text);
- if(/\b(?:erro|codigo|falha)\b/.test(q)&&(/\b(?:ar|aparelho|visor|display|equipamento|split|condicionado)\b/.test(q)||code.test(q)))return "erro";
+ if(/\b(?:erro|codigo|falha)\b/.test(q)&&(/\b(?:ar|aparelho|visor|display|equipamento|split|condicionado)\b/.test(q)||statedCode(q)))return "erro";
  if(/\b(?:congel(?:a|ando|ou|ado)|formou gelo|cheio de gelo|com gelo|gelo na)\b/.test(q))return "gelo";
  if(/\b(?:nao liga|nao consigo ligar|liga e desliga|desliga sozinho|parou de ligar|apaga sozinho)\b/.test(q))return "liga";
  if(/\b(?:barulho|ruido|estalando|vibrando|roncando|rangendo)\b/.test(q))return "ruido";
@@ -39,11 +40,11 @@ function answers(step:Step,text:string,media?:string){
  if(unknown.test(q))return true;
  if(media)return media==="foto"&&(step==="codigo"||step==="modelo");
  if(step==="fluxo")return /^(?:sim|nao)[.! ]*$|\b(?:ventila|sai ar|nao sai ar|vento|fraco|normalmente|turbina)\b/.test(q);
- if(step==="inicio")return /\b(?:hoje|ontem|anteontem|desde|faz|ha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\d+\s*(?:dia|hora|semana|mes))\b/.test(q);
+ if(step==="inicio")return /\b(?:hoje|ontem|anteontem|desde|faz|ha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))\b/.test(q);
  if(step==="gelo_codigo")return /^(?:sim|nao)[.! ]*$|\b(?:gelo|congel|codigo|erro|visor|display)\w*\b/.test(q)||code.test(q);
  if(step==="local")return /\b(?:dentro|fora|interna|externa|evaporadora|condensadora|tubulacao)\b/.test(q);
  if(step==="liga")return /\b(?:liga|desliga|funciona|apaga|nao da sinal|sem sinal)\w*\b/.test(q);
- if(step==="codigo")return code.test(q)||/\b(?:sem codigo|nao aparece|nenhum|nao mostra|sem erro)\b/.test(q)||/^(?:nao)[.! ]*$/.test(q);
+ if(step==="codigo")return statedCode(q)||/^\d{1,3}[.! ]*$/.test(q)||/\b(?:sem codigo|nao aparece|nenhum|nao mostra|sem erro)\b/.test(q)||/^(?:nao)[.! ]*$/.test(q);
  return /\b(?:gree|midea|springer|elgin|tcl|carrier|samsung|lg|daikin|fujitsu|consul|agratto|philco|electrolux|inverter|modelo|btu)\b/.test(q);
 }
 function recentQuestion(messages:ChatMessage[],event:ChatMessage){
@@ -85,7 +86,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  }
  if(intake?.since)done.add("inicio");
  if(intake?.appliance&&/\b(?:modelo|[a-z]{2,}\d{2,})\b/i.test(intake.appliance))done.add("modelo");
- if(direct==="erro"&&code.test(q))done.add("codigo");
+ if(direct==="erro"&&statedCode(q))done.add("codigo");
  if(direct==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(q))done.add("fluxo");
  // Ask at most one question, then let staff evaluate; no repeated demands,
  // no speculative technical diagnosis, no unsafe customer tests.
