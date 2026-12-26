@@ -1,11 +1,13 @@
 import type {ChatMessage,ServiceIntake} from "./chatdesk-local.ts";
 import {catalogCodeLookup,codeQuestion,technicalLookupBrands} from "./proar-technical-code-lookup.ts";
-type Kind="frio"|"gelo"|"liga"|"ruido"|"erro";
-type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato"|"cidade"|"bairro";
+type Kind="frio"|"gelo"|"liga"|"ruido"|"erro"|"cheiro";
+type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato"|"cidade"|"bairro"|"tipo_cheiro"|"momento_cheiro";
 const fold=(s:string)=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
 const keyPrefix="tecnico:dialogo:";
 const questions:Record<Step,string>={
  fluxo:"Entendi. Mesmo sem gelar, o aparelho está soltando ar normalmente?",
+ tipo_cheiro:"Entendi, isso é bem incômodo. Parece cheiro de mofo, umidade ou outro tipo de cheiro?",
+ momento_cheiro:"O cheiro aparece só quando liga o aparelho ou continua durante o funcionamento?",
  inicio:"Desde quando isso está acontecendo?",
  gelo_codigo:"Você percebeu gelo ou algum código no visor?",
  local:"Você consegue dizer se isso acontece na unidade de dentro ou na de fora?",
@@ -16,8 +18,8 @@ const questions:Record<Step,string>={
  cidade:"Em qual cidade fica o aparelho?",
  bairro:"Qual é o bairro ou o endereço do atendimento?",
 };
-const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento",modelo_exato:"Modelo completo",cidade:"Município informado",bairro:"Bairro ou endereço informado"};
-const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo","cidade","bairro"],gelo:["local","inicio","modelo","cidade","bairro"],liga:["liga","inicio","codigo","modelo","cidade","bairro"],ruido:["local","inicio","modelo","cidade","bairro"],erro:["codigo","modelo","inicio","cidade","bairro"]};
+const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento",modelo_exato:"Modelo completo",cidade:"Município informado",bairro:"Bairro ou endereço informado",tipo_cheiro:"Tipo de odor relatado",momento_cheiro:"Momento em que o odor ocorre"};
+const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo","cidade","bairro"],gelo:["local","inicio","modelo","cidade","bairro"],liga:["liga","inicio","codigo","modelo","cidade","bairro"],ruido:["local","inicio","modelo","cidade","bairro"],erro:["codigo","modelo","inicio","cidade","bairro"],cheiro:["tipo_cheiro","momento_cheiro","inicio","modelo","cidade","bairro"]};
 const code=/\b[a-z]{1,3}[-]?\d{1,3}\b/i;
 const statedCode=(q:string)=>code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
 function classify(text:string):Kind|null{
@@ -26,6 +28,7 @@ function classify(text:string):Kind|null{
  if(/\b(?:congel(?:a|ando|ou|ado)|formou gelo|cheio de gelo|com gelo|gelo na)\b/.test(q))return "gelo";
  if(/\b(?:nao liga|nao consigo ligar|liga e desliga|desliga sozinho|parou de ligar|apaga sozinho)\b/.test(q))return "liga";
  if(/\b(?:barulho|ruido|estalando|vibrando|roncando|rangendo)\b/.test(q))return "ruido";
+ if(/\b(?:mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedor|fedendo|cheirando (?:mal|mofo))\b/.test(q))return "cheiro";
  if(/\b(?:nao (?:gela|esfria|(?:esta|ta) gelando)|parou de gelar|so ventila|ventila mas nao gela|nao refrigera|gelando pouco)\b/.test(q))return "frio";
  return null;
 }
@@ -70,6 +73,8 @@ function answers(step:Step,text:string,media?:string){
  if(unknown.test(q))return true;
  if(step==="cidade"||step==="bairro"){if(media)return false;const loc=locationFields(text,step);return step==="cidade"?Boolean(loc.city):Boolean(loc.district||loc.address);}
  if(media)return media==="foto"&&(step==="codigo"||step==="modelo"||step==="modelo_exato");
+ if(step==="tipo_cheiro")return /\b(?:mofo|umidade|azedo|esgoto|poeira|sujo|outro|bolor|cheiro ruim|nao sei)\b/.test(q);
+ if(step==="momento_cheiro")return /\b(?:ao ligar|quando liga|quando ligo|no inicio|so no comeco|o tempo todo|direto|durante|continua|depois|sempre|só quando|so quando|so ao ligar)\b/.test(q);
  if(step==="fluxo")return /^(?:sim|nao)[.! ]*$|\b(?:ventila|sai ar|nao sai ar|vento|fraco|normalmente|turbina)\b/.test(q);
  if(step==="inicio")return /\b(?:hoje|ontem|anteontem|desde|faz|ha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))\b/.test(q);
  if(step==="gelo_codigo")return /^(?:sim|nao)[.! ]*$|\b(?:gelo|congel|codigo|erro|visor|display)\w*\b/.test(q)||code.test(q);
@@ -138,11 +143,11 @@ export function technicalAnswerRecord(messages:ChatMessage[],event:ChatMessage){
  const text=event.mediaKind?"Foto recebida; conferir visualmente.":event.text.trim().slice(0,200);
  return {key:question.assistantReplyKey!,label:labels[parsed.step],text,at:event.at};
 }
-export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:number,first:boolean,intake?:ServiceIntake){
+export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:number,first:boolean,_intake?:ServiceIntake){
  const event=messages.find(m=>m.id===eventId&&m.direction==="in");
  if(!event||event.hiddenLocally||event.editedAt||!event.origin?.accountNumber||event.origin.channel!=="principal"||!event.origin.instance||now-Date.parse(event.at)>15*60_000||Date.parse(event.at)>now+60_000)return null;
  const q=fold(event.text);
- if(/\b(?:fumaca|faisca|queimad[oa]|choque eletrico|disjuntor.*desarm|fio.*derret)\b/.test(q))return null;
+ if(/\b(?:fumaca|faisca|queimad[oa]|choque eletrico|disjuntor.*(?:desarm|cai)|fio.*derret)\w*\b/.test(q))return null;
  if(/\b(?:boleto|pix|nota fiscal|cobranca|quanto|preco|orcamento|garantia|licitacao|contrato|agendar|cancelar|atendente|humano|falar com)\b/.test(q))return null;
  const previous=recentQuestion(messages,event),prior=parseKey(previous?.assistantReplyKey);
  const direct=event.mediaKind?null:classify(event.text);
@@ -169,8 +174,16 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  // Do not reuse a previous case location just because it exists on the intake.
  // The current sequence must contain an explicit report or a matching answer.
  for(const turn of evidence){const location=locationFields(turn.text,turn.step);if(location.city)done.add("cidade");if(location.district||location.address)done.add("bairro");}
- if(intake?.since)done.add("inicio");
- if(intake?.appliance&&/\b(?:modelo|[a-z]{2,}\d{2,})\b/i.test(intake.appliance))done.add("modelo");
+ // Infer completed fields only from the verified current dialogue, never a
+ // stale intake from a previous equipment/visit.
+ for(const turn of evidence){
+  if(turn.step==="cidade"||turn.step==="bairro")continue;
+  const text=fold(turn.text);
+  if(classify(turn.text)===kind&&answers("inicio",turn.text))done.add("inicio");
+  if(kind==="cheiro"&&/\b(?:cheiro de (?:mofo|umidade|esgoto|bolor)|cheirando mofo)\b/.test(text))done.add("tipo_cheiro");
+  if(kind==="cheiro"&&classify(turn.text)===kind&&answers("momento_cheiro",turn.text))done.add("momento_cheiro");
+  if(/\bmodelo\s+[a-z0-9][a-z0-9/._-]{4,}/i.test(turn.text)&&technicalLookupBrands.some(brand=>wordMatch(turn.text,brand)))done.add("modelo");
+ }
  if(kind==="erro"&&statedCode(fold(anchor)))done.add("codigo");
  const codeContext=technicalDialogueCodeEvidence(evidence);
  if(kind==="erro"&&codeContext.code)done.add("codigo");
@@ -188,7 +201,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
   const question=next==="modelo"&&codeContext.brand&&!codeContext.model?questions.modelo_exato:questions[next];
   return {key:keyPrefix+kind+":"+next,reply:document+lead+question,first,handoff:false};
  }
- const explanation:Record<Kind,string>={frio:"A falta de refrigeração pode ter causas diferentes. A equipe vai avaliar o fluxo de ar e o funcionamento do equipamento.",gelo:"Gelo pode ter mais de uma causa. Evite continuar usando o aparelho até a avaliação.",liga:"O funcionamento precisa ser avaliado no local. Não insista em religar se houver falha repetida.",ruido:"O ruído pode vir de diferentes componentes. A equipe precisa conferir o aparelho.",erro:"O significado do código depende da marca e do modelo. A equipe vai conferir o manual correto."};
+ const explanation:Record<Kind,string>={frio:"A falta de refrigeração pode ter causas diferentes. A equipe vai avaliar o fluxo de ar e o funcionamento do equipamento.",gelo:"Gelo pode ter mais de uma causa. Evite continuar usando o aparelho até a avaliação.",liga:"O funcionamento precisa ser avaliado no local. Não insista em religar se houver falha repetida.",ruido:"O ruído pode vir de diferentes componentes. A equipe precisa conferir o aparelho.",erro:"O significado do código depende da marca e do modelo. A equipe vai conferir o manual correto.",cheiro:"O odor pode estar relacionado a sujeira, umidade ou outras condições. A equipe precisa avaliar o equipamento. Não use produtos químicos improvisados nem desmonte o aparelho."};
  const detail=kind==="erro"&&codeContext.lookup&&codeContext.lookup.status!=="matched"?"Não encontrei uma interpretação documental compatível com o modelo informado. Não seria seguro atribuir uma causa. ":explanation[kind]+" ";
  return {key:keyPrefix+kind+":equipe",reply:document+"Obrigado pelas informações. "+detail+"Vou deixar seu atendimento com nosso time técnico.",first,handoff:true};
 }
