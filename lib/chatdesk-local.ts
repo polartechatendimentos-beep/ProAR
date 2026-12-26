@@ -1223,7 +1223,8 @@ export function validateChatQuickReplies(value: unknown): ChatQuickReply[] {
 }
 const customerFollowUp = /\b(?:no aguardo|aguardando (?:um |o )?(?:retorno|resposta)|(?:sem|nenhum) retorno|(?:nao|ainda nao) (?:respondeu|responderam|retornou|retornaram)|nao esqueca (?:de mim|do meu)|algum(?:a)? (?:retorno|novidade|posicao)|(?:ninguem|nada) (?:ainda|apareceu|retornou)|(?:faz|tem) .{1,24}que (?:estou esperando|estou aguardando))\b/;
 export const lastHumanReplyAt = (chat: ChatConversation) => chat.messages.findLast(message =>
-  message.direction === "out" && message.actor !== "local-assistant" && message.deliveryStatus !== "failed" && (!message.status || message.status === "accepted")
+  message.direction === "out" && message.actor !== "local-assistant" && message.deliveryStatus !== "failed" &&
+  (!message.status || message.status === "accepted" || (message.status === "observed" && message.actor === "WhatsApp Web"))
 )?.at;
 const recentDay = (at: number, now: number) => Number.isFinite(at) && Number.isFinite(now) && now >= at && now - at < 24 * 60 * 60_000;
 
