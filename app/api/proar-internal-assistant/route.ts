@@ -3,6 +3,12 @@ import {sessionFromRequest,sessionCompany,hasPermission,type Permission} from ".
 import {parseInternalQuery,internalQueryAllowed,answerInternalQuery} from "../../../lib/proar-internal-assistant";
 import {GET as readOperationalState} from "../state/route";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
+export async function GET(request:NextRequest){
+ const session=sessionFromRequest(request);if(!session)return reply({error:"Entre novamente no ProAR."},401);
+ const scope=sessionCompany(session);if(!scope.ok)return reply({error:scope.error},scope.status);
+ const companyId=String(session.companySlug||"").toLowerCase()==="polartech"?"polartech-principal":scope.companyId;
+ return reply({companyId,username:session.username});
+}
 export async function POST(request:NextRequest){
  const session=sessionFromRequest(request);if(!session)return reply({error:"Entre novamente no ProAR."},401);
  const scope=sessionCompany(session);if(!scope.ok)return reply({error:scope.error},scope.status);
