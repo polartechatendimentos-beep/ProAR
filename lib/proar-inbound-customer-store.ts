@@ -9,10 +9,10 @@ import type {AdditionalWhatsAppChannel} from "./whatsapp-channel-identity";
  * chat snapshot is merely a hint; all operational actions revalidate live. */
 export async function refreshInboundCustomerMatch(companyId:string,phone:string,origin:WhatsAppOrigin,eventId:string,chat:ChatConversation|null,channel?:AdditionalWhatsAppChannel){
  if(!chat||!inboundMatchTarget(chat,companyId,phone,origin,eventId))return undefined;
- if(chat.inboundCustomerMatch?.sourceEventId===eventId&&chat.inboundCustomerMatch.status!=="unavailable")return undefined;
+ if(chat.inboundCustomerMatch?.sourceEventId===eventId&&chat.inboundCustomerMatch.status!=="unavailable"&&(chat.inboundCustomerMatch.status!=="found"||chat.inboundCustomerMatch.orders))return undefined;
  let storage:Awaited<ReturnType<typeof loadAutonomousState>>|undefined;
- let match:Pick<InboundCustomerMatch,"status"|"customerId">={status:"unavailable"};
- try{storage=await loadAutonomousState(companyId);match=matchInboundCustomer(storage.state.customers,phone);}catch{/* Leave the inbound message available even when ERP lookup fails. */}
+ let match:Pick<InboundCustomerMatch,"status"|"customerId"|"orders">={status:"unavailable"};
+ try{storage=await loadAutonomousState(companyId);match=matchInboundCustomer(storage.state.customers,phone,storage.state.serviceOrders);}catch{/* Leave the inbound message available even when ERP lookup fails. */}
  const snapshot:InboundCustomerMatch={...match,companyId,phone,channel:origin.channel,accountNumber:origin.accountNumber!,instance:origin.instance,sourceEventId:eventId,checkedAt:new Date().toISOString()};
  try{await changeChat(companyId,phone,current=>attachInboundCustomerMatch(current,phone,snapshot),channel);}catch{console.warn("chatdesk: customer_match_not_saved");}
  return storage;
