@@ -13,6 +13,7 @@ export function requisitionCommitted(records:WorkRequisition[],key:MaterialKey){
 }
 export function mutateWorkRequisition(project:Row,body:Row,author:string,now:string,canReview:boolean){
  const records=list(project.materialRequisitions);
+ if(records.some(r=>!r||typeof r.id!=="string"||!Array.isArray(r.items)||r.items.some(i=>!i||!MATERIAL_KEYS.includes(i.material)||!qty(i.quantity))))return fail("Histórico de requisições precisa de conferência.",409);
  const action=str(body.action),id=str(body.requisitionId);
  if(!id||id.length>100||!bounded(body.requisitionId,100))return fail("Identificação da requisição inválida.");
  if(!["requisition_create","requisition_approve","requisition_reject","requisition_cancel"].includes(action))return fail("Ação inválida.",400);
