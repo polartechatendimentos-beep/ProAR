@@ -72,3 +72,15 @@ export function estimateWorkPurchases(plan:WorkMaterialPlanning,estimate:ReturnT
  const complete=estimate.complete&&rows.every(row=>row.purchaseCost!==null);
  return {rows,knownTotal,complete,total:complete?knownTotal:null};
 }
+
+/** Reclassifica apenas a previsão da obra: material recebido e já reservado.
+ * Não registra nota de entrada, pedido de compra ou movimentação de estoque. */
+export function transferIncomingToReserved(plan:WorkMaterialPlanning,key:MaterialKey,quantity:number):WorkMaterialPlanning|null{
+ if(!MATERIAL_KEYS.includes(key)||plan.customerSuppliedMaterials?.includes(key)||!positive(quantity))return null;
+ const entry=plan.materialCoverage?.[key];
+ if(!entry||!nonnegative(entry.reserved)||!nonnegative(entry.incoming)||quantity>entry.incoming)return null;
+ if((key==="exhaust"||key==="finish")&&(!Number.isInteger(quantity)||!Number.isInteger(entry.reserved)||!Number.isInteger(entry.incoming)))return null;
+ const reserved=Number((entry.reserved+quantity).toFixed(9)),incoming=Number((entry.incoming-quantity).toFixed(9));
+ if(!nonnegative(reserved)||!nonnegative(incoming)||reserved<=entry.reserved||incoming>=entry.incoming)return null;
+ return {...plan,materialCoverage:{...plan.materialCoverage,[key]:{reserved,incoming}}};
+}
