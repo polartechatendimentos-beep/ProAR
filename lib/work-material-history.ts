@@ -33,6 +33,6 @@ export function materialPlanningHistory(previous:unknown,next:WorkMaterialPlanni
   }
   add(materials[key]+" · cliente fornece",oldSupplied.includes(key),next.customerSuppliedMaterials?.includes(key)??false);
  }
- if(!changes.length)return null;
+ const oldStages=Array.isArray(old.stageCompositions)?old.stageCompositions:[];\n const newStages=next.stageCompositions??[];\n if(JSON.stringify(oldStages)!==JSON.stringify(newStages))changes.push({label:"Ficha de consumo por etapa",before:oldStages.length+" etapa(s) · "+oldStages.map(s=>{const stage=obj(s);return String(stage.stageId)+" ("+(Array.isArray(stage.items)?stage.items.length:0)+")";}).join(", "),after:newStages.length+" etapa(s) · "+newStages.map(s=>s.stageId+" ("+s.items.length+")").join(", ")});\n if(!changes.length)return null;
  return {revision,at,author:author.slice(0,120),changes};
 }
