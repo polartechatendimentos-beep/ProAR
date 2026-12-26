@@ -2,7 +2,7 @@ export type WorkMaterialEnvironment={id:string;name:string;copperMeters:number};
 export const MATERIAL_KEYS=["copperQuarter","copperThreeEighth","insulationQuarter","insulationThreeEighth","pp","exhaust","finish","exhaustPipe"] as const;
 export type MaterialKey=typeof MATERIAL_KEYS[number];
 export const MATERIAL_LABELS:Record<MaterialKey,string>={copperQuarter:"Cobre 1/4",copperThreeEighth:"Cobre 3/8",insulationQuarter:"Isolamento 1/4",insulationThreeEighth:"Isolamento 3/8",pp:"Cabo PP",exhaust:"Exaustor / tubulação forçada",finish:"Acabamento externo",exhaustPipe:"Tubulação de exaustão"};
-export type WorkMaterialCoverageEntry={reserved:number;incoming:number;reservationRef?:string;purchaseRef?:string;expectedDate?:string};
+export type WorkMaterialCoverageEntry={reserved:number;incoming:number;reservationRef?:string;purchaseRef?:string;expectedDate?:string;catalogProductId?:string;purchaseId?:string;purchaseItemId?:string};
 export type WorkMaterialCoverage=Partial<Record<MaterialKey,WorkMaterialCoverageEntry>>;
 export type WorkMaterialPlanning={
  remainingFridgeHouses:number;remainingExhaustPipeHouses:number;remainingExhaustFinishHouses:number;lossPercent:number;copperKgPrice:number;copperQuarterKgPrice?:number;copperThreeEighthKgPrice?:number;copperQuarterKgPerMeter:number;copperThreeEighthKgPerMeter:number;insulationQuarterPriceMeter:number;insulationThreeEighthPriceMeter:number;ppPriceMeter:number;exhaustUnitPrice:number;exhaustFinishUnitPrice:number;exhaustPipePriceMeter:number;exhaustPipeMetersPerHouse:number;environments:WorkMaterialEnvironment[];customerSuppliedMaterials?:MaterialKey[];quantitiesConfirmed?:boolean;materialCoverage?:WorkMaterialCoverage;
@@ -29,6 +29,7 @@ export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number)
   else for(const [key,entry] of Object.entries(coverage)){
    if(!MATERIAL_KEYS.includes(key as MaterialKey)||!entry||typeof entry!=="object"||Array.isArray(entry)||!nonnegative(entry.reserved)||!nonnegative(entry.incoming)||(["exhaust","finish"].includes(key)&&(!Number.isInteger(entry.reserved)||!Number.isInteger(entry.incoming))))errors.push("Revise estoque reservado e material a receber.");
    else if(!validReference(entry.reservationRef)||!validReference(entry.purchaseRef)||!validExpectedDate(entry.expectedDate))errors.push("Revise as referências e a data prevista do material.");
+   else if(!validReference(entry.catalogProductId)||!validReference(entry.purchaseId)||!validReference(entry.purchaseItemId)||Boolean(entry.purchaseId)!==Boolean(entry.purchaseItemId)||Boolean(entry.purchaseId)&&!entry.catalogProductId?.trim())errors.push("Revise o vínculo ao produto e item de compra.");
   }
  }
  const customerSupplied=Array.isArray(p.customerSuppliedMaterials)?p.customerSuppliedMaterials:[];
@@ -50,11 +51,14 @@ export function estimateWorkMaterials(p:WorkMaterialPlanning,totalHouses:number)
  return {baseMeters,ppMeters,copperMeters,ppTotal,qKg,eKg,exhaustUnits,pipeMeters,rows,knownTotal,complete,total:complete?knownTotal:null,issues:[...new Set(issues)],errors:[...new Set(errors)]};
 }
 const unitKey=(u:unknown)=>String(u||"").trim().toLocaleLowerCase("pt-BR").replace(/\./g,"");
+export function compatibleMaterialUnit(unitOfMeasure:unknown,key:MaterialKey){
+ const unit=unitKey(unitOfMeasure);
+ const accepted=key==="copperQuarter"||key==="copperThreeEighth"?["kg","quilograma","quilo"]:key==="exhaust"||key==="finish"?["un","und","unidade"]:["m","mt","metro","metros"];
+ return accepted.includes(unit);
+}
 export function compatibleMaterialCost(product:{cost?:unknown;unitOfMeasure?:unknown;status?:unknown},key:MaterialKey){
  if(!positive(product.cost)||/inativ|cancelad/i.test(String(product.status||"")))return null;
- const unit=unitKey(product.unitOfMeasure);
- const accepted=key==="copperQuarter"||key==="copperThreeEighth"?["kg","quilograma","quilo"]:key==="exhaust"||key==="finish"?["un","und","unidade"]:["m","mt","metro","metros"];
- return accepted.includes(unit)?product.cost:null;
+ return compatibleMaterialUnit(product.unitOfMeasure,key)?product.cost:null;
 }
 export function completionCostEstimate(materials:number|null,labor:number|null,travel:number|null,other:number|null){
  if(![materials,labor,travel,other].every(nonnegative))return null;
