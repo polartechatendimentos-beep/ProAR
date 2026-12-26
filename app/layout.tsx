@@ -20,6 +20,7 @@ import "./proar-density.css";
 import "./proar-quick-guide.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
+import { GlobalProarAssistant } from "@/components/GlobalProarAssistant";
 import { ProarQuickGuide } from "@/components/ProarQuickGuide";
 
 const geistSans = Inter({
@@ -58,6 +59,7 @@ export default function RootLayout({
         {children}
         <Suspense fallback={null}>
           <ProarQuickGuide />
+          <GlobalProarAssistant/>
         </Suspense>
         <GlobalFeedback />
         <SystemAppearance />
