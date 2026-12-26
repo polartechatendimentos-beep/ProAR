@@ -4,6 +4,11 @@ type Kind="frio"|"gelo"|"liga"|"ruido"|"erro"|"cheiro";
 type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato"|"cidade"|"bairro"|"tipo_cheiro"|"momento_cheiro";
 const fold=(s:string)=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
 const keyPrefix="tecnico:dialogo:";
+/** A new physical equipment/case must not inherit the previous diagnostic facts. */
+export function isNewTechnicalCase(text:string){
+ const q=fold(text);
+ return /\b(?:outro (?:aparelho|equipamento|ar(?: condicionado)?)|outra (?:maquina|unidade)|segundo (?:aparelho|equipamento|ar)|segunda maquina|mais um (?:ar|aparelho|equipamento)|(?:agora|tambem) (?:tenho|tem|estou com) outro problema|um novo problema)\b/.test(q)&&!/\b(?:nao tenho outro|nao e outro|nenhum outro|nao tem outro)\b/.test(q);
+}
 const questions:Record<Step,string>={
  fluxo:"Entendi. Mesmo sem gelar, o aparelho está soltando ar normalmente?",
  tipo_cheiro:"Entendi, isso é bem incômodo. Parece cheiro de mofo, umidade ou outro tipo de cheiro?",
@@ -133,12 +138,12 @@ function recentQuestion(messages:ChatMessage[],event:ChatMessage){
 /** Only the matching verified location question can turn a bare reply into a field. */
 export function technicalLocationAnswer(messages:ChatMessage[],event:ChatMessage):LocationFields{
  const question=recentQuestion(messages,event),parsed=parseKey(question?.assistantReplyKey);
- return parsed&&(parsed.step==="cidade"||parsed.step==="bairro")&&!event.hiddenLocally&&!event.editedAt&&!event.mediaKind?locationFields(event.text,parsed.step):{};
+ return parsed&&!isNewTechnicalCase(event.text)&&(parsed.step==="cidade"||parsed.step==="bairro")&&!event.hiddenLocally&&!event.editedAt&&!event.mediaKind?locationFields(event.text,parsed.step):{};
 }
 /** Only customer-observed information, never inferred diagnostic conclusions. */
 export function technicalAnswerRecord(messages:ChatMessage[],event:ChatMessage){
  const question=recentQuestion(messages,event),parsed=parseKey(question?.assistantReplyKey);
- if(!question||!parsed||event.hiddenLocally||event.editedAt||!answers(parsed.step,event.text,event.mediaKind))return null;
+ if(!question||!parsed||isNewTechnicalCase(event.text)||event.hiddenLocally||event.editedAt||!answers(parsed.step,event.text,event.mediaKind))return null;
  // Photos are deliberately not described or transcribed here.
  const text=event.mediaKind?"Foto recebida; conferir visualmente.":event.text.trim().slice(0,200);
  return {key:question.assistantReplyKey!,label:labels[parsed.step],text,at:event.at};
@@ -149,9 +154,11 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  const q=fold(event.text);
  if(/\b(?:fumaca|faisca|queimad[oa]|choque eletrico|disjuntor.*(?:desarm|cai)|fio.*derret)\w*\b/.test(q))return null;
  if(/\b(?:boleto|pix|nota fiscal|cobranca|quanto|preco|orcamento|garantia|licitacao|contrato|agendar|cancelar|atendente|humano|falar com)\b/.test(q))return null;
- const previous=recentQuestion(messages,event),prior=parseKey(previous?.assistantReplyKey);
+ const freshCase=isNewTechnicalCase(event.text);
+ const previous=freshCase?null:recentQuestion(messages,event),prior=parseKey(previous?.assistantReplyKey);
  const direct=event.mediaKind?null:classify(event.text);
- const answer=technicalAnswerRecord(messages,event);
+ const answer=freshCase?null:technicalAnswerRecord(messages,event);
+ if(freshCase&&!direct&&!event.mediaKind)return {key:"tecnico:novo-caso",reply:"Entendi, vamos separar esse aparelho do atendimento anterior. O que está acontecendo com ele?",first,handoff:false};
  if(!direct&&!answer)return null;
  const kind=prior&&answer?prior.kind:direct;
  if(!kind)return null;
