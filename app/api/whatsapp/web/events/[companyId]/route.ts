@@ -108,7 +108,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
       // Check the current ERP customer by the real sender phone before local or autonomous replies.
-      const customerStorage=await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat);
+      const customerStorage=origin.accountNumber?await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat):undefined;
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
       const newest = chat?.messages.findLast(message => message.direction === "in");
