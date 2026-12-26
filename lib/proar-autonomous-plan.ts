@@ -57,7 +57,7 @@ function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,cha
  // Walk inbound/reply pairs backwards. A failed send or human/new topic breaks continuity.
  for(let i=visible.length-2;i>=1;i-=2){
   const sent=visible[i],inbound=visible[i-1];
-  if(!valid(sent)||!valid(inbound)||sent.direction!=="out"||sent.actor!=="local-assistant"||sent.status!=="accepted"||!continuationKeys.has(sent.assistantReplyKey||"")||inbound.direction!=="in"||sent.id!=="local:"+inbound.id||Date.parse(inbound.at)>Date.parse(sent.at)||Date.parse(sent.at)>Date.parse(visible[i+1].at))return null;
+  if(!valid(sent)||!valid(inbound)||sent.direction!=="out"||sent.actor!=="local-assistant"||sent.status!=="accepted"||sent.deliveryStatus==="failed"||!continuationKeys.has(sent.assistantReplyKey||"")||inbound.direction!=="in"||sent.id!=="local:"+inbound.id||Date.parse(inbound.at)>Date.parse(sent.at)||Date.parse(sent.at)>Date.parse(visible[i+1].at))return null;
   const fragment=contextFragment(inbound.text,address,new Date(inbound.at));
   if(fragment){fragments.unshift(fragment);continue;}
   const q=norm(inbound.text),triage=localTriage(inbound.text);
@@ -119,30 +119,42 @@ export function autonomousConfirmationKind(text:string):"code"|"natural"|null{
 export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumber:string,now=new Date()){
  const offer=chat.autonomousOffer;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in");
- if(!offer||!event||event.editedAt||event.mediaKind||offer.accountNumber!==accountNumber||event.origin?.instance!==offer.instance||offer.expiresAt<=now.getTime()||!verifiedContextEvent(chat,chat.companyId,"principal",accountNumber,eventId)||chat.assignee||chat.botPaused)return null;
+ if(!offer||!event||event.hiddenLocally||event.editedAt||event.mediaKind||offer.accountNumber!==accountNumber||event.origin?.instance!==offer.instance||offer.expiresAt<=now.getTime()||!verifiedContextEvent(chat,chat.companyId,"principal",accountNumber,eventId)||chat.assignee||chat.botPaused)return null;
  const kind=autonomousConfirmationKind(event.text);
  if(!kind||kind==="code"&&event.text.trim().toUpperCase()!==("CONFIRMAR AGENDAMENTO "+offer.id).toUpperCase())return null;
  const sent=chat.messages.find(m=>m.id==="local:"+offer.sourceEventId&&m.assistantReplyKey==="proar-ia:offer"&&m.direction==="out"&&m.status==="accepted"&&m.deliveryStatus!=="failed");
- if(!sent||sent.hiddenLocally||sent.editedAt||!Number.isFinite(Date.parse(sent.at))||!Number.isFinite(Date.parse(event.at))||Date.parse(event.at)<Date.parse(sent.at)||Date.parse(event.at)>offer.expiresAt||Date.parse(event.at)>now.getTime()+60_000||chat.messages.slice(chat.messages.indexOf(sent)+1).some(m=>(m.direction==="in"||m.direction==="out")&&m.id!==event.id))return null;
+ if(!sent||sent.hiddenLocally||sent.editedAt||sent.actor!=="local-assistant"||sent.origin?.channel!=="principal"||sent.origin.instance!==offer.instance||sent.origin.accountNumber!==accountNumber||!Number.isFinite(Date.parse(sent.at))||!Number.isFinite(Date.parse(event.at))||Date.parse(event.at)<Date.parse(sent.at)||Date.parse(event.at)>offer.expiresAt||Date.parse(event.at)>now.getTime()+60_000||chat.messages.slice(chat.messages.indexOf(sent)+1).some(m=>(m.direction==="in"||m.direction==="out")&&m.id!==event.id))return null;
  if(event.replyToId&&event.replyToId!==sent.id&&event.replyToId!==sent.providerMessageId)return null;
  if(kind==="natural"){
   // A natural answer must refer to the explicitly requested natural acceptance,
   // not to an older offer that required a code, or to a different phone/session.
-  if(!sent.text.includes("CONFIRMO O AGENDAMENTO")||sent.actor!=="local-assistant"||sent.origin?.channel!=="principal"||sent.origin.instance!==offer.instance||sent.origin.accountNumber!==accountNumber)return null;
-  const source=chat.messages.find(m=>m.id===offer.sourceEventId&&m.direction==="in");
-  if(!source||source.hiddenLocally||source.editedAt||source.origin?.channel!=="principal"||source.origin.instance!==offer.instance||source.origin.accountNumber!==accountNumber||Date.parse(source.at)>Date.parse(sent.at))return null;
+  if(!sent.text.includes("CONFIRMO O AGENDAMENTO"))return null;
  }
+ const source=chat.messages.find(m=>m.id===offer.sourceEventId&&m.direction==="in");
+ if(!source||source.hiddenLocally||source.editedAt||source.mediaKind||source.origin?.channel!=="principal"||source.origin.instance!==offer.instance||source.origin.accountNumber!==accountNumber||!Number.isFinite(Date.parse(source.at))||Date.parse(source.at)>Date.parse(sent.at))return null;
  return offer;
+}
+/** Revalidation covers every immutable field, not only the deterministic ID. */
+export function sameAutonomousOffer(a:AutonomousOffer|null|undefined,b:AutonomousOffer){
+ return Boolean(a&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt);
+}
+/** Only a unique, still-confirmed OS matching the offered terms is proof
+ * of success. A cancelled, edited or duplicated record is never replayed. */
+export function persistedAutonomousBooking(orders:readonly Row[],offer:AutonomousOffer){
+ const matches=orders.filter(r=>r.id==="OS-CHAT-"+offer.id);
+ if(matches.length!==1)return null;
+ const r=matches[0];
+ return r.customerId===offer.customerId&&r.date===offer.date&&r.time===offer.time&&r.techId===offer.employeeId&&r.service===offer.service&&r.address===offer.address&&Number(r.estimatedDurationMinutes)===offer.duration&&r.status==="Cliente confirmado"&&r.appointmentConfirmation==="Confirmado"&&r.source==="ProAR IA"&&r.autonomousOfferId===offer.id&&r.autonomousSourceEventId===offer.sourceEventId&&r.autonomousPriceTable===offer.table&&r.autonomousQuotedPrice===offer.price&&r.total===offer.price?r:null;
 }
 export function prepareConfirmedAutonomousBooking(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,offer:AutonomousOffer,now=new Date()){
  const config=settings.autonomous,customer=uniqueAppointmentCustomer(state.customers,chat.phone);
- if(!config?.enabled||!config.bookingEnabled||!settings.botEnabled||!config.serviceIds.includes(offer.serviceId)||config.table!==offer.table||!customer||customer.id!==offer.customerId||clean(customer.address)!==offer.address||!/^ativ[oa]$/.test(norm(customer.status))||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true)throw Error("Configuração, cliente ou endereço alterado.");
- const existing=state.serviceOrders.find(o=>o.id==="OS-CHAT-"+offer.id);
- if(existing&&existing.customerId===offer.customerId&&existing.date===offer.date&&existing.time===offer.time&&existing.techId===offer.employeeId&&existing.service===offer.service)return {next:state,record:existing,replay:true,summary:"Agendamento já registrado."};
+ if(!config?.enabled||!config.bookingEnabled||!settings.botEnabled||!config.serviceIds.includes(offer.serviceId)||config.table!==offer.table||!customer||state.customers.filter(c=>c.id===customer.id).length!==1||customer.id!==offer.customerId||clean(customer.address)!==offer.address||!/^ativ[oa]$/.test(norm(customer.status))||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true)throw Error("Configuração, cliente ou endereço alterado.");
+ const existing=state.serviceOrders.some(o=>o.id==="OS-CHAT-"+offer.id);
+ if(existing){const replay=persistedAutonomousBooking(state.serviceOrders,offer);if(!replay)throw Error("OS existente alterada ou não confirmada. Confira com a equipe.");return {next:state,record:replay,replay:true,summary:"Agendamento já registrado."};}
  if(state.serviceOrders.some(o=>open(o)&&(o.customerId===customer.id||!o.customerId&&norm(o.client)===norm(customer.name))))throw Error("Já existe uma OS para conferir.");
  const current=contextualCatalog(state,offer.serviceId,1,config.table,["Serviços"],false).find(r=>r.id===offer.serviceId);
  const row=state.moduleRecords.Serviços?.find(r=>r.id===offer.serviceId);
- if(!current||!row||!/^ativ[oa]$/.test(norm(row.status))||current.unitPrice!==offer.price||current.name!==offer.service||Number(row?.estimatedMinutes)!==offer.duration||config.table!=="Padrão"&&current.priceRule!=="Tabela "+config.table)throw Error("Preço ou serviço atualizado.");
+ if(!current||!row||state.moduleRecords.Serviços?.filter(r=>r.id===offer.serviceId).length!==1||!/^ativ[oa]$/.test(norm(row.status))||current.unitPrice!==offer.price||current.name!==offer.service||Number(row?.estimatedMinutes)!==offer.duration||config.table!=="Padrão"&&current.priceRule!=="Tabela "+config.table)throw Error("Preço ou serviço atualizado.");
  const staff=state.moduleRecords["Funcionários"]??[];
  if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!candidateQuickSlots(state.serviceOrders,staff,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&staff.some(e=>e.id===offer.employeeId&&e.name===s.tech)))throw Error("Horário não está mais disponível.");
  const p=prepareDeskAction(state,offerAction(offer),offer.id,now);
