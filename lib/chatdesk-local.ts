@@ -4,7 +4,7 @@ import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
-import {technicalDialoguePlan,technicalAnswerRecord} from "./proar-technical-dialogue.ts";
+import {technicalDialoguePlan,technicalAnswerRecord,technicalLocationAnswer} from "./proar-technical-dialogue.ts";
 
 export const chatSectors = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"] as const;
 export type ChatSector = typeof chatSectors[number];
@@ -429,15 +429,16 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
     facts.service = /\b(?:higienizacao|limpeza do ar)\b/.test(clue) ? "Higienização" : "Avaliação técnica";
   }
   else if (!aside && installationIntent.test(clue) && (!facts.symptom || correcting)) { facts.service = "Instalação"; facts.symptom = undefined; }
-  const namedCity = value.match(/(?:sou de|moro em|cidade de)\s+([\p{L}][\p{L} '’-]{1,55}?)(?=\s*(?:,|\bbairro\b|\/|[.!?]|$))/iu)?.[1];
+  const guidedLocation=technicalLocationAnswer(messages,event);
+  const namedCity = guidedLocation.city || value.match(/(?:sou de|moro em|cidade de)\s+([\p{L}][\p{L} '’-]{1,55}?)(?=\s*(?:,|\bbairro\b|\/|[.!?]|$))/iu)?.[1];
   const bareDistrict = value.replace(intakeLocalCities, "").trim();
-  const namedDistrict = bareDistrict.match(/\bbairro\s+([\p{L}][\p{L} '’-]{1,55})(?=[,.!?/]|$)/iu)?.[1];
+  const namedDistrict = guidedLocation.district || bareDistrict.match(/\bbairro\s+([\p{L}][\p{L} '’-]{1,55})(?=[,.!?/]|$)/iu)?.[1];
   const namedSite = value.match(/\b(?:escola|creche|emei|emef|colégio|clínica|ubs|prefeitura)\b[^,;!?\n]{0,90}/iu)?.[0];
   const knownCity = !namedSite || namedCity ? value.match(intakeLocalCities)?.[0] : undefined;
   const namedRoom = value.match(/\b(?:sala\s+(?:de aula|(?:infantil\s+)?[0-9]{1,3}[a-z]?|d[ao]s?\s+[\p{L}]+)|secretaria|recepção|diretoria|biblioteca|cozinha|refeitório|laboratório)\b/iu)?.[0];
-  const address = value.match(/\b(?:rua|avenida|av\.|estrada|travessa|alameda)\s+[^\n!?;]{3,125}/iu)?.[0];
+  const address = guidedLocation.address || value.match(/\b(?:rua|avenida|av\.|estrada|travessa|alameda)\s+[^\n!?;]{3,125}/iu)?.[0];
   if (knownCity || namedCity) {
-    const city = compact(knownCity || namedCity);
+    const city = compact(guidedLocation.city || knownCity || namedCity);
     if (facts.city && city && normalized(facts.city) !== normalized(city)) {
       delete facts.district; delete facts.address; delete facts.site; delete facts.room;
     }
