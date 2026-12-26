@@ -1,6 +1,7 @@
 import type {ChatMessage,ServiceIntake} from "./chatdesk-local.ts";
+import {catalogCodeLookup,codeQuestion,technicalLookupBrands} from "./proar-technical-code-lookup.ts";
 type Kind="frio"|"gelo"|"liga"|"ruido"|"erro";
-type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo";
+type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato";
 const fold=(s:string)=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
 const keyPrefix="tecnico:dialogo:";
 const questions:Record<Step,string>={
@@ -11,8 +12,9 @@ const questions:Record<Step,string>={
  liga:"Ele não liga de jeito nenhum ou chega a funcionar e desliga depois?",
  codigo:"Qual código aparece no visor? Se for mais fácil, pode mandar uma foto.",
  modelo:"Você sabe a marca e o modelo do aparelho? Se não souber, uma foto da etiqueta ajuda.",
+ modelo_exato:"Qual é o modelo completo que está na etiqueta? Se não conseguir identificar, tudo bem.",
 };
-const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento"};
+const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento",modelo_exato:"Modelo completo"};
 const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo"],gelo:["local","inicio","modelo"],liga:["liga","inicio","codigo","modelo"],ruido:["local","inicio","modelo"],erro:["codigo","modelo","inicio"]};
 const code=/\b[a-z]{1,3}[-]?\d{1,3}\b/i;
 const statedCode=(q:string)=>code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
@@ -28,7 +30,7 @@ function classify(text:string):Kind|null{
 function parseKey(key?:string):{kind:Kind;step:Step}|null{
  const parts=key?.split(":");if(!parts||parts.length!==4||!key?.startsWith(keyPrefix))return null;
  const kind=parts[2] as Kind,step=parts[3] as Step;
- return Object.hasOwn(steps,kind)&&steps[kind].includes(step)?{kind,step}:null;
+ return Object.hasOwn(steps,kind)&&(steps[kind].includes(step)||kind==="erro"&&step==="modelo_exato")?{kind,step}:null;
 }
 function sameOrigin(a:ChatMessage,b:ChatMessage){
  return Boolean(a.origin?.channel==="principal"&&a.origin.accountNumber&&a.origin.instance&&b.origin?.channel===a.origin.channel&&b.origin.accountNumber===a.origin.accountNumber&&b.origin.instance===a.origin.instance);
@@ -38,14 +40,53 @@ const unknown=/^(?:nao sei|nao tenho certeza|nao consigo ver|nao consigo dizer|n
 function answers(step:Step,text:string,media?:string){
  const q=fold(text);
  if(unknown.test(q))return true;
- if(media)return media==="foto"&&(step==="codigo"||step==="modelo");
+ if(media)return media==="foto"&&(step==="codigo"||step==="modelo"||step==="modelo_exato");
  if(step==="fluxo")return /^(?:sim|nao)[.! ]*$|\b(?:ventila|sai ar|nao sai ar|vento|fraco|normalmente|turbina)\b/.test(q);
  if(step==="inicio")return /\b(?:hoje|ontem|anteontem|desde|faz|ha|segunda|terca|quarta|quinta|sexta|sabado|domingo|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))\b/.test(q);
  if(step==="gelo_codigo")return /^(?:sim|nao)[.! ]*$|\b(?:gelo|congel|codigo|erro|visor|display)\w*\b/.test(q)||code.test(q);
  if(step==="local")return /\b(?:dentro|fora|interna|externa|evaporadora|condensadora|tubulacao)\b/.test(q);
  if(step==="liga")return /\b(?:liga|desliga|funciona|apaga|nao da sinal|sem sinal)\w*\b/.test(q);
  if(step==="codigo")return statedCode(q)||/^\d{1,3}[.! ]*$/.test(q)||/\b(?:sem codigo|nao aparece|nenhum|nao mostra|sem erro)\b/.test(q)||/^(?:nao)[.! ]*$/.test(q);
- return /\b(?:gree|midea|springer|elgin|tcl|carrier|samsung|lg|daikin|fujitsu|consul|agratto|philco|electrolux|inverter|modelo|btu)\b/.test(q);
+ return /\b(?:gree|midea|springer|elgin|tcl|carrier|samsung|lg|daikin|fujitsu|consul|agratto|philco|electrolux|inverter|modelo|btu)\b/.test(q)||modelToken(text)!=="";
+}
+const canonical=(v:string)=>v.normalize("NFD").replace(/\p{Diacritic}/gu,"").toUpperCase().trim();
+const wordMatch=(text:string,value:string)=>new RegExp("(?:^|[^A-Z0-9])"+canonical(value).replace(/[.*+?^$(){}|[\]\\]/g,"\\$&")+"(?:$|[^A-Z0-9])").test(canonical(text));
+function modelToken(text:string){
+ const q=canonical(text).replace(/[.!?]+$/,"");
+ return /^(?=[A-Z0-9/._-]{5,60}$)(?=.*[A-Z])(?=.*\d)[A-Z0-9/._-]+$/.test(q)?q:"";
+}
+type EvidenceTurn={text:string;step?:Step};
+/** Derive the documentary lookup only from the current verified sequence.
+ * Conflicting codes, brands or models are unresolved, not guessed. */
+export function technicalDialogueCodeEvidence(turns:readonly EvidenceTurn[]){
+ const brands=new Set<string>(),codes=new Set<string>(),models=new Set<string>();
+ for(const turn of turns){
+  const value=canonical(turn.text);
+  for(const brand of technicalLookupBrands)if(wordMatch(value,brand))brands.add(brand);
+  const extracted=codeQuestion(turn.text);
+  if(extracted.code)codes.add(canonical(extracted.code).replace(/\s/g,""));
+  if(turn.step==="codigo"||turn.step==="gelo_codigo"){
+   const bare=value.replace(/[.!?]+$/,"");
+   if(/^(?:[A-Z]{1,3}\d{1,4}[A-Z]?|\d{1,3})$/.test(bare))codes.add(bare);
+  }
+  // Multiple independent codes in an explicit code message are ambiguous.
+  if(extracted.code||turn.step==="codigo"||turn.step==="gelo_codigo"){
+   for(const token of value.match(/\b[A-Z]{1,3}\d{1,3}[A-Z]?\b/g)||[])codes.add(token);
+  }
+  if(extracted.model)models.add(canonical(extracted.model));
+  if((turn.step==="modelo"||turn.step==="modelo_exato")&&modelToken(turn.text))models.add(modelToken(turn.text));
+ }
+ if(brands.size===1&&codes.size===1){
+  const brand=[...brands][0],code=[...codes][0];
+  for(const turn of turns){
+   if(turn.step!=="modelo"&&turn.step!=="modelo_exato")continue;
+   const parts=codeQuestion("Erro "+code+" "+brand+" "+turn.text);
+   if(parts.model)models.add(canonical(parts.model));
+  }
+ }
+ const brand=brands.size===1?[...brands][0]:"",code= codes.size===1?[...codes][0]:"",model=models.size===1?[...models][0]:"";
+ const ambiguous=brands.size>1||codes.size>1||models.size>1;
+ return {brand,code,model,ambiguous,lookup:!ambiguous&&brand&&code&&model?catalogCodeLookup({brand,code,model}):null};
 }
 function recentQuestion(messages:ChatMessage[],event:ChatMessage){
  const index=messages.findIndex(m=>m.id===event.id&&m.direction==="in");
@@ -76,6 +117,8 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  if(!kind)return null;
  const done=new Set<Step>();
  let anchor=direct?event.text:"";
+ const evidence:EvidenceTurn[]=[];
+ if(!event.mediaKind)evidence.push({text:event.text,step:prior&&answer?prior.step:undefined});
  // Sequence is limited to the immediately preceding accepted dialogue turns.
  if(prior&&answer){
   const history=messages.slice(0,messages.indexOf(event)).filter(m=>m.direction==="in"||m.direction==="out").slice(-12);
@@ -83,6 +126,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
    const sent=history[i],inbound=history[i-1],response=i===history.length-1?event:history[i+1],parsed=parseKey(sent?.assistantReplyKey);
    if(!inbound||!response||!parsed||parsed.kind!==kind||!acceptedQuestion(sent)||!sameOrigin(event,sent)||!sameOrigin(event,inbound)||!sameOrigin(event,response)||now-Date.parse(sent.at)>20*60_000||sent.id!=="local:"+inbound.id||!answers(parsed.step,response.text,response.mediaKind))break;
    done.add(parsed.step);
+   if(!inbound.mediaKind){const priorQuestion=history[i-2];const previousStep=parseKey(priorQuestion?.assistantReplyKey);evidence.unshift({text:inbound.text,step:previousStep?.kind===kind&&priorQuestion&&acceptedQuestion(priorQuestion)&&sameOrigin(event,priorQuestion)?previousStep.step:undefined});}
    if(classify(inbound.text)===kind)anchor=inbound.text;
   }
   done.add(prior.step);
@@ -90,14 +134,23 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  if(intake?.since)done.add("inicio");
  if(intake?.appliance&&/\b(?:modelo|[a-z]{2,}\d{2,})\b/i.test(intake.appliance))done.add("modelo");
  if(kind==="erro"&&statedCode(fold(anchor)))done.add("codigo");
+ const codeContext=technicalDialogueCodeEvidence(evidence);
+ if(kind==="erro"&&codeContext.code)done.add("codigo");
+ if(kind==="erro"&&codeContext.brand&&codeContext.model)done.add("modelo");
+ const referenceAlreadySent=messages.slice(0,messages.indexOf(event)).slice(-12).some(m=>acceptedQuestion(m)&&sameOrigin(event,m)&&m.assistantReplyKey?.startsWith(keyPrefix+kind+":")&&m.text.includes("Pelo acervo técnico")&&now-Date.parse(m.at)<20*60_000);
+ const document=codeContext.lookup?.status==="matched"&&!referenceAlreadySent
+  ?"Pelo acervo técnico, o código "+codeContext.code+" nesse modelo indica: "+codeContext.lookup.answer+" Isso não confirma a causa do problema. Fonte: "+(codeContext.lookup.references[0]?.title||"manual do fabricante")+". ":"";
  if(kind==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(fold(anchor)))done.add("fluxo");
  // Ask at most one question, then let staff evaluate; no repeated demands,
  // no speculative technical diagnosis, no unsafe customer tests.
- const next=steps[kind].find(step=>!done.has(step));
+ let next=steps[kind].find(step=>!done.has(step));
+ if(kind==="erro"&&!codeContext.ambiguous&&codeContext.brand&&codeContext.code&&!codeContext.model&&prior?.step==="modelo"&&answer&&!event.mediaKind&&!unknown.test(q)&&!done.has("modelo_exato"))next="modelo_exato";
  if(next){
   const lead=prior&&answer?(unknown.test(q)?"Tudo bem. ":"Certo. "):"";
-  return {key:keyPrefix+kind+":"+next,reply:lead+questions[next],first,handoff:false};
+  const question=next==="modelo"&&codeContext.brand&&!codeContext.model?questions.modelo_exato:questions[next];
+  return {key:keyPrefix+kind+":"+next,reply:document+lead+question,first,handoff:false};
  }
  const explanation:Record<Kind,string>={frio:"A falta de refrigeração pode ter causas diferentes. A equipe vai avaliar o fluxo de ar e o funcionamento do equipamento.",gelo:"Gelo pode ter mais de uma causa. Evite continuar usando o aparelho até a avaliação.",liga:"O funcionamento precisa ser avaliado no local. Não insista em religar se houver falha repetida.",ruido:"O ruído pode vir de diferentes componentes. A equipe precisa conferir o aparelho.",erro:"O significado do código depende da marca e do modelo. A equipe vai conferir o manual correto."};
- return {key:keyPrefix+kind+":equipe",reply:"Obrigado pelas informações. "+explanation[kind]+" Vou deixar seu atendimento com nosso time técnico.",first,handoff:true};
+ const detail=kind==="erro"&&codeContext.lookup&&codeContext.lookup.status!=="matched"?"Não encontrei uma interpretação documental compatível com o modelo informado. Não seria seguro atribuir uma causa. ":explanation[kind]+" ";
+ return {key:keyPrefix+kind+":equipe",reply:document+"Obrigado pelas informações. "+detail+"Vou deixar seu atendimento com nosso time técnico.",first,handoff:true};
 }
