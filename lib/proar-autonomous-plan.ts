@@ -103,7 +103,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
   const id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,eventId,slot.date,slot.time,employees[0].id]));
   const offer={id,sourceEventId:eventId,accountNumber,instance:event.origin!.instance,customerId:String(customer.id),serviceId:selected.id,service:selected.name,date:slot.date,time:slot.time,employeeId:String(employees[0].id),duration,address,price:selected.unitPrice!,table:config.table,expiresAt:now.getTime()+20*60_000};
   try{prepareDeskAction(state,offerAction(offer),id,now);}catch{continue;}
-  return {key:"proar-ia:offer",first,handoff:false,offer,reply:quote+" Tenho uma opção para "+date.split("-").reverse().join("/")+" às "+slot.time+". Local: "+address+". Funciona para você? Se estiver tudo certo, responda CONFIRMO O AGENDAMENTO. Vou conferir novamente a disponibilidade antes de marcar. Essa oferta vale por 20 minutos."};
+  return {key:"proar-ia:offer",first,handoff:false,offer,reply:quote+" Tenho uma opção para "+date.split("-").reverse().join("/")+" às "+slot.time+". Local: "+address+". Ainda não está reservado. Funciona para você? Se estiver tudo certo, responda CONFIRMO O AGENDAMENTO. Vou conferir novamente a disponibilidade antes de marcar. Essa oferta vale por 20 minutos."};
  }
  return {key:"proar-ia:no-slot",reply:"Nesse dia não encontrei um horário disponível. Teria outro dia que funcione para você?",first,handoff:false};
 }
