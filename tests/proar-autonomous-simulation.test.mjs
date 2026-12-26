@@ -30,3 +30,18 @@ test("simulation explicitly demonstrates offer, confirmation, occupied agenda, h
  assert.equal(simulateAutonomousService([service],cfg,"S1","ocupado",now).result,"proar-ia:no-slot");
  for(const scenario of ["humano","optout"])assert.equal(simulateAutonomousService([service],cfg,"S1",scenario,now).reply,null);
 });
+
+test("conflict after an offer blocks the confirmation and does not prepare an OS",()=>{
+ const rows=[service],before=structuredClone(rows);
+ const result=simulateAutonomousService(rows,cfg,"S1","horario_alterado",now);
+ assert.equal(result.result,"proar-ia:booking-review");assert.equal(result.handoff,true);assert.equal(result.simulatedOrders,0);assert.match(result.confirmation,/Horário ocupado depois da oferta/);
+ assert.deepEqual(rows,before);
+});
+test("simulated replay recognizes one OS and rejects a cancelled OS without creating another",()=>{
+ const rows=[service],before=structuredClone(rows),config=structuredClone(cfg);
+ const repeated=simulateAutonomousService(rows,cfg,"S1","confirmacao_repetida",now);
+ assert.equal(repeated.result,"simulacao:sem-duplicidade");assert.equal(repeated.simulatedOrders,1);assert.match(repeated.confirmation,/nenhuma segunda OS/);assert.equal(repeated.handoff,false);
+ const cancelled=simulateAutonomousService(rows,cfg,"S1","os_cancelada",now);
+ assert.equal(cancelled.result,"proar-ia:booking-review");assert.equal(cancelled.simulatedOrders,1);assert.equal(cancelled.handoff,true);assert.match(cancelled.confirmation,/OS cancelada antes da repetição/);
+ assert.deepEqual(rows,before);assert.deepEqual(cfg,config);
+});
