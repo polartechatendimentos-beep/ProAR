@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {prepareOperationalState} from "../lib/operational-ledger.ts";
 import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking,autonomousConfirmationKind,sameAutonomousOffer,persistedAutonomousBooking} from "../lib/proar-autonomous-plan.ts";
 const account="551721222806",phone="5517999990000",companyId="simulation-only",address="Rua Simulação, 123, Cidade Fictícia";
 const origin={channel:"principal",instance:"simulation-only",accountNumber:account},start=Date.parse("2026-12-26T20:00:00Z");
@@ -117,4 +118,20 @@ test("retry only acknowledges the unique still-confirmed OS, never creates a dup
 test("failed provider delivery cannot seed a follow-up price or schedule",()=>{
  const f=fixture(),p=inbound(f,"a","Qual o valor de higienização 12.000 BTUs?",0);accepted(f,"a",p,1,{deliveryStatus:"failed"});
  assert.equal(inbound(f,"b","28/12",2),null);
+});
+
+test("native ERP transaction preserves the exact confirmed OS and does not create billing or stock movements",()=>{
+ const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",p,1);inbound(f,"b","Confirmo",2);
+ const offer=confirmedOffer(f.chat,"b",account,now(2));
+ const before=structuredClone(f.state);
+ const first=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,offer,now(2));
+ const prepared=prepareOperationalState(f.state,first.next,{username:"proar-ia",displayName:"ProAR IA",can:permission=>permission==="os.editar"},now(2).toISOString());
+ assert.deepEqual(f.state,before);
+ assert.equal(prepared.serviceOrders.length,1);
+ assert.equal(persistedAutonomousBooking(prepared.serviceOrders,offer)?.id,first.record.id);
+ assert.equal(prepared.serviceOrders[0].whatsappAppointmentReminderEnabled,false);
+ assert.equal(prepared.serviceOrders[0].whatsappStatusUpdatesEnabled,false);
+ assert.equal(prepared.serviceOrders[0].npsEnabled,false);
+ assert.equal((prepared.moduleRecords["Razão financeiro"]||[]).length,0);
+ assert.equal((prepared.moduleRecords["Livro de estoque"]||[]).length,0);
 });
