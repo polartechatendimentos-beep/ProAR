@@ -16,10 +16,13 @@ test("cooling dialogue asks one question per turn, retains facts, and hands off 
  const b=inbound(f,"b","Sim",2);assert.equal(b.key,"tecnico:dialogo:frio:inicio");accepted(f,"b",b,3);
  const c=inbound(f,"c","2 dias",4);assert.equal(c.key,"tecnico:dialogo:frio:gelo_codigo");accepted(f,"c",c,5);
  const d=inbound(f,"d","Não",6);assert.equal(d.key,"tecnico:dialogo:frio:modelo");accepted(f,"d",d,7);
- const e=inbound(f,"e","Midea",8);assert.equal(e.key,"tecnico:dialogo:frio:equipe");assert.equal(e.handoff,true);
- assert.equal(f.intake.technicalObservations.length,4);
- assert.deepEqual(f.intake.technicalObservations.map(x=>x.text),["Sim","2 dias","Não","Midea"]);
- assert.doesNotMatch(e.reply,/falta de gas|recarregar|capacitor|diagnóstico confirmado/i);
+ const e=inbound(f,"e","Midea",8);assert.equal(e.key,"tecnico:dialogo:frio:cidade");accepted(f,"e",e,9);
+ const city=inbound(f,"f","Mirassol",10);assert.equal(city.key,"tecnico:dialogo:frio:bairro");accepted(f,"f",city,11);
+ const end=inbound(f,"g","Santa Cruz",12);assert.equal(end.key,"tecnico:dialogo:frio:equipe");assert.equal(end.handoff,true);
+ assert.equal(f.intake.city,"Mirassol");assert.equal(f.intake.district,"Santa Cruz");
+ assert.equal(f.intake.technicalObservations.length,6);
+ assert.deepEqual(f.intake.technicalObservations.map(x=>x.text),["Sim","2 dias","Não","Midea","Mirassol","Santa Cruz"]);
+ assert.doesNotMatch(end.reply,/falta de gas|recarregar|capacitor|diagnóstico confirmado/i);
 });
 test("error code is never decoded without model and photos are not falsely interpreted",()=>{
  const f=fixture(),p=inbound(f,"a","Aparece erro E4 no ar",0);assert.equal(p.key,"tecnico:dialogo:erro:modelo");accepted(f,"a",p,1);
@@ -47,14 +50,16 @@ test("documentary response requires exact model, confirmed brand and code from t
  assert.equal(a.key,"tecnico:dialogo:erro:modelo");assert.match(a.reply,/modelo completo/);assert.doesNotMatch(a.reply,/descarga elevada/);accepted(f,"a",a,1);
  const b=inbound(f,"b","GULD36ZD1/A-S",2);
  assert.equal(b.key,"tecnico:dialogo:erro:inicio");assert.match(b.reply,/Pelo acervo técnico/);assert.match(b.reply,/temperatura de descarga elevada/i);assert.match(b.reply,/não confirma a causa/);accepted(f,"b",b,3);
- const c=inbound(f,"c","Ontem",4);
- assert.equal(c.handoff,true);assert.doesNotMatch(c.reply,/Pelo acervo técnico/);
+ const c=inbound(f,"c","Ontem",4);assert.equal(c.key,"tecnico:dialogo:erro:cidade");accepted(f,"c",c,5);
+ const d=inbound(f,"d","Mirassol, Centro",6);
+ assert.equal(d.handoff,true);assert.doesNotMatch(d.reply,/Pelo acervo técnico/);assert.equal(f.intake.district,"Centro");
 });
 test("unknown or ambiguous model/code never borrows interpretation from another series",()=>{
  const f=fixture(),a=inbound(f,"a","Erro E4 Gree",0);accepted(f,"a",a,1);
  const b=inbound(f,"b","GULD36ZD1/A-S-X",2);
  assert.doesNotMatch(b.reply,/descarga elevada/i);accepted(f,"b",b,3);
- const c=inbound(f,"c","Ontem",4);assert.match(c.reply,/Não encontrei uma interpretação documental compatível/);assert.equal(c.handoff,true);
+ const c=inbound(f,"c","Ontem",4);accepted(f,"c",c,5);
+ const d=inbound(f,"d","Mirassol, Centro",6);assert.match(d.reply,/Não encontrei uma interpretação documental compatível/);assert.equal(d.handoff,true);
  for(const turns of [[{text:"Erro E4 Gree Carrier modelo GULD36ZD1/A-S"}],[{text:"Erro E4 e F1 Gree modelo GULD36ZD1/A-S"}],[{text:"Erro E4 Gree"},{text:"Carrier modelo GULD36ZD1/A-S",step:"modelo"}]])assert.equal(technicalDialogueCodeEvidence(turns).lookup,null);
 });
 test("a precise model in another account or failed question cannot be combined with a previous code",()=>{
@@ -62,4 +67,29 @@ test("a precise model in another account or failed question cannot be combined w
   const f=fixture(),a=inbound(f,"a","Erro E4 Gree",0);accepted(f,"a",a,1,extra);
   assert.equal(inbound(f,"b","GULD36ZD1/A-S",2),null);
  }
+});
+
+test("location already reported in current dialogue is not asked again",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar não gela em Mirassol, bairro Centro",0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","Sim",2);accepted(f,"b",b,3);
+ const c=inbound(f,"c","2 dias",4);accepted(f,"c",c,5);
+ const d=inbound(f,"d","Não",6);accepted(f,"d",d,7);
+ assert.equal(inbound(f,"e","Midea",8).key,"tecnico:dialogo:frio:equipe");
+});
+test("uncertain location is marked as missing, not invented or demanded repeatedly",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar só ventila",0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","Ontem",2);accepted(f,"b",b,3);
+ const c=inbound(f,"c","Não",4);accepted(f,"c",c,5);
+ const d=inbound(f,"d","Midea",6);assert.equal(d.key,"tecnico:dialogo:frio:cidade");accepted(f,"d",d,7);
+ const e=inbound(f,"e","Não sei",8);assert.equal(e.key,"tecnico:dialogo:frio:bairro");accepted(f,"e",e,9);
+ const end=inbound(f,"f","Não sei",10);assert.equal(end.handoff,true);
+ assert.equal(f.intake.city,undefined);assert.equal(f.intake.district,undefined);assert.ok(f.intake.pending.includes("município"));
+});
+test("a bare location answer from the wrong account never updates a location from the guided question",()=>{
+ const f=fixture(),a=inbound(f,"a","Meu ar só ventila",0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","Ontem",2);accepted(f,"b",b,3);
+ const c=inbound(f,"c","Não",4);accepted(f,"c",c,5);
+ const d=inbound(f,"d","Midea",6);accepted(f,"d",d,7);
+ assert.equal(inbound(f,"e","Sertãozinho",8,{origin:{...origin,accountNumber:"5517999998888"}}),null);
+ assert.equal(f.intake.city,undefined);
 });
