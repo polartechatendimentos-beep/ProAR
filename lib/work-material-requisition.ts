@@ -22,6 +22,14 @@ export function mutateWorkRequisition(project:Row,body:Row,author:string,now:str
   if(existing.status!=="Pendente")return fail("A requisição já foi revisada.",409);
   if(action==="requisition_cancel"?existing.createdBy!==author&&!canReview:!canReview)return fail("Sem permissão para revisar esta requisição.",403);
   if(!bounded(body.reason,300)||!str(body.reason))return fail("Informe o motivo da decisão.");
+  if(action==="requisition_approve"){
+   const blocks=Array.isArray(project.blocks)?project.blocks.map(obj):[];
+   if(!project.materialPlanning||!blocks.length||blocks.some(b=>!Number.isSafeInteger(b.houses)||Number(b.houses)<0))return fail("Planejamento precisa ser revisto.");
+   const plan=project.materialPlanning as WorkMaterialPlanning,calc=estimateWorkMaterials(plan,blocks.reduce((sum,b)=>sum+Number(b.houses),0));
+   if(!calc.complete)return fail("Confirme o planejamento atualizado antes de aprovar.");
+   const forecast=estimateWorkPurchases(plan,calc);
+   if(existing.items.some(i=>{const row=forecast.rows.find(r=>r.key===i.material);return !row||row.supplied||requisitionCommitted(records,i.material)>row.buy+1e-8||i.catalogProductId!== (plan.materialCoverage?.[i.material]?.catalogProductId||undefined);} ))return fail("A previsão ou o vínculo mudou; revise as requisições antes de aprovar.",409);
+  }
   const status:WorkRequisition["status"]=action==="requisition_approve"?"Aprovada para cotação":action==="requisition_reject"?"Rejeitada":"Cancelada";
   return {ok:true as const,records:records.map(r=>r.id===id?{...r,status,review:{at:now,by:author,reason:str(body.reason)}}:r)};
  }
