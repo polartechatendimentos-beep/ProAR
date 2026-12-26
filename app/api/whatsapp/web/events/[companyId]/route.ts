@@ -1,4 +1,4 @@
-import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
+import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,persistedAutonomousBooking,type AutonomousOffer,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
@@ -127,7 +127,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           eventAt: event.at, phone: event.phone, text: event.text, acceptNewTurns: contextual,
         })) continue;
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
-      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined;
+      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
       if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
         const confirmationKind=autonomousConfirmationKind(event.text);
         const confirmation=confirmationKind==="code"||confirmationKind==="natural"&&Boolean(chat.autonomousOffer);
@@ -136,7 +136,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             const offer=confirmedOffer(chat,event.id,origin.accountNumber);
             if(!offer)throw Error("Oferta não confirmada.");
             const orderId=await commitAutonomousBooking(companyId,event.phone,event.id,origin.accountNumber,offer);
-            dynamicOrder=orderId;
+            dynamicOrder=orderId;bookedOffer=offer;
             // The ERP write is already confirmed; retain an internal trace even
             // when a human claim wins the subsequent reply reservation.
             try{await changeChat(companyId,event.phone,current=>{
@@ -217,6 +217,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             if(!activeOrigin.accountNumber||activeOrigin.accountNumber!==origin.accountNumber)return false;
             const latestSettings=await chatSettings(companyId);
             if(latestSettings.revision!==settings.revision||!latestSettings.autonomous?.enabled||!latestSettings.botEnabled)return false;
+            if(bookedOffer){const latest=await loadAutonomousState(companyId);if(persistedAutonomousBooking(latest.state.serviceOrders,bookedOffer)?.id!==dynamicOrder)return false;}
             if(dynamicRevision!==undefined&&(await loadAutonomousState(companyId)).state._revision!==dynamicRevision)return false;
           }
           return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
