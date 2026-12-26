@@ -15,11 +15,11 @@ const LEGACY_STAGE:Record<MaterialKey,string>={copperQuarter:"frigorigena",coppe
 export function workCompositionPurchaseForecast(project:Row,map:Row,products:Row[],works:Row[],ledger:Row[],canSeeCost=false){
  const plan=project.materialPlanning as WorkMaterialPlanning|undefined,errors:string[]=[],demands=new Map<string,DemandRow>();
  const unitIds=workCompositionHouseIds(project.blocks),rawHouses=rows(map.houses);
- if(!plan?.stageCompositions?.length||workCompositionErrors(plan.stageCompositions,unitIds).length||!unitIds.length||new Set(unitIds).size!==unitIds.length)return {rows:[],errors:["Confirme as fichas e as unidades cadastradas da obra."],unknownHouses:0,optionalPending:0,suppliedQuantity:0,complete:false,total:null};
+ if(!plan?.stageCompositions?.length||workCompositionErrors(plan.stageCompositions,unitIds).length||!unitIds.length||new Set(unitIds).size!==unitIds.length)return {rows:[],errors:["Confirme as fichas e as unidades cadastradas da obra."],unknownHouses:0,optionalPending:0,suppliedOccurrences:0,complete:false,total:null};
  const stages=plan.stageCompositions,configured=new Set(stages.map(x=>x.stageId)),catalog=compositionProducts(products);
- const known=new Map<string,Row>();let unknownHouses=0,optionalPending=0,suppliedQuantity=0;
+ const known=new Map<string,Row>();let unknownHouses=0,optionalPending=0,suppliedOccurrences=0;
  for(const id of unitIds){
-  const matches=rawHouses.filter(h=>h.id===id&&h.kind!=="common"&&h.block!=="Áreas Comuns");
+  const matches=rawHouses.filter(h=>h.id===id&&h.kind!=="common"&&h.block!=="Áreas Comuns"&&typeof h.block==="string"&&Number.isSafeInteger(h.lot)&&h.id===h.block+"-"+String(h.lot).padStart(2,"0"));
   if(matches.length!==1||rank(matches[0].status)<0){unknownHouses++;continue;}
   known.set(id,matches[0]);
  }
@@ -43,7 +43,7 @@ export function workCompositionPurchaseForecast(project:Row,map:Row,products:Row
     if(pending){
      if(qty===null){optionalPending++;if(!item.customerSupplied)add(item.productId,item.productId,item.unit,config.stageId,0,0,0,1,0,config.stageId+":"+item.id);continue;}
      if(qty===0)continue;
-     if(item.customerSupplied){suppliedQuantity++;continue;}
+     if(item.customerSupplied){suppliedOccurrences++;continue;}
      add(item.productId,item.productId,item.unit,config.stageId,qty,0,0,0,0,config.stageId+":"+item.id);
     }else if(!item.customerSupplied&&qty!==0){
      // Past stage without tracked withdrawal may already have been consumed manually.
@@ -84,5 +84,5 @@ export function workCompositionPurchaseForecast(project:Row,map:Row,products:Row
  }
  output.sort((a,b)=>Number(b.issues.length>0)-Number(a.issues.length>0)||a.name.localeCompare(b.name,"pt-BR"));
  const complete=errors.length===0&&optionalPending===0&&output.every(row=>row.shortage!==null);
- return {rows:output,errors,unknownHouses,optionalPending,suppliedQuantity,complete,total:complete&&canSeeCost&&output.every(r=>r.cost!==null)?Math.round(output.reduce((s,r)=>s+(r.cost??0),0)*100)/100:null};
+ return {rows:output,errors,unknownHouses,optionalPending,suppliedOccurrences,complete,total:complete&&canSeeCost&&output.every(r=>r.cost!==null)?Math.round(output.reduce((s,r)=>s+(r.cost??0),0)*100)/100:null};
 }
