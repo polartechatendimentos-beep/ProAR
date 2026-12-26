@@ -76,3 +76,38 @@ test("duplicate IDs and missing order status prevent a confident history summary
  for(const orders of [[base,{...base,customerId:"OTHER"}],[{...base,id:""}],[{...base,status:""}]])assert.deepEqual(inboundOrderSummary(c,orders,now),{status:"needs_review"});
  assert.deepEqual(inboundOrderSummary(c,[],now),{status:"verified",openCount:0,lateCount:0,draftCount:0,legacyUnlinked:false});
 });
+
+test("live customer verification is read-only, freshly reads OS and isolates all WhatsApp account scopes",async()=>{
+ const source=stripTypeScriptTypes(await readFile(new URL("../app/api/atendimento/conferir-cadastro/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ let authenticated=true,permitted=true,visible=true,sessionCompany=companyId,serverOrigin=origin,conversation=chat(),orders=[],erpReads=0,chatReads=0,changeDuringRead=false;
+ const handler=runInNewContext(source+"\nGET",{
+  NextResponse:{json:(body,{status})=>({body,status})},Date,
+  chatAccess:()=>authenticated?{companyId:sessionCompany,actor:{},session:{}}:null,
+  hasPermission:()=>permitted,canReadChat:()=>visible,
+  assertActiveWhatsAppCompany:async(id)=>assert.equal(id,companyId),
+  readChat:async(id,p,ch)=>{assert.equal(id,companyId);assert.equal(p,phone);assert.equal(ch,conversation.channelId);chatReads++;return changeDuringRead&&chatReads%2===0?{...conversation,messages:[...conversation.messages,{...row,id:"new"}]}:conversation;},
+  additionalChannel:v=>v,evolutionConnection:async()=>({config:{instance:"test"}}),
+  extraEvolutionConfig:()=>({instance:"commercial"}),
+  verifiedWhatsAppOrigin:async(config,ch)=>{assert.equal(config.instance,serverOrigin.instance);assert.equal(ch,serverOrigin.channel);return serverOrigin;},
+  inboundMatchTarget,matchInboundCustomer,
+  loadAutonomousState:async(id)=>{assert.equal(id,companyId);erpReads++;return {state:{customers:[c],serviceOrders:orders}};}
+ });
+ const req=(ch="principal",acc=account,event=row.id,tenant=companyId)=>({headers:{get:()=>tenant},nextUrl:{searchParams:new URLSearchParams({channel:ch,account:acc,event,phone})}});
+ let result=await handler(req());assert.equal(result.status,200);assert.equal(result.body.match.status,"found");assert.equal(result.body.match.orders.openCount,0);assert.equal(result.body.match.customerId,undefined);
+ orders=[{id:"OS1",customerId:"C1",status:"Agendada",date:"2026-12-29"}];result=await handler(req());assert.equal(result.body.match.orders.openCount,1);
+ for(const channel of ["2","3","4"]){
+  serverOrigin={channel,instance:"commercial",accountNumber:"5517999991111"};conversation=chat({channelId:channel,messages:[{...row,origin:serverOrigin}]});
+  result=await handler(req(channel,serverOrigin.accountNumber));assert.equal(result.status,200);assert.equal(result.body.match.channel,channel);assert.equal(result.body.match.orders.openCount,1);
+  const reads=erpReads;assert.equal((await handler(req(channel,account))).status,409);assert.equal(erpReads,reads);
+ }
+ const reads=erpReads;assert.equal((await handler(req("5"))).status,422);
+ permitted=false;assert.equal((await handler(req("4",serverOrigin.accountNumber))).status,403);permitted=true;
+ authenticated=false;assert.equal((await handler(req("4",serverOrigin.accountNumber))).status,403);authenticated=true;
+ assert.equal((await handler(req("4",serverOrigin.accountNumber,row.id,"OTHER"))).status,403);
+ visible=false;assert.equal((await handler(req("4",serverOrigin.accountNumber))).status,404);visible=true;
+ assert.equal(erpReads,reads);
+ conversation={...conversation,messages:[{...row,origin:serverOrigin},{...row,id:"new",origin:serverOrigin}]};assert.equal((await handler(req("4",serverOrigin.accountNumber))).status,409);assert.equal(erpReads,reads);
+ conversation=chat({channelId:"4",messages:[{...row,origin:serverOrigin}]});chatReads=0;changeDuringRead=true;
+ assert.equal((await handler(req("4",serverOrigin.accountNumber))).status,409);
+ assert.equal(conversation.messages.length,1);assert.equal(conversation.inboundCustomerMatch,undefined);
+});
