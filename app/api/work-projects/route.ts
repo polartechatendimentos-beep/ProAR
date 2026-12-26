@@ -29,13 +29,14 @@ export async function PUT(request: NextRequest) {
   if(previousProjects.some(project=>Array.isArray(project.materialRequisitions)&&project.materialRequisitions.length>0&&!incomingProjects.some(row=>row.id===project.id)))return NextResponse.json({error:"Não é possível excluir obra com histórico de requisições."},{status:422});
   for(const project of incomingProjects){
     const before=previousProjects.find(row=>row.id===project.id);
+    const effectivePlan=(project.materialPlanning??before?.materialPlanning) as WorkMaterialPlanning|undefined;
+    const compositionErrors=workCompositionErrors(effectivePlan?.stageCompositions,workCompositionHouseIds(project.blocks));if(compositionErrors.length)return NextResponse.json({error:compositionErrors.join(" ")},{status:422});
     if(project.materialPlanning===undefined||JSON.stringify(before?.materialPlanning)===JSON.stringify(project.materialPlanning))continue;
     if(!project.materialPlanning||typeof project.materialPlanning!=="object"||Array.isArray(project.materialPlanning)||!Array.isArray(project.blocks))return NextResponse.json({error:"Planejamento de materiais inválido."},{status:422});
     const blocks=project.blocks as Array<{houses?:number}>;
     if(blocks.some(block=>!block||!Number.isInteger(block.houses)||Number(block.houses)<0))return NextResponse.json({error:"Revise as quantidades de casas da obra."},{status:422});
     const total=blocks.reduce((sum,block)=>sum+Number(block.houses),0),estimate=estimateWorkMaterials(project.materialPlanning as WorkMaterialPlanning,total);
     if(estimate.errors.length)return NextResponse.json({error:estimate.errors.join(" ")},{status:422});
-    const compositionErrors=workCompositionErrors((project.materialPlanning as WorkMaterialPlanning).stageCompositions,workCompositionHouseIds(project.blocks));if(compositionErrors.length)return NextResponse.json({error:compositionErrors.join(" ")},{status:422});
   }
   const now=new Date().toISOString(),revision=currentRevision+1;
   const projects=incomingProjects.map(project=>{
