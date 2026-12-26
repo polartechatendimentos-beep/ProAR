@@ -1,15 +1,15 @@
 import {uniqueAppointmentCustomer,chatCustomerContext,type ActionState} from "./chatdesk-actions.ts";
 import {matchesServiceOrderFilter} from "./dashboard-order-filters.ts";
 import {agendaToday} from "./agenda-calendar.ts";
-import type {ChatConversation} from "./chatdesk-local.ts";
+import {localTriage,type ChatConversation} from "./chatdesk-local.ts";
 type Row=Record<string,unknown>;
 const clean=(v:unknown)=>typeof v==="string"?v.trim().slice(0,150):"";
 const norm=(v:unknown)=>clean(v).normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
 const active=(v:unknown)=>!["inativo","inativa","cancelado","cancelada"].includes(norm(v));
 export function verifiedContextEvent(chat:ChatConversation,company:string,channel:string,account:string,eventId:string){
- if(chat.companyId!==company||(chat.channelId??"principal")!==channel||chat.optOut||!eventId||!account)return false;
+ if(chat.companyId!==company||(chat.channelId??"principal")!==channel||chat.optOut||chat.stage==="Concluído"||!eventId||!account)return false;
  const last=chat.messages.filter(m=>m.direction==="in"||m.direction==="out").at(-1);
- return Boolean(last?.direction==="in"&&last.id===eventId&&!last.hiddenLocally&&last.origin?.channel===channel&&last.origin.accountNumber===account&&last.origin.instance);
+ return Boolean(last?.direction==="in"&&last.id===eventId&&!last.hiddenLocally&&!localTriage(last.text).optOut&&last.origin?.channel===channel&&last.origin.accountNumber===account&&last.origin.instance);
 }
 export type AssistantOrder={id:string;service:string;status:string;date:string;time:string;unit:string;late:boolean};
 export type AttendanceSystemContext={status:"found"|"unresolved";customer?:{id:string;name:string};orders:AssistantOrder[];count?:number;openCount?:number;lateCount?:number;linkedOrderId?:string;equipmentCount?:number;notice:string;checkedAt:string};
@@ -31,7 +31,7 @@ export function buildAttendanceSystemContext(state:ActionState,chat:ChatConversa
  const open=owned.filter(r=>!["rascunho","em elaboracao"].includes(norm(r.status))&&matchesServiceOrderFilter({status:clean(r.status),date:clean(r.date),tech:clean(r.tech),checkInAt:clean(r.checkInAt),checkOutAt:clean(r.checkOutAt)},"Em aberto",today));
  const combined=[...(result.linkedOrder?[result.linkedOrder]:[]),...result.upcoming,...result.orders];
  const orders=[...new Map(combined.map(r=>[r.id,orderRow(r)])).values()].filter(r=>r.id).slice(0,8);
- return {status:"found",customer:{id:clean(result.customer.id),name:clean(result.customer.name)},orders,count:owned.length,openCount:open.length,lateCount:result.lateCount,linkedOrderId:result.linkedOrder?clean(result.linkedOrder.id):undefined,equipmentCount:result.equipmentCount,notice:"Somente OS com vínculo explícito ao cadastro e visíveis ao seu perfil. Confirme o cliente, unidade e equipamento antes de usar o resultado.",checkedAt:now.toISOString()};
+ return {status:"found",customer:{id:clean(result.customer.id),name:clean(result.customer.name)},orders,count:owned.length,openCount:open.length,lateCount:open.filter(r=>matchesServiceOrderFilter({status:clean(r.status),date:clean(r.date),tech:clean(r.tech)},"Atrasadas",today)).length,linkedOrderId:result.linkedOrder?clean(result.linkedOrder.id):undefined,equipmentCount:result.equipmentCount,notice:"Somente OS com vínculo explícito ao cadastro e visíveis ao seu perfil. Confirme o cliente, unidade e equipamento antes de usar o resultado.",checkedAt:now.toISOString()};
 }
 /** Text may only be inserted after a person confirms identity and selects an exact row. */
 export function statusDraftForOrder(context:AttendanceSystemContext,id:string,identityConfirmed:boolean){
