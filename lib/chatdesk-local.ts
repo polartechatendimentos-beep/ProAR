@@ -4,7 +4,7 @@ import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
 import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
-import {technicalDialoguePlan,technicalAnswerRecord,technicalLocationAnswer} from "./proar-technical-dialogue.ts";
+import {technicalDialoguePlan,technicalAnswerRecord,technicalLocationAnswer,isNewTechnicalCase} from "./proar-technical-dialogue.ts";
 
 export const chatSectors = ["Geral", "Técnico", "Financeiro", "Comercial", "PMOC"] as const;
 export type ChatSector = typeof chatSectors[number];
@@ -411,9 +411,10 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
   const event = messages[index];
   if (previous && Date.parse(event.at) < Date.parse(previous.updatedAt)) return previous;
   const chat = messages.slice(0, index);
-  const before = event.replyToId ? quotedQuestion(chat,event) : chat.findLast(acceptedQuestion);
-  const facts: ServiceIntake = previous && Date.parse(event.at) - Date.parse(previous.updatedAt) <= 24 * 60 * 60_000
-    ? {...previous, pending: []} : {updatedAt: event.at, pending: []};
+  const freshCase=!event.mediaKind&&!event.hiddenLocally&&!event.editedAt&&isNewTechnicalCase(event.text);
+  const before = freshCase ? undefined : event.replyToId ? quotedQuestion(chat,event) : chat.findLast(acceptedQuestion);
+  const facts: ServiceIntake = !freshCase && previous && Date.parse(event.at) - Date.parse(previous.updatedAt) <= 24 * 60 * 60_000
+    ? {...previous, pending: []} : {updatedAt: event.at, pending: [], ...(freshCase&&previous?.urgent?{urgent:true}:{})};
   const value = event.text.trim();
   const clue = normalized(value);
   const prompt = before?.assistantReplyKey;
@@ -554,6 +555,8 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
     return {key:"assunto:retomar",reply:answer+(question ? " Voltando ao seu atendimento: "+question : " Podemos continuar com o problema do seu aparelho por aqui."),first,handoff:false};
   }
   if (intake && detailCorrection.test(value)) {
+    const verifiedGuidance=technicalDialoguePlan(messages,eventId,now,first,intake);
+    if(verifiedGuidance)return verifiedGuidance;
     const changed = /\b(?:rua|avenida|estrada|travessa|alameda)\b/.test(value) && intake.address ? "o endereço"
       : /\bbairro\b/.test(value) && intake.district ? "o bairro"
       : /\bcidade\b/.test(value) && intake.city ? "a cidade"
