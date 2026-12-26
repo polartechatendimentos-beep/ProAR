@@ -1,18 +1,37 @@
 import type {ChatConversation} from "./chatdesk-local.ts";
 import type {WhatsAppOrigin} from "./whatsapp-account-origin.ts";
 import {actionPhone,type ActionRow} from "./chatdesk-actions.ts";
+import {matchesServiceOrderFilter} from "./dashboard-order-filters.ts";
+import {agendaToday} from "./agenda-calendar.ts";
 export type InboundCustomerMatchStatus="found"|"not_found"|"ambiguous"|"inactive"|"unavailable"|"invalid_phone";
-export type InboundCustomerMatch={status:InboundCustomerMatchStatus;customerId?:string;companyId:string;phone:string;channel:string;accountNumber:string;instance:string;sourceEventId:string;checkedAt:string};
+export type InboundOrderSummary={status:"verified"|"needs_review";openCount?:number;lateCount?:number;draftCount?:number;legacyUnlinked?:boolean};
+export type InboundCustomerMatch={status:InboundCustomerMatchStatus;customerId?:string;orders?:InboundOrderSummary;companyId:string;phone:string;channel:string;accountNumber:string;instance:string;sourceEventId:string;checkedAt:string};
 const safePhone=(value:unknown)=>{try{return actionPhone(value);}catch{return "";}};
-export function matchInboundCustomer(customers:readonly ActionRow[],phone:string):{status:InboundCustomerMatchStatus;customerId?:string}{
+export function matchInboundCustomer(customers:readonly ActionRow[],phone:string,orders?:readonly ActionRow[],now=new Date()):Pick<InboundCustomerMatch,"status"|"customerId"|"orders">{
  const number=safePhone(phone);if(!number)return {status:"invalid_phone"};
  const matches=customers.filter(row=>[row.phone,row.whatsapp].some(value=>safePhone(value)===number));
  if(!matches.length)return {status:"not_found"};
  if(matches.length!==1)return {status:"ambiguous"};
  const row=matches[0],id=typeof row.id==="string"?row.id.trim():"";
- if(!id||customers.filter(r=>r.id===row.id).length!==1)return {status:"ambiguous"};
+ if(!id||id!==row.id||customers.filter(r=>r.id===row.id).length!==1)return {status:"ambiguous"};
  if(!/^ativ[oa]$/i.test(String(row.status??"").trim()))return {status:"inactive"};
- return {status:"found",customerId:id};
+ return {status:"found",customerId:id,...(orders?{orders:inboundOrderSummary(row,orders,now)}:{})};
+}
+const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
+const str=(v:unknown)=>typeof v==="string"?v:"";
+/** Count only explicit customer IDs and distinct OS records. Legacy name-only
+ * matches are flagged for review, never attached or reported as this customer’s OS. */
+export function inboundOrderSummary(customer:ActionRow,orders:readonly ActionRow[],now=new Date()):InboundOrderSummary{
+ const customerId=str(customer.id),name=norm(customer.name);
+ if(!customerId)return {status:"needs_review"};
+ const owned=orders.filter(row=>row.customerId===customerId);
+ const ids=new Map<unknown,number>();for(const row of orders)ids.set(row.id,(ids.get(row.id)??0)+1);
+ if(owned.some(row=>!str(row.id).trim()||str(row.id)!==str(row.id).trim()||ids.get(row.id)!==1||!str(row.status).trim()))return {status:"needs_review"};
+ const today=agendaToday(now),draft=(r:ActionRow)=>["rascunho","em elaboracao"].includes(norm(r.status));
+ const filter=(r:ActionRow,kind:"Em aberto"|"Atrasadas")=>matchesServiceOrderFilter({status:str(r.status),date:str(r.date),tech:str(r.tech),checkInAt:str(r.checkInAt),checkOutAt:str(r.checkOutAt)},kind,today);
+ const legacyUnlinked=Boolean(name&&orders.some(r=>!r.customerId&&norm(r.client)===name&&filter(r,"Em aberto")));
+ const open=owned.filter(r=>!draft(r)&&filter(r,"Em aberto"));
+ return {status:"verified",openCount:open.length,lateCount:open.filter(r=>filter(r,"Atrasadas")).length,draftCount:owned.filter(draft).length,legacyUnlinked};
 }
 /** Bind the internal result to the latest genuine inbound turn. Never infer
  * identity from profile name, mixed channel history or an unverified number. */
