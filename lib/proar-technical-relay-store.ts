@@ -43,6 +43,11 @@ async function readFromDb(db:Awaited<ReturnType<typeof chatDb>>,companyId:string
 export async function readTechnicalRelay(companyId:string,reference:string){
  return readFromDb(await chatDb(companyId),companyId,reference);
 }
+function canonical(value:unknown):unknown{
+ if(Array.isArray(value))return value.map(canonical);
+ if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,canonical(v)]));
+ return value;
+}
 const immutable=(a:RelayRecord,b:RelayRecord)=>a.companyId===b.companyId&&a.reference===b.reference&&a.botId===b.botId&&sameConnection(a.state.connection,b.state.connection)&&a.state.customerPhone===b.state.customerPhone&&JSON.stringify(a.state.recipientPhones)===JSON.stringify(b.state.recipientPhones);
 /** Create only after an approved, durable handoff. Retrying never extends an existing case. */
 export async function ensureTechnicalRelay(settings:LocalChatSettings,chat:ChatConversation,botId:string,origin:WhatsAppOrigin){
@@ -63,6 +68,6 @@ export async function commitTechnicalRelay(prior:RelayRecord,nextState:RelayCase
  const db=await chatDb(prior.companyId),result=await commitJsonState(databaseFetch,db.url,tenantHeaders(db.key),relayRecordId(prior.companyId,prior.reference),prior as unknown as Record<string,unknown>,next as unknown as Record<string,unknown>);
  if(!result.ok)throw Error(result.conflict?"Outro responsável atualizou o protocolo. Confira antes de continuar.":"Não foi possível gravar o protocolo.");
  const confirmed=validateRelayRecord(result.payload,prior.companyId,prior.reference);
- if(!immutable(confirmed,next)||confirmed.revision!==next.revision||JSON.stringify(confirmed.state)!==JSON.stringify(next.state))throw Error("Gravação do protocolo não confirmada.");
+ if(!immutable(confirmed,next)||confirmed.revision!==next.revision||JSON.stringify(canonical(confirmed.state))!==JSON.stringify(canonical(next.state)))throw Error("Gravação do protocolo não confirmada.");
  return confirmed;
 }
