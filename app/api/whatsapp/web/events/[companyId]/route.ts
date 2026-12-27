@@ -2,6 +2,8 @@ import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomo
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
+import {handleTechnicalInbound} from "@/lib/proar-technical-relay-delivery";
+import {activeTechnicalChatOwner} from "@/lib/proar-technical-chat-owner-state";
 import {notifyTechnicalHandoff} from "@/lib/proar-technical-transfer-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
@@ -108,10 +110,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           }
         }
       }
+      // Reserved staff numbers receive internal alerts, not automatic customer replies.
+      if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone)){
+        if(origin.accountNumber&&!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: command_not_confirmed");}});}catch{/* no fallback send */}
+        continue;
+      }
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
-      // Reserved staff numbers receive internal alerts, not automatic customer replies.
-      if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone))continue;
+      if(chat?.technicalRelayOwner&&activeTechnicalChatOwner(chat,Date.now()))continue;
       // Check the current ERP customer by the real sender phone before local or autonomous replies.
       const customerStorage=origin.accountNumber?await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat):undefined;
       const botId = `local:${event.id}`;
@@ -167,7 +173,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       // Reserve ownership in the conversation as well as in the outbox. A human
       // claim that wins the optimistic write prevents this automatic response.
       const reserved = await changeChat(companyId, event.phone, current => {
-        if (!current || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
+        if (!current || current.assignee || (current.technicalRelayOwner&&activeTechnicalChatOwner(current,Date.now())) || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
         const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed
           ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
