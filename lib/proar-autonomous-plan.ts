@@ -2,7 +2,8 @@ import {createHash} from "node:crypto";
 import {commercialSeed,contextualCatalog} from "./proar-attendance-commercial.ts";
 import {localTriage,type ChatConversation,type ChatMessage,type LocalChatSettings} from "./chatdesk-local.ts";
 import {verifiedContextEvent} from "./proar-attendance-system-context.ts";
-import {candidateQuickSlots,parseQuickSchedule} from "./quick-schedule-local.ts";
+import {parseQuickSchedule} from "./quick-schedule-local.ts";
+import {autonomousRegionalSlots} from "./proar-autonomous-regional-slots.ts";
 import {shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
 import {autonomousServiceType,type AutonomousConfig} from "./proar-autonomous-config.ts";
@@ -148,7 +149,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
   return offer;
  };
  const label=(d:string,t:string)=>d.split("-").reverse().join("/")+" às "+t;
- for(const slot of candidateQuickSlots(state.serviceOrders,staff,date,time,now,duration)){
+ for(const slot of autonomousRegionalSlots(state,settings.companyId,customer,address,staff,serviceType,date,time,now,duration)){
   const offer=buildOffer(slot);if(!offer)continue;
   return {key:"proar-ia:offer",first,handoff:false,offer,reply:quote+" Tenho uma opção para "+label(offer.date,offer.time)+". Local: "+address+". Ainda não está reservado. Funciona para você? Se estiver tudo certo, responda CONFIRMO O AGENDAMENTO. Vou conferir novamente a disponibilidade antes de marcar. Essa oferta vale por 20 minutos."};
  }
@@ -158,7 +159,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  const alternatives:AutonomousAlternative[]=[];
  if(validAgendaDate(date))for(let day=0;day<=6&&alternatives.length<2;day++){
   const d=shiftAgendaDate(date,day);
-  for(const candidate of candidateQuickSlots(state.serviceOrders,staff,d,null,now,duration)){
+  for(const candidate of autonomousRegionalSlots(state,settings.companyId,customer,address,staff,serviceType,d,null,now,duration)){
    if(d===date&&candidate.time===time||alternatives.some(a=>a.date===d&&a.time===candidate.time))continue;
    const verified=buildOffer(candidate);if(!verified)continue;
    alternatives.push({date:verified.date,time:verified.time});
@@ -220,7 +221,7 @@ export function prepareConfirmedAutonomousBooking(state:ActionState,settings:Loc
  if(!serviceType||offer.serviceType!==serviceType)throw Error("Competência exigida pelo serviço mudou. Confira com a equipe.");
  const staff=qualifiedAutonomousStaff(state.moduleRecords["Funcionários"]??[],serviceType);
  if(!staff.some(e=>e.id===offer.employeeId))throw Error("Competência do técnico não confirmada para este serviço.");
- if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!candidateQuickSlots(state.serviceOrders,staff,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&staff.some(e=>e.id===offer.employeeId&&e.name===s.tech)))throw Error("Horário não está mais disponível.");
+ if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!autonomousRegionalSlots(state,settings.companyId,customer,offer.address,staff,serviceType,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&s.employeeId===offer.employeeId))throw Error("Horário não está mais disponível.");
  const p=prepareDeskAction(state,offerAction(offer),offer.id,now);
  const record=p.record;Object.assign(record,{serviceType,autonomousServiceType:serviceType,status:"Cliente confirmado",appointmentConfirmation:"Confirmado",whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,npsEnabled:false,source:"ProAR IA",catalogItems:[{id:offer.serviceId,name:offer.service,kind:"Serviço",quantity:1}],servicesTotal:offer.price,productsTotal:0,total:offer.price,autonomousOfferId:offer.id,autonomousSourceEventId:offer.sourceEventId,autonomousQuotedPrice:offer.price,autonomousPriceTable:offer.table,changeReason:"Agendamento confirmado pelo cliente em oferta verificada"});
  return p;
