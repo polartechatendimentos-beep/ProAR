@@ -50,7 +50,7 @@ export function createBudgetPdf(quote:PublicQuote,company:ReportCompanyProfile={
   doc.setDrawColor(...navy);doc.line(13,y,197,y);y+=8;
   doc.setFont("helvetica","bold");doc.setFontSize(15);text("ORÇAMENTO COMERCIAL",13,y);y+=7;
   doc.setFont("helvetica","normal");doc.setFontSize(9);const client=wrap("Cliente: "+quote.client,184);doc.text(client,13,y);y+=client.length*4;
-  if(quote.reference){let lines=wrap("Referência: "+quote.reference,184);doc.text(lines,13,y);y+=lines.length*4;}
+  if(quote.reference){const lines=wrap("Referência: "+quote.reference,184);doc.text(lines,13,y);y+=lines.length*4;}
   if(day(quote.createdAt)||day(quote.validUntil)){text([day(quote.createdAt)&&"Emissão: "+day(quote.createdAt),day(quote.validUntil)&&"Validade: "+day(quote.validUntil)].filter(Boolean).join("   |   "),13,y);y+=5;}
   doc.setFontSize(8);text("Versão: "+quote.version,13,y);y+=7;
  };
