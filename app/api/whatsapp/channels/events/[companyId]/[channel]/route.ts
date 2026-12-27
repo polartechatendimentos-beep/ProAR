@@ -10,6 +10,8 @@ import {requiredSecret} from "@/lib/security-env";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
 import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
+import {parseAppointmentReply} from "@/lib/chatdesk-actions";
+import {recordAppointmentReply} from "@/lib/chatdesk-appointment-reply";
 import {replyOnAdditionalPilot} from "@/lib/proar-additional-pilot";
 import {pinnedChannelPilot} from "@/lib/whatsapp-channel-profile";
 import {changeChat,chatSettings} from "@/lib/chatdesk-store";
@@ -83,7 +85,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
       }else if(origin.accountNumber){
         await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
-        if(pilotSettings&&profile.assistantPilot&&!event.mediaKind&&result.changed)try{after(async()=>{try{await replyOnAdditionalPilot(companyId,event.phone,event.id,origin);}catch{console.warn("additional-pilot: outcome_not_confirmed");}});}catch{/* no fallback send */}
+        if(pilotSettings&&profile.assistantPilot&&!event.mediaKind&&result.changed)try{after(async()=>{try{const command=parseAppointmentReply(event.text);let appointmentHandled:boolean|undefined;if(command){appointmentHandled=false;try{appointmentHandled=await recordAppointmentReply(companyId,event,origin);}catch{/* no success claim */}}await replyOnAdditionalPilot(companyId,event.phone,event.id,origin,appointmentHandled);}catch{console.warn("additional-pilot: outcome_not_confirmed");}});}catch{/* no fallback send */}
         if(!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: channel_command_not_confirmed");}});}catch{/* no fallback send */}
       }
     }
