@@ -52,3 +52,20 @@ test("simulator requires configured service competency before offering a schedul
  const result=simulateAutonomousService([service],unmapped,"S1","agendamento",now);
  assert.equal(result.result,"proar-ia:competency-review");assert.equal(result.handoff,true);assert.equal(result.simulatedOrders,null);
 });
+
+test("catalog simulation uses exact selected name despite overlapping capacity rows, and never invents duration",()=>{
+ const named={...service,name:"HIGIENIZAÇÃO SPLIT 12.000 BTUS",value:200};
+ const ranged={...service,id:"range",name:"HIGIENIZAÇÃO SPLIT 9.000/12.000 BTUS",value:260};
+ const rows=[named,ranged],before=structuredClone(rows);
+ const price=simulateAutonomousService(rows,cfg,"S1","preco",now);
+ assert.equal(price.result,"proar-ia:price");assert.match(price.reply,/200,00/);
+ const noduration=simulateAutonomousService([{...named,estimatedMinutes:undefined},ranged],cfg,"S1","agendamento",now);
+ assert.equal(noduration.result,"proar-ia:schedule-info");assert.equal(noduration.handoff,true);
+ assert.deepEqual(rows,before);
+});
+
+test("explicit allowlisted service title works even without a hard-coded commercial keyword",()=>{
+ const custom={...service,name:"BRASAGEM",value:100};
+ const p=simulateAutonomousService([custom],cfg,"S1","preco",now);
+ assert.equal(p.result,"proar-ia:price");assert.match(p.reply,/100,00/);
+});

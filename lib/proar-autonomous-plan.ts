@@ -50,11 +50,26 @@ export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversati
  const a=settings.autonomous;
  return Boolean(a?.enabled&&settings.botEnabled&&settings.botActivatedAt&&(!settings.botTestPhone||settings.botTestPhone===chat.phone)&&!chat.assignee&&!chat.botPaused&&!chat.optOut&&(chat.channelId??"principal")===channel&&verifiedContextEvent(chat,settings.companyId,channel,accountNumber,eventId)&&chat.messages.some(m=>m.id===eventId&&m.direction==="in"&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now-Date.parse(m.at)<15*60_000&&Date.parse(m.at)<=now+60_000));
 }
+/** Full, explicit catalog title: use equality, not substring. A broad request
+ * remains ambiguous when overlapping services exist, even if only one is authorized. */
+function explicitServiceTitle(text:string){
+ const folded=text.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
+ const price=folded.match(/^(?:(?:qual\s+(?:e\s+)?(?:o\s+)?(?:valor|preco))|quanto\s+custa|(?:valor|preco|orcamento|cotacao))(?:\s+(?:de|da|do|para|pela|pelo))?\s+(.+)$/);
+ if(price)return norm(price[1]);
+ const schedule=folded.match(/^(?:agendar|agende|marcar|marque)\s+(.+?)\s+(?:dia|para\s+o\s+dia)\s+(?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})(?:\s|$)/);
+ return schedule?norm(schedule[1]):"";
+}
 function sameService(state:ActionState,config:AutonomousConfig,text:string){
  const seed=commercialSeed("valor "+text);
- if(!seed.query)return null;
- const all=state.moduleRecords.Serviços??[];
- const found=contextualCatalog(state,seed.query,Number(seed.quantity),config.table,["Serviços"],false);
+ const all=state.moduleRecords.Serviços??[],title=explicitServiceTitle(text);
+ const named=title?all.filter(r=>norm(r.name)===title):[];
+ if(named.length>1)return null;
+ const exact=named.length===1?named[0]:null;
+ if(!seed.query&&!exact)return null;
+ // Do not substitute a similar or allowed service for a specifically named,
+ // but unapproved/unavailable catalog title. Validate its price and status below.
+ const found=contextualCatalog(state,exact?String(exact.name):seed.query,Number(seed.quantity),config.table,["Serviços"],false)
+   .filter(r=>!exact||r.id===exact.id&&norm(r.name)===title);
  if(found.length!==1||!config.serviceIds.includes(found[0].id)||found[0].unitPrice===null||found[0].total===null||config.table!=="Padrão"&&found[0].priceRule!==("Tabela "+config.table))return null;
  const selected=found[0],row=all.filter(r=>r.id===selected.id);
  if(/instala|higieniza/.test(seed.query)&&!/[0-9]/.test(seed.query)&&!norm(text).includes(norm(selected.name))&&norm(selected.name)!==norm(seed.query))return null;

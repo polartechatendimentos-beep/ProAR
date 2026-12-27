@@ -47,3 +47,20 @@ test("only exact confirmed accepted offer creates one OS; stale or conflicting r
  assert.throws(()=>prepareConfirmedAutonomousBooking(occupied,settings,confirmed,offer,new Date(reply.at)),/Horário/);
  assert.equal(confirmedOffer(confirmed,"confirm",account,new Date(now.getTime()+21*60000)),null);
 });
+
+test("explicit catalog title disambiguates overlapping services without guessing from an allowlist",()=>{
+ const specific={...state.moduleRecords.Serviços[0],name:"HIGIENIZAÇÃO SPLIT 12.000 BTUS",value:200};
+ const broader={...specific,id:"S2",name:"HIGIENIZAÇÃO SPLIT 9.000/12.000 BTUS",value:260};
+ const modified={...state,moduleRecords:{...state.moduleRecords,Serviços:[specific,broader]}};
+ const explicit=chat("Qual o valor de HIGIENIZAÇÃO SPLIT 12.000 BTUS?");
+ const plan=planAutonomousReply(modified,settings,explicit,eventId,account,now);
+ assert.equal(plan.key,"proar-ia:price");assert.match(plan.reply,/200,00/);
+ assert.equal(planAutonomousReply(modified,settings,chat("Qual o valor da higienização 12.000 BTUs?"),eventId,account,now).key,"proar-ia:review");
+ assert.equal(planAutonomousReply(modified,settings,chat("Qual o valor de HIGIENIZAÇÃO SPLIT 9.000/12.000 BTUS?"),eventId,account,now).key,"proar-ia:review");
+ const duplicate={...modified,moduleRecords:{...modified.moduleRecords,Serviços:[specific,broader,{...specific,id:"S3",value:250}]}};
+ assert.equal(planAutonomousReply(duplicate,settings,explicit,eventId,account,now).key,"proar-ia:review");
+ const inactive={...modified,moduleRecords:{...modified.moduleRecords,Serviços:[{...specific,status:"Inativo"},broader]}};
+ assert.equal(planAutonomousReply(inactive,settings,explicit,eventId,account,now).key,"proar-ia:review");
+ const schedule=chat("Agendar HIGIENIZAÇÃO SPLIT 12.000 BTUS dia 28/12/2026 às 08h, Rua São Pedro, 123, Mirassol");
+ assert.equal(planAutonomousReply(modified,settings,schedule,eventId,account,now).key,"proar-ia:offer");
+});
