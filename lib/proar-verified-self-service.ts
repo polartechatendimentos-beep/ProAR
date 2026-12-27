@@ -98,7 +98,7 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
   if(kind==="history"){
    const records=state.serviceOrders.filter(row=>samePlace(row)&&completed(row));
    if(!records.length||records.some(row=>!unique(state.serviceOrders,row.id)||pastDate(row)===null))return maskedReview();
-   const last=Math.max(...records.map(row=>pastDate(row)!));
+   const last=records.reduce((maximum,row)=>Math.max(maximum,pastDate(row)!),0);
    return {key:"proar-ia:self-history",reply:"Encontrei "+records.length+" atendimento(s) concluído(s) com registro confirmado para este mesmo local e contato. O último foi em "+formatDate(agendaToday(new Date(last)))+". Posso conferir a situação de uma OS específica pelo número.",first:false,handoff:false};
   }
   if(kind==="location"){
@@ -115,7 +115,8 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
   }
   const all=state.moduleRecords.Equipamentos;
   if(!Array.isArray(all)||!Array.isArray(o.equipmentIds)||!o.equipmentIds.length||o.equipmentIds.length>30||new Set(o.equipmentIds).size!==o.equipmentIds.length)return maskedReview();
-  const eq=o.equipmentIds.map(id=>all.find(r=>r.id===id));
+  const equipmentIds=o.equipmentIds;
+  const eq=equipmentIds.map(id=>all.find(r=>r.id===id));
   if(o.equipmentIds.some(id=>!unique(all,id))||eq.some(row=>!row||row.customerId!==o.customerId||!/^ativ[oa]$/.test(norm(row.status))||["unitId","sectorId","roomId"].some(key=>row[key]&&row[key]!==o[key]||o[key]&&row[key]!==o[key])))return maskedReview();
   const equipment=eq as ActionRow[];
   if(kind==="equipment"){
@@ -134,8 +135,8 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
    const linked=plans.filter(p=>p.plannedVisitOrderId===o.id);
    if(linked.length!==1)return maskedReview();
    const p=linked[0],today=agendaToday(now);
-   if(!unique(plans,p.id)||p.customerId!==o.customerId||norm(p.status)!=="ativo"||typeof p.startsAt!=="string"||!validAgendaDate(p.startsAt)||p.startsAt>today||typeof p.expiresAt!=="string"||!validAgendaDate(p.expiresAt)||p.expiresAt<today||!Array.isArray(p.equipmentIds)||p.equipmentIds.some(id=>!o.equipmentIds?.includes(id))||["unitId","sectorId","roomId"].some(k=>p[k]&&p[k]!==o[k]))return maskedReview();
-   if(pmocPlanReadiness(p as unknown as PmocVisitPlan,[{id:String(customer.id)}],equipment,today).length)return maskedReview();
+   if(!unique(plans,p.id)||p.customerId!==o.customerId||norm(p.status)!=="ativo"||typeof p.startsAt!=="string"||!validAgendaDate(p.startsAt)||p.startsAt>today||typeof p.expiresAt!=="string"||!validAgendaDate(p.expiresAt)||p.expiresAt<today||!Array.isArray(p.equipmentIds)||p.equipmentIds.some(id=>!equipmentIds.includes(id))||["unitId","sectorId","roomId"].some(k=>p[k]&&p[k]!==o[k]))return maskedReview();
+   if(typeof p.technicalResponsible!=="string"||pmocPlanReadiness(p as unknown as PmocVisitPlan,[{id:String(customer.id)}],equipment,today).length)return maskedReview();
    return {key:"proar-ia:self-pmoc",reply:prefix+"Há um plano PMOC ativo vinculado a esta visita, com vigência cadastrada até "+formatDate(p.expiresAt)+". Isso não confirma a execução ou a regularidade técnica; a equipe pode conferir os registros.",first:false,handoff:false};
   }
   return maskedReview();
