@@ -20,7 +20,7 @@ export function planServiceStatusNotice(state:ActionState,settings:LocalChatSett
  const time=now.getTime(),activated=Date.parse(settings.botActivatedAt||"");
  if(!Number.isFinite(time)||!Number.isFinite(activated)||settings.companyId!==chat.companyId||!settings.botEnabled||!settings.autonomous?.enabled||!settings.autonomous.serviceStatusNotifyEnabled||settings.botTestPhone!==chat.phone||!settings.botTestPhone||!safeId(chat.orderId)||chat.optOut||chat.assignee||chat.botPaused||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,time)||!crmConversationOrigin(chat,origin)||chat.messages.length>=1499)return null;
  const latest=chat.messages.findLast(m=>m.direction==="in"||m.direction==="out");
- if(!latest||latest.direction!=="out"||latest.status!=="accepted"||!latest.providerMessageId||latest.deliveryStatus==="failed"||latest.hiddenLocally||latest.editedAt||Date.parse(latest.at)<activated)return null;
+ if(!latest||latest.direction!=="out"||latest.status!=="accepted"||!latest.providerMessageId||latest.deliveryStatus==="failed"||latest.hiddenLocally||latest.editedAt||!Number.isFinite(Date.parse(latest.at))||Date.parse(latest.at)<activated)return null;
  const customer=matchInboundCustomer(state.customers,chat.phone),orders=state.serviceOrders.filter(r=>r.id===chat.orderId),o=orders[0];
  if(customer.status!=="found"||orders.length!==1||!o||o.customerId!==customer.customerId||o.whatsappConsent!==true||o.whatsappOptOut===true||o.whatsappUpdatesEnabled!==true||o.whatsappStatusUpdatesEnabled!==true||exactPhone(o.whatsappPhone)!==chat.phone)return null;
  const owner=state.customers.find(c=>c.id===customer.customerId);if(!owner||owner.whatsappOptOut===true)return null;
@@ -57,7 +57,7 @@ export function serviceStatusStillAllowed(state:ActionState,settings:LocalChatSe
 }
 export function completeServiceStatus(chat:ChatConversation,notice:ServiceStatusNotice,status:string,providerId?:string){
  const row=chat.messages.find(m=>m.id===notice.id&&m.direction==="out");
- if(!row||!["processing","dispatching"].includes(row.status||"")||row.text!==notice.text||row.origin?.accountNumber!==notice.origin.accountNumber||row.origin.channel!==notice.origin.channel||row.origin.instance!==notice.origin.instance||status==="accepted"&&!providerId)return null;
+ if(!row||!["processing","dispatching"].includes(row.status||"")||row.text!==notice.text||row.origin?.accountNumber!==notice.origin.accountNumber||row.origin?.channel!==notice.origin.channel||row.origin?.instance!==notice.origin.instance||status==="accepted"&&!providerId)return null;
  const duplicates=providerId?chat.messages.filter(m=>m!==row&&(m.providerMessageId===providerId||m.id===providerId)):[];
  if(duplicates.some(m=>m.direction!=="out"||m.text!==row.text||m.origin?.accountNumber!==notice.origin.accountNumber||m.origin?.instance!==notice.origin.instance||m.origin?.channel!==notice.origin.channel))return null;
  const merged={...chat,messages:chat.messages.filter(m=>!duplicates.includes(m)).map(m=>m===row&&duplicates[0]?.deliveryStatus?{...m,deliveryStatus:duplicates[0].deliveryStatus}:m)};
