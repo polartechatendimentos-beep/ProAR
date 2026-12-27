@@ -33,10 +33,16 @@ export function catalogCodeLookup(input:TechnicalCodeInput):TechnicalCodeAnswer{
  * color, timer/operation/defrost combinations or a lone number with a code. */
 export function technicalLedPattern(text:string){
  const v=canon(text);
- if(!/\b(?:PISCA\w*|PISCAD\w*)\b/.test(v)&&! /\b(?:LED|LUZ)\s+(?:\d{1,2}\s*(?:X|VEZES?)|TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER)\b/.test(v))return null;
+ // Fujitsu's documented three-lamp sequence is not interchangeable with
+ // a single blink count. Require all lamps and the exact fast ECONOMY mode.
+ const named=v.match(/^(?:FUJITSU\s+(?:MODELO\s*[:=]?\s*)?[A-Z0-9/._-]+\s*[:;,]?\s*)?(?:LEDS?\s*[:=]?\s*)?(?:OPERATION|OPERACAO)\s+(?:PISCA(?:NDO)?\s+)?(\d{1,2})\s*(?:X|VEZES?)\s*[,;]?\s*TIMER\s+(?:PISCA(?:NDO)?\s+)?(\d{1,2})\s*(?:X|VEZES?)\s*[,;]?\s*ECONOMY\s+(?:PISCA(?:NDO)?\s+)?RAPID[AO]$/);
+ if(named&&Number(named[1])>=1&&Number(named[1])<=30&&Number(named[2])>=1&&Number(named[2])<=30)
+  return {kind:"count" as const,code:"OPERATION "+Number(named[1])+"X TIMER "+Number(named[2])+"X ECONOMY RAPIDO"};
+ if(/\b(?:OPERATION|OPERACAO)\b/.test(v)&&/\bTIMER\b/.test(v)&&/\d/.test(v))return {kind:"complex" as const};
+ if(!/\b(?:PISCA\w*|PISCAD\w*)\b/.test(v)&&! /\b(?:LED|LUZ)\s+(?:\d{1,2}\s*(?:X|VEZES?)|TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER|ECONOMY)\b/.test(v))return null;
  const hits=[...v.matchAll(/\b(?:PISCA(?:NDO|M)?\s*(?:POR\s*)?|PISCAD(?:AS?|OS?)\s*[:=]?\s*)(\d{1,2})\s*(?:X|VEZES?)\b/g)];
  const counts=[...new Set(hits.map(m=>Number(m[1])))];
- if(/\b(?:TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER)\b/.test(v)||/\b(?:VERDE|VERMELH[AO]|AMAREL[AO]|AZUL)\b/.test(v)||counts.length>1||hits.length>1)return {kind:"complex" as const};
+ if(/\b(?:TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER|ECONOMY)\b/.test(v)||/\b(?:VERDE|VERMELH[AO]|AMAREL[AO]|AZUL)\b/.test(v)||counts.length>1||hits.length>1)return {kind:"complex" as const};
  if(counts.length===1&&counts[0]>=1&&counts[0]<=30)return {kind:"count" as const,code:"PISCA "+counts[0]+"X"};
  return {kind:"unspecified" as const};
 }
