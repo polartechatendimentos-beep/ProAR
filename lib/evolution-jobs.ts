@@ -8,6 +8,7 @@ import { isWhatsAppContactBlocked } from "./whatsapp-channel-optout";
 import { extraEvolutionConfig } from "./evolution-extra-channel";
 import { verifiedWhatsAppOrigin, type WhatsAppOrigin } from "./whatsapp-account-origin";
 import { resolveVerifiedSender, verifiedSenderSource } from "./evolution-verified-sender";
+import {appointmentRecipientFingerprint} from "./proar-appointment-origin";
 import type { EvolutionConfig } from "./proar-evolution";
 
 export const evolutionJobPrefix = (companyId: string) => `whatsapp-send:${createHash("sha256").update(companyId).digest("hex")}:`;
@@ -36,6 +37,10 @@ async function dispatchJob(companyId: string, sourceId: string, to: string, text
   let config:EvolutionConfig|null=origin?await resolveOrigin(companyId,origin):(await evolutionConnection(companyId))?.config??null;
   if(!config&&origin)return {status:"blocked-origin"};
   if (!config) throw new Error("WhatsApp não configurado.");
+  // Appointment responses may mutate a real OS. Bind the original send
+  // to the verified physical account without changing the existing job ID.
+  const appointment=sourceId.startsWith("appointment:");
+  if(appointment&&!origin){origin=await verifiedWhatsAppOrigin(config,"principal");if(!origin.accountNumber||!/^[1-9]\d{9,14}$/.test(to))return {status:"blocked-origin"};config=await resolveOrigin(companyId,origin);if(!config)return {status:"blocked-origin"};}
   const state = await evolutionRequestWithConfig(config, "instance/connectionState");
   if (state.instance?.state !== "open") return { status: "disconnected" };
   const db = await resolveTenantDb(companyId);
@@ -44,6 +49,7 @@ async function dispatchJob(companyId: string, sourceId: string, to: string, text
   const endpoint = `${db.url}/rest/v1/proar_state`;
   const createdAt = new Date().toISOString();
   const payload = { companyId, status: "processing", sourceId, recipient: `••••${to.replace(/\D/g, "").slice(-4)}`, createdAt,
+    ...(appointment&&origin?{appointmentOrigin:origin,appointmentRecipientFingerprint:appointmentRecipientFingerprint(to)}:{}),
     fingerprint: createHash("sha256").update(JSON.stringify({ to, text, ...(quoted?{quoted:quoted.key.id}:{}) })).digest("hex") };
   const claim = await databaseFetch(`${endpoint}?on_conflict=id`, {
     method: "POST", headers: { ...tenantHeaders(db.key), Prefer: "resolution=ignore-duplicates,return=representation" },
