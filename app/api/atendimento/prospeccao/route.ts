@@ -17,6 +17,7 @@ export async function GET(request:NextRequest){
   const segment=prospectSegments.find(s=>s.label===q.get("segment"));
   const match=(q.get("city")||"").trim().match(/^([\p{L}\p{M} .'-]{2,90})\s*[-,/]\s*([A-Za-z]{2})$/u);
   const radius=Number(q.get("radius")),limit=Number(q.get("limit"));
+  const includeContacts=q.get("includeContacts")==="true";
   if(!segment||!match||!states.has(match[2].toUpperCase())||!Number.isInteger(radius)||radius<10||radius>250||![25,50,100,250,500].includes(limit))return reply({error:"Selecione um segmento do radar, informe cidade - UF, raio de 10 a 250 km e limite válido."},400);
   // O Overpass precisa permitir uso comercial (ex.: Private.coffee). O geocodificador é opcional:
   // sem ele, o município é localizado pelo próprio Overpass, sem usar o Nominatim público.
@@ -24,7 +25,7 @@ export async function GET(request:NextRequest){
   const geocoder=process.env.PROSPECT_GEOCODER_URL?prospectProviderUrl(process.env.PROSPECT_GEOCODER_URL):null;
   if(!overpass||!contact||(process.env.PROSPECT_GEOCODER_URL&&!geocoder))return reply({error:"Radar ainda não configurado. Informe um servidor de mapas que autorize uso comercial e o contato de identificação do aplicativo."},503);
   const city=match[1].trim(),uf=match[2].toUpperCase();
-  const key=[segment.label,normalizeProspect(city),uf,radius,limit].join("|");
+  const key=[segment.label,normalizeProspect(city),uf,radius,limit,includeContacts?"contact-review":"website-only"].join("|");
   const cached=cachedProspect<Record<string,unknown>>(key);
   if(cached)return reply({...cached,cached:true});
   if(inFlight>=2)return reply({error:"Já há buscas em andamento. Aguarde alguns segundos e tente de novo."},429);
@@ -62,7 +63,7 @@ export async function GET(request:NextRequest){
     if(!response.ok)throw Error("overpass");
     const data=await response.json();
     if(!Array.isArray(data.elements)||data.remark)throw Error("incomplete");
-    const items=parseProspectResults(data.elements,lat,lon,radius,limit);
+    const items=parseProspectResults(data.elements,lat,lon,radius,limit,includeContacts);
     const body={items,source:"OpenStreetMap · ODbL",center:{lat,lon,city:city+" - "+uf},radiusKm:radius,coverage:"partial",note:"Resultados de uma base colaborativa; não constituem um censo. Distâncias em linha reta. Município e dados comerciais públicos precisam de conferência. Telefone informado não comprova WhatsApp nem autorização de contato."};
     storeProspect(key,body);
     return reply(body);
