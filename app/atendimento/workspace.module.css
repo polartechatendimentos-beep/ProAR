@@ -1941,3 +1941,10 @@
  .workspace .queueList .queueCard .contact{min-height:58px!important;padding-block:5px!important}
  .workspace .queueList .contactBody .previewLine{line-height:1.35;margin-block:1px}
 }
+
+/* Audit: organizar o CRM em áreas sem desmontar fichas, rascunhos ou relatórios. */
+.workspace .crmViews{display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft)}
+.workspace .crmViews button{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--surface);font-size:12px;font-weight:650}
+.workspace .crmViews button[aria-pressed=true]{border-color:#38bdf8;background:color-mix(in srgb,#38bdf8 13%,var(--surface));box-shadow:inset 0 -2px #38bdf8}
+.workspace .crmViewBody{min-width:0;display:grid;gap:8px}.workspace .crmViewBody[hidden]{display:none!important}
+@media(max-width:760px){.workspace .crmViews button{flex:1 1 125px;min-height:44px}}
