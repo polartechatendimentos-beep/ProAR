@@ -63,7 +63,7 @@ export async function GET(request:NextRequest){
     const data=await response.json();
     if(!Array.isArray(data.elements)||data.remark)throw Error("incomplete");
     const items=parseProspectResults(data.elements,lat,lon,radius,limit);
-    const body={items,source:"OpenStreetMap · ODbL",center:{lat,lon,city:city+" - "+uf},radiusKm:radius,coverage:"partial",note:"Resultados de uma base colaborativa; não constituem um censo. Distâncias em linha reta. Município pode precisar de conferência."};
+    const body={items,source:"OpenStreetMap · ODbL",center:{lat,lon,city:city+" - "+uf},radiusKm:radius,coverage:"partial",note:"Resultados de uma base colaborativa; não constituem um censo. Distâncias em linha reta. Município e dados comerciais públicos precisam de conferência. Telefone informado não comprova WhatsApp nem autorização de contato."};
     storeProspect(key,body);
     return reply(body);
   }catch{return reply({error:"A consulta ao provedor geográfico falhou ou ficou incompleta. Nenhum resultado simulado foi retornado."},502);}
