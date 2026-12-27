@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {autonomousServiceOptions,simulateAutonomousService} from "../lib/proar-autonomous-simulation.ts";
 const service={id:"S1",name:"HIGIENIZAÇÃO 12.000 BTUS",value:180,status:"Ativo",estimatedMinutes:60};
 const variant={...service,id:"S2",name:"INSTALAÇÃO 9.000 BTUS",value:600,tablePrices:{Empresas:550},estimatedMinutes:120};
-const cfg={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:["S1"]},now=new Date("2026-12-26T20:00:00Z");
+const cfg={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:["S1"],serviceQualifications:[{serviceId:"S1",serviceType:"Higienização"}]},now=new Date("2026-12-26T20:00:00Z");
 test("selector refuses duplicate IDs, missing active status and unconfirmed prices in a selected table",()=>{
  const rows=autonomousServiceOptions([service,variant,{...service,id:"S3",status:""},{...service,id:"S4",estimatedMinutes:0},{...variant,id:"dup"},{...variant,id:"dup"}],"Empresas");
  assert.equal(rows.find(r=>r.id==="S1").price,null);
@@ -44,4 +44,11 @@ test("simulated replay recognizes one OS and rejects a cancelled OS without crea
  const cancelled=simulateAutonomousService(rows,cfg,"S1","os_cancelada",now);
  assert.equal(cancelled.result,"proar-ia:booking-review");assert.equal(cancelled.simulatedOrders,1);assert.equal(cancelled.handoff,true);assert.match(cancelled.confirmation,/OS cancelada antes da repetição/);
  assert.deepEqual(rows,before);assert.deepEqual(cfg,config);
+});
+
+test("simulator requires configured service competency before offering a schedule",()=>{
+ const unmapped={...cfg,serviceQualifications:[]};
+ assert.equal(simulateAutonomousService([service],unmapped,"S1","preco",now).result,"proar-ia:price");
+ const result=simulateAutonomousService([service],unmapped,"S1","agendamento",now);
+ assert.equal(result.result,"proar-ia:competency-review");assert.equal(result.handoff,true);assert.equal(result.simulatedOrders,null);
 });
