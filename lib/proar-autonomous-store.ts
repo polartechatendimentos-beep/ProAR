@@ -42,6 +42,7 @@ export async function commitAutonomousBooking(companyId:string,phone:string,even
   const revision=Number(storage.state._revision),payload={...validated,_revision:revision+1,_companyId:companyId,_updatedAt:new Date().toISOString()};
   const [current,latestSettings]=await Promise.all([readChat(companyId,phone,channel),chatSettings(companyId)]);
   if(!current||current.revision!==chat.revision||latestSettings.revision!==settings.revision||!await validPilot(current,latestSettings)||!autonomousAllowed(latestSettings,current,eventId,account,Date.now(),channel??"principal")||!sameAutonomousOffer(confirmedOffer(current,eventId,account),offer))throw Error("Atendimento ou configuração alterado.");
+  if(channel){const finalChat=await readChat(companyId,phone,channel);if(!finalChat||finalChat.revision!==current.revision||!sameAutonomousOffer(confirmedOffer(finalChat,eventId,account),offer))throw Error("Atendimento mudou antes da gravação.");}
   const result=storage.db.url===PRIMARY_DATABASE_URL
    ?await commitNeonOperationalState(storage.id,revision,payload,independentOperationalRows(companyId,payload,storage.state))
    :await (async()=>{const r=await databaseFetch(storage.url+"?id=eq."+encodeURIComponent(storage.id)+"&payload->>_revision=eq."+revision+"&select=payload",{method:"PATCH",headers:{...storage.headers,Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:payload._updatedAt})});if(!r.ok)throw Error("Gravação não confirmada.");const rows=await r.json();return Array.isArray(rows)&&rows.length===1?rows[0]?.payload:null;})();
