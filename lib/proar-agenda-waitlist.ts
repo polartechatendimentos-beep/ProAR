@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
-import type {ChatConversation,LocalChatSettings} from "./chatdesk-local.ts";
+import type {ChatConversation,ChatMessage,LocalChatSettings} from "./chatdesk-local.ts";
 import type {ActionState} from "./chatdesk-actions.ts";
-import {uniqueAppointmentCustomer} from "./chatdesk-actions.ts";
+import {uniqueAppointmentCustomer,prepareDeskAction} from "./chatdesk-actions.ts";
 import type {WhatsAppOrigin} from "./whatsapp-account-origin.ts";
 import {crmConversationOrigin} from "./proar-crm-evidence.ts";
 import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
@@ -9,9 +9,9 @@ import {autonomousServiceType} from "./proar-autonomous-config.ts";
 import type {FieldServiceType} from "./field-service-competencies.ts";
 import {contextualCatalog} from "./proar-attendance-commercial.ts";
 import {autonomousRegionalSlots} from "./proar-autonomous-regional-slots.ts";
-import {autonomousOrderNeedsReview,qualifiedAutonomousStaff,withinBusinessHours} from "./proar-autonomous-plan.ts";
+import {autonomousOrderNeedsReview,qualifiedAutonomousStaff,withinBusinessHours,offerAction,waitlistNotifyPhrase,sameAutonomousOffer,type AutonomousOffer} from "./proar-autonomous-plan.ts";
 import {validAgendaDate} from "./agenda-calendar.ts";
-export type AgendaWaitlistRequest={customerId:string;serviceId:string;service:string;serviceType:FieldServiceType;date:string;time:string|null;duration:number;address:string;price:number;table:string;origin:WhatsAppOrigin;sourceEventId:string;expiresAt:number};
+export type AgendaWaitlistRequest={customerId:string;serviceId:string;service:string;serviceType:FieldServiceType;date:string;time:string|null;duration:number;address:string;price:number;table:string;origin:WhatsAppOrigin;sourceEventId:string;notifyOnce?:true;expiresAt:number};
 export type AgendaWaitlistCheck={status:"waiting"|"available"|"review"|"expired";checkedAt:string;date?:string;time?:string;employeeId?:string;reason:string};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 /** No reservation. The result is internal evidence for a fresh offer; the
@@ -41,4 +41,50 @@ export function recordAgendaWaitlistCheck(chat:ChatConversation,check:AgendaWait
  const id="waitlist-check:"+createHash("sha256").update(JSON.stringify([task.id,check.status,check.date,check.time,check.employeeId])).digest("hex").slice(0,32);
  const event=check.status!=="waiting"&&!same&&!chat.messages.some(m=>m.id===id)&&chat.messages.length<1500?{id,direction:"event" as const,actor:"ProAR IA",at:check.checkedAt,text:note}:null;
  return {...chat,followUpTask:{...task,waitlistCheck:check,note:note.slice(0,300),dueAt:check.status==="available"&&!same?check.checkedAt:task.dueAt},messages:event?[...chat.messages,event]:chat.messages};
+}
+
+/** Consent is a separate explicit phrase, bound to the accepted original
+ * exchange. No promotion, no second notice, no reservation or ERP mutation. */
+export function planWaitlistOffer(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,origin:WhatsAppOrigin,now=new Date()){
+ const task=chat.followUpTask,w=task?.agendaWaitlist;
+ if(!task||!w?.notifyOnce||task.waitlistOfferId||chat.autonomousOffer||!settings.autonomous?.waitlistNotifyEnabled||!origin.accountNumber||chat.messages.length>=1499||!settings.botActivatedAt)return null;
+ const consent=chat.messages.find(m=>m.id===w.sourceEventId&&m.direction==="in");
+ const ordered=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),prompt=ordered.at(-3),ack=ordered.at(-1);
+ if(!consent||consent.text.trim().toUpperCase()!==waitlistNotifyPhrase||consent.hiddenLocally||consent.editedAt||consent.mediaKind||!Number.isFinite(Date.parse(consent.at))||Date.parse(consent.at)<=Date.parse(settings.botActivatedAt)||!prompt||prompt.direction!=="out"||prompt.actor!=="local-assistant"||prompt.assistantReplyKey!=="proar-ia:no-slot"||prompt.status!=="accepted"||!prompt.providerMessageId||!prompt.text.includes(waitlistNotifyPhrase)||prompt.hiddenLocally||prompt.editedAt||!ack?.text.includes("autorizou um único aviso"))return null;
+ const slot=checkAgendaWaitlist(state,settings,chat,origin,now);if(slot?.status!=="available"||!slot.date||!slot.time||!slot.employeeId)return null;
+ const h=createHash("sha256").update(JSON.stringify([chat.companyId,chat.phone,origin,task.id,slot.date,slot.time,slot.employeeId])).digest("hex");
+ const id=[h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");
+ const replyMessageId="waitlist-offer:"+task.id;
+ const offer:AutonomousOffer={...(chat.channelId?{channel:chat.channelId}:{}),id,replyMessageId,sourceEventId:w.sourceEventId,accountNumber:origin.accountNumber,instance:origin.instance,customerId:w.customerId,serviceId:w.serviceId,service:w.service,serviceType:w.serviceType,date:slot.date,time:slot.time,employeeId:slot.employeeId,duration:w.duration,address:w.address,price:w.price,table:w.table,expiresAt:Math.min(w.expiresAt,now.getTime()+20*60_000)};
+ if(offer.expiresAt<=now.getTime()+60_000)return null;
+ try{prepareDeskAction(state,offerAction(offer),id,now);}catch{return null;}
+ const text="Surgiu uma vaga para "+w.service+" em "+slot.date.split("-").reverse().join("/")+" às "+slot.time+". Valor: "+w.price.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})+". Local: "+w.address+". Ainda não está reservado. Funciona para você? Responda CONFIRMO O AGENDAMENTO se estiver tudo certo. Vou conferir a agenda novamente; a oferta vence em até 20 minutos.";
+ return {offer,text,slot};
+}
+export type WaitlistOfferPlan=NonNullable<ReturnType<typeof planWaitlistOffer>>;
+export function reserveWaitlistOffer(chat:ChatConversation,plan:WaitlistOfferPlan,origin:WhatsAppOrigin,now=new Date()){
+ const task=chat.followUpTask,offer=plan.offer;if(!task||task.waitlistOfferId||task.status!=="Pendente"||chat.autonomousOffer||chat.messages.some(m=>m.id===offer.replyMessageId)||offer.replyMessageId!=="waitlist-offer:"+task.id)return null;
+ const checked=recordAgendaWaitlistCheck(chat,plan.slot)||chat,at=now.toISOString();
+ const row:ChatMessage={id:offer.replyMessageId,direction:"out",actor:"local-assistant",origin,at,text:plan.text,assistantReplyKey:"proar-ia:offer",assistantDisposition:"continue",status:"processing"};
+ return {...checked,autonomousOffer:offer,updatedAt:at,followUpTask:{...checked.followUpTask!,waitlistOfferId:offer.replyMessageId},messages:[...checked.messages,row]};
+}
+/** Rebuild the pre-reservation inputs, requiring the exact pending row and
+ * no newly received or sent message, then recompute from current ERP. */
+export function waitlistOfferStillAllowed(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,plan:WaitlistOfferPlan,origin:WhatsAppOrigin,now=new Date()){
+ const task=chat.followUpTask,offer=plan.offer,id=offer.replyMessageId;
+ if(!task||!id||task.waitlistOfferId!==id||task.waitlistOfferOutcome||!sameAutonomousOffer(chat.autonomousOffer,offer)||offer.expiresAt<=now.getTime())return false;
+ const row=chat.messages.findLast(m=>m.direction==="in"||m.direction==="out");
+ if(!row||row.id!==id||row.status!=="processing"||row.text!==plan.text||row.actor!=="local-assistant"||row.origin?.channel!==origin.channel||row.origin.instance!==origin.instance||row.origin.accountNumber!==origin.accountNumber)return false;
+ const base={...chat,followUpTask:{...task},messages:chat.messages.filter(m=>m.id!==id)};delete base.autonomousOffer;delete base.followUpTask.waitlistOfferId;
+ const next=planWaitlistOffer(state,settings,base,origin,now);
+ return Boolean(next&&next.text===plan.text&&sameAutonomousOffer({...next.offer,expiresAt:offer.expiresAt},offer));
+}
+export function finishWaitlistOffer(chat:ChatConversation,plan:WaitlistOfferPlan,origin:WhatsAppOrigin,outcome:"accepted"|"unknown"|"blocked",providerId:string|undefined,now=new Date()){
+ const task=chat.followUpTask,id=plan.offer.replyMessageId,row=chat.messages.find(m=>m.id===id);
+ if(!task||task.waitlistOfferId!==id||task.waitlistOfferOutcome||!row||row.direction!=="out"||row.text!==plan.text||!["processing","dispatching"].includes(row.status||"")||row.origin?.channel!==origin.channel||row.origin.instance!==origin.instance||row.origin.accountNumber!==origin.accountNumber||outcome==="accepted"&&!providerId)return null;
+ const duplicates=outcome==="accepted"?chat.messages.filter(m=>m.id!==id&&(m.id===providerId||m.providerMessageId===providerId)):[];
+ if(duplicates.some(m=>m.direction!=="out"||m.text!==row.text||m.origin?.channel!==origin.channel||m.origin.instance!==origin.instance||m.origin.accountNumber!==origin.accountNumber))return null;
+ const at=now.toISOString(),accepted=outcome==="accepted";
+ const next={...chat,updatedAt:at,followUpTask:{...task,waitlistOfferOutcome:outcome,...(accepted?{status:"Concluída" as const,completedAt:at,completedBy:"system-cron"}:{}),note:accepted?"Aviso único de vaga aceito pelo WhatsApp; aguardar confirmação do cliente.":outcome==="blocked"?"Aviso de vaga bloqueado. Confira a solicitação sem reenviar.":"Envio sem confirmação. Confira o WhatsApp original; não reenviar automaticamente."},messages:chat.messages.filter(m=>!duplicates.includes(m)).map(m=>m.id===id?{...m,status:accepted?"accepted":outcome==="blocked"?"blocked-context":"unknown",...(accepted?{providerMessageId:providerId,...(duplicates[0]?.deliveryStatus?{deliveryStatus:duplicates[0].deliveryStatus}:{})}:{})}:m)};
+ return next;
 }
