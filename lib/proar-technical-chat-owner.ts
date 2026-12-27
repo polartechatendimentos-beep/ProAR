@@ -19,5 +19,5 @@ export function claimTechnicalChat(chat:ChatConversation|null,settings:LocalChat
  if(current)return current.reference===record.reference&&current.ownerKey===ownerKey&&current.botId===record.botId?chat:null;
  // Never steal a newer handoff or silently extend an expired protocol.
  if(chat.technicalRelayOwner?.reference===record.reference)return null;
- return {...chat,technicalRelayOwner:{reference:record.reference,ownerKey,name:staff.name,botId:record.botId,claimedAt:now,expiresAt:record.state.expiresAt},updatedAt:new Date(now).toISOString()};
+ return {...chat,technicalRelayOwner:{reference:record.reference,ownerKey,name:staff.name,botId:record.botId,handoffAt:chat.assistantHandoffAt!,claimedAt:now,expiresAt:record.state.expiresAt},updatedAt:new Date(now).toISOString()};
 }
