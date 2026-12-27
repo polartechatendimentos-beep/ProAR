@@ -17,3 +17,10 @@ test("audio and vision propagate only the safe quota classification",async()=>{
   assert.deepEqual(r,{kind,status:"quota_exhausted",passed:false});
  }
 });
+
+test("explicit credit or spending limit codes are classified as quota, not transient rate limit",async()=>{
+ for(const code of ["credit_balance_exhausted","organization_usage_limit_exceeded","organization_spend_limit_exceeded","project_spend_limit_exceeded","api_key_spend_limit_exceeded"]){
+  assert.equal(await openAiMediaFailure(response(code,"billing_error")),"quota_exhausted");
+ }
+ assert.equal(await openAiMediaFailure(response("rate_limit_exceeded","tokens")),"rate_limited");
+});

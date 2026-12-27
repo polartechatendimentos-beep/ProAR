@@ -69,3 +69,22 @@ test("explicit allowlisted service title works even without a hard-coded commerc
  const p=simulateAutonomousService([custom],cfg,"S1","preco",now);
  assert.equal(p.result,"proar-ia:price");assert.match(p.reply,/100,00/);
 });
+
+
+test("exact normalized duplicate names are blocked before authorizing services; even inactive legacy aliases are ambiguous",()=>{
+ const rows=[service,{...service,id:"S2",name:"higienizacao 12 000 btus",status:"Inativo"},{...service,id:"S3",name:"INSTALAÇÃO 18.000 BTUS"}];
+ const before=structuredClone(rows), options=autonomousServiceOptions(rows,"Padrão");
+ assert.deepEqual(options.filter(r=>["S1","S2"].includes(r.id)).map(r=>r.blockReason),["duplicate_title","duplicate_title"]);
+ assert.ok(options.filter(r=>["S1","S2"].includes(r.id)).every(r=>!r.selectable&&!r.bookingReady));
+ assert.equal(options.find(r=>r.id==="S3").selectable,true);
+ assert.throws(()=>simulateAutonomousService(rows,cfg,"S1","preco",now),/cadastro/);
+ assert.deepEqual(rows,before);
+});
+test("catalog explains missing prices, invalid IDs, inactive services and missing duration without inventing values",()=>{
+ const options=autonomousServiceOptions([{...service,id:"bad|id"},{...service,id:"inactive",name:"Desinstalação",status:"Inativo"},{...service,id:"no-price",name:"Reparo",value:0},{...service,id:"no-duration",name:"Inspeção",estimatedMinutes:0}],"Padrão");
+ assert.equal(options.find(r=>r.id==="bad|id").blockReason,"invalid_record");
+ assert.equal(options.find(r=>r.id==="inactive").blockReason,"inactive");
+ assert.equal(options.find(r=>r.id==="no-price").blockReason,"missing_price");
+ assert.equal(options.find(r=>r.id==="no-duration").blockReason,null);
+ assert.equal(options.find(r=>r.id==="no-duration").bookingReady,false);
+});
