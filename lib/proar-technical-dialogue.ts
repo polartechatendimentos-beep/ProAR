@@ -1,3 +1,4 @@
+import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
 import type {ChatMessage,ServiceIntake} from "./chatdesk-local.ts";
 import {catalogCodeLookup,codeQuestion,technicalLookupBrands} from "./proar-technical-code-lookup.ts";
 type Kind="frio"|"gelo"|"liga"|"ruido"|"erro"|"cheiro";
@@ -28,7 +29,7 @@ const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo","
 const code=/\b[a-z]{1,3}[-]?\d{1,3}\b/i;
 const statedCode=(q:string)=>code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
 function classify(text:string):Kind|null{
- const q=fold(text);
+ const q=normalizeAttendanceIntent(text);
  if(/\b(?:erro|codigo|falha)\b/.test(q)&&(/\b(?:ar|aparelho|visor|display|equipamento|split|condicionado)\b/.test(q)||statedCode(q)))return "erro";
  if(/\b(?:congel(?:a|ando|ou|ado)|formou gelo|cheio de gelo|com gelo|gelo na)\b/.test(q))return "gelo";
  if(/\b(?:nao liga|nao consigo ligar|liga e desliga|desliga sozinho|parou de ligar|apaga sozinho)\b/.test(q))return "liga";
@@ -75,7 +76,8 @@ function locationFields(text:string,step?:Step):LocationFields{
  return out;
 }
 function answers(step:Step,text:string,media?:string){
- const q=fold(text);
+ const folded=normalizeAttendanceIntent(text);
+ const q=["fluxo","gelo_codigo","codigo"].includes(step)&&/^(?:n|nn)[.! ]*$/.test(folded)?"nao":["fluxo","gelo_codigo"].includes(step)&&/^s[.! ]*$/.test(folded)?"sim":folded;
  if(unknown.test(q))return true;
  if(step==="cidade"||step==="bairro"){if(media)return false;const loc=locationFields(text,step);return step==="cidade"?Boolean(loc.city):Boolean(loc.district||loc.address);}
  if(media)return media==="foto"&&(step==="codigo"||step==="modelo"||step==="modelo_exato");
@@ -132,7 +134,7 @@ export function technicalDialogueCodeEvidence(turns:readonly EvidenceTurn[]){
 /** Treat short, consecutive technical fragments as one observed message for
  * planning only. Original messages stay intact, and the reply ID remains the
  * newest incoming event. Never merge separate intents, corrections or accounts. */
-const fragmentBlocked=(text:string)=>/\b(?:boleto|pix|nota fiscal|cobranca|preco|quanto|orcamento|garantia|contrato|licitacao|agendar|cancelar|atendente|humano|falar com|sair|parar|na verdade|corrigindo|retificando|queimad[oa]|fumaca|faisca|disjuntor|choque eletrico)\b/.test(fold(text))||isNewTechnicalCase(text);
+const fragmentBlocked=(text:string)=>/\b(?:boleto|pix|nota fiscal|cobranca|preco|quanto|orcamento|garantia|contrato|licitacao|agendar|cancelar|atendente|humano|falar com|sair|parar|na verdade|corrigindo|retificando|queimad[oa]|fumaca|faisca|disjuntor|choque eletrico)\b/.test(normalizeAttendanceIntent(text))||isNewTechnicalCase(text);
 function technicalFragment(text:string,step?:Step){
  if(!text.trim()||fragmentBlocked(text)||classify(text)||text.length>160||/\?$/.test(text.trim()))return false;
  const q=fold(text),location=locationFields(text,step);
@@ -191,7 +193,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  messages=mergeVerifiedTechnicalBursts(messages,eventId);
  const event=messages.find(m=>m.id===eventId&&m.direction==="in");
  if(!event||event.hiddenLocally||event.editedAt||!event.origin?.accountNumber||event.origin.channel!=="principal"||!event.origin.instance||now-Date.parse(event.at)>15*60_000||Date.parse(event.at)>now+60_000)return null;
- const q=fold(event.text);
+ const q=normalizeAttendanceIntent(event.text);
  if(/\b(?:fumaca|faisca|queimad[oa]|choque eletrico|disjuntor.*(?:desarm|cai)|fio.*derret)\w*\b/.test(q))return null;
  if(/\b(?:boleto|pix|nota fiscal|cobranca|quanto|preco|orcamento|garantia|licitacao|contrato|agendar|cancelar|atendente|humano|falar com)\b/.test(q))return null;
  const freshCase=isNewTechnicalCase(event.text);
@@ -226,7 +228,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  // stale intake from a previous equipment/visit.
  for(const turn of evidence){
   if(turn.step==="cidade"||turn.step==="bairro")continue;
-  const text=fold(turn.text);
+  const text=normalizeAttendanceIntent(turn.text);
   if(classify(turn.text)===kind&&/\b(?:desde|hoje|ontem|anteontem|(?:faz|ha)\s+(?:\d+|um|uma|dois|duas|tres)\s+(?:dias?|horas?|semanas?|mes(?:es)?|anos?))\b/.test(text))done.add("inicio");
   if(kind==="cheiro"&&/\b(?:cheiro de (?:mofo|umidade|esgoto|bolor)|cheirando mofo)\b/.test(text))done.add("tipo_cheiro");
   if(kind==="cheiro"&&classify(turn.text)===kind&&answers("momento_cheiro",turn.text))done.add("momento_cheiro");
@@ -240,7 +242,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  const referenceAlreadySent=!freshCase&&messages.slice(Math.max(0,newCaseBoundary),messages.indexOf(event)).slice(-16).some(m=>acceptedQuestion(m)&&sameOrigin(event,m)&&m.assistantReplyKey?.startsWith(keyPrefix+kind+":")&&m.text.includes("Pelo acervo técnico")&&now-Date.parse(m.at)<20*60_000);
  const document=codeContext.lookup?.status==="matched"&&!referenceAlreadySent
   ?"Pelo acervo técnico, o código "+codeContext.code+" nesse modelo indica: "+codeContext.lookup.answer+" Isso não confirma a causa do problema. Fonte: "+(codeContext.lookup.references[0]?.title||"manual do fabricante")+". ":"";
- if(kind==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(fold(anchor)))done.add("fluxo");
+ if(kind==="frio"&&/\b(?:so ventila|ventila mas nao gela|nao sai ar)\b/.test(normalizeAttendanceIntent(anchor)))done.add("fluxo");
  // Ask at most one question, then let staff evaluate; no repeated demands,
  // no speculative technical diagnosis, no unsafe customer tests.
  let next=steps[kind].find(step=>!done.has(step));
