@@ -1,7 +1,7 @@
 import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "./pdv-price-tables.ts";
 import {FIELD_SERVICE_TYPES,type FieldServiceType} from "./field-service-competencies.ts";
 export type AutonomousServiceQualification={serviceId:string;serviceType:FieldServiceType};
-export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[];rescheduleEnabled?:boolean;waitlistEnabled?:boolean;waitlistNotifyEnabled?:boolean;quoteConversionEnabled?:boolean};
+export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[];rescheduleEnabled?:boolean;waitlistEnabled?:boolean;waitlistNotifyEnabled?:boolean;quoteConversionEnabled?:boolean;serviceStatusNotifyEnabled?:boolean};
 export const defaultAutonomousConfig:AutonomousConfig={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:[]};
 export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
  if(raw===undefined)return defaultAutonomousConfig;
