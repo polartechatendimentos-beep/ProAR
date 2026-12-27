@@ -5,6 +5,8 @@ import { tenantEvolutionAutomationEnabled } from "../../../../lib/evolution-tena
 import { dispatchEvolutionJob, evolutionJobId, evolutionJobPrefix } from "../../../../lib/evolution-jobs";
 
 import { runPilotFollowUp } from "../../../../lib/chatdesk-follow-up";
+import {runServiceStatusPilot} from "../../../../lib/proar-service-status-pilot-store";
+import {chatSettings} from "../../../../lib/chatdesk-store";
 import { onTheWayNotices } from "../../../../lib/on-the-way-notice";
 
 export const runtime = "nodejs";
@@ -14,7 +16,7 @@ export async function GET(request: NextRequest) {
   if (process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED !== "true") return NextResponse.json({ enabled: false });
   const started = Date.now();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, deferred: false };
+  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, serviceStatus:0, deferred: false };
   try {
     const cursorResponse = await supabaseRest("proar_state?select=payload&id=eq.evolution-cron-cursor&limit=1");
     if (!cursorResponse.ok) throw new Error("Fila indisponível.");
@@ -59,6 +61,8 @@ export async function GET(request: NextRequest) {
             rows.forEach(row => attempted.add(row.id));
             if (rows.length < 1000) break;
           }
+          let pilotRecipient="";
+          if(process.env.PROAR_SERVICE_STATUS_PILOT_ENABLED==="true"&&Date.now()-started<55000&&summary.accepted+summary.unknown<20){try{const settings=await chatSettings(company.id);if(settings.autonomous?.serviceStatusNotifyEnabled&&settings.botTestPhone){pilotRecipient=settings.botTestPhone;const result=await runServiceStatusPilot(company.id,settings,attempted,started+80000);if(result==="accepted"){summary.accepted++;summary.serviceStatus++;}if(result==="unknown")summary.unknown++;}}catch{summary.errors++;}}
           let companySent = 0;
           for (const reminder of reminders) {
             if (Date.now() - started > 80000 || summary.accepted + summary.unknown >= 20) { await saveCursor(company.id); summary.deferred = true; return NextResponse.json(summary); }
@@ -82,6 +86,7 @@ export async function GET(request: NextRequest) {
           if (process.env.PROAR_ON_THE_WAY_NOTICE_ENABLED === "true") {
             let noticesSent = 0;
             for (const notice of onTheWayNotices(state, String(company.trade_name || company.legal_name || ""))) {
+              if(pilotRecipient&&notice.to===pilotRecipient)continue;
               if (Date.now() - started > 80000 || summary.accepted + summary.unknown >= 20) { await saveCursor(company.id); summary.deferred = true; return NextResponse.json(summary); }
               if (noticesSent >= 10) break;
               if (attempted.has(evolutionJobId(company.id, notice.sourceId))) continue;
