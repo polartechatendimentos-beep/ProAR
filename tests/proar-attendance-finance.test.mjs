@@ -18,7 +18,7 @@ test("exact ownership and evidenced reconciliation only; no bank or fiscal secre
 test("false payment status, mismatched ownership, legacy and reversed settlement are not confirmations",()=>{
  const s=fixture();s.moduleRecords.Financeiro[0].customerId="C2";assert.equal(consult(s).titles.length,0);assert.equal(consult(s).status,"needs_review");
  const p=fixture();Object.assign(p.moduleRecords.Financeiro[0],{settlementHistory:[],settledValue:180});assert.equal(consult(p).titles[0].state,"review");
- const r=fixture(),t=r.moduleRecords.Financeiro[0];Object.assign(t,{status:"Em aberto",settledValue:0,reversalHistory:[{id:"REV-1",settlementId:"OP-1"}]});r.moduleRecords["Razão financeiro"].push({id:"REV-FIN-1-REV-1",titleId:"FIN-1",reversesMovementId:movement.id,accountId:"BANK-1",signedValue:-180});assert.equal(consult(r).titles[0].state,"open");assert.equal(consult(r).titles[0].balanceCents,180);
+ const r=fixture(),t=r.moduleRecords.Financeiro[0];Object.assign(t,{status:"Em aberto",settledValue:0,reversalHistory:[{id:"REV-1",settlementId:"OP-1"}]});r.moduleRecords["Razão financeiro"].push({id:"REV-FIN-1-REV-1",titleId:"FIN-1",reversesMovementId:movement.id,accountId:"BANK-1",signedValue:-180});assert.equal(consult(r).titles[0].state,"open");assert.equal(consult(r).titles[0].balanceCents,18000);
  const denied=attendanceFinanceContext(fixture(),phone,{finance:false,fiscal:false},now);assert.deepEqual(denied.titles,[]);assert.deepEqual(denied.fiscal,[]);
  assert.equal(financeQuestion("Já paguei, segue comprovante"),"payment");assert.equal(financeQuestion("Segunda via do boleto"),"second-copy");assert.equal(financeQuestion("nota fiscal"),"invoice");
 });
