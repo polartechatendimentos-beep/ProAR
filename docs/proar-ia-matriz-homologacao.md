@@ -56,8 +56,8 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 48 | Agendar após aceite explícito. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
 | 49 | Reagendar mesma OS autorizada. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
 | 50 | Lista de espera por vaga. | C | proar-agenda-waitlist / waitlist-store / autonomous-continuity | Aviso único em piloto com 1.800 testes aprovados; homologação do transporte; não reserva sem aceite |
-| 51 | Lembrete de agendamento. | P | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
-| 52 | Confirmar presença. | P | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
+| 51 | Lembrete de agendamento. | V | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Piloto de lembrete no número original e aceite por job escopado; CI e homologação por número |
+| 52 | Confirmar presença. | V | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
 | 53 | Avisar técnico a caminho com status real. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
 | 54 | Consultar status da OS. | V | proar-attendance-execution / ia-context | Consulta e rascunho verificado, não resposta autônoma em todos os casos |
 | 55 | Avisar pendência de peças. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
@@ -107,4 +107,4 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 99 | Isolar empresas e permissões. | C | whatsapp-channel-routing-regression / tenant checks / permission checks | Validação autenticada com perfis separados e tenant de teste |
 | 100 | Relatório de oportunidades para reduzir atendimento manual. | C | proar-ia-resolution / proar-autonomous-audit / proar-attendance-supervision | Medir dados reais após ativação; 90% é meta, ainda não comprovada |
 
-Contagem provisória: 74 implementados com evidência de código/teste; 20 parciais; 6 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
+Contagem provisória: 74 implementados com evidência de código/teste; 18 parciais; 8 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
