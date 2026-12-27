@@ -314,3 +314,23 @@ test("additional account price, exact offer and ERP proof remain isolated; defau
  assert.throws(()=>prepareConfirmedAutonomousBooking(f.state,f.settings,wrong,valid,now(3)),/Configuração/);
  assert.deepEqual(f.state.serviceOrders,[]);
 });
+
+import {checkAgendaWaitlist,recordAgendaWaitlistCheck} from "../lib/proar-agenda-waitlist.ts";
+test("periodic waitlist observes freed exact slot and creates one internal alert, without reservation",()=>{
+ const f=fixture();f.settings.autonomous.waitlistEnabled=true;f.settings.botTestPhone=phone;
+ f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const a=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);accepted(f,"b",b,3,{deliveryStatus:"delivered"});f.chat.followUpTask=b.waitlistTask;
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(4)).status,"waiting");
+ f.state.serviceOrders=[];
+ const slot=checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(5));
+ assert.equal(slot.status,"available");assert.equal(slot.date,"2026-12-28");assert.equal(slot.time,"08:00");assert.equal(f.state.serviceOrders.length,0);
+ const updated=recordAgendaWaitlistCheck(f.chat,slot);
+ assert.equal(updated.messages.at(-1).direction,"event");assert.equal(updated.followUpTask.waitlistCheck.status,"available");assert.equal(recordAgendaWaitlistCheck(updated,slot),null);
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,{...f.chat,optOut:true},origin,now(6)),null);
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,{...origin,instance:"other"},now(6)),null);
+ const changed=structuredClone(f.chat);changed.messages.push({id:"later",direction:"in",text:"Não quero esse dia",origin,at:now(6).toISOString()});
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,changed,origin,now(7)).status,"review");
+ f.state.moduleRecords.Serviços[0].value=200;
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(8)).status,"review");
+});
