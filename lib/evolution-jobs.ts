@@ -97,3 +97,14 @@ export async function evolutionSendHistory(companyId: string) {
   const rows = await response.json() as { payload: Record<string, unknown> }[];
   return rows.filter(row => row.payload?.companyId === companyId).map(({ payload }) => ({ status: payload.status, recipient: payload.recipient, createdAt: payload.createdAt, error: payload.error }));
 }
+
+/** Atomic alias claim: the previous scheduler's unscoped source must remain
+ * blocked even if the verified-account pilot is disabled later. This record
+ * is a suppression marker, never provider acceptance or delivery. */
+export async function reserveLegacyEvolutionSource(companyId:string,legacySourceId:string,verifiedSourceId:string,to:string){
+ if(!companyId||!legacySourceId||!verifiedSourceId||! /^55\d{10,11}$/.test(to))return false;
+ const db=await resolveTenantDb(companyId);if(!db.url||!db.key)return false;
+ const id=evolutionJobId(companyId,legacySourceId),at=new Date().toISOString();
+ const response=await databaseFetch(db.url+"/rest/v1/proar_state?on_conflict=id",{method:"POST",headers:{...tenantHeaders(db.key),Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({id,payload:{companyId,sourceId:legacySourceId,verifiedSourceId,status:"reserved-verified",recipient:"••••"+to.slice(-4),createdAt:at},updated_at:at})});
+ if(!response.ok)return false;const rows=await response.json();return Array.isArray(rows)&&rows.length===1&&rows[0]?.id===id;
+}
