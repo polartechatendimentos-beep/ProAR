@@ -6,7 +6,7 @@ const account="551721222806",phone="5517999990000",companyId="simulation-only",a
 const origin={channel:"principal",instance:"simulation-only",accountNumber:account},start=Date.parse("2026-12-26T20:00:00Z");
 const now=(offset=0)=>new Date(start+offset*1000);
 const service={id:"S1",name:"HIGIENIZAÇÃO 12.000 BTUS",value:180,status:"Ativo",estimatedMinutes:60};
-const fixture=()=>({state:{customers:[{id:"C1",name:"CLIENTE FICTÍCIO",phone,address,status:"Ativo"}],serviceOrders:[],moduleRecords:{Serviços:[{...service}],Funcionários:[{id:"T1",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00"}]}},settings:{companyId,revision:1,companyName:"Simulação",greeting:"",botEnabled:true,botActivatedAt:now().toISOString(),autonomous:{enabled:true,bookingEnabled:true,table:"Padrão",serviceIds:["S1"]},businessHours:[1,2,3,4,5].map(day=>({day,opens:"08:00",closes:"16:00"}))},chat:{companyId,phone,name:"CLIENTE FICTÍCIO",sector:"Comercial",stage:"Novo contato",assignee:"",revision:1,botPaused:false,optOut:false,messages:[],requests:[],updatedAt:now().toISOString()}});
+const fixture=()=>({state:{customers:[{id:"C1",name:"CLIENTE FICTÍCIO",phone,address,status:"Ativo"}],serviceOrders:[],moduleRecords:{Serviços:[{...service}],Funcionários:[{id:"T1",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00",serviceCompetencies:["Higienização"]}]}},settings:{companyId,revision:1,companyName:"Simulação",greeting:"",botEnabled:true,botActivatedAt:now().toISOString(),autonomous:{enabled:true,bookingEnabled:true,table:"Padrão",serviceIds:["S1"],serviceQualifications:[{serviceId:"S1",serviceType:"Higienização"}]},businessHours:[1,2,3,4,5].map(day=>({day,opens:"08:00",closes:"16:00"}))},chat:{companyId,phone,name:"CLIENTE FICTÍCIO",sector:"Comercial",stage:"Novo contato",assignee:"",revision:1,botPaused:false,optOut:false,messages:[],requests:[],updatedAt:now().toISOString()}});
 function inbound(f,id,text,seconds,extra={}){
  f.chat.messages.push({id,direction:"in",text,at:now(seconds).toISOString(),origin,...extra});
  return planAutonomousReply(f.state,f.settings,f.chat,id,account,now(seconds));
@@ -93,7 +93,7 @@ test("legacy UUID and natural confirmation both require accepted reply and sourc
 test("same id with altered terms is not the offer that the customer confirmed",()=>{
  const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
  assert.ok(sameAutonomousOffer(structuredClone(p.offer),p.offer));
- for(const [key,value] of Object.entries({price:181,address:"Outro local",duration:120,date:"2026-12-29",time:"09:00",employeeId:"T2",serviceId:"S2",service:"Outro Serviço",table:"Empresas",sourceEventId:"another",instance:"another",accountNumber:"5517999998888",customerId:"C2",expiresAt:p.offer.expiresAt+1000})){
+ for(const [key,value] of Object.entries({price:181,address:"Outro local",duration:120,date:"2026-12-29",time:"09:00",employeeId:"T2",serviceId:"S2",service:"Outro Serviço",table:"Empresas",serviceType:"Manutenção corretiva",sourceEventId:"another",instance:"another",accountNumber:"5517999998888",customerId:"C2",expiresAt:p.offer.expiresAt+1000})){
   assert.equal(sameAutonomousOffer({...p.offer,[key]:value},p.offer),false,key);
  }
 });
@@ -214,4 +214,32 @@ test("numbered alternative choice selects a fresh offer, not a confirmed booking
  }
  f.chat=structuredClone(before);
  assert.equal(inbound(f,"b","1",1202),null);
+});
+
+test("automated scheduling requires explicit service mapping and a qualified available employee",()=>{
+ const request="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ const unmapped=fixture();delete unmapped.settings.autonomous.serviceQualifications;
+ const pending=inbound(unmapped,"a",request,0);assert.equal(pending.key,"proar-ia:competency-review");assert.equal(pending.handoff,true);assert.equal(pending.offer,undefined);
+ const quote=fixture();delete quote.settings.autonomous.serviceQualifications;
+ assert.equal(inbound(quote,"a","Qual o valor de higienização 12.000 BTUs?",0).key,"proar-ia:price");
+ const f=fixture();
+ f.state.moduleRecords["Funcionários"].push({id:"T2",name:"AAA NÃO QUALIFICADO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00",serviceCompetencies:["Instalação / infraestrutura"]});
+ const p=inbound(f,"a",request,0);assert.equal(p.offer.employeeId,"T1");assert.equal(p.offer.serviceType,"Higienização");
+ accepted(f,"a",p,1);inbound(f,"b","Confirmo",2);
+ f.state.moduleRecords["Funcionários"][0].serviceCompetencies=[];
+ assert.throws(()=>prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,p.offer,now(2)),/Competência do técnico/);
+ assert.equal(f.state.serviceOrders.length,0);
+ const g=fixture();const q=inbound(g,"a",request,0);accepted(g,"a",q,1);inbound(g,"b","Confirmo",2);
+ g.settings.autonomous.serviceQualifications=[{serviceId:"S1",serviceType:"Instalação / infraestrutura"}];
+ assert.throws(()=>prepareConfirmedAutonomousBooking(g.state,g.settings,g.chat,q.offer,now(2)),/Competência exigida/);
+ assert.equal(g.state.serviceOrders.length,0);
+});
+test("missing capability and duplicate employee identity do not silently assign technicians",()=>{
+ const request="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ for(const change of ["empty","wrong","duplicate"]){const f=fixture(),staff=f.state.moduleRecords["Funcionários"];
+  if(change==="empty")staff[0].serviceCompetencies=[];
+  if(change==="wrong")staff[0].serviceCompetencies=["Manutenção corretiva"];
+  if(change==="duplicate")staff.push({...staff[0],id:"DUPLICATE"});
+  const result=inbound(f,"a",request,0);assert.equal(result.offer,undefined);assert.equal(result.key,"proar-ia:no-slot");
+ }
 });
