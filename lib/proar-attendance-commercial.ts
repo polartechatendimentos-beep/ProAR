@@ -6,7 +6,10 @@ export type ContextCatalogRow={id:string;name:string;kind:"Produto"|"Serviço";u
 export type CommercialSeed={relevant:boolean;query:string;quantity:string};
 export function commercialSeed(text:string):CommercialSeed{
  const q=norm(text);
- if(!/\b(?:preco|valor|quanto|orcamento|cotacao|comprar|venda|vende|tem|disponivel|estoque|material|insumo)\b/.test(q))return {relevant:false,query:"",quantity:"1"};
+ const capacityQuestion=/\b(?:quantos?\s+btus?|qual\s+(?:a\s+)?capacidade|dimensionamento|qual\s+ar\s+condicionado\s+(?:ideal|para))\b/.test(q);
+ if(!capacityQuestion&&!/\b(?:preco|valor|quanto|orcamento|cotacao|comprar|venda|vende|tem|disponivel|estoque|material|insumo)\b/.test(q))return {relevant:false,query:"",quantity:"1"};
+ // A sizing question opens the estimation tool instead of preselecting a product before the room data is confirmed.
+ if(capacityQuestion&&!/\b(?:preco|valor|orcamento|cotacao|comprar|estoque)\b/.test(q))return {relevant:true,query:"",quantity:"1"};
  const services=[["desinstalacao",/\b(desinstalacao|retirada|remocao|desinstalar)\b/],["higienizacao",/\b(higienizacao|higienizar|limpeza)\b/],["instalacao",/\b(instalacao|instalar)\b/],["manutencao",/\b(manutencao|conserto|reparo)\b/],["pmoc",/\bpmoc\b/],["cobre",/\bcobre\b/],["isolamento",/\bisolamento\b/],["capacitor",/\bcapacitor\b/],["ar condicionado",/\bar condicionado\b/]];
  const matches=services.filter(([,regex])=>(regex as RegExp).test(q));
  // "instalação" in "desinstalação" is not treated as the same service.

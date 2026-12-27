@@ -20,3 +20,13 @@ export function capacityDraft(result:CapacityResult,confirmed:boolean){
  const label=result.low===result.high?result.high.toLocaleString("pt-BR"):result.low.toLocaleString("pt-BR")+" a "+result.high.toLocaleString("pt-BR");
  return "Pelas informações do ambiente, a estimativa inicial é de cerca de "+label+" BTU/h. "+result.notice;
 }
+
+/** Only a catalog search hint for a confirmed preliminary load, not a sale or
+ * equipment recommendation. Do not extrapolate outside the assessed room.
+ * These are search terms for common classes; actual product records decide
+ * what exists and the final selection still requires an installation review. */
+export function capacityCatalogSearch(result:CapacityResult,confirmed:boolean):{capacity:number;query:string}|null{
+ if(!confirmed||result.status!=="preliminary"||!Number.isFinite(result.low)||!Number.isFinite(result.high)||result.low<=0||result.low>result.high||result.high>30000)return null;
+ const capacity=[9000,12000,18000,24000,30000].find(n=>n>=result.high);
+ return capacity?{capacity,query:"ar condicionado "+capacity}:null;
+}

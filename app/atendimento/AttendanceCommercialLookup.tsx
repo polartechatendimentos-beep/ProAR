@@ -26,20 +26,20 @@ function AttendanceCommercialLookupInner({companyId,channel,accountNumber,phone,
  const chosenPayment=paymentChoice!==""?paymentOptions[Number(paymentChoice)]:undefined;
  const multiDraft=baseDraft?(chosenPayment?baseDraft+"\nCondição selecionada: "+commercialPaymentLabel(chosenPayment)+". Pagamento não realizado; vencimentos sujeitos à confirmação quando aplicáveis.":baseDraft):null;
  function clear(){pending.current?.abort();pending.current=null;setRows([]);setSelected("");setConfirmed(false);setNotice("");setBusy(false);}
- async function search(term=query,qty=quantity,priceTable=table){
+ async function search(term=query,qty=quantity,priceTable=table,equipmentSearch=false){
   clear();if(term.trim().length<2)return;
   const controller=new AbortController();pending.current=controller;setBusy(true);
   try{const params=new URLSearchParams({companyId,channel,accountNumber,phone,eventId,query:term,quantity:qty,table:priceTable});
    const r=await fetch("/api/atendimento/ia-catalog?"+params,{cache:"no-store",headers:{"X-Proar-Company-ID":companyId},signal:controller.signal});const data=await r.json();
    if(!r.ok)throw Error(data.error||"Consulta indisponível.");if(pending.current!==controller||controller.signal.aborted)return;
-   setRows(data.rows??[]);setNotice(data.rows?.length?data.notice:"Nenhuma correspondência disponível ao seu perfil. Ajuste o termo ou código.");
+   const results:ContextCatalogRow[]=Array.isArray(data.rows)?data.rows:[];const visible=equipmentSearch?results.filter(r=>r.kind==="Produto"):results;setRows(visible);setNotice(visible.length?data.notice:equipmentSearch?"Nenhum produto correspondente nesta classe. Confira o catálogo ou encaminhe para avaliação.":"Nenhuma correspondência disponível ao seu perfil. Ajuste o termo ou código.");
   }catch(e){if(pending.current===controller&&!controller.signal.aborted)setNotice(e instanceof Error?e.message:"Consulta indisponível.");}
   finally{if(pending.current===controller){pending.current=null;setBusy(false);}}
  }
  // Prefill and consult detected product/service once per verified conversation event.
  useEffect(()=>{if(seed.query)void search(seed.query,seed.quantity,"Padrão");return()=>pending.current?.abort();},[]); 
  const row=rows.find(r=>r.id===selected),draft=row?commercialDraft(row,confirmed):null,money=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
- return <details className={styles.copilot}><summary>Consulta de preços, estoque e orçamentos</summary><AttendanceSavedQuotes companyId={companyId} channel={channel} accountNumber={accountNumber} phone={phone} eventId={eventId} canDraft={canDraft} onDraft={onDraft}/><AttendanceCapacityEstimate key={[companyId,channel,accountNumber,phone,eventId].join(":")} canDraft={canDraft} onDraft={onDraft}/><form className={styles.trainingForm} onSubmit={e=>{e.preventDefault();void search();}}>
+ return <details className={styles.copilot}><summary>Consulta de preços, estoque e orçamentos</summary><AttendanceSavedQuotes companyId={companyId} channel={channel} accountNumber={accountNumber} phone={phone} eventId={eventId} canDraft={canDraft} onDraft={onDraft}/><AttendanceCapacityEstimate key={[companyId,channel,accountNumber,phone,eventId].join(":")} canDraft={canDraft} onDraft={onDraft} onCatalogSearch={term=>{setQuery(term);setQuantity("1");void search(term,"1",table,true);}}/><form className={styles.trainingForm} onSubmit={e=>{e.preventDefault();void search();}}>
  <label className={styles.trainingField}>Produto ou serviço<input value={query} maxLength={100} onChange={e=>{clear();setQuery(e.target.value);}} placeholder="Nome ou código cadastrado"/></label>
  <label className={styles.trainingField}>Quantidade<input value={quantity} inputMode="decimal" onChange={e=>{clear();setQuantity(e.target.value.replace(",","."));}}/></label>
  <label className={styles.trainingField}>Tabela<select value={table} onChange={e=>{clear();resetQuote();setTable(e.target.value as BudgetPriceTable);}}>{BUDGET_PRICE_TABLES.map(t=><option key={t}>{t}</option>)}</select></label>
