@@ -1,75 +1,109 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { databaseFetch, masterDatabaseConfig } from "../../../lib/supabase-rest";
+import { databaseFetch, masterDatabaseConfig, supabaseRest } from "../../../lib/supabase-rest";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
-import { budgetLinkId, budgetLinkPayload, decideBudget, type BudgetLinkPayload } from "../../../lib/budget-link";
+import { budgetLinkId, budgetLinkPayload, budgetVersion, checkBudgetSnapshot, currentPublicBudget, decideBudget, type BudgetLinkPayload } from "../../../lib/budget-link";
+import { loadAutonomousState } from "../../../lib/proar-autonomous-store";
+import { commitJsonState } from "../../../lib/state-commit";
 
-const headers = (key: string) => ({ apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" });
-const brazilDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-const publicView = (payload: BudgetLinkPayload) => { const { companyId: _c, budgetId: _b, version: _v, ...rest } = payload; void _c; void _b; void _v; return rest; };
-
-async function byToken(url: string, key: string, token: string) {
-  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
-  const response = await databaseFetch(`${url}/rest/v1/proar_state?id=like.budgetlink-*&payload->>token=eq.${encodeURIComponent(token)}&select=id,payload`, { headers: headers(key), cache: "no-store" }).catch(() => null);
-  if (!response?.ok) return null;
-  const rows = await response.json() as { id: string; payload: BudgetLinkPayload }[];
-  return rows[0] ?? null;
+const headers=(key:string)=>({apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json"});
+const brazilDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
+const publicView=(payload:BudgetLinkPayload)=>{const {companyId:_c,budgetId:_b,revision:_r,...rest}=payload;void _c;void _b;void _r;return rest;};
+const validId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
+type Stored={id:string;payload:BudgetLinkPayload};
+const cast=(p:BudgetLinkPayload)=>p as unknown as Record<string,unknown>;
+async function fetchRows(url:string,key:string,query:string){
+ const response=await databaseFetch(url+"/rest/v1/proar_state?"+query,{headers:headers(key),cache:"no-store"});
+ if(!response.ok)throw Error("Base de orçamentos indisponível.");
+ const rows=await response.json();if(!Array.isArray(rows))throw Error("Base de orçamentos indisponível.");
+ return rows as Stored[];
 }
-const save = (url: string, key: string, id: string, payload: BudgetLinkPayload) => databaseFetch(`${url}/rest/v1/proar_state?on_conflict=id`, { method: "POST", headers: { ...headers(key), Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ id, payload, updated_at: new Date().toISOString() }) });
-
-/** Público com ?token= (cliente) ou autenticado com ?list=1 (respostas da empresa). */
-export async function GET(request: NextRequest) {
-  const { url, key } = masterDatabaseConfig();
-  if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503 });
-  if (request.nextUrl.searchParams.get("list") === "1") {
-    const auth = requirePermission(request, "comercial.editar");
-    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-    const scope = sessionCompany(auth.session);
-    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
-    const prefix = budgetLinkId(scope.companyId, "").replace(/budget$/, "");
-    const response = await databaseFetch(`${url}/rest/v1/proar_state?id=like.${encodeURIComponent(prefix)}*&select=payload`, { headers: headers(key), cache: "no-store" });
-    if (!response.ok) return NextResponse.json({ error: "Não foi possível ler as respostas." }, { status: 502 });
-    const rows = await response.json() as { payload: BudgetLinkPayload }[];
-    return NextResponse.json({ links: rows.map(row => ({ budgetId: row.payload.budgetId, token: row.payload.token, version: row.payload.version, decision: row.payload.decision ?? null })) });
+async function byToken(url:string,key:string,token:string){
+ if(!/^[A-Za-z0-9_-]{20,80}$/.test(token))return null;
+ const rows=await fetchRows(url,key,"id=like.budgetlink-*&payload->>token=eq."+encodeURIComponent(token)+"&select=id,payload&limit=2");
+ const row=rows.length===1?rows[0]:null;
+ return row&&validId(row.payload?.companyId)&&validId(row.payload?.budgetId)&&row.id===budgetLinkId(row.payload.companyId,row.payload.budgetId)&&row.payload.token===token?row:null;
+}
+async function companyIdentity(companyId:string){
+ const res=await supabaseRest("proar_companies?select=id,status,legal_name,trade_name,cnpj,phone&id=eq."+encodeURIComponent(companyId)+"&limit=2");
+ const rows=res.ok?await res.json():null;const company=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+ if(company?.id!==companyId||company.status!=="active"||!(company.trade_name||company.legal_name))throw Error("Empresa indisponível.");
+ return {id:companyId,name:String(company.trade_name||company.legal_name),phone:company.phone?String(company.phone).slice(0,30):undefined,cnpj:company.cnpj?String(company.cnpj).slice(0,30):undefined};
+}
+async function liveBudget(companyId:string,budgetId:string){
+ const {state}=await loadAutonomousState(companyId);
+ return currentPublicBudget(state.moduleRecords["Orçamentos"]||[],state.customers,budgetId,brazilDay());
+}
+function roleAllowed(session: {entitledModules?:unknown;role:string}){
+ return (!Array.isArray(session.entitledModules)||session.entitledModules.includes("Orçamentos"))&&!/^(tecnico|prestador)/.test(session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
+}
+async function save(url:string,key:string,id:string,previous:BudgetLinkPayload|null,payload:BudgetLinkPayload){
+ return commitJsonState(databaseFetch,url,headers(key),id,previous?cast(previous):null,cast(payload));
+}
+/** Every link is scoped to a saved tenant budget, not client-submitted prices. */
+export async function GET(request:NextRequest){
+ const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
+ try{
+  if(request.nextUrl.searchParams.get("list")==="1"){
+   const auth=requirePermission(request,"comercial.editar");
+   if(!auth.ok)return reply({error:auth.error},auth.status);
+   if(!roleAllowed(auth.session))return reply({error:"Sem permissão para orçamentos."},403);
+   const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
+   const prefix=budgetLinkId(scope.companyId,"").replace(/budget$/,"");
+   const rows=await fetchRows(url,key,"id=like."+encodeURIComponent(prefix)+"*&select=id,payload");
+   const {state}=await loadAutonomousState(scope.companyId);
+   const links=rows.flatMap(({id,payload:p})=>{
+    if(p?.companyId!==scope.companyId||!validId(p.budgetId)||id!==budgetLinkId(scope.companyId,p.budgetId))return [];
+    const records=(state.moduleRecords["Orçamentos"]||[]).filter(b=>b.id===p.budgetId);
+    if(records.length!==1||budgetVersion(records[0])!==p.version)return [];
+    return [{budgetId:p.budgetId,token:p.token,version:p.version,decision:p.decision?.version===p.version?p.decision:null}];
+   });
+   return reply({links});
   }
-  const token = request.nextUrl.searchParams.get("token")?.trim() || "";
-  if (token.length < 20) return NextResponse.json({ error: "Link de orçamento inválido." }, { status: 400 });
-  const row = await byToken(url, key, token);
-  return row ? NextResponse.json({ budget: publicView(row.payload), today: brazilDay() }) : NextResponse.json({ error: "Orçamento não encontrado ou link desativado." }, { status: 404 });
+  const row=await byToken(url,key,request.nextUrl.searchParams.get("token")?.trim()||"");
+  if(!row)return reply({error:"Orçamento não encontrado ou link desativado."},404);
+  await companyIdentity(row.payload.companyId);
+  const record=await liveBudget(row.payload.companyId,row.payload.budgetId);
+  checkBudgetSnapshot(row.payload,record);
+  return reply({budget:publicView(row.payload),today:brazilDay()});
+ }catch{return reply({error:"Orçamento indisponível ou atualizado. Solicite o link vigente à empresa."},409);}
 }
-
-/** Empresa publica (ou atualiza) o link de um orçamento. */
-export async function PUT(request: NextRequest) {
-  const auth = requirePermission(request, "comercial.editar");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  const { url, key } = masterDatabaseConfig();
-  if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503 });
-  const body = await request.json().catch(() => null) as { budget?: Record<string, unknown>; companyName?: string; companyPhone?: string } | null;
-  if (!body?.budget?.id) return NextResponse.json({ error: "Orçamento inválido." }, { status: 400 });
-  const scope = sessionCompany(auth.session);
-  if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
-  const id = budgetLinkId(scope.companyId, body.budget.id);
-  const current = await databaseFetch(`${url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`, { headers: headers(key), cache: "no-store" });
-  const previous = current.ok ? ((await current.json()) as { payload?: BudgetLinkPayload }[])[0]?.payload ?? null : null;
-  const payload = budgetLinkPayload(body.budget, { id: String(scope.companyId), name: String(body.companyName || "Empresa"), phone: body.companyPhone ? String(body.companyPhone).slice(0, 30) : undefined }, previous?.token || randomBytes(24).toString("base64url"), previous);
-  const saved = await save(url, key, id, payload);
-  return saved.ok ? NextResponse.json({ saved: true, token: payload.token, decision: payload.decision ?? null }) : NextResponse.json({ error: "Não foi possível publicar o link." }, { status: 502 });
+export async function PUT(request:NextRequest){
+ const auth=requirePermission(request,"comercial.editar");if(!auth.ok)return reply({error:auth.error},auth.status);
+ if(!roleAllowed(auth.session))return reply({error:"Sem permissão para orçamentos."},403);
+ const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
+ const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
+ const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>}|null;
+ if(!body?.budget||!validId(body.budget.id))return reply({error:"Orçamento inválido."},422);
+ try{
+  const company=await companyIdentity(scope.companyId),record=await liveBudget(scope.companyId,body.budget.id);
+  if(budgetVersion(record)!==budgetVersion(body.budget))return reply({error:"O orçamento mudou. Salve e recarregue antes de publicar o link."},409);
+  const id=budgetLinkId(scope.companyId,record.id),rows=await fetchRows(url,key,"id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2");
+  if(rows.length>1||rows[0]&&(rows[0].payload.companyId!==scope.companyId||rows[0].payload.budgetId!==record.id))return reply({error:"Vínculo do orçamento precisa de revisão."},409);
+  const previous=rows[0]?.payload??null,version=budgetVersion(record);
+  if(previous?.version===version&&previous.token)return reply({saved:true,token:previous.token,decision:previous.decision??null,version});
+  // Rotate token when the quote changes: a link for the old scope must not silently approve the new scope.
+  const payload=budgetLinkPayload(record,company,randomBytes(24).toString("base64url"),previous);
+  const result=await save(url,key,id,previous,payload);
+  if(!result.ok)return reply({error:"O orçamento foi alterado simultaneamente. Atualize antes de tentar novamente."},result.conflict?409:503);
+  return reply({saved:true,token:payload.token,decision:payload.decision??null,version:payload.version});
+ }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível publicar o link."},409);}
 }
-
-/** Cliente aprova ou recusa pelo link. */
-export async function POST(request: NextRequest) {
-  const { url, key } = masterDatabaseConfig();
-  if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503 });
-  const body = await request.json().catch(() => null) as { token?: string; decision?: string; name?: string; comment?: string } | null;
-  const token = String(body?.token || "").trim();
-  if (token.length < 20) return NextResponse.json({ error: "Link de orçamento inválido." }, { status: 400 });
-  const row = await byToken(url, key, token);
-  if (!row) return NextResponse.json({ error: "Orçamento não encontrado ou link desativado." }, { status: 404 });
-  try {
-    const next = decideBudget(row.payload, body ?? {}, brazilDay(), new Date().toISOString());
-    const saved = await save(url, key, row.id, next);
-    return saved.ok ? NextResponse.json({ saved: true, budget: publicView(next) }) : NextResponse.json({ error: "Não foi possível registrar a resposta. Tente novamente." }, { status: 502 });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Resposta inválida." }, { status: 409 });
-  }
+/** Customer acceptance is explicit and binds the displayed version. First
+ * writer wins; competing requests cannot overwrite its decision. No OS is created. */
+export async function POST(request:NextRequest){
+ const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
+ const body=await request.json().catch(()=>null) as {token?:string;version?:string;decision?:string;name?:string;comment?:string;confirmed?:boolean}|null;
+ if(!body||typeof body.token!=="string"||typeof body.version!=="string"||body.confirmed!==true)return reply({error:"Confirme a versão apresentada do orçamento."},422);
+ try{
+  const row=await byToken(url,key,body.token);if(!row)return reply({error:"Orçamento não encontrado ou link desativado."},404);
+  await companyIdentity(row.payload.companyId);
+  const record=await liveBudget(row.payload.companyId,row.payload.budgetId);
+  checkBudgetSnapshot(row.payload,record,body.version);
+  const next=decideBudget(row.payload,body,brazilDay(),new Date().toISOString());
+  const result=await save(url,key,row.id,row.payload,next);
+  if(!result.ok)return reply({error:"A resposta não foi confirmada. Atualize o orçamento antes de repetir."},result.conflict?409:503);
+  return reply({saved:true,budget:publicView(next)});
+ }catch(error){return reply({error:error instanceof Error?error.message:"Resposta inválida."},409);}
 }
