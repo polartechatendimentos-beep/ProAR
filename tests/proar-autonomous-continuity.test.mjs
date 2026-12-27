@@ -294,3 +294,23 @@ test("waitlist requires an explicit response to accepted same-account offer; no 
  const i=make();i.chat.followUpTask=p.waitlistTask;assert.equal(inbound(i,"b","QUERO ENTRAR NA LISTA DE ESPERA",2).key,"proar-ia:waitlist-review");
  const j=make();j.state.serviceOrders=[];const offer=inbound(j,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);assert.equal(offer.key,"proar-ia:offer");assert.equal(offer.waitlistTask,undefined);
 });
+
+test("additional account price, exact offer and ERP proof remain isolated; default planner cannot reply on extra channel",()=>{
+ const f=fixture(),extraOrigin={...origin,channel:"2",instance:"fixture-extra"},text="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ f.chat.channelId="2";f.settings.botTestPhone=phone;
+ f.chat.messages.push({id:"a",direction:"in",text,at:now(1).toISOString(),origin:extraOrigin});
+ assert.equal(planAutonomousReply(f.state,f.settings,f.chat,"a",account,now(1)),null);
+ const p=planAutonomousReply(f.state,f.settings,f.chat,"a",account,now(1),"2");
+ assert.equal(p.key,"proar-ia:offer");assert.equal(p.offer.channel,"2");
+ accepted(f,"a",p,2,{origin:extraOrigin});
+ f.chat.messages.push({id:"b",direction:"in",text:"Confirmo o agendamento",at:now(3).toISOString(),origin:extraOrigin});
+ const valid=confirmedOffer(f.chat,"b",account,now(3));assert.equal(valid.id,p.offer.id);
+ const prepared=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,valid,now(3));
+ assert.equal(prepared.record.autonomousOriginChannel,"2");assert.equal(prepared.record.autonomousOriginAccount,account);assert.equal(prepared.record.autonomousOriginInstance,"fixture-extra");
+ assert.ok(persistedAutonomousBooking(prepared.next.serviceOrders,valid));assert.equal(persistedAutonomousBooking(prepared.next.serviceOrders,{...valid,channel:"3"}),null);
+ assert.equal(sameAutonomousOffer(valid,{...valid,channel:"3"}),false);
+ const wrong=structuredClone(f.chat);wrong.channelId="3";wrong.messages=wrong.messages.map(m=>({...m,origin:{...extraOrigin,channel:"3"}}));
+ assert.equal(confirmedOffer(wrong,"b",account,now(3)),null);
+ assert.throws(()=>prepareConfirmedAutonomousBooking(f.state,f.settings,wrong,valid,now(3)),/Configuração/);
+ assert.deepEqual(f.state.serviceOrders,[]);
+});
