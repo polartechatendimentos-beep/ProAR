@@ -9,6 +9,8 @@ test("the published proposal is one exact active customer and an eligible saved 
  assert.equal(currentPublicBudget([budget],[customer],budget.id,today),budget);
  for(const rows of [[],[budget,budget],[{...budget,customerId:"other"}],[{...budget,endDate:"2026-12-25"}],[{...budget,status:"Cancelado"}],[{...budget,approvalRequired:true,approvalStatus:"Pendente"}]])assert.throws(()=>currentPublicBudget(rows,[customer],budget.id,today));
  assert.throws(()=>currentPublicBudget([budget],[customer,customer],budget.id,today));
+ assert.throws(()=>currentPublicBudget([{...budget,value:101}],[customer],budget.id,today));
+ assert.throws(()=>currentPublicBudget([{...budget,endDate:"2027-02-30"}],[customer],budget.id,today));
 });
 test("approval version binds price, identity, item discount, payment and validity",()=>{
  const p=budgetLinkPayload(budget,company,"fixture-token");
@@ -24,7 +26,7 @@ test("approval version binds price, identity, item discount, payment and validit
  const updated=budgetLinkPayload({...budget,paymentMethod:"Boleto"},company,"new-token",accepted);
  assert.notEqual(updated.version,accepted.version);assert.equal(updated.decision,undefined);assert.equal(updated.revision,3);
 });
-test("additional cost and total including surcharge are visible in printable proposal",()=>{
+test("printable proposal reconciles total without exposing private cost lines",()=>{
  const p=budgetLinkPayload({...budget,purchaseItems:[...budget.purchaseItems,{description:"Custo de deslocamento",kind:"Custo adicional",quantity:1,unitValue:20}],value:125,surcharge:5},company,"fixture-token");
- assert.equal(p.items.length,2);assert.equal(p.total,125);assert.equal(p.surcharge,5);assert.equal(p.paymentMethod,"PIX");assert.equal(p.companyCnpj,company.cnpj);
+ assert.equal(p.items.length,1);assert.doesNotMatch(JSON.stringify(p),/Custo de deslocamento/);assert.equal(p.otherCharges,20);assert.equal(p.total,125);assert.equal(p.surcharge,5);assert.equal(p.paymentMethod,"PIX");assert.equal(p.companyCnpj,company.cnpj);
 });
