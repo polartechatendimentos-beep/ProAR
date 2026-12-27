@@ -35,9 +35,14 @@ export function iaResolutionEvidence(company:string,pages:readonly Page[],state:
     counts.resolvedByCustomer++;continue;
    }
    const replies=turns.slice(i+1).filter(m=>m.id==="local:"+last.id&&delivered(m));
-   if(page.channel==="principal"&&state&&replies.length===1&&replies[0].assistantReplyKey==="proar-ia:booked"&&c.orderId){
+   if(state&&replies.length===1&&replies[0].assistantReplyKey==="proar-ia:booked"&&c.orderId){
     const orders=state.serviceOrders.filter(o=>o.id===c.orderId),o=orders[0],customer=matchInboundCustomer(state.customers,c.phone);
-    if(orders.length===1&&customer.status==="found"&&o.customerId===customer.customerId&&o.source==="ProAR IA"&&typeof o.autonomousOfferId==="string"&&o.id==="OS-CHAT-"+o.autonomousOfferId&&o.status==="Cliente confirmado"&&o.appointmentConfirmation==="Confirmado"&&inPeriod(o.createdAt)&&replies[0].text.includes(String(o.id))&&c.messages.filter(m=>m.direction==="event"&&m.actor==="ProAR IA"&&m.id==="proar-ia-booking:"+o.autonomousOfferId&&inPeriod(m.at)).length===1){counts.bookingVerified++;continue;}
+    if(orders.length===1&&customer.status==="found"&&o.customerId===customer.customerId&&o.source==="ProAR IA"&&typeof o.autonomousOfferId==="string"&&o.id==="OS-CHAT-"+o.autonomousOfferId&&o.status==="Cliente confirmado"&&o.appointmentConfirmation==="Confirmado"&&replies[0].text.includes(String(o.id))){
+     const belongs=page.channel==="principal"?(!o.autonomousOriginChannel||o.autonomousOriginChannel==="principal"):(o.autonomousOriginChannel===page.channel&&o.autonomousOriginAccount===origin?.accountNumber&&o.autonomousOriginInstance===origin?.instance);
+     const rescheduled=typeof o.autonomousRescheduleOfferId==="string"&&o.appointmentScheduleRevision===o.autonomousRescheduleOfferId&&o.appointmentReplyMessageId===last.id&&inPeriod(o.appointmentConfirmedAt);
+     const offer=rescheduled?o.autonomousRescheduleOfferId:o.autonomousOfferId;
+     if(belongs&&(rescheduled||inPeriod(o.createdAt))&&c.messages.filter(m=>m.direction==="event"&&m.actor==="ProAR IA"&&m.id==="proar-ia-booking:"+offer&&inPeriod(m.at)&&(page.channel==="principal"||m.origin?.channel===page.channel&&m.origin.accountNumber===origin?.accountNumber&&m.origin.instance===origin?.instance)).length===1){counts.bookingVerified++;continue;}
+    }
    }
    if(turns.some(m=>m.direction==="out"&&m.actor==="local-assistant"&&(/^blocked/.test(m.status||"")||["unknown","duplicate","failed"].includes(m.status||"")||m.deliveryStatus==="failed"||["processing","dispatching"].includes(m.status||"")&&until-time(m.at)>300000)))counts.deliveryReview++;
    else counts.awaiting++;
