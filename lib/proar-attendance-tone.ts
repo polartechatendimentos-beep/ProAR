@@ -7,7 +7,7 @@ export function attendanceTone<T extends Plan>(plan:T,tone:ChatCompanyProfile["t
  if(!tone||tone==="direto"||!event||plan.handoff||/^(?:urgent|complaint|agenda:|proar-ia:|cadastro:|aprendizado:|perfil:|menu:|tecnico:dialogo:)/.test(plan.key))return plan;
  let reply=plan.reply;
  if(tone==="formal"){
-  const replacements:[string,string][]=[["Para te passar o valor certinho,","Para informar o valor com precisão,"],["Qual dia você prefere","Qual dia prefere"],["Você pode me informar","Poderia informar"],["Você sabe","Poderia informar"],["Me diga","Informe, por favor"],["Como posso te ajudar?","Como posso ajudar?"]];
+  const replacements:[string,string][]=[["Para te passar o valor certinho,","Para informar o valor com precisão,"],["Qual dia você prefere","Qual dia prefere"],["Você pode me informar","Poderia informar"],["Você sabe","Poderia informar"],["Me diga","Por favor, informe"],["Como posso te ajudar?","Como posso ajudar?"]];
   for(const [from,to] of replacements)if(reply.startsWith(from))reply=to+reply.slice(from.length);
  }else if(tone==="acolhedor"&&!plan.first&&/^(?:Podemos verificar uma visita técnica|Para preparar o orçamento|Pode me informar|Qual é o modelo|Qual o problema)/.test(reply)){
   // A warm acknowledgment once, only for the same verified recent thread.
