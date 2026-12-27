@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {planRelationshipNotice,reserveRelationshipNotice,relationshipStillAllowed,finishRelationshipNotice} from "../lib/proar-relationship-pilot.ts";
+import {budgetVersion} from "../lib/budget-link.ts";
+import {grantMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 import {publicServiceProjection} from "../lib/proar-service-tracking-proof.ts";
 const now=new Date("2026-12-28T16:00:00Z"),t=new Date(now-3600000).toISOString(),complete=new Date(now-1800000).toISOString(),companyId="fixture",phone="5517999990000",origin={channel:"principal",instance:"fictional",accountNumber:"551721222806"},token="synthetic_tracking_token_1234";
 const settings={companyId,botEnabled:true,botTestPhone:phone,botActivatedAt:new Date(now-86400000).toISOString(),autonomous:{enabled:true,relationshipNotifyEnabled:true},businessHours:[{day:1,opens:"08:00",closes:"18:00"}]};
@@ -22,4 +24,23 @@ test("specific renewal opt-in can advise date but never renew and business/24h w
  assert.equal(planRelationshipNotice(s,settings,chat,origin,e,now),null);
  assert.equal(planRelationshipNotice(s,{...settings,businessHours:[]},conversation,origin,e,now),null);
  assert.equal(planRelationshipNotice(s,settings,{...conversation,messages:[{...conversation.messages[0],at:new Date(now-25*3600000).toISOString()},conversation.messages[1]]},origin,e,now),null);
+});
+
+test("maintenance requires the exact reminder consent, date and destination",()=>{
+ const maintenance={...os,npsEnabled:false,reminderEnabled:true,reminderDate:"2026-12-28",reminderStatus:"Agendado"};
+ const reminder={id:"REM1",serviceOrderId:"OS1",date:"2026-12-28",status:"Agendado",whatsappConsent:true,category:phone};
+ const s={...state,serviceOrders:[maintenance],moduleRecords:{Lembretes:[reminder]}},e={slug:"fixture",budgets:[]};
+ const n=planRelationshipNotice(s,settings,chat,origin,e,now);assert.equal(n.kind,"maintenance");assert.equal(n.legacySourceId,"reminder:REM1:2026-12-28");
+ assert.equal(planRelationshipNotice({...s,moduleRecords:{Lembretes:[{...reminder,whatsappConsent:false}]}},settings,chat,origin,e,now),null);
+ assert.equal(planRelationshipNotice({...s,moduleRecords:{Lembretes:[{...reminder,category:"5517999998888"}]}},settings,chat,origin,e,now),null);
+});
+test("first quote return requires exact published delivered version, consent, no reply or decision",()=>{
+ const at=new Date(now-3*3600000).toISOString(),start=new Date(now-4*3600000).toISOString(),q={id:"ORC1",crmSourceEventId:"quote-request",crmOriginChannel:"principal",crmOriginAccount:origin.accountNumber,crmOriginInstance:origin.instance,crmLeadKey:"lead1",customerId:"C1",client:"Fictício",status:"Enviado",endDate:"2027-01-10",value:100,purchaseItems:[{description:"Limpeza",quantity:1,unitValue:100}]},p={companyId,budgetId:q.id,version:budgetVersion(q),token:"synthetic_quote_token_1234",revision:1};
+ const base={...chat,orderId:undefined,stage:"Orçamento",messages:[{direction:"in",id:"quote-request",text:"Quero orçamento",at:start,origin},{direction:"in",id:"consent",text:"Aceito receber ofertas e promoções pelo WhatsApp",at:start,origin}]};
+ const consented=grantMarketingConsent(base,"consent","staff",start),c={...consented,messages:[...consented.messages,{direction:"out",id:"proposal",origin,at,status:"accepted",providerMessageId:"accepted",deliveryStatus:"delivered",text:"Orçamento ORC1: https://fixture.proar.online/orcamento/"+p.token}]},s={...state,serviceOrders:[],moduleRecords:{"Orçamentos":[q]}},e={slug:"fixture",budgets:[p]};
+ assert.equal(planRelationshipNotice(s,settings,c,origin,e,now).kind,"quote");
+ assert.equal(planRelationshipNotice(s,settings,{...c,marketingConsent:undefined},origin,e,now),null);
+ assert.equal(planRelationshipNotice(s,settings,c,origin,{...e,budgets:[{...p,decision:{decision:"Aprovado"}}]},now),null);
+ assert.equal(planRelationshipNotice(s,settings,c,origin,{...e,budgets:[{...p,version:"stale"}]},now),null);
+ assert.equal(planRelationshipNotice(s,settings,{...c,messages:[...c.messages,{direction:"in",id:"new",origin,at:new Date(now-60000).toISOString(),text:"Não quero"}]},origin,e,now),null);
 });
