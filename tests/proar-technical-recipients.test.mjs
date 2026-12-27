@@ -33,11 +33,11 @@ test("store dispatches exactly the designated internal contacts, records outcome
  const source=stripTypeScriptTypes(await readFile(new URL("../lib/proar-technical-transfer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  let current=structuredClone(conversation),nowSettings=structuredClone(settings),active=origin,dispatches=[],claimed=new Set();
  const notify=runInNewContext(source+"\nnotifyTechnicalHandoff",{
-  createHash,URL,URLSearchParams,Date,technicalHandoffTargets,
+  createHash,URL,URLSearchParams,Date,technicalHandoffTargets,process:{env:{}},
   supabaseRest:async()=>({ok:true,json:async()=>[{id:companyId,status:"active",slug:"fixture"}]}),
   companyUrl:slug=>"https://"+slug+".proar.online",isReservedSlug:()=>false,tenantSlugFromHost:host=>host.split(".")[0],
   chatSettings:async()=>nowSettings,readChat:async()=>current,evolutionConnection:async()=>({config:{}}),verifiedWhatsAppOrigin:async()=>active,originMatchesChat:()=>true,
-  dispatchEvolutionJob:async(id,key,to,text,guard)=>{assert.equal(id,companyId);if(!await guard())return {status:"blocked-context"};if(claimed.has(key))return {status:"duplicate"};claimed.add(key);dispatches.push({to,text});return {status:"accepted"};},
+  dispatchVerifiedEvolutionJob:async(id,key,sender,to,text,guard)=>{assert.equal(id,companyId);assert.equal(sender.accountNumber,account);if(!await guard())return {status:"blocked-context"};if(claimed.has(key))return {status:"duplicate"};claimed.add(key);dispatches.push({to,text});return {status:"accepted"};},
   changeChat:async(id,p,fn)=>{assert.equal(id,companyId);assert.equal(p,phone);current=fn(current)||current;}
  });
  await notify(companyId,phone,botId,origin);
