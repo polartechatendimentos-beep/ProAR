@@ -32,7 +32,7 @@ export async function prepareTenantPhotoEvidence(input:{companyId:string;phone:s
   readLabel:async(media)=>{
    const [fresh,latest,updatedCredential]=await Promise.all([chatSettings(companyId),readChat(companyId,phone,channel),readStoredOpenAiIntegration(companyId)]);
    if(fresh.revision!==settings.revision||fresh.companyId!==companyId||!fresh.profile?.photoLabelEnabled||!latest||!verifiedPhotoMessage({...eligible,chat:latest,now:Date.now()})||!updatedCredential?.enabled||updatedCredential.validation_status!=="valid"||updatedCredential.validation_source!=="company"||updatedCredential.encrypted_api_key!==stored.encrypted_api_key){providerStatus="context_changed";return null;}
-   const outcome=await transcribeTenantAudio(credential,media);providerStatus=outcome.status;
+   const outcome=await readTenantLabelPhoto(credential,media);providerStatus=outcome.status;
    return outcome.status==="review_required"?outcome.reading:null;
   }
  });
