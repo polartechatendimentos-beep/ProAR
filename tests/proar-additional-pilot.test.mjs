@@ -29,7 +29,7 @@ function fixture({blocked=false,wrongAccount=false,takeover=false,unknown=false,
   process:{env:{PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED:enabled?"true":""}},Date,structuredClone,
   chatSettings:async()=>s,readChannelProfile:async()=>p,extraEvolutionConfig:()=>({instance:origin.instance}),verifiedWhatsAppOrigin:async()=>wrongAccount?{...origin,accountNumber:"5517999990001"}:origin,additionalChannel:x=>x,
   originMatchesChat,hasLegacyWhatsAppHistory,pinnedChannelPilot,canReplyToNewInbound,
-  changeChat,activeTechnicalChatOwner:()=>false,isTechnicalRecipient:()=>false,isMarketingRefusal:()=>false,isWhatsAppContactBlocked:async()=>blocked,
+  readChat:async()=>structuredClone(chat),changeChat,activeTechnicalChatOwner:()=>false,isTechnicalRecipient:()=>false,isMarketingRefusal:()=>false,isWhatsAppContactBlocked:async()=>blocked,
   localTriage:()=>({sector:"Geral"}),updateServiceIntake:()=>({}),pilotReplyPlan:()=>({key:"fixture",reply:"Resposta fictícia",first:false,handoff:false}),configuredChatGreeting:()=>"Assistente",configuredChatDepartment:(_,x)=>x,companyProfileFaq:()=>null,
   authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
   dispatchVerifiedEvolutionJob:async(company,key,sender,to,text,guard)=>{jobs++;assert.equal(company,s.companyId);assert.equal(sender.accountNumber,origin.accountNumber);assert.equal(sender.channel,"2");assert.equal(to,phone);
