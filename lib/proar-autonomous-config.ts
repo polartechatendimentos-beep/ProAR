@@ -25,6 +25,7 @@ export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
 /** Only an explicit administrator mapping authorizes automated technician selection. */
 export function autonomousServiceType(config:AutonomousConfig,serviceId:string):FieldServiceType|null{
  if(!config.serviceIds.includes(serviceId))return null;
- const matches=(config.serviceQualifications??[]).filter(row=>row.serviceId===serviceId&&FIELD_SERVICE_TYPES.includes(row.serviceType));
+ if(!Array.isArray(config.serviceQualifications))return null;
+ const matches=config.serviceQualifications.filter(row=>row.serviceId===serviceId&&FIELD_SERVICE_TYPES.includes(row.serviceType));
  return matches.length===1?matches[0].serviceType:null;
 }
