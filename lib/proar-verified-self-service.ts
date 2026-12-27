@@ -48,7 +48,7 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
  const ms=now.getTime(),origin=crmConversationOrigin(chat),t=localTriage(e.text);
  if(!settings.autonomous?.enabled||!settings.autonomous.selfServiceEnabled||!settings.botEnabled||!settings.botTestPhone||settings.botTestPhone!==chat.phone||settings.companyId!==chat.companyId||chat.botPaused||chat.assignee||chat.optOut||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,ms)||!origin||!crmSourceMessage(chat,e,origin)||t.urgent||t.complaint||t.optOut||chat.messages.findLast(m=>m.direction==="in"||m.direction==="out")?.id!==e.id||!Number.isFinite(Date.parse(e.at))||Date.parse(e.at)>ms||ms-Date.parse(e.at)>15*60000)return null;
  const direct=command.exec(e.text.trim()),prior=previousKind(chat,e,ms);
- const rawSimple=prior?/^(?:OS\s*#?)?([#A-Za-z0-9][A-Za-z0-9-]{0,95})(?:\s*\|\s*|\s*;\s*|\s*,\s*|\s+-\s+|\s+)([^\r\n|]{10,180})$/i.exec(e.text.trim()):null;
+ const rawSimple=prior?/^(?:OS\s+#?)?([#A-Za-z0-9][A-Za-z0-9-]{0,95})(?:\s*\|\s*|\s*;\s*|\s*,\s*|\s+-\s+|\s+)([^\r\n|]{10,180})$/i.exec(e.text.trim()):null;
  const simple=rawSimple&&(/\d/.test(rawSimple[1])||e.text.includes("|"))?rawSimple:null;
  const turns=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),priorSource=turns.at(-3),priorPrompt=turns.at(-2);
  const priorId=prior&&priorSource?.direction==="in"&&crmSourceMessage(chat,priorSource,origin)?suppliedOrderId(priorSource.text):null;
