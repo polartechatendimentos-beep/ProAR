@@ -276,3 +276,21 @@ test("rescheduling is off by default and blocks wrong address, changed original 
  assert.throws(()=>prepareConfirmedAutonomousBooking(stale.f.state,stale.f.settings,stale.f.chat,p.offer,now(6)),/OS original mudou/);
  assert.equal(stale.f.state.serviceOrders.length,1);
 });
+
+test("waitlist requires an explicit response to accepted same-account offer; no OS or duplicate task",()=>{
+ const make=()=>{
+  const f=fixture();f.settings.autonomous.waitlistEnabled=true;
+  f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+  const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+  assert.equal(p.key,"proar-ia:no-slot");assert.match(p.reply,/QUERO ENTRAR NA LISTA DE ESPERA/);accepted(f,"a",p,1);return f;
+ };
+ const f=make(),p=inbound(f,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);
+ assert.equal(p.key,"proar-ia:waitlist");assert.equal(p.waitlistTask.sourceRule,"agenda-waitlist");assert.match(p.waitlistTask.note,/28\/12\/2026 às 08:00/);assert.equal(f.state.serviceOrders.length,1);assert.equal(p.offer,undefined);
+ for(const invalid of ["sim","QUERO ENTRAR NA LISTA DE ESPERA"]){
+  const g=make();if(invalid.startsWith("QUERO"))g.chat.messages.at(-1).origin={...origin,accountNumber:"5517999998888"};
+  assert.ok(!inbound(g,"b",invalid,2)?.waitlistTask);
+ }
+ const h=make();h.settings.autonomous.waitlistEnabled=false;assert.ok(!inbound(h,"b","QUERO ENTRAR NA LISTA DE ESPERA",2)?.waitlistTask);
+ const i=make();i.chat.followUpTask=p.waitlistTask;assert.equal(inbound(i,"b","QUERO ENTRAR NA LISTA DE ESPERA",2).key,"proar-ia:waitlist-review");
+ const j=make();j.state.serviceOrders=[];const offer=inbound(j,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);assert.equal(offer.key,"proar-ia:offer");assert.equal(offer.waitlistTask,undefined);
+});
