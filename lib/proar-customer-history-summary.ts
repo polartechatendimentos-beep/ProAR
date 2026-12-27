@@ -27,7 +27,7 @@ export function customerHistorySummary(state:ActionState,phone:string,canViewEqu
  if(uniqueRows(state.serviceOrders,owned)&&owned.every(row=>clean(row.status))){
   const completed=owned.filter(completion),dates=completed.map(row=>{
    const value=clean(row.completedAt)||clean(row.checkOutAt);
-   const parsed=Date.parse(value);
+   const parsed=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)?Date.parse(value):NaN;
    return value&&Number.isFinite(parsed)&&parsed<=now.getTime()?new Date(parsed).toISOString():null;
   });
   const valid=dates.filter((v):v is string=>Boolean(v)).sort();
