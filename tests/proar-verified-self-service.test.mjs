@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {planVerifiedSelfService} from "../lib/proar-verified-self-service.ts";
 const now=new Date("2026-12-28T16:00:00Z"),at=now.toISOString(),previous=new Date(now-10000).toISOString(),companyId="fixture",phone="5517999990000",origin={channel:"principal",instance:"fictional",accountNumber:"551721222806"},address="Rua Fictícia, 123 Centro";
-const customer={id:"C1",phone,status:"Ativo"},order={id:"OS1",customerId:"C1",address,status:"Técnico a caminho",whatsappPhone:phone},state={customers:[customer],serviceOrders:[order],moduleRecords:{}},settings={companyId,botEnabled:true,botTestPhone:phone,autonomous:{enabled:true,selfServiceEnabled:true}},chat={companyId,phone,stage:"Em atendimento",messages:[],assignee:"",optOut:false,botPaused:false};
+const customer={id:"C1",phone,status:"Ativo"},order={id:"OS1",customerId:"C1",address,status:"Técnico a caminho",whatsappPhone:phone,whatsappConsent:true},state={customers:[customer],serviceOrders:[order],moduleRecords:{}},settings={companyId,botEnabled:true,botTestPhone:phone,autonomous:{enabled:true,selfServiceEnabled:true}},chat={companyId,phone,stage:"Em atendimento",messages:[],assignee:"",optOut:false,botPaused:false};
 const run=(text,s=state,history=[],settingsValue=settings)=>{const event={id:"request",direction:"in",text,origin,at};return planVerifiedSelfService(s,settingsValue,{...chat,messages:[...history,event]},event,now);};
 test("status lookup never exposes address, other customer or custom status; requires exact OS and address",()=>{
  const ask=run("Qual o status da ordem de serviço?");assert.equal(ask.key,"proar-ia:self-identify:status");assert.doesNotMatch(ask.reply,/OS1|Fictícia/);
@@ -11,6 +11,7 @@ test("status lookup never exposes address, other customer or custom status; requ
  assert.equal(run("CONSULTAR STATUS OS OS1 | Rua Errada 999").key,"proar-ia:self-review");
  const prompt={id:"prompt",direction:"out",actor:"local-assistant",assistantReplyKey:ask.key,origin,status:"accepted",deliveryStatus:"read",providerMessageId:"fixture",text:ask.reply,at:previous};
  assert.equal(run("OS1 | "+address,state,[prompt]).key,"proar-ia:self-status");
+ const first={id:"earlier",direction:"in",origin,text:"Qual o status da OS OS1?",at:previous},askId=run(first.text);assert.match(askId.reply,/OS OS1, pode me informar o endereço/);assert.equal(run(address,state,[first,{...prompt,text:askId.reply}]).key,"proar-ia:self-status");
  assert.equal(run("OS1 | "+address,state,[{...prompt,origin:{...origin,instance:"other"}}]),null);
  assert.equal(run("CONSULTAR STATUS OS OS1 | "+address,state,[],{...settings,botTestPhone:""}),null);
 });
