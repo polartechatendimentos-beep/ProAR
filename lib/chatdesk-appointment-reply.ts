@@ -3,6 +3,14 @@ import { resolveTenantDb, tenantHeaders } from "./tenant-rest";
 import { databaseFetch, commitNeonOperationalState, PRIMARY_DATABASE_URL } from "./supabase-rest";
 import {appointmentOriginAllowed} from "./proar-appointment-origin";
 import type {WhatsAppOrigin} from "./whatsapp-account-origin";
+import {verifiedSenderSource,resolveVerifiedSender} from "./evolution-verified-sender";
+import {evolutionConnection} from "./evolution-tenant";
+import {extraEvolutionConfig} from "./evolution-extra-channel";
+import {verifiedWhatsAppOrigin} from "./whatsapp-account-origin";
+import {readChat} from "./chatdesk-store";
+import {inboundMatchTarget} from "./proar-inbound-customer";
+import {additionalChannel} from "./whatsapp-channel-identity";
+import {isWhatsAppContactBlocked} from "./whatsapp-channel-optout";
 import { evolutionJobId } from "./evolution-jobs";
 import { prepareOperationalState, independentOperationalRows } from "./operational-ledger";
 /** Only a verified webhook may call this. It records confirmation, timeline and the matching agenda status; never changes a slot, cancels or creates records. */
@@ -17,7 +25,7 @@ export async function recordAppointmentReply(companyId: string, event: {id:strin
     if (!response.ok) throw new Error("Agenda indisponível.");
     const state = (await response.json())[0]?.payload as ActionState & {_companyId?:string};
     if (!state || state._companyId !== companyId) return false;
-    const matching=state.serviceOrders.filter(row=>String(row.id).toUpperCase()===reply.orderId);
+    const matching=state.serviceOrders.filter(row=>String(row.id).toUpperCase().replace(/^#/,"")===reply.orderId.replace(/^#/,""));
     if(matching.length!==1)return false;
     const order=matching[0];
     if (!order || order.appointmentReplyMessageId === event.id) return false;
@@ -25,10 +33,18 @@ export async function recordAppointmentReply(companyId: string, event: {id:strin
     // Resolve again from the current tenant state before accepting the WhatsApp reply.
     const customer = uniqueAppointmentCustomer(state.customers,event.phone);
     if (!customer || customer.id !== order.customerId) return false;
-    const jobResponse = await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(evolutionJobId(companyId,appointmentSource(order)))}&select=payload&limit=1`,{headers,cache:"no-store"});
-    if (!jobResponse.ok) throw new Error("Histórico indisponível.");
-    const job = (await jobResponse.json())[0]?.payload;
-    if (job?.companyId !== companyId || !appointmentOriginAllowed(job,origin,event.phone) || !appointmentReplyAllowed(order,customer,event.phone,event.at,job)) return false;
+    const original=appointmentSource(order),scoped=verifiedSenderSource(original,origin);
+    const readJob=async(source:string)=>{const r=await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(evolutionJobId(companyId,source))}&select=payload&limit=2`,{headers,cache:"no-store"});if(!r.ok)throw Error("Histórico indisponível.");const data=await r.json();return Array.isArray(data)&&data.length===1?data[0]?.payload:null;};
+    const jobs=await Promise.all([readJob(original),readJob(scoped)]),accepted=jobs.filter(j=>j?.companyId===companyId&&appointmentOriginAllowed(j,origin,event.phone)&&appointmentReplyAllowed(order,customer,event.phone,event.at,j));
+    if(accepted.length!==1)return false;
+    const job=accepted[0],channel=origin.channel==="principal"?undefined:additionalChannel(origin.channel);
+    if(job.appointmentSourceId){
+      if(order.whatsappConsent!==true||order.whatsappOptOut===true||customer.whatsappOptOut===true||await isWhatsAppContactBlocked(companyId,event.phone))return false;
+      const chat=await readChat(companyId,event.phone,channel);
+      if(!chat||!inboundMatchTarget(chat,companyId,event.phone,origin,event.id)||chat.optOut||chat.assignee||chat.botPaused||!await resolveVerifiedSender(companyId,origin,async(id,ch)=>ch==="principal"?(await evolutionConnection(id))?.config??null:extraEvolutionConfig(id,ch),verifiedWhatsAppOrigin))return false;
+      const latest=await readChat(companyId,event.phone,channel);
+      if(!latest||latest.revision!==chat.revision||!inboundMatchTarget(latest,companyId,event.phone,origin,event.id))return false;
+    }
     // A delayed webhook must never overwrite a newer reply.
     if (Date.parse(String(order.appointmentConfirmedAt || "")) >= Date.parse(event.at)) return false;
     const next = structuredClone(state);
