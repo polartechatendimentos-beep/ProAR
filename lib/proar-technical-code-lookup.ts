@@ -70,7 +70,14 @@ export function codeQuestion(text:string){
 }
 export function isTechnicalCodeQuestion(text:string){
  const q=codeQuestion(text),led=technicalLedPattern(text);
- return Boolean(led||(/\b(?:erro|c[oó]digo|falha|display)\b/i.test(text)&&Boolean(q.code||q.brand))||q.brand&&q.code);
+ // More than one literal code makes codeQuestion intentionally return an empty
+ // code. Preserve technical intent so the customer is asked which code appears.
+ const normalized=canon(text),remaining=q.model?normalized.replace(q.model," "):normalized;
+ const hasLiteralCode=Boolean(q.brand&&technicalCodes.some(r=>{
+  const code=codeKey(r.code);
+  return canon(r.brand)===canon(q.brand)&&/^[A-Z]{1,3}\d{1,4}[A-Z]?$/.test(code)&&new RegExp("(?:^|[^A-Z0-9/._-])"+code+"(?:$|[^A-Z0-9/._-])").test(remaining);
+ }));
+ return Boolean(led||(/\b(?:erro|c[oó]digo|falha|display)\b/i.test(text)&&Boolean(q.code||q.brand))||q.brand&&q.code||hasLiteralCode);
 }
 export function naturalTechnicalLookup(text:string):TechnicalCodeAnswer|null{
  if(!isTechnicalCodeQuestion(text))return null;
