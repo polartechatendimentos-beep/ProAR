@@ -172,3 +172,27 @@ test("duplicate OS identifier does not permit an automatic booking even when mar
  const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
  assert.equal(p.key,"proar-ia:existing");assert.equal(p.offer,undefined);
 });
+
+test("occupied time offers only available alternative dates without creating an actionable offer",()=>{
+ const f=fixture();f.state.serviceOrders.push({id:"BUSY",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const before=structuredClone(f.state);
+ const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+ assert.equal(p.key,"proar-ia:no-slot");assert.match(p.reply,/29\/12\/2026 às 08:00/);assert.match(p.reply,/30\/12\/2026 às 08:00/);assert.match(p.reply,/Nenhuma está reservada/);
+ assert.equal(p.offer,undefined);assert.deepEqual(f.state,before);
+ accepted(f,"a",p,1);
+ assert.equal(confirmedOffer(f.chat,"a",account,now(1)),null);
+ const selected=inbound(f,"b","29/12 às 08h",2);
+ assert.equal(selected.key,"proar-ia:offer");assert.equal(selected.offer.date,"2026-12-29");
+ assert.deepEqual(f.state,before);
+});
+test("alternative finder respects active staff, business windows and later schedule changes",()=>{
+ const f=fixture(),request="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ f.state.moduleRecords["Funcionários"][0].status="Em férias";
+ let p=inbound(f,"a",request,0);
+ assert.equal(p.key,"proar-ia:no-slot");assert.doesNotMatch(p.reply,/às \d{2}:\d{2}/);
+ const g=fixture();g.state.serviceOrders.push({id:"BUSY",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ p=inbound(g,"a",request,0);accepted(g,"a",p,1);
+ g.state.serviceOrders.push({id:"NEW",customerId:"OTHER2",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-29",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const result=inbound(g,"b","29/12 às 08h",2);
+ assert.equal(result.key,"proar-ia:no-slot");assert.equal(result.offer,undefined);assert.doesNotMatch(result.reply,/29\/12\/2026 às 08:00/);assert.match(result.reply,/30\/12\/2026/);
+});
