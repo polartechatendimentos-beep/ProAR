@@ -1,6 +1,6 @@
 import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
 import type {ChatMessage,ServiceIntake} from "./chatdesk-local.ts";
-import {catalogCodeLookup,codeQuestion,technicalLookupBrands} from "./proar-technical-code-lookup.ts";
+import {catalogCodeLookup,codeQuestion,technicalLookupBrands,isTechnicalCodeQuestion,technicalLedPattern,naturalTechnicalLookup} from "./proar-technical-code-lookup.ts";
 type Kind="frio"|"gelo"|"liga"|"ruido"|"erro"|"cheiro";
 type Step="fluxo"|"inicio"|"gelo_codigo"|"local"|"liga"|"codigo"|"modelo"|"modelo_exato"|"cidade"|"bairro"|"tipo_cheiro"|"momento_cheiro";
 const fold=(s:string)=>s.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
@@ -27,9 +27,10 @@ const questions:Record<Step,string>={
 const labels:Record<Step,string>={fluxo:"Ventilação",inicio:"Início do problema",gelo_codigo:"Gelo ou código",local:"Local do sintoma",liga:"Comportamento ao ligar",codigo:"Código relatado",modelo:"Equipamento",modelo_exato:"Modelo completo",cidade:"Município informado",bairro:"Bairro ou endereço informado",tipo_cheiro:"Tipo de odor relatado",momento_cheiro:"Momento em que o odor ocorre"};
 const steps:Record<Kind,Step[]>={frio:["fluxo","inicio","gelo_codigo","modelo","cidade","bairro"],gelo:["local","inicio","modelo","cidade","bairro"],liga:["liga","inicio","codigo","modelo","cidade","bairro"],ruido:["local","inicio","modelo","cidade","bairro"],erro:["codigo","modelo","inicio","cidade","bairro"],cheiro:["tipo_cheiro","momento_cheiro","inicio","modelo","cidade","bairro"]};
 const code=/\b[a-z]{1,3}[-]?\d{1,3}\b/i;
-const statedCode=(q:string)=>code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
+const statedCode=(q:string)=>technicalLedPattern(q)?.kind==="count"||code.test(q)||/\b(?:erro|codigo)\s*[:#-]?\s*\d{1,3}\b/.test(q);
 function classify(text:string):Kind|null{
  const q=normalizeAttendanceIntent(text);
+ if(isTechnicalCodeQuestion(text))return "erro";
  if(/\b(?:erro|codigo|falha)\b/.test(q)&&(/\b(?:ar|aparelho|visor|display|equipamento|split|condicionado)\b/.test(q)||statedCode(q)))return "erro";
  if(/\b(?:congel(?:a|ando|ou|ado)|formou gelo|cheio de gelo|com gelo|gelo na)\b/.test(q))return "gelo";
  if(/\b(?:nao liga|nao consigo ligar|liga e desliga|desliga sozinho|parou de ligar|apaga sozinho)\b/.test(q))return "liga";
@@ -196,6 +197,11 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  const q=normalizeAttendanceIntent(event.text);
  if(/\b(?:fumaca|faisca|queimad[oa]|choque eletrico|disjuntor.*(?:desarm|cai)|fio.*derret)\w*\b/.test(q))return null;
  if(/\b(?:boleto|pix|nota fiscal|cobranca|quanto|preco|orcamento|garantia|licitacao|contrato|agendar|cancelar|atendente|humano|falar com)\b/.test(q))return null;
+ const led=event.mediaKind?null:technicalLedPattern(event.text);
+ if(led&&(led.kind==="complex"||led.kind==="unspecified")){
+  const guidance=naturalTechnicalLookup(event.text);
+  return {key:keyPrefix+"erro:codigo",reply:guidance?.question||"Quais luzes piscam e quantas vezes antes da pausa?",first,handoff:false};
+ }
  const freshCase=isNewTechnicalCase(event.text);
  const previous=freshCase?null:recentQuestion(messages,event),prior=parseKey(previous?.assistantReplyKey);
  const direct=event.mediaKind?null:classify(event.text);
