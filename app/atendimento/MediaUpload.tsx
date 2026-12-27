@@ -3,11 +3,11 @@ import {useEffect,useRef,useState} from "react";
 import {Mic,Paperclip,Square,Trash2,Send} from "lucide-react";
 import {maxWhatsAppCaption,maxWhatsAppImageBytes} from "@/lib/chatdesk-whatsapp-image";
 import {detectWhatsAppMedia,whatsAppMediaAccept,whatsAppMediaTypes} from "@/lib/chatdesk-whatsapp-media";
-export function MediaUpload({phone,companyId,channel="principal",disabled=false,onSent,accountNumber,legacy=false}:{phone:string;companyId:string;channel?:string;disabled?:boolean;onSent?:()=>void;accountNumber?:string;legacy?:boolean}){
- const [file,pick]=useState<File|null>(null),[busy,lock]=useState(false),[status,say]=useState(""),[recording,record]=useState(false),[permission,setPermission]=useState(false);
+export function MediaUpload({phone,companyId,channel="principal",disabled=false,onSent,accountNumber,legacy=false,artifact}:{phone:string;companyId:string;channel?:string;disabled?:boolean;onSent?:()=>void;accountNumber?:string;legacy?:boolean;artifact?:{file:File;proof:string;requestId:string}}){
+ const [file,pick]=useState<File|null>(artifact?.file??null),[busy,lock]=useState(false),[status,say]=useState(""),[recording,record]=useState(false),[permission,setPermission]=useState(false);
  const [caption,setCaption]=useState(""),[preview,setPreview]=useState(""),[elapsed,setElapsed]=useState(0);
  const kind=file?whatsAppMediaTypes[file.type]:undefined;
- const previewRef=useRef(""),id=useRef(""),rec=useRef<MediaRecorder|null>(null),alive=useRef(true),cancelled=useRef(false),sending=useRef(false);
+ const previewRef=useRef(""),id=useRef(artifact?.requestId??""),rec=useRef<MediaRecorder|null>(null),alive=useRef(true),cancelled=useRef(false),sending=useRef(false);
  const timer=useRef<ReturnType<typeof setInterval>|null>(null);
  function stopTimer(){if(timer.current){clearInterval(timer.current);timer.current=null;}}
  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;cancelled.current=true;stopTimer();if(previewRef.current)URL.revokeObjectURL(previewRef.current);if(rec.current?.state==="recording")rec.current.stop();rec.current?.stream.getTracks().forEach(t=>t.stop());};},[]);
@@ -38,24 +38,25 @@ export function MediaUpload({phone,companyId,channel="principal",disabled=false,
  }
  async function send(){
   if(!file||busy||disabled||sending.current||recording)return;
+  if(artifact&&file!==artifact.file){say("Documento alterado. Gere novamente.");return;}
   if(!accountNumber){say("Número de origem não confirmado.");return;}
   if(legacy&&!window.confirm("Há mensagens antigas sem origem confirmada. Enviar este arquivo pelo número +"+accountNumber+"?"))return;
   sending.current=true;lock(true);say("Enviando arquivo…");
   try{
    if(!detectWhatsAppMedia(file.type,new Uint8Array(await file.slice(0,12).arrayBuffer()),file.size)){say("Formato inválido ou arquivo acima de 4 MB.");return;}
-   const data=new FormData();if(kind!=="áudio"&&caption.trim())data.set("caption",caption.trim());data.set("file",file);data.set("phone",phone);data.set("channel",channel);data.set("requestId",id.current);data.set("expectedAccountNumber",accountNumber);if(legacy)data.set("legacyConfirmed","true");
+   const data=new FormData();if(kind!=="áudio"&&caption.trim())data.set("caption",caption.trim());data.set("file",file);data.set("phone",phone);data.set("channel",channel);data.set("requestId",id.current);if(artifact)data.set("artifactProof",artifact.proof);data.set("expectedAccountNumber",accountNumber);if(legacy)data.set("legacyConfirmed","true");
    const res=await fetch("/api/atendimento/midia",{method:"POST",headers:{"X-Proar-Company-ID":companyId},body:data});
    const result=await res.json();if(!alive.current)return;
    say(result.message||"Sem confirmação. Confira o histórico.");
    if(res.ok){if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current="";setPreview("");pick(null);setCaption("");onSent?.();}
   }catch{if(alive.current)say("Envio sem confirmação. Confira o histórico antes de repetir.");}finally{sending.current=false;if(alive.current)lock(false);}
  }
- return <details style={{maxWidth:"100%"}}><summary><Paperclip size={15}/> Anexar arquivo ou gravar áudio</summary>
- <div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
+ return <details style={{maxWidth:"100%"}}><summary><Paperclip size={15}/> {artifact?"Documento preparado · revisar e enviar":"Anexar arquivo ou gravar áudio"}</summary>
+ {!artifact&&<div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
  <input aria-label="Selecionar foto, vídeo, áudio ou PDF de até 4 MB" disabled={disabled||busy||recording||permission} type="file" accept={whatsAppMediaAccept} onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)choose(f);}}/>
  <button type="button" disabled={disabled||busy||permission} onClick={()=>void mic()}>{recording?<Square size={15}/>:<Mic size={15}/>} {recording?"Parar gravação":"Gravar áudio"}</button>
  {recording&&<><time aria-label="Tempo de gravação">{Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,"0")}</time><button type="button" onClick={()=>stop(true)}>Cancelar gravação</button></>}
- </div>
+ </div>}
  {file&&<div style={{display:"grid",gap:8,maxWidth:"100%"}}><strong>{file.name}</strong>
  {/* eslint-disable-next-line @next/next/no-img-element -- URL temporária de arquivo local */}
  {preview&&kind==="foto"&&<img src={preview} alt="Prévia da imagem para WhatsApp" style={{maxWidth:"100%",maxHeight:220,objectFit:"contain"}}/>}
@@ -64,6 +65,6 @@ export function MediaUpload({phone,companyId,channel="principal",disabled=false,
  {kind!=="áudio"&&<label>Legenda (opcional)<textarea disabled={busy||disabled} maxLength={maxWhatsAppCaption} value={caption} onChange={e=>setCaption(e.target.value)} rows={2}/></label>}
  <button type="button" disabled={busy||recording} onClick={()=>choose(null)}><Trash2 size={14}/> Remover arquivo</button>
  </div>}
- <button type="button" disabled={!file||file.size>maxWhatsAppImageBytes||busy||recording||disabled||permission} onClick={()=>void send()}><Send size={15}/> {kind==="áudio"?"Enviar áudio":"Enviar arquivo"}</button>
+ <button type="button" disabled={!file||file.size>maxWhatsAppImageBytes||busy||recording||disabled||permission} onClick={()=>void send()}><Send size={15}/> {artifact?"Enviar documento revisado":kind==="áudio"?"Enviar áudio":"Enviar arquivo"}</button>
  <small>Até 4 MB · gravação até 3 minutos</small><p role="status">{status}</p></details>;
 }
