@@ -7,7 +7,7 @@ export type BudgetLinkPayload = {
   token: string; companyId: string; budgetId: string; version: string; companyName: string; companyPhone?: string;
   client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string;
   items: { description: string; quantity: number; unitValue: number; total: number }[];
-  revision?: number; paymentMethod?: string; surcharge?: number; companyCnpj?: string;
+  revision?: number; paymentMethod?: string; surcharge?: number; otherCharges?:number; companyCnpj?: string;
   decision?: BudgetDecision;
 };
 
@@ -25,10 +25,10 @@ export function currentPublicBudget(budgets:readonly R[],customers:readonly R[],
   const rows=budgets.filter(row=>row.id===id);
   if(rows.length!==1)throw Error("Orçamento não encontrado de forma única.");
   const row=rows[0],customer=customers.filter(c=>c.id===row.customerId&&typeof c.id==="string"&&c.id);
-  if(customer.length!==1||/inativ|bloquead|cancelad/i.test(String(customer[0].status??"")))throw Error("Confirme o cadastro vinculado ao orçamento.");
+  if(customer.length!==1||!/^ativ[oa]$/i.test(String(customer[0].status??"").trim()))throw Error("Confirme o cadastro vinculado ao orçamento.");
   if(!["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado"].includes(String(row.status??""))||row.approvalRequired===true&&row.approvalStatus!=="Aprovado")throw Error("Orçamento indisponível ou aguardando aprovação interna.");
   const validUntil=String(row.endDate??"");
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(validUntil)||!Number.isFinite(Date.parse(validUntil+"T00:00:00Z"))||new Date(validUntil+"T00:00:00Z").toISOString().slice(0,10)!==validUntil||validUntil<today)throw Error("Confirme a validade do orçamento.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)||!Number.isFinite(Date.parse(validUntil+"T00:00:00Z"))||new Date(validUntil+"T00:00:00Z").toISOString().slice(0,10)!==validUntil||validUntil<today)throw Error("Confirme a validade do orçamento.");
   if(typeof row.value!=="number"||!Number.isFinite(row.value)||row.value<=0||!Array.isArray(row.purchaseItems)||!row.purchaseItems.length||row.purchaseItems.length>200)throw Error("Confira os itens e o total do orçamento.");
   for(const item of row.purchaseItems){if(!item||typeof item!=="object"||typeof item.description!=="string"||!item.description.trim()||typeof item.quantity!=="number"||!Number.isFinite(item.quantity)||item.quantity<=0||typeof item.unitValue!=="number"||!Number.isFinite(item.unitValue)||item.unitValue<0||item.discountPercent!==undefined&&(typeof item.discountPercent!=="number"||!Number.isFinite(item.discountPercent)||item.discountPercent<0||item.discountPercent>100))throw Error("Confira os itens do orçamento.");}
   const adjustments=[row.discount??0,row.surcharge??0];
@@ -45,16 +45,19 @@ export function checkBudgetSnapshot(payload:BudgetLinkPayload,row:R,seenVersion?
 }
 export function budgetLinkPayload(budget: R, company: { id: string; name: string; phone?: string; cnpj?:string }, token: string, previous?: BudgetLinkPayload | null): BudgetLinkPayload {
   const version = budgetVersion(budget);
-  const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).slice(0, 200).map(item => {
+  const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).filter(item=>item.kind!=="Custo adicional").slice(0, 200).map(item => {
     const quantity = Number(item.quantity) || 1, unitValue = money(item.unitValue);
     return { description: String(item.description || item.name || "Item").slice(0, 200), quantity, unitValue, total: money(quantity * unitValue * (1 - (Number(item.discountPercent) || 0) / 100)) };
   });
+  // Keep internal cost lines private. Disclose only aggregate residual required
+  // to reconcile the customer-facing total, not internal descriptions or unit costs.
+  const otherCharges=money(money(budget.value)+money(budget.discount)-money(budget.surcharge)-items.reduce((sum,item)=>sum+item.total,0));
   return {
     token, companyId: company.id, budgetId: String(budget.id || ""), version, companyName: company.name.slice(0, 120), companyPhone: company.phone, companyCnpj:company.cnpj, revision:(previous?.revision??0)+1,
     client: String(budget.client || "Cliente").slice(0, 160), reference: budget.reference ? String(budget.reference).slice(0, 120) : undefined,
     validUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(budget.endDate || "")) ? String(budget.endDate) : undefined, createdAt: String(budget.date || budget.createdAt || "").slice(0, 10) || undefined,
-    total: money(budget.value), discount: money(budget.discount) || undefined, surcharge:money(budget.surcharge)||undefined,paymentMethod:typeof budget.paymentMethod==="string"?budget.paymentMethod.slice(0,80):undefined, notes: budget.notes ? String(budget.notes).slice(0, 1000) : undefined, items,
-    decision: previous?.decision?.version === version ? previous.decision : undefined,
+    total: money(budget.value), discount: money(budget.discount) || undefined, surcharge:money(budget.surcharge)||undefined,otherCharges:otherCharges>0?otherCharges:undefined,paymentMethod:typeof budget.paymentMethod==="string"?budget.paymentMethod.slice(0,80):undefined, notes: budget.notes ? String(budget.notes).slice(0, 1000) : undefined, items,
+    decision: previous?.companyId===company.id&&previous.budgetId===String(budget.id)&&previous.decision?.version===version?previous.decision:undefined,
   };
 }
 
