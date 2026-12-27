@@ -138,3 +138,16 @@
 @media screen and (pointer:coarse) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,button){min-height:var(--proar-density-touch,44px)!important}
 }
+
+/* A escolha do domínio evita confundir configuração de IA com fluxos do ERP. */
+.automationScope{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:6px}
+.automationScope>*{display:grid;gap:2px;min-width:0;padding:9px;border:1px solid var(--auto-line);border-radius:8px;background:var(--auto-surface);color:inherit;text-decoration:none}
+.automationScope>span{border-inline-start:3px solid #22d3ee}
+.automationScope>a:first-of-type{border-inline-start:3px solid #8b5cf6}
+.automationScope>a:last-of-type{border-inline-start:3px solid #10b981}
+.automationScope b{font-size:12px;overflow-wrap:break-word}.automationScope small{font-size:11px;line-height:1.3}
+.automationScope>a:focus-visible,.templateLibrary>summary:focus-visible{outline:2px solid var(--auto-line);outline-offset:2px}
+.templateLibrary{margin-top:8px;border:1px solid var(--auto-line);padding:6px;border-radius:8px}
+.templateLibrary>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;min-height:34px;padding:4px}
+.templateLibrary>summary span{font-variant-numeric:tabular-nums;font-size:11px}
+@media(max-width:760px){.templateLibrary>summary,.automationScope>a{min-height:44px}}
