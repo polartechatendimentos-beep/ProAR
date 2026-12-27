@@ -22,7 +22,7 @@ import { isMarketingRefusal,revokeMarketingConsent } from "../../../../../../lib
 import { changeChat, chatSettings } from "../../../../../../lib/chatdesk-store";
 import { localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, handoffSupplementPlan, businessHoursNotice, recordIntakeReply, updateServiceIntake, type ChatConversation } from "../../../../../../lib/chatdesk-local";
 import { applyChatDeliveryReceipt, completeChatSend } from "../../../../../../lib/chatdesk-delivery";
-import { dispatchEvolutionJob } from "../../../../../../lib/evolution-jobs";
+import { dispatchEvolutionJob,dispatchVerifiedEvolutionJob } from "../../../../../../lib/evolution-jobs";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function POST(request: NextRequest, context: { params: Promise<{ companyId: string }> }) {
@@ -141,7 +141,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           eventAt: event.at, phone: event.phone, text: event.text, acceptNewTurns: contextual,
         })) continue;
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
-      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
+      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, plannedChatRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
       if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!triage.complaint&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
         const confirmationKind=autonomousConfirmationKind(event.text);
         const confirmation=confirmationKind==="code"||confirmationKind==="natural"&&Boolean(chat.autonomousOffer);
@@ -163,8 +163,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             dynamicPlan={key:"proar-ia:booked",reply:(offer.kind==="reschedule"?"Combinado! Sua visita foi reagendada na mesma OS para ":"Combinado! Sua visita ficou marcada para ")+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
           }else{
             const storage=customerStorage??await loadAutonomousState(companyId);
-            dynamicPlan=planAutonomousReply(storage.state,settings,chat,event.id,origin.accountNumber);
-            dynamicRevision=storage.state._revision;
+            const pilotSettings={...settings,autonomous:{...settings.autonomous,selfServiceEnabled:process.env.PROAR_SELF_SERVICE_ENABLED==="true"&&settings.autonomous.selfServiceEnabled===true}};
+            dynamicPlan=planAutonomousReply(storage.state,pilotSettings,chat,event.id,origin.accountNumber);
+            dynamicRevision=storage.state._revision;plannedChatRevision=chat.revision;
           }
         }catch{
           if(confirmation)dynamicPlan={key:"proar-ia:booking-review",reply:"Ainda não consegui confirmar esse horário. Vou pedir à equipe que confira a agenda para você.",first:false,handoff:true};
@@ -175,6 +176,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const reserved = await changeChat(companyId, event.phone, current => {
         if (!current || current.assignee || (current.technicalRelayOwner&&activeTechnicalChatOwner(current,Date.now())) || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
+        if(dynamicPlan?.key.startsWith("proar-ia:self-")&&current.revision!==plannedChatRevision)return null;
         const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed
           ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
         let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
@@ -208,7 +210,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           if(flow.targetStage)next.stage=flow.targetStage;
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
-        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.waitlistTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.waitlistTask;}if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
+        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.key==="proar-ia:self-return")next.sector=configuredChatDepartment(settings.profile,"Técnico");else if(/^proar-ia:self-(?:payment|finance|fiscal)/.test(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Financeiro");if(dynamicPlan.followUpTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.followUpTask;}if(dynamicPlan.waitlistTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.waitlistTask;}if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
         if (plan.handoff) {
           next.assistantHandoffAt = at;
           next.botPaused = true;
@@ -223,21 +225,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         (reserved.chat.assistantHandoffAt===reservedMessage.at||reservedMessage.assistantReplyKey?.startsWith("suplemento:"))
         ?reserved.chat.assistantHandoffAt:undefined;
       try {
-        const sent=await dispatchEvolutionJob(companyId,`chatbot:${event.phone}:${event.id}`,event.phone,reservedMessage.text,async()=>{
+        const preflight=async()=>{
           const activeConnection=await evolutionConnection(companyId);
           if(!activeConnection)return false;
           const activeOrigin=await verifiedWhatsAppOrigin(activeConnection.config,"principal");
           if(reservedMessage.assistantReplyKey?.startsWith("proar-ia:")){
+            if(reservedMessage.assistantReplyKey.startsWith("proar-ia:self-")&&(process.env.PROAR_SELF_SERVICE_ENABLED!=="true"||activeOrigin.instance!==origin.instance))return false;
             if(!activeOrigin.accountNumber||activeOrigin.accountNumber!==origin.accountNumber)return false;
             const latestSettings=await chatSettings(companyId);
             if(latestSettings.revision!==settings.revision||!latestSettings.autonomous?.enabled||!latestSettings.botEnabled)return false;
             if(bookedOffer){const latest=await loadAutonomousState(companyId);if(persistedAutonomousBooking(latest.state.serviceOrders,bookedOffer)?.id!==dynamicOrder)return false;}
             if(dynamicRevision!==undefined&&(await loadAutonomousState(companyId)).state._revision!==dynamicRevision)return false;
           }
-          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
-        });
+          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")||current?.revision===reserved.chat?.revision)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
+        };
+        const sourceId=`chatbot:${event.phone}:${event.id}`;
+        const sent=reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")?await dispatchVerifiedEvolutionJob(companyId,sourceId,origin,event.phone,reservedMessage.text,preflight):await dispatchEvolutionJob(companyId,sourceId,event.phone,reservedMessage.text,preflight);
         status=sent.status;
-        if(sent.status==="accepted")providerMessageId=sent.messageId;
+        if(sent.status==="accepted"&&"messageId" in sent&&typeof sent.messageId==="string")providerMessageId=sent.messageId;else if(sent.status==="accepted")status="unknown";
       }catch { /* Keep an auditable uncertain result. */ }
       await changeChat(companyId, event.phone, current => {
         if(status==="blocked-context"||status==="blocked-optout")return markAutomaticReplyBlocked(current,botId,status);
