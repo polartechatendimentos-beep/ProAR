@@ -73,7 +73,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
   const chosen=faq?{...plan,...faq}:plan;
   next.sector=configuredChatDepartment(settings.profile,triage.sector==="Geral"?next.sector:triage.sector);
   if(plan===dynamicPlan&&dynamicPlan){
-   if(dynamicPlan.key==="proar-ia:self-return")next.sector=configuredChatDepartment(settings.profile,"Técnico");else if(/^proar-ia:self-(?:payment|finance|fiscal)/.test(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Financeiro");
+   if(["proar-ia:self-return","proar-ia:self-warranty"].includes(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Técnico");else if(/^proar-ia:self-(?:payment|finance|fiscal)/.test(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Financeiro");
    if(dynamicPlan.followUpTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.followUpTask;}
    if(dynamicPlan.waitlistTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.waitlistTask;}
    if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;
