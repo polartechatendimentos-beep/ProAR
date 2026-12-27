@@ -7,6 +7,7 @@ export function normalizeAttendanceIntent(text:string){
  return folded
   // "n" alone is ambiguous; expand only before an explicit conversational verb.
   .replace(/\b(?:n|nn|naum)\s+(?=(?:ta|esta|gela|esfria|liga|desliga|refrigera|funciona|sai|quero|desejo|manda|mande|envie|receber|sei|tem|tenho|consigo|aparece|mostra|preciso|e|foi)\b)/g,"nao ")
+  .replace(/\b(?:n|nn|naum)\s+(?=me\s+(?:mande|manda|envie|envia)\b)/g,"nao ")
   .replace(/\b(?:num)\s+(?=(?:gela|liga|funciona|esfria|refrigera)\b)/g,"nao ")
   .replace(/\b(?:ta|tah)\s+(?=(?:gelando|vazando|pingando|desarmando|congelando|fazendo|funcionando|queimando)\b)/g,"esta ")
   .replace(/\b(?:qto|qnto)\s+(?=(?:custa|fica|sai|e|valor|preco)\b)/g,"quanto ")
