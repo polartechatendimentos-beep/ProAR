@@ -150,10 +150,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
               if(!current||!originMatchesChat(current,origin)||current.messages.some(m=>m.id==="proar-ia-booking:"+offer.id))return null;
               const next=structuredClone(current);
               if(!next.orderId)next.orderId=orderId;
-              next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:"Agendamento confirmado no ERP: "+orderId});
+              next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:(offer.kind==="reschedule"?"Reagendamento confirmado na mesma OS: ":"Agendamento confirmado no ERP: ")+orderId});
               return next;
             });}catch{/* the authoritative OS remains available in the monitor */}
-            dynamicPlan={key:"proar-ia:booked",reply:"Combinado! Sua visita ficou marcada para "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
+            dynamicPlan={key:"proar-ia:booked",reply:(offer.kind==="reschedule"?"Combinado! Sua visita foi reagendada na mesma OS para ":"Combinado! Sua visita ficou marcada para ")+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
           }else{
             const storage=customerStorage??await loadAutonomousState(companyId);
             dynamicPlan=planAutonomousReply(storage.state,settings,chat,event.id,origin.accountNumber);
