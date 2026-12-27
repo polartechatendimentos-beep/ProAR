@@ -16,6 +16,7 @@ import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {readChannelProfile} from "@/lib/whatsapp-channel-profile-store";
 import {localTriage,type ChatConversation,type ChatSector} from "@/lib/chatdesk-local";
 import {isMarketingRefusal} from "@/lib/chatdesk-marketing-consent";
+import {cancelPendingAutomaticReplies} from "@/lib/chatdesk-automatic-hold";
 import {applyChatDeliveryReceipt} from "@/lib/chatdesk-delivery";
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -50,7 +51,9 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.phone,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
       next.messages.push({id:event.id,origin,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName});
-      next.updatedAt=new Date().toISOString();return next;
+      next.updatedAt=new Date().toISOString();
+      if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot&&!next.botPaused){next.botPaused=true;delete next.assistantHandoffAt;return cancelPendingAutomaticReplies(next);}
+      return next;
     },channel);
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
