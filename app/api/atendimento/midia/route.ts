@@ -12,6 +12,7 @@ import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload}
 import {verifyAttendanceArtifact,artifactHash} from "@/lib/proar-attendance-artifact-proof";
 import {requiredSecret} from "@/lib/security-env";
 import {loadAutonomousState} from "@/lib/proar-autonomous-store";
+import {financialArtifactMatches} from "@/lib/proar-financial-artifact-store";
 import {authorizedFinancialArtifact} from "@/lib/proar-financial-artifact";
 import {authorizedOrderReceipt} from "@/lib/proar-attendance-order-artifact";
 import {hasPermission} from "@/lib/permissions";
@@ -50,7 +51,8 @@ export async function POST(req:NextRequest){
    const modules=access.session.entitledModules,entitled=(name:string)=>!Array.isArray(modules)||modules.includes(name),fiscal=artifact.kind==="nfse";
    const financialRole=!/^(tecnico|prestador)/.test(access.session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
    const allowed=artifact.kind==="os-report"?entitled("Ordens de serviço")&&hasPermission(access.session,"os.visualizar"):financialRole&&(fiscal?entitled("Central Fiscal")&&entitled("Ordens de serviço")&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"fiscal.consultar"):entitled("Financeiro")&&hasPermission(access.session,"financeiro.visualizar"));
-   const current=artifact.kind==="os-report"?authorizedOrderReceipt(erp,access.companyId,before,origin,artifact.eventId,artifact.recordId,undefined):authorizedFinancialArtifact(erp,access.companyId,before,origin,artifact.eventId,artifact.kind,artifact.recordId);
+   const financialTarget=artifact.kind==="os-report"?null:authorizedFinancialArtifact(erp,access.companyId,before,origin,artifact.eventId,artifact.kind,artifact.recordId);
+   const current=artifact.kind==="os-report"?authorizedOrderReceipt(erp,access.companyId,before,origin,artifact.eventId,artifact.recordId,undefined):financialTarget&&await financialArtifactMatches(access.companyId,financialTarget,artifact.sha256);
    if(!entitled("Clientes")||!allowed||erp._revision!==artifact.stateRevision||!current)return reply("Registro ou autorização mudou após a geração. Gere novamente.",409);
   }
   const name=safeMediaFilename(file.name,kind);
@@ -66,7 +68,12 @@ export async function POST(req:NextRequest){
   try{
    const latest=await readChat(access.companyId,phone,channel),currentOrigin=await verifiedWhatsAppOrigin(config,channel??"principal");
    if(!latest||!canReadChat(access.actor,latest)||(!access.actor.admin&&(!access.actor.writeSectors.includes(latest.sector)||latest.assignee!==access.actor.username))||latest.optOut||await isWhatsAppContactBlocked(access.companyId,phone)||currentOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(latest,currentOrigin))status="blocked-context";
-   else if(artifact&&(!verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"))||latest.messages.findLast(m=>m.direction==="in")?.id!==artifact.eventId||(await loadAutonomousState(access.companyId)).state._revision!==artifact.stateRevision))status="blocked-context";
+   else if(artifact&&!await (async()=>{
+    if(!verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"))||latest.messages.findLast(m=>m.direction==="in")?.id!==artifact.eventId)return false;
+    const {state:erp}=await loadAutonomousState(access.companyId);if(erp._revision!==artifact.stateRevision)return false;
+    if(artifact.kind==="os-report")return Boolean(authorizedOrderReceipt(erp,access.companyId,latest,currentOrigin,artifact.eventId,artifact.recordId,undefined));
+    const f=authorizedFinancialArtifact(erp,access.companyId,latest,currentOrigin,artifact.eventId,artifact.kind,artifact.recordId);return Boolean(f&&await financialArtifactMatches(access.companyId,f,artifact.sha256));
+   })())status="blocked-context";
    else{
     const media=Buffer.from(await file.arrayBuffer()).toString("base64"),payload=whatsAppMediaPayload(phone,kind,file.type,media,name,caption);
     const response=await evolutionRequestWithConfig(config,payload.path,payload.body);
