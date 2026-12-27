@@ -1,5 +1,6 @@
 import {safeGoogleReviewUrl} from "./service-order-nps.ts";
 import {validateLearnedFaqs,learnedFaqReply,type LearnedFaq} from "./proar-attendance-learning.ts";
+import {validateTechnicalRecipients,type TechnicalRecipient} from "./proar-technical-recipients.ts";
 
 export const profileTones=["direto","acolhedor","formal"] as const;
 export const profileDepartments=["Geral","Técnico","Financeiro","Comercial","PMOC"] as const;
@@ -7,6 +8,7 @@ export type ChatCompanyProfile={
   tone:typeof profileTones[number];
   welcomeMenu?:boolean;
   learnedFaqs?:LearnedFaq[];
+  technicalRecipients?:TechnicalRecipient[];
   serviceArea:string;
   catalog:string[];
   departments:(typeof profileDepartments[number])[];
@@ -28,8 +30,8 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   const googleReviewUrl=safeGoogleReviewUrl(reviewText);
   if(reviewText&&!googleReviewUrl)throw new Error("Informe o link de avaliação do Google começando com https:// (ex.: https://g.page/r/...).");
   const catalog=[...new Map(p.catalog.map((row:string)=>[row.trim().normalize("NFC").toLocaleLowerCase("pt-BR"),row.trim()])).values()];
-  const learnedFaqs=validateLearnedFaqs(p.learnedFaqs);
-  return {...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  const learnedFaqs=validateLearnedFaqs(p.learnedFaqs),technicalRecipients=validateTechnicalRecipients(p.technicalRecipients);
+  return {...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{
