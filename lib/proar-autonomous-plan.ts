@@ -72,7 +72,7 @@ function alternativeChoice(message:ChatMessage,previous:ChatMessage|undefined){
  const number=/^(?:opcao )?([12])$/.exec(q)?.[1]??(/^(?:a )?primeira(?: opcao)?$/.test(q)?"1":/^(?:a )?segunda opcao$/.test(q)?"2":null);
  if(!number||!previous||previous.direction!=="out"||previous.actor!=="local-assistant"||previous.assistantReplyKey!=="proar-ia:no-slot"||previous.status!=="accepted"||!previous.providerMessageId||previous.deliveryStatus==="failed"||previous.hiddenLocally||previous.editedAt||!message.origin?.accountNumber||previous.origin?.channel!==message.origin.channel||previous.origin.instance!==message.origin.instance||previous.origin.accountNumber!==message.origin.accountNumber||message.replyToId&&message.replyToId!==previous.id&&message.replyToId!==previous.providerMessageId)return null;
  const delay=Date.parse(message.at)-Date.parse(previous.at),options=previous.autonomousAlternatives;
- if(!Number.isFinite(delay)||delay<0||delay>20*60_000||!Array.isArray(options)||options.length<1||options.length>2||options.some(a=>!validAgendaDate(a.date)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(a.time)))return null;
+ if(!Number.isFinite(delay)||delay<0||delay>20*60_000||!Array.isArray(options)||options.length<1||options.length>2||options.some(a=>!validAgendaDate(a.date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.time)))return null;
  const choice=options[Number(number)-1];if(!choice)return null;
  return {address:false,date:choice.date,time:choice.time};
 }
