@@ -4,6 +4,8 @@ import { databaseFetch, masterDatabaseConfig, supabaseRest } from "../../../lib/
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { budgetLinkId, budgetLinkPayload, budgetVersion, checkBudgetSnapshot, currentPublicBudget, decideBudget, type BudgetLinkPayload } from "../../../lib/budget-link";
 import { loadAutonomousState } from "../../../lib/proar-autonomous-store";
+import { tryPublicQuoteConversion } from "../../../lib/proar-public-quote-conversion-store";
+import { persistedPublicQuoteOrder } from "../../../lib/proar-public-quote-conversion";
 import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
@@ -33,9 +35,9 @@ async function companyIdentity(companyId:string){
  if(company?.id!==companyId||company.status!=="active"||!(company.trade_name||company.legal_name))throw Error("Empresa indisponível.");
  return {id:companyId,name:String(company.trade_name||company.legal_name),phone:company.phone?String(company.phone).slice(0,30):undefined,cnpj:company.cnpj?String(company.cnpj).slice(0,30):undefined};
 }
-async function liveBudget(companyId:string,budgetId:string){
+async function liveBudget(companyId:string,budgetId:string,readConverted=false){
  const {state}=await loadAutonomousState(companyId);
- return currentPublicBudget(state.moduleRecords["Orçamentos"]||[],state.customers,budgetId,brazilDay());
+ return currentPublicBudget(state.moduleRecords["Orçamentos"]||[],state.customers,budgetId,brazilDay(),readConverted);
 }
 function roleAllowed(session: {entitledModules?:unknown;role:string}){
  return (!Array.isArray(session.entitledModules)||session.entitledModules.includes("Orçamentos"))&&!/^(tecnico|prestador)/.test(session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
@@ -66,7 +68,8 @@ export async function GET(request:NextRequest){
   const row=await byToken(url,key,request.nextUrl.searchParams.get("token")?.trim()||"");
   if(!row)return reply({error:"Orçamento não encontrado ou link desativado."},404);
   await companyIdentity(row.payload.companyId);
-  const record=await liveBudget(row.payload.companyId,row.payload.budgetId);
+  const opened=row.payload.decision?.openWorkOrder===true?persistedPublicQuoteOrder((await loadAutonomousState(row.payload.companyId)).state,row.payload):null;
+  const record=await liveBudget(row.payload.companyId,row.payload.budgetId,Boolean(opened));
   checkBudgetSnapshot(row.payload,record);
   if(request.nextUrl.searchParams.get("format")==="pdf"){
    const version=request.nextUrl.searchParams.get("version");
@@ -80,11 +83,11 @@ export async function GET(request:NextRequest){
    // expired or replaced quote from a previous screen.
    const fresh=await byToken(url,key,row.payload.token);
    if(!fresh||fresh.payload.companyId!==row.payload.companyId||fresh.payload.budgetId!==row.payload.budgetId||fresh.payload.version!==version)return reply({error:"Orçamento atualizado. Solicite o link vigente."},409);
-   checkBudgetSnapshot(fresh.payload,await liveBudget(fresh.payload.companyId,fresh.payload.budgetId),version);
+   checkBudgetSnapshot(fresh.payload,await liveBudget(fresh.payload.companyId,fresh.payload.budgetId,Boolean(opened)),version);
    const {bytes}=createBudgetPdf(fresh.payload,profile);
    return new Response(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=orcamento-proar.pdf","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, noarchive"}});
   }
-  return reply({budget:publicView(row.payload),today:brazilDay()});
+  return reply({budget:{...publicView(row.payload),...(opened?{workOrderOpened:true}:{})},today:brazilDay()});
  }catch{return reply({error:"Orçamento indisponível ou atualizado. Solicite o link vigente à empresa."},409);}
 }
 export async function PUT(request:NextRequest){
@@ -109,19 +112,27 @@ export async function PUT(request:NextRequest){
  }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível publicar o link."},409);}
 }
 /** Customer acceptance is explicit and binds the displayed version. First
- * writer wins; competing requests cannot overwrite its decision. No OS is created. */
+ * writer wins; competing requests cannot overwrite its decision. Opening an
+ * unscheduled OS is a separately authorized and default-off test pilot. */
 export async function POST(request:NextRequest){
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
- const body=await request.json().catch(()=>null) as {token?:string;version?:string;decision?:string;name?:string;comment?:string;confirmed?:boolean}|null;
+ const body=await request.json().catch(()=>null) as {token?:string;version?:string;decision?:string;name?:string;comment?:string;confirmed?:boolean;authorizeWorkOrder?:boolean}|null;
  if(!body||typeof body.token!=="string"||typeof body.version!=="string"||body.confirmed!==true)return reply({error:"Confirme a versão apresentada do orçamento."},422);
  try{
   const row=await byToken(url,key,body.token);if(!row)return reply({error:"Orçamento não encontrado ou link desativado."},404);
   await companyIdentity(row.payload.companyId);
+  if(row.payload.decision){
+   const d=row.payload.decision;
+   if(d.openWorkOrder!==true||d.decision!=="Aprovado"||body.decision!=="Aprovado"||body.authorizeWorkOrder!==true||d.version!==body.version||d.name!==String(body.name||"").replace(/\\s+/g," ").trim())return reply({error:"A resposta desta proposta já foi registrada."},409);
+   const converted=await tryPublicQuoteConversion(row.payload);
+   return reply({saved:true,budget:{...publicView(row.payload),...(converted.status==="opened"?{workOrderOpened:true}:{})},conversion:converted.status});
+  }
   const record=await liveBudget(row.payload.companyId,row.payload.budgetId);
   checkBudgetSnapshot(row.payload,record,body.version);
   const next=decideBudget(row.payload,body,brazilDay(),new Date().toISOString());
   const result=await save(url,key,row.id,row.payload,next);
   if(!result.ok)return reply({error:"A resposta não foi confirmada. Atualize o orçamento antes de repetir."},result.conflict?409:503);
-  return reply({saved:true,budget:publicView(next)});
+  const converted=next.decision?.openWorkOrder===true?await tryPublicQuoteConversion(next):{status:"manual" as const};
+  return reply({saved:true,budget:{...publicView(next),...(converted.status==="opened"?{workOrderOpened:true}:{})},conversion:converted.status});
  }catch(error){return reply({error:error instanceof Error?error.message:"Resposta inválida."},409);}
 }
