@@ -618,3 +618,12 @@
  }
  .agenda.agenda .event.compact .eventContext{-webkit-line-clamp:1}
 }
+
+/* Agenda semanal: nomes e serviços podem ocupar três linhas, sem sobreposição. */
+@media screen and (min-width:701px){
+ .agenda.agenda:not(:fullscreen) .week .event.compact{height:auto!important;max-height:none!important;min-width:0}
+ .agenda.agenda:not(:fullscreen) .week .event.compact :is(.eventClient,.eventService){-webkit-line-clamp:3;line-height:1.25;overflow-wrap:break-word}
+ .agenda.agenda:not(:fullscreen) .week .event.compact .eventMeta{min-width:0;max-width:100%}
+ .agenda.agenda:not(:fullscreen) .week .event.compact .timeChip{max-width:100%;white-space:normal;line-height:1.25}
+ .agenda.agenda:not(:fullscreen) .week .event.compact .eventTechnician{white-space:normal;overflow-wrap:break-word;max-width:100%}
+}
