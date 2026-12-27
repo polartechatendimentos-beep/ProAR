@@ -4,6 +4,7 @@ import {autonomousServiceType,type AutonomousConfig,type AutonomousServiceQualif
 import {FIELD_SERVICE_TYPES,type FieldServiceType} from "@/lib/field-service-competencies";
 import type {autonomousServiceOption,simulateAutonomousService,SimulationScenario} from "@/lib/proar-autonomous-simulation";
 import styles from "./workspace.module.css";
+import {MediaProviderSmoke} from "./MediaProviderSmoke";
 type Option=ReturnType<typeof autonomousServiceOption>;
 type Result=ReturnType<typeof simulateAutonomousService>;
 const scenarios:Record<SimulationScenario,string>={preco:"Consulta de preço",agendamento:"Oferta de horário",confirmacao:"Confirmação da OS",ocupado:"Agenda ocupada",horario_alterado:"Horário ocupado após a oferta",confirmacao_repetida:"Confirmação repetida",os_cancelada:"OS cancelada antes da repetição",humano:"Atendente humano assumiu",optout:"Cliente pediu para não receber"};
@@ -35,5 +36,6 @@ export function AutonomousServicePicker({companyId,config,onChange,onQualificati
  <h3>Simulador de homologação</h3><p>Testa o motor com o preço cadastrado e uma agenda fictícia. Não envia WhatsApp, não salva configurações e não cria OS reais.</p>
  <div className={styles.actions}><label>Serviço<select value={chosen.some(r=>r.id===serviceId)?serviceId:""} onChange={e=>setServiceId(e.target.value)}><option value="">Selecione um serviço</option>{chosen.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Cenário<select value={scenario} onChange={e=>setScenario(e.target.value as SimulationScenario)}>{Object.entries(scenarios).map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label><button type="button" disabled={busy||!chosen.some(r=>r.id===serviceId)} onClick={()=>void simulate()}>{busy?"Simulando...":"Simular"}</button></div>
  {resultKey===key+":"+serviceId+":"+scenario&&(simulationError?<p role="alert">{simulationError}</p>:result?<div className={styles.panel} aria-live="polite"><span className={styles.badge}>SIMULAÇÃO • {resultLabels[result.result]??"Resultado para conferência"}</span><p><b>Mensagem fictícia:</b> {result.message}</p><p><b>Resposta prevista:</b> {result.reply??"Nenhuma resposta automática neste cenário."}</p>{result.confirmationRequest&&<p><b>Cliente simulado:</b> {result.confirmationRequest}</p>}{result.confirmation&&<p style={{borderLeft:"3px solid "+(result.handoff?"#f59e0b":"#10b981"),paddingLeft:8}}>{result.confirmation}</p>}{result.simulatedOrders!==null&&<small>OS fictícias no cenário: {result.simulatedOrders}.</small>}{result.handoff&&<p>A equipe deve assumir.</p>}<small>{result.notice}</small></div>:null)}
+ <MediaProviderSmoke companyId={companyId}/>
  </section>;
 }

@@ -9,7 +9,7 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 01 | Interpretar erros, linguagem informal e abreviações. | C | proar-attendance-intent-normalization / respectivos testes | Diálogos reais em português e supervisão |
 | 02 | Usar contexto recente confirmado. | C | proar-technical-dialogue / proar-autonomous-continuity | Simulação autenticada com mensagens fragmentadas e mudança de assunto |
 | 03 | Entender informação fragmentada em várias mensagens. | C | proar-technical-dialogue / proar-autonomous-continuity | Simulação autenticada com mensagens fragmentadas e mudança de assunto |
-| 04 | Interpretar áudio transcrito. | P | ia-midia / proar-attendance-audio-evidence / photo-evidence / media-review-proof | Credencial do provedor, autorização por anexo, mídia real em conta teste; OCR de visor não equivale a diagnóstico |
+| 04 | Interpretar áudio transcrito. | P | ia-midia / proar-attendance-audio-evidence / photo-evidence / media-review-proof | Teste de conexão OpenAI aceito em produção às 08h31. Simulador de três mídias fictícias em homologação; ainda exige teste real da conta, autorização por anexo e modelo habilitado; OCR de visor não equivale a diagnóstico. |
 | 05 | Reconhecer etiquetas e equipamentos em fotos. | P | ia-midia / proar-attendance-audio-evidence / photo-evidence / media-review-proof | Credencial do provedor, autorização por anexo, mídia real em conta teste; OCR de visor não equivale a diagnóstico |
 | 06 | Reconhecer correções de informações. | C | proar-technical-dialogue / proar-autonomous-continuity | Simulação autenticada com mensagens fragmentadas e mudança de assunto |
 | 07 | Separar solicitações de equipamentos diferentes. | C | proar-technical-dialogue / proar-autonomous-continuity | Simulação autenticada com mensagens fragmentadas e mudança de assunto |
@@ -111,10 +111,10 @@ Contagem provisória: 88 implementados com evidência de código/teste; 12 parci
 
 
 ## Pendências operacionais para concluir o pacote
-- V04/05/23/79: validar credencial de IA no ambiente adequado e testar áudio, fotos, OCR e anexos autorizados, sem dados reais de terceiros.
+- V04/05/23/79: conexão OpenAI aceita pela interface em produção às 08h31. Homologar os adaptadores com as amostras fixas do painel de prévia (áudio sintético em inglês, etiqueta e visor fictícios). Depois, confirmar transporte do WhatsApp, português real e autorização por anexo em conta teste; sem dados de terceiros.
 - V17/18: validar documentos e política de garantia/contrato por vínculo exato; revisão humana nos casos não comprovados.
 - V33: validação de dimensionamento com dados do ambiente e avaliação profissional para cenários complexos.
 - V57/63/66: homologar artefato original de relatório, cobrança ou NFS-e e entrega a destinatário autorizado. Não emitir, inventar ou encaminhar documentos sem validação.
 - V75: cadência com opt-in, cancelamento em resposta e template autorizado para a janela exigida pelo canal; sem envio comercial não autorizado.
-- V95: verificar conexão e entrega de WhatsApp/e-mail com conta e contato de teste, sem inferir falha por falta de eventos.
+- V95: verificação real da produção às 08h30: Geral (17 2122-2806) com entrada comprovada em 27/12 às 06h35; Comercial (17 99673-6274) conectado, sem entrada de origem compatível comprovada na amostra; nenhum e-mail disponível ao operador. Sem disparos. Conferir entrega real e o comportamento do novo monitor no preview.
 - Para todos: homologação autenticada, aprovação de ativação por canal, monitoramento real. A meta de resolução autônoma de 90% ainda não foi medida.
