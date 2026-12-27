@@ -1,5 +1,8 @@
 import {createHash,createHmac} from "node:crypto";
-import {chatDb} from "./chatdesk-store";
+import {chatDb,chatSettings,changeChat} from "./chatdesk-store";
+import {claimTechnicalChat,technicalChatOwnerKey} from "./proar-technical-chat-owner";
+import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state";
+import {additionalChannel} from "./whatsapp-channel-identity";
 import {databaseFetch} from "./supabase-rest";
 import {tenantHeaders} from "./tenant-rest";
 import {commitJsonState} from "./state-commit";
@@ -70,4 +73,22 @@ export async function commitTechnicalRelay(prior:RelayRecord,nextState:RelayCase
  const confirmed=validateRelayRecord(result.payload,prior.companyId,prior.reference);
  if(!immutable(confirmed,next)||confirmed.revision!==next.revision||JSON.stringify(canonical(confirmed.state))!==JSON.stringify(canonical(next.state)))throw Error("Gravação do protocolo não confirmada.");
  return confirmed;
+}
+
+/** Reserve the actual conversation first; the Central shares the same CAS row.
+ * A failed relay-record commit can be retried by the same staff owner only.
+ * Callers must verify the live provider origin before invoking this operation.
+ * Not yet wired to an inbound webhook or real dispatch. */
+export async function reserveTechnicalRelayConversation(record:RelayRecord,origin:WhatsAppOrigin,staffPhone:string,now=Date.now()){
+ validateRelayRecord(record,record.companyId,record.reference);
+ const latest=await readTechnicalRelay(record.companyId,record.reference);
+ if(!latest||latest.revision!==record.revision||!immutable(latest,record)||latest.state.expiresAt<=now)return false;
+ const settings=await chatSettings(record.companyId),secret=requiredSecret("PROAR_TENANT_MASTER_KEY");
+ const channel=origin.channel==="principal"?undefined:additionalChannel(origin.channel);
+ const outcome=await changeChat(record.companyId,record.state.customerPhone,current=>{
+  const next=claimTechnicalChat(current,settings,latest,origin,staffPhone,secret,now);
+  return next&&next!==current?next:null;
+ },channel);
+ const owner=outcome.chat&&activeTechnicalChatOwner(outcome.chat,now);
+ return Boolean(owner&&owner.reference===record.reference&&owner.botId===record.botId&&owner.ownerKey===technicalChatOwnerKey(record.companyId,record.reference,staffPhone,secret));
 }
