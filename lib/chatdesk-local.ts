@@ -1,4 +1,5 @@
 import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
+import {complaintIntent,complaintReply} from "./proar-attendance-complaint.ts";
 import {activeTechnicalChatOwner,centralTechnicalActionBlocked} from "./proar-technical-chat-owner-state.ts";
 import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
@@ -133,6 +134,7 @@ const isNudge = (text: string) => /^[.…]+$/u.test(text.trim());
 const leakIntent = /\b(?:ping(?:a|ando|ano|andu|ou)|gotej(?:a|ando|ou)|vazando(?: agua)?|vazamento de agua|(?:cai|caindo|escorre|escorrendo) agua)\b/;
 export function localTriage(text: string) {
   const value = normalizeAttendanceIntent(text);
+  const complaint=complaintIntent(text);
   const urgent = /(?:agua\s+(?:perto|proxima|caindo)\s+(?:d[oa]s?\s+|n[ao]s?\s+)?(?:tomada|fiacao|componentes? eletricos?|partes? eletricas?)|(?:cheiro|odor) (?:de )?(?:plastico |fio )?queimad|cheirando queimad|fumaca|faisca|choque eletric|curto.circuito|fio(?:s)? (?:esta(?:o)? )?derretend|disjuntor (?:esta )?(?:desarm(?:and|ou|a)|caind|caiu|cai\b)|tomada (?:esta )?(?:esquentand|derretend))/.test(value);
   const optOut = /(?:nao (?:quero|desejo) (?:mais )?receber|nao (?:me )?(?:mande|envie) mais mensagens|pare de (?:me )?enviar|pare de mandar mensagens|retire meu (?:numero|contato)|cancelar (?:as )?mensagens|remover meu (?:numero|contato))/.test(value) || /^(?:sair|parar|stop|cancelar)[.!\s]*$/.test(value.trim());
   const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao|\bquanto (?:custa|fica|sai)\b|\bqual (?:e )?o? ?valor\b/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedendo|fedor|cheirando (?:mal|mofo)|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
@@ -145,13 +147,13 @@ export function localTriage(text: string) {
     Comercial: "Olá! Para preparar seu orçamento, informe o serviço desejado, a capacidade do equipamento e o endereço do atendimento.",
     PMOC: "Olá! Informe a unidade, a quantidade de equipamentos e a necessidade de manutenção ou PMOC. A equipe responsável conferirá os registros e dará continuidade.",
   };
-  const reply = optOut ? "Registramos sua solicitação para interromper as mensagens automáticas." : urgent ? "Por segurança, interrompa o uso do equipamento e aguarde a avaliação de um profissional qualificado. Vou encaminhar sua solicitação à equipe técnica." : suggestions[sector];
-  return { sector, urgent, optOut, mixed: found.length > 1, reason: urgent ? "Relato de possível risco elétrico." : found.length ? `Termos relacionados a ${found.join(" e ")}.` : "Mensagem sem categoria identificada.", reply, mode: "local-rules" as const };
+  const reply = optOut ? "Registramos sua solicitação para interromper as mensagens automáticas." : urgent ? "Por segurança, interrompa o uso do equipamento e aguarde a avaliação de um profissional qualificado. Vou encaminhar sua solicitação à equipe técnica." : complaint ? complaintReply : suggestions[sector];
+  return { sector, urgent, complaint, optOut, mixed: found.length > 1, reason: urgent ? "Relato de possível risco elétrico." : found.length ? `Termos relacionados a ${found.join(" e ")}.` : "Mensagem sem categoria identificada.", reply, mode: "local-rules" as const };
 }
 
 /** Advisory routing only: never changes sector, sends messages or overrides consent. */
 export function reviewChatRouting(chat: ChatConversation): {
-  kind: "none" | "blocked" | "urgent" | "mixed" | "context" | "suggested";
+  kind: "none" | "blocked" | "urgent" | "complaint" | "mixed" | "context" | "suggested";
   sector: ChatSector | null;
   reason: string;
 } {
@@ -162,6 +164,7 @@ export function reviewChatRouting(chat: ChatConversation): {
   const current = localTriage(inbound.text);
   if (current.optOut) return {kind:"blocked",sector:null,reason:"Possível solicitação de interrupção; confira o consentimento."};
   if (current.urgent || chat.intake?.urgent || chat.queueActivity?.urgent) return {kind:"urgent",sector:"Técnico",reason:"Possível risco técnico relatado. Priorize revisão humana."};
+  if (current.complaint) return {kind:"complaint",sector:current.sector,reason:"Reclamação explícita. Priorize a continuidade com um responsável."};
   if (current.mixed) return {kind:"mixed",sector:null,reason:"Mais de um assunto identificado. Confira antes de encaminhar."};
   if (current.sector !== "Geral") return {kind:"suggested",sector:current.sector,reason:current.reason};
   // Short answers may refer to the previous question. Reuse context only
@@ -314,6 +317,7 @@ export function eventReplyPlan(messages: ChatMessage[], eventId: string, activat
   const recent = bots.filter(message => now - Date.parse(message.at) < 5 * 60_000);
   const triage = localTriage(event.text);
   if (triage.optOut) return null;
+  if(triage.complaint&&!triage.urgent)return {key:"complaint",reply:complaintReply,first:bots.length===0,handoff:true as const};
   const interpreted = interpretChatAnswers(active, eventPosition);
   const read = (message: ChatMessage) => interpreted.get(message.id)?.value ?? normalized(message.text);
   const value = read(event);
@@ -533,6 +537,7 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
     }
   }
   if (triage.urgent||previousRisk) return handoff("urgent", "Por segurança, desligue o aparelho apenas se puder fazer isso sem contato com água ou partes elétricas. Evite tocar no equipamento. Registrei o caso para avaliação da equipe técnica.");
+  if (triage.complaint) return handoff("complaint",complaintReply);
   if (appointmentHandled) return {key:"agenda:recorded",reply:"Registrei sua resposta sobre o agendamento. Se precisar ajustar algum detalhe, me avise por aqui.",first,handoff:false};
   if (agendaFailed) return handoff("agenda:failure", "Não consegui concluir a confirmação na agenda. Deixei a conversa para nossa equipe verificar. Seguimos por aqui.");
   const intents = detectChatIntents(value);
@@ -870,6 +875,7 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
   const waiting = open && !isChatManuallyAnswered(chat) && Number.isFinite(customerAt) && (!humanReplyAt || customerAt > Date.parse(humanReplyAt));
   const elapsed = waiting && Number.isFinite(nowMs) ? Math.max(0, nowMs - customerAt) : 0;
   const urgent = Boolean(waiting && (chat.intake?.urgent || chat.queueActivity?.urgent || (lastCustomer && localTriage(lastCustomer.text).urgent)));
+  const complaint=Boolean(waiting&&lastCustomer&&localTriage(lastCustomer.text).complaint);
   const followUp = Boolean(waiting && lastCustomer && recentDay(customerAt, nowMs) && customerFollowUp.test(normalized(lastCustomer.text)));
   const handoff = Boolean(waiting && !chat.assignee && !activeTechnicalChatOwner(chat,nowMs) && chat.assistantHandoffAt && !chat.optOut);
   const outboundAt = Date.parse(lastOutbound?.at || "");
@@ -878,7 +884,7 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
       : !lastOutbound.deliveryStatus && (lastOutbound.status === "unknown" || (["processing","dispatching"].includes(lastOutbound.status||"") && nowMs - outboundAt >= 2 * 60_000)) ? "uncertain"
         : null
     : null;
-  return { waiting, urgent, followUp, handoff, deliveryIssue, waitingMinutes: Math.floor(elapsed / 60000), band: !open ? 4 : urgent ? 0 : followUp || handoff || deliveryIssue ? 1 : waiting ? 2 : 3 };
+  return { waiting, urgent, followUp, handoff, deliveryIssue, waitingMinutes: Math.floor(elapsed / 60000), band: !open ? 4 : urgent ? 0 : complaint || followUp || handoff || deliveryIssue ? 1 : waiting ? 2 : 3 };
 }
 export function sortChatQueue(items: ChatConversation[], nowMs: number) {
   return [...items].sort((a,b)=>{const first=chatQueuePriority(a,nowMs),second=chatQueuePriority(b,nowMs);return first.band-second.band || second.waitingMinutes-first.waitingMinutes || Date.parse(b.updatedAt)-Date.parse(a.updatedAt);});
