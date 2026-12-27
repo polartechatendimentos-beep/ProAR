@@ -59,7 +59,7 @@ function sameService(state:ActionState,config:AutonomousConfig,text:string){
  if(/instala|higieniza/.test(seed.query)&&!/[0-9]/.test(seed.query)&&!norm(text).includes(norm(selected.name))&&norm(selected.name)!==norm(seed.query))return null;
  return row.length===1&&/^ativ[oa]$/.test(norm(row[0].status))&&selected.unitPrice!<=10_000_000&&Math.abs(Math.round(selected.unitPrice!*100)-selected.unitPrice!*100)<1e-6?{selected,row:row[0]}:null;
 }
-function withinBusinessHours(settings:LocalChatSettings,date:string,time:string,duration:number){
+export function withinBusinessHours(settings:LocalChatSettings,date:string,time:string,duration:number){
  const day=new Date(date+"T12:00:00Z").getUTCDay(),window=settings.businessHours?.find(r=>r.day===day);
  const mins=(s:string)=>/^\d{2}:\d{2}$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
  return Boolean(window&&mins(time)>=mins(window.opens)&&mins(time)+duration<=mins(window.closes));
@@ -226,7 +226,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
   if(chat.followUpTask?.status==="Pendente")return {key:"proar-ia:waitlist-review",reply:"Já existe um retorno pendente neste atendimento. Vou deixar a equipe conferir seu pedido sem duplicar o registro.",first,handoff:true};
   const id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,event.id,"waitlist",...scopedOfferParts(chat,event.origin)]));
   const note=("Lista de espera • "+selected.name+" • "+date.split("-").reverse().join("/")+(time?" às "+time:" (qualquer horário)")+" • Conferir agenda e confirmar com o cliente; não é reserva.").slice(0,300);
-  const waitlistTask:ChatFollowUpTask={id,dueAt:new Date(now.getTime()+5*60_000).toISOString(),note,ownerUsername:"team:"+chat.sector,ownerName:"Equipe "+chat.sector,createdAt:now.toISOString(),status:"Pendente",sourceKey:event.id,sourceRule:"agenda-waitlist"};
+  const waitlistTask:ChatFollowUpTask={id,dueAt:new Date(now.getTime()+5*60_000).toISOString(),note,ownerUsername:"team:"+chat.sector,ownerName:"Equipe "+chat.sector,createdAt:now.toISOString(),status:"Pendente",sourceKey:event.id,sourceRule:"agenda-waitlist",agendaWaitlist:{customerId:String(customer.id),serviceId:selected.id,service:selected.name,serviceType,date,time,duration,address,price:selected.unitPrice!,table:config.table,origin:{channel:chat.channelId??"principal",instance:event.origin!.instance,accountNumber},sourceEventId:event.id,expiresAt:Date.parse(date+"T23:59:59-03:00")}};
   return {key:"proar-ia:waitlist",reply:"Seu pedido de encaixe foi registrado para a equipe conferir. Ainda não há horário reservado. Se houver uma opção, será preciso confirmar antes de agendar.",first,handoff:false,waitlistTask};
  }
  const waitlistHint=config.waitlistEnabled===true&&validAgendaDate(date)&&date>=agendaToday(now)&&date<=shiftAgendaDate(agendaToday(now),30)?" Se quiser entrar na lista de espera para o período solicitado, responda "+waitlistPhrase+".":"";
