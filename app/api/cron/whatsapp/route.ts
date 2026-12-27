@@ -5,6 +5,7 @@ import { tenantEvolutionAutomationEnabled } from "../../../../lib/evolution-tena
 import { dispatchEvolutionJob, evolutionJobId, evolutionJobPrefix } from "../../../../lib/evolution-jobs";
 
 import { runPilotFollowUp } from "../../../../lib/chatdesk-follow-up";
+import {runAppointmentReminderPilot} from "../../../../lib/proar-appointment-reminder-pilot-store";
 import {runRelationshipPilot} from "../../../../lib/proar-relationship-pilot-store";
 import {runServiceStatusPilot} from "../../../../lib/proar-service-status-pilot-store";
 import {chatSettings} from "../../../../lib/chatdesk-store";
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
   if (process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED !== "true") return NextResponse.json({ enabled: false });
   const started = Date.now();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, serviceStatus:0, relationship:0, deferred: false };
+  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, serviceStatus:0, relationship:0, appointmentReminders:0, deferred: false };
   try {
     const cursorResponse = await supabaseRest("proar_state?select=payload&id=eq.evolution-cron-cursor&limit=1");
     if (!cursorResponse.ok) throw new Error("Fila indisponível.");
@@ -62,6 +63,7 @@ export async function GET(request: NextRequest) {
             rows.forEach(row => attempted.add(row.id));
             if (rows.length < 1000) break;
           }
+          if(process.env.PROAR_APPOINTMENT_REMINDER_PILOT_ENABLED==="true"&&Date.now()-started<55000&&summary.accepted+summary.unknown<20){try{const settings=await chatSettings(company.id);const result=await runAppointmentReminderPilot(company.id,settings,attempted,started+80000);if(result==="accepted"){summary.accepted++;summary.appointmentReminders++;}if(result==="unknown")summary.unknown++;}catch{summary.errors++;}}
           let pilotRecipient="",skipLegacyOnWay=false;
           if(process.env.PROAR_SERVICE_STATUS_PILOT_ENABLED==="true"){try{const settings=await chatSettings(company.id);if(settings.autonomous?.serviceStatusNotifyEnabled&&settings.botTestPhone){pilotRecipient=settings.botTestPhone;if(Date.now()-started<55000&&summary.accepted+summary.unknown<20){const result=await runServiceStatusPilot(company.id,settings,attempted,started+80000);if(result==="accepted"){summary.accepted++;summary.serviceStatus++;}if(result==="unknown")summary.unknown++;}}}catch{summary.errors++;skipLegacyOnWay=true;}}
           let relationshipRecipient="",skipLegacyReminders=false;
