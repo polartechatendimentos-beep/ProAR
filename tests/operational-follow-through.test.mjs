@@ -23,7 +23,8 @@ test("OS conversion respects commercial approval and approval limits", () => {
   assert.equal(isQuoteApproved({status:"Enviado"}),false);
   assert.equal(isQuoteApproved({status:"Aprovado"}),true);
   assert.equal(isQuoteApproved({status:"Aprovado",approvalRequired:true}),false);
-  assert.equal(isQuoteApproved({status:"Enviado",approvalRequired:true,approvalStatus:"Aprovado"}),true);
+  assert.equal(isQuoteApproved({status:"Enviado",approvalRequired:true,approvalStatus:"Aprovado"}),false);
+  assert.equal(isQuoteApproved({status:"Aprovado",approvalRequired:true,approvalStatus:"Aprovado"}),true);
   assert.equal(isQuoteApproved({status:"Convertido em OS",approvalStatus:"Aprovado"}),false);
   assert.equal(validOperationalRecordId("#OS-15506"),"#OS-15506");
   assert.equal(validOperationalRecordId("https://example.com"),"");
