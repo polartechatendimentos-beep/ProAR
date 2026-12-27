@@ -25,6 +25,7 @@ function displayStage(item:Item){return item.evidenceStage||item.stage;}
 
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
+ const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
  const [busy,setBusy]=useState(false);
@@ -141,13 +142,17 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Atualizar funil</button></header>
   {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
-  {!denied&&children}
+  {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
+  <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
+  <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&<div className={styles.crmInsights} aria-label="Indicadores desta página do funil">
    <article><small>OPORTUNIDADES</small><strong>{visibleItems.length}</strong><span>{activeCount} em andamento</span></article>
    <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{sentCount}</strong><span>enviados ou aprovados</span></article>
    <article><small>VALOR DAS OPORTUNIDADES</small><strong>{money(quoteValue)}</strong><span>valores registrados nesta página</span></article>
    <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{completedCount}</strong><span>nesta página do funil</span></article>
   </div>}
+  </div>
+  <div className={styles.crmViewBody} hidden={workspaceView!=="jornadas"}>
   {board&&<section className={styles.crmRecoveryPanel} aria-label="Jornadas de relacionamento">
    <h3>Jornadas de relacionamento</h3>
    <small>Selecione uma jornada para revisar oportunidades nesta página. Nenhuma mensagem é disparada.</small>
@@ -164,7 +169,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   {board&&(journey==="all"||journey==="recovery")&&<section className={styles.crmRecoveryPanel} aria-label="Recuperação de orçamentos">
    <div><h3>Recuperação comercial</h3><small>Propostas com envio confirmado, consentimento vigente e retorno elegível (2h / 24h / 72h), nesta página.</small></div>
    <div className={styles.crmRecoveryMetrics}><span><strong>{recoveryItems.length}</strong> para revisar</span><span><strong>{money(recoveryValue)}</strong> em valores registrados</span></div>
-   <button type="button" aria-pressed={recoveryOnly} onClick={()=>{setRecoveryOnly(value=>!value);setSearch("");setSourceFilter("Todas");}}>{recoveryOnly?"Mostrar todas as oportunidades":"Ver orçamentos para retorno"}</button>
+   <button type="button" aria-pressed={recoveryOnly} onClick={()=>{setRecoveryOnly(value=>!value);setSearch("");setSourceFilter("Todas");setWorkspaceView("funil");}}>{recoveryOnly?"Mostrar todas as oportunidades":"Ver orçamentos para retorno"}</button>
    <small>Confira a resposta, a validade da proposta e a autorização do cliente antes de qualquer contato. Nenhum disparo é realizado automaticamente.</small>
   </section>}
   {board&&(journey==="all"||journey==="postSale")&&<details open={journey==="postSale"?true:undefined} className={styles.crmRecoveryPanel}>
@@ -212,15 +217,19 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     {onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(phone)}>Preparar relacionamento</button>}
    </article>)}
   </details>}
+  </div>
+  <div className={styles.crmViewBody} hidden={workspaceView!=="relatorios"}>
   {board?.reportAllowed&&<><CrmConversionReport key={companyId} companyId={companyId}/><SellerCommercialReport key={"seller:"+companyId} companyId={companyId}/></>}
   {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
    <h3>Conversão por origem <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
   </section>}
+  </div>
+  <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&<div className={styles.crmFilters}>
    <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
-   <span>Os indicadores e filtros consideram os atendimentos carregados nesta página.</span>
+   <span>Os indicadores e filtros consideram os atendimentos carregados nesta página.</span>{recoveryOnly&&<button type="button" onClick={()=>setRecoveryOnly(false)}>Limpar filtro de recuperação</button>}
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
   {board&&allItems.length===0&&<p>Nenhuma oportunidade visível para este perfil.</p>}
@@ -257,6 +266,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     </article>)}
    </section>)}
   </div>}
+  </div>
   {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
    <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
    <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
