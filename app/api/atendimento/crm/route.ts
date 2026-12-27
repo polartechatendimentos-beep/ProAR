@@ -4,7 +4,9 @@ import {chatAccess,listFullVisibleChats,readChat,changeChat} from "../../../../l
 import {canReadChat} from "../../../../lib/chatdesk-local";
 import {canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,type CrmCapabilities} from "../../../../lib/chatdesk-crm";
 import {hasPermission} from "../../../../lib/permissions";
-import {assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
+import {crmConversationOrigin} from "@/lib/proar-crm-evidence";
+import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {evolutionConnection,assertActiveWhatsAppCompany} from "../../../../lib/evolution-tenant";
 import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-confirmation";
 
 import {sellerCommercialReport} from "@/lib/seller-commercial-report";
@@ -17,7 +19,7 @@ function capabilities(access:Access):CrmCapabilities{
  const can=access.actor.admin||access.actor.canWrite;
  const draft=can&&hasPermission(access.session,"clientes.visualizar")&&hasPermission(access.session,"comercial.editar");
  const role=String(access.session.role||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
- return {draft,source:draft,convert:draft&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"os.editar")&&!/^(tecnico|prestador)/i.test(role)};
+ return {draft,source:draft,financeEvidence:hasPermission(access.session,"financeiro.visualizar"),fiscalEvidence:hasPermission(access.session,"fiscal.consultar"),convert:draft&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"os.editar")&&!/^(tecnico|prestador)/i.test(role)};
 }
 function expectedStateCompany(access:Access){
  // Identical alias resolution to the authenticated canonical /api/state route.
@@ -37,7 +39,7 @@ async function operationalState(request:NextRequest,access:Access):Promise<Confi
 }
 export async function GET(request:NextRequest){
  const access=chatAccess(request);
- if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
+ if(!access||request.headers.get("X-Proar-Company-ID")!==access.companyId)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
   if(request.nextUrl.searchParams.get("report")==="seller"){
    if(!access.actor.admin||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"comercial.editar")||!hasPermission(access.session,"os.visualizar")||!hasPermission(access.session,"financeiro.visualizar"))return reply({error:"Indicadores restritos à administração com acesso financeiro."},403);
@@ -58,9 +60,9 @@ export async function GET(request:NextRequest){
   await assertActiveWhatsAppCompany(access.companyId);
   const [state,page]=await Promise.all([operationalState(request,access),listFullVisibleChats(access.companyId,access.actor,offset,20)]);
   // Full rows stay server-only; the API returns only the bounded CRM projection.
-  const caps=capabilities(access);
+  const caps=capabilities(access),connection=await evolutionConnection(access.companyId),live=connection?await verifiedWhatsAppOrigin(connection.config,"principal"):null;
   const items=page.items.flatMap(chat=>chat&&canReadChat(access.actor,chat)
-   ?crmItemsForChat(state,chat,canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}):[]);
+   ?crmItemsForChat(state,chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))}):[]);
   return reply({items,reportAllowed:access.actor.admin,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});
  }catch(error){return error instanceof CrmError?reply({error:error.message},error.status):reply({error:"Não foi possível carregar a fila comercial."},503);}
 }
@@ -68,7 +70,7 @@ export async function GET(request:NextRequest){
 export async function POST(request:NextRequest){
  if(request.headers.get("sec-fetch-site")!=="same-origin"||request.headers.get("origin")!==request.nextUrl.origin)return reply({error:"Origem inválida."},403);
  const access=chatAccess(request);
- if(!access)return reply({error:"Entre com um usuário autorizado da empresa."},403);
+ if(!access||request.headers.get("X-Proar-Company-ID")!==access.companyId)return reply({error:"Entre com um usuário autorizado da empresa."},403);
  try{
   if(Number(request.headers.get("content-length")||0)>2048)return reply({error:"Solicitação muito grande."},413);
   const raw=await request.text();
@@ -81,20 +83,25 @@ export async function POST(request:NextRequest){
   const chat=await readChat(access.companyId,action.phone);
   if(!chat||!canReadChat(access.actor,chat))return reply({error:"Conversa indisponível."},404);
   if(!canWriteCrmChat(access.actor,chat))return reply({error:"Sem permissão de alteração nesta conversa."},403);
+  const connection=await evolutionConnection(access.companyId),live=connection?await verifiedWhatsAppOrigin(connection.config,"principal"):null;
+  if(!crmConversationOrigin(chat,live))return reply({error:"Origem física da conversa não comprovada."},409);
   if(action.action==="source"){
    const changed=await changeChat(access.companyId,action.phone,previous=>{
-    if(!previous||!canReadChat(access.actor,previous)||previous.source===action.source)return null;
+    if(!previous||!canWriteCrmChat(access.actor,previous)||!crmConversationOrigin(previous,live)||previous.source===action.source)return null;
     const at=new Date().toISOString();
     const event={id:"crm-source-"+Date.now().toString(36),direction:"event" as const,text:"Origem do contato atualizada para "+action.source,at,actor:access.actor.username};
     return {...previous,source:action.source,updatedAt:at,messages:[...previous.messages.slice(-299),event]};
    });
-   return reply({saved:true,source:changed.chat?.source||action.source});
+   if(changed.chat?.source!==action.source)return reply({error:"Origem não confirmada. Atualize a conversa."},409);
+   return reply({saved:true,source:changed.chat.source});
   }
   const state=await operationalState(request,access);
   const prepared=prepareCrmAction(state,chat,action);
   const success=(replay:boolean)=>reply({saved:true,replay,recordId:prepared.orderId||prepared.budgetId,budgetId:prepared.budgetId,orderId:prepared.orderId,
    message:replay?"Este registro já foi salvo no ProAR.":prepared.orderId?"OS aberta sem horário ou técnico reservado.":"Rascunho criado sem preço e sem envio ao cliente."});
   if(prepared.replay)return success(true);
+  const current=await readChat(access.companyId,action.phone),currentConnection=await evolutionConnection(access.companyId),currentOrigin=currentConnection?await verifiedWhatsAppOrigin(currentConnection.config,"principal"):null;
+  if(!current||current.revision!==chat.revision||!canWriteCrmChat(access.actor,current)||!crmConversationOrigin(current,currentOrigin))return reply({error:"Conversa ou conta mudou. Atualize o CRM."},409);
   const headers=new Headers(request.headers);
   headers.set("content-type","application/json");
   headers.delete("content-length");
