@@ -1,3 +1,4 @@
+import {validEmployeeJobTitle} from "./employee-public-identity.ts";
 import {budgetVersion} from "./budget-link.ts";
 import {isQuoteApproved} from "./operational-follow-through.ts";
 import { closedThrough, isLockedDate, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
@@ -249,6 +250,10 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for(const employee of list(modules.Funcionários)) {
     const before=list(oldModules.Funcionários).find(item=>item.id===employee.id);
     if(!same(employee.employeeDiscountLimitPercent,before?.employeeDiscountLimitPercent)){requireAction(actor,"configuracoes.usuarios");requireAction(actor,"aprovacoes.aprovar");if(employee.employeeDiscountLimitPercent!==undefined&&!validDiscountLimit(employee.employeeDiscountLimitPercent))throw new OperationError("Alçada de desconto inválida. Informe percentual de 0 a 100 com até duas casas decimais.");}
+    if(employee.employeeJobTitle!==before?.employeeJobTitle&&employee.employeeJobTitle!==undefined){
+      if(!validEmployeeJobTitle(employee.employeeJobTitle))throw new OperationError("Informe a função exercida sem símbolos de formatação, até 70 caracteres.");
+      employee.employeeJobTitle=String(employee.employeeJobTitle).trim();
+    }
     if(before && (!same(employee.employeePermissions,before.employeePermissions)||employee.employeeRole!==before.employeeRole||employee.accessProfile!==before.accessProfile))requireAction(actor,"configuracoes.usuarios");
     if(!same(employee.serviceCompetencies,before?.serviceCompetencies)){
       requireAction(actor,"configuracoes.editar");
