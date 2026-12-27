@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 
 type Item = { description: string; quantity: number; unitValue: number; total: number };
-type Budget = { token: string; version:string; companyCnpj?:string; paymentMethod?:string; surcharge?:number; companyName: string; companyPhone?: string; client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string; items: Item[]; decision?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string } };
+type Budget = { token: string; version:string; companyCnpj?:string; paymentMethod?:string; surcharge?:number; otherCharges?:number; companyName: string; companyPhone?: string; client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string; items: Item[]; decision?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string } };
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const day = (value?: string) => value ? value.slice(0, 10).split("-").reverse().join("/") : "";
@@ -67,7 +67,7 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
       <div className="pb-body">
         <div className="pb-meta">{budget.createdAt && <span>Emitido em {day(budget.createdAt)}</span>}{budget.validUntil && <span>Válido até {day(budget.validUntil)}</span>}{budget.companyPhone && <span>Contato: {budget.companyPhone}</span>}</div>
         <div style={{ overflowX: "auto" }}><table><thead><tr><th>Descrição</th><th className="n">Qtd.</th><th className="n">Valor unit.</th><th className="n">Total</th></tr></thead><tbody>{budget.items.map((item, index) => <tr key={index}><td>{item.description}</td><td className="n">{item.quantity.toLocaleString("pt-BR")}</td><td className="n">{money(item.unitValue)}</td><td className="n">{money(item.total)}</td></tr>)}</tbody></table></div>
-        {(budget.discount||budget.surcharge||budget.paymentMethod)?<div className="pb-meta">{budget.discount?<span>Desconto: {money(budget.discount)}</span>:null}{budget.surcharge?<span>Acréscimo: {money(budget.surcharge)}</span>:null}{budget.paymentMethod&&<span>Pagamento: {budget.paymentMethod}</span>}</div>:null}
+        {(budget.discount||budget.surcharge||budget.otherCharges||budget.paymentMethod)?<div className="pb-meta">{budget.discount?<span>Desconto: {money(budget.discount)}</span>:null}{budget.surcharge?<span>Acréscimo: {money(budget.surcharge)}</span>:null}{budget.otherCharges?<span>Outros ajustes da proposta: {money(budget.otherCharges)}</span>:null}{budget.paymentMethod&&<span>Pagamento: {budget.paymentMethod}</span>}</div>:null}
         <div className="pb-total"><span>Total</span><span>{money(budget.total)}</span></div>
         {budget.notes && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{budget.notes}</p>}
         <button className="pb-print" type="button" onClick={()=>window.print()}>Imprimir / salvar como PDF</button>
