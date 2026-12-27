@@ -3,6 +3,7 @@ import {commercialSeed,contextualCatalog} from "./proar-attendance-commercial.ts
 import {localTriage,type ChatConversation,type LocalChatSettings} from "./chatdesk-local.ts";
 import {verifiedContextEvent} from "./proar-attendance-system-context.ts";
 import {candidateQuickSlots,parseQuickSchedule} from "./quick-schedule-local.ts";
+import {shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
 import type {AutonomousConfig} from "./proar-autonomous-config.ts";
 type Row=Record<string,unknown>;
@@ -114,16 +115,34 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  if(!addressConfirmed)return {key:"proar-ia:schedule-info",reply:(context?"":quote+" ")+"Pode me passar o endereço completo da visita?",first,handoff:false};
  if(!date)return {key:"proar-ia:agenda-date",reply:(context?"":quote+" ")+"Qual dia você prefere para o atendimento?",first,handoff:false};
  const staff=state.moduleRecords["Funcionários"]??[];
- const candidates=candidateQuickSlots(state.serviceOrders,staff,date,time,now,duration);
- for(const slot of candidates){
+ const buildOffer=(slot:{date:string;time:string;tech:string}):AutonomousOffer|null=>{
   const employees=staff.filter(r=>r.name===slot.tech&&/^ativ[oa]$/.test(norm(r.status))&&r.id);
-  if(employees.length!==1||!withinBusinessHours(settings,slot.date,slot.time,duration))continue;
+  if(employees.length!==1||!withinBusinessHours(settings,slot.date,slot.time,duration))return null;
   const id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,eventId,slot.date,slot.time,employees[0].id]));
-  const offer={id,sourceEventId:eventId,accountNumber,instance:event.origin!.instance,customerId:String(customer.id),serviceId:selected.id,service:selected.name,date:slot.date,time:slot.time,employeeId:String(employees[0].id),duration,address,price:selected.unitPrice!,table:config.table,expiresAt:now.getTime()+20*60_000};
-  try{prepareDeskAction(state,offerAction(offer),id,now);}catch{continue;}
-  return {key:"proar-ia:offer",first,handoff:false,offer,reply:quote+" Tenho uma opção para "+date.split("-").reverse().join("/")+" às "+slot.time+". Local: "+address+". Ainda não está reservado. Funciona para você? Se estiver tudo certo, responda CONFIRMO O AGENDAMENTO. Vou conferir novamente a disponibilidade antes de marcar. Essa oferta vale por 20 minutos."};
+  const offer:AutonomousOffer={id,sourceEventId:eventId,accountNumber,instance:event.origin!.instance,customerId:String(customer.id),serviceId:selected.id,service:selected.name,date:slot.date,time:slot.time,employeeId:String(employees[0].id),duration,address,price:selected.unitPrice!,table:config.table,expiresAt:now.getTime()+20*60_000};
+  try{prepareDeskAction(state,offerAction(offer),id,now);}catch{return null;}
+  return offer;
+ };
+ const label=(d:string,t:string)=>d.split("-").reverse().join("/")+" às "+t;
+ for(const slot of candidateQuickSlots(state.serviceOrders,staff,date,time,now,duration)){
+  const offer=buildOffer(slot);if(!offer)continue;
+  return {key:"proar-ia:offer",first,handoff:false,offer,reply:quote+" Tenho uma opção para "+label(offer.date,offer.time)+". Local: "+address+". Ainda não está reservado. Funciona para você? Se estiver tudo certo, responda CONFIRMO O AGENDAMENTO. Vou conferir novamente a disponibilidade antes de marcar. Essa oferta vale por 20 minutos."};
  }
- return {key:"proar-ia:no-slot",reply:"Nesse dia não encontrei um horário disponível. Teria outro dia que funcione para você?",first,handoff:false};
+ // These are suggestions, not a reservation or a confirmable offer. A new
+ // customer choice passes through the same live price/address/agenda checks.
+ // Bounded search: requested day plus six days, at most two distinct slots.
+ const alternatives:{date:string;time:string}[]=[];
+ if(validAgendaDate(date))for(let day=0;day<=6&&alternatives.length<2;day++){
+  const d=shiftAgendaDate(date,day);
+  for(const candidate of candidateQuickSlots(state.serviceOrders,staff,d,null,now,duration)){
+   if(d===date&&candidate.time===time||alternatives.some(a=>a.date===d&&a.time===candidate.time))continue;
+   const verified=buildOffer(candidate);if(!verified)continue;
+   alternatives.push({date:verified.date,time:verified.time});
+   break;
+  }
+ }
+ if(alternatives.length)return {key:"proar-ia:no-slot",reply:"O horário solicitado não está disponível. Encontrei "+(alternatives.length===1?"esta opção: ":"estas opções: ")+alternatives.map(a=>label(a.date,a.time)).join(" ou ")+". Nenhuma está reservada. Qual data e horário você prefere?",first,handoff:false};
+ return {key:"proar-ia:no-slot",reply:"Não encontrei outro horário disponível nos próximos dias consultados. Teria uma data diferente que funcione para você?",first,handoff:false};
 }
 export function offerAction(o:AutonomousOffer){return {kind:"schedule" as const,fields:[o.customerId,o.date,o.time,String(o.duration),o.employeeId,o.service,o.address]};}
 /** Explicit acceptance only; bare "sim", emojis, questions, or alternative
