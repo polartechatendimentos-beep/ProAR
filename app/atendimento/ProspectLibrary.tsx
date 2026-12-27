@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {FolderOpen,Save,Plus,RefreshCw,Trash2,Stethoscope,Building2} from "lucide-react";
-import {ProspectPipeline} from "./ProspectPipeline";
+import {ProspectPipeline,ProspectFollowupAgenda} from "./ProspectPipeline";
+import type {PipelineAgendaRow} from "@/lib/chatdesk-prospect-pipeline";
 import {ProspectWhatsAppImage} from "./ProspectWhatsAppImage";
 import {localProspectImage,localProspectImageKey} from "@/lib/chatdesk-prospect-image-local";
 import {ProspectCampaignReview} from "./ProspectCampaignReview";
@@ -17,6 +18,9 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
  const [id,setId]=useState("");
  const [reviewId,setReviewId]=useState("");
  const [pipelineId,setPipelineId]=useState("");
+ const [pipelineFocus,setPipelineFocus]=useState("");
+ const [agendaOpen,setAgendaOpen]=useState(false);
+ const [agendaRefresh,setAgendaRefresh]=useState(0);
  const [name,setName]=useState("");
  const [libraryQuery,setLibraryQuery]=useState("");
  const [portfolioQuery,setPortfolioQuery]=useState("");
@@ -44,6 +48,10 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
   }).catch(error=>{if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Biblioteca indisponível.");}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return ()=>{active.current?.abort();};
  },[companyId]);
+ function openAgendaRow(row:PipelineAgendaRow){
+  if(busy||searchBusy||pipelinePlan||!library?.plans.some(plan=>plan.id===row.planId&&plan.leads.some(lead=>lead.id===row.leadId)))return;
+  setReviewId("");setPipelineFocus(row.leadId);setPipelineId(row.planId);
+ }
  function confirmReplace(){return (!dirty&&!fields.leads.length&&!fields.draft.trim()&&!name.trim())||window.confirm("Substituir o conteúdo atual? Salve ou exporte antes de continuar se necessário.");}
  async function refresh(){
   if(busy)return;
@@ -118,7 +126,7 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
   </div></div>
   {fields.whatsapp&&(id?<ProspectWhatsAppImage key={JSON.stringify([companyId,operator,id])} companyId={companyId} operator={operator} planId={id}/>:<p>Salve ou abra uma pesquisa para anexar uma imagem de WhatsApp.</p>)}
   {id&&dirty&&<p>Há alterações locais ainda não salvas.</p>}
-  {library&&library.plans.length>0?<details className={prospect.savedResearch}><summary>Pesquisas salvas <span>{library.plans.length}</span></summary><label>Buscar pesquisa<input type="search" value={libraryQuery} placeholder="Nome, segmento ou cidade" onChange={e=>setLibraryQuery(e.target.value)}/></label><p>{visiblePlans.length} de {library.plans.length} pesquisas</p><div className={prospect.tableWrap}><table><thead><tr><th>Pesquisa</th><th>Segmento / região</th><th>Empresas</th><th>Última edição</th><th>Ações</th></tr></thead><tbody>{visiblePlans.map(plan=><tr key={plan.id}><td>{plan.name}{id===plan.id?" · aberta":""}</td><td>{plan.segment} · {plan.city} · {plan.radius} km</td><td>{plan.leads.length}</td><td>{new Date(plan.updatedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}<br/><small>{plan.updatedBy}</small></td><td><button type="button" disabled={busy||searchBusy} onClick={()=>open(plan)}><FolderOpen size={15}/> Abrir</button> <button type="button" disabled={busy||searchBusy} onClick={()=>{setPipelineId("");setReviewId(plan.id);}}>Revisar campanha</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>{setReviewId("");setPipelineId(plan.id);}}>Funil comercial</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} aria-label={"Excluir "+plan.name} onClick={()=>void command("delete",plan.id)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>{!visiblePlans.length&&<p>Nenhuma pesquisa encontrada para este filtro.</p>}</details>:<p>{busy?"Carregando biblioteca…":library?"Nenhuma pesquisa salva.":"Biblioteca indisponível; atualize para tentar novamente."}</p>}
+  {library&&library.plans.length>0?<details className={prospect.savedResearch}><summary>Pesquisas salvas <span>{library.plans.length}</span></summary><label>Buscar pesquisa<input type="search" value={libraryQuery} placeholder="Nome, segmento ou cidade" onChange={e=>setLibraryQuery(e.target.value)}/></label><p>{visiblePlans.length} de {library.plans.length} pesquisas</p><div className={prospect.tableWrap}><table><thead><tr><th>Pesquisa</th><th>Segmento / região</th><th>Empresas</th><th>Última edição</th><th>Ações</th></tr></thead><tbody>{visiblePlans.map(plan=><tr key={plan.id}><td>{plan.name}{id===plan.id?" · aberta":""}</td><td>{plan.segment} · {plan.city} · {plan.radius} km</td><td>{plan.leads.length}</td><td>{new Date(plan.updatedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}<br/><small>{plan.updatedBy}</small></td><td><button type="button" disabled={busy||searchBusy} onClick={()=>open(plan)}><FolderOpen size={15}/> Abrir</button> <button type="button" disabled={busy||searchBusy} onClick={()=>{setPipelineId("");setReviewId(plan.id);}}>Revisar campanha</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>{setReviewId("");setPipelineFocus("");setPipelineId(plan.id);}}>Funil comercial</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} aria-label={"Excluir "+plan.name} onClick={()=>void command("delete",plan.id)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>{!visiblePlans.length&&<p>Nenhuma pesquisa encontrada para este filtro.</p>}</details>:<p>{busy?"Carregando biblioteca…":library?"Nenhuma pesquisa salva.":"Biblioteca indisponível; atualize para tentar novamente."}</p>}
   {library&&library.plans.length>0&&<details className={prospect.savedResearch}><summary><Building2 size={17} aria-hidden="true"/> Carteira consolidada <span>{portfolio.length} registros</span></summary>
    <p>Consulte todas as pesquisas salvas desta empresa. Uma coincidência de nome e cidade, fonte cartográfica ou canal indica possível repetição; filiais não são mescladas. Os totais contam registros, não empresas únicas.</p>
    <div className={prospect.portfolioCards} role="group" aria-label="Filtrar carteira comercial">{([
@@ -134,8 +142,9 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
    {portfolioRows.length>portfolioLimit&&<button type="button" className={prospect.moreResults} onClick={()=>setPortfolioLimit(n=>n+20)}>Mostrar mais {Math.min(20,portfolioRows.length-portfolioLimit)} registros</button>}
    <p className={prospect.notice}>A carteira é consultiva e considera os dados das pesquisas salvas. Os bloqueios históricos e autorizações de envio são verificados na revisão de campanha.</p>
   </details>}
+  {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setAgendaOpen(event.currentTarget.open)}><summary>Agenda de retornos comerciais</summary>{agendaOpen&&<ProspectFollowupAgenda companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)} onOpen={openAgendaRow}/>}</details>}
   {reviewing&&<ProspectCampaignReview key={reviewing.id} companyId={companyId} planId={reviewing.id} planName={reviewing.name} onClose={()=>setReviewId("")}/>}
-  {pipelinePlan&&<ProspectPipeline key={pipelinePlan.id} companyId={companyId} planId={pipelinePlan.id} planName={pipelinePlan.name} onChanged={()=>{setId("");setBaseline("");setNotice("Funil alterado. Ao fechar, atualize a biblioteca antes de salvar a pesquisa.");}} onClose={()=>{setPipelineId("");void refresh();}}/>}
+  {pipelinePlan&&<ProspectPipeline key={JSON.stringify([pipelinePlan.id,pipelineFocus])} companyId={companyId} planId={pipelinePlan.id} planName={pipelinePlan.name} focusLeadId={pipelineFocus} onChanged={()=>{setAgendaRefresh(n=>n+1);setId("");setBaseline("");setNotice("Funil alterado. Ao fechar, atualize a biblioteca antes de salvar a pesquisa.");}} onClose={()=>{setPipelineId("");void refresh();}}/>}
   <p role="status">{notice}</p>
  </section>;
 }
