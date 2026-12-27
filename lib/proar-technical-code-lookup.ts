@@ -29,17 +29,52 @@ export function catalogCodeLookup(input:TechnicalCodeInput):TechnicalCodeAnswer{
  const kindLabel=kind==="status"?"Indicação de estado":kind==="protection"?"Proteção acionada":"Indicação de falha";
  return {...base,status:"matched",answer:kindLabel+": "+match.meaning+" Confira o manual e a unidade correspondente.",kind,models:models??[],references:refs(matches)};
 }
-export function codeQuestion(text:string){
- const value=text.trim();
- if(!value)return {brand:"",model:"",code:""};
- const normalized=canon(value);
- const brands=technicalLookupBrands.filter(brand=>new RegExp("(?:^|[^A-Z0-9])"+canon(brand).replace(/[.*+?^$(){}|[\]\\]/g,"\\$&")+"(?:$|[^A-Z0-9])").test(normalized));
- const rawCode=normalized.match(/\b(?:ERRO|CODIGO|FALHA|DISPLAY)\s*[:#-]?\s*([A-Z]{1,3}\s*\d{1,4}[A-Z]?|[A-Z]{2,4}|PISCA\s+\d+\s*X)\b/)?.[1]||"";
- const code=rawCode&&(/^\w{2,5}$|^[A-Z]{1,3}\s*\d{1,4}[A-Z]?$|^PISCA\s+\d+\s*X$/.test(rawCode))?rawCode:"";
- const brand=brands.length===1?brands[0]:"";
- const explicit=normalized.match(/\bMODELO\s*[:#=-]?\s*([A-Z0-9][A-Z0-9/._-]{2,59})/)?.[1]||"";
- const known=brand?technicalCodes.filter(r=>canon(r.brand)===canon(brand)&&"models" in r).flatMap(r=>"models" in r?r.models??[]:[]).filter(m=>new RegExp("(?:^|[^A-Z0-9/._-])"+canon(m).replace(/[.*+?^$(){}|[\]\\]/g,"\\$&")+"(?:$|[^A-Z0-9/._-])").test(normalized)):[];
- const unique=[...new Set(known)];
- return {brand,code,model:explicit||(unique.length===1?unique[0]:"")};
+/** Recognize only an explicit repeating count. Do not equate separate LEDs,
+ * color, timer/operation/defrost combinations or a lone number with a code. */
+export function technicalLedPattern(text:string){
+ const v=canon(text);
+ if(!/\b(?:PISCA\w*|PISCAD\w*|LED\b|LUZ\b)/.test(v))return null;
+ const hits=[...v.matchAll(/\b(?:PISCA(?:NDO|M)?\s*(?:POR\s*)?|PISCAD(?:AS?|OS?)\s*[:=]?\s*)(\d{1,2})\s*(?:X|VEZES?)\b/g)];
+ const counts=[...new Set(hits.map(m=>Number(m[1])))];
+ if(/\b(?:TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER)\b/.test(v)||/\b(?:VERDE|VERMELH[AO]|AMAREL[AO]|AZUL)\b/.test(v)||counts.length>1||hits.length>1)return {kind:"complex" as const};
+ if(counts.length===1&&counts[0]>=1&&counts[0]<=30)return {kind:"count" as const,code:"PISCA "+counts[0]+"X"};
+ return {kind:"unspecified" as const};
 }
-export function isTechnicalCodeQuestion(text:string){return /\b(?:erro|c[oó]digo|falha|display)\b/i.test(text)&&Boolean(codeQuestion(text).code||codeQuestion(text).brand);}
+/** Explicit longest literal model. Never truncate an INV suffix to the
+ * conventional model or strip punctuation on the equipment label. */
+function exactNaturalModel(normalized:string,brand:string){
+ const known=brand?technicalCodes.filter(r=>canon(r.brand)===canon(brand)&&"models" in r).flatMap(r=>"models" in r?r.models??[]:[]):[];
+ const explicit=normalized.match(/\bMODELO\s*[:#=-]?\s*([A-Z0-9][A-Z0-9/._-]{2,59}(?:\s+INV(?:ERTER)?)?)(?![A-Z0-9/._-])/)?.[1]||"";
+ if(explicit)return explicit;
+ const matches=[...new Set(known)].sort((a,b)=>b.length-a.length).flatMap(model=>{
+  const value=canon(model),escaped=value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  return [...normalized.matchAll(new RegExp("(?:^|[^A-Z0-9/._-])("+escaped+")(?![A-Z0-9/._-]|\\s+INV(?:ERTER)?\\b)","g"))].map(m=>({value,start:m.index!+m[0].indexOf(m[1]),end:m.index!+m[0].length}));
+ });
+ const maximal=matches.filter(m=>!matches.some(x=>x!==m&&x.start===m.start&&x.end>m.end));
+ const unique=[...new Set(maximal.map(m=>m.value))];return unique.length===1?unique[0]:"";
+}
+export function codeQuestion(text:string){
+ const value=text.trim();if(!value)return {brand:"",model:"",code:""};
+ const normalized=canon(value),led=technicalLedPattern(value);
+ const brands=technicalLookupBrands.filter(brand=>new RegExp("(?:^|[^A-Z0-9])"+canon(brand).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?:$|[^A-Z0-9])").test(normalized));
+ const brand=brands.length===1?brands[0]:"",model=exactNaturalModel(normalized,brand);
+ if(led)return {brand,model,code:led.kind==="count"?led.code:""};
+ const explicit=[...normalized.matchAll(/\b(?:ERRO|CODIGO|FALHA|DISPLAY)\s*[:#-]?\s*([A-Z]{1,3}\s*\d{1,4}[A-Z]?|[A-Z]{2,4})\b/g)].map(m=>m[1]);
+ const candidates=brand?technicalCodes.filter(r=>canon(r.brand)===canon(brand)&&!/PISCA/.test(r.code)).map(r=>codeKey(r.code)):[];
+ // Bare alphanumeric code requires a known matching brand and a standalone
+ // token. Never match inside the exact model, serial or a longer number.
+ let remaining=normalized;if(model)remaining=remaining.replace(model," ");
+ const bare=[...new Set(candidates)].filter(code=>/^[A-Z]{1,3}\d{1,4}[A-Z]?$/.test(code)&&new RegExp("(?:^|[^A-Z0-9/._-])"+code+"(?:$|[^A-Z0-9/._-])").test(remaining));
+ const codes=[...new Set([...explicit,...bare].map(codeKey))];
+ return {brand,code:codes.length===1?codes[0]:"",model};
+}
+export function isTechnicalCodeQuestion(text:string){
+ const q=codeQuestion(text),led=technicalLedPattern(text);
+ return Boolean(led||(/\b(?:erro|c[oó]digo|falha|display)\b/i.test(text)&&Boolean(q.code||q.brand))||q.brand&&q.code);
+}
+export function naturalTechnicalLookup(text:string):TechnicalCodeAnswer|null{
+ if(!isTechnicalCodeQuestion(text))return null;
+ const led=technicalLedPattern(text),query=codeQuestion(text);
+ if(led?.kind==="complex"||led?.kind==="unspecified")return {status:"incomplete",answer:"Os indicadores luminosos podem ter sequências diferentes. Não é seguro interpretar uma combinação sem o manual do modelo.",references:[],notice,question:"Qual é a marca, o modelo exato, o nome ou cor de cada luz e quantas vezes pisca antes da pausa?"};
+ return catalogCodeLookup(query);
+}
