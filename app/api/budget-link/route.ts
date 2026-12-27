@@ -123,7 +123,7 @@ export async function POST(request:NextRequest){
   await companyIdentity(row.payload.companyId);
   if(row.payload.decision){
    const d=row.payload.decision;
-   if(d.openWorkOrder!==true||d.decision!=="Aprovado"||body.decision!=="Aprovado"||body.authorizeWorkOrder!==true||d.version!==body.version||d.name!==String(body.name||"").replace(/\\s+/g," ").trim())return reply({error:"A resposta desta proposta já foi registrada."},409);
+   if(d.openWorkOrder!==true||d.decision!=="Aprovado"||body.decision!=="Aprovado"||body.authorizeWorkOrder!==true||d.version!==body.version||d.name!==String(body.name||"").replace(/\s+/g," ").trim())return reply({error:"A resposta desta proposta já foi registrada."},409);
    const converted=await tryPublicQuoteConversion(row.payload);
    return reply({saved:true,budget:{...publicView(row.payload),...(converted.status==="opened"?{workOrderOpened:true}:{})},conversion:converted.status});
   }
