@@ -13,7 +13,7 @@ function inbound(f,id,text,seconds,extra={}){
 }
 function accepted(f,id,plan,seconds,extra={}){
  assert.ok(plan);
- f.chat.messages.push({id:"local:"+id,direction:"out",text:plan.reply,actor:"local-assistant",assistantReplyKey:plan.key,status:"accepted",providerMessageId:"synthetic-"+id,at:now(seconds).toISOString(),origin,...extra});
+ f.chat.messages.push({id:"local:"+id,direction:"out",text:plan.reply,actor:"local-assistant",assistantReplyKey:plan.key,status:"accepted",providerMessageId:"synthetic-"+id,at:now(seconds).toISOString(),origin,...(plan.alternatives?{autonomousAlternatives:plan.alternatives}:{}),...extra});
  if(plan.offer)f.chat.autonomousOffer=plan.offer;
 }
 test("price then date then address creates an offer only; confirmation still required",()=>{
@@ -177,7 +177,7 @@ test("occupied time offers only available alternative dates without creating an 
  const f=fixture();f.state.serviceOrders.push({id:"BUSY",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
  const before=structuredClone(f.state);
  const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
- assert.equal(p.key,"proar-ia:no-slot");assert.match(p.reply,/29\/12\/2026 às 08:00/);assert.match(p.reply,/30\/12\/2026 às 08:00/);assert.match(p.reply,/Nenhuma está reservada/);
+ assert.equal(p.key,"proar-ia:no-slot");assert.match(p.reply,/29\/12\/2026 às 08:00/);assert.match(p.reply,/30\/12\/2026 às 08:00/);assert.match(p.reply,/Nenhuma opção está reservada/);
  assert.equal(p.offer,undefined);assert.deepEqual(f.state,before);
  accepted(f,"a",p,1);
  assert.equal(confirmedOffer(f.chat,"a",account,now(1)),null);
@@ -195,4 +195,23 @@ test("alternative finder respects active staff, business windows and later sched
  g.state.serviceOrders.push({id:"NEW",customerId:"OTHER2",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-29",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
  const result=inbound(g,"b","29/12 às 08h",2);
  assert.equal(result.key,"proar-ia:no-slot");assert.equal(result.offer,undefined);assert.doesNotMatch(result.reply,/29\/12\/2026 às 08:00/);assert.match(result.reply,/30\/12\/2026/);
+});
+
+test("numbered alternative choice selects a fresh offer, not a confirmed booking",()=>{
+ const f=fixture();f.state.serviceOrders.push({id:"BUSY",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+ assert.equal(p.key,"proar-ia:no-slot");assert.equal(p.alternatives.length,2);assert.equal(p.offer,undefined);
+ accepted(f,"a",p,1);const before=structuredClone(f.chat);
+ for(const [choice,date] of [["1","2026-12-29"],["primeira opção","2026-12-29"],["2","2026-12-30"],["segunda opção","2026-12-30"]]){
+  f.chat=structuredClone(before);
+  const selected=inbound(f,"b",choice,2);assert.equal(selected.key,"proar-ia:offer");assert.equal(selected.offer.date,date);
+  assert.equal(confirmedOffer(f.chat,"b",account,now(2)),null);
+  assert.equal(f.state.serviceOrders.length,1);
+ }
+ for(const extra of [{status:"unknown"},{deliveryStatus:"failed"},{origin:{...origin,accountNumber:"5517999995555"}},{autonomousAlternatives:undefined},{providerMessageId:undefined}]){
+  f.chat=structuredClone(before);Object.assign(f.chat.messages.at(-1),extra);
+  assert.equal(inbound(f,"b","1",2),null);
+ }
+ f.chat=structuredClone(before);
+ assert.equal(inbound(f,"b","1",1202),null);
 });
