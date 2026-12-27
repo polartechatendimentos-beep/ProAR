@@ -18,6 +18,9 @@ async function verifiedTenantLink(companyId:string,phone:string){
  * and visible to authorized staff. Each recipient has its own idempotent job;
  * unknown delivery is never retried blindly. */
 export async function notifyTechnicalHandoff(companyId:string,phone:string,botId:string,origin:WhatsAppOrigin){
+ // The existing dispatch job is bound to the physical original connection.
+ // Additional connections require their own sender-specific dispatcher.
+ if(origin.channel!=="principal")return;
  const [settings,chat]=await Promise.all([chatSettings(companyId),readChat(companyId,phone)]);
  if(settings.companyId!==companyId||!chat||!originMatchesChat(chat,origin))return;
  const targets=technicalHandoffTargets(settings,chat,botId,origin);
