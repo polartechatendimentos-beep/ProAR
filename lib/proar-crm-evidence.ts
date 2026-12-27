@@ -4,6 +4,8 @@ import type {ActionRow,ActionState} from "./chatdesk-actions.ts";
 import {attendanceFinanceContext} from "./proar-attendance-finance.ts";
 import {budgetVersion} from "./budget-link.ts";
 import {complaintIntent} from "./proar-attendance-complaint.ts";
+import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
+import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 const norm=(v:unknown)=>typeof v==="string"?v.normalize("NFD").replace(/\p{Diacritic}/gu,"").trim().toLowerCase():"";
 const same=(a:WhatsAppOrigin|undefined,b:WhatsAppOrigin|undefined)=>Boolean(a&&b&&a.accountNumber&&a.accountNumber===b.accountNumber&&a.channel===b.channel&&a.instance===b.instance);
 export function crmConversationOrigin(chat:ChatConversation,live?:WhatsAppOrigin|null){
@@ -27,28 +29,33 @@ export function crmLeadPriority(chat:ChatConversation,customer:ActionRow|undefin
  if(customer){score+=15;reasons.push("Cadastro único encontrado");}
  return {score,reasons};
 }
-/** A recorded budget edit is not a sent proposal. Only an accepted, exact
- * account message identifying this quote can anchor the 2/24/72h cadence.
- * Return a review task candidate, never a message or an automatic send. */
+/** Only delivered proposals with verified account and a customer's grant
+ * can anchor an internal review. The 24/72h milestones are review tasks,
+ * not permission to send free-form messages outside the WhatsApp window. */
 export function crmFollowUp(chat:ChatConversation,quote:ActionRow,now:Date){
- const o=crmConversationOrigin(chat),key=String(quote.id??"");
- if(!o||!quoteOriginMatches(quote,chat)||!key||chat.optOut||chat.stage==="Concluído"||chat.followUpTask?.status==="Pendente"||chat.assignee)return null;
+ const o=crmConversationOrigin(chat),key=String(quote.id??""),ms=now.getTime();
+ if(!Number.isFinite(ms)||!o||!quoteOriginMatches(quote,chat)||!key||chat.optOut||chat.stage==="Concluído"||chat.followUpTask?.status==="Pendente"||chat.assignee||chat.botPaused||chat.assistantHandoffAt||activeTechnicalChatOwner(chat,ms)||quote.clientApproval||!["Enviado","Aguardando retorno","Em negociação"].includes(String(quote.status))||typeof quote.endDate!=="string"||!validAgendaDate(quote.endDate)||quote.endDate<agendaToday(now))return null;
  const source=chat.messages.find(m=>m.id===quote.crmSourceEventId&&crmSourceMessage(chat,m));
- if(!source||!/\b(?:orcamento|preco|valor|quanto)\b/.test(norm(source.text)))return null;
+ if(!source||!Number.isFinite(Date.parse(source.at))||!/\b(?:orcamento|preco|valor|quanto)\b/.test(norm(source.text)))return null;
  const consent=chat.marketingConsent;
- if(!consent||consent.status!=="granted"||consent.channel!=="whatsapp"||consent.purpose!=="marketing"||!consent.evidenceId||!Number.isFinite(Date.parse(consent.recordedAt))||Date.parse(consent.recordedAt)>now.getTime())return null;
+ if(!consent||consent.status!=="granted"||consent.channel!=="whatsapp"||consent.purpose!=="marketing"||!consent.evidenceId||!Number.isFinite(Date.parse(consent.recordedAt))||Date.parse(consent.recordedAt)>ms)return null;
  const grant=chat.marketingConsentHistory?.at(-1);
- if(!grant||grant.status!=="granted"||grant.source!=="customer_message"||grant.evidenceId!==consent.evidenceId||grant.recordedAt!==consent.recordedAt||!chat.messages.some(m=>m.id===grant.sourceMessageId&&crmSourceMessage(chat,m)&&norm(m.text).replace(/[.!]+$/,"")==="aceito receber ofertas e promocoes pelo whatsapp"))return null;
+ const grantMessage=grant&&chat.messages.find(m=>m.id===grant.sourceMessageId&&crmSourceMessage(chat,m)&&norm(m.text).replace(/[.!]+$/,"")==="aceito receber ofertas e promocoes pelo whatsapp");
+ if(!grant||grant.status!=="granted"||grant.source!=="customer_message"||grant.evidenceId!==consent.evidenceId||grant.recordedAt!==consent.recordedAt||!grantMessage)return null;
  const turns=chat.messages.filter(m=>m.direction==="in"||m.direction==="out");
- const sent=turns.filter(m=>m.direction==="out"&&same(m.origin,o)&&!m.hiddenLocally&&!m.editedAt&&m.status==="accepted"&&m.deliveryStatus!=="failed"&&m.providerMessageId&&m.text.split(/[^#A-Za-z0-9-]+/).includes(key)&&Date.parse(m.at)>=Date.parse(source.at));
- if(!sent.length||sent.length>3)return null;
- const first=sent[0],index=turns.indexOf(first);
+ const sent=turns.filter(m=>m.direction==="out"&&same(m.origin,o)&&!m.hiddenLocally&&!m.editedAt&&m.status==="accepted"&&["delivered","read"].includes(m.deliveryStatus||"")&&m.providerMessageId&&m.text.split(/[^#A-Za-z0-9-]+/).includes(key)&&Date.parse(m.at)>=Date.parse(source.at));
+ if(!sent.length||sent.length>2||new Set(sent.map(m=>m.providerMessageId)).size!==sent.length)return null;
+ const first=sent[0],index=turns.indexOf(first),at=Date.parse(first.at),last=Date.parse(sent.at(-1)!.at);
+ if(!/\borcamento\b/.test(norm(first.text))||turns.indexOf(source)>=index||turns.indexOf(grantMessage)>=index||!Number.isFinite(Date.parse(grantMessage.at))||Date.parse(grantMessage.at)>at||Date.parse(consent.recordedAt)>at||turns.filter(m=>m.id===first.id).length!==1)return null;
  if(turns.slice(index+1).some(m=>m.direction==="in"||m.direction==="out"&&!sent.includes(m)))return null;
- const at=Date.parse(first.at),last=Date.parse(sent.at(-1)!.at);
- if(!Number.isFinite(at)||!Number.isFinite(last)||at>now.getTime()||last>now.getTime()||now.getTime()-at>7*86400000)return null;
- const hours=[2,24,72][sent.length-1],due=at+hours*3600000;
- if(now.getTime()<due||now.getTime()-last<2*3600000)return null;
- return {hours,dueAt:new Date(due).toISOString()};
+ // A second outbound counts only when it is the known automated first return,
+ // delivered once and in the same history. A random quote mention or resend
+ // is not evidence of a completed earlier touch.
+ if(sent.length===2&&(sent[1].actor!=="local-assistant"||sent[1].assistantReplyKey!=="proar-ia:relationship:quote"||last<at+2*3600000))return null;
+ if(!Number.isFinite(at)||!Number.isFinite(last)||at>ms||last>ms||ms-at>7*86400000||ms-last<2*3600000)return null;
+ const hours=ms-at>=72*3600000?72:ms-at>=24*3600000?24:2;
+ if(hours===2&&sent.length!==1)return null;
+ return {hours,dueAt:new Date(at+hours*3600000).toISOString(),anchorId:first.id,consentEvidenceId:consent.evidenceId};
 }
 export function crmLossEvidence(quote:ActionRow){
  if(norm(quote.status)!=="perdido")return null;

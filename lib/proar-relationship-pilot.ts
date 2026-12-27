@@ -70,7 +70,7 @@ export function planRelationshipNotice(state:ActionState&{_companyId?:string},se
   if(!q||q.customerId!==match.customerId||!quoteOriginMatches(q,chat)||q.clientApproval||!["Enviado","Aguardando retorno","Em negociação"].includes(String(q.status))||budgetVersion(q)!==p.version||state.serviceOrders.some(o=>o.sourceBudgetId===q.id)||(state.moduleRecords.Vendas??[]).some(v=>v.sourceBudgetId===q.id))continue;
   try{currentPublicBudget(budgets,state.customers,p.budgetId,today);}catch{continue;}
   const linked=turns.filter(m=>delivered(m,origin)&&exactLink(m,"/orcamento/",p.token,evidence.slug)&&m.text.split(/[^#A-Za-z0-9-]+/).includes(p.budgetId));
-  const task=chat.followUpTask,autoTask=task?.sourceRule==="crm-quote-no-reply-48h"&&task.sourceKey===q.crmLeadKey;
+  const task=chat.followUpTask,autoTask=(task?.sourceRule==="crm-quote-no-reply-48h"||task?.sourceRule==="crm-quote-review-2h")&&task.sourceKey===q.crmLeadKey;
   const follow=crmFollowUp(autoTask?{...chat,followUpTask:undefined}:chat,q,now);
   if(!follow||follow.hours!==2||linked.length!==1||linked[0]!==last||time(last.at)<=activated)continue;
   add("quote",p.budgetId,p.version,"Conseguiu conferir o orçamento "+p.budgetId+"? Se ficou alguma dúvida, posso ajudar por aqui. Se não quiser mais receber retornos, é só avisar.",last.at,[p.budgetId,p.version,p.revision,linked[0].id,chat.marketingConsent?.evidenceId]);

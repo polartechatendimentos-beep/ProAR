@@ -1,4 +1,5 @@
 import {crmConversationOrigin,crmSourceMessage,quoteOriginMatches,crmLeadPriority,crmFollowUp,crmLossEvidence,crmOrderStage} from "./proar-crm-evidence.ts";
+import {quoteReviewAlreadyRecorded} from "./proar-crm-review-task.ts";
 import {budgetVersion} from "./budget-link.ts";
 import {createHash} from "node:crypto";
 import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
@@ -113,7 +114,9 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
   const order=linkedOrder(state,quote,customer!);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&quoteOriginMatches(quote,chat)&&commercialEligibility(quote,now)&&!chat.optOut;
-  const followUp=stage==="sent"?crmFollowUp(chat,quote,now):null;
+  const convertedElsewhere=state.serviceOrders.some(o=>o.sourceBudgetId===quote.id)||(state.moduleRecords.Vendas??[]).some(v=>v.sourceBudgetId===quote.id);
+  const candidate=stage==="sent"&&!convertedElsewhere&&customer?.whatsappOptOut!==true?crmFollowUp(chat,quote,now):null;
+  const followUp=candidate&&!quoteReviewAlreadyRecorded(chat,String(quote.crmLeadKey),candidate.hours)?candidate:null;
   const followUpOverdue=Boolean(followUp);
   const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Retorno elegível pela cadência de "+followUp?.hours+"h. Confira antes de preparar tarefa.":"Acompanhar o retorno do orçamento."):
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;

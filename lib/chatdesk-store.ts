@@ -1,3 +1,4 @@
+import {cancelObsoleteQuoteReview} from "./proar-crm-review-task";
 import {validateAutonomousConfig} from "./proar-autonomous-config";
 import {mergeKnowledgeReview} from "./proar-knowledge-governance";
 import { validateServiceLevel } from "./chatdesk-service-level";
@@ -56,8 +57,9 @@ export async function changeChat(companyId: string, phone: string, transform: (c
   const db = await chatDb(companyId);
   for (let attempt = 0; attempt < 4; attempt++) {
     const previous = await readChat(companyId, phone, channel);
-    const next = transform(previous);
-    if (!next) return { chat: previous, changed: false };
+    const proposed = transform(previous);
+    if (!proposed) return { chat: previous, changed: false };
+    const next = cancelObsoleteQuoteReview(proposed);
     if (next.companyId !== companyId || next.phone !== phone || next.channelId !== channel) throw new Error("Atendimento inválido.");
     next.revision = (previous?.revision || 0) + 1;
     const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), chatRecordId(companyId, phone, channel), previous as unknown as Record<string, unknown> | null, next as unknown as Record<string, unknown>);
