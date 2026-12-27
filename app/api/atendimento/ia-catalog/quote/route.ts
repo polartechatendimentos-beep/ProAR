@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
-import {chatAccess,readChat} from "@/lib/chatdesk-store";
+import {commercialPaymentQuotes} from "@/lib/proar-commercial-payment-policy";
+import {chatAccess,readChat,chatSettings} from "@/lib/chatdesk-store";
 import {canReadChat} from "@/lib/chatdesk-local";
 import {hasPermission} from "@/lib/permissions";
 import {loadAutonomousState} from "@/lib/proar-autonomous-store";
@@ -34,7 +35,8 @@ export async function POST(request:NextRequest){
   if(!config)return reply({error:"Conexão indisponível."},409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
   if(origin.accountNumber!==accountNumber||!verifiedContextEvent(chat,a.companyId,channelName,accountNumber,eventId)||chat.messages.find(m=>m.id===eventId)?.origin?.instance!==origin.instance)return reply({error:"A conversa mudou. Atualize antes de consultar."},409);
-  const {state}=await loadAutonomousState(a.companyId);
+  const [{state},settings]=await Promise.all([loadAutonomousState(a.companyId),chatSettings(a.companyId)]);
+  if(settings.companyId!==a.companyId)return reply({error:"Configuração da empresa indisponível."},409);
   const entitled=a.session.entitledModules;
   const allowed=["Produtos","Serviços"].filter(name=>(!Array.isArray(entitled)||entitled.includes(name))&&Object.hasOwn(state.moduleRecords,name));
   const after=await readChat(a.companyId,phone,channel);
@@ -42,7 +44,10 @@ export async function POST(request:NextRequest){
   if(!after||!canReadChat(a.actor,after)||live.accountNumber!==accountNumber||live.instance!==origin.instance||!verifiedContextEvent(after,a.companyId,channelName,accountNumber,eventId))return reply({error:"A conversa mudou durante a consulta."},409);
   try{
    const quote=prepareCommercialQuote(state,items,table as BudgetPriceTable,allowed,hasPermission(a.session,"estoque.visualizar"));
-   return reply({quote,checkedAt:new Date().toISOString(),eventId,accountNumber});
+   const freshSettings=await chatSettings(a.companyId);
+   if(freshSettings.companyId!==a.companyId||freshSettings.revision!==settings.revision)return reply({error:"As condições comerciais mudaram. Confira a cotação novamente."},409);
+   const paymentOptions=quote.reviewRequired?[]:commercialPaymentQuotes(quote.totalCents,quote.table,freshSettings.profile?.commercialPaymentPolicies);
+   return reply({quote,paymentOptions,checkedAt:new Date().toISOString(),eventId,accountNumber});
   }catch(error){return reply({error:error instanceof Error?error.message:"Cotação precisa de revisão."},422);}
  }catch{return reply({error:"Não foi possível conferir a cotação na base da empresa."},503);}
 }
