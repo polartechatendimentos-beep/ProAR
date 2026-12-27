@@ -39,3 +39,9 @@ export async function readFinancialArtifact(companyId:string,target:FinancialArt
  const bytes=Buffer.concat(chunks);if(!validOriginalPdf(bytes)||artifactHash(bytes)!==p.sha256)return null;
  return {bytes,source:p.source};
 }
+
+/** Compare current registered original without downloading a second copy. */
+export async function financialArtifactMatches(companyId:string,target:FinancialArtifactTarget,sha256:string){
+ const {previous:p}=await row(companyId,target);
+ return Boolean(p&&p.target.customerId===target.customerId&&p.target.fingerprint===target.fingerprint&&p.sha256===sha256);
+}
