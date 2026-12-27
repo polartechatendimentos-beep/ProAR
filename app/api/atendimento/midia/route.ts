@@ -12,6 +12,7 @@ import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload}
 import {verifyAttendanceArtifact,artifactHash} from "@/lib/proar-attendance-artifact-proof";
 import {requiredSecret} from "@/lib/security-env";
 import {loadAutonomousState} from "@/lib/proar-autonomous-store";
+import {authorizedFinancialArtifact} from "@/lib/proar-financial-artifact";
 import {authorizedOrderReceipt} from "@/lib/proar-attendance-order-artifact";
 import {hasPermission} from "@/lib/permissions";
 import {maxWhatsAppImageBytes} from "../../../../lib/chatdesk-whatsapp-image";
@@ -44,9 +45,13 @@ export async function POST(req:NextRequest){
   const artifactValue=data.get("artifactProof"),artifact=artifactValue==null?null:verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"));
   if(artifactValue!=null&&!artifact)return reply("Documento preparado expirou ou não foi confirmado. Gere novamente.",409);
   if(artifact){
-   if(artifact.kind!=="os-report"||kind!=="documento"||artifact.companyId!==access.companyId||artifact.actor!==access.actor.username||artifact.phone!==phone||artifact.origin.channel!==origin.channel||artifact.origin.accountNumber!==origin.accountNumber||artifact.origin.instance!==origin.instance||artifact.chatRevision!==before.revision||artifact.requestId!==requestId||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar")||artifact.sha256!==artifactHash(new Uint8Array(await file.arrayBuffer())))return reply("Documento ou destinatário mudou. Gere novamente.",409);
+   if(kind!=="documento"||artifact.companyId!==access.companyId||artifact.actor!==access.actor.username||artifact.phone!==phone||artifact.origin.channel!==origin.channel||artifact.origin.accountNumber!==origin.accountNumber||artifact.origin.instance!==origin.instance||artifact.chatRevision!==before.revision||artifact.requestId!==requestId||!hasPermission(access.session,"clientes.visualizar")||artifact.sha256!==artifactHash(new Uint8Array(await file.arrayBuffer())))return reply("Documento ou destinatário mudou. Gere novamente.",409);
    const {state:erp}=await loadAutonomousState(access.companyId);
-   if(erp._revision!==artifact.stateRevision||!authorizedOrderReceipt(erp,access.companyId,before,origin,artifact.eventId,artifact.recordId,undefined))return reply("OS mudou após a geração. Gere novamente.",409);
+   const modules=access.session.entitledModules,entitled=(name:string)=>!Array.isArray(modules)||modules.includes(name),fiscal=artifact.kind==="nfse";
+   const financialRole=!/^(tecnico|prestador)/.test(access.session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
+   const allowed=artifact.kind==="os-report"?entitled("Ordens de serviço")&&hasPermission(access.session,"os.visualizar"):financialRole&&(fiscal?entitled("Central Fiscal")&&entitled("Ordens de serviço")&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"fiscal.consultar"):entitled("Financeiro")&&hasPermission(access.session,"financeiro.visualizar"));
+   const current=artifact.kind==="os-report"?authorizedOrderReceipt(erp,access.companyId,before,origin,artifact.eventId,artifact.recordId,undefined):authorizedFinancialArtifact(erp,access.companyId,before,origin,artifact.eventId,artifact.kind,artifact.recordId);
+   if(!entitled("Clientes")||!allowed||erp._revision!==artifact.stateRevision||!current)return reply("Registro ou autorização mudou após a geração. Gere novamente.",409);
   }
   const name=safeMediaFilename(file.name,kind);
   const saved=await changeChat(access.companyId,phone,chat=>{
