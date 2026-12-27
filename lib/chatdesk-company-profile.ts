@@ -1,5 +1,6 @@
 import {validateCommercialPaymentPolicies,type CommercialPaymentPolicy} from "./proar-commercial-payment-policy.ts";
 import {safeGoogleReviewUrl} from "./service-order-nps.ts";
+import {readKnowledgeEvents,type KnowledgeEvent} from "./proar-knowledge-governance.ts";
 import {validateLearnedFaqs,learnedFaqReply,type LearnedFaq} from "./proar-attendance-learning.ts";
 import {validateTechnicalRecipients,type TechnicalRecipient} from "./proar-technical-recipients.ts";
 
@@ -9,6 +10,8 @@ export type ChatCompanyProfile={
   tone:typeof profileTones[number];
   welcomeMenu?:boolean;
   learnedFaqs?:LearnedFaq[];
+  knowledgeGovernance?:boolean;
+  knowledgeHistory?:KnowledgeEvent[];
   technicalRecipients?:TechnicalRecipient[];
   technicalHandoffAlerts?:boolean;
   commercialPaymentPolicies?:CommercialPaymentPolicy[];
@@ -41,7 +44,7 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   if(p.technicalHandoffAlerts!==undefined&&typeof p.technicalHandoffAlerts!=="boolean")throw Error("Configuração de avisos técnicos inválida.");
   if(p.technicalHandoffAlerts===true&&!technicalRecipients.length)throw Error("Cadastre os responsáveis antes de ativar os avisos.");
   const commercialPaymentPolicies=validateCommercialPaymentPolicies(p.commercialPaymentPolicies);
-  return {...(p.commercialPaymentPolicies!==undefined?{commercialPaymentPolicies}:{}),...(p.photoLabelEnabled===true?{photoLabelEnabled:true}:{}),...(p.audioTranscriptionEnabled===true?{audioTranscriptionEnabled:true}:{}),...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  return {...(p.knowledgeGovernance===true?{knowledgeGovernance:true}:{}),...(p.knowledgeHistory!==undefined?{knowledgeHistory:readKnowledgeEvents(p.knowledgeHistory)}:{}),...(p.commercialPaymentPolicies!==undefined?{commercialPaymentPolicies}:{}),...(p.photoLabelEnabled===true?{photoLabelEnabled:true}:{}),...(p.audioTranscriptionEnabled===true?{audioTranscriptionEnabled:true}:{}),...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{
@@ -71,7 +74,7 @@ export function companyProfileFaq(profile:ChatCompanyProfile|undefined,text:stri
   if(profile.serviceArea&&/^(?:onde voces atendem|voces atendem onde|qual (?:e )?a area de atendimento|quais cidades voces atendem)$/.test(value)){
     return {key:"perfil:regiao",reply:lead+"Área de atendimento: "+profile.serviceArea+". Qual é a cidade do serviço?"};
   }
-  return learnedFaqReply(profile.learnedFaqs,text);
+  return learnedFaqReply(profile.learnedFaqs,text,profile.knowledgeGovernance===true);
 }
 
 const welcomeChoices = [
