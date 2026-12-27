@@ -8,7 +8,7 @@ import {npsRecordId} from "./service-order-nps";
 import {crmConversationOrigin,quoteOriginMatches} from "./proar-crm-evidence";
 import {planRelationshipNotice,reserveRelationshipNotice,relationshipStillAllowed,finishRelationshipNotice,type RelationshipEvidence} from "./proar-relationship-pilot";
 import {authorizeAutomaticDelivery} from "./chatdesk-automatic-hold";
-import {dispatchVerifiedEvolutionJob,evolutionJobId} from "./evolution-jobs";
+import {dispatchVerifiedEvolutionJob,evolutionJobId,reserveLegacyEvolutionSource} from "./evolution-jobs";
 import {resolveVerifiedSender,verifiedSenderSource} from "./evolution-verified-sender";
 import {evolutionConnection} from "./evolution-tenant";
 import {extraEvolutionConfig} from "./evolution-extra-channel";
@@ -40,6 +40,7 @@ export async function runRelationshipPilot(companyId:string,settings:LocalChatSe
  const profile=channel?await readChannelProfile(companyId,channel):null;
  if(channel&&(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||!profile?.assistantPilot||profile.assistantPilot.instance!==origin.instance||profile.assistantPilot.accountNumber!==origin.accountNumber||Date.parse(n.sourceAt)<=Date.parse(profile.assistantPilot.activatedAt)))return null;
  if(!await resolveVerifiedSender(companyId,origin,lookup,verifiedWhatsAppOrigin)||Date.now()>deadline-12000)return null;
+ if(n.legacySourceId&&!await reserveLegacyEvolutionSource(companyId,n.legacySourceId,verifiedSenderSource(n.sourceId,origin),phone))return null;
  const claimId="relationship-reservation:"+n.id.slice("relationship:".length),at=new Date().toISOString(),claim=await databaseFetch(storage.url+"?on_conflict=id",{method:"POST",headers:{...storage.headers,Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({id:claimId,payload:{companyId,sourceId:n.sourceId,claimedAt:at},updated_at:at})});
  if(!claim.ok)return null;const rows=await claim.json();if(!Array.isArray(rows)||rows.length!==1||rows[0]?.id!==claimId)return null;
  const reserved=await changeChat(companyId,phone,c=>c&&c.revision===chat.revision?reserveRelationshipNotice(c,n):null,channel);
