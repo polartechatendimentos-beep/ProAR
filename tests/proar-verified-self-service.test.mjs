@@ -29,9 +29,9 @@ test("financial balance limited to exact title and verified address; no payment 
 });
 
 test("historical lookup uses only completed orders explicitly linked to the same contact and address",()=>{
- const old={...order,id:"HISTORY1",status:"Concluída",checkOutAt:"2026-12-20T15:00:00Z"};
+ const old={...order,id:"HISTORY1",status:"Concluída",checkOutAt:"2026-12-20T15:00:00Z",autonomousOriginChannel:origin.channel,autonomousOriginAccount:origin.accountNumber,autonomousOriginInstance:origin.instance};
  const unrelated={...old,id:"SECRET",address:"Outro condomínio 999",checkOutAt:previous};
- const s={...state,serviceOrders:[order,old,unrelated,{...old,id:"NO-CONSENT",whatsappConsent:false}]};
+ const s={...state,serviceOrders:[order,old,unrelated,{...old,id:"NO-CONSENT",whatsappConsent:false},{...old,id:"LEGACY",autonomousOriginInstance:undefined},{...old,id:"OTHER-ACCOUNT",autonomousOriginAccount:"5517991111111"}]};
  const p=run("CONSULTAR HISTÓRICO OS OS1 | "+address,s);
  assert.equal(p.key,"proar-ia:self-history");assert.match(p.reply,/1 atendimento/);assert.match(p.reply,/20\/12\/2026/);assert.doesNotMatch(p.reply,/SECRET|condomínio|HISTORY1/);
  assert.equal(run("CONSULTAR HISTÓRICO OS OS1 | "+address,{...s,serviceOrders:[order,old,{...old,customerId:"C2"}]}).key,"proar-ia:self-review");
@@ -54,4 +54,10 @@ test("PMOC requires an exact linked active plan, dates and equipment share the O
  const s={...state,serviceOrders:[o],moduleRecords:{Equipamentos:[eq],PMOC:[plan]}};
  const p=run("CONSULTAR PMOC OS OS1 | "+address,s);assert.equal(p.key,"proar-ia:self-pmoc");assert.match(p.reply,/01\/01\/2027/);assert.match(p.reply,/não confirma a execução/);assert.doesNotMatch(p.reply,/Técnico de teste|P1/);
  for(const patch of [{plannedVisitOrderId:"OS2"},{expiresAt:"2026-01-02"},{equipmentIds:["EQ2"]},{technicalResponsible:123},{customerId:"C2"}])assert.equal(run("CONSULTAR PMOC OS OS1 | "+address,{...s,moduleRecords:{...s.moduleRecords,PMOC:[{...plan,...patch}]}}).key,"proar-ia:self-review");
+});
+
+test("plain reports about maintenance and new PMOC requests do not trigger identity challenges",()=>{
+ assert.equal(run("A última manutenção foi há três meses"),null);
+ assert.equal(run("Quero um plano PMOC para minha clínica"),null);
+ assert.equal(run("Quando foi a última manutenção?").key,"proar-ia:self-identify:history");
 });
