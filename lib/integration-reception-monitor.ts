@@ -34,3 +34,21 @@ export function mailboxReceptionSignal(row:MailIntegrationHealth){
  if(!Number.isFinite(last)||!Number.isFinite(now)||last>now||now-last>=86400000)return {tone:"warning",title:"Sem entrada recente na amostra",detail:"A caixa abriu em modo leitura. Ausência de mensagens não comprova falha."} as const;
  return {tone:"info",title:"Entrada recente encontrada",detail:"A caixa abriu em modo leitura. Não comprova todas as entregas."} as const;
 }
+
+export type MonitorCheckState="verified"|"restricted"|"timeout"|"unavailable"|"invalid_scope";
+/** Status from this application's read-only request, distinct from provider or message delivery. */
+export function monitorCheckState(httpStatus:number|null,validScope:boolean,timedOut=false):MonitorCheckState{
+ if(timedOut)return "timeout";
+ if(httpStatus===401||httpStatus===403)return "restricted";
+ if(httpStatus===null||httpStatus<200||httpStatus>=300)return "unavailable";
+ return validScope?"verified":"invalid_scope";
+}
+export function monitorCheckLabel(state:MonitorCheckState){
+ switch(state){
+  case "verified":return "Consulta concluída";
+  case "restricted":return "Acesso não autorizado; confira a sessão e o perfil.";
+  case "timeout":return "Tempo limite da consulta; não confirma falha do provedor.";
+  case "invalid_scope":return "Empresa ou resposta não confirmada; dados descartados.";
+  default:return "Consulta indisponível; causa ainda não confirmada.";
+ }
+}
