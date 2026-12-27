@@ -1,3 +1,4 @@
+import {openAiMediaFailure} from "./proar-openai-media-failure.ts";
 import {normalizeAudioTranscript} from "./proar-attendance-audio-evidence.ts";
 type Audio={bytes:Uint8Array;mime:string;kind:string};
 type Credential={apiKey:string;source:"company"|"environment"};
@@ -14,7 +15,7 @@ export async function transcribeTenantAudio(credential:Credential|null,data:Audi
  form.append("file",new Blob([Uint8Array.from(data.bytes).buffer],{type:data.mime}),"audio."+suffix);
  try{
   const response=await fetcher("https://api.openai.com/v1/audio/transcriptions",{method:"POST",headers:{Authorization:"Bearer "+credential.apiKey},body:form,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(25000)});
-  if(!response.ok)return {status:response.status===401||response.status===403?"credential_unavailable" as const:response.status===429?"rate_limited" as const:"provider_unavailable" as const};
+  if(!response.ok)return {status:await openAiMediaFailure(response)};
   if(!response.body)return {status:"unreadable" as const};
   const reader=response.body.getReader();let size=0;const decoder=new TextDecoder();let raw="";
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>128*1024){await reader.cancel();return {status:"unreadable" as const};}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();}finally{reader.releaseLock();}

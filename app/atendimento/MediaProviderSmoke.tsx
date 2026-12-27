@@ -3,6 +3,7 @@ import {useEffect,useState} from "react";
 import styles from "./workspace.module.css";
 type Kind="audio"|"label"|"display";
 type Result={kind:Kind;status:string;passed:boolean;observed?:unknown};
+const statuses:Record<string,string>={review_required:"Leitura recebida para revisão",rate_limited:"Limite de uso atingido (429); confira os limites da API",quota_exhausted:"Quota insuficiente informada pela OpenAI; confira saldo e limite da API",credential_unavailable:"Credencial própria indisponível ou rejeitada",provider_unavailable:"Provedor indisponível",unreadable:"Amostra sem leitura confirmada"};
 const labels:Record<Kind,string>={audio:"Áudio sintético (frase em inglês)",label:"Etiqueta fictícia (PT-X123, 12.000 BTU/h)",display:"Visor fictício (E7)"};
 function Inner({companyId}:{companyId:string}){
  const [available,setAvailable]=useState(false),[kind,setKind]=useState<Kind>("audio"),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[result,setResult]=useState<Result|null>(null),[error,setError]=useState("");
@@ -20,7 +21,7 @@ function Inner({companyId}:{companyId:string}){
  <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Autorizo processar esta amostra fictícia.</label>
  <button type="button" disabled={!confirmed||busy} onClick={()=>void run()}>{busy?"Testando mídia…":"Testar mídia fictícia"}</button></div>
  {error&&<p role="alert">{error}</p>}
- {result&&<div role="status"><strong>{result.passed?"Conteúdo esperado reconhecido":"Resultado a conferir"}</strong><p>Provedor: {result.status==="review_required"?"Leitura recebida para revisão":result.status}</p>{result.observed!==undefined&&<pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{typeof result.observed==="string"?result.observed:JSON.stringify(result.observed,null,2)}</pre>}<small>Não comprova transporte WhatsApp, português real, diagnóstico ou interpretação de anexos arbitrários.</small></div>}
+ {result&&<div role="status"><strong>{result.passed?"Conteúdo esperado reconhecido":"Resultado a conferir"}</strong><p>Provedor: {statuses[result.status]??"Resultado não confirmado"}</p>{result.observed!==undefined&&<pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{typeof result.observed==="string"?result.observed:JSON.stringify(result.observed,null,2)}</pre>}<small>Não comprova transporte WhatsApp, português real, diagnóstico ou interpretação de anexos arbitrários.</small></div>}
  </details>;
 }
 export function MediaProviderSmoke({companyId}:{companyId:string}){return <Inner key={companyId} companyId={companyId}/>;}
