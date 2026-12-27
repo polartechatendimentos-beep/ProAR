@@ -1,7 +1,7 @@
 import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "./pdv-price-tables.ts";
 import {FIELD_SERVICE_TYPES,type FieldServiceType} from "./field-service-competencies.ts";
 export type AutonomousServiceQualification={serviceId:string;serviceType:FieldServiceType};
-export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[];rescheduleEnabled?:boolean;waitlistEnabled?:boolean;quoteConversionEnabled?:boolean};
+export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[];rescheduleEnabled?:boolean;waitlistEnabled?:boolean;waitlistNotifyEnabled?:boolean;quoteConversionEnabled?:boolean};
 export const defaultAutonomousConfig:AutonomousConfig={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:[]};
 export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
  if(raw===undefined)return defaultAutonomousConfig;
@@ -21,8 +21,9 @@ export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
  }
  if(r.rescheduleEnabled!==undefined&&typeof r.rescheduleEnabled!=="boolean")throw Error("Configuração de reagendamento inválida.");
  if(r.quoteConversionEnabled!==undefined&&typeof r.quoteConversionEnabled!=="boolean")throw Error("Configuração de conversão automática inválida.");
+ if(r.waitlistNotifyEnabled!==undefined&&typeof r.waitlistNotifyEnabled!=="boolean")throw Error("Configuração de aviso de vaga inválida.");
  if(r.waitlistEnabled!==undefined&&typeof r.waitlistEnabled!=="boolean")throw Error("Configuração de lista de espera inválida.");
- return {...(r.enabled===true&&r.quoteConversionEnabled===true?{quoteConversionEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true?{waitlistEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.rescheduleEnabled===true?{rescheduleEnabled:true}:{}),...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
+ return {...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true&&r.waitlistNotifyEnabled===true?{waitlistNotifyEnabled:true}:{}),...(r.enabled===true&&r.quoteConversionEnabled===true?{quoteConversionEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true?{waitlistEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.rescheduleEnabled===true?{rescheduleEnabled:true}:{}),...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
 }
 
 /** Only an explicit administrator mapping authorizes automated technician selection. */
