@@ -21,7 +21,7 @@ export function iaCoverage(companyId:string,chats:readonly ChatConversation[],st
   if(rows.length!==1||!origin?.instance||!origin.accountNumber||origin.channel!=="principal"||messages.some(m=>m.hiddenLocally||m.editedAt||!m.origin||m.origin.instance!==origin.instance||m.origin.accountNumber!==origin.accountNumber||m.origin.channel!==origin.channel)||new Set(messages.map(m=>m.direction+":"+m.id)).size!==messages.length){result.unverified++;continue;}
   if(chat.optOut||chat.intake?.urgent||inbound.some(m=>{const t=localTriage(m.text);return t.optOut||t.urgent;})){result.exceptions++;continue;}
   result.eligible++;
-  const human=Boolean(chat.assignee||chat.botPaused||chat.assistantHandoffAt&&inPeriod(chat.assistantHandoffAt)||messages.some(m=>m.direction==="out"&&m.actor!=="local-assistant"));
+  const human=Boolean(chat.assignee||chat.botPaused||chat.assistantHandoffAt&&inPeriod(chat.assistantHandoffAt)||messages.some(m=>m.direction==="out"&&(m.actor!=="local-assistant"||m.assistantDisposition==="handoff")));
   if(human){result.human++;continue;}
   const replies=messages.filter(m=>m.direction==="out"&&m.actor==="local-assistant"&&m.id==="local:"+latest.id&&m.status==="accepted"&&Boolean(m.providerMessageId)&&["delivered","read"].includes(m.deliveryStatus||"")&&timestamp(m.at)>=timestamp(latest.at));
   if(replies.length!==1){result.awaiting++;continue;}
