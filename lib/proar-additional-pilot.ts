@@ -100,7 +100,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
   const result=status==="blocked-context"||status==="blocked-optout"?(markAutomaticReplyBlocked(c,botId,status)??completeChatSend(c,botId,status,providerMessageId)):completeChatSend(c,botId,status,providerMessageId);
   if(!result||!providerMessageId)return result;
   const echo=result.messages.find(m=>m.id!==botId&&m.direction==="out"&&m.providerMessageId===providerMessageId);
-  if(echo&&echo.origin?.accountNumber===origin.accountNumber&&echo.origin.instance===origin.instance&&echo.origin.channel===channel){
+  if(echo&&echo.origin?.accountNumber===origin.accountNumber&&echo.origin?.instance===origin.instance&&echo.origin?.channel===channel){
    result.messages=result.messages.filter(m=>m!==echo).map(m=>m.id===botId?{...m,deliveryStatus:echo.deliveryStatus||m.deliveryStatus}:m);
    const hold=c.assistantEchoHold;
    if(status==="accepted"&&hold?.providerId===providerMessageId&&hold.botId===botId&&hold.revision===c.revision&&!c.assignee&&c.botPaused&&!c.optOut&&!c.assistantHandoffAt&&!activeTechnicalChatOwner(c,Date.now())&&c.stage!=="Concluído"){
