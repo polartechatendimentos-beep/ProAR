@@ -10,6 +10,7 @@ import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
 
+export const maxDuration=120;
 const headers=(key:string)=>({apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json"});
 const brazilDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
