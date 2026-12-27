@@ -1,6 +1,7 @@
 "use client";
 
 import {useState} from "react";
+import {faqReviewFresh,learnedFaqReply} from "@/lib/proar-attendance-learning";
 import {defaultChatCompanyProfile,profileDepartments,profileTones,type ChatCompanyProfile} from "@/lib/chatdesk-company-profile";
 import styles from "./workspace.module.css";
 import {commercialPaymentMethods,type CommercialPaymentPolicy} from "@/lib/proar-commercial-payment-policy";
@@ -11,6 +12,8 @@ const toneLabels={direto:"Direto",acolhedor:"Acolhedor",formal:"Formal"};
 export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyProfile;onChange:(profile:ChatCompanyProfile)=>void}){
   const profile=value??defaultChatCompanyProfile();
   const [catalog,setCatalog]=useState(()=>profile.catalog.join("\n"));
+  const [simulation,setSimulation]=useState("");
+  const simulated=simulation.trim()?learnedFaqReply(profile.learnedFaqs,simulation,profile.knowledgeGovernance===true):null;
   return <fieldset className={styles.replyEditor} aria-label="Perfil de atendimento da empresa">
     <legend>Perfil de atendimento da empresa</legend>
     <p>Estas informações são utilizadas nas respostas desta empresa. Mantenha os dados do catálogo atualizados, sem cadastrar dados de clientes neste perfil.</p>
@@ -61,9 +64,10 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
       <h3>Aprendizado revisado <span className={styles.badge}>{profile.learnedFaqs?.length||0}/50</span></h3>
       <p>Respostas gerais criadas a partir de conversas concluídas e revisadas pela administração. A IA só utiliza uma correspondência exata e não executa operações por estas regras.</p>
       {!profile.learnedFaqs?.length?<small>Nenhuma resposta revisada. Abra um atendimento concluído, na aba Assistente, e selecione Aprender com esta conversa.</small>:profile.learnedFaqs.map(row=><article key={row.id} className={styles.routingReview}>
-        <small>{row.topic} · {row.enabled?"Ativa ao salvar":"Pausada"}</small><strong>{row.question}</strong><p>{row.answer}</p>
-        <div className={styles.actions}><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,enabled:!item.enabled}:item)})}>{row.enabled?"Pausar":"Ativar"}</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.filter(item=>item.id!==row.id)})}>Remover</button></div>
+        <small>{row.topic} · {!row.enabled?"Pausada":row.reviewRequested?"Revisão ao salvar":faqReviewFresh(row)?"Revisada":"Revisão necessária"}</small>{row.review&&<small>Versão {row.review.version} · {new Date(row.review.reviewedAt).toLocaleDateString("pt-BR")} · {row.review.reviewedBy}</small>}<strong>{row.question}</strong><p>{row.answer}</p>
+        <div className={styles.actions}><button type="button" onClick={()=>{if(window.confirm("Conferiu que esta resposta continua correta e sem dados pessoais?"))onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,reviewRequested:true}:item)});}}>Confirmar revisão</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,enabled:!item.enabled}:item)})}>{row.enabled?"Pausar":"Ativar"}</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.filter(item=>item.id!==row.id)})}>Remover</button></div>
       </article>)}
+      <label>Simular pergunta da base<input value={simulation} maxLength={140} onChange={e=>setSimulation(e.target.value)} placeholder="Digite uma pergunta geral"/></label>{simulation&&<p role="status">{simulated?"Correspondência exata: "+simulated.reply:"Sem resposta revisada compatível. A IA deve conferir os dados ou encaminhar."}</p>}<small>Simulação local; não altera nem envia mensagens. Revise novamente a cada 90 dias.</small>{!!profile.knowledgeHistory?.length&&<details><summary>Histórico de revisões ({profile.knowledgeHistory.length})</summary>{profile.knowledgeHistory.slice(-10).reverse().map((e,i)=><p key={e.id+":"+e.at+":"+i}>{e.action==="added"?"Adicionada":e.action==="changed"?"Alterada":e.action==="reconfirmed"?"Revalidada":e.action==="paused"?"Pausada":e.action==="enabled"?"Ativada":"Removida"} · v{e.version} · {e.by} · {new Date(e.at).toLocaleString("pt-BR")}</p>)}</details>}
       <small>As mudanças só têm efeito após salvar a configuração.</small>
     </section>
     <div role="group" aria-label="Setores para triagem automática">
