@@ -105,7 +105,7 @@ export type QuickFields=ReturnType<typeof parseQuickSchedule>["fields"];
 type Row=Record<string,unknown>;
 const clockMinutes=(value:string)=>hours.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):-1;
 const formatTime=(minutes:number)=>[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,"0")).join(":");
-export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,requestedTime:string|null,now=new Date(),duration=QUICK_SCHEDULE_DURATION):QuickSlot[]{
+export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,requestedTime:string|null,now=new Date(),duration=QUICK_SCHEDULE_DURATION,maxResults=4):QuickSlot[]{
  const today=agendaToday(now), dow=new Date(date+"T12:00:00Z").getUTCDay();
  if(!Number.isInteger(duration)||duration<15||duration>480||!validAgendaDate(date)||date<today||(dow===0||dow===6)||(!staff.length))return [];
  const current=clockMinutes(spTime(now)), result:QuickSlot[]=[];
@@ -125,5 +125,5 @@ export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,request
    if(requestedTime||result.filter(item=>item.tech===tech).length>=3)break;
   }
  }
- return result.sort((a,b)=>a.time.localeCompare(b.time)||a.tech.localeCompare(b.tech,"pt-BR")).slice(0,4);
+ return result.sort((a,b)=>a.time.localeCompare(b.time)||a.tech.localeCompare(b.tech,"pt-BR")).slice(0,Number.isInteger(maxResults)&&maxResults>=1?Math.min(maxResults,100):4);
 }
