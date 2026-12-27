@@ -122,6 +122,9 @@ async function authorizedTimelineAddress(req:NextRequest,scope:Scope,context:Tim
  if(canonicalCompanyId!==scope.companyId||(state?._companyId&&state._companyId!==scope.companyId)||!Array.isArray(state?.customers))return null;
  return verifiedTimelineAddress(phone,state.customers);
 }
+function parsedAddresses(value:Awaited<ReturnType<typeof detail>>["to"]){
+  return (Array.isArray(value)?value:value?[value]:[]).flatMap(group=>group.value.flatMap(entry=>entry.address?[entry.address]:[])).join(", ");
+}
 export async function GET(req: NextRequest) {
   const scope = chatAccess(req);
   if (!scope) return json({error:"Entre no Atendimento."},403);
