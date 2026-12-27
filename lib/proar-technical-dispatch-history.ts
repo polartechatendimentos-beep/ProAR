@@ -43,3 +43,17 @@ export function finishTechnicalDispatch(chat:ChatConversation|null,record:RelayR
  const status=outcome.status==="duplicate"?"unknown":outcome.status;
  return {...chat,updatedAt:new Date(now).toISOString(),messages:chat.messages.map(m=>m.id===id?{...m,status}:m)};
 }
+
+/** Only an accepted and exactly persisted history row can clear the pending
+ * dispatch. Never clear an unknown/blocked result or permit implicit retry. */
+export function acceptedTechnicalRelayState(record:RelayRecord,chat:ChatConversation|null,providerMessageId:string,now:number):RelayRecord["state"]|null{
+ const c=record.state,p=c.pendingDispatch;
+ if(!p||!chat||chat.companyId!==record.companyId||chat.phone!==c.customerPhone||(chat.channelId??"principal")!==c.connection.channel||!providerMessageId||!Number.isFinite(now))return null;
+ const matches=chat.messages.filter(m=>m.id===technicalDispatchMessageId(p.requestId));
+ if(matches.length!==1)return null;
+ const m=matches[0];
+ if(m.status!=="accepted"||m.providerMessageId!==providerMessageId||m.direction!=="out"||m.actor!=="technical-relay"||m.text!==p.text||m.origin?.accountNumber!==c.connection.accountNumber||m.origin?.instance!==c.connection.instance||m.origin?.channel!==c.connection.channel)return null;
+ const state={...c,lastDispatch:{requestId:p.requestId,providerMessageId,acceptedAt:now}};
+ delete state.pendingDispatch;
+ return state;
+}
