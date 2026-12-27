@@ -17,6 +17,16 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [confirmed,setConfirmed]=useState(false);
+  const [pdfBusy,setPdfBusy]=useState(false),[pdfNotice,setPdfNotice]=useState("");
+  const downloadPdf=async()=>{
+   if(!budget||pdfBusy)return;
+   setPdfBusy(true);setPdfNotice("");
+   try{const params=new URLSearchParams({token,format:"pdf",version:budget.version});const response=await fetch("/api/budget-link?"+params,{cache:"no-store",referrerPolicy:"no-referrer"});
+    if(!response.ok){const data=await response.json();throw Error(data.error||"PDF indisponível.");}
+    if(response.headers.get("content-type")?.split(";")[0]!=="application/pdf")throw Error("Arquivo não confirmado.");
+    const link=document.createElement("a"),url=URL.createObjectURL(await response.blob());link.href=url;link.download="orcamento-proar.pdf";link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);setPdfNotice("PDF preparado com sucesso.");
+   }catch(e){setPdfNotice(e instanceof Error?e.message:"Não foi possível preparar o PDF.");}finally{setPdfBusy(false);}
+  };
   useEffect(() => {
     let active = true;
     fetch(`/api/budget-link?token=${encodeURIComponent(token)}`, { cache: "no-store" })
@@ -70,7 +80,7 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
         {(budget.discount||budget.surcharge||budget.otherCharges||budget.paymentMethod)?<div className="pb-meta">{budget.discount?<span>Desconto: {money(budget.discount)}</span>:null}{budget.surcharge?<span>Acréscimo: {money(budget.surcharge)}</span>:null}{budget.otherCharges?<span>Outros ajustes da proposta: {money(budget.otherCharges)}</span>:null}{budget.paymentMethod&&<span>Pagamento: {budget.paymentMethod}</span>}</div>:null}
         <div className="pb-total"><span>Total</span><span>{money(budget.total)}</span></div>
         {budget.notes && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{budget.notes}</p>}
-        <button className="pb-print" type="button" onClick={()=>window.print()}>Imprimir / salvar como PDF</button>
+        <div className="pb-actions"><button className="pb-print" type="button" disabled={pdfBusy} onClick={()=>void downloadPdf()}>{pdfBusy?"Preparando PDF…":"Baixar PDF timbrado"}</button><button className="pb-print" type="button" onClick={()=>window.print()}>Imprimir</button></div>{pdfNotice&&<p role="status" className="pb-print">{pdfNotice}</p>}
         {budget.decision ? <div className={`pb-result ${budget.decision.decision === "Aprovado" ? "ok" : "no"}`} role="status">Orçamento {budget.decision.decision === "Aprovado" ? "aprovado" : "recusado"} por {budget.decision.name} em {day(budget.decision.at)}. {budget.decision.decision === "Aprovado" ? "A empresa entrará em contato para agendar." : "Obrigado pelo retorno."}</div>
           : expired ? <div className="pb-error" role="alert">Este orçamento passou da validade. Peça uma versão atualizada à empresa.</div>
           : <form className="pb-form" onSubmit={event => { event.preventDefault(); void answer("Aprovado"); }}>
