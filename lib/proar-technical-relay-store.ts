@@ -25,6 +25,8 @@ export function validateRelayRecord(value:unknown,companyId:string,reference:str
  if(row.companyId!==companyId||row.reference!==reference||!validRef(reference)||!row.botId?.startsWith("local:")||!Number.isSafeInteger(row.revision)||row.revision<1||!Number.isFinite(row.createdAt)||!c||c.companyId!==companyId||c.reference!==reference||!validPhone(c.customerPhone)||!c.connection||!["principal","2","3","4"].includes(c.connection.channel)||!validPhone(c.connection.accountNumber)||typeof c.connection.instance!=="string"||!c.connection.instance||!Array.isArray(c.recipientPhones)||!c.recipientPhones.length||c.recipientPhones.length>8||c.recipientPhones.some(p=>!validPhone(p)||p===c.customerPhone||p===c.connection.accountNumber)||new Set(c.recipientPhones).size!==c.recipientPhones.length||!Number.isFinite(c.expiresAt)||c.expiresAt<=row.createdAt||c.expiresAt>row.createdAt+8*3600000||!Array.isArray(c.processed)||c.processed.length>100||c.processed.some(id=>typeof id!=="string"||!id||id.length>160)||new Set(c.processed).size!==c.processed.length||c.ownerPhone!==undefined&&!c.recipientPhones.includes(c.ownerPhone))throw Error("Protocolo inconsistente.");
  const d=c.draft;
  if(d&&(!c.ownerPhone||typeof d.text!=="string"||!d.text.trim()||d.text.length>2000||!/^[A-F0-9]{10}$/.test(d.token)||!c.processed.includes(d.sourceEventId)||!Number.isFinite(d.expiresAt)||d.expiresAt>c.expiresAt))throw Error("Rascunho de protocolo inválido.");
+ const p=c.pendingDispatch;
+ if(p&&(!c.ownerPhone||c.draft||! /^[a-f0-9]{64}$/.test(p.requestId)||typeof p.text!=="string"||!p.text.trim()||p.text.length>2000||!c.processed.includes(p.sourceEventId)||!c.processed.includes(p.confirmationEventId)||p.sourceEventId===p.confirmationEventId||!Number.isFinite(p.expiresAt)||p.expiresAt>c.expiresAt))throw Error("Envio pendente de protocolo inválido.");
  return row;
 }
 /** Deterministic, opaque case reference. Not a credential: access also
@@ -67,7 +69,7 @@ export async function ensureTechnicalRelay(settings:LocalChatSettings,chat:ChatC
 export async function commitTechnicalRelay(prior:RelayRecord,nextState:RelayCase){
  validateRelayRecord(prior,prior.companyId,prior.reference);
  const next=validateRelayRecord({...prior,revision:prior.revision+1,state:nextState},prior.companyId,prior.reference);
- if(!immutable(prior,next)||next.state.expiresAt!==prior.state.expiresAt||prior.state.ownerPhone&&prior.state.ownerPhone!==next.state.ownerPhone||next.state.processed.length!==prior.state.processed.length+1||!prior.state.processed.every((id,i)=>id===next.state.processed[i]))throw Error("Mudança de protocolo não autorizada.");
+ if(prior.state.pendingDispatch||!immutable(prior,next)||next.state.expiresAt!==prior.state.expiresAt||prior.state.ownerPhone&&prior.state.ownerPhone!==next.state.ownerPhone||next.state.processed.length!==prior.state.processed.length+1||!prior.state.processed.every((id,i)=>id===next.state.processed[i]))throw Error("Mudança de protocolo não autorizada.");
  const db=await chatDb(prior.companyId),result=await commitJsonState(databaseFetch,db.url,tenantHeaders(db.key),relayRecordId(prior.companyId,prior.reference),prior as unknown as Record<string,unknown>,next as unknown as Record<string,unknown>);
  if(!result.ok)throw Error(result.conflict?"Outro responsável atualizou o protocolo. Confira antes de continuar.":"Não foi possível gravar o protocolo.");
  const confirmed=validateRelayRecord(result.payload,prior.companyId,prior.reference);
