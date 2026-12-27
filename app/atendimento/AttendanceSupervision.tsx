@@ -19,6 +19,7 @@ export function AttendanceSupervision({chat,companyId,accountNumber,channel}:Pro
   <small>SUPERVISÃO DA IA</small><strong style={{color}}>{label}</strong><p>{data.reason}</p>
   {data.pendingQuestion&&<p><b>Pergunta pendente:</b> {data.pendingQuestion}</p>}
   <p><b>Próximo passo:</b> {data.next}</p>
+  {chat.technicalTransferAlerts?.botId&&<details><summary>Avisos internos aos responsáveis</summary>{chat.technicalTransferAlerts.results.map(r=><p key={r.recipient+":"+r.name}><b>{r.name}</b> · {r.recipient} · {r.status==="accepted"?"Aceito pelo WhatsApp (entrega não confirmada)":r.status==="duplicate"?"Envio já registrado; conferir":r.status.startsWith("blocked")?"Bloqueado pela proteção":r.status==="disconnected"?"WhatsApp desconectado":"Envio não confirmado"}</p>)}<small>{timestamp(chat.technicalTransferAlerts.at)}. Uma pessoa deve assumir o atendimento na Central.</small></details>}
   {(data.customer||data.reply)&&<details><summary>Últimas mensagens verificadas</summary>
    {data.customer&&<div><small>Cliente • {timestamp(data.customer.at)}</small><p>{data.customer.text||"Sem texto"}</p></div>}
    {data.reply&&<div><small>Assistente • {timestamp(data.reply.at)} • {data.reply.delivery}</small><p>{data.reply.text||"Sem texto"}</p></div>}
