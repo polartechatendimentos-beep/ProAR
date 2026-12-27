@@ -43,3 +43,13 @@ export function prospectWorkbenchCsv(leads:readonly ProspectLead[]){
  const rows=leads.map(l=>[l.name,l.city,Number.isFinite(l.distance)?l.distance.toLocaleString("pt-BR",{maximumFractionDigits:2}):"",l.status,prospectPriority(l).label,l.contact?.phone||"",l.contact?.email||"",l.contact?.website||"",l.source,l.contact?.review||"pendente"]);
  return "\uFEFF"+[header,...rows].map(row=>row.map(csvCell).join(";")).join("\r\n");
 }
+
+/** Repeated searches enrich only the very same source record, never reviewed/blocked contacts. */
+export function fillPendingProspectContact(lead:ProspectLead,incoming:ProspectLead):ProspectLead{
+ if(lead.id!==incoming.id||lead.source!==incoming.source||!incoming.contact||incoming.contact.review!=="pendente")return lead;
+ const old=lead.contact;
+ if(old&&(old.review!=="pendente"||old.source&&old.source!==incoming.contact.source))return lead;
+ if(!old)return {...lead,contact:incoming.contact};
+ const contact={...old,source:old.source||incoming.contact.source,website:old.website||incoming.contact.website,phone:old.phone||incoming.contact.phone,email:old.email||incoming.contact.email};
+ return {...lead,contact};
+}
