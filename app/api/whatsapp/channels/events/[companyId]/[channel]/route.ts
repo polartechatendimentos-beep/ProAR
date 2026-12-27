@@ -9,7 +9,9 @@ import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parse
 import {requiredSecret} from "@/lib/security-env";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
-import {changeChat} from "@/lib/chatdesk-store";
+import {replyOnAdditionalPilot} from "@/lib/proar-additional-pilot";
+import {pinnedChannelPilot} from "@/lib/whatsapp-channel-profile";
+import {changeChat,chatSettings} from "@/lib/chatdesk-store";
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {readChannelProfile} from "@/lib/whatsapp-channel-profile-store";
 import {localTriage,type ChatConversation,type ChatSector} from "@/lib/chatdesk-local";
@@ -54,12 +56,14 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
       }
     }
+    const pilotSettings=process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot?await chatSettings(companyId):null;
     for(const event of inbound){
       const result=await changeChat(companyId,event.phone,current=>{
       if(!originMatchesChat(current,origin))return null;
       if(current?.messages.some(message=>message.id===event.id&&message.direction==="in"))return null;
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.name,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
+      if(!current&&pilotSettings?.companyId===companyId&&pinnedChannelPilot(profile,origin,pilotSettings,event.phone,event.at,true))next.botPaused=false;
       next.optOut||=localTriage(event.text).optOut||isMarketingRefusal(event.text);
       if(next.stage==="Concluído")next.stage="Novo contato";
       if(next.name===event.phone)next.name=event.name;
@@ -70,6 +74,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
       }else if(origin.accountNumber){
         await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+        if(pilotSettings&&profile.assistantPilot&&!event.mediaKind&&result.changed)try{after(async()=>{try{await replyOnAdditionalPilot(companyId,event.phone,event.id,origin);}catch{console.warn("additional-pilot: outcome_not_confirmed");}});}catch{/* no fallback send */}
         if(!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: channel_command_not_confirmed");}});}catch{/* no fallback send */}
       }
     }
