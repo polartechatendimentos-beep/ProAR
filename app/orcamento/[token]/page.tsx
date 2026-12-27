@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 
 type Item = { description: string; quantity: number; unitValue: number; total: number };
-type Budget = { token: string; version:string; companyCnpj?:string; paymentMethod?:string; surcharge?:number; otherCharges?:number; companyName: string; companyPhone?: string; client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string; items: Item[]; decision?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string } };
+type Budget = { workOrderOpened?:boolean; token: string; version:string; companyCnpj?:string; paymentMethod?:string; surcharge?:number; otherCharges?:number; companyName: string; companyPhone?: string; client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string; items: Item[]; decision?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string } };
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const day = (value?: string) => value ? value.slice(0, 10).split("-").reverse().join("/") : "";
@@ -16,7 +16,7 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
-  const [confirmed,setConfirmed]=useState(false);
+  const [confirmed,setConfirmed]=useState(false),[authorizeWorkOrder,setAuthorizeWorkOrder]=useState(false);
   const [pdfBusy,setPdfBusy]=useState(false),[pdfNotice,setPdfNotice]=useState("");
   const downloadPdf=async()=>{
    if(!budget||pdfBusy)return;
@@ -40,10 +40,10 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
     if (decision === "Recusado" && !window.confirm("Confirmar a recusa deste orçamento?")) return;
     setSending(true); setError("");
     try {
-      const response = await fetch("/api/budget-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, version:budget.version, decision, name, comment, confirmed:true }) });
+      const response = await fetch("/api/budget-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, version:budget.version, decision, name, comment, confirmed:true, authorizeWorkOrder:decision==="Aprovado"&&authorizeWorkOrder }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      setBudget(result.budget);setConfirmed(false);
+      setBudget(result.budget);setConfirmed(false);setAuthorizeWorkOrder(false);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível enviar a resposta."); }
     finally { setSending(false); }
   };
@@ -81,14 +81,14 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
         <div className="pb-total"><span>Total</span><span>{money(budget.total)}</span></div>
         {budget.notes && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{budget.notes}</p>}
         <div className="pb-actions"><button className="pb-print" type="button" disabled={pdfBusy} onClick={()=>void downloadPdf()}>{pdfBusy?"Preparando PDF…":"Baixar PDF timbrado"}</button><button className="pb-print" type="button" onClick={()=>window.print()}>Imprimir</button></div>{pdfNotice&&<p role="status" className="pb-print">{pdfNotice}</p>}
-        {budget.decision ? <div className={`pb-result ${budget.decision.decision === "Aprovado" ? "ok" : "no"}`} role="status">Orçamento {budget.decision.decision === "Aprovado" ? "aprovado" : "recusado"} por {budget.decision.name} em {day(budget.decision.at)}. {budget.decision.decision === "Aprovado" ? "A empresa entrará em contato para agendar." : "Obrigado pelo retorno."}</div>
+        {budget.decision ? <div className={`pb-result ${budget.decision.decision === "Aprovado" ? "ok" : "no"}`} role="status">Orçamento {budget.decision.decision === "Aprovado" ? "aprovado" : "recusado"} por {budget.decision.name} em {day(budget.decision.at)}. {budget.decision.decision === "Aprovado" ? budget.workOrderOpened?"Ordem de serviço aberta. Nenhum horário ou técnico foi reservado.":"O agendamento ainda precisa ser confirmado pela equipe." : "Obrigado pelo retorno."}</div>
           : expired ? <div className="pb-error" role="alert">Este orçamento passou da validade. Peça uma versão atualizada à empresa.</div>
           : <form className="pb-form" onSubmit={event => { event.preventDefault(); void answer("Aprovado"); }}>
             <label>Seu nome<input value={name} onChange={event => setName(event.target.value)} autoComplete="name" required minLength={3} maxLength={120} placeholder="Nome de quem aprova"/></label>
             <label>Observação (opcional)<textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={500} rows={2} placeholder="Ex.: melhor dia para a visita"/></label>
             {error && <div className="pb-error" role="alert">{error}</div>}
             <label><span><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Li os itens, valores e condições desta proposta e confirmo minha decisão.</span></label>
-            <div className="pb-actions"><button className="pb-approve" type="submit" disabled={sending || !confirmed || name.trim().length < 3}>{sending ? "Enviando..." : "Aprovar orçamento"}</button><button className="pb-reject" type="button" disabled={sending || !confirmed || name.trim().length < 3} onClick={() => void answer("Recusado")}>Recusar</button></div>
+            <label><span><input type="checkbox" checked={authorizeWorkOrder} onChange={e=>setAuthorizeWorkOrder(e.target.checked)}/> Se eu aprovar, autorizo também a abertura da ordem de serviço. O dia, horário e endereço do atendimento serão confirmados separadamente.</span></label><div className="pb-actions"><button className="pb-approve" type="submit" disabled={sending || !confirmed || name.trim().length < 3}>{sending ? "Enviando..." : "Aprovar orçamento"}</button><button className="pb-reject" type="button" disabled={sending || !confirmed || name.trim().length < 3} onClick={() => void answer("Recusado")}>Recusar</button></div>
           </form>}
       </div>
     </div>}
