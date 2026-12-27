@@ -1,3 +1,5 @@
+import {reviewedAudioText} from "./proar-attendance-audio-evidence.ts";
+import {reviewedPhotoReading} from "./proar-attendance-photo-evidence.ts";
 import {localTriage,updateServiceIntake,type ChatConversation,type ServiceIntake} from "./chatdesk-local.ts";
 import {isNewTechnicalCase} from "./proar-technical-dialogue.ts";
 import {customerMatchForChat} from "./proar-inbound-customer.ts";
@@ -41,7 +43,7 @@ export function attendanceHandoffDraft(chat:ChatConversation,companyId:string,ch
  for(const [label,value] of fields){const text=allowed(value);if(text)lines.push(label+": "+text);}
  const observations=intake?.technicalObservations?.filter(item=>allowed(item.text)).slice(-6)??[];
  if(observations.length){lines.push("Observações do diálogo:");for(const item of observations)lines.push("• "+brief(item.label,80)+": "+allowed(item.text));}
- const notes=selectedInbound.slice(-4).map(m=>m.mediaKind?"Anexo recebido ("+m.mediaKind+"); conferir conteúdo.":allowed(m.text)).filter(Boolean);
+ const notes=selectedInbound.slice(-4).map(m=>{if(m.mediaKind==="áudio"){const text=reviewedAudioText(chat,m.id,origin);if(text&&allowed(text))return "Transcrição revisada (confirme dados): "+allowed(text);}if(m.mediaKind==="foto"){const reading=reviewedPhotoReading(chat,m.id,origin);if(reading){const values=[reading.fields.brand,reading.fields.model,reading.fields.capacityBtus,reading.displayCode].filter(v=>v&&allowed(v));if(values.length)return "Foto revisada: "+values.join(" • ");}}return m.mediaKind?"Anexo recebido ("+m.mediaKind+"); conferir conteúdo.":allowed(m.text);}).filter(Boolean);
  if(notes.length){lines.push("Últimas informações literais:");for(const note of notes)lines.push("• "+note);}
  if(selectedInbound.some(m=>sensitive(m.text)))lines.push("Há assunto financeiro/cadastral sensível não incluído neste resumo.");
  if(intake?.pending.length)lines.push("A conferir: "+intake.pending.map(s=>brief(s,90)).slice(0,8).join("; "));
