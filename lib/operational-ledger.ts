@@ -1,3 +1,5 @@
+import {budgetVersion} from "./budget-link.ts";
+import {isQuoteApproved} from "./operational-follow-through.ts";
 import { closedThrough, isLockedDate, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
 import { previewRecurringBilling } from "./automation-recurring-billing-preview.ts";
 import {financeCents} from "./automation-finance-overview.ts";
@@ -325,6 +327,15 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const nextSource=list(modules.Orçamentos).find(item=>item.id===sourceId);
     if(!source||!nextSource||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
     if(["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(source[key],nextSource[key])))throw new OperationError("Salve e aprove as novas condições antes de converter.",409);
+    // An OS derived from a budget requires explicit customer acceptance;
+    // managerial authorization of price alone is not an acceptance.
+    const isOrder=list(next.serviceOrders).some(order=>order===row);
+    if(isOrder){
+      if(!isQuoteApproved(source))throw new OperationError("Registre o aceite do cliente e a aprovação gerencial (quando exigida) antes de converter em OS.",409);
+      if(typeof source.customerId!=="string"||!source.customerId||row.customerId!==source.customerId||list(old.customers).filter(customer=>customer.id===source.customerId).length!==1)throw new OperationError("O cliente da OS deve corresponder exatamente ao cadastro do orçamento.",409);
+      if(budgetVersion(source)!==budgetVersion(nextSource))throw new OperationError("O orçamento mudou. Confirme novamente o aceite.",409);
+      if(source.clientApproval&&(source.clientApproval.decision!=="Aprovado"||source.clientApproval.version!==budgetVersion(source)))throw new OperationError("O aceite do link pertence a outra versão do orçamento. Solicite nova confirmação.",409);
+    }
     if(!Number.isFinite(Number(source.value))||!Number.isFinite(Number(row.total??row.value))||Math.abs(Number(source.value)-Number(row.total??row.value))>0.005)throw new OperationError("Valor da conversão diverge do orçamento aprovado.",409);
     if(!validBudgetConversionApproval(source,pricingCatalog,list(oldModules["Aprovações"]),commercialDiscountLimit(list(oldModules.Funcionários),source.commercialPriceOwner)))throw new OperationError("Este orçamento depende de aprovação gerencial válida antes da conversão.",409);
   }
