@@ -1,6 +1,6 @@
 # Matriz de execução e homologação — ProAR IA (100 pontos)
 
-Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: 58c481e2c4650a1c9ed536f69941fe8113ae6798, CI 52070823501, 1.807 testes. Pós-venda piloto validado em código; autoatendimento por OS em validação.
+Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: bf607b4e20aaa63e4e3e8e11a364c2431032ce33, CI 52072705367, 1.813 testes, zero falhas e vulnerabilidades. Autoatendimento verificado por OS, financeiro e lembretes por conta aprovados em código. Ampliação de modelos Gree e padrões de LEDs Fujitsu em validação.
 
 **C** = recurso implementado com evidência de código/teste, não significa homologação real; **P** = cobertura parcial ou assistida, integração/escopo ainda pendente; **V** = alteração recente em validação. Nenhum item recebe neste momento status de ativação integral em produção. Etapas posteriores: homologar cenário em base de teste, conferir interface, aprovar ativação de cada canal e medir resultado real. O número de testes não mede a taxa de resolução autônoma.
 
@@ -26,10 +26,10 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 18 | Reconhecer contratos/PMOC. | P | proar-customer-history-summary / customer-coverage-summary / ia-context | Titularidade, vínculo exato e registros vigentes; consultas assistidas |
 | 19 | Identificar unidades, filiais e setores. | P | proar-customer-history-summary / customer-coverage-summary / ia-context | Titularidade, vínculo exato e registros vigentes; consultas assistidas |
 | 20 | Atualizar cadastro após confirmação. | C | ia-customer-contact / proar-customer-contact-update | Homologar confirmação e edição de cadastro fictício, sem alterar cliente real |
-| 21 | Consultar acervo em linguagem natural. | P | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | Cobertura limitada às fontes/modelos homologados; ampliar acervo com fontes primárias |
-| 22 | Validar código com marca/modelo exato. | P | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | Cobertura limitada às fontes/modelos homologados; ampliar acervo com fontes primárias |
+| 21 | Consultar acervo em linguagem natural. | V | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | Novos modelos e padrões sob revisão; cobertura restrita à fonte e revisão exatas, sem inferência |
+| 22 | Validar código com marca/modelo exato. | V | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | Novos modelos e padrões sob revisão; cobertura restrita à fonte e revisão exatas, sem inferência |
 | 23 | Reconhecer foto do visor. | P | ia-midia / proar-attendance-audio-evidence / photo-evidence / media-review-proof | Credencial do provedor, autorização por anexo, mídia real em conta teste; OCR de visor não equivale a diagnóstico |
-| 24 | Interpretar LEDs de manual homologado. | P | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | Cobertura limitada às fontes/modelos homologados; ampliar acervo com fontes primárias |
+| 24 | Interpretar LEDs de manual homologado. | V | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | Novos modelos e padrões sob revisão; cobertura restrita à fonte e revisão exatas, sem inferência |
 | 25 | Triagem guiada por sintomas. | C | proar-technical-dialogue / proar-ia-handoff | Conferir cenários de urgência, limites e resumo técnico |
 | 26 | Indícios de risco elétrico e encaminhamento. | C | proar-technical-dialogue / proar-ia-handoff | Conferir cenários de urgência, limites e resumo técnico |
 | 27 | Orientações iniciais seguras. | C | proar-technical-dialogue / proar-ia-handoff | Conferir cenários de urgência, limites e resumo técnico |
@@ -56,21 +56,21 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 48 | Agendar após aceite explícito. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
 | 49 | Reagendar mesma OS autorizada. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
 | 50 | Lista de espera por vaga. | C | proar-agenda-waitlist / waitlist-store / autonomous-continuity | Aviso único em piloto com 1.800 testes aprovados; homologação do transporte; não reserva sem aceite |
-| 51 | Lembrete de agendamento. | V | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Piloto de lembrete no número original e aceite por job escopado; CI e homologação por número |
-| 52 | Confirmar presença. | V | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
+| 51 | Lembrete de agendamento. | C | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | 1.813 testes aprovados; confirmar entrega, consentimento, janela de 24h e aceite por número |
+| 52 | Confirmar presença. | C | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | 1.813 testes aprovados; confirmar resposta de presença por job/conta e revisão de reagendamento |
 | 53 | Avisar técnico a caminho com status real. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
-| 54 | Consultar status da OS. | V | proar-attendance-execution / ia-context | Consulta e rascunho verificado, não resposta autônoma em todos os casos |
+| 54 | Consultar status da OS. | C | proar-verified-self-service / piloto por conta / testes | 1.813 testes aprovados; homologar titularidade exata, conciliação, canal e regras específicas; garantia/retorno para revisão, sem diagnóstico ou nova OS automática |
 | 55 | Avisar pendência de peças. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
 | 56 | Explicar atrasos confirmados. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
 | 57 | Enviar relatório somente ao destinatário autorizado. | P | ia-order-document / proar-attendance-order-artifact / artifact-proof | PDF e anexo manual verificado; validar artefato real autorizado sem disparar a cliente |
-| 58 | Retorno e garantia. | V | proar-attendance-execution / customer-coverage-summary / AttendanceSystemLookup | Garantia e retorno dependem de vínculo e avaliação; sem abrir nova OS automaticamente |
+| 58 | Retorno e garantia. | C | proar-verified-self-service / piloto por conta / testes | 1.813 testes aprovados; homologar titularidade exata, conciliação, canal e regras específicas; garantia/retorno para revisão, sem diagnóstico ou nova OS automática |
 | 59 | Registrar informação nova durante execução. | C | proar-attendance-order-note / ia-context POST | Homologar nota em OS de teste com permissão e revisão CAS |
 | 60 | Notificar conclusão real. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
-| 61 | Classificar solicitação financeira. | V | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
-| 62 | Consultar cobrança com titularidade. | V | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
+| 61 | Classificar solicitação financeira. | C | proar-verified-self-service / piloto por conta / testes | 1.813 testes aprovados; homologar titularidade exata, conciliação, canal e regras específicas; garantia/retorno para revisão, sem diagnóstico ou nova OS automática |
+| 62 | Consultar cobrança com titularidade. | C | proar-verified-self-service / piloto por conta / testes | 1.813 testes aprovados; homologar titularidade exata, conciliação, canal e regras específicas; garantia/retorno para revisão, sem diagnóstico ou nova OS automática |
 | 63 | Segunda via de título Pix/boleto. | P | proar-financial-artifact / ia-financial-document / artifact-proof | Cópia original revisada e anexada manualmente; provedor fiscal/bancário não disponibilizado |
-| 64 | Confirmar pagamento após conciliação. | V | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
-| 65 | Vencimentos e condições autorizadas. | V | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
+| 64 | Confirmar pagamento após conciliação. | C | proar-verified-self-service / piloto por conta / testes | 1.813 testes aprovados; homologar titularidade exata, conciliação, canal e regras específicas; garantia/retorno para revisão, sem diagnóstico ou nova OS automática |
+| 65 | Vencimentos e condições autorizadas. | C | proar-verified-self-service / piloto por conta / testes | 1.813 testes aprovados; homologar titularidade exata, conciliação, canal e regras específicas; garantia/retorno para revisão, sem diagnóstico ou nova OS automática |
 | 66 | Enviar NFS-e emitida ao destinatário autorizado. | P | proar-financial-artifact / ia-financial-document / artifact-proof | Cópia original revisada e anexada manualmente; provedor fiscal/bancário não disponibilizado |
 | 67 | Pesquisa de satisfação. | C | proar-relationship-pilot / tracking-proof / ia-pos-venda / NPS readiness | 1.807 testes aprovados; homologar consentimento e janela de atendimento |
 | 68 | Reclamações prioritárias. | C | proar-attendance-complaint / triagem e testes | Homologar escalonamento humano |
@@ -107,4 +107,4 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 99 | Isolar empresas e permissões. | C | whatsapp-channel-routing-regression / tenant checks / permission checks | Validação autenticada com perfis separados e tenant de teste |
 | 100 | Relatório de oportunidades para reduzir atendimento manual. | C | proar-ia-resolution / proar-autonomous-audit / proar-attendance-supervision | Medir dados reais após ativação; 90% é meta, ainda não comprovada |
 
-Contagem provisória: 74 implementados com evidência de código/teste; 18 parciais; 8 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
+Contagem provisória: 82 implementados com evidência de código/teste; 15 parciais; 3 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
