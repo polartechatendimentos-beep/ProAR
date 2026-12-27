@@ -145,6 +145,7 @@ Exibir denominador e escopo, excluindo grupos, origem incerta e opt-out; identif
 - 81–82, 86–87: FAQ revisada, catálogo de simulações fictícias; aprendizado curado, não treinamento automático nem garantia de solução.
 - 91–92: cobertura de resposta entregue, exceções, revisão humana e agendamento comprovado em `proar-ia-coverage.test.mjs`. Ainda não mede a taxa de resolução de todos os tipos de demanda, nem todos os canais.
 - 78, 90, 93–99: painel de prontidão por número e supervisão contextual; WhatsApps adicionais continuam assistidos, sem envio autônomo. A validação de transporte ao vivo está pendente.
-- 46: alternativas de horários consultadas no ERP, sem reservar; teste de regressão novo aguardando CI. Somente próximos dias consultados e profissionais ativos; nova escolha revalida agenda, preço e endereço.
+- 46: HEAD d9c11e4, 1.678/1.678 testes, preview 200/200/403. Alternativas de horários consultadas no ERP, sem reservar. Escolha 1/2 só de resposta aceita e verificada; nova oferta revalida agenda, preço e endereço; confirmação posterior separada. Somente próximos dias consultados e profissionais ativos.
 
 A sequência avança por evidência, sem duplicar componentes já existentes. Antes da ativação, testar com número de teste autorizado, revisar permissões/consentimento e conferir entrega real; não afirmar que todo o roteiro está concluído.
+\n- 30 e 80: resumo interno de encaminhamento reconstituído do trecho verificado, campos relatados, informações pendentes e prioridade; sem reutilizar ficha obsoleta, sem copiar dados financeiros/credenciais reconhecidos e sem compartilhar automaticamente. Testes aguardando CI; operador precisa revisar.\n
