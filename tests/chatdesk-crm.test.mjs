@@ -90,7 +90,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
 
 test("commercial follow-up requires accepted quote send, consent, due cadence and no new inbound",()=>{const created=draft(),state=approve(created,{status:"Enviado",updatedAt:"2026-11-20T12:00:00Z"});
  assert.equal(crmItemsForChat(state,chat,caps,stamp)[0].followUpOverdue,false);
- const later=new Date(stamp.getTime()+3*3600000),consented=grantMarketingConsent({...chat,messages:[...chat.messages,incoming("grant","Aceito receber ofertas e promoções pelo WhatsApp")]},"grant","qa",stamp.toISOString()),conversation={...consented,messages:[...consented.messages,{id:"sent",direction:"out",text:"Segue orçamento "+created.budgetId,at:stamp.toISOString(),origin,status:"accepted",providerMessageId:"fixture"}]};
+ const later=new Date(stamp.getTime()+3*3600000),consented=grantMarketingConsent({...chat,messages:[...chat.messages,incoming("grant","Aceito receber ofertas e promoções pelo WhatsApp")]},"grant","qa",stamp.toISOString()),conversation={...consented,messages:[...consented.messages,{id:"sent",direction:"out",text:"Segue orçamento "+created.budgetId,at:stamp.toISOString(),origin,status:"accepted",deliveryStatus:"delivered",providerMessageId:"fixture"}]};
  assert.equal(crmItemsForChat(state,conversation,caps,later)[0].followUpOverdue,true);
  assert.equal(crmItemsForChat(state,{...conversation,optOut:true},caps,later)[0].followUpOverdue,false);
  assert.equal(crmItemsForChat(state,{...conversation,messages:[...conversation.messages,incoming("reply","Obrigado",later.toISOString())]},caps,later)[0].followUpOverdue,false);

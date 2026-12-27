@@ -3,6 +3,8 @@ import { databaseFetch,supabaseRest } from "../../../../lib/supabase-rest";
 import { resolveTenantDb,tenantHeaders } from "../../../../lib/tenant-rest";
 import { changeChat,listFullVisibleChats } from "../../../../lib/chatdesk-store";
 import {reviewCompanyWaitlist} from "../../../../lib/proar-agenda-waitlist-store";
+import {crmFollowUp} from "../../../../lib/proar-crm-evidence";
+import {prepareQuoteReviewTask,quoteReviewAlreadyRecorded} from "../../../../lib/proar-crm-review-task";
 import { crmItemsForChat } from "../../../../lib/chatdesk-crm";
 import { chatSectors,type ChatActor,type ChatConversation } from "../../../../lib/chatdesk-local";
 
@@ -52,24 +54,20 @@ export async function GET(request:NextRequest){
       summary.chatsScanned++;
       const overdue=crmItemsForChat(state,chat,{draft:false,convert:false,source:false},now).find(item=>item.followUpOverdue&&item.budgetId);
       if(!overdue)continue;
-      if(chat.followUpTask?.sourceKey===overdue.key){summary.alreadyPresent++;continue;}
+      if(overdue.followUpHours&&quoteReviewAlreadyRecorded(chat,overdue.key,overdue.followUpHours)){summary.alreadyPresent++;continue;}
       if(chat.followUpTask?.status==="Pendente"){summary.skippedPending++;continue;}
       if(summary.tasksCreated>=500){summary.deferred=true;return NextResponse.json(summary);}
       try{
        const latestState=await readOperationalState(company.id);
-       const dueAt=new Date(now.getTime()+24*60*60*1000).toISOString();
-       const taskId=`auto-48h-${overdue.key.slice(0,28)}`;
-       const createdAt=now.toISOString();
        const changed=await changeChat(company.id,chat.phone,previous=>{
         if(!previous||previous.optOut)return null;
-        const stillOverdue=crmItemsForChat(latestState,previous,{draft:false,convert:false,source:false},now).some(item=>item.key===overdue.key&&item.followUpOverdue&&item.budgetId===overdue.budgetId);
-        if(!stillOverdue||previous.followUpTask?.sourceKey===overdue.key||previous.followUpTask?.status==="Pendente")return null;
-        const ownerUsername=previous.assignee||`team:${previous.sector}`;
-        const ownerName=previous.assignee||`Fila ${previous.sector}`;
-        const note=`O orçamento ${overdue.budgetId} está em negociação sem atualização registrada há mais de 48 horas. Conferir resposta, validade e autorização de contato antes de preparar retorno.`;
-        const followUpTask={id:taskId,sourceKey:overdue.key,sourceRule:"crm-quote-no-reply-48h",dueAt,note,ownerUsername,ownerName,createdAt,status:"Pendente" as const};
-        const event={id:taskId,direction:"event" as const,text:`Tarefa automática criada: ${note}`,at:createdAt,actor:"system-cron"};
-        return {...previous,followUpTask,updatedAt:createdAt,messages:[...previous.messages.slice(-299),event]};
+        const latestNow=new Date();
+        const item=crmItemsForChat(latestState,previous,{draft:false,convert:false,source:false},latestNow).find(item=>item.key===overdue.key&&item.followUpOverdue&&item.budgetId===overdue.budgetId&&item.followUpHours===overdue.followUpHours);
+        if(!item||!item.budgetId)return null;
+        const quotes=(latestState.moduleRecords["Orçamentos"]??[]).filter(q=>q.id===item.budgetId);
+        const candidate=quotes.length===1?crmFollowUp(previous,quotes[0],latestNow):null;
+        if(!candidate||candidate.hours!==item.followUpHours)return null;
+        return prepareQuoteReviewTask(previous,item.key,item.budgetId,candidate,latestNow);
        });
        if(changed.changed)summary.tasksCreated++;
        else summary.alreadyPresent++;
