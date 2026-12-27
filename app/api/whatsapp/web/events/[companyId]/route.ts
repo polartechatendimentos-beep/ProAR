@@ -80,6 +80,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (previous && previous.messages.length >= 1500) throw new Error("Histórico cheio.");
         const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
         next.optOut ||= triage.optOut;
+        if(next.optOut&&next.followUpTask?.sourceRule==="agenda-waitlist"&&next.followUpTask.status==="Pendente")next.followUpTask={...next.followUpTask,status:"Concluída",completedAt:new Date().toISOString(),completedBy:"opt-out"};
         if(triage.optOut||isMarketingRefusal(event.text)){const revoked=revokeMarketingConsent(next,"local-assistant",new Date().toISOString(),"customer_optout",{id:event.id,at:event.at});if(revoked){next.marketingConsent=revoked.marketingConsent;next.marketingConsentHistory=revoked.marketingConsentHistory;}}
         const contextualDetail = settings.botEnabled && settings.botActivatedAt && (!settings.botTestPhone || settings.botTestPhone === event.phone)
           && triage.sector === "Geral" && previous?.messages.some(message => message.direction === "out" && message.actor === "local-assistant"
@@ -201,7 +202,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           if(flow.targetStage)next.stage=flow.targetStage;
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
-        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
+        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.waitlistTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.waitlistTask;}if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
         if (plan.handoff) {
           next.assistantHandoffAt = at;
           next.botPaused = true;
