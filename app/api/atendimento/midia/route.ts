@@ -41,8 +41,8 @@ export async function POST(req:NextRequest){
   if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
   if(!manualWhatsAppOriginAllowed(before,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true"))return reply("Confirme o número real e o histórico antes de enviar. Nenhum arquivo enviado.",409);
-  const artifactValue=data.get("artifactProof"),artifact=artifactValue===null?null:verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"));
-  if(artifactValue!==null&&!artifact)return reply("Documento preparado expirou ou não foi confirmado. Gere novamente.",409);
+  const artifactValue=data.get("artifactProof"),artifact=artifactValue==null?null:verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"));
+  if(artifactValue!=null&&!artifact)return reply("Documento preparado expirou ou não foi confirmado. Gere novamente.",409);
   if(artifact){
    if(artifact.kind!=="os-report"||kind!=="documento"||artifact.companyId!==access.companyId||artifact.actor!==access.actor.username||artifact.phone!==phone||artifact.origin.channel!==origin.channel||artifact.origin.accountNumber!==origin.accountNumber||artifact.origin.instance!==origin.instance||artifact.chatRevision!==before.revision||artifact.requestId!==requestId||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar")||artifact.sha256!==artifactHash(new Uint8Array(await file.arrayBuffer())))return reply("Documento ou destinatário mudou. Gere novamente.",409);
    const {state:erp}=await loadAutonomousState(access.companyId);
