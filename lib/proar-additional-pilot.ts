@@ -18,13 +18,13 @@ import {isMarketingRefusal} from "./chatdesk-marketing-consent";
 /** Controlled pilot only: no ERP mutations, no broadcast and no fallback
  * sender. Only the existing tenant test recipient and verified fresh text. */
 export async function replyOnAdditionalPilot(companyId:string,phone:string,eventId:string,origin:WhatsAppOrigin){
- if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||origin.channel==="principal"||!origin.accountNumber)return;
+ if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||origin.channel==="principal"||!origin.accountNumber||phone===origin.accountNumber)return;
  const channel=additionalChannel(origin.channel),config=extraEvolutionConfig(companyId,channel);
  if(!config)return;
  const [settings,profile,live]=await Promise.all([chatSettings(companyId),readChannelProfile(companyId,channel),verifiedWhatsAppOrigin(config,channel)]);
  if(settings.companyId!==companyId||live.instance!==origin.instance||live.accountNumber!==origin.accountNumber||isTechnicalRecipient(settings.profile,phone)||await isWhatsAppContactBlocked(companyId,phone))return;
  const botId="local:"+eventId,eligible=(chat:Awaited<ReturnType<typeof readChat>>)=>{
-  if(!chat||chat.companyId!==companyId||chat.phone!==phone||chat.channelId!==channel||chat.assignee||chat.optOut||chat.botPaused||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,Date.now())||!originMatchesChat(chat,origin)||hasLegacyWhatsAppHistory(chat)||chat.messages.some(m=>m.id===botId)||chat.messages.length>=1499)return false;
+  if(!chat||chat.companyId!==companyId||chat.phone!==phone||chat.channelId!==channel||chat.assignee||chat.optOut||chat.botPaused||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,Date.now())||!originMatchesChat(chat,origin)||hasLegacyWhatsAppHistory(chat)||chat.messages.some(m=>m.id===botId||m.direction==="out"&&m.actor==="local-assistant"&&["processing","dispatching","unknown","duplicate"].includes(m.status||""))||chat.messages.length>=1499)return false;
   const m=chat.messages.findLast(m=>m.direction==="in");
   // New human replies on the phone itself must not be followed by automation.
   if(!m||m.id!==eventId||chat.messages.at(-1)?.direction==="out"||m.mediaKind||m.hiddenLocally||m.editedAt||isMarketingRefusal(m.text)||!pinnedChannelPilot(profile,origin,settings,phone,m.at,true)||!canReplyToNewInbound({activatedAt:profile.assistantPilot!.activatedAt,eventAt:m.at,testPhone:settings.botTestPhone,phone,text:m.text,acceptNewTurns:true}))return false;
@@ -60,7 +60,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
  }catch{/* No retries of an uncertain send. */}
  await changeChat(companyId,phone,c=>{
   if(!c||!originMatchesChat(c,origin))return null;
-  const result=status==="blocked-context"||status==="blocked-optout"?markAutomaticReplyBlocked(c,botId,status):completeChatSend(c,botId,status,providerMessageId);
+  const result=status==="blocked-context"||status==="blocked-optout"?(markAutomaticReplyBlocked(c,botId,status)??completeChatSend(c,botId,status,providerMessageId)):completeChatSend(c,botId,status,providerMessageId);
   if(!result||!providerMessageId)return result;
   const echo=result.messages.find(m=>m.id!==botId&&m.direction==="out"&&m.providerMessageId===providerMessageId);
   if(echo&&echo.origin?.accountNumber===origin.accountNumber&&echo.origin.instance===origin.instance&&echo.origin.channel===channel)result.messages=result.messages.filter(m=>m!==echo).map(m=>m.id===botId?{...m,deliveryStatus:echo.deliveryStatus||m.deliveryStatus}:m);
