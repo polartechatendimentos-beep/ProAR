@@ -3,7 +3,7 @@ import {moduleBrandTone} from "../lib/proar-brand-palette";
 import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, CalendarDays, ChartNoAxesCombined, CheckCircle2, ChevronDown, ChevronRight, ClipboardList, Clock3, FileChartColumn, FileText, Filter, MoreHorizontal, ShieldCheck, ShoppingBag, ShoppingCart, TrendingUp, UsersRound, WalletCards, Zap } from "lucide-react";
 import {sortOrdersByTime} from "../lib/daily-usability";
-import { dashboardOrderPeriodStart, matchesDashboardOrderScope, type DashboardOrderFilter, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
+import { dashboardOrderPeriodStart, dashboardUpcomingOrders, matchesDashboardOrderScope, type DashboardOrderFilter, type DashboardOrderScope } from "@/lib/dashboard-order-filters";
 import { orderVisualTone } from "@/lib/proar-visual-status";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
@@ -65,6 +65,7 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
   const scopeFor = (filters:DashboardOrderFilter):DashboardOrderScope => ({filters,today:todayIso,since:startOfPeriod,technician,status});
   const countFor = (filters:DashboardOrderFilter) => serviceOrders.filter(order=>matchesDashboardOrderScope(order,scopeFor(filters))).length;
   const todayOrders = sortOrdersByTime(serviceOrders.filter(order => order.date === todayIso && (technician === "Todos" || order.tech === technician) && (status === "Todos" || order.status === status)));
+  const upcomingOrders=dashboardUpcomingOrders(serviceOrders,todayIso,technician,status);
   const openTodayOrder = (order: DashboardOrder) => onPendingSelect({
     id: order.id,
     recordId: order.id,
@@ -144,8 +145,8 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
       const className=`stat-card dashboard-order-card ${tone}`;
       return onOrderFilter ? <button type="button" className={className} data-dashboard-accent={accent} key={filter} onClick={()=>onOrderFilter(scopeFor(filter))}>{content}<ChevronRight className="dashboard-order-arrow" size={16} aria-hidden="true"/></button> : <article className={className} data-dashboard-accent={accent} key={filter}>{content}</article>;
     })}</section>
-    <section className="content-grid">
-      <div className="panel orders-panel dashboard-today-orders" data-dashboard-accent="cyan">
+    <section className="content-grid dashboard-operational-grid">
+      <div className="panel orders-panel dashboard-today-orders" data-dashboard-accent="cyan" data-today-empty={!todayOrders.length}>
         <div className="panel-head"><div><span className="section-kicker"><Zap size={12}/> OPERAÇÃO DE HOJE</span><h2>Ordens de serviço</h2><p>{today.toLocaleDateString("pt-BR")}</p></div><button type="button" className="dashboard-today-agenda" onClick={() => onNavigate("Agenda")}>Ver agenda completa <ArrowRight size={13}/></button></div>
         {todayOrders.length > 0 && <>
           <div className="table-wrap dashboard-today-table"><table><thead><tr><th>ORDEM</th><th>CLIENTE / SERVIÇO</th><th>TÉCNICO</th><th>HORÁRIO</th><th>SITUAÇÃO</th><th /></tr></thead><tbody>
@@ -173,7 +174,8 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
             ))}
           </ul>
         </>}
-        {!todayOrders.length && <div className="linked-empty"><CalendarDays size={22}/><h4>{metricsReady?"Nenhum atendimento para hoje":"Conferindo a agenda…"}</h4><p>{metricsReady?"As ordens com data agendada aparecerão aqui.":"Aguarde a leitura dos registros antes de interpretar a agenda."}</p></div>}
+        {!todayOrders.length && <div className="linked-empty"><CalendarDays size={22}/><h4>{metricsReady?(technician!=="Todos"||status!=="Todos"?"Nenhuma OS hoje nestes filtros":"Nenhum atendimento para hoje"):"Conferindo a agenda…"}</h4><p>{metricsReady?"Confira os próximos agendamentos registrados.":"Aguarde a leitura dos registros antes de interpretar a agenda."}</p></div>}
+        {metricsReady&&!todayOrders.length&&upcomingOrders.length>0&&<section className="dashboard-upcoming" aria-label="Próximas ordens registradas"><h3><CalendarDays size={16}/> Próximas OS na base carregada</h3><div className="dashboard-upcoming-list">{upcomingOrders.map(o=><button type="button" key={o.id} onClick={()=>openTodayOrder(o)}><span className="dashboard-upcoming-date"><b>{o.date.split("-").reverse().join("/")}</b><small>{o.time||"Horário a definir"}</small></span><span className="dashboard-upcoming-copy"><strong>{o.client||"Cliente não informado"}</strong><small>{o.service||"Serviço não informado"} · {o.tech||"Sem técnico"}</small></span><ChevronRight size={16} aria-hidden="true"/></button>)}</div><small>Agendamentos registrados, não horários disponíveis.</small></section>}
       </div>
       <aside className="side-stack">
         <div className="panel financial" data-dashboard-accent="emerald">
