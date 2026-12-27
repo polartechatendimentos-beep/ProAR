@@ -22,3 +22,13 @@ test("additional account reply proof is bound to original job source and exact r
  assert.equal(appointmentReplyAllowed(order,customer,phone,now.toISOString(),job,now),true);
  assert.equal(appointmentReplyAllowed({...order,date:"2026-12-30"},customer,phone,now.toISOString(),job,now),false);
 });
+
+test("exact accepted provider echo clears temporary hold, never a newer human pause",()=>{
+ const plan=planAppointmentReminder(state,settings,chat,origin,now),reserved=reserveAppointmentReminder({...chat,revision:12},plan,now);
+ const echo={id:"provider-echo",providerMessageId:"provider-echo",origin,direction:"out",actor:"WhatsApp",text:plan.text,at:now.toISOString(),deliveryStatus:"delivered"};
+ const pending={...reserved,revision:13,botPaused:true,assistantEchoHold:{providerId:echo.id,botId:plan.id,revision:13},messages:[...reserved.messages,echo]};
+ const done=finishAppointmentReminder(pending,plan,"accepted",echo.id);
+ assert.equal(done.botPaused,false);assert.equal(done.assistantEchoHold,undefined);assert.equal(done.messages.at(-1).deliveryStatus,"delivered");
+ const manual=finishAppointmentReminder({...pending,revision:14,assignee:"operador"},plan,"accepted",echo.id);
+ assert.equal(manual.botPaused,true);
+});
