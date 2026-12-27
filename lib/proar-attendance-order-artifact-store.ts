@@ -1,9 +1,9 @@
 import {get} from "@vercel/blob";
 import {createHash} from "node:crypto";
 import type {FieldOrderReceipt} from "./mobile-order-records";
-import {ORDER_MEDIA_URL,orderMediaPath,orderMediaMime} from "./order-media-store";
-import {boundedRaster} from "./proar-budget-pdf";
-import {buildServiceOrderReceiptPdf} from "./service-order-receipt-pdf";
+import {ORDER_MEDIA_URL,orderMediaPath,orderMediaMime} from "./order-media-store.ts";
+import {boundedRaster} from "./proar-budget-pdf.ts";
+import {buildServiceOrderReceiptPdf} from "./service-order-receipt-pdf.ts";
 const limit=260000;
 async function readPhoto(companyId:string,src:string){
  if(src.startsWith("data:"))return src.length<=350000&&boundedRaster(src)?src:null;
