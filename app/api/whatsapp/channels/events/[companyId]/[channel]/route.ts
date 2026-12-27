@@ -2,7 +2,8 @@ import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
-import {NextRequest,NextResponse} from "next/server";
+import {handleTechnicalInbound} from "@/lib/proar-technical-relay-delivery";
+import {NextRequest,NextResponse,after} from "next/server";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
 import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages} from "@/lib/chatdesk-events";
 import {requiredSecret} from "@/lib/security-env";
@@ -67,7 +68,10 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
     },channel);
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
-      }else if(origin.accountNumber)await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+      }else if(origin.accountNumber){
+        await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+        if(!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: channel_command_not_confirmed");}});}catch{/* no fallback send */}
+      }
     }
     return reply({received:inbound.length-heldInbound,outgoing:outbound.length-heldOutbound,receipts:receipts.length,held});
   }catch{return reply({error:"Não foi possível processar o evento do canal."},503);}
