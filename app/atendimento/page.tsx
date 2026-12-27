@@ -401,6 +401,7 @@ export default function Atendimento() {
     if (!phone || !/^55[1-9]\d{9,10}$/.test(phone)) return;
     const messageKey = params.get("mensagem") || "";
     setLinkedMessage(messageKey.length <= 512 && /^(in|out|note|event)-[\s\S]+$/.test(messageKey) ? messageKey : "");
+    setTab("Atendimentos");setInboxChannel("whatsapp");setWebmailOpen(false);setPhysicalInbox(true);setDirectChannel(null);
     selection.current=phone;
     setSelected(phone);
     setMobilePane("conversa");
