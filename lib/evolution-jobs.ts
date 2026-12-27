@@ -5,10 +5,25 @@ import { resolveTenantDb, tenantHeaders } from "./tenant-rest";
 import { evolutionConnection } from "./evolution-tenant";
 import { evolutionRequestWithConfig, sendEvolutionTextWithConfig } from "./proar-evolution";
 import { isWhatsAppContactBlocked } from "./whatsapp-channel-optout";
+import { extraEvolutionConfig } from "./evolution-extra-channel";
+import { verifiedWhatsAppOrigin, type WhatsAppOrigin } from "./whatsapp-account-origin";
+import { resolveVerifiedSender, verifiedSenderSource } from "./evolution-verified-sender";
+import type { EvolutionConfig } from "./proar-evolution";
 
 export const evolutionJobPrefix = (companyId: string) => `whatsapp-send:${createHash("sha256").update(companyId).digest("hex")}:`;
 export const evolutionJobId = (companyId: string, sourceId: string) => evolutionJobPrefix(companyId) + createHash("sha256").update(sourceId).digest("hex");
 export async function dispatchEvolutionJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>, quoted?:VerifiedWhatsAppQuote) {
+  return dispatchJob(companyId,sourceId,to,text,stillAllowed,quoted);
+}
+/** The bridge must use this explicitly verified route, never the default sender. */
+export async function dispatchVerifiedEvolutionJob(companyId:string,sourceId:string,origin:WhatsAppOrigin,to:string,text:string,stillAllowed:()=>Promise<boolean>){
+  if(!origin.accountNumber)return {status:"blocked-origin"};
+  return dispatchJob(companyId,verifiedSenderSource(sourceId,origin),to,text,stillAllowed,undefined,origin);
+}
+async function resolveOrigin(companyId:string,origin:WhatsAppOrigin){
+  return resolveVerifiedSender(companyId,origin,async(id,channel)=>channel==="principal"?(await evolutionConnection(id))?.config??null:extraEvolutionConfig(id,channel),verifiedWhatsAppOrigin);
+}
+async function dispatchJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>, quoted?:VerifiedWhatsAppQuote, origin?:WhatsAppOrigin) {
   if (await isWhatsAppContactBlocked(companyId,to)) {
     const db = await resolveTenantDb(companyId);
     if (!db.url || !db.key) throw new Error("Base da empresa indisponível.");
@@ -18,9 +33,10 @@ export async function dispatchEvolutionJob(companyId: string, sourceId: string, 
     if (!blocked.ok) throw new Error("Não foi possível registrar o bloqueio de envio.");
     return { status: "blocked-optout" };
   }
-  const stored = await evolutionConnection(companyId);
-  if (!stored) throw new Error("WhatsApp não configurado.");
-  const state = await evolutionRequestWithConfig(stored.config, "instance/connectionState");
+  let config:EvolutionConfig|null=origin?await resolveOrigin(companyId,origin):(await evolutionConnection(companyId))?.config??null;
+  if(!config&&origin)return {status:"blocked-origin"};
+  if (!config) throw new Error("WhatsApp não configurado.");
+  const state = await evolutionRequestWithConfig(config, "instance/connectionState");
   if (state.instance?.state !== "open") return { status: "disconnected" };
   const db = await resolveTenantDb(companyId);
   if (!db.url || !db.key) throw new Error("Base da empresa indisponível.");
@@ -36,7 +52,16 @@ export async function dispatchEvolutionJob(companyId: string, sourceId: string, 
   if (!claim.ok) throw new Error("Não foi possível registrar o envio.");
   const claimed = await claim.json();
   if (!claimed.length) return { status: "duplicate" };
-  if (stillAllowed && !await stillAllowed()) {
+  let allowed=true;
+  try{
+    if(stillAllowed)allowed=await stillAllowed();
+    if(origin&&allowed){
+      // Recheck after the unique job claim and after the caller checks live ownership.
+      config=await resolveOrigin(companyId,origin);
+      allowed=Boolean(config)&&!await isWhatsAppContactBlocked(companyId,to);
+    }
+  }catch(error){if(!origin)throw error;allowed=false;}
+  if (!allowed||!config) {
     const blocked = await databaseFetch(`${endpoint}?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: tenantHeaders(db.key),
       body: JSON.stringify({ payload: { ...payload, status: "blocked-context" }, updated_at: new Date().toISOString() }) });
     if (!blocked.ok) throw new Error("Não foi possível registrar o bloqueio de envio.");
@@ -44,7 +69,7 @@ export async function dispatchEvolutionJob(companyId: string, sourceId: string, 
   }
   let accepted: { messageId: string };
   try {
-    accepted = await sendEvolutionTextWithConfig(stored.config, to, text,quoted);
+    accepted = await sendEvolutionTextWithConfig(config, to, text,quoted);
   } catch {
     // A timeout can occur after provider acceptance. No blind retry is allowed.
     const uncertain = await databaseFetch(`${endpoint}?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: tenantHeaders(db.key),
