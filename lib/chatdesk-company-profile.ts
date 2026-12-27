@@ -1,10 +1,15 @@
 import {safeGoogleReviewUrl} from "./service-order-nps.ts";
+import {validateLearnedFaqs,learnedFaqReply,type LearnedFaq} from "./proar-attendance-learning.ts";
+import {validateTechnicalRecipients,type TechnicalRecipient} from "./proar-technical-recipients.ts";
 
 export const profileTones=["direto","acolhedor","formal"] as const;
 export const profileDepartments=["Geral","Técnico","Financeiro","Comercial","PMOC"] as const;
 export type ChatCompanyProfile={
   tone:typeof profileTones[number];
   welcomeMenu?:boolean;
+  learnedFaqs?:LearnedFaq[];
+  technicalRecipients?:TechnicalRecipient[];
+  technicalHandoffAlerts?:boolean;
   serviceArea:string;
   catalog:string[];
   departments:(typeof profileDepartments[number])[];
@@ -26,7 +31,10 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   const googleReviewUrl=safeGoogleReviewUrl(reviewText);
   if(reviewText&&!googleReviewUrl)throw new Error("Informe o link de avaliação do Google começando com https:// (ex.: https://g.page/r/...).");
   const catalog=[...new Map(p.catalog.map((row:string)=>[row.trim().normalize("NFC").toLocaleLowerCase("pt-BR"),row.trim()])).values()];
-  return {tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  const learnedFaqs=validateLearnedFaqs(p.learnedFaqs),technicalRecipients=validateTechnicalRecipients(p.technicalRecipients);
+  if(p.technicalHandoffAlerts!==undefined&&typeof p.technicalHandoffAlerts!=="boolean")throw Error("Configuração de avisos técnicos inválida.");
+  if(p.technicalHandoffAlerts===true&&!technicalRecipients.length)throw Error("Cadastre os responsáveis antes de ativar os avisos.");
+  return {...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{
@@ -56,7 +64,7 @@ export function companyProfileFaq(profile:ChatCompanyProfile|undefined,text:stri
   if(profile.serviceArea&&/^(?:onde voces atendem|voces atendem onde|qual (?:e )?a area de atendimento|quais cidades voces atendem)$/.test(value)){
     return {key:"perfil:regiao",reply:lead+"Área de atendimento: "+profile.serviceArea+". Qual é a cidade do serviço?"};
   }
-  return null;
+  return learnedFaqReply(profile.learnedFaqs,text);
 }
 
 const welcomeChoices = [

@@ -1,0 +1,39 @@
+"use client";
+import type {ChatConversation} from "@/lib/chatdesk-local";
+import {useState} from "react";
+import {customerMatchForChat,inboundMatchTarget,type InboundCustomerMatch,type InboundCustomerMatchStatus} from "@/lib/proar-inbound-customer";
+const labels:Record<InboundCustomerMatchStatus,[string,string]>={found:["Cadastro localizado","#10b981"],not_found:["Nenhum cadastro pelo número","#38bdf8"],ambiguous:["Mais de um cadastro ou vínculo inconsistente","#f59e0b"],inactive:["Cadastro inativo ou não confirmado","#f59e0b"],unavailable:["Consulta indisponível","#ef4444"],invalid_phone:["Número não elegível para busca","#94a3b8"]};
+type Props={chat:ChatConversation;companyId:string;channel:string;accountNumber?:string};
+export function InboundCustomerBadge(props:Props){
+ const last=props.chat.messages.findLast(m=>m.direction==="in");
+ return <CustomerCheck key={JSON.stringify([props.companyId,props.channel,props.accountNumber,props.chat.phone,last?.id,last?.at,last?.origin?.instance,last?.hiddenLocally,last?.editedAt])} {...props}/>;
+}
+function CustomerCheck({chat,companyId,channel,accountNumber}:Props){
+ const [fresh,setFresh]=useState<InboundCustomerMatch|null>(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState("");
+ const last=chat.messages.findLast(m=>m.direction==="in");
+ const eligible=Boolean(accountNumber&&last?.origin?.accountNumber===accountNumber&&last.origin.channel===channel&&inboundMatchTarget(chat,companyId,chat.phone,last.origin,last.id));
+ const previous=customerMatchForChat(chat,companyId,channel,accountNumber);
+ const verified=fresh?customerMatchForChat({...chat,inboundCustomerMatch:fresh},companyId,channel,accountNumber):null;
+ const match=eligible&&!error?(verified&&(!previous||Date.parse(verified.checkedAt)>=Date.parse(previous.checkedAt))?verified:previous):null;
+ async function refresh(){
+  if(!eligible||busy||!accountNumber||!last)return;
+  setBusy(true);setError("");setFresh(null);
+  try{
+   const query=new URLSearchParams({phone:chat.phone,account:accountNumber,channel,event:last.id});
+   const res=await fetch("/api/atendimento/conferir-cadastro?"+query,{cache:"no-store",headers:{"X-Proar-Company-ID":companyId}});
+   const data=await res.json();
+   if(!res.ok)throw Error(data.error||"Não foi possível conferir.");
+   if(!data.match||!customerMatchForChat({...chat,inboundCustomerMatch:data.match},companyId,channel,accountNumber))throw Error("A conversa mudou. Atualize antes de conferir.");
+   setFresh(data.match);
+  }catch(e){setError(e instanceof Error?e.message:"Não foi possível conferir.");}
+  finally{setBusy(false);}
+ }
+ const controls=<><button type="button" disabled={!eligible||busy} onClick={()=>void refresh()} style={{width:"fit-content",fontSize:12}}>{busy?"Consultando…":"Conferir cadastro e OS"}</button>{error&&<small role="alert" style={{color:"#ef4444"}}>{error}</small>}{verified&&!error&&<small role="status" style={{color:"#10b981"}}>Consulta atualizada com sucesso.</small>}</>;
+ if(!match)return <div style={{display:"grid",gap:3}}><small>Cadastro: consulta ainda não confirmada. {eligible?"Confira pelo número acima.":"Confira a origem da conversa antes de consultar."}</small>{controls}</div>;
+ const [label,color]=labels[match.status];
+ const at=new Date(match.checkedAt),stamp=Number.isFinite(at.getTime())?at.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}):"Horário não confirmado";
+ const orders=match.orders,open=orders?.openCount??0,late=orders?.lateCount??0,drafts=orders?.draftCount??0;
+ const review=orders?.status==="needs_review"||orders?.legacyUnlinked;
+ return <div aria-label="Conferência do cadastro pelo telefone" style={{borderLeft:"3px solid "+color,paddingLeft:8,display:"grid",gap:2}}><strong style={{color,fontSize:12}}>{label}</strong><small>Consulta interna pelo telefone · {stamp}</small><small>{match.status==="found"?"Confirme o titular antes de informar dados ou usar o cadastro.":match.status==="not_found"?"Confira a ficha antes de cadastrar; não foi criado cliente automaticamente.":"A equipe deve conferir antes de abrir uma nova OS."}</small>{match.status==="found"&&<div style={{display:"grid",gap:2,marginTop:4}} aria-label="Consulta de ordens de serviço">{orders?.status==="verified"?<><strong style={{fontSize:12,color:late?"#ef4444":open||drafts?"#f59e0b":"#10b981"}}>{open?open+" OS em aberto": "Nenhuma OS em aberto identificada"}{late?" · "+late+" atrasada(s)":""}{drafts?" · "+drafts+" rascunho(s)":""}</strong>{(open>0||drafts>0)&&<small>Confira o atendimento existente antes de criar outra OS.</small>}</>:<small>Histórico de OS a conferir.</small>}{review&&<small style={{color:"#f59e0b"}}>Há vínculo de OS inconsistente ou antigo sem identificação. Confira manualmente.</small>}<small>Resultado da consulta em {stamp}. Confira novamente antes de registrar uma operação.</small></div>}{controls}</div>;
+}

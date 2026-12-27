@@ -16,3 +16,21 @@ test("monitor counts provider outcomes separately from recorded OS, masks contac
 test("missing ERP is unknown, not zero; older events only in longer range",()=>{
  const r=autonomousAudit(company,[chat],false,settings,null,7,now);assert.equal(r.bookedOrders,null);assert.equal(r.counts.price,3);assert.equal(r.orders.length,0);
 });
+
+test("monitor separates choosing an alternative from a recorded human transfer and counts reason without message text",()=>{
+ const origin={channel:"principal",accountNumber:"551721222806",instance:"test-only"};
+ const c={...chat,messages:[
+  msg("wait","proar-ia:no-slot","accepted",{providerMessageId:"A",origin,assistantDisposition:"continue"}),
+  msg("ask","proar-ia:review","accepted",{providerMessageId:"B",origin,assistantDisposition:"continue"}),
+  msg("data","proar-ia:schedule-info","accepted",{providerMessageId:"C",origin,assistantDisposition:"handoff"}),
+  msg("risk","urgent","accepted",{providerMessageId:"D",origin,assistantDisposition:"handoff"}),
+  msg("tech","tecnico:dialogo:frio:equipe","accepted",{providerMessageId:"E",origin,assistantDisposition:"handoff"}),
+  msg("duplicate","proar-ia:existing","accepted",{providerMessageId:"F",origin,assistantDisposition:"handoff"}),
+  msg("unknown","proar-ia:schedule-info","accepted",{providerMessageId:"G",origin}),
+  msg("legacy","proar-ia:booking-review","unknown")
+ ]};
+ const r=autonomousAudit(company,[c,{...c,companyId:"OTHER"}],false,settings,state,1,now);
+ assert.equal(r.counts.waiting,2);assert.equal(r.counts.handoff,5);
+ assert.deepEqual(r.handoffReasons,{safety:1,existingOrder:1,customerData:1,schedule:0,technical:1,commercial:0,general:0});
+ assert.doesNotMatch(JSON.stringify(r),/SENSITIVE|551721222806|5517999990001/);
+});

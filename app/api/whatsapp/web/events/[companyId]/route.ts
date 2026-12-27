@@ -1,5 +1,8 @@
-import {autonomousAllowed,confirmedOffer,planAutonomousReply,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
+import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,persistedAutonomousBooking,type AutonomousOffer,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
+import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
+import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
+import {notifyTechnicalHandoff} from "@/lib/proar-technical-transfer-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
@@ -106,6 +109,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       }
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
+      // Reserved staff numbers receive internal alerts, not automatic customer replies.
+      if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone))continue;
+      // Check the current ERP customer by the real sender phone before local or autonomous replies.
+      const customerStorage=origin.accountNumber?await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat):undefined;
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
       const newest = chat?.messages.findLast(message => message.direction === "in");
@@ -127,15 +134,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           eventAt: event.at, phone: event.phone, text: event.text, acceptNewTurns: contextual,
         })) continue;
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
-      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined;
+      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
       if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
-        const confirmation=/^CONFIRMAR AGENDAMENTO\s+[a-f0-9-]{36}$/i.test(event.text.trim());
+        const confirmationKind=autonomousConfirmationKind(event.text);
+        const confirmation=confirmationKind==="code"||confirmationKind==="natural"&&Boolean(chat.autonomousOffer);
         try{
           if(confirmation){
             const offer=confirmedOffer(chat,event.id,origin.accountNumber);
             if(!offer)throw Error("Oferta não confirmada.");
             const orderId=await commitAutonomousBooking(companyId,event.phone,event.id,origin.accountNumber,offer);
-            dynamicOrder=orderId;
+            dynamicOrder=orderId;bookedOffer=offer;
             // The ERP write is already confirmed; retain an internal trace even
             // when a human claim wins the subsequent reply reservation.
             try{await changeChat(companyId,event.phone,current=>{
@@ -145,14 +153,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
               next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:"Agendamento confirmado no ERP: "+orderId});
               return next;
             });}catch{/* the authoritative OS remains available in the monitor */}
-            dynamicPlan={key:"proar-ia:booked",reply:"Agendamento confirmado no ProAR, OS "+orderId+". Data: "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Obrigado!",first:false,handoff:false};
+            dynamicPlan={key:"proar-ia:booked",reply:"Combinado! Sua visita ficou marcada para "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
           }else{
-            const storage=await loadAutonomousState(companyId);
+            const storage=customerStorage??await loadAutonomousState(companyId);
             dynamicPlan=planAutonomousReply(storage.state,settings,chat,event.id,origin.accountNumber);
             dynamicRevision=storage.state._revision;
           }
         }catch{
-          if(confirmation)dynamicPlan={key:"proar-ia:booking-review",reply:"Não consegui confirmar esta reserva com segurança. A equipe precisa conferir a agenda antes de informar se o horário foi registrado.",first:false,handoff:true};
+          if(confirmation)dynamicPlan={key:"proar-ia:booking-review",reply:"Ainda não consegui confirmar esse horário. Vou pedir à equipe que confira a agenda para você.",first:false,handoff:true};
         }
       }
       // Reserve ownership in the conversation as well as in the outbox. A human
@@ -162,13 +170,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
         const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed
           ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
-        const flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
+        let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
         const basePlan = dynamicPlan&&origin.accountNumber&&autonomousAllowed(settings,current,event.id,origin.accountNumber,Date.now())?dynamicPlan:current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
           ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
             : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
+        if(basePlan?.key.startsWith("tecnico:dialogo:"))flow=undefined;
         const faq = !dynamicPlan && !menu && !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
           ? companyProfileFaq(settings.profile,event.text) : null;
         // The FAQ only replaces a valid response for a new message; it does not bypass freshness or ownership.
@@ -180,22 +189,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           : `*Assistente automático${settings.companyName ? ` — ${settings.companyName}` : ""}:*\n`;
         const notice = freshContext && !triage.urgent ? businessHoursNotice(settings.businessHours) : null;
         const showNotice = notice && !current.messages.some(message=>message.hoursNoticeFor===notice.key);
-        const text = (plan.first ? introduction + (settings.greeting ? settings.greeting + "\n\n" : "") : "")
+        const previouslyIntroduced = current.messages.some(message=>message.direction==="out"&&message.actor==="local-assistant"&&message.status==="accepted"&&message.deliveryStatus!=="failed"&&message.origin?.accountNumber===origin.accountNumber&&message.origin?.instance===origin.instance&&message.origin?.channel===origin.channel&&Date.now()-Date.parse(message.at)>=0&&Date.now()-Date.parse(message.at)<24*60*60_000);
+        const text = (plan.first && !previouslyIntroduced ? introduction + (settings.greeting ? settings.greeting + "\n\n" : "") : "")
           + (showNotice ? notice.text + "\n\n" : "") + (flow && !plan.handoff ? flow.response : plan.reply);
         const next = structuredClone(current);
         const at = new Date().toISOString();
         if (menu?.sector) next.sector=configuredChatDepartment(settings.profile,menu.sector);
+        if (plan.key.startsWith("tecnico:dialogo:"))next.sector=configuredChatDepartment(settings.profile,"Técnico");
         if (flow) {
           if(flow.targetSector)next.sector=configuredChatDepartment(settings.profile,flow.targetSector);
           if(flow.targetStage)next.stage=flow.targetStage;
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
-        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
+        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
         if (plan.handoff) {
           next.assistantHandoffAt = at;
           next.botPaused = true;
         }
-        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
+        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, assistantDisposition:plan.handoff?"handoff":"continue", ...(dynamicPlan&&plan===dynamicPlan&&dynamicPlan.alternatives?{autonomousAlternatives:dynamicPlan.alternatives}:{}), ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
         return next;
       });
       const reservedMessage = reserved.chat?.messages.find(message => message.id === botId);
@@ -213,6 +224,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             if(!activeOrigin.accountNumber||activeOrigin.accountNumber!==origin.accountNumber)return false;
             const latestSettings=await chatSettings(companyId);
             if(latestSettings.revision!==settings.revision||!latestSettings.autonomous?.enabled||!latestSettings.botEnabled)return false;
+            if(bookedOffer){const latest=await loadAutonomousState(companyId);if(persistedAutonomousBooking(latest.state.serviceOrders,bookedOffer)?.id!==dynamicOrder)return false;}
             if(dynamicRevision!==undefined&&(await loadAutonomousState(companyId)).state._revision!==dynamicRevision)return false;
           }
           return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
@@ -233,6 +245,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         }
         return next;
       });
+      if(settings.profile?.technicalHandoffAlerts&&reservedMessage.assistantDisposition==="handoff"&&expectedHandoffAt===reservedMessage.at&&origin.accountNumber){
+        try{after(async()=>{try{await notifyTechnicalHandoff(companyId,event.phone,botId,origin);}catch{console.warn("chatdesk: technical_handoff_alert_not_confirmed");}});}catch{console.warn("chatdesk: technical_handoff_alert_not_scheduled");}
+      }
     }
     console.info("chatdesk-webhook: processed", {inbound:events.length});
     return NextResponse.json({ received: events.length-heldInbound, held });
