@@ -3,11 +3,7 @@ import type {WhatsAppOrigin} from "./whatsapp-account-origin.ts";
 import type {RelayRecord} from "./proar-technical-relay-store";
 import {createHmac} from "node:crypto";
 import {technicalHandoffTargets} from "./proar-technical-recipients.ts";
-export type TechnicalChatOwner={reference:string;ownerKey:string;name:string;botId:string;claimedAt:number;expiresAt:number};
-export function activeTechnicalChatOwner(chat:Pick<ChatConversation,"technicalRelayOwner"|"botPaused"|"stage"|"optOut"|"assistantHandoffAt"|"assignee">,now:number){
- const owner=chat.technicalRelayOwner;
- return owner&&Number.isFinite(now)&&Number.isFinite(owner.expiresAt)&&owner.expiresAt>now&&chat.botPaused&&!chat.optOut&&chat.stage!=="Concluído"&&!chat.assignee&&chat.assistantHandoffAt?owner:null;
-}
+import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 export function technicalChatOwnerKey(companyId:string,reference:string,phone:string,secret:string){
  if(!secret)throw Error("Chave de protocolo indisponível.");
  return createHmac("sha256",secret).update(JSON.stringify([companyId,reference,phone])).digest("hex");
@@ -24,7 +20,4 @@ export function claimTechnicalChat(chat:ChatConversation|null,settings:LocalChat
  // Never steal a newer handoff or silently extend an expired protocol.
  if(chat.technicalRelayOwner?.reference===record.reference)return null;
  return {...chat,technicalRelayOwner:{reference:record.reference,ownerKey,name:staff.name,botId:record.botId,claimedAt:now,expiresAt:record.state.expiresAt},updatedAt:new Date(now).toISOString()};
-}
-export function centralTechnicalActionBlocked(chat:ChatConversation,action:string,now:number){
- return Boolean(activeTechnicalChatOwner(chat,now)&&["claim","assign","transfer","stage","bot","send","markAnswered","consent"].includes(action));
 }
