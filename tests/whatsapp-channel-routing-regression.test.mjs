@@ -15,14 +15,14 @@ import {isMarketingRefusal} from "../lib/chatdesk-marketing-consent.ts";
 test("same customer and message id on two channels stay isolated, including a re-pair and ambiguous outgoing event",async()=>{
  const company="fixture",phone="5517999990000",secret="fixture-secret".repeat(4);
  const source=stripTypeScriptTypes(await readFile(new URL("../app/api/whatsapp/channels/events/[companyId]/[channel]/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
- const store=new Map(),held=[];let owner="5517111111111";
+ const store=new Map(),held=[],env={},scheduled=[],commands=[];let owner="5517111111111";
  const lookupSource=stripTypeScriptTypes(await readFile(new URL("../lib/proar-inbound-customer-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const refreshInboundCustomerMatch=runInNewContext(lookupSource+"\nrefreshInboundCustomerMatch",{
   attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer,Date,
   loadAutonomousState:async(id)=>{assert.equal(id,company);return {state:{customers:[{id:"CLI-FIXTURE",phone,status:"Ativo"}],serviceOrders:[{id:"OS-FIXTURE",customerId:"CLI-FIXTURE",status:"Agendada"}]}};},
   changeChat:async(id,to,fn,ch)=>{assert.equal(id,company);const key=ch+":"+to,prior=store.get(key)||null,next=fn(prior);if(next)store.set(key,next);return {chat:next||prior,changed:Boolean(next)};},
  });
- const process=runInNewContext(source+"\nPOST",{NextResponse:{json:(body,opts)=>({body,status:opts.status})},refreshInboundCustomerMatch,additionalChannel,additionalChannelScope,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages,parseEvolutionReactions,
+ const process=runInNewContext(source+"\nPOST",{process:{env},after:fn=>scheduled.push(fn),handleTechnicalInbound:async event=>commands.push(event),NextResponse:{json:(body,opts)=>({body,status:opts.status})},refreshInboundCustomerMatch,additionalChannel,additionalChannelScope,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages,parseEvolutionReactions,
   requireSecret:()=>secret,requiredSecret:()=>secret,assertActiveWhatsAppCompany:async id=>assert.equal(id,company),extraEvolutionConfig:(_,ch)=>({instance:"instance-"+ch}),
   originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({instance:config.instance,channel,accountNumber:owner}),
   preserveUnresolvedMessages:async(c,channel,instance,events)=>held.push(...events.map(event=>({c,channel,instance,event}))),
@@ -48,7 +48,10 @@ test("same customer and message id on two channels stay isolated, including a re
  assert.equal((await send("2",event("2","wrong new account",{id:"new"}))).body.held,1);
  assert.equal(store.get("2:"+phone).messages.length,1);
  assert.equal((await send("3",event("3","not attributed",{id:"lid",remoteJid:"123456789@lid",fromMe:true,senderPn:"5517222222222@s.whatsapp.net"}))).body.held,1);
- assert.equal(store.get("3:"+phone).messages.length,1);assert.equal(held.length,2);
+ assert.equal(store.get("3:"+phone).messages.length,1);assert.equal(held.length,2);assert.equal(scheduled.length,0);
+ env.PROAR_TECHNICAL_RELAY_ENABLED="true";
+ assert.equal((await send("3",event("3","ASSUMIR ABCDEF123456",{id:"command"}))).body.received,1);
+ assert.equal(scheduled.length,1);await scheduled[0]();assert.equal(commands[0].origin.accountNumber,owner);assert.equal(commands[0].origin.channel,"3");assert.equal(commands[0].companyId,company);
 });
 test("quarantine persists one scoped record per event, never raw provider data",async()=>{
  const source=stripTypeScriptTypes(await readFile(new URL("../lib/chatdesk-unresolved-inbox.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");

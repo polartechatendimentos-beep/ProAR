@@ -13,7 +13,8 @@ export function operationalVisitIssue(order: { status?: unknown; date?: unknown;
 
 export function isQuoteApproved(quote: { status?: string; approvalStatus?: string; approvalRequired?: boolean }) {
   if (/convertid|cancelad|recusad|rejeitad/.test(normalized(quote.status))) return false;
-  return normalized(quote.approvalStatus) === "aprovado" || (!quote.approvalRequired && normalized(quote.status) === "aprovado");
+  // Customer acceptance and internal managerial approval are separate decisions.
+  return normalized(quote.status) === "aprovado" && (!quote.approvalRequired || normalized(quote.approvalStatus) === "aprovado");
 }
 
 

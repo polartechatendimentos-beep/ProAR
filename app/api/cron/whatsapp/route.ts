@@ -5,6 +5,10 @@ import { tenantEvolutionAutomationEnabled } from "../../../../lib/evolution-tena
 import { dispatchEvolutionJob, evolutionJobId, evolutionJobPrefix } from "../../../../lib/evolution-jobs";
 
 import { runPilotFollowUp } from "../../../../lib/chatdesk-follow-up";
+import {runAppointmentReminderPilot} from "../../../../lib/proar-appointment-reminder-pilot-store";
+import {runRelationshipPilot} from "../../../../lib/proar-relationship-pilot-store";
+import {runServiceStatusPilot} from "../../../../lib/proar-service-status-pilot-store";
+import {chatSettings} from "../../../../lib/chatdesk-store";
 import { onTheWayNotices } from "../../../../lib/on-the-way-notice";
 
 export const runtime = "nodejs";
@@ -14,7 +18,7 @@ export async function GET(request: NextRequest) {
   if (process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED !== "true") return NextResponse.json({ enabled: false });
   const started = Date.now();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, deferred: false };
+  const summary = { companies: 0, accepted: 0, duplicate: 0, unknown: 0, errors: 0, followUps: 0, followUpErrors: 0, onTheWay: 0, serviceStatus:0, relationship:0, appointmentReminders:0, deferred: false };
   try {
     const cursorResponse = await supabaseRest("proar_state?select=payload&id=eq.evolution-cron-cursor&limit=1");
     if (!cursorResponse.ok) throw new Error("Fila indisponível.");
@@ -59,6 +63,11 @@ export async function GET(request: NextRequest) {
             rows.forEach(row => attempted.add(row.id));
             if (rows.length < 1000) break;
           }
+          if(process.env.PROAR_APPOINTMENT_REMINDER_PILOT_ENABLED==="true"&&Date.now()-started<55000&&summary.accepted+summary.unknown<20){try{const settings=await chatSettings(company.id);const result=await runAppointmentReminderPilot(company.id,settings,attempted,started+80000);if(result==="accepted"){summary.accepted++;summary.appointmentReminders++;}if(result==="unknown")summary.unknown++;}catch{summary.errors++;}}
+          let pilotRecipient="",skipLegacyOnWay=false;
+          if(process.env.PROAR_SERVICE_STATUS_PILOT_ENABLED==="true"){try{const settings=await chatSettings(company.id);if(settings.autonomous?.serviceStatusNotifyEnabled&&settings.botTestPhone){pilotRecipient=settings.botTestPhone;if(Date.now()-started<55000&&summary.accepted+summary.unknown<20){const result=await runServiceStatusPilot(company.id,settings,attempted,started+80000);if(result==="accepted"){summary.accepted++;summary.serviceStatus++;}if(result==="unknown")summary.unknown++;}}}catch{summary.errors++;skipLegacyOnWay=true;}}
+          let relationshipRecipient="",skipLegacyReminders=false;
+          if(process.env.PROAR_RELATIONSHIP_PILOT_ENABLED==="true"){try{const settings=await chatSettings(company.id);if(settings.autonomous?.relationshipNotifyEnabled&&settings.botTestPhone){relationshipRecipient=settings.botTestPhone;if(Date.now()-started<55000&&summary.accepted+summary.unknown<20){const result=await runRelationshipPilot(company.id,settings,attempted,started+80000);if(result==="accepted"){summary.accepted++;summary.relationship++;}if(result==="unknown")summary.unknown++;}}}catch{summary.errors++;skipLegacyReminders=true;}}
           let companySent = 0;
           for (const reminder of reminders) {
             if (Date.now() - started > 80000 || summary.accepted + summary.unknown >= 20) { await saveCursor(company.id); summary.deferred = true; return NextResponse.json(summary); }
@@ -68,7 +77,7 @@ export async function GET(request: NextRequest) {
             if (attempted.has(evolutionJobId(company.id, sourceId))) continue;
             let to = String(reminder.category || "").replace(/\D/g, "");
             if (/^\d{10,11}$/.test(to)) to = `55${to}`;
-            if (!/^[1-9]\d{9,14}$/.test(to)) continue;
+            if (!/^[1-9]\d{9,14}$/.test(to)||skipLegacyReminders||relationshipRecipient&&to===relationshipRecipient) continue;
             const message = String(reminder.reminderMessage || reminder.description || "Está na hora da higienização.").slice(0, 300);
             const text = `Olá, ${String(reminder.client || "cliente").slice(0, 100)}!\n\n${message}\n\n${company.trade_name || company.legal_name || "Equipe de atendimento"}`;
             const result = await dispatchEvolutionJob(company.id, sourceId, to, text);
@@ -82,6 +91,7 @@ export async function GET(request: NextRequest) {
           if (process.env.PROAR_ON_THE_WAY_NOTICE_ENABLED === "true") {
             let noticesSent = 0;
             for (const notice of onTheWayNotices(state, String(company.trade_name || company.legal_name || ""))) {
+              if(skipLegacyOnWay||pilotRecipient&&notice.to===pilotRecipient)continue;
               if (Date.now() - started > 80000 || summary.accepted + summary.unknown >= 20) { await saveCursor(company.id); summary.deferred = true; return NextResponse.json(summary); }
               if (noticesSent >= 10) break;
               if (attempted.has(evolutionJobId(company.id, notice.sourceId))) continue;

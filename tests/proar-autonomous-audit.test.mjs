@@ -31,6 +31,6 @@ test("monitor separates choosing an alternative from a recorded human transfer a
  ]};
  const r=autonomousAudit(company,[c,{...c,companyId:"OTHER"}],false,settings,state,1,now);
  assert.equal(r.counts.waiting,2);assert.equal(r.counts.handoff,5);
- assert.deepEqual(r.handoffReasons,{safety:1,existingOrder:1,customerData:1,schedule:0,technical:1,commercial:0,general:0});
+ assert.deepEqual(r.handoffReasons,{safety:1,existingOrder:1,customerData:1,schedule:0,technical:1,commercial:0,complaint:0,competency:0,general:0});
  assert.doesNotMatch(JSON.stringify(r),/SENSITIVE|551721222806|5517999990001/);
 });

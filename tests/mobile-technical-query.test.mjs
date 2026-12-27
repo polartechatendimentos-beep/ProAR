@@ -34,3 +34,14 @@ test('não mistura fabricantes, não presume código ambíguo nem procura outro 
  assert.equal(lookupTechnicalQuestion('Samsung DF com ar em 24 graus').rows[0].kind,'status');
  assert.equal(lookupTechnicalQuestion('Daikin E4').rows[0].source,'daikin');
 });
+
+test('busca móvel exige modelo declarado integral e sequência de LEDs completa',()=>{
+ const answer=lookupTechnicalQuestion('Gree modelo GKC36EDXF-S6DNF6B/I erro E4');
+ assert.equal(answer.specificity,'model');assert.equal(answer.rows.length,1);
+ assert.equal(answer.rows[0].source,'greeCompact004');
+ assert.equal(lookupTechnicalQuestion('Gree modelo GKC36EDXF-S6DNF6B/X erro E4').rows.length,0);
+ const led=lookupTechnicalQuestion('Fujitsu modelo ASYG18KLCA OPERATION 1x TIMER 1x ECONOMY rápido');
+ assert.equal(led.specificity,'model');assert.equal(led.rows.length,1);
+ assert.equal(led.rows[0].source,'fujitsuKLCA');
+ assert.equal(lookupTechnicalQuestion('Fujitsu modelo ASYG18KLCA OPERATION 1x TIMER 1x').rows.length,0);
+});

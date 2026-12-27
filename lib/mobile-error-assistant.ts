@@ -1,6 +1,6 @@
 import {searchTechnicalCodes,technicalSources} from './mobile-technical-library.ts';
 const clean=(s:string,max=1500)=>String(s||'').trim().slice(0,max);
-const modelKey=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const modelKey=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
 export const diagnosticQuestions=[
  {id:'identity',text:'O modelo completo, o mercado de venda e a revisão do manual foram conferidos na placa do equipamento?'},
  {id:'display',text:'O código foi registrado completo? Há alternância de caracteres ou sequência de piscadas?'},
@@ -17,11 +17,11 @@ export const diagnosticQuestions=[
  {id:'safety',text:'Há sinal de risco ou entrada de emergência que exija interromper a investigação e seguir o procedimento do local?'}
 ] as const;
 export function errorAssistantContext(input:{brand:string;family:string;code:string;model:string;symptoms:string;confirmed:boolean}){
- const normalized={brand:clean(input.brand,80),family:clean(input.family,180),code:clean(input.code,32),model:clean(input.model,120),symptoms:clean(input.symptoms),confirmed:input.confirmed===true};
+ const normalized={brand:clean(input.brand,80),family:clean(input.family,180),code:clean(input.code,80),model:clean(input.model,120),symptoms:clean(input.symptoms),confirmed:input.confirmed===true};
  const rows=searchTechnicalCodes(normalized.brand,normalized.family,normalized.code);
  const entry=normalized.code&&rows.length===1?rows[0]:null;
  const models=entry&&'models' in entry?entry.models:undefined;
- const modelStatus=models?.length?(models.some(m=>modelKey(normalized.model).startsWith(modelKey(m)))?'listed':'not-listed'):'not-specific';
+ const modelStatus=models?.length?(models.some(m=>modelKey(normalized.model)===modelKey(m))?'listed':'not-listed'):'not-specific';
  const missing=[...(!entry?['Código exato não encontrado nessa marca e linha.']:[]),...(!normalized.model?['Informe o modelo completo.']:[]),...(!normalized.symptoms?['Descreva o sintoma observado.']:[]),...(!normalized.confirmed?['Confira a aplicabilidade do documento ao equipamento.']:[]),...(models?.length&&normalized.model&&modelStatus==='not-listed'?['Modelo não consta entre os modelos dessa fonte. Selecione outra linha ou consulte o manual exato.']:[])];
  const source=entry&&Object.hasOwn(technicalSources,entry.source)?technicalSources[entry.source as keyof typeof technicalSources]:null;
  return {input:normalized,entry,source,modelStatus,missing,canUseAI:missing.length===0&&Boolean(source)};

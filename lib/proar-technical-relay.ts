@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 export type Connection={channel:string;accountNumber:string;instance:string};
-export type RelayCase={companyId:string;reference:string;connection:Connection;customerPhone:string;recipientPhones:string[];expiresAt:number;ownerPhone?:string;draft?:{text:string;token:string;sourceEventId:string;expiresAt:number};pendingDispatch?:{requestId:string;text:string;sourceEventId:string;confirmationEventId:string;expiresAt:number};processed:string[]};
+export type RelayCase={companyId:string;reference:string;connection:Connection;customerPhone:string;recipientPhones:string[];expiresAt:number;ownerPhone?:string;draft?:{text:string;token:string;sourceEventId:string;expiresAt:number};pendingDispatch?:{requestId:string;text:string;sourceEventId:string;confirmationEventId:string;expiresAt:number};processed:string[];lastDispatch?:{requestId:string;providerMessageId:string;acceptedAt:number}};
 export type RelayEvent={companyId:string;phone:string;origin:Connection;id:string;text:string;at:number};
 export type RelayLive={companyId:string;customerPhone:string;connection:Connection;handoffPending:boolean;optOut:boolean;assignedInCentral:boolean};
 export type RelayPlan={state:RelayCase;status:"blocked"|"claimed"|"preview"|"ready_to_dispatch"|"cancelled";reply:string;dispatch?:{companyId:string;connection:Connection;to:string;text:string;requestId:string}};

@@ -2,6 +2,7 @@ import { NextRequest,NextResponse } from "next/server";
 import { databaseFetch,supabaseRest } from "../../../../lib/supabase-rest";
 import { resolveTenantDb,tenantHeaders } from "../../../../lib/tenant-rest";
 import { changeChat,listFullVisibleChats } from "../../../../lib/chatdesk-store";
+import {reviewCompanyWaitlist} from "../../../../lib/proar-agenda-waitlist-store";
 import { crmItemsForChat } from "../../../../lib/chatdesk-crm";
 import { chatSectors,type ChatActor,type ChatConversation } from "../../../../lib/chatdesk-local";
 
@@ -30,7 +31,7 @@ async function readOperationalState(companyId:string){
 export async function GET(request:NextRequest){
  if(unauthorized(request))return NextResponse.json({error:"Cron não autorizado."},{status:401});
  const started=Date.now(),now=new Date();
- const summary={companies:0,chatsScanned:0,tasksCreated:0,alreadyPresent:0,skippedPending:0,errors:0,deferred:false};
+ const summary={companies:0,chatsScanned:0,tasksCreated:0,alreadyPresent:0,skippedPending:0,waitlistChecks:0,errors:0,deferred:false};
  try{
   for(let companyOffset=0;;companyOffset+=100){
    const response=await supabaseRest(`proar_companies?select=id,trade_name,legal_name&status=eq.active&order=id.asc&limit=100&offset=${companyOffset}`);
@@ -40,6 +41,7 @@ export async function GET(request:NextRequest){
    for(const company of companies){
     if(Date.now()-started>MAX_RUN_MS){summary.deferred=true;return NextResponse.json(summary);}
     summary.companies++;
+    if(process.env.PROAR_WAITLIST_REVIEW_ENABLED==="true"&&Date.now()-started<60000)try{summary.waitlistChecks+=await reviewCompanyWaitlist(company.id,now,Math.min(started+75000,Date.now()+45000));}catch{summary.errors++;}
     let state:State;
     try{state=await readOperationalState(company.id);}catch{summary.errors++;continue;}
     const actor:ChatActor={username:"system-cron",displayName:"Automação ProAR",role:"Administrador",sectors:[...chatSectors],writeSectors:[...chatSectors],canWrite:true,admin:true};

@@ -3,7 +3,7 @@ import type {FieldOrderReceipt} from "./mobile-order-records";
 import {drawCompanyReportHeader, finishCompanyReportPdf, reportColors} from "./company-report-pdf.ts";
 import {safeSignatureImage} from "./service-order-signatures.ts";
 const navy:[number,number,number]=[17,43,70],blue:[number,number,number]=[22,116,189],muted:[number,number,number]=[76,96,116];
-export function buildServiceOrderReceiptPdf(receipt:FieldOrderReceipt,selectedPhotos:string[]=[]) {
+export function buildServiceOrderReceiptPdf(receipt:FieldOrderReceipt,selectedPhotos:string[]=[],documentNote?:string) {
   const pdf=new jsPDF({unit:"mm",format:"a4",compress:true}),margin=10,width=190,bottom=277;
   let y=16;
   const clean=(value:unknown)=>String(value??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
@@ -71,6 +71,7 @@ export function buildServiceOrderReceiptPdf(receipt:FieldOrderReceipt,selectedPh
   detail("SERVIÇO SOLICITADO",receipt.service,reportColors.blue);
   detail("DIAGNÓSTICO TÉCNICO",receipt.diagnosis,[184,115,16]);
   detail("SERVIÇO EXECUTADO",receipt.report,[18,129,89]);
+  if(documentNote)paragraph(documentNote,8);
   room(71);section("ASSINATURAS DO ATENDIMENTO",reportColors.navy);
   const top=y,boxWidth=92,boxHeight=49;
   for(const [index,entry] of [receipt.signatures.client,receipt.signatures.technician].entries()){

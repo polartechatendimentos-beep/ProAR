@@ -1,4 +1,5 @@
 import type { ChatConversation, ChatMessage, LocalChatSettings } from "./chatdesk-local";
+import {crmConversationOrigin} from "./proar-crm-evidence.ts";
 
 export type FollowUpSettings = { enabled: boolean; delayMinutes: number; enabledAt: string };
 type Hours = { day: number; opens: string; closes: string };
@@ -38,7 +39,7 @@ function pilotFollowUpDeliveryWindow(hours: Hours[] | undefined, now: number) {
 export function planPilotFollowUp(chat: ChatConversation | null, settings: Settings, now: number, reserved?: ChatMessage) {
   if (!isPilotFollowUpEnabled(settings, now) || !chat
     || settings.companyId !== chat.companyId || settings.botTestPhone !== chat.phone
-    || chat.optOut || chat.botPaused || chat.assistantHandoffAt || chat.assignee
+    || !crmConversationOrigin(chat) || chat.optOut || chat.botPaused || chat.assistantHandoffAt || chat.assignee
     || !eligibleStage.has(chat.stage) || chat.messages.length >= (reserved ? 1501 : 1500)) return null;
   const lastInput = chat.messages.findLastIndex(message => message.direction === "in");
   if (lastInput < 0 || chat.messages.slice(lastInput + 1).some(message => message.direction === "note"
@@ -49,18 +50,18 @@ export function planPilotFollowUp(chat: ChatConversation | null, settings: Setti
   const input = messages[lastCustomer];
   const inputAt = Date.parse(input.at);
   const config = settings.followUp!;
-  if (input.pilotTurn !== true || !Number.isFinite(inputAt)
+  if (input.pilotTurn !== true || input.hiddenLocally || input.editedAt || input.mediaKind || !Number.isFinite(inputAt) || inputAt>now
     || inputAt < Math.max(Date.parse(config.enabledAt), Date.parse(settings.botActivatedAt!))
     || now - inputAt >= replyWindow) return null;
 
   const tail = messages.slice(lastCustomer + 1);
   const question = tail.at(reserved ? -2 : -1);
   if (!question || question.id !== `local:${input.id}` || question.direction !== "out"
-    || question.actor !== "local-assistant" || question.status !== "accepted"
+    || question.actor !== "local-assistant" || question.status !== "accepted" || !question.providerMessageId || question.hiddenLocally || question.editedAt
     || !["delivered", "read"].includes(question.deliveryStatus || "") || !question.text.trimEnd().endsWith("?")
     || !question.assistantReplyKey || /^(?:urgente?|suplemento|handoff|acolhimento|agenda|lembrete|cortesia|fora-expediente)(?::|$)/.test(question.assistantReplyKey)) return null;
   const questionAt = Date.parse(question.at);
-  if (!Number.isFinite(questionAt) || questionAt < inputAt || now - questionAt < config.delayMinutes * minute) return null;
+  if (!Number.isFinite(questionAt) || questionAt < inputAt || questionAt>now || now - questionAt < config.delayMinutes * minute) return null;
   const id = `followup:${input.id}`;
   const existing = chat.messages.find(message => message.id === id);
   if (reserved) {

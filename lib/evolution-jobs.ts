@@ -8,6 +8,7 @@ import { isWhatsAppContactBlocked } from "./whatsapp-channel-optout";
 import { extraEvolutionConfig } from "./evolution-extra-channel";
 import { verifiedWhatsAppOrigin, type WhatsAppOrigin } from "./whatsapp-account-origin";
 import { resolveVerifiedSender, verifiedSenderSource } from "./evolution-verified-sender";
+import {appointmentRecipientFingerprint} from "./proar-appointment-origin";
 import type { EvolutionConfig } from "./proar-evolution";
 
 export const evolutionJobPrefix = (companyId: string) => `whatsapp-send:${createHash("sha256").update(companyId).digest("hex")}:`;
@@ -18,12 +19,12 @@ export async function dispatchEvolutionJob(companyId: string, sourceId: string, 
 /** The bridge must use this explicitly verified route, never the default sender. */
 export async function dispatchVerifiedEvolutionJob(companyId:string,sourceId:string,origin:WhatsAppOrigin,to:string,text:string,stillAllowed:()=>Promise<boolean>){
   if(!origin.accountNumber)return {status:"blocked-origin"};
-  return dispatchJob(companyId,verifiedSenderSource(sourceId,origin),to,text,stillAllowed,undefined,origin);
+  return dispatchJob(companyId,verifiedSenderSource(sourceId,origin),to,text,stillAllowed,undefined,origin,sourceId.startsWith("appointment:")?sourceId:undefined);
 }
 async function resolveOrigin(companyId:string,origin:WhatsAppOrigin){
   return resolveVerifiedSender(companyId,origin,async(id,channel)=>channel==="principal"?(await evolutionConnection(id))?.config??null:extraEvolutionConfig(id,channel),verifiedWhatsAppOrigin);
 }
-async function dispatchJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>, quoted?:VerifiedWhatsAppQuote, origin?:WhatsAppOrigin) {
+async function dispatchJob(companyId: string, sourceId: string, to: string, text: string, stillAllowed?: () => Promise<boolean>, quoted?:VerifiedWhatsAppQuote, origin?:WhatsAppOrigin,appointmentSourceId?:string) {
   if (await isWhatsAppContactBlocked(companyId,to)) {
     const db = await resolveTenantDb(companyId);
     if (!db.url || !db.key) throw new Error("Base da empresa indisponível.");
@@ -36,6 +37,10 @@ async function dispatchJob(companyId: string, sourceId: string, to: string, text
   let config:EvolutionConfig|null=origin?await resolveOrigin(companyId,origin):(await evolutionConnection(companyId))?.config??null;
   if(!config&&origin)return {status:"blocked-origin"};
   if (!config) throw new Error("WhatsApp não configurado.");
+  // Appointment responses may mutate a real OS. Bind the original send
+  // to the verified physical account without changing the existing job ID.
+  const appointment=sourceId.startsWith("appointment:")||Boolean(appointmentSourceId);
+  if(appointment&&!origin){origin=await verifiedWhatsAppOrigin(config,"principal");if(!origin.accountNumber||!/^[1-9]\d{9,14}$/.test(to))return {status:"blocked-origin"};config=await resolveOrigin(companyId,origin);if(!config)return {status:"blocked-origin"};}
   const state = await evolutionRequestWithConfig(config, "instance/connectionState");
   if (state.instance?.state !== "open") return { status: "disconnected" };
   const db = await resolveTenantDb(companyId);
@@ -44,6 +49,7 @@ async function dispatchJob(companyId: string, sourceId: string, to: string, text
   const endpoint = `${db.url}/rest/v1/proar_state`;
   const createdAt = new Date().toISOString();
   const payload = { companyId, status: "processing", sourceId, recipient: `••••${to.replace(/\D/g, "").slice(-4)}`, createdAt,
+    ...(appointment&&origin?{appointmentOrigin:origin,appointmentRecipientFingerprint:appointmentRecipientFingerprint(to),...(appointmentSourceId?{appointmentSourceId}:{})}:{}),
     fingerprint: createHash("sha256").update(JSON.stringify({ to, text, ...(quoted?{quoted:quoted.key.id}:{}) })).digest("hex") };
   const claim = await databaseFetch(`${endpoint}?on_conflict=id`, {
     method: "POST", headers: { ...tenantHeaders(db.key), Prefer: "resolution=ignore-duplicates,return=representation" },
@@ -90,4 +96,15 @@ export async function evolutionSendHistory(companyId: string) {
   if (!response.ok) throw new Error("Histórico de envio indisponível.");
   const rows = await response.json() as { payload: Record<string, unknown> }[];
   return rows.filter(row => row.payload?.companyId === companyId).map(({ payload }) => ({ status: payload.status, recipient: payload.recipient, createdAt: payload.createdAt, error: payload.error }));
+}
+
+/** Atomic alias claim: the previous scheduler's unscoped source must remain
+ * blocked even if the verified-account pilot is disabled later. This record
+ * is a suppression marker, never provider acceptance or delivery. */
+export async function reserveLegacyEvolutionSource(companyId:string,legacySourceId:string,verifiedSourceId:string,to:string){
+ if(!companyId||!legacySourceId||!verifiedSourceId||! /^55\d{10,11}$/.test(to))return false;
+ const db=await resolveTenantDb(companyId);if(!db.url||!db.key)return false;
+ const id=evolutionJobId(companyId,legacySourceId),at=new Date().toISOString();
+ const response=await databaseFetch(db.url+"/rest/v1/proar_state?on_conflict=id",{method:"POST",headers:{...tenantHeaders(db.key),Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({id,payload:{companyId,sourceId:legacySourceId,verifiedSourceId,status:"reserved-verified",recipient:"••••"+to.slice(-4),createdAt:at},updated_at:at})});
+ if(!response.ok)return false;const rows=await response.json();return Array.isArray(rows)&&rows.length===1&&rows[0]?.id===id;
 }

@@ -12,8 +12,8 @@ export function ConversationLearning({chat,accountNumber,entries,onDraft}:{chat:
  function add(){
   if(!chosen||!reviewed||entries.length>=50)return;
   try{
-   const rows=validateLearnedFaqs([...entries,{id:crypto.randomUUID(),topic,question,answer,enabled:true}]);
-   onDraft(rows);setReviewed(false);setQuestion("");setAnswer("");setError("");
+   const id=crypto.randomUUID(),rows=validateLearnedFaqs([...entries,{id,topic,question,answer,enabled:true}]);
+   onDraft(rows.map(row=>row.id===id?{...row,reviewRequested:true}:row));setReviewed(false);setQuestion("");setAnswer("");setError("");
   }catch(e){setError(e instanceof Error?e.message:"Não foi possível preparar o aprendizado.");}
  }
  return <details className={styles.panel}><summary>Aprender com esta conversa</summary>

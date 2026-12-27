@@ -4,7 +4,7 @@ import {additionalErrorCodes} from '../lib/mobile-error-catalog.ts';
 import {errorAssistantContext,guidedErrorQuestions,localErrorAssistantMessages,parseErrorAssistantSelection} from '../lib/mobile-error-assistant.ts';
 const carrier={brand:'Carrier',family:'Cassette Inverter 40KVQOD12/18/24 — evaporadora',code:'E1',model:'40KVQOD12',symptoms:'Parou após alguns minutos, sem outras medições.',confirmed:true};
 test('all added brands retain primary-source provenance and unambiguous row IDs',()=>{
- assert.equal(new Set(technicalCodes.map(c=>c.brand)).size,8);assert.equal(new Set(technicalCodes.map(c=>c.id)).size,technicalCodes.length);
+ assert.deepEqual([...new Set(technicalCodes.map(c=>c.brand))].sort(),['Carrier','Daikin','Elgin','Fujitsu','Gree','LG','Midea','Samsung','TCL']);assert.equal(new Set(technicalCodes.map(c=>c.id)).size,technicalCodes.length);
  for(const row of technicalCodes){assert.ok(Object.hasOwn(technicalSources,row.source));assert.ok(row.family.length>5);assert.ok(row.meaning.length>10);assert.equal(new URL(technicalSources[row.source].url).protocol,'https:');}
  assert.equal(additionalErrorCodes.find(c=>c.brand==='Samsung'&&c.code==='CF').kind,'status');assert.equal(additionalErrorCodes.find(c=>c.brand==='Gree'&&c.code==='H1').kind,'status');
 });
@@ -17,7 +17,7 @@ test('same code does not cross manufacturer, unit type or family',()=>{
 test('AI requires exact code, symptoms, declared model and applicability confirmation',()=>{
  assert.equal(errorAssistantContext(carrier).canUseAI,true);
  for(const patch of [{model:''},{confirmed:false},{symptoms:''},{code:''},{code:'UNKNOWN'},{model:'40KVQB36'},{family:'Other'}])assert.equal(errorAssistantContext({...carrier,...patch}).canUseAI,false);
- assert.equal(errorAssistantContext({...carrier,model:'40KVQOD12C5'}).modelStatus,'listed');
+ assert.equal(errorAssistantContext({...carrier,model:'40KVQOD12C5'}).modelStatus,'not-listed');assert.equal(errorAssistantContext({...carrier,model:'40KVQOD12C5'}).canUseAI,false);
 });
 test('generic support articles are explicitly distinguished from model-list compatibility',()=>{
  const family=technicalCodes.find(c=>c.brand==='LG').family;

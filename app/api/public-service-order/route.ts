@@ -1,94 +1,87 @@
 import { databaseFetch, masterDatabaseConfig } from "../../../lib/supabase-rest";
-import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { npsCategory, npsRecordId, npsSurveyOpen, safeGoogleReviewUrl, validateNpsAnswer } from "../../../lib/service-order-nps";
 import { chatSettings } from "../../../lib/chatdesk-store";
-
+import {loadAutonomousState} from "../../../lib/proar-autonomous-store";
+import {publicServiceProjection,matchesServiceProjection,serviceTrackingId,validTrackingId,validTrackingToken} from "../../../lib/proar-service-tracking-proof";
+import {commitJsonState} from "../../../lib/state-commit";
 const config = masterDatabaseConfig;
 const headers = (key: string) => ({ apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" });
-const safe = (value: unknown, fallback: string) => String(value || fallback).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 120) || fallback;
-const snapshotId = (company: unknown, order: unknown) => `osmap-${safe(company,"company")}-${safe(order,"order")}`;
-const privateHeaders = { "Cache-Control": "no-store, max-age=0", "X-Robots-Tag": "noindex, nofollow, noarchive" };
-type TrackedOrder = Record<string, unknown> & { token?: string; companyId?: string; orderId?: string };
-
-async function findTrackedOrder(url: string, key: string, token: string) {
-  const response = await databaseFetch(`${url}/rest/v1/proar_state?id=like.osmap-*&select=payload`, { headers: headers(key), cache: "no-store" });
-  if (!response.ok) return { ok: false as const };
-  const rows = await response.json() as { payload?: TrackedOrder }[];
-  return { ok: true as const, order: rows.find(row => row.payload?.token === token)?.payload };
+const privateHeaders = { "Cache-Control": "no-store, max-age=0", "X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy":"no-referrer" };
+const reply=(value:unknown,status=200)=>NextResponse.json(value,{status,headers:privateHeaders});
+type Row=Record<string,unknown>;
+async function rows(url:string,key:string,query:string){
+ const res=await databaseFetch(url+"/rest/v1/proar_state?"+query,{headers:headers(key),cache:"no-store"});
+ if(!res.ok)throw Error("Base indisponível.");
+ const data=await res.json();if(!Array.isArray(data))throw Error("Base indisponível.");
+ return data as {id:string;payload:Row}[];
 }
-
-async function readAnswer(url: string, key: string, order: TrackedOrder) {
-  const response = await databaseFetch(`${url}/rest/v1/proar_state?id=eq.${encodeURIComponent(npsRecordId(order.companyId, order.orderId))}&select=payload&limit=1`, { headers: headers(key), cache: "no-store" });
-  if (!response.ok) return null;
-  const rows = await response.json() as { payload?: { score?: number } }[];
-  return rows[0]?.payload ?? null;
+async function findTrackedOrder(url:string,key:string,token:string){
+ if(!validTrackingToken(token))return null;
+ const matches=await rows(url,key,"id=like.osmap-*&payload->>token=eq."+encodeURIComponent(token)+"&select=id,payload&limit=2");
+ const row=matches.length===1?matches[0]:null,p=row?.payload;
+ if(!p||p.token!==token||!validTrackingId(p.companyId)||!validTrackingId(p.orderId)||row!.id!==serviceTrackingId(p.companyId,p.orderId))return null;
+ const {state}=await loadAutonomousState(p.companyId),projection=publicServiceProjection(state,p.companyId,p.orderId,token);
+ if(!projection||!matchesServiceProjection(p,projection))return null;
+ const order=state.serviceOrders.find(o=>o.id===projection.orderId);
+ const surveyEligible=Boolean(order&&typeof order.clientSignature==="string"&&order.clientSignature.trim()&&typeof order.checkOutAt==="string"&&Number.isFinite(Date.parse(order.checkOutAt))&&Date.parse(order.checkOutAt)<=Date.now());
+ return {projection,snapshot:p,surveyEligible};
 }
-
-async function googleReviewUrl(companyId: unknown) {
-  try {
-    const settings = await chatSettings(String(companyId || ""));
-    return safeGoogleReviewUrl(settings.profile?.googleReviewUrl);
-  } catch {
-    return "";
-  }
+async function readAnswer(url:string,key:string,company:string,order:string){
+ const id=npsRecordId(company,order),data=await rows(url,key,"id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2");
+ if(!data.length)return null;
+ if(data.length!==1||data[0].id!==id||data[0].payload.companyId!==company||data[0].payload.orderId!==order)throw Error("Avaliação precisa de conferência.");
+ return data[0].payload;
 }
-
-function publicOrder(order: TrackedOrder) {
-  const { token: _token, companyId: _companyId, npsEnabled: _nps, ...visible } = order;
-  return visible;
+async function googleReviewUrl(companyId:string){
+ try{return safeGoogleReviewUrl((await chatSettings(companyId)).profile?.googleReviewUrl);}catch{return "";}
 }
-
-export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token")?.trim();
-  if (!token || token.length < 20) return NextResponse.json({ error: "Link de acompanhamento inválido." }, { status: 400, headers: privateHeaders });
-  const { url, key } = config();
-  if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503, headers: privateHeaders });
-  const found = await findTrackedOrder(url, key, token);
-  if (!found.ok) return NextResponse.json({ error: "Não foi possível carregar o acompanhamento." }, { status: 502, headers: privateHeaders });
-  const order = found.order;
-  if (!order) return NextResponse.json({ error: "Link não localizado ou desativado." }, { status: 404, headers: privateHeaders });
-  const open = npsSurveyOpen(order);
-  const answer = open ? await readAnswer(url, key, order) : null;
-  const survey = open ? { available: true, answered: Boolean(answer), googleReviewUrl: answer ? await googleReviewUrl(order.companyId) : "" } : { available: false, answered: false, googleReviewUrl: "" };
-  return NextResponse.json({ order: { ...publicOrder(order), token }, survey }, { headers: privateHeaders });
+export async function GET(request:NextRequest){
+ const token=request.nextUrl.searchParams.get("token")?.trim();if(!validTrackingToken(token))return reply({error:"Link de acompanhamento inválido."},400);
+ const {url,key}=config();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
+ try{
+  const found=await findTrackedOrder(url,key,token);if(!found)return reply({error:"Link não localizado, desativado ou desatualizado."},404);
+  const {projection:p,snapshot}=found,open=npsSurveyOpen(p)&&found.surveyEligible,answer=open?await readAnswer(url,key,p.companyId,p.orderId):null;
+  const {token:_token,companyId:_companyId,npsEnabled:_nps,...visible}=p;void _token;void _companyId;void _nps;
+  return reply({order:{...visible,updatedAt:typeof snapshot.updatedAt==="string"?snapshot.updatedAt:""},survey:{available:open,answered:Boolean(answer),googleReviewUrl:answer?await googleReviewUrl(p.companyId):""}});
+ }catch{return reply({error:"Não foi possível carregar o acompanhamento."},503);}
 }
-
-/** Resposta do cliente à pesquisa de satisfação: uma por OS, só com a OS concluída e a pesquisa ativa. */
-export async function POST(request: NextRequest) {
-  const { url, key } = config();
-  if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503, headers: privateHeaders });
-  let body: Record<string, unknown>;
-  try { body = await request.json() as Record<string, unknown>; } catch { return NextResponse.json({ error: "Resposta inválida." }, { status: 400, headers: privateHeaders }); }
-  const token = String(body?.token || "").trim();
-  if (token.length < 20 || token.length > 120) return NextResponse.json({ error: "Link de acompanhamento inválido." }, { status: 400, headers: privateHeaders });
-  let answer: { score: number; comment: string };
-  try { answer = validateNpsAnswer(body); } catch (reason) { return NextResponse.json({ error: reason instanceof Error ? reason.message : "Resposta inválida." }, { status: 400, headers: privateHeaders }); }
-  const found = await findTrackedOrder(url, key, token);
-  if (!found.ok) return NextResponse.json({ error: "Não foi possível registrar agora. Tente novamente." }, { status: 502, headers: privateHeaders });
-  const order = found.order;
-  if (!order) return NextResponse.json({ error: "Link não localizado ou desativado." }, { status: 404, headers: privateHeaders });
-  if (!npsSurveyOpen(order)) return NextResponse.json({ error: "A pesquisa desta OS não está disponível." }, { status: 409, headers: privateHeaders });
-  if (await readAnswer(url, key, order)) return NextResponse.json({ error: "Esta OS já foi avaliada. Obrigado!" }, { status: 409, headers: privateHeaders });
-  const answeredAt = new Date().toISOString();
-  const payload = { companyId: String(order.companyId || ""), orderId: String(order.orderId || ""), client: String(order.client || "").slice(0, 160), service: String(order.service || "").slice(0, 160), score: answer.score, comment: answer.comment, category: npsCategory(answer.score), answeredAt };
-  const save = await databaseFetch(`${url}/rest/v1/proar_state`, { method: "POST", headers: { ...headers(key), Prefer: "return=minimal" }, body: JSON.stringify({ id: npsRecordId(order.companyId, order.orderId), payload, updated_at: answeredAt }) });
-  if (save.status === 409) return NextResponse.json({ error: "Esta OS já foi avaliada. Obrigado!" }, { status: 409, headers: privateHeaders });
-  if (!save.ok) return NextResponse.json({ error: "Não foi possível registrar agora. Tente novamente." }, { status: 502, headers: privateHeaders });
-  return NextResponse.json({ saved: true, googleReviewUrl: await googleReviewUrl(order.companyId) }, { headers: privateHeaders });
+export async function POST(request:NextRequest){
+ const {url,key}=config();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
+ let body:Row;try{body=await request.json() as Row;}catch{return reply({error:"Resposta inválida."},400);}
+ const token=body?.token;if(!validTrackingToken(token))return reply({error:"Link de acompanhamento inválido."},400);
+ let answer:{score:number;comment:string};try{answer=validateNpsAnswer(body);}catch(reason){return reply({error:reason instanceof Error?reason.message:"Resposta inválida."},400);}
+ try{
+  const found=await findTrackedOrder(url,key,token);if(!found)return reply({error:"Link não localizado, desativado ou desatualizado."},404);
+  const p=found.projection;if(!npsSurveyOpen(p)||!found.surveyEligible)return reply({error:"A pesquisa desta OS não está disponível."},409);
+  if(await readAnswer(url,key,p.companyId,p.orderId))return reply({error:"Esta OS já foi avaliada. Obrigado!"},409);
+  const fresh=await findTrackedOrder(url,key,token);if(!fresh||!matchesServiceProjection(fresh.snapshot,p)||!npsSurveyOpen(fresh.projection)||!fresh.surveyEligible)return reply({error:"A OS mudou. Atualize antes de responder."},409);
+  const answeredAt=new Date().toISOString(),payload={companyId:p.companyId,orderId:p.orderId,client:p.client,service:p.service,score:answer.score,comment:answer.comment,category:npsCategory(answer.score),answeredAt};
+  const save=await databaseFetch(url+"/rest/v1/proar_state",{method:"POST",headers:{...headers(key),Prefer:"return=minimal"},body:JSON.stringify({id:npsRecordId(p.companyId,p.orderId),payload,updated_at:answeredAt})});
+  if(save.status===409)return reply({error:"Esta OS já foi avaliada. Obrigado!"},409);
+  if(!save.ok)return reply({error:"Não foi possível registrar agora. Tente novamente."},502);
+  return reply({saved:true,googleReviewUrl:await googleReviewUrl(p.companyId)});
+ }catch{return reply({error:"Não foi possível confirmar a avaliação."},503);}
 }
-
-export async function PUT(request: NextRequest) {
-  const auth = requirePermission(request, "os.editar");
-  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  const { url, key } = config();
-  if (!url || !key) return NextResponse.json({ error: "Base de dados indisponível." }, { status: 503 });
-  const body = await request.json(); const scope = sessionCompany(auth.session, body.companyId); if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status }); const id = snapshotId(scope.companyId, body.orderId);
-  const response = await databaseFetch(`${url}/rest/v1/proar_state?id=eq.${encodeURIComponent(id)}&select=payload`, { headers: headers(key), cache: "no-store" });
-  const rows = response.ok ? await response.json() as { payload?: { token?: string } }[] : [];
-  const token = body.token || rows[0]?.payload?.token || randomBytes(24).toString("base64url");
-  const payload = { token, orderId:String(body.orderId || ""), companyId:safe(scope.companyId,"company"), client:String(body.client || ""), service:String(body.service || ""), date:String(body.date || ""), time:String(body.time || ""), status:String(body.status || ""), npsEnabled:body.npsEnabled === true, timeline:Array.isArray(body.timeline) ? body.timeline : [], updatedAt:new Date().toISOString() };
-  const save = await databaseFetch(`${url}/rest/v1/proar_state?on_conflict=id`, { method:"POST", headers:{ ...headers(key), Prefer:"resolution=merge-duplicates,return=minimal" }, body:JSON.stringify({id,payload,updated_at:payload.updatedAt}) });
-  return save.ok ? NextResponse.json({ saved:true, token }) : NextResponse.json({ error:"Não foi possível publicar o acompanhamento." }, { status:502 });
+/** Only an already saved OS may publish its exact current public projection.
+ * Incoming prices, notes, status and token rotation are not trusted. */
+export async function PUT(request:NextRequest){
+ const auth=requirePermission(request,"os.editar");if(!auth.ok)return reply({error:auth.error},auth.status);
+ if(Array.isArray(auth.session.entitledModules)&&!auth.session.entitledModules.includes("Ordens de serviço"))return reply({error:"Sem acesso ao acompanhamento."},403);
+ const {url,key}=config();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
+ const body=await request.json().catch(()=>null);if(!body||!validTrackingId(body.orderId)||!validTrackingToken(body.token))return reply({error:"OS ou link inválido."},422);
+ const scope=sessionCompany(auth.session,body.companyId);if(!scope.ok)return reply({error:scope.error},scope.status);
+ try{
+  const company=scope.companyId,id=serviceTrackingId(company,body.orderId),storage=await loadAutonomousState(company),p=publicServiceProjection(storage.state,company,body.orderId,body.token);
+  if(!p)return reply({error:"Salve a OS e confirme seu link antes de publicar."},409);
+  const old=await rows(url,key,"id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2");if(old.length>1||old[0]&&(old[0].id!==id||old[0].payload.companyId!==company||old[0].payload.orderId!==body.orderId))return reply({error:"Vínculo público inválido."},409);
+  const duplicates=await rows(url,key,"id=like.osmap-*&payload->>token=eq."+encodeURIComponent(body.token)+"&select=id,payload&limit=2");
+  if(duplicates.some(row=>row.id!==id)||duplicates.length>1)return reply({error:"Link de acompanhamento duplicado."},409);
+  const fresh=await loadAutonomousState(company);if(fresh.state._revision!==storage.state._revision||!publicServiceProjection(fresh.state,company,body.orderId,body.token))return reply({error:"A OS mudou antes de publicar."},409);
+  const oldRevision=old[0]?.payload.revision;
+  if(oldRevision!==undefined&&(!Number.isSafeInteger(oldRevision)||Number(oldRevision)<1))return reply({error:"Revisão do acompanhamento inválida."},409);
+  const payload={...p,revision:Number(oldRevision??0)+1,updatedAt:new Date().toISOString()},saved=await commitJsonState(databaseFetch,url,headers(key),id,old[0]?.payload??null,payload);
+  return saved.ok?reply({saved:true,token:p.token}):reply({error:"Não foi possível confirmar o acompanhamento público."},saved.conflict?409:503);
+ }catch{return reply({error:"Não foi possível publicar o acompanhamento."},503);}
 }

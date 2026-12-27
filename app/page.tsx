@@ -1762,13 +1762,13 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
   const [payment, setPayment] = useState("PIX");
   const [observations, setObservations] = useState("");
   const [notice, setNotice] = useState(initialAssistantSeed?(preparedAssistant?"Orçamento preparado pela ProAR IA. Confira itens e condições antes de salvar.":"Os dados preparados mudaram. Selecione cliente e itens novamente."):"");
-  const [approvalLinks,setApprovalLinks]=useState<Record<string,{token:string;decision:{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string}|null}>>({});
+  const [approvalLinks,setApprovalLinks]=useState<Record<string,{token:string;decision:{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string;version:string}|null}>>({});
   const [linkBusy,setLinkBusy]=useState("");
   const budgetToday=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
   useEffect(()=>{
     if(offline)return;
     const controller=new AbortController();
-    fetch("/api/budget-link?list=1",{cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{if(data?.links)setApprovalLinks(Object.fromEntries((data.links as {budgetId:string;token:string;decision:null|{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string}}[]).map(link=>[link.budgetId,{token:link.token,decision:link.decision}])));}).catch(()=>{});
+    fetch("/api/budget-link?list=1",{cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.json():null).then(data=>{if(data?.links)setApprovalLinks(Object.fromEntries((data.links as {budgetId:string;token:string;decision:null|{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string;version:string}}[]).map(link=>[link.budgetId,{token:link.token,decision:link.decision}])));}).catch(()=>{});
     return()=>controller.abort();
   },[offline]);
   const shareApprovalLink=async(record:ModuleRecord)=>{
@@ -1781,13 +1781,22 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
       setApprovalLinks(current=>({...current,[record.id]:{token:result.token,decision:result.decision}}));
       const url=`${window.location.origin}/orcamento/${result.token}`;
       try{await navigator.clipboard.writeText(url);setNotice(`Link de aprovação copiado: ${url}`);}catch{window.prompt("Copie o link de aprovação:",url);}
-      if(!/^(enviado|em negociação|aguardando retorno|aprovado|convertido)/i.test(record.status||""))void onSave({...record,status:"Enviado",changeReason:"Link de aprovação enviado ao cliente"});
+      // Gerar/copiar link não comprova envio ao cliente. Preserve o status do ERP.
     }catch(error){setNotice(error instanceof Error?error.message:"Não foi possível gerar o link.");}
     finally{setLinkBusy("");}
   };
-  const applyClientDecision=async(record:ModuleRecord,decision:{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string})=>{
-    const ok=await onSave(decision.decision==="Aprovado"?{...record,status:"Aprovado",clientApproval:decision,changeReason:`Aprovado pelo cliente (${decision.name}) pelo link`}:{...record,status:"Perdido",lossReason:`Recusado pelo cliente${decision.comment?`: ${decision.comment}`:""}`,clientApproval:decision,changeReason:`Recusado pelo cliente (${decision.name}) pelo link`});
-    setNotice(ok?`Resposta do cliente registrada em ${record.id}.`:"O banco não confirmou. Tente novamente.");
+  const applyClientDecision=async(record:ModuleRecord,decision:{decision:"Aprovado"|"Recusado";name:string;comment?:string;at:string;version:string})=>{
+    if(budgetSaveLock.current)return;
+    budgetSaveLock.current=true;setBudgetSaving(true);
+    try{
+      const response=await fetch("/api/budget-link?list=1",{cache:"no-store"}),data=await response.json();
+      const link=response.ok&&Array.isArray(data.links)?data.links.find((item:{budgetId:string})=>item.budgetId===record.id):null;
+      if(!link||link.version!==decision.version||link.decision?.version!==decision.version||link.decision?.decision!==decision.decision||link.decision?.at!==decision.at){setNotice("A proposta ou resposta mudou. Atualize a lista e confira novamente.");return;}
+      const verified=link.decision as typeof decision;
+      const ok=await onSave(verified.decision==="Aprovado"?{...record,status:"Aprovado",clientApproval:verified,changeReason:`Aprovado pelo cliente (${verified.name}) pelo link`}:{...record,status:"Perdido",lossReason:`Recusado pelo cliente${verified.comment?`: ${verified.comment}`:""}`,clientApproval:verified,changeReason:`Recusado pelo cliente (${verified.name}) pelo link`});
+      setNotice(ok?`Resposta do cliente registrada em ${record.id}.`:"O banco não confirmou. Atualize e tente novamente.");
+    }catch{setNotice("Não foi possível confirmar a versão e a resposta. Nenhuma confirmação foi presumida.");}
+    finally{budgetSaveLock.current=false;setBudgetSaving(false);}
   };
   const changeBudgetStatus=(record:ModuleRecord,status:string)=>{
     if(status==="Perdido"){const reason=window.prompt("Motivo da perda (ex.: preço, prazo, fechou com concorrente, desistiu):",record.lossReason||"");if(!reason||reason.trim().length<3)return;void onSave({...record,status,lossReason:reason.trim(),changeReason:`Orçamento perdido: ${reason.trim()}`});return;}
@@ -1968,7 +1977,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
   };
 
   const registerAcceptance = async (record: ModuleRecord) => {
-    if (budgetSaveLock.current || isQuoteApproved(record) || record.approvalRequired || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")) return;
+    if (budgetSaveLock.current || isQuoteApproved(record) || record.approvalRequired&&record.approvalStatus!=="Aprovado" || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")) return;
     if (!window.confirm(`O cliente confirmou o aceite de ${record.id}? Esta ação registra o aceite, mas não cria a OS.`)) return;
     budgetSaveLock.current=true;
     setBudgetSaving(true);
@@ -2078,7 +2087,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
             {(()=>{const expiry=budgetExpiry(record,budgetToday);const link=approvalLinks[record.id];const pending=link?.decision&&!/aprovad|convertid|perdid|cancelad/i.test(status);return <div className="budget-saved-flags">{expiry&&<span className="budget-flag" data-status-tone={expiry.tone}>{expiry.label}</span>}{record.lossReason&&/perdid/i.test(status)&&<span className="budget-flag" data-status-tone="danger">Perda: {record.lossReason}</span>}{link&&!link.decision&&<span className="budget-flag" data-status-tone="info">Link enviado, sem resposta</span>}{link?.decision&&<span className="budget-flag" data-status-tone={link.decision.decision==="Aprovado"?"success":"danger"}>{link.decision.decision} pelo cliente ({link.decision.name}, {new Date(link.decision.at).toLocaleDateString("pt-BR")}){link.decision.comment?` — ${link.decision.comment}`:""}</span>}{pending&&link?.decision&&<button type="button" className="outline-btn compact" disabled={budgetSaving} onClick={()=>void applyClientDecision(record,link.decision!)}>Registrar resposta do cliente</button>}</div>;})()}
             <div className="budget-saved-value"><small>Valor total</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
             <label className="budget-saved-status" data-proar-tone={tone}><small>Situação</small><select aria-label={`Status do orçamento ${record.id}`} value={status} onChange={event=>changeBudgetStatus(record,event.target.value)}>{!choices.includes(status)&&<option value={status} disabled>{status}</option>}{choices.map(choice=><option key={choice}>{choice}</option>)}</select></label>
-            <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")}><ShoppingBag size={14}/> Converter em venda</button>{!record.approvalRequired && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||!isQuoteApproved(record)} title="Disponível após aprovação do orçamento"><ClipboardList size={14}/> Converter em OS</button>{!/convertid|cancelad|perdid/i.test(status)&&!offline&&<button type="button" disabled={linkBusy===record.id||!record.purchaseItems?.length} onClick={()=>void shareApprovalLink(record)} title="Gera o link para o cliente aprovar ou recusar e copia para enviar"><Link2 size={14}/> {linkBusy===record.id?"Gerando...":approvalLinks[record.id]?"Copiar link de aprovação":"Link de aprovação"}</button>}<button type="button" className="danger" aria-label={`Excluir orçamento ${record.id}`} title="Excluir orçamento" onClick={() => onDelete(record)}><Trash2 size={14}/> Excluir</button></div>
+            <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")}><ShoppingBag size={14}/> Converter em venda</button>{(!record.approvalRequired||record.approvalStatus==="Aprovado") && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||!isQuoteApproved(record)} title="Disponível após aprovação do orçamento"><ClipboardList size={14}/> Converter em OS</button>{!/convertid|cancelad|perdid/i.test(status)&&!offline&&<button type="button" disabled={linkBusy===record.id||!record.purchaseItems?.length} onClick={()=>void shareApprovalLink(record)} title="Gera o link para o cliente aprovar ou recusar e copia para enviar"><Link2 size={14}/> {linkBusy===record.id?"Gerando...":approvalLinks[record.id]?"Copiar link de aprovação":"Link de aprovação"}</button>}<button type="button" className="danger" aria-label={`Excluir orçamento ${record.id}`} title="Excluir orçamento" onClick={() => onDelete(record)}><Trash2 size={14}/> Excluir</button></div>
           </article>;
         })}</div> : <div className="linked-empty"><FileText size={22}/><h4>Nenhum orçamento salvo</h4></div>}
       </div>

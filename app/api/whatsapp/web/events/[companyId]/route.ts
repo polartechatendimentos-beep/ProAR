@@ -2,6 +2,8 @@ import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomo
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
+import {handleTechnicalInbound} from "@/lib/proar-technical-relay-delivery";
+import {activeTechnicalChatOwner} from "@/lib/proar-technical-chat-owner-state";
 import {notifyTechnicalHandoff} from "@/lib/proar-technical-transfer-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
@@ -20,7 +22,7 @@ import { isMarketingRefusal,revokeMarketingConsent } from "../../../../../../lib
 import { changeChat, chatSettings } from "../../../../../../lib/chatdesk-store";
 import { localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, handoffSupplementPlan, businessHoursNotice, recordIntakeReply, updateServiceIntake, type ChatConversation } from "../../../../../../lib/chatdesk-local";
 import { applyChatDeliveryReceipt, completeChatSend } from "../../../../../../lib/chatdesk-delivery";
-import { dispatchEvolutionJob } from "../../../../../../lib/evolution-jobs";
+import { dispatchEvolutionJob,dispatchVerifiedEvolutionJob } from "../../../../../../lib/evolution-jobs";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 export async function POST(request: NextRequest, context: { params: Promise<{ companyId: string }> }) {
@@ -80,6 +82,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         if (previous && previous.messages.length >= 1500) throw new Error("Histórico cheio.");
         const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.name, sector, stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
         next.optOut ||= triage.optOut;
+        if(next.optOut&&next.followUpTask?.sourceRule==="agenda-waitlist"&&next.followUpTask.status==="Pendente")next.followUpTask={...next.followUpTask,status:"Concluída",completedAt:new Date().toISOString(),completedBy:"opt-out"};
         if(triage.optOut||isMarketingRefusal(event.text)){const revoked=revokeMarketingConsent(next,"local-assistant",new Date().toISOString(),"customer_optout",{id:event.id,at:event.at});if(revoked){next.marketingConsent=revoked.marketingConsent;next.marketingConsentHistory=revoked.marketingConsentHistory;}}
         const contextualDetail = settings.botEnabled && settings.botActivatedAt && (!settings.botTestPhone || settings.botTestPhone === event.phone)
           && triage.sector === "Geral" && previous?.messages.some(message => message.direction === "out" && message.actor === "local-assistant"
@@ -107,10 +110,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           }
         }
       }
+      // Reserved staff numbers receive internal alerts, not automatic customer replies.
+      if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone)){
+        if(origin.accountNumber&&!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: command_not_confirmed");}});}catch{/* no fallback send */}
+        continue;
+      }
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
-      // Reserved staff numbers receive internal alerts, not automatic customer replies.
-      if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone))continue;
+      if(chat?.technicalRelayOwner&&activeTechnicalChatOwner(chat,Date.now()))continue;
       // Check the current ERP customer by the real sender phone before local or autonomous replies.
       const customerStorage=origin.accountNumber?await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat):undefined;
       const botId = `local:${event.id}`;
@@ -120,7 +127,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         && !chat?.messages.some(message => message.id === botId);
       const mayReply = result.changed || repairReservation;
       let appointmentHandled = false, agendaFailed = false;
-      try { appointmentHandled = !triage.optOut && await recordAppointmentReply(companyId, event); }
+      try { appointmentHandled = !triage.optOut && await recordAppointmentReply(companyId, event, origin); }
       catch (error) {
         // Continue only if we can durably flag this new conversation for staff.
         if (!freshContext || !mayReply || chat?.assignee || (chat?.botPaused && !chat.assistantHandoffAt) || chat?.optOut) throw error;
@@ -134,8 +141,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           eventAt: event.at, phone: event.phone, text: event.text, acceptNewTurns: contextual,
         })) continue;
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
-      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
-      if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
+      let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, plannedChatRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
+      if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!triage.complaint&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
         const confirmationKind=autonomousConfirmationKind(event.text);
         const confirmation=confirmationKind==="code"||confirmationKind==="natural"&&Boolean(chat.autonomousOffer);
         try{
@@ -150,14 +157,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
               if(!current||!originMatchesChat(current,origin)||current.messages.some(m=>m.id==="proar-ia-booking:"+offer.id))return null;
               const next=structuredClone(current);
               if(!next.orderId)next.orderId=orderId;
-              next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:"Agendamento confirmado no ERP: "+orderId});
+              next.messages.push({id:"proar-ia-booking:"+offer.id,direction:"event",actor:"ProAR IA",at:new Date().toISOString(),text:(offer.kind==="reschedule"?"Reagendamento confirmado na mesma OS: ":"Agendamento confirmado no ERP: ")+orderId});
               return next;
             });}catch{/* the authoritative OS remains available in the monitor */}
-            dynamicPlan={key:"proar-ia:booked",reply:"Combinado! Sua visita ficou marcada para "+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
+            dynamicPlan={key:"proar-ia:booked",reply:(offer.kind==="reschedule"?"Combinado! Sua visita foi reagendada na mesma OS para ":"Combinado! Sua visita ficou marcada para ")+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+orderId+". Obrigado!",first:false,handoff:false};
           }else{
             const storage=customerStorage??await loadAutonomousState(companyId);
-            dynamicPlan=planAutonomousReply(storage.state,settings,chat,event.id,origin.accountNumber);
-            dynamicRevision=storage.state._revision;
+            const pilotSettings={...settings,autonomous:{...settings.autonomous,selfServiceEnabled:process.env.PROAR_SELF_SERVICE_ENABLED==="true"&&settings.autonomous.selfServiceEnabled===true}};
+            dynamicPlan=planAutonomousReply(storage.state,pilotSettings,chat,event.id,origin.accountNumber);
+            dynamicRevision=storage.state._revision;plannedChatRevision=chat.revision;
           }
         }catch{
           if(confirmation)dynamicPlan={key:"proar-ia:booking-review",reply:"Ainda não consegui confirmar esse horário. Vou pedir à equipe que confira a agenda para você.",first:false,handoff:true};
@@ -166,19 +174,20 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       // Reserve ownership in the conversation as well as in the outbox. A human
       // claim that wins the optimistic write prevents this automatic response.
       const reserved = await changeChat(companyId, event.phone, current => {
-        if (!current || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
+        if (!current || current.assignee || (current.technicalRelayOwner&&activeTechnicalChatOwner(current,Date.now())) || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
-        const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed
+        if(dynamicPlan?.key.startsWith("proar-ia:self-")&&current.revision!==plannedChatRevision)return null;
+        const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed
           ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
-        let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
+        let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
         const basePlan = dynamicPlan&&origin.accountNumber&&autonomousAllowed(settings,current,event.id,origin.accountNumber,Date.now())?dynamicPlan:current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
-          ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
+          ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake, settings.profile?.tone)
             : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
         if(basePlan?.key.startsWith("tecnico:dialogo:"))flow=undefined;
-        const faq = !dynamicPlan && !menu && !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
+        const faq = !dynamicPlan && !menu && !current.botPaused && !flow && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
           ? companyProfileFaq(settings.profile,event.text) : null;
         // The FAQ only replaces a valid response for a new message; it does not bypass freshness or ownership.
         if (!basePlan && !menu) return null;
@@ -201,7 +210,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           if(flow.targetStage)next.stage=flow.targetStage;
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
-        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
+        if(dynamicPlan&&plan===dynamicPlan){if(["proar-ia:self-return","proar-ia:self-warranty"].includes(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Técnico");else if(/^proar-ia:self-(?:payment|finance|fiscal)/.test(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Financeiro");if(dynamicPlan.followUpTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.followUpTask;}if(dynamicPlan.waitlistTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.waitlistTask;}if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
         if (plan.handoff) {
           next.assistantHandoffAt = at;
           next.botPaused = true;
@@ -216,21 +225,24 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         (reserved.chat.assistantHandoffAt===reservedMessage.at||reservedMessage.assistantReplyKey?.startsWith("suplemento:"))
         ?reserved.chat.assistantHandoffAt:undefined;
       try {
-        const sent=await dispatchEvolutionJob(companyId,`chatbot:${event.phone}:${event.id}`,event.phone,reservedMessage.text,async()=>{
+        const preflight=async()=>{
           const activeConnection=await evolutionConnection(companyId);
           if(!activeConnection)return false;
           const activeOrigin=await verifiedWhatsAppOrigin(activeConnection.config,"principal");
           if(reservedMessage.assistantReplyKey?.startsWith("proar-ia:")){
+            if(reservedMessage.assistantReplyKey.startsWith("proar-ia:self-")&&(process.env.PROAR_SELF_SERVICE_ENABLED!=="true"||activeOrigin.instance!==origin.instance))return false;
             if(!activeOrigin.accountNumber||activeOrigin.accountNumber!==origin.accountNumber)return false;
             const latestSettings=await chatSettings(companyId);
             if(latestSettings.revision!==settings.revision||!latestSettings.autonomous?.enabled||!latestSettings.botEnabled)return false;
             if(bookedOffer){const latest=await loadAutonomousState(companyId);if(persistedAutonomousBooking(latest.state.serviceOrders,bookedOffer)?.id!==dynamicOrder)return false;}
             if(dynamicRevision!==undefined&&(await loadAutonomousState(companyId)).state._revision!==dynamicRevision)return false;
           }
-          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
-        });
+          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")||current?.revision===reserved.chat?.revision)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
+        };
+        const sourceId=`chatbot:${event.phone}:${event.id}`;
+        const sent=reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")?await dispatchVerifiedEvolutionJob(companyId,sourceId,origin,event.phone,reservedMessage.text,preflight):await dispatchEvolutionJob(companyId,sourceId,event.phone,reservedMessage.text,preflight);
         status=sent.status;
-        if(sent.status==="accepted")providerMessageId=sent.messageId;
+        if(sent.status==="accepted"&&"messageId" in sent&&typeof sent.messageId==="string")providerMessageId=sent.messageId;else if(sent.status==="accepted")status="unknown";
       }catch { /* Keep an auditable uncertain result. */ }
       await changeChat(companyId, event.phone, current => {
         if(status==="blocked-context"||status==="blocked-optout")return markAutomaticReplyBlocked(current,botId,status);

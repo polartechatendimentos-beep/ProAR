@@ -1,3 +1,4 @@
+import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 import type {ChatConversation, ChatMessage} from "./chatdesk-local.ts";
 
 const pending=(message:ChatMessage)=>message.direction==="out"&&message.actor==="local-assistant"&&message.status==="processing"&&!message.providerMessageId&&!message.deliveryStatus;
@@ -34,4 +35,16 @@ export function authorizeAutomaticDelivery(
  const message=chat.messages.find(item=>item.id===id&&pending(item));
  if(!message)return null;
  return {...chat,messages:chat.messages.map(item=>item===message?{...item,status:"dispatching",dispatchAt:now}:item)};
+}
+
+/** Undo only the temporary pause caused by the exact provider echo of this
+ * accepted automatic message. A real human hold, newer revision, unrelated
+ * echo, opt-out or technical owner must never be cleared. */
+export function clearVerifiedAutomaticEchoHold(current:ChatConversation,next:ChatConversation|null,id:string,providerId:string|undefined,exactEcho:boolean,now=Date.now()){
+ if(!next||!providerId||!exactEcho)return next;
+ const proof=current.assistantEchoHold;
+ if(proof?.providerId!==providerId||proof.botId!==id||proof.revision!==current.revision||!current.botPaused||current.assignee||current.optOut||current.assistantHandoffAt||current.stage==="Concluído"||activeTechnicalChatOwner(current,now))return next;
+ const accepted=next.messages.find(m=>m.id===id&&m.direction==="out"&&m.status==="accepted"&&m.providerMessageId===providerId);
+ if(!accepted)return next;
+ const resumed={...next,botPaused:false};delete resumed.assistantEchoHold;return resumed;
 }

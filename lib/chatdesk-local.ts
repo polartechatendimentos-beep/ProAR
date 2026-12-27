@@ -1,3 +1,6 @@
+import {attendanceTone} from "./proar-attendance-tone.ts";
+import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
+import {complaintIntent,complaintReply} from "./proar-attendance-complaint.ts";
 import {activeTechnicalChatOwner,centralTechnicalActionBlocked} from "./proar-technical-chat-owner-state.ts";
 import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
@@ -33,9 +36,9 @@ export type ServiceIntake = {
   responses?: {key:string; text:string; at:string}[];
   technicalObservations?: {key:string;label:string;text:string;at:string}[];
 };
-export type ChatMessage = { assistantDisposition?:"handoff"|"continue"; autonomousAlternatives?:import("./proar-autonomous-plan").AutonomousAlternative[]; hiddenLocally?: {at:string;by:string}; starred?:boolean; ownReaction?:string; customerReaction?:string; ownReactionAt?:string; customerReactionAt?:string; remoteAction?:{id:string;action:"react"|"deleteEveryone"|"edit";status:"pending"|"accepted"|"unknown";at:string;by:string}; editedAt?:string; editHistory?:{text:string;at:string;by:string}[]; origin?: import("./whatsapp-account-origin").WhatsAppOrigin; mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
-export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string };
-export type ChatConversation = { technicalRelayOwner?:import("./proar-technical-chat-owner-state.ts").TechnicalChatOwner; technicalTransferAlerts?:{botId:string;at:string;results:{name:string;recipient:string;status:string}[]}; inboundCustomerMatch?:import("./proar-inbound-customer").InboundCustomerMatch; autonomousOffer?:import("./proar-autonomous-plan").AutonomousOffer; pinnedAt?:string; reading?:{unread:boolean;inboundId?:string;at:string;by:string}; channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatMessage = { mediaAnalysis?:{kind:"audio"|"photo";id:string;requestedAt:string;actor:string}; photoEvidence?:import("./proar-attendance-photo-evidence.ts").ReviewedPhotoEvidence; audioEvidence?:import("./proar-attendance-audio-evidence.ts").ReviewedAudioEvidence; assistantDisposition?:"handoff"|"continue"; autonomousAlternatives?:import("./proar-autonomous-plan").AutonomousAlternative[]; hiddenLocally?: {at:string;by:string}; starred?:boolean; ownReaction?:string; customerReaction?:string; ownReactionAt?:string; customerReactionAt?:string; remoteAction?:{id:string;action:"react"|"deleteEveryone"|"edit";status:"pending"|"accepted"|"unknown";at:string;by:string}; editedAt?:string; editHistory?:{text:string;at:string;by:string}[]; origin?: import("./whatsapp-account-origin").WhatsAppOrigin; mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
+export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string; agendaWaitlist?:import("./proar-agenda-waitlist").AgendaWaitlistRequest; waitlistCheck?:import("./proar-agenda-waitlist").AgendaWaitlistCheck;waitlistOfferId?:string;waitlistOfferOutcome?:"accepted"|"unknown"|"blocked" };
+export type ChatConversation = { customerContactProposal?:import("./proar-customer-contact-update").CustomerContactProposal; assistantEchoHold?:{providerId:string;botId:string;revision:number}; technicalRelayOwner?:import("./proar-technical-chat-owner-state.ts").TechnicalChatOwner; technicalTransferAlerts?:{botId:string;at:string;results:{name:string;recipient:string;status:string}[]}; inboundCustomerMatch?:import("./proar-inbound-customer").InboundCustomerMatch; autonomousOffer?:import("./proar-autonomous-plan").AutonomousOffer; pinnedAt?:string; reading?:{unread:boolean;inboundId?:string;at:string;by:string}; channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { autonomous?:import("./proar-autonomous-config").AutonomousConfig; serviceLevel?: import("./chatdesk-service-level.ts").ServiceLevelSettings; companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -131,10 +134,11 @@ export function businessHoursNotice(hours:BusinessDay[]|undefined, now=new Date(
 const isNudge = (text: string) => /^[.…]+$/u.test(text.trim());
 const leakIntent = /\b(?:ping(?:a|ando|ano|andu|ou)|gotej(?:a|ando|ou)|vazando(?: agua)?|vazamento de agua|(?:cai|caindo|escorre|escorrendo) agua)\b/;
 export function localTriage(text: string) {
-  const value = normalized(text);
+  const value = normalizeAttendanceIntent(text);
+  const complaint=complaintIntent(text);
   const urgent = /(?:agua\s+(?:perto|proxima|caindo)\s+(?:d[oa]s?\s+|n[ao]s?\s+)?(?:tomada|fiacao|componentes? eletricos?|partes? eletricas?)|(?:cheiro|odor) (?:de )?(?:plastico |fio )?queimad|cheirando queimad|fumaca|faisca|choque eletric|curto.circuito|fio(?:s)? (?:esta(?:o)? )?derretend|disjuntor (?:esta )?(?:desarm(?:and|ou|a)|caind|caiu|cai\b)|tomada (?:esta )?(?:esquentand|derretend))/.test(value);
   const optOut = /(?:nao (?:quero|desejo) (?:mais )?receber|nao (?:me )?(?:mande|envie) mais mensagens|pare de (?:me )?enviar|pare de mandar mensagens|retire meu (?:numero|contato)|cancelar (?:as )?mensagens|remover meu (?:numero|contato))/.test(value) || /^(?:sair|parar|stop|cancelar)[.!\s]*$/.test(value.trim());
-  const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedendo|fedor|cheirando (?:mal|mofo)|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
+  const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao|\bquanto (?:custa|fica|sai)\b|\bqual (?:e )?o? ?valor\b/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedendo|fedor|cheirando (?:mal|mofo)|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
   const found = matches.filter(([, expression]) => expression.test(value)).map(([sector]) => sector);
   const sector: ChatSector = urgent || leakIntent.test(value) ? "Técnico" : found[0] || "Geral";
   const suggestions: Record<ChatSector, string> = {
@@ -144,13 +148,13 @@ export function localTriage(text: string) {
     Comercial: "Olá! Para preparar seu orçamento, informe o serviço desejado, a capacidade do equipamento e o endereço do atendimento.",
     PMOC: "Olá! Informe a unidade, a quantidade de equipamentos e a necessidade de manutenção ou PMOC. A equipe responsável conferirá os registros e dará continuidade.",
   };
-  const reply = optOut ? "Registramos sua solicitação para interromper as mensagens automáticas." : urgent ? "Por segurança, interrompa o uso do equipamento e aguarde a avaliação de um profissional qualificado. Vou encaminhar sua solicitação à equipe técnica." : suggestions[sector];
-  return { sector, urgent, optOut, mixed: found.length > 1, reason: urgent ? "Relato de possível risco elétrico." : found.length ? `Termos relacionados a ${found.join(" e ")}.` : "Mensagem sem categoria identificada.", reply, mode: "local-rules" as const };
+  const reply = optOut ? "Registramos sua solicitação para interromper as mensagens automáticas." : urgent ? "Por segurança, interrompa o uso do equipamento e aguarde a avaliação de um profissional qualificado. Vou encaminhar sua solicitação à equipe técnica." : complaint ? complaintReply : suggestions[sector];
+  return { sector, urgent, complaint, optOut, mixed: found.length > 1, reason: urgent ? "Relato de possível risco elétrico." : found.length ? `Termos relacionados a ${found.join(" e ")}.` : "Mensagem sem categoria identificada.", reply, mode: "local-rules" as const };
 }
 
 /** Advisory routing only: never changes sector, sends messages or overrides consent. */
 export function reviewChatRouting(chat: ChatConversation): {
-  kind: "none" | "blocked" | "urgent" | "mixed" | "context" | "suggested";
+  kind: "none" | "blocked" | "urgent" | "complaint" | "mixed" | "context" | "suggested";
   sector: ChatSector | null;
   reason: string;
 } {
@@ -161,6 +165,7 @@ export function reviewChatRouting(chat: ChatConversation): {
   const current = localTriage(inbound.text);
   if (current.optOut) return {kind:"blocked",sector:null,reason:"Possível solicitação de interrupção; confira o consentimento."};
   if (current.urgent || chat.intake?.urgent || chat.queueActivity?.urgent) return {kind:"urgent",sector:"Técnico",reason:"Possível risco técnico relatado. Priorize revisão humana."};
+  if (current.complaint) return {kind:"complaint",sector:current.sector,reason:"Reclamação explícita. Priorize a continuidade com um responsável."};
   if (current.mixed) return {kind:"mixed",sector:null,reason:"Mais de um assunto identificado. Confira antes de encaminhar."};
   if (current.sector !== "Geral") return {kind:"suggested",sector:current.sector,reason:current.reason};
   // Short answers may refer to the previous question. Reuse context only
@@ -313,6 +318,7 @@ export function eventReplyPlan(messages: ChatMessage[], eventId: string, activat
   const recent = bots.filter(message => now - Date.parse(message.at) < 5 * 60_000);
   const triage = localTriage(event.text);
   if (triage.optOut) return null;
+  if(triage.complaint&&!triage.urgent)return {key:"complaint",reply:complaintReply,first:bots.length===0,handoff:true as const};
   const interpreted = interpretChatAnswers(active, eventPosition);
   const read = (message: ChatMessage) => interpreted.get(message.id)?.value ?? normalized(message.text);
   const value = read(event);
@@ -509,7 +515,11 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
 
 // New turns in the pilot must either advance, ask one useful question, or be
 // routed to a person. Distinct exception paths prevent fake send confirmations.
-export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activatedAt: string, now = Date.now(), agendaFailed = false, appointmentHandled = false, intake?: ServiceIntake) {
+export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activatedAt: string, now = Date.now(), agendaFailed = false, appointmentHandled = false, intake?: ServiceIntake,tone?:ChatCompanyProfile["tone"]) {
+ const plan=basePilotReplyPlan(messages,eventId,activatedAt,now,agendaFailed,appointmentHandled,intake);
+ return plan?attendanceTone(plan,tone,messages.find(m=>m.direction==="in"&&m.id===eventId),messages,now):null;
+}
+function basePilotReplyPlan(messages: ChatMessage[], eventId: string, activatedAt: string, now = Date.now(), agendaFailed = false, appointmentHandled = false, intake?: ServiceIntake) {
   const event = messages.find(message => message.id === eventId && message.direction === "in");
   if (!event || localTriage(event.text).optOut || Date.parse(event.at) <= Date.parse(activatedAt)) return null;
   const earlier = messages.slice(0, messages.indexOf(event));
@@ -532,6 +542,7 @@ export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activat
     }
   }
   if (triage.urgent||previousRisk) return handoff("urgent", "Por segurança, desligue o aparelho apenas se puder fazer isso sem contato com água ou partes elétricas. Evite tocar no equipamento. Registrei o caso para avaliação da equipe técnica.");
+  if (triage.complaint) return handoff("complaint",complaintReply);
   if (appointmentHandled) return {key:"agenda:recorded",reply:"Registrei sua resposta sobre o agendamento. Se precisar ajustar algum detalhe, me avise por aqui.",first,handoff:false};
   if (agendaFailed) return handoff("agenda:failure", "Não consegui concluir a confirmação na agenda. Deixei a conversa para nossa equipe verificar. Seguimos por aqui.");
   const intents = detectChatIntents(value);
@@ -869,6 +880,7 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
   const waiting = open && !isChatManuallyAnswered(chat) && Number.isFinite(customerAt) && (!humanReplyAt || customerAt > Date.parse(humanReplyAt));
   const elapsed = waiting && Number.isFinite(nowMs) ? Math.max(0, nowMs - customerAt) : 0;
   const urgent = Boolean(waiting && (chat.intake?.urgent || chat.queueActivity?.urgent || (lastCustomer && localTriage(lastCustomer.text).urgent)));
+  const complaint=Boolean(waiting&&lastCustomer&&localTriage(lastCustomer.text).complaint);
   const followUp = Boolean(waiting && lastCustomer && recentDay(customerAt, nowMs) && customerFollowUp.test(normalized(lastCustomer.text)));
   const handoff = Boolean(waiting && !chat.assignee && !activeTechnicalChatOwner(chat,nowMs) && chat.assistantHandoffAt && !chat.optOut);
   const outboundAt = Date.parse(lastOutbound?.at || "");
@@ -877,14 +889,14 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
       : !lastOutbound.deliveryStatus && (lastOutbound.status === "unknown" || (["processing","dispatching"].includes(lastOutbound.status||"") && nowMs - outboundAt >= 2 * 60_000)) ? "uncertain"
         : null
     : null;
-  return { waiting, urgent, followUp, handoff, deliveryIssue, waitingMinutes: Math.floor(elapsed / 60000), band: !open ? 4 : urgent ? 0 : followUp || handoff || deliveryIssue ? 1 : waiting ? 2 : 3 };
+  return { waiting, urgent, followUp, handoff, deliveryIssue, waitingMinutes: Math.floor(elapsed / 60000), band: !open ? 4 : urgent ? 0 : complaint || followUp || handoff || deliveryIssue ? 1 : waiting ? 2 : 3 };
 }
 export function sortChatQueue(items: ChatConversation[], nowMs: number) {
   return [...items].sort((a,b)=>{const first=chatQueuePriority(a,nowMs),second=chatQueuePriority(b,nowMs);return first.band-second.band || second.waitingMinutes-first.waitingMinutes || Date.parse(b.updatedAt)-Date.parse(a.updatedAt);});
 }
 export function displayChatMessage(message:ChatMessage):ChatMessage {
   const {editHistory:_edits,...visible}=message;
-  if(message.hiddenLocally||message.remoteAction?.action==="deleteEveryone"&&message.remoteAction.status==="accepted")return {...visible,text:message.hiddenLocally?"Mensagem ocultada no ProAR.":"Solicitação de exclusão aceita pelo WhatsApp.",mediaKind:undefined,mediaFileName:undefined};
+  if(message.hiddenLocally||message.remoteAction?.action==="deleteEveryone"&&message.remoteAction.status==="accepted")return {...visible,text:message.hiddenLocally?"Mensagem ocultada no ProAR.":"Solicitação de exclusão aceita pelo WhatsApp.",mediaKind:undefined,mediaFileName:undefined,audioEvidence:undefined,photoEvidence:undefined,mediaAnalysis:undefined};
   return visible;
 }
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
@@ -893,5 +905,6 @@ export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   const incoming = chat.messages.findLast(message => message.direction === "in");
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1).map(displayChatMessage), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming:incoming&&displayChatMessage(incoming), humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  const summaries=(message:ChatMessage)=>({...displayChatMessage(message),audioEvidence:undefined,photoEvidence:undefined});
+  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1).map(summaries), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming:incoming&&summaries(incoming), humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }

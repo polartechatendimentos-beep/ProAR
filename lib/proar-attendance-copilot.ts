@@ -1,4 +1,5 @@
 import {codeQuestion,type TechnicalCodeInput} from "./proar-technical-code-lookup.ts";
+import {complaintReply} from "./proar-attendance-complaint.ts";
 import {localTriage,updateServiceIntake,type ChatConversation,type ChatMessage,type ServiceIntake} from "./chatdesk-local.ts";
 type CopilotResult={state:"ready"|"blocked"|"none";reply?:string;summary?:string;reason:string;used:number;technicalLookup?:boolean;technicalFields?:TechnicalCodeInput;eventId?:string};
 const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim();
@@ -27,6 +28,7 @@ export function attendanceCopilot(chat:ChatConversation,companyId:string,channel
  const val=norm(latest.text);
  const ready=(reply:string,reason:string,technicalLookup=false):CopilotResult=>({...base,state:"ready",reply,reason,technicalLookup,...(technicalLookup?{technicalFields:codeQuestion(latest.text)}:{})});
  if(triage.urgent||intake?.urgent)return ready("Por segurança, interrompa o uso do aparelho. Desligue-o no disjuntor apenas se isso puder ser feito sem contato com água ou partes elétricas. Não toque no equipamento. Precisamos de uma avaliação técnica.","Possível risco técnico; prioridade humana.");
+ if(triage.complaint)return ready(complaintReply,"Reclamação explícita; priorize um responsável.");
  if(latest.mediaKind&&(!val||val.startsWith("mensagem sem texto.")))return ready(latest.mediaKind==="áudio"?"Recebi seu áudio. Pode me resumir por texto o que está acontecendo?":latest.mediaKind==="foto"?"Recebi a foto. Ela mostra a etiqueta do aparelho ou o problema que você observou?":"Recebi o anexo. Pode me indicar o que precisamos conferir nele?","Anexo recebido; conteúdo não analisado.");
  if(/^(?:eu que agradeco|(?:muito )?obrigad[oa]|valeu)[\s.!😊👍]*$/u.test(val))return ready("Por nada! Ficamos à disposição se precisar de algo mais.","Agradecimento, sem iniciar novas perguntas.");
  if(triage.mixed)return ready("Entendi que há mais de um assunto. Qual deles você prefere que a gente verifique primeiro?","Mais de um assunto; revisão humana.");

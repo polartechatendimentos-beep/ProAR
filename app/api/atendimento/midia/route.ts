@@ -9,6 +9,13 @@ import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} fr
 import {isWhatsAppContactBlocked} from "../../../../lib/whatsapp-channel-optout";
 import {evolutionRequestWithConfig} from "../../../../lib/proar-evolution";
 import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload} from "../../../../lib/chatdesk-whatsapp-media";
+import {verifyAttendanceArtifact,artifactHash} from "@/lib/proar-attendance-artifact-proof";
+import {requiredSecret} from "@/lib/security-env";
+import {loadAutonomousState} from "@/lib/proar-autonomous-store";
+import {financialArtifactMatches} from "@/lib/proar-financial-artifact-store";
+import {authorizedFinancialArtifact} from "@/lib/proar-financial-artifact";
+import {authorizedOrderReceipt} from "@/lib/proar-attendance-order-artifact";
+import {hasPermission} from "@/lib/permissions";
 import {maxWhatsAppImageBytes} from "../../../../lib/chatdesk-whatsapp-image";
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -36,9 +43,21 @@ export async function POST(req:NextRequest){
   if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
   if(!manualWhatsAppOriginAllowed(before,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true"))return reply("Confirme o número real e o histórico antes de enviar. Nenhum arquivo enviado.",409);
+  const artifactValue=data.get("artifactProof"),artifact=artifactValue==null?null:verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"));
+  if(artifactValue!=null&&!artifact)return reply("Documento preparado expirou ou não foi confirmado. Gere novamente.",409);
+  if(artifact){
+   if(kind!=="documento"||artifact.companyId!==access.companyId||artifact.actor!==access.actor.username||artifact.phone!==phone||artifact.origin.channel!==origin.channel||artifact.origin.accountNumber!==origin.accountNumber||artifact.origin.instance!==origin.instance||artifact.chatRevision!==before.revision||artifact.requestId!==requestId||!hasPermission(access.session,"clientes.visualizar")||artifact.sha256!==artifactHash(new Uint8Array(await file.arrayBuffer())))return reply("Documento ou destinatário mudou. Gere novamente.",409);
+   const {state:erp}=await loadAutonomousState(access.companyId);
+   const modules=access.session.entitledModules,entitled=(name:string)=>!Array.isArray(modules)||modules.includes(name),fiscal=artifact.kind==="nfse";
+   const financialRole=!/^(tecnico|prestador)/.test(access.session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
+   const allowed=artifact.kind==="os-report"?entitled("Ordens de serviço")&&hasPermission(access.session,"os.visualizar"):financialRole&&(fiscal?entitled("Central Fiscal")&&entitled("Ordens de serviço")&&hasPermission(access.session,"os.visualizar")&&hasPermission(access.session,"fiscal.consultar"):entitled("Financeiro")&&hasPermission(access.session,"financeiro.visualizar"));
+   const financialTarget=artifact.kind==="os-report"?null:authorizedFinancialArtifact(erp,access.companyId,before,origin,artifact.eventId,artifact.kind,artifact.recordId);
+   const current=artifact.kind==="os-report"?authorizedOrderReceipt(erp,access.companyId,before,origin,artifact.eventId,artifact.recordId,undefined):financialTarget&&await financialArtifactMatches(access.companyId,financialTarget,artifact.sha256);
+   if(!entitled("Clientes")||!allowed||erp._revision!==artifact.stateRevision||!current)return reply("Registro ou autorização mudou após a geração. Gere novamente.",409);
+  }
   const name=safeMediaFilename(file.name,kind);
   const saved=await changeChat(access.companyId,phone,chat=>{
-   if(!chat||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
+   if(!chat||artifact&&chat.revision!==artifact.chatRevision||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
    const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
    const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;
@@ -49,6 +68,12 @@ export async function POST(req:NextRequest){
   try{
    const latest=await readChat(access.companyId,phone,channel),currentOrigin=await verifiedWhatsAppOrigin(config,channel??"principal");
    if(!latest||!canReadChat(access.actor,latest)||(!access.actor.admin&&(!access.actor.writeSectors.includes(latest.sector)||latest.assignee!==access.actor.username))||latest.optOut||await isWhatsAppContactBlocked(access.companyId,phone)||currentOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(latest,currentOrigin))status="blocked-context";
+   else if(artifact&&!await (async()=>{
+    if(!verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"))||latest.messages.findLast(m=>m.direction==="in")?.id!==artifact.eventId)return false;
+    const {state:erp}=await loadAutonomousState(access.companyId);if(erp._revision!==artifact.stateRevision)return false;
+    if(artifact.kind==="os-report")return Boolean(authorizedOrderReceipt(erp,access.companyId,latest,currentOrigin,artifact.eventId,artifact.recordId,undefined));
+    const f=authorizedFinancialArtifact(erp,access.companyId,latest,currentOrigin,artifact.eventId,artifact.kind,artifact.recordId);return Boolean(f&&await financialArtifactMatches(access.companyId,f,artifact.sha256));
+   })())status="blocked-context";
    else{
     const media=Buffer.from(await file.arrayBuffer()).toString("base64"),payload=whatsAppMediaPayload(phone,kind,file.type,media,name,caption);
     const response=await evolutionRequestWithConfig(config,payload.path,payload.body);
