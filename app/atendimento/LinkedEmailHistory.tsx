@@ -14,7 +14,7 @@ export function LinkedEmailHistory({companyId,phone,channel,accountNumber,eventI
   return()=>controller.abort();
  },[open,companyId,phone,channel,accountNumber,eventId]);
  const reply=items.find(i=>i.folder!=="sent"&&timelineMailKey(i)===selected)||null;
- return <details className={styles.timelineEmailPane} onToggle={ev=>setOpen(ev.currentTarget.open)}><summary>E-mails vinculados</summary>
+ return <details className={styles.timelineEmailPane} onToggle={ev=>{setItems([]);setSelected("");setStatus("");setOpen(ev.currentTarget.open);}}><summary>E-mails vinculados</summary>
   {!accountNumber||!eventId?<p>Não há origem comprovada desta conversa.</p>:<><small>Somente correspondências do cadastro confirmado nas caixas autorizadas.</small>
   {status==="partial"&&<p>Histórico parcial: algumas mensagens ou caixas ficaram fora da consulta.</p>}{status==="unavailable"&&<p>Não foi possível consultar o vínculo agora.</p>}{status==="no_mailbox"&&<p>Nenhuma caixa de e-mail conectada.</p>}{status==="no_verified_link"&&<p>Não há cadastro ativo com e-mail exclusivo confirmado.</p>}{status==="ready"&&!items.length&&<p>Nenhum e-mail vinculado localizado.</p>}
   {open&&items.map(i=><article className={styles.timelineMailCard} key={timelineMailKey(i)}><small>{i.folder==="sent"?"E-mail enviado":"E-mail recebido"} · {i.date&&new Date(i.date).toLocaleString("pt-BR")}</small><strong>{i.subject}</strong><span>{i.sender} · {i.address}</span>{i.folder!=="sent"&&<button type="button" disabled={!canWrite} onClick={()=>setSelected(timelineMailKey(i))}>Responder e-mail</button>}</article>)}
