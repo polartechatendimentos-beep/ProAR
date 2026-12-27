@@ -7,6 +7,7 @@ import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
 import {additionalChannel} from "@/lib/whatsapp-channel-identity";
 import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {inboundMatchTarget,matchInboundCustomer} from "@/lib/proar-inbound-customer";
+import {customerHistorySummary} from "@/lib/proar-customer-history-summary";
 import {loadAutonomousState} from "@/lib/proar-autonomous-store";
 
 export const runtime="nodejs";
@@ -29,9 +30,10 @@ export async function GET(request:NextRequest){
   if(origin.accountNumber!==account||!inboundMatchTarget(current,a.companyId,phone,origin,eventId))return reply({error:"Origem ou mensagem mudou. Atualize a conversa antes de conferir."},409);
   const {state}=await loadAutonomousState(a.companyId);
   const checkedAt=new Date().toISOString(),{status,orders}=matchInboundCustomer(state.customers,phone,state.serviceOrders);
+  const history=customerHistorySummary(state,phone,hasPermission(a.session,"equipamentos.visualizar"),new Date(checkedAt));
   const after=await readChat(a.companyId,phone,channel);
   const live=await verifiedWhatsAppOrigin(config,channel??"principal");
   if(!after||!canReadChat(a.actor,after)||live.accountNumber!==account||live.instance!==origin.instance||!inboundMatchTarget(after,a.companyId,phone,live,eventId))return reply({error:"A conversa mudou durante a consulta. Atualize e tente novamente."},409);
-  return reply({match:{status,orders,companyId:a.companyId,phone,channel:live.channel,accountNumber:account,instance:live.instance,sourceEventId:eventId,checkedAt}});
+  return reply({match:{status,orders,...(history?{history}:{}),companyId:a.companyId,phone,channel:live.channel,accountNumber:account,instance:live.instance,sourceEventId:eventId,checkedAt}});
  }catch{return reply({error:"Não foi possível consultar o cadastro e as OS. Nenhum registro foi alterado."},503);}
 }
