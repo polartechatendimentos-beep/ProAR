@@ -30,8 +30,8 @@ export async function commitAutonomousBooking(companyId:string,phone:string,even
   if(!channel)return true;
   const config=extraEvolutionConfig(companyId,channel);if(!config||process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true")return false;
   const [profile,origin,blocked]=await Promise.all([readChannelProfile(companyId,channel),verifiedWhatsAppOrigin(config,channel),isWhatsAppContactBlocked(companyId,phone)]);
-  const event=chat.messages.findLast(m=>m.direction==="in");
-  return Boolean(settings.companyId===companyId&&profile.revision===additionalPilotRevision&&origin.accountNumber===account&&origin.instance===offer.instance&&!blocked&&!activeTechnicalChatOwner(chat,Date.now())&&!hasLegacyWhatsAppHistory(chat)&&originMatchesChat(chat,origin)&&event?.id===eventId&&pinnedChannelPilot(profile,origin,settings,phone,event.at,true));
+  const event=chat.messages.findLast(m=>m.direction==="in"),source=chat.messages.find(m=>m.direction==="in"&&m.id===offer.sourceEventId),activation=Math.max(Date.parse(profile.assistantPilot?.activatedAt||""),Date.parse(settings.botActivatedAt||""));
+  return Boolean(settings.companyId===companyId&&profile.revision===additionalPilotRevision&&origin.accountNumber===account&&origin.instance===offer.instance&&!blocked&&!activeTechnicalChatOwner(chat,Date.now())&&!hasLegacyWhatsAppHistory(chat)&&originMatchesChat(chat,origin)&&event?.id===eventId&&source&&Date.parse(source.at)>activation&&pinnedChannelPilot(profile,origin,settings,phone,event.at,true));
  };
  for(let attempt=0;attempt<2;attempt++){
   const [settings,chat,storage]=await Promise.all([chatSettings(companyId),readChat(companyId,phone,channel),loadAutonomousState(companyId)]);
