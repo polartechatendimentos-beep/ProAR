@@ -136,3 +136,15 @@ Legenda: [ ] verificar/reaproveitar/implementar/homologar. A marcação só é a
 ## Medição
 Distinguir respostas produzidas, aceitas, entregues, resolvidas, aguardando confirmação e transferidas. Uma resposta enviada não comprova solução. 
 Exibir denominador e escopo, excluindo grupos, origem incerta e opt-out; identificar amostras parciais. A meta de 90% só pode ser comparada com medida validada de resolução, não com taxa de mensagens respondidas.
+
+## Evidências verificadas em homologação de código
+26/12/2026 — HEAD 694fa2adc95674aefebcdd79245184c700b9b697: GitHub Actions 1.675/1.675, sem vulnerabilidades detectadas; preview Vercel READY, /api/health e /atendimento 200 e /api/atendimento/ia-audit sem sessão 403. Nenhuma homologação autenticada/ativação real está comprovada.
+- 02–03, 06–09, 25–30: contexto verificado de sintomas, fragmentos em sequência, origem/conta, correções e novo equipamento separados; interpretação documental exige modelo exato. Testes `proar-technical-dialogue.test.mjs`; áudio e OCR de mídia real ainda exigem validação própria.
+- 11, 13–14: consulta interna de cadastro e OS pelo telefone canônico, status e vínculo explícito; teste `proar-inbound-customer.test.mjs`. Não comprova titularidade; não grava novo cliente.
+- 31, 35, 41, 43, 45, 47–48: serviço/tabela autorizados, janela de horário, confirmação explícita, CAS e revalidação; testes `proar-autonomous-continuity.test.mjs`, `proar-autonomous-simulation.test.mjs`. Apenas canal original; não comprova habilitação técnica específica por equipamento nem execução em produção.
+- 81–82, 86–87: FAQ revisada, catálogo de simulações fictícias; aprendizado curado, não treinamento automático nem garantia de solução.
+- 91–92: cobertura de resposta entregue, exceções, revisão humana e agendamento comprovado em `proar-ia-coverage.test.mjs`. Ainda não mede a taxa de resolução de todos os tipos de demanda, nem todos os canais.
+- 78, 90, 93–99: painel de prontidão por número e supervisão contextual; WhatsApps adicionais continuam assistidos, sem envio autônomo. A validação de transporte ao vivo está pendente.
+- 46: alternativas de horários consultadas no ERP, sem reservar; teste de regressão novo aguardando CI. Somente próximos dias consultados e profissionais ativos; nova escolha revalida agenda, preço e endereço.
+
+A sequência avança por evidência, sem duplicar componentes já existentes. Antes da ativação, testar com número de teste autorizado, revisar permissões/consentimento e conferir entrega real; não afirmar que todo o roteiro está concluído.
