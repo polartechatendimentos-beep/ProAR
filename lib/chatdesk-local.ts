@@ -1,3 +1,4 @@
+import {attendanceTone} from "./proar-attendance-tone.ts";
 import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
 import {complaintIntent,complaintReply} from "./proar-attendance-complaint.ts";
 import {activeTechnicalChatOwner,centralTechnicalActionBlocked} from "./proar-technical-chat-owner-state.ts";
@@ -514,7 +515,11 @@ export function updateServiceIntake(previous: ServiceIntake | undefined, message
 
 // New turns in the pilot must either advance, ask one useful question, or be
 // routed to a person. Distinct exception paths prevent fake send confirmations.
-export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activatedAt: string, now = Date.now(), agendaFailed = false, appointmentHandled = false, intake?: ServiceIntake) {
+export function pilotReplyPlan(messages: ChatMessage[], eventId: string, activatedAt: string, now = Date.now(), agendaFailed = false, appointmentHandled = false, intake?: ServiceIntake,tone?:ChatCompanyProfile["tone"]) {
+ const plan=basePilotReplyPlan(messages,eventId,activatedAt,now,agendaFailed,appointmentHandled,intake);
+ return plan?attendanceTone(plan,tone,messages.find(m=>m.direction==="in"&&m.id===eventId),messages,now):null;
+}
+function basePilotReplyPlan(messages: ChatMessage[], eventId: string, activatedAt: string, now = Date.now(), agendaFailed = false, appointmentHandled = false, intake?: ServiceIntake) {
   const event = messages.find(message => message.id === eventId && message.direction === "in");
   if (!event || localTriage(event.text).optOut || Date.parse(event.at) <= Date.parse(activatedAt)) return null;
   const earlier = messages.slice(0, messages.indexOf(event));
