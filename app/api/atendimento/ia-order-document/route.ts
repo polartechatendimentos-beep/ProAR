@@ -46,6 +46,7 @@ export async function POST(request:NextRequest){
   const company={legalName:field(b.legal_name),tradeName:field(b.trade_name),cnpj:field(b.cnpj),address:field(b.address),city:field(b.city),state:field(b.state),zipCode:field(b.zip_code),phone:field(b.phone),whatsapp:field(b.whatsapp),email:field(b.email),stateRegistration:field(b.state_registration),municipalRegistration:field(b.municipal_registration),logo:parseCompanyReportLogo(b.logo_path)||undefined};
   const receipt=authorizedOrderReceipt(state,a.companyId,chat,origin,eventId,orderId,company);
   if(!receipt)return reply({error:"Relatório concluído não comprovado para este cadastro."},409);
+  if(includePhotos&&!receipt.completePhotos)return reply({error:"Há fotos fora do limite do relatório. Abra a OS para conferir o conjunto completo ou escolha a versão sem fotos."},409);
   const bytes=await renderAttendanceOrderReceipt(receipt,a.companyId,includePhotos);
   const [latest,live,currentState]=await Promise.all([readChat(a.companyId,phone,channel),verifiedWhatsAppOrigin(config,channel??"principal"),getState(request)]);
   const fresh=await currentState.json();
