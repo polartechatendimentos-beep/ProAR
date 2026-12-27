@@ -4,11 +4,14 @@ import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
+import {grantMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
+import {crmConversationOrigin} from "../lib/proar-crm-evidence.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
 import {stateSaveOutcome} from "../lib/state-save-confirmation.ts";
 const phone="5517999991234",stamp=new Date("2026-12-01T16:00Z"),caps={draft:true,convert:true};
-const incoming=(id,text,at="2026-12-01T15:00Z")=>({id,text,direction:"in",at});
+const origin={channel:"principal",instance:"fixture",accountNumber:"551721222806"};
+const incoming=(id,text,at="2026-12-01T15:00Z")=>({id,text,direction:"in",at,origin});
 const chat={companyId:"empresa-sintetica",phone,name:"Nome no WhatsApp",sector:"Comercial",stage:"Novo contato",assignee:"",revision:2,botPaused:true,optOut:false,requests:[],updatedAt:stamp.toISOString(),messages:[incoming("intro","Oi"),incoming("demand","Orçamento para instalar um ar") ]};
 const customer={id:"CLI-1",name:"Cliente QA",status:"Ativo",phone:"(17) 99999-1234"};
 const clean=()=>({customers:[customer],serviceOrders:[],moduleRecords:{},_revision:3,_companyId:chat.companyId});
@@ -61,7 +64,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0;
  let pending=0,release;const barrier=new Promise(resolve=>{release=resolve;});
  const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,
-  hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
+  hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},crmConversationOrigin,evolutionConnection:async()=>({config:{instance:"fixture"}}),verifiedWhatsAppOrigin:async()=>origin,readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
   getState:async()=>Response.json({state,canonicalCompanyId:chat.companyId}),
   putState:async request=>{
     const input=await request.json();writes++;
@@ -71,7 +74,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
   },
  };
  const route=runInNewContext(source+"\n({GET,POST})",deps);
- const request=(body,origin="https://proar.test")=>({headers:new Headers({origin,"sec-fetch-site":"same-origin"}),url:"https://proar.test/api/atendimento/crm",nextUrl:new URL("https://proar.test/api/atendimento/crm"),text:async()=>JSON.stringify(body)});
+ const request=(body,origin="https://proar.test")=>({headers:new Headers({origin,"sec-fetch-site":"same-origin","X-Proar-Company-ID":chat.companyId}),url:"https://proar.test/api/atendimento/crm",nextUrl:new URL("https://proar.test/api/atendimento/crm"),text:async()=>JSON.stringify(body)});
  const listing=await (await route.GET(request(null))).json();
  assert.equal(listing.companyId,chat.companyId);assert.equal(listing.hasMore,true);assert.equal(listing.items[0].stage,"qualified");
  const action={action:"draft",phone,key:listing.items[0].key};
@@ -85,4 +88,19 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  assert.deepEqual(result.map(r=>r.replay).sort(),[false,true]);
 });
 
-test("commercial follow-up ignores opted out contact",()=>{const created=draft();const state=approve(created,{status:"Enviado",updatedAt:"2026-11-20T12:00:00Z"});assert.equal(crmItemsForChat(state,chat,caps,stamp)[0].followUpOverdue,true);assert.equal(crmItemsForChat(state,{...chat,optOut:true},caps,stamp)[0].followUpOverdue,false);});
+test("commercial follow-up requires delivered quote, consent, active assistant, due cadence and no new inbound",()=>{const created=draft(),state=approve(created,{status:"Enviado",updatedAt:"2026-11-20T12:00:00Z"});
+ assert.equal(crmItemsForChat(state,chat,caps,stamp)[0].followUpOverdue,false);
+ const later=new Date(stamp.getTime()+3*3600000),consented=grantMarketingConsent({...chat,botPaused:false,messages:[...chat.messages,incoming("grant","Aceito receber ofertas e promoções pelo WhatsApp")]},"grant","qa",stamp.toISOString()),conversation={...consented,messages:[...consented.messages,{id:"sent",direction:"out",text:"Segue orçamento "+created.budgetId,at:stamp.toISOString(),origin,status:"accepted",deliveryStatus:"delivered",providerMessageId:"fixture"}]};
+ assert.equal(crmItemsForChat(state,conversation,caps,later)[0].followUpOverdue,true);
+ assert.equal(crmItemsForChat(state,{...conversation,botPaused:true},caps,later)[0].followUpOverdue,false);
+ assert.equal(crmItemsForChat(state,{...conversation,optOut:true},caps,later)[0].followUpOverdue,false);
+ assert.equal(crmItemsForChat(state,{...conversation,messages:[...conversation.messages,incoming("reply","Obrigado",later.toISOString())]},caps,later)[0].followUpOverdue,false);
+});
+
+test("unverified or mixed WhatsApp origin never creates or converts a CRM opportunity",()=>{
+ const legacy={...chat,messages:chat.messages.map(({origin,...m})=>m)},mixed={...chat,messages:[...chat.messages,{...incoming("other","Orçamento para higienização"),origin:{...origin,accountNumber:"5517999990000"}}]};
+ for(const c of [legacy,mixed]){assert.equal(crmItemsForChat(clean(),c,caps,stamp)[0].originVerified,false);assert.throws(()=>draft(clean(),c),/Origem física/);}
+ const created=draft(),s=approve(created);
+ const other={...chat,messages:chat.messages.map(m=>({...m,origin:{...origin,accountNumber:"5517999990000"}}))};
+ assert.throws(()=>prepareCrmAction(s,other,{action:"convert",phone,budgetId:created.budgetId},stamp),/não vinculado/);
+});

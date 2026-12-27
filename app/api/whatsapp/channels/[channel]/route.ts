@@ -1,9 +1,9 @@
 import {displayChatMessage} from "@/lib/chatdesk-local";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
-import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} from "@/lib/whatsapp-account-origin";
+import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
-import {chatAccess,readChat,changeChat,listFullVisibleChats} from "@/lib/chatdesk-store";
+import {chatAccess,readChat,changeChat,listFullVisibleChats,chatSettings} from "@/lib/chatdesk-store";
 import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig,extraConnectionState,provisionExtraConnection} from "@/lib/evolution-extra-channel";
@@ -14,6 +14,7 @@ import {evolutionRequestWithConfig,sendEvolutionTextWithConfig} from "@/lib/proa
 import {tenantSlugFromHost} from "@/lib/tenant-host";
 import {isWhatsAppContactBlocked} from "@/lib/whatsapp-channel-optout";
 import {readChannelProfile,saveChannelProfile} from "@/lib/whatsapp-channel-profile-store";
+import {pinnedChannelPilot} from "@/lib/whatsapp-channel-profile";
 import {completeChatSend} from "@/lib/chatdesk-delivery";
 
 export const runtime="nodejs";
@@ -73,15 +74,35 @@ export async function POST(request:NextRequest,context:Context){
     const body=JSON.parse(raw);
     if(!body||typeof body!=="object"||Array.isArray(body))return reply({error:"Solicitação inválida."},400);
     await assertActiveWhatsAppCompany(access.companyId);
+    if(body.action==="assistantPilot"){
+      if(!access.actor.admin||request.headers.get("X-Proar-Company-ID")!==access.companyId||typeof body.enabled!=="boolean")return reply({error:"Somente a gestão configura o piloto."},403);
+      const profile=await readChannelProfile(access.companyId,channel);
+      if(body.revision!==profile.revision)return reply({error:"Configuração mudou. Atualize."},409);
+      if(!body.enabled)return reply({profile:await saveChannelProfile(access.companyId,channel,profile,null),message:"Piloto pausado."});
+      const settings=await chatSettings(access.companyId),config=extraEvolutionConfig(access.companyId,channel);
+      if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||settings.companyId!==access.companyId||!settings.botEnabled||!settings.botActivatedAt||!settings.botTestPhone||!config)return reply({error:"Piloto indisponível: configure o número de teste, a IA e a autorização operacional."},409);
+      const origin=await verifiedWhatsAppOrigin(config,channel);
+      if(!origin.accountNumber||origin.accountNumber!==body.expectedAccountNumber)return reply({error:"Confirme o número real deste WhatsApp."},409);
+      return reply({profile:await saveChannelProfile(access.companyId,channel,profile,{accountNumber:origin.accountNumber,instance:origin.instance,activatedAt:new Date().toISOString()}),message:"Piloto restrito salvo. Somente novas mensagens do número de teste."});
+    }
     if(body.action==="profile"){
       if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
       return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
     }
-    if(["claim","transfer","stage","note","markAnswered","pinChat","unpinChat","readChat","unreadChat"].includes(body.action)){
+    if(["claim","transfer","stage","note","markAnswered","pinChat","unpinChat","readChat","unreadChat","bot"].includes(body.action)){
       if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
+      let releaseOrigin:Awaited<ReturnType<typeof verifiedWhatsAppOrigin>>|undefined;
+      if(body.action==="bot"&&body.paused===false){
+        if(!access.actor.admin||request.headers.get("X-Proar-Company-ID")!==access.companyId)return reply({error:"Somente a gestão libera o piloto."},403);
+        const settings=await chatSettings(access.companyId),profile=await readChannelProfile(access.companyId,channel),config=extraEvolutionConfig(access.companyId,channel);
+        if(!config||!profile.assistantPilot)return reply({error:"Piloto não configurado."},409);
+        releaseOrigin=await verifiedWhatsAppOrigin(config,channel);
+        if(releaseOrigin.accountNumber!==body.expectedAccountNumber||!pinnedChannelPilot(profile,releaseOrigin,settings,body.phone,new Date().toISOString(),process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"))return reply({error:"Este contato não está autorizado no piloto."},409);
+      }
       const result=await changeChat(access.companyId,body.phone,current=>{
         if(!current)throw new Error("Atendimento indisponível.");
-        const command=applyChatCommand(current,access.actor,{action:body.action,requestId:body.requestId,text:body.text,sector:body.sector,stage:body.stage,inboundId:body.inboundId},new Date().toISOString());
+        if(releaseOrigin&&(!originMatchesChat(current,releaseOrigin)||hasLegacyWhatsAppHistory(current)||current.optOut))throw new Error("Histórico ou autorização não comprovados.");
+        const command=applyChatCommand(current,access.actor,{action:body.action,requestId:body.requestId,text:body.text,sector:body.sector,stage:body.stage,inboundId:body.inboundId,paused:body.paused},new Date().toISOString());
         return command.replay?null:command.chat;
       },channel);
       return reply({saved:result.changed});

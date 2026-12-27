@@ -26,7 +26,7 @@ test("reject duplicates, individualized data, prices, diagnosis, guarantees and 
  assert.deepEqual(clean,row);
 });
 const account="551721222806",origin={channel:"principal",instance:"fixture",accountNumber:account};
-const messages=[{id:"in",direction:"in",text:"Vocês fazem PMOC?",at:"2026-12-26T20:00:00Z",origin},{id:"out",direction:"out",actor:"operador",text:row.answer,status:"accepted",at:"2026-12-26T20:00:05Z",origin}];
+const messages=[{id:"in",direction:"in",text:"Vocês fazem PMOC?",at:"2026-12-26T20:00:00Z",origin},{id:"out",direction:"out",actor:"operador",text:row.answer,status:"accepted",providerMessageId:"fixture-human",at:"2026-12-26T20:00:05Z",origin}];
 test("only completed verified human replies can be reviewed; no copy into stored knowledge",()=>{
  const chat={stage:"Concluído",companyId:"tenant-a",messages,channelId:"principal",optOut:false};
  assert.equal(reviewableLearningExamples(chat,account).length,1);

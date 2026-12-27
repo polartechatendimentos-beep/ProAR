@@ -1,7 +1,12 @@
 import type {ChatConversation,ChatMessage} from "./chatdesk-local.ts";
 export const learningTopics=["Serviços","Região","Expediente","Como solicitar"] as const;
 export type LearningTopic=typeof learningTopics[number];
-export type LearnedFaq={id:string;topic:LearningTopic;question:string;answer:string;enabled:boolean};
+export type FaqReview={version:number;reviewedAt:string;reviewedBy:string;fingerprint:string};
+export type LearnedFaq={id:string;topic:LearningTopic;question:string;answer:string;enabled:boolean;review?:FaqReview;reviewRequested?:boolean};
+/** Deterministic content identifier for change detection, not an auth token. */
+export function faqFingerprint(row:Pick<LearnedFaq,"id"|"topic"|"question"|"answer">){let h=2166136261;for(const char of JSON.stringify([row.id,row.topic,row.question,row.answer])){h^=char.charCodeAt(0);h=Math.imul(h,16777619);}return (h>>>0).toString(16).padStart(8,"0");}
+export function faqReviewFresh(row:LearnedFaq,now=Date.now()){const r=row.review,at=Date.parse(r?.reviewedAt||"");return Boolean(r&&Number.isSafeInteger(r.version)&&r.version>0&&r.reviewedBy&&r.fingerprint===faqFingerprint(row)&&Number.isFinite(at)&&at<=now&&now-at<=90*86400000);}
+
 export const learningQuestion=(value:string)=>value.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[!?.,;:]+$/g,"").replace(/\s+/g," ").trim();
 const sensitive=/\b(?:cpf|cnpj|rg|cep|senha|token|chave pix|boleto|cartao|conta bancaria|processo judicial|prontuario|endereco|rua|avenida|telefone|whatsapp|e-mail|email)\b|@|https?:|www\.|(?:\d[\s().-]*){7,}/i;
 const risky=/\b(?:preco|valor|quanto|desconto|parcelas?|pagamento|garantia|diagnostico|codigo de erro|falha|vazament[oa]|capacitor|compressor|sensor|recarregar|recarga|solda|disjuntor|garantimos|prometemos|confirmad[oa]|reservad[oa]|agendad[oa]|protocolo|ordem de servico|medicamento|paciente)\b|r\$|\b\d+\s*reais\b/i;
@@ -29,30 +34,33 @@ export function validateLearnedFaqs(value:unknown):LearnedFaq[]{
   if(!allowedQuestion[topic].test(normalized)||questions.has(normalized))throw Error("Cadastre uma pergunta geral inédita da categoria escolhida.");
   ids.add(v.id);questions.add(normalized);
   // Explicitly drop all extra source metadata and raw message fields.
-  return {id:v.id,topic,question,answer,enabled:v.enabled};
+  const review=v.review as FaqReview|undefined;
+  const metadata=review&&Number.isSafeInteger(review.version)&&review.version>0&&typeof review.reviewedAt==="string"&&Number.isFinite(Date.parse(review.reviewedAt))&&typeof review.reviewedBy==="string"&&review.reviewedBy.length<=100&&/^[a-f0-9]{8}$/.test(review.fingerprint)?{version:review.version,reviewedAt:review.reviewedAt,reviewedBy:review.reviewedBy,fingerprint:review.fingerprint}:undefined;
+  return {id:v.id,topic,question,answer,enabled:v.enabled,...(metadata?{review:metadata}:{})};
  });
 }
-export function learnedFaqReply(rows:readonly LearnedFaq[]|undefined,text:string){
+export function learnedFaqReply(rows:readonly LearnedFaq[]|undefined,text:string,requireReview=false,now=Date.now()){
  const normalized=learningQuestion(text);
  if(!normalized||sensitive.test(normalized)||risky.test(normalized))return null;
  const match=rows?.filter(row=>row.enabled&&learningQuestion(row.question)===normalized);
- if(match?.length!==1)return null;
+ if(match?.length!==1||requireReview&&!faqReviewFresh(match[0],now))return null;
  // Revalidate before use as a plain-text answer, never as instructions or tools.
- try{const [row]=validateLearnedFaqs(match);return {key:"aprendizado:"+row.id,reply:row.answer};}catch{return null;}
+ try{const [row]=validateLearnedFaqs(match);return {key:"aprendizado:"+row.id+(requireReview&&row.review?":v"+row.review.version:""),reply:row.answer};}catch{return null;}
 }
-function matchingOrigin(m:ChatMessage,account:string,instance:string){
- return !m.hiddenLocally&&!m.editedAt&&!m.mediaKind&&m.origin?.channel==="principal"&&m.origin.accountNumber===account&&m.origin.instance===instance;
+function matchingOrigin(m:ChatMessage,account:string,instance:string,channel:string){
+ return !m.hiddenLocally&&!m.editedAt&&!m.mediaKind&&m.origin?.channel===channel&&m.origin.accountNumber===account&&m.origin.instance===instance;
 }
 /** Only a review aid inside an already-open, resolved conversation. No automatic
  * export, storage, training, or reuse of the customer's message. */
 export function reviewableLearningExamples(chat:ChatConversation,account:string){
- if(chat.stage!=="Concluído"||chat.optOut||!account||(chat.channelId??"principal")!=="principal")return [];
+ if(chat.stage!=="Concluído"||chat.optOut||!account)return [];
+ const channel=chat.channelId??"principal";
  const messages=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),last=messages.at(-1),instance=last?.origin?.instance;
  if(!last||!instance||last.origin?.accountNumber!==account)return [];
  const result:{id:string;question:string;answer:string;at:string}[]=[];
  for(let i=messages.length-1;i>0&&result.length<3;i--){
   const answer=messages[i],question=messages[i-1];
-  if(answer.direction!=="out"||question.direction!=="in"||!answer.actor||/assistente|assistant|bot|automacao|automático|proar ia/i.test(answer.actor)||answer.assistantReplyKey||answer.status!=="accepted"||answer.deliveryStatus==="failed"||!matchingOrigin(answer,account,instance)||!matchingOrigin(question,account,instance))continue;
+  if(answer.direction!=="out"||question.direction!=="in"||!answer.actor||/assistente|assistant|bot|automacao|automático|proar ia/i.test(answer.actor)||answer.assistantReplyKey||answer.status!=="accepted"||!answer.providerMessageId||answer.deliveryStatus==="failed"||!matchingOrigin(answer,account,instance,channel)||!matchingOrigin(question,account,instance,channel))continue;
   if(answer.replyToId&&answer.replyToId!==question.id&&answer.replyToId!==question.providerMessageId)continue;
   const delay=Date.parse(answer.at)-Date.parse(question.at);
   if(!Number.isFinite(delay)||delay<0||delay>24*60*60_000||!question.text.trim()||!answer.text.trim())continue;

@@ -1,19 +1,25 @@
 "use client";
 
 import {useState} from "react";
+import {faqReviewFresh,learnedFaqReply} from "@/lib/proar-attendance-learning";
 import {defaultChatCompanyProfile,profileDepartments,profileTones,type ChatCompanyProfile} from "@/lib/chatdesk-company-profile";
 import styles from "./workspace.module.css";
+import {commercialPaymentMethods,type CommercialPaymentPolicy} from "@/lib/proar-commercial-payment-policy";
+import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "@/lib/pdv-price-tables";
 
 const toneLabels={direto:"Direto",acolhedor:"Acolhedor",formal:"Formal"};
 
 export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyProfile;onChange:(profile:ChatCompanyProfile)=>void}){
   const profile=value??defaultChatCompanyProfile();
   const [catalog,setCatalog]=useState(()=>profile.catalog.join("\n"));
+  const [simulation,setSimulation]=useState("");
+  const simulated=simulation.trim()?learnedFaqReply(profile.learnedFaqs,simulation,profile.knowledgeGovernance===true):null;
   return <fieldset className={styles.replyEditor} aria-label="Perfil de atendimento da empresa">
     <legend>Perfil de atendimento da empresa</legend>
     <p>Estas informações são utilizadas nas respostas desta empresa. Mantenha os dados do catálogo atualizados, sem cadastrar dados de clientes neste perfil.</p>
     <label><input type="checkbox" checked={profile.welcomeMenu===true} onChange={event=>onChange({...profile,welcomeMenu:event.target.checked})}/> Mostrar menu de boas-vindas no WhatsApp</label>
     <small>Oferece Insumos, Venda, Manutenção, Financeiro e Outros assuntos em novos contatos que começam com uma saudação. Respostas em texto livre continuam funcionando. Requer o assistente geral ativo.</small>
+    <details><summary>Leitura de anexos com IA · piloto</summary><label><input type="checkbox" checked={profile.audioTranscriptionEnabled===true} onChange={e=>onChange({...profile,audioTranscriptionEnabled:e.target.checked})}/> Permitir transcrição revisada de áudio</label><label><input type="checkbox" checked={profile.photoLabelEnabled===true} onChange={e=>onChange({...profile,photoLabelEnabled:e.target.checked})}/> Permitir leitura revisada de etiquetas e visores</label><small>Requer liberação do ambiente, chave própria validada e autorização por anexo. A análise não responde, agenda ou grava dados do ERP sozinha.</small></details>
     <label>Tom de voz<select value={profile.tone} onChange={event=>{
       const tone=profileTones.find(item=>item===event.target.value);
       if(tone)onChange({...profile,tone});
@@ -26,6 +32,23 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
     <small>Até 20 serviços. Não inclua preços, garantias ou promessas de prazo nesses nomes.</small>
     <label>Link de avaliação no Google (opcional)<input type="url" inputMode="url" value={profile.googleReviewUrl??""} maxLength={300} placeholder="https://g.page/r/..." onChange={event=>onChange({...profile,googleReviewUrl:event.target.value})}/></label>
     <small>Depois de responder à pesquisa da OS, todo cliente vê um convite opcional para avaliar no Google, qualquer que seja a nota. Copie o link em Perfil da Empresa no Google → Pedir avaliações.</small>
+    <details aria-label="Condições comerciais do atendimento">
+      <summary>Condições de pagamento por tabela</summary>
+      <p>Cadastre somente condições autorizadas. Sem condição ativa, o assistente não oferece parcelamento. O total inclui o acréscimo cadastrado; não registra pagamento.</p>
+      {(profile.commercialPaymentPolicies??[]).map((row,index)=>{
+        const update=(patch:Partial<CommercialPaymentPolicy>)=>onChange({...profile,commercialPaymentPolicies:(profile.commercialPaymentPolicies??[]).map((item,i)=>i===index?{...item,...patch}:item)});
+        return <article key={index} className={styles.routingReview}>
+          <label>Tabela<select value={row.table} onChange={e=>update({table:e.target.value as BudgetPriceTable,enabled:false})}>{BUDGET_PRICE_TABLES.map(t=><option key={t}>{t}</option>)}</select></label>
+          <label>Forma<select value={row.method} onChange={e=>update({method:e.target.value as CommercialPaymentPolicy["method"],installments:1,enabled:false})}>{commercialPaymentMethods.map(m=><option key={m}>{m}</option>)}</select></label>
+          <label>Parcelas<input type="number" min={1} max={row.method==="Cartão de crédito"?24:1} value={Number.isFinite(row.installments)?row.installments:""} onChange={e=>update({installments:e.target.valueAsNumber,enabled:false})}/></label>
+          <label>Acréscimo sobre a cotação (%)<input type="number" min={0} max={50} step={0.01} value={Number.isFinite(row.adjustmentBps)?row.adjustmentBps/100:""} onChange={e=>update({adjustmentBps:Math.round(e.target.valueAsNumber*100),enabled:false})}/></label>
+          <label><input type="checkbox" checked={row.enabled} onChange={e=>update({enabled:e.target.checked})}/> Autorizar esta condição para cotações</label>
+          <button type="button" onClick={()=>onChange({...profile,commercialPaymentPolicies:(profile.commercialPaymentPolicies??[]).filter((_,i)=>i!==index)})}>Remover condição</button>
+        </article>;
+      })}
+      <button type="button" disabled={(profile.commercialPaymentPolicies?.length??0)>=30} onClick={()=>onChange({...profile,commercialPaymentPolicies:[...(profile.commercialPaymentPolicies??[]),{table:"Padrão",method:"PIX",installments:1,adjustmentBps:0,enabled:false}]})}>Adicionar condição</button>
+      <small>Somente cartão de crédito tem parcelamento neste recurso inicial. Não oferece prazo do boleto ou transferência sem verificação adicional. Salve a configuração para aplicar.</small>
+    </details>
     <section aria-label="Encaminhamento técnico por WhatsApp">
       <h3>Responsáveis técnicos</h3><small>Quando a IA encaminhar um caso, os responsáveis poderão receber um aviso com acesso à conversa na Central. As respostas ao cliente continuam no número original.</small>
       {(profile.technicalRecipients??[]).map((row,index)=><article className={styles.routingReview} key={index}>
@@ -41,9 +64,10 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
       <h3>Aprendizado revisado <span className={styles.badge}>{profile.learnedFaqs?.length||0}/50</span></h3>
       <p>Respostas gerais criadas a partir de conversas concluídas e revisadas pela administração. A IA só utiliza uma correspondência exata e não executa operações por estas regras.</p>
       {!profile.learnedFaqs?.length?<small>Nenhuma resposta revisada. Abra um atendimento concluído, na aba Assistente, e selecione Aprender com esta conversa.</small>:profile.learnedFaqs.map(row=><article key={row.id} className={styles.routingReview}>
-        <small>{row.topic} · {row.enabled?"Ativa ao salvar":"Pausada"}</small><strong>{row.question}</strong><p>{row.answer}</p>
-        <div className={styles.actions}><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,enabled:!item.enabled}:item)})}>{row.enabled?"Pausar":"Ativar"}</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.filter(item=>item.id!==row.id)})}>Remover</button></div>
+        <small>{row.topic} · {!row.enabled?"Pausada":row.reviewRequested?"Revisão ao salvar":faqReviewFresh(row)?"Revisada":"Revisão necessária"}</small>{row.review&&<small>Versão {row.review.version} · {new Date(row.review.reviewedAt).toLocaleDateString("pt-BR")} · {row.review.reviewedBy}</small>}<strong>{row.question}</strong><p>{row.answer}</p>
+        <div className={styles.actions}><button type="button" onClick={()=>{if(window.confirm("Conferiu que esta resposta continua correta e sem dados pessoais?"))onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,reviewRequested:true}:item)});}}>Confirmar revisão</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,enabled:!item.enabled}:item)})}>{row.enabled?"Pausar":"Ativar"}</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.filter(item=>item.id!==row.id)})}>Remover</button></div>
       </article>)}
+      <label>Simular pergunta da base<input value={simulation} maxLength={140} onChange={e=>setSimulation(e.target.value)} placeholder="Digite uma pergunta geral"/></label>{simulation&&<p role="status">{simulated?"Correspondência exata: "+simulated.reply:"Sem resposta revisada compatível. A IA deve conferir os dados ou encaminhar."}</p>}<small>Simulação local; não altera nem envia mensagens. Revise novamente a cada 90 dias.</small>{!!profile.knowledgeHistory?.length&&<details><summary>Histórico de revisões ({profile.knowledgeHistory.length})</summary>{profile.knowledgeHistory.slice(-10).reverse().map((e,i)=><p key={e.id+":"+e.at+":"+i}>{e.action==="added"?"Adicionada":e.action==="changed"?"Alterada":e.action==="reconfirmed"?"Revalidada":e.action==="paused"?"Pausada":e.action==="enabled"?"Ativada":"Removida"} · v{e.version} · {e.by} · {new Date(e.at).toLocaleString("pt-BR")}</p>)}</details>}
       <small>As mudanças só têm efeito após salvar a configuração.</small>
     </section>
     <div role="group" aria-label="Setores para triagem automática">

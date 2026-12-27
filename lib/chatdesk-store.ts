@@ -1,4 +1,6 @@
+import {cancelObsoleteQuoteReview} from "./proar-crm-review-task";
 import {validateAutonomousConfig} from "./proar-autonomous-config";
+import {mergeKnowledgeReview} from "./proar-knowledge-governance";
 import { validateServiceLevel } from "./chatdesk-service-level";
 import { channelChatPrefix, type AdditionalWhatsAppChannel } from "./whatsapp-channel-identity";
 import { validateChatCompanyProfile } from "./chatdesk-company-profile";
@@ -55,8 +57,9 @@ export async function changeChat(companyId: string, phone: string, transform: (c
   const db = await chatDb(companyId);
   for (let attempt = 0; attempt < 4; attempt++) {
     const previous = await readChat(companyId, phone, channel);
-    const next = transform(previous);
-    if (!next) return { chat: previous, changed: false };
+    const proposed = transform(previous);
+    if (!proposed) return { chat: previous, changed: false };
+    const next = cancelObsoleteQuoteReview(proposed);
     if (next.companyId !== companyId || next.phone !== phone || next.channelId !== channel) throw new Error("Atendimento inválido.");
     next.revision = (previous?.revision || 0) + 1;
     const result = await commitJsonState(databaseFetch, db.url, tenantHeaders(db.key), chatRecordId(companyId, phone, channel), previous as unknown as Record<string, unknown> | null, next as unknown as Record<string, unknown>);
@@ -91,7 +94,7 @@ export async function chatSettings(companyId: string): Promise<LocalChatSettings
   if (companies[0]?.id !== companyId) throw new Error("Empresa não identificada.");
   return { companyId, revision: 0, botEnabled: false, companyName: String(companies[0].trade_name || companies[0].legal_name || "").slice(0, 100), greeting: "", quickReplies: defaultChatQuickReplies, flows: [] };
 }
-export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown; serviceLevel?: unknown; autonomous?:unknown }) {
+export async function saveChatSettings(companyId: string, input: { revision: number; botEnabled: boolean; botTestPhone?: unknown; companyName: string; greeting: string; quickReplies?: ChatQuickReply[]; flows?: unknown; businessHours?: unknown; followUp?: unknown; profile?: unknown; serviceLevel?: unknown; autonomous?:unknown },reviewer?:string) {
   await assertActiveWhatsAppCompany(companyId);
   const db = await chatDb(companyId);
   const previous = await chatSettings(companyId);
@@ -114,7 +117,13 @@ export async function saveChatSettings(companyId: string, input: { revision: num
   const followUpEnabled=opt.enabled===true && Boolean(botTestPhone) && businessHours.length>0;
   const followUp={enabled:followUpEnabled,delayMinutes,enabledAt:followUpEnabled
     ? (previous.followUp?.enabled && previous.followUp.enabledAt && previous.botTestPhone===botTestPhone ? previous.followUp.enabledAt : new Date().toISOString()) : ""};
-  const profile = input.profile===undefined ? previous.profile : validateChatCompanyProfile(input.profile);
+  let profile = input.profile===undefined ? previous.profile : validateChatCompanyProfile(input.profile);
+  if(profile&&input.profile!==undefined&&reviewer){
+    const requested=(input.profile as {learnedFaqs?:Array<{id?:unknown;reviewRequested?:unknown}>}).learnedFaqs;
+    const ids=Array.isArray(requested)?requested.filter(r=>r&&r.reviewRequested===true&&typeof r.id==="string").map(r=>String(r.id)):[];
+    const learned=mergeKnowledgeReview(previous.profile?.learnedFaqs??[],profile.learnedFaqs??[],previous.profile?.knowledgeHistory??[],ids,reviewer);
+    profile={...profile,learnedFaqs:learned.rows,knowledgeGovernance:true,knowledgeHistory:learned.history};
+  }
   const serviceLevel = input.serviceLevel===undefined ? previous.serviceLevel : validateServiceLevel(input.serviceLevel);
   const autonomous = validateAutonomousConfig(input.autonomous===undefined?previous.autonomous:input.autonomous);
   const payload = { companyId, autonomous, ...(profile ? {profile} : {}), ...(serviceLevel ? {serviceLevel} : {}), revision: previous.revision + 1, botEnabled, botActivatedAt, botTestPhone, businessHours, followUp, companyName: String(input.companyName || "").trim().slice(0, 100), greeting: String(input.greeting || "").trim().slice(0, 500), quickReplies: validateChatQuickReplies(input.quickReplies === undefined ? previous.quickReplies || defaultChatQuickReplies : input.quickReplies), flows: validateChatAutomationFlows(input.flows === undefined ? previous.flows || [] : input.flows) };

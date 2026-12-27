@@ -6,7 +6,7 @@ const account="551721222806",phone="5517999990000",companyId="simulation-only",a
 const origin={channel:"principal",instance:"simulation-only",accountNumber:account},start=Date.parse("2026-12-26T20:00:00Z");
 const now=(offset=0)=>new Date(start+offset*1000);
 const service={id:"S1",name:"HIGIENIZAÇÃO 12.000 BTUS",value:180,status:"Ativo",estimatedMinutes:60};
-const fixture=()=>({state:{customers:[{id:"C1",name:"CLIENTE FICTÍCIO",phone,address,status:"Ativo"}],serviceOrders:[],moduleRecords:{Serviços:[{...service}],Funcionários:[{id:"T1",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00"}]}},settings:{companyId,revision:1,companyName:"Simulação",greeting:"",botEnabled:true,botActivatedAt:now().toISOString(),autonomous:{enabled:true,bookingEnabled:true,table:"Padrão",serviceIds:["S1"]},businessHours:[1,2,3,4,5].map(day=>({day,opens:"08:00",closes:"16:00"}))},chat:{companyId,phone,name:"CLIENTE FICTÍCIO",sector:"Comercial",stage:"Novo contato",assignee:"",revision:1,botPaused:false,optOut:false,messages:[],requests:[],updatedAt:now().toISOString()}});
+const fixture=()=>({state:{customers:[{id:"C1",name:"CLIENTE FICTÍCIO",phone,address,status:"Ativo"}],serviceOrders:[],moduleRecords:{Serviços:[{...service}],Funcionários:[{id:"T1",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00",serviceCompetencies:["Higienização"]}]}},settings:{companyId,revision:1,companyName:"Simulação",greeting:"",botEnabled:true,botActivatedAt:now().toISOString(),autonomous:{enabled:true,bookingEnabled:true,table:"Padrão",serviceIds:["S1"],serviceQualifications:[{serviceId:"S1",serviceType:"Higienização"}]},businessHours:[1,2,3,4,5].map(day=>({day,opens:"08:00",closes:"16:00"}))},chat:{companyId,phone,name:"CLIENTE FICTÍCIO",sector:"Comercial",stage:"Novo contato",assignee:"",revision:1,botPaused:false,optOut:false,messages:[],requests:[],updatedAt:now().toISOString()}});
 function inbound(f,id,text,seconds,extra={}){
  f.chat.messages.push({id,direction:"in",text,at:now(seconds).toISOString(),origin,...extra});
  return planAutonomousReply(f.state,f.settings,f.chat,id,account,now(seconds));
@@ -93,7 +93,7 @@ test("legacy UUID and natural confirmation both require accepted reply and sourc
 test("same id with altered terms is not the offer that the customer confirmed",()=>{
  const f=fixture(),p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
  assert.ok(sameAutonomousOffer(structuredClone(p.offer),p.offer));
- for(const [key,value] of Object.entries({price:181,address:"Outro local",duration:120,date:"2026-12-29",time:"09:00",employeeId:"T2",serviceId:"S2",service:"Outro Serviço",table:"Empresas",sourceEventId:"another",instance:"another",accountNumber:"5517999998888",customerId:"C2",expiresAt:p.offer.expiresAt+1000})){
+ for(const [key,value] of Object.entries({price:181,address:"Outro local",duration:120,date:"2026-12-29",time:"09:00",employeeId:"T2",serviceId:"S2",service:"Outro Serviço",table:"Empresas",serviceType:"Manutenção corretiva",sourceEventId:"another",instance:"another",accountNumber:"5517999998888",customerId:"C2",expiresAt:p.offer.expiresAt+1000})){
   assert.equal(sameAutonomousOffer({...p.offer,[key]:value},p.offer),false,key);
  }
 });
@@ -214,4 +214,140 @@ test("numbered alternative choice selects a fresh offer, not a confirmed booking
  }
  f.chat=structuredClone(before);
  assert.equal(inbound(f,"b","1",1202),null);
+});
+
+test("automated scheduling requires explicit service mapping and a qualified available employee",()=>{
+ const request="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ const unmapped=fixture();delete unmapped.settings.autonomous.serviceQualifications;
+ const pending=inbound(unmapped,"a",request,0);assert.equal(pending.key,"proar-ia:competency-review");assert.equal(pending.handoff,true);assert.equal(pending.offer,undefined);
+ const quote=fixture();delete quote.settings.autonomous.serviceQualifications;
+ assert.equal(inbound(quote,"a","Qual o valor de higienização 12.000 BTUs?",0).key,"proar-ia:price");
+ const f=fixture();
+ f.state.moduleRecords["Funcionários"].push({id:"T2",name:"AAA NÃO QUALIFICADO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00",serviceCompetencies:["Instalação / infraestrutura"]});
+ const p=inbound(f,"a",request,0);assert.equal(p.offer.employeeId,"T1");assert.equal(p.offer.serviceType,"Higienização");
+ accepted(f,"a",p,1);inbound(f,"b","Confirmo",2);
+ f.state.moduleRecords["Funcionários"][0].serviceCompetencies=[];
+ assert.throws(()=>prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,p.offer,now(2)),/Competência do técnico/);
+ assert.equal(f.state.serviceOrders.length,0);
+ const g=fixture();const q=inbound(g,"a",request,0);accepted(g,"a",q,1);inbound(g,"b","Confirmo",2);
+ g.settings.autonomous.serviceQualifications=[{serviceId:"S1",serviceType:"Instalação / infraestrutura"}];
+ assert.throws(()=>prepareConfirmedAutonomousBooking(g.state,g.settings,g.chat,q.offer,now(2)),/Competência exigida/);
+ assert.equal(g.state.serviceOrders.length,0);
+});
+test("missing capability and duplicate employee identity do not silently assign technicians",()=>{
+ const request="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ for(const change of ["empty","wrong","duplicate"]){const f=fixture(),staff=f.state.moduleRecords["Funcionários"];
+  if(change==="empty")staff[0].serviceCompetencies=[];
+  if(change==="wrong")staff[0].serviceCompetencies=["Manutenção corretiva"];
+  if(change==="duplicate")staff.push({...staff[0],id:"DUPLICATE"});
+  const result=inbound(f,"a",request,0);assert.equal(result.offer,undefined);assert.equal(result.key,"proar-ia:no-slot");
+ }
+});
+
+function rescheduleFixture(){
+ const f=fixture();
+ const old=inbound(f,"first","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"first",old,1);inbound(f,"first-confirm","Confirmo",2);
+ const prepared=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,old.offer,now(2));
+ f.state=prepared.next;f.chat.orderId=prepared.record.id;
+ f.chat.messages.push({id:"local:first-confirm",direction:"out",actor:"local-assistant",assistantReplyKey:"proar-ia:booked",status:"accepted",text:"Agendamento confirmado.",at:now(3).toISOString(),origin});
+ delete f.chat.autonomousOffer;
+ f.settings.autonomous.rescheduleEnabled=true;
+ return {f,orderId:prepared.record.id,request:"REAGENDAR "+prepared.record.id+" | 29/12/2026 | 10:00 | "+address};
+}
+test("reschedule pilot offers a new slot only for exact existing booking and confirms the same OS once",()=>{
+ const {f,orderId,request}=rescheduleFixture(),before=structuredClone(f.state);
+ const plan=inbound(f,"move",request,4);
+ assert.equal(plan.key,"proar-ia:offer");assert.equal(plan.offer.kind,"reschedule");assert.equal(plan.offer.orderId,orderId);assert.match(plan.reply,/CONFIRMO O REAGENDAMENTO/);assert.deepEqual(f.state,before);
+ accepted(f,"move",plan,5);inbound(f,"move-confirm","Confirmo o reagendamento",6);
+ const offer=confirmedOffer(f.chat,"move-confirm",account,now(6));
+ assert.ok(offer);assert.equal(offer.kind,"reschedule");
+ const changed=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,offer,now(6));
+ assert.equal(changed.next.serviceOrders.length,1);assert.equal(changed.record.id,orderId);assert.equal(changed.record.date,"2026-12-29");assert.equal(changed.record.time,"10:00");assert.equal(changed.record.total,before.serviceOrders[0].total);assert.equal(changed.record.customerId,before.serviceOrders[0].customerId);assert.deepEqual(f.state,before);
+ assert.equal(prepareConfirmedAutonomousBooking(changed.next,f.settings,f.chat,offer,now(7)).replay,true);
+ assert.equal(persistedAutonomousBooking(changed.next.serviceOrders,offer).id,orderId);
+ const native=prepareOperationalState(f.state,changed.next,{username:"proar-ia",displayName:"ProAR IA",can:permission=>permission==="os.editar"},now(6).toISOString());
+ assert.equal(native.serviceOrders.length,1);assert.equal(persistedAutonomousBooking(native.serviceOrders,offer)?.id,orderId);
+});
+test("rescheduling is off by default and blocks wrong address, changed original OS or disabled pilot",()=>{
+ const disabled=rescheduleFixture();delete disabled.f.settings.autonomous.rescheduleEnabled;assert.equal(inbound(disabled.f,"move",disabled.request,4),null);
+ const wrong=rescheduleFixture();assert.equal(inbound(wrong.f,"move",wrong.request.replace(address,"Outro endereço 555"),4).handoff,true);
+ const stale=rescheduleFixture(),p=inbound(stale.f,"move",stale.request,4);accepted(stale.f,"move",p,5);inbound(stale.f,"move-confirm","Confirmo o reagendamento",6);
+ stale.f.state.serviceOrders[0].time="09:00";
+ assert.throws(()=>prepareConfirmedAutonomousBooking(stale.f.state,stale.f.settings,stale.f.chat,p.offer,now(6)),/OS original mudou/);
+ assert.equal(stale.f.state.serviceOrders.length,1);
+});
+
+test("waitlist requires an explicit response to accepted same-account offer; no OS or duplicate task",()=>{
+ const make=()=>{
+  const f=fixture();f.settings.autonomous.waitlistEnabled=true;
+  f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+  const p=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);
+  assert.equal(p.key,"proar-ia:no-slot");assert.match(p.reply,/QUERO ENTRAR NA LISTA DE ESPERA/);accepted(f,"a",p,1);return f;
+ };
+ const f=make(),p=inbound(f,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);
+ assert.equal(p.key,"proar-ia:waitlist");assert.equal(p.waitlistTask.sourceRule,"agenda-waitlist");assert.match(p.waitlistTask.note,/28\/12\/2026 às 08:00/);assert.equal(f.state.serviceOrders.length,1);assert.equal(p.offer,undefined);
+ for(const invalid of ["sim","QUERO ENTRAR NA LISTA DE ESPERA"]){
+  const g=make();if(invalid.startsWith("QUERO"))g.chat.messages.at(-1).origin={...origin,accountNumber:"5517999998888"};
+  assert.ok(!inbound(g,"b",invalid,2)?.waitlistTask);
+ }
+ const h=make();h.settings.autonomous.waitlistEnabled=false;assert.ok(!inbound(h,"b","QUERO ENTRAR NA LISTA DE ESPERA",2)?.waitlistTask);
+ const i=make();i.chat.followUpTask=p.waitlistTask;assert.equal(inbound(i,"b","QUERO ENTRAR NA LISTA DE ESPERA",2).key,"proar-ia:waitlist-review");
+ const j=make();j.state.serviceOrders=[];const offer=inbound(j,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);assert.equal(offer.key,"proar-ia:offer");assert.equal(offer.waitlistTask,undefined);
+});
+
+test("additional account price, exact offer and ERP proof remain isolated; default planner cannot reply on extra channel",()=>{
+ const f=fixture(),extraOrigin={...origin,channel:"2",instance:"fixture-extra"},text="Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address;
+ f.chat.channelId="2";f.settings.botTestPhone=phone;
+ f.chat.messages.push({id:"a",direction:"in",text,at:now(1).toISOString(),origin:extraOrigin});
+ assert.equal(planAutonomousReply(f.state,f.settings,f.chat,"a",account,now(1)),null);
+ const p=planAutonomousReply(f.state,f.settings,f.chat,"a",account,now(1),"2");
+ assert.equal(p.key,"proar-ia:offer");assert.equal(p.offer.channel,"2");
+ accepted(f,"a",p,2,{origin:extraOrigin});
+ f.chat.messages.push({id:"b",direction:"in",text:"Confirmo o agendamento",at:now(3).toISOString(),origin:extraOrigin});
+ const valid=confirmedOffer(f.chat,"b",account,now(3));assert.equal(valid.id,p.offer.id);
+ const prepared=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,valid,now(3));
+ assert.equal(prepared.record.autonomousOriginChannel,"2");assert.equal(prepared.record.autonomousOriginAccount,account);assert.equal(prepared.record.autonomousOriginInstance,"fixture-extra");
+ assert.ok(persistedAutonomousBooking(prepared.next.serviceOrders,valid));assert.equal(persistedAutonomousBooking(prepared.next.serviceOrders,{...valid,channel:"3"}),null);
+ assert.equal(sameAutonomousOffer(valid,{...valid,channel:"3"}),false);
+ const wrong=structuredClone(f.chat);wrong.channelId="3";wrong.messages=wrong.messages.map(m=>({...m,origin:{...extraOrigin,channel:"3"}}));
+ assert.equal(confirmedOffer(wrong,"b",account,now(3)),null);
+ assert.throws(()=>prepareConfirmedAutonomousBooking(f.state,f.settings,wrong,valid,now(3)),/Configuração/);
+ assert.deepEqual(f.state.serviceOrders,[]);
+});
+
+import {checkAgendaWaitlist,recordAgendaWaitlistCheck,planWaitlistOffer,reserveWaitlistOffer,waitlistOfferStillAllowed,finishWaitlistOffer} from "../lib/proar-agenda-waitlist.ts";
+test("periodic waitlist observes freed exact slot and creates one internal alert, without reservation",()=>{
+ const f=fixture();f.settings.autonomous.waitlistEnabled=true;f.settings.botTestPhone=phone;
+ f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const a=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","QUERO ENTRAR NA LISTA DE ESPERA",2);accepted(f,"b",b,3,{deliveryStatus:"delivered"});f.chat.followUpTask=b.waitlistTask;
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(4)).status,"waiting");
+ f.state.serviceOrders=[];
+ const slot=checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(5));
+ assert.equal(slot.status,"available");assert.equal(slot.date,"2026-12-28");assert.equal(slot.time,"08:00");assert.equal(f.state.serviceOrders.length,0);
+ const updated=recordAgendaWaitlistCheck(f.chat,slot);
+ assert.equal(updated.messages.at(-1).direction,"event");assert.equal(updated.followUpTask.waitlistCheck.status,"available");assert.equal(recordAgendaWaitlistCheck(updated,slot),null);
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,{...f.chat,optOut:true},origin,now(6)),null);
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,{...origin,instance:"other"},now(6)),null);
+ const changed=structuredClone(f.chat);changed.messages.push({id:"later",direction:"in",text:"Não quero esse dia",origin,at:now(6).toISOString()});
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,changed,origin,now(7)).status,"review");
+ f.state.moduleRecords.Serviços[0].value=200;
+ assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(8)).status,"review");
+});
+
+test("one-time waitlist offer is opt-in, exact and never reserves before new confirmation",()=>{
+ const f=fixture();f.settings.autonomous.waitlistEnabled=true;f.settings.autonomous.waitlistNotifyEnabled=true;f.settings.botTestPhone=phone;
+ f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const a=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","QUERO ENTRAR NA LISTA DE ESPERA E RECEBER UM AVISO",2);accepted(f,"b",b,3,{deliveryStatus:"delivered"});f.chat.followUpTask=b.waitlistTask;delete f.chat.autonomousOffer;
+ assert.equal(b.waitlistTask.agendaWaitlist.notifyOnce,true);f.state.serviceOrders=[];
+ const p=planWaitlistOffer(f.state,f.settings,f.chat,origin,now(5));assert.ok(p);assert.match(p.text,/Ainda não está reservado/);assert.equal(f.state.serviceOrders.length,0);
+ const legacy=structuredClone(f.chat);delete legacy.followUpTask.agendaWaitlist.notifyOnce;assert.equal(planWaitlistOffer(f.state,f.settings,legacy,origin,now(5)),null);
+ const reserved=reserveWaitlistOffer(f.chat,p,origin,now(5));assert.ok(reserved);assert.equal(planWaitlistOffer(f.state,f.settings,reserved,origin,now(6)),null);
+ assert.equal(waitlistOfferStillAllowed(f.state,f.settings,reserved,p,origin,now(6)),true);
+ assert.equal(waitlistOfferStillAllowed(f.state,f.settings,{...reserved,optOut:true},p,origin,now(6)),false);
+ const limited=finishWaitlistOffer(reserved,p,origin,"unknown",undefined,now(7));assert.equal(limited.followUpTask.waitlistOfferOutcome,"unknown");assert.equal(planWaitlistOffer(f.state,f.settings,limited,origin,now(8)),null);
+ const delivered=finishWaitlistOffer(reserved,p,origin,"accepted","provider-offer",now(7));assert.equal(delivered.followUpTask.status,"Concluída");
+ f.chat=delivered;inbound(f,"c","Confirmo o agendamento",8);assert.equal(confirmedOffer(f.chat,"c",account,now(8))?.id,p.offer.id);
+ const result=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,p.offer,now(8));assert.equal(result.next.serviceOrders.length,1);assert.equal(f.state.serviceOrders.length,0);
 });

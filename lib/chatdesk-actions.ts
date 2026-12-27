@@ -124,13 +124,13 @@ export function uniqueAppointmentCustomer(customers: readonly ActionRow[], phone
   return matches.length === 1 && matches[0].id ? matches[0] : undefined;
 }
 export function parseAppointmentReply(text: string) {
-  const match = /^(CONFIRMAR|REAGENDAR)\s+(#?OS-[A-Z0-9-]{1,90})$/i.exec(text.trim());
+  const match = /^(CONFIRMAR|REAGENDAR)\s+(#?(?:OS-[A-Z0-9-]{1,90}|\d{1,12}))$/i.exec(text.trim());
   return match ? { orderId: match[2].toUpperCase(), status: match[1].toUpperCase() === "CONFIRMAR" ? "Confirmado" : "Reagendamento solicitado" } : null;
 }
 export function appointmentSource(order: ActionRow) { return `appointment:${order.id}:${order.date}:${order.time}${order.appointmentScheduleRevision ? `:${order.appointmentScheduleRevision}` : ""}`; }
 export function appointmentReplyAllowed(order: ActionRow, customer: ActionRow | undefined, phone: string, eventAt: string, job: ActionRow | undefined, now = new Date()) {
   const event = Date.parse(eventAt), sent = Date.parse(String(job?.createdAt || ""));
-  return Boolean(customer && customer.id === order.customerId && !/inativ/i.test(String(customer.status)) && actionPhoneSafe(customer.whatsapp || customer.phone) === phone && confirmableStatus(order) && job?.status === "accepted" && job.sourceId === appointmentSource(order) && Number.isFinite(event) && Number.isFinite(sent) && event >= sent && event <= now.getTime()+300000 && now.getTime()-event < 86400000 && futureSlot(order, now));
+  return Boolean(customer && customer.id === order.customerId && !/inativ/i.test(String(customer.status)) && actionPhoneSafe(customer.whatsapp || customer.phone) === phone && confirmableStatus(order) && job?.status === "accepted" && (job.sourceId === appointmentSource(order)||job.appointmentSourceId===appointmentSource(order)) && Number.isFinite(event) && Number.isFinite(sent) && event >= sent && event <= now.getTime()+300000 && now.getTime()-event < 86400000 && futureSlot(order, now));
 }
 
 export function chatCustomerContext(state: ActionState, rawPhone: string, filters: {unit?: string; equipmentId?: string; linkedOrderId?: string} = {}, now = new Date()) {

@@ -14,10 +14,12 @@ export async function readChannelProfile(companyId:string,channel:AdditionalWhat
   if(payload.companyId!==companyId||payload.channelId!==channel)throw new Error("Configuração do canal inválida.");
   return validateChannelProfile(payload,channel);
 }
-export async function saveChannelProfile(companyId:string,channel:AdditionalWhatsAppChannel,input:unknown){
+export async function saveChannelProfile(companyId:string,channel:AdditionalWhatsAppChannel,input:unknown,pilotChange?:ChannelProfile["assistantPilot"]|null){
   const profile=validateChannelProfile(input,channel),previous=await readChannelProfile(companyId,channel);
   if(profile.revision!==previous.revision)throw new Error("Configuração alterada por outro usuário. Atualize e tente novamente.");
-  const db=await chatDb(companyId),next={...profile,revision:previous.revision+1};
+  const db=await chatDb(companyId),{assistantPilot:_posted,...ordinary}=profile;
+  const pilot=pilotChange===undefined?previous.assistantPilot:pilotChange;
+  const next={...ordinary,revision:previous.revision+1,...(pilot?{assistantPilot:pilot}:{})};
   const result=await commitJsonState(databaseFetch,db.url,tenantHeaders(db.key),profileId(companyId,channel),previous.revision?{...previous,companyId}:null,{...next,companyId});
   if(!result.ok)throw new Error("Não foi possível salvar a configuração. Atualize e tente novamente.");
   return next;

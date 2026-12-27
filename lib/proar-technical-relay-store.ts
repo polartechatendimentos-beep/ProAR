@@ -10,6 +10,7 @@ import {requiredSecret} from "./security-env";
 import {technicalHandoffTargets} from "./proar-technical-recipients";
 import type {ChatConversation,LocalChatSettings} from "./chatdesk-local.ts";
 import type {WhatsAppOrigin} from "./whatsapp-account-origin.ts";
+import {acceptedTechnicalRelayState} from "./proar-technical-dispatch-history";
 import type {RelayCase} from "./proar-technical-relay";
 export type RelayRecord={companyId:string;reference:string;botId:string;createdAt:number;revision:number;state:RelayCase};
 const validRef=(v:unknown):v is string=>typeof v==="string"&&/^[A-F0-9]{12}$/.test(v);
@@ -25,6 +26,8 @@ export function validateRelayRecord(value:unknown,companyId:string,reference:str
  if(row.companyId!==companyId||row.reference!==reference||!validRef(reference)||!row.botId?.startsWith("local:")||!Number.isSafeInteger(row.revision)||row.revision<1||!Number.isFinite(row.createdAt)||!c||c.companyId!==companyId||c.reference!==reference||!validPhone(c.customerPhone)||!c.connection||!["principal","2","3","4"].includes(c.connection.channel)||!validPhone(c.connection.accountNumber)||typeof c.connection.instance!=="string"||!c.connection.instance||!Array.isArray(c.recipientPhones)||!c.recipientPhones.length||c.recipientPhones.length>8||c.recipientPhones.some(p=>!validPhone(p)||p===c.customerPhone||p===c.connection.accountNumber)||new Set(c.recipientPhones).size!==c.recipientPhones.length||!Number.isFinite(c.expiresAt)||c.expiresAt<=row.createdAt||c.expiresAt>row.createdAt+8*3600000||!Array.isArray(c.processed)||c.processed.length>100||c.processed.some(id=>typeof id!=="string"||!id||id.length>160)||new Set(c.processed).size!==c.processed.length||c.ownerPhone!==undefined&&!c.recipientPhones.includes(c.ownerPhone))throw Error("Protocolo inconsistente.");
  const d=c.draft;
  if(d&&(!c.ownerPhone||typeof d.text!=="string"||!d.text.trim()||d.text.length>2000||!/^[A-F0-9]{10}$/.test(d.token)||!c.processed.includes(d.sourceEventId)||!Number.isFinite(d.expiresAt)||d.expiresAt>c.expiresAt))throw Error("Rascunho de protocolo inválido.");
+ const last=c.lastDispatch;
+ if(last&&(!/^[a-f0-9]{64}$/.test(last.requestId)||typeof last.providerMessageId!=="string"||!last.providerMessageId.trim()||!Number.isFinite(last.acceptedAt)))throw Error("Envio concluído inválido.");
  const p=c.pendingDispatch;
  if(p&&(!c.ownerPhone||c.draft||! /^[a-f0-9]{64}$/.test(p.requestId)||typeof p.text!=="string"||!p.text.trim()||p.text.length>2000||!c.processed.includes(p.sourceEventId)||!c.processed.includes(p.confirmationEventId)||p.sourceEventId===p.confirmationEventId||!Number.isFinite(p.expiresAt)||p.expiresAt>c.expiresAt))throw Error("Envio pendente de protocolo inválido.");
  return row;
@@ -95,4 +98,14 @@ export async function reserveTechnicalRelayConversation(record:RelayRecord,origi
  },channel);
  const owner=outcome.chat&&activeTechnicalChatOwner(outcome.chat,now);
  return Boolean(eligible&&owner&&owner.reference===record.reference&&owner.botId===record.botId&&owner.ownerKey===technicalChatOwnerKey(record.companyId,record.reference,staffPhone,secret));
+}
+
+export async function finalizeTechnicalRelayDispatch(prior:RelayRecord,chat:ChatConversation|null,providerMessageId:string,now=Date.now()){
+ const state=acceptedTechnicalRelayState(prior,chat,providerMessageId,now);
+ if(!state)return false;
+ const next=validateRelayRecord({...prior,revision:prior.revision+1,state},prior.companyId,prior.reference);
+ const db=await chatDb(prior.companyId),result=await commitJsonState(databaseFetch,db.url,tenantHeaders(db.key),relayRecordId(prior.companyId,prior.reference),prior as unknown as Record<string,unknown>,next as unknown as Record<string,unknown>);
+ if(!result.ok)return false;
+ const confirmed=validateRelayRecord(result.payload,prior.companyId,prior.reference);
+ return immutable(confirmed,next)&&confirmed.revision===next.revision&&JSON.stringify(canonical(confirmed.state))===JSON.stringify(canonical(next.state));
 }

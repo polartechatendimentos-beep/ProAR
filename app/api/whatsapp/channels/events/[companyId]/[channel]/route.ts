@@ -2,17 +2,24 @@ import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
-import {NextRequest,NextResponse} from "next/server";
+import {handleTechnicalInbound} from "@/lib/proar-technical-relay-delivery";
+import {NextRequest,NextResponse,after} from "next/server";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
 import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,unresolvedEvolutionMessages} from "@/lib/chatdesk-events";
 import {requiredSecret} from "@/lib/security-env";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
-import {changeChat} from "@/lib/chatdesk-store";
+import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
+import {parseAppointmentReply} from "@/lib/chatdesk-actions";
+import {recordAppointmentReply} from "@/lib/chatdesk-appointment-reply";
+import {replyOnAdditionalPilot} from "@/lib/proar-additional-pilot";
+import {pinnedChannelPilot} from "@/lib/whatsapp-channel-profile";
+import {changeChat,chatSettings} from "@/lib/chatdesk-store";
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {readChannelProfile} from "@/lib/whatsapp-channel-profile-store";
 import {localTriage,type ChatConversation,type ChatSector} from "@/lib/chatdesk-local";
 import {isMarketingRefusal} from "@/lib/chatdesk-marketing-consent";
+import {cancelPendingAutomaticReplies} from "@/lib/chatdesk-automatic-hold";
 import {applyChatDeliveryReceipt} from "@/lib/chatdesk-delivery";
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -47,18 +54,27 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.phone,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
       next.messages.push({id:event.id,origin,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName});
-      next.updatedAt=new Date().toISOString();return next;
+      next.updatedAt=new Date().toISOString();
+      if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot&&!next.botPaused){
+        const pending=next.messages.filter(m=>m.direction==="out"&&m.actor==="local-assistant"&&m.status==="dispatching"&&!m.providerMessageId);
+        next.botPaused=true;delete next.assistantHandoffAt;delete next.assistantEchoHold;
+        if(pending.length===1&&origin.accountNumber)next.assistantEchoHold={providerId:event.id,botId:pending[0].id,revision:next.revision+1};
+        return cancelPendingAutomaticReplies(next);
+      }
+      return next;
     },channel);
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
       }
     }
+    const pilotSettings=process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot?await chatSettings(companyId):null;
     for(const event of inbound){
       const result=await changeChat(companyId,event.phone,current=>{
       if(!originMatchesChat(current,origin))return null;
       if(current?.messages.some(message=>message.id===event.id&&message.direction==="in"))return null;
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.name,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
+      if(!current&&pilotSettings?.companyId===companyId&&event.phone!==origin.accountNumber&&!isTechnicalRecipient(pilotSettings.profile,event.phone)&&pinnedChannelPilot(profile,origin,pilotSettings,event.phone,event.at,true))next.botPaused=false;
       next.optOut||=localTriage(event.text).optOut||isMarketingRefusal(event.text);
       if(next.stage==="Concluído")next.stage="Novo contato";
       if(next.name===event.phone)next.name=event.name;
@@ -67,7 +83,11 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
     },channel);
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
-      }else if(origin.accountNumber)await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+      }else if(origin.accountNumber){
+        await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+        if(pilotSettings&&profile.assistantPilot&&!event.mediaKind&&result.changed)try{after(async()=>{try{const command=parseAppointmentReply(event.text);let appointmentHandled:boolean|undefined;if(command){appointmentHandled=false;try{appointmentHandled=await recordAppointmentReply(companyId,event,origin);}catch{/* no success claim */}}await replyOnAdditionalPilot(companyId,event.phone,event.id,origin,appointmentHandled);}catch{console.warn("additional-pilot: outcome_not_confirmed");}});}catch{/* no fallback send */}
+        if(!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: channel_command_not_confirmed");}});}catch{/* no fallback send */}
+      }
     }
     return reply({received:inbound.length-heldInbound,outgoing:outbound.length-heldOutbound,receipts:receipts.length,held});
   }catch{return reply({error:"Não foi possível processar o evento do canal."},503);}

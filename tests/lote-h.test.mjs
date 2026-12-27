@@ -15,7 +15,8 @@ test("link de aprovação: só itens do cliente, aceite com nome e versão", () 
   assert.equal(approved.decision.decision, "Aprovado");
   assert.throws(() => decideBudget(approved, { decision: "Recusado", name: "Ana Souza" }, "2026-12-16", "x"), /já foi aprovado/);
   // Mesma versão mantém o aceite; orçamento alterado depois exige novo aceite.
-  assert.equal(budgetLinkPayload(budget, { id: "p", name: "P" }, "t".repeat(32), approved).decision?.name, "Ana Souza");
+  assert.equal(budgetLinkPayload(budget, { id: "polartech-principal", name: "PolarTech" }, "t".repeat(32), approved).decision?.name, "Ana Souza");
+  assert.equal(budgetLinkPayload(budget, { id: "other-company", name: "Outra" }, "t".repeat(32), approved).decision, undefined);
   assert.equal(budgetLinkPayload({ ...budget, value: 1800 }, { id: "p", name: "P" }, "t".repeat(32), approved).decision, undefined);
   assert.notEqual(budgetVersion(budget), budgetVersion({ ...budget, endDate: "2026-12-31" }));
 });

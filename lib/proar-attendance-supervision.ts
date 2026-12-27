@@ -1,3 +1,4 @@
+import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 import type {ChatConversation,ChatMessage} from "./chatdesk-local.ts";
 export type SupervisionState="unverified"|"optout"|"human"|"handoff"|"failed"|"pending_delivery"|"waiting_customer"|"awaiting_response"|"answered"|"empty"|"closed";
 type Summary={state:SupervisionState;reason:string;next:string;customer?:{text:string;at:string};reply?:{text:string;at:string;delivery:string};pendingQuestion?:string};
@@ -21,6 +22,9 @@ export function attendanceSupervision(chat:ChatConversation,companyId:string,cha
  const base={customer,reply};
  if(chat.optOut)return {...base,state:"optout",reason:"Cliente solicitou interrupção.",next:"Não envie mensagens automáticas."};
  if(chat.stage==="Concluído")return {...base,state:"closed",reason:"Atendimento concluído.",next:"Nenhum retorno automático é necessário."};
+ const technical=chat.technicalRelayOwner?activeTechnicalChatOwner(chat,Date.now()):null;
+ if(last?.actor==="technical-relay"&&last.status!=="accepted")return {...base,state:"failed",reason:"Retorno técnico sem confirmação de envio.",next:"Confira o histórico original antes de repetir."};
+ if(technical)return {...base,state:"human",reason:"Atendimento assumido pelo responsável técnico "+technical.name+".",next:"A IA permanece pausada; não reenvie pelo outro número."};
  if(chat.assignee||chat.botPaused&&!chat.assistantHandoffAt)return {...base,state:"human",reason:chat.assignee?"Atendimento sob responsabilidade da equipe.":"Assistente pausado manualmente.",next:"A equipe deve continuar; não há resposta automática prevista."};
  if(assistant?.status?.startsWith("blocked-")&&last===assistant)return {...base,state:"failed",reason:"Uma resposta automática foi bloqueada porque o atendimento mudou.",next:"Revise a conversa e continue manualmente se necessário."};
  if(assistant&&(assistant.deliveryStatus==="failed"||!["accepted","processing","dispatching"].includes(assistant.status??""))&&last===assistant)return {...base,state:"failed",reason:"Não há confirmação do último envio da IA.",next:"Confira o WhatsApp antes de repetir a resposta; evite enviar duas vezes."};
