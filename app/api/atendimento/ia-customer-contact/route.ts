@@ -35,7 +35,7 @@ export async function POST(request:NextRequest){
   if(!chat||origin.accountNumber!==accountNumber||!allowed(chat))return reply({error:"Atendimento ou número mudou. Confira a conversa."},409);
   if(action==="prepare"){
    const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in");
-   if(!event||chat.messages.filter(m=>m.direction==="in"||m.direction==="out").at(-1)?.id!==eventId)return reply({error:"Use a solicitação atual do cliente."},409);
+   if(!event)return reply({error:"Use a solicitação atual do cliente."},409);
    const prior=chat.customerContactProposal;
    if(prior&&prior.expiresAt>Date.now()){
     if(prior.sourceEventId===eventId&&prior.reviewer===access.actor.username&&prior.origin.accountNumber===origin.accountNumber&&prior.origin.instance===origin.instance)return reply({reference:prior.reference,requestId:prior.requestId,draft:prior.proposalText,expiresAt:prior.expiresAt});
