@@ -27,3 +27,31 @@ test("financial balance limited to exact title and verified address; no payment 
  assert.equal(run("CONSULTAR PAGAMENTO OS OS1 | "+address,s).handoff,true);
  assert.equal(run("CONSULTAR VENCIMENTO OS OS1 | "+address,{...s,moduleRecords:{Financeiro:[title,{...title,id:"T2"}]}}).key,"proar-ia:self-review");
 });
+
+test("historical lookup uses only completed orders explicitly linked to the same contact and address",()=>{
+ const old={...order,id:"HISTORY1",status:"Concluída",checkOutAt:"2026-12-20T15:00:00Z"};
+ const unrelated={...old,id:"SECRET",address:"Outro condomínio 999",checkOutAt:previous};
+ const s={...state,serviceOrders:[order,old,unrelated,{...old,id:"NO-CONSENT",whatsappConsent:false}]};
+ const p=run("CONSULTAR HISTÓRICO OS OS1 | "+address,s);
+ assert.equal(p.key,"proar-ia:self-history");assert.match(p.reply,/1 atendimento/);assert.match(p.reply,/20\/12\/2026/);assert.doesNotMatch(p.reply,/SECRET|condomínio|HISTORY1/);
+ assert.equal(run("CONSULTAR HISTÓRICO OS OS1 | "+address,{...s,serviceOrders:[order,old,{...old,customerId:"C2"}]}).key,"proar-ia:self-review");
+});
+test("equipment identity, warranty and location use only explicit unique OS links",()=>{
+ const o={...order,equipmentIds:["EQ1"],unitId:"U1",sectorId:"S1"};
+ const eq={id:"EQ1",customerId:"C1",status:"Ativo",unitId:"U1",sectorId:"S1",brand:"Gree",model:"GKC36EDXF-S6DNF6B",installationDate:"2026-06-22",warrantyMonths:12,serialNumber:"PRIVATE123"};
+ const locations=[{id:"U1",customerId:"C1",status:"Ativo",name:"PRIVATE UNIT",hierarchyLevel:"Unidade"},{id:"S1",customerId:"C1",status:"Ativo",name:"PRIVATE SECTOR",hierarchyLevel:"Setor",parentId:"U1"}];
+ const s={...state,customers:[{...customer,name:"Cliente fictício"}],serviceOrders:[o],moduleRecords:{Equipamentos:[eq],"Unidades e setores":locations}};
+ const a=run("CONSULTAR EQUIPAMENTOS OS OS1 | "+address,s);assert.equal(a.key,"proar-ia:self-equipment");assert.match(a.reply,/Gree GKC36EDXF/);assert.doesNotMatch(a.reply,/PRIVATE|EQ1/);
+ const w=run("CONSULTAR PRAZO GARANTIA OS OS1 | "+address,s);assert.equal(w.key,"proar-ia:self-warranty");assert.match(w.reply,/22\/06\/2027/);assert.match(w.reply,/não confirma cobertura/);assert.equal(w.handoff,true);
+ const l=run("CONSULTAR LOCAL OS OS1 | "+address,s);assert.equal(l.key,"proar-ia:self-location");assert.match(l.reply,/unidade, setor/);assert.doesNotMatch(l.reply,/PRIVATE|U1|S1/);
+ const wrong={...s,moduleRecords:{...s.moduleRecords,Equipamentos:[{...eq,customerId:"C2"}]}};assert.equal(run("CONSULTAR EQUIPAMENTOS OS OS1 | "+address,wrong).key,"proar-ia:self-review");
+ assert.equal(run("CONSULTAR LOCAL OS OS1 | "+address,{...s,moduleRecords:{...s.moduleRecords,"Unidades e setores":[...locations,{...locations[0],customerId:"C2"}]}}).key,"proar-ia:self-review");
+});
+test("PMOC requires an exact linked active plan, dates and equipment share the OS, without claiming technical compliance",()=>{
+ const o={...order,equipmentIds:["EQ1"]};
+ const eq={id:"EQ1",customerId:"C1",status:"Ativo"};
+ const plan={id:"P1",customerId:"C1",status:"Ativo",plannedVisitOrderId:"OS1",startsAt:"2026-01-01",expiresAt:"2027-01-01",periodicity:"Mensal",technicalResponsible:"Técnico de teste",equipmentIds:["EQ1"]};
+ const s={...state,serviceOrders:[o],moduleRecords:{Equipamentos:[eq],PMOC:[plan]}};
+ const p=run("CONSULTAR PMOC OS OS1 | "+address,s);assert.equal(p.key,"proar-ia:self-pmoc");assert.match(p.reply,/01\/01\/2027/);assert.match(p.reply,/não confirma a execução/);assert.doesNotMatch(p.reply,/Técnico de teste|P1/);
+ for(const patch of [{plannedVisitOrderId:"OS2"},{expiresAt:"2026-01-02"},{equipmentIds:["EQ2"]},{technicalResponsible:123},{customerId:"C2"}])assert.equal(run("CONSULTAR PMOC OS OS1 | "+address,{...s,moduleRecords:{...s.moduleRecords,PMOC:[{...plan,...patch}]}}).key,"proar-ia:self-review");
+});
