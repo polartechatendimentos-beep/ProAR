@@ -123,7 +123,7 @@ function existingRescheduleOrder(state:ActionState,customer:Row,id:string,now:Da
  const matches=state.serviceOrders.filter(r=>typeof r.id==="string"&&r.id.toUpperCase()===id.toUpperCase());
  if(matches.length!==1)return null;
  const o=matches[0],start=Date.parse(String(o.date)+"T"+String(o.time)+":00-03:00");
- if(o.customerId!==customer.id||o.source!=="ProAR IA"||typeof o.autonomousOfferId!=="string"||!o.autonomousOfferId||!["Agendada","Reagendada","Cliente confirmado"].includes(String(o.status))||o.startedAt||o.checkInAt||o.checkOutAt||!Number.isFinite(start)||start<=now.getTime()||typeof o.total!=="number"||!Number.isFinite(o.total)||o.total<=0||o.total!==o.autonomousQuotedPrice||clean(o.address)!==clean(customer.address)||!clean(o.address))return null;
+ if(o.customerId!==customer.id||o.source!=="ProAR IA"||typeof o.autonomousOfferId!=="string"||!o.autonomousOfferId||!["Agendada","Reagendada","Cliente confirmado"].includes(String(o.status))||o.startedAt||o.checkInAt||o.checkOutAt||!validAgendaDate(String(o.date??""))||!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(o.time??""))||!Number.isFinite(start)||start<=now.getTime()||typeof o.total!=="number"||!Number.isFinite(o.total)||o.total<=0||o.total!==o.autonomousQuotedPrice||clean(o.address)!==clean(customer.address)||!clean(o.address))return null;
  return o;
 }
 function rescheduleServiceId(o:Row){
@@ -248,6 +248,7 @@ export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumbe
   // not to an older offer that required a code, or to a different phone/session.
   if(!sent.text.includes(offer.kind==="reschedule"?"CONFIRMO O REAGENDAMENTO":"CONFIRMO O AGENDAMENTO"))return null;
   if(offer.kind!=="reschedule"&&/reagendamento/i.test(event.text))return null;
+  if(offer.kind==="reschedule"&&!/^(?:sim,?\s+)?confirmo(?: o reagendamento)?[.!]*$/i.test(event.text.trim()))return null;
  }
  const source=chat.messages.find(m=>m.id===offer.sourceEventId&&m.direction==="in");
  if(!source||source.hiddenLocally||source.editedAt||source.mediaKind||source.origin?.channel!=="principal"||source.origin.instance!==offer.instance||source.origin.accountNumber!==accountNumber||!Number.isFinite(Date.parse(source.at))||Date.parse(source.at)>Date.parse(sent.at))return null;
