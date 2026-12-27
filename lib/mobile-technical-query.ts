@@ -16,7 +16,7 @@ const modelAliases:Record<string,string[]>={
 export function lookupTechnicalQuestion(question:string){
  const text=words(question);
  const literal=normalize(question);
- const escaped=(v:string)=>v.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\ const detectedModels=modelCatalog.filter(({model})=>contains(text,model));');
+ const escaped=(v:string)=>v.replace(/[.*+?^{}()|[\]\\]/g,'\\$&');
  const exactMatches=modelCatalog.flatMap(entry=>{
   const expression=new RegExp('(?:^|[^A-Z0-9/._-])('+escaped(entry.model)+')(?![A-Z0-9/._-]|\\s+(?:INV(?:ERTER)?|PRO|PLUS|MAX|ECO|SMART)(?:[-/._A-Z0-9]|\\b))','g');
   return [...literal.matchAll(expression)].map(m=>({entry,start:m.index!+m[0].indexOf(m[1]),end:m.index!+m[0].length}));
