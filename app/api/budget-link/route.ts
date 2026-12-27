@@ -4,6 +4,8 @@ import { databaseFetch, masterDatabaseConfig, supabaseRest } from "../../../lib/
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { budgetLinkId, budgetLinkPayload, budgetVersion, checkBudgetSnapshot, currentPublicBudget, decideBudget, type BudgetLinkPayload } from "../../../lib/budget-link";
 import { loadAutonomousState } from "../../../lib/proar-autonomous-store";
+import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
+import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
 
 const headers=(key:string)=>({apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json"});
@@ -66,6 +68,22 @@ export async function GET(request:NextRequest){
   await companyIdentity(row.payload.companyId);
   const record=await liveBudget(row.payload.companyId,row.payload.budgetId);
   checkBudgetSnapshot(row.payload,record);
+  if(request.nextUrl.searchParams.get("format")==="pdf"){
+   const version=request.nextUrl.searchParams.get("version");
+   if(!version||version!==row.payload.version)return reply({error:"A versão exibida mudou. Recarregue o orçamento."},409);
+   const response=await supabaseRest("proar_companies?select=id,status,legal_name,trade_name,cnpj,address,city,state,zip_code,phone,whatsapp,email,state_registration,municipal_registration,logo_path&id=eq."+encodeURIComponent(row.payload.companyId)+"&limit=2");
+   const list=response.ok?await response.json():null,brand=Array.isArray(list)&&list.length===1?list[0]:null;
+   if(!brand||brand.id!==row.payload.companyId||brand.status!=="active")return reply({error:"Papel timbrado indisponível."},409);
+   const field=(v:unknown)=>typeof v==="string"?v.trim().slice(0,200):undefined;
+   const profile={legalName:field(brand.legal_name),tradeName:field(brand.trade_name),cnpj:field(brand.cnpj),address:field(brand.address),city:field(brand.city),state:field(brand.state),zipCode:field(brand.zip_code),phone:field(brand.phone),whatsapp:field(brand.whatsapp),email:field(brand.email),stateRegistration:field(brand.state_registration),municipalRegistration:field(brand.municipal_registration),logo:parseCompanyReportLogo(brand.logo_path)||undefined};
+   // Recheck the active snapshot after the brand lookup, never download an
+   // expired or replaced quote from a previous screen.
+   const fresh=await byToken(url,key,row.payload.token);
+   if(!fresh||fresh.payload.companyId!==row.payload.companyId||fresh.payload.budgetId!==row.payload.budgetId||fresh.payload.version!==version)return reply({error:"Orçamento atualizado. Solicite o link vigente."},409);
+   checkBudgetSnapshot(fresh.payload,await liveBudget(fresh.payload.companyId,fresh.payload.budgetId),version);
+   const {bytes}=createBudgetPdf(fresh.payload,profile);
+   return new Response(bytes,{headers:{"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=orcamento-proar.pdf","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex, noarchive"}});
+  }
   return reply({budget:publicView(row.payload),today:brazilDay()});
  }catch{return reply({error:"Orçamento indisponível ou atualizado. Solicite o link vigente à empresa."},409);}
 }
