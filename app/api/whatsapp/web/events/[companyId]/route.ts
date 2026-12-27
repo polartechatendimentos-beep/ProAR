@@ -1,6 +1,8 @@
 import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,persistedAutonomousBooking,type AutonomousOffer,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
+import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
+import {notifyTechnicalHandoff} from "@/lib/proar-technical-transfer-store";
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
@@ -107,6 +109,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       }
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
+      // Reserved staff numbers receive internal alerts, not automatic customer replies.
+      if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone))continue;
       // Check the current ERP customer by the real sender phone before local or autonomous replies.
       const customerStorage=origin.accountNumber?await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat):undefined;
       const botId = `local:${event.id}`;
@@ -241,6 +245,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         }
         return next;
       });
+      if(settings.profile?.technicalHandoffAlerts&&reservedMessage.assistantDisposition==="handoff"&&expectedHandoffAt===reservedMessage.at&&origin.accountNumber){
+        try{after(async()=>{try{await notifyTechnicalHandoff(companyId,event.phone,botId,origin);}catch{console.warn("chatdesk: technical_handoff_alert_not_confirmed");}});}catch{console.warn("chatdesk: technical_handoff_alert_not_scheduled");}
+      }
     }
     console.info("chatdesk-webhook: processed", {inbound:events.length});
     return NextResponse.json({ received: events.length-heldInbound, held });
