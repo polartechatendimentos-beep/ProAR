@@ -33,7 +33,7 @@ export function catalogCodeLookup(input:TechnicalCodeInput):TechnicalCodeAnswer{
  * color, timer/operation/defrost combinations or a lone number with a code. */
 export function technicalLedPattern(text:string){
  const v=canon(text);
- if(!/\b(?:PISCA\w*|PISCAD\w*|LED\b|LUZ\b)/.test(v))return null;
+ if(!/\b(?:PISCA\w*|PISCAD\w*)\b/.test(v)&&! /\b(?:LED|LUZ)\s+(?:\d{1,2}\s*(?:X|VEZES?)|TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER)\b/.test(v))return null;
  const hits=[...v.matchAll(/\b(?:PISCA(?:NDO|M)?\s*(?:POR\s*)?|PISCAD(?:AS?|OS?)\s*[:=]?\s*)(\d{1,2})\s*(?:X|VEZES?)\b/g)];
  const counts=[...new Set(hits.map(m=>Number(m[1])))];
  if(/\b(?:TIMER|OPERATION|DEFROST|OPERACAO|DEGELO|POWER)\b/.test(v)||/\b(?:VERDE|VERMELH[AO]|AMAREL[AO]|AZUL)\b/.test(v)||counts.length>1||hits.length>1)return {kind:"complex" as const};
@@ -44,11 +44,11 @@ export function technicalLedPattern(text:string){
  * conventional model or strip punctuation on the equipment label. */
 function exactNaturalModel(normalized:string,brand:string){
  const known=brand?technicalCodes.filter(r=>canon(r.brand)===canon(brand)&&"models" in r).flatMap(r=>"models" in r?r.models??[]:[]):[];
- const explicit=normalized.match(/\bMODELO\s*[:#=-]?\s*([A-Z0-9][A-Z0-9/._-]{2,59}(?:\s+INV(?:ERTER)?)?)(?![A-Z0-9/._-])/)?.[1]||"";
+ const explicit=normalized.match(/\bMODELO\s*[:#=-]?\s*([A-Z0-9][A-Z0-9/._-]{2,59}(?:\s+(?:INV(?:ERTER)?|PRO|PLUS|MAX|ECO|SMART)[A-Z0-9/._-]*)?)(?![A-Z0-9/._-])/)?.[1]||"";
  if(explicit)return explicit;
  const matches=[...new Set(known)].sort((a,b)=>b.length-a.length).flatMap(model=>{
   const value=canon(model),escaped=value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
-  return [...normalized.matchAll(new RegExp("(?:^|[^A-Z0-9/._-])("+escaped+")(?![A-Z0-9/._-]|\\s+INV(?:ERTER)?\\b)","g"))].map(m=>({value,start:m.index!+m[0].indexOf(m[1]),end:m.index!+m[0].length}));
+  return [...normalized.matchAll(new RegExp("(?:^|[^A-Z0-9/._-])("+escaped+")(?![A-Z0-9/._-]|\\s+(?:INV(?:ERTER)?|PRO|PLUS|MAX|ECO|SMART)(?:[-/._A-Z0-9]|\\b))","g"))].map(m=>({value,start:m.index!+m[0].indexOf(m[1]),end:m.index!+m[0].length}));
  });
  const maximal=matches.filter(m=>!matches.some(x=>x!==m&&x.start===m.start&&x.end>m.end));
  const unique=[...new Set(maximal.map(m=>m.value))];return unique.length===1?unique[0]:"";
