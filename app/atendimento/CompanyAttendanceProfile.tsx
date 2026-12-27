@@ -3,6 +3,8 @@
 import {useState} from "react";
 import {defaultChatCompanyProfile,profileDepartments,profileTones,type ChatCompanyProfile} from "@/lib/chatdesk-company-profile";
 import styles from "./workspace.module.css";
+import {commercialPaymentMethods,type CommercialPaymentPolicy} from "@/lib/proar-commercial-payment-policy";
+import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "@/lib/pdv-price-tables";
 
 const toneLabels={direto:"Direto",acolhedor:"Acolhedor",formal:"Formal"};
 
@@ -26,6 +28,23 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
     <small>Até 20 serviços. Não inclua preços, garantias ou promessas de prazo nesses nomes.</small>
     <label>Link de avaliação no Google (opcional)<input type="url" inputMode="url" value={profile.googleReviewUrl??""} maxLength={300} placeholder="https://g.page/r/..." onChange={event=>onChange({...profile,googleReviewUrl:event.target.value})}/></label>
     <small>Depois de responder à pesquisa da OS, todo cliente vê um convite opcional para avaliar no Google, qualquer que seja a nota. Copie o link em Perfil da Empresa no Google → Pedir avaliações.</small>
+    <details aria-label="Condições comerciais do atendimento">
+      <summary>Condições de pagamento por tabela</summary>
+      <p>Cadastre somente condições autorizadas. Sem condição ativa, o assistente não oferece parcelamento. O total inclui o acréscimo cadastrado; não registra pagamento.</p>
+      {(profile.commercialPaymentPolicies??[]).map((row,index)=>{
+        const update=(patch:Partial<CommercialPaymentPolicy>)=>onChange({...profile,commercialPaymentPolicies:(profile.commercialPaymentPolicies??[]).map((item,i)=>i===index?{...item,...patch}:item)});
+        return <article key={index} className={styles.routingReview}>
+          <label>Tabela<select value={row.table} onChange={e=>update({table:e.target.value as BudgetPriceTable,enabled:false})}>{BUDGET_PRICE_TABLES.map(t=><option key={t}>{t}</option>)}</select></label>
+          <label>Forma<select value={row.method} onChange={e=>update({method:e.target.value as CommercialPaymentPolicy["method"],installments:1,enabled:false})}>{commercialPaymentMethods.map(m=><option key={m}>{m}</option>)}</select></label>
+          <label>Parcelas<input type="number" min={1} max={row.method==="Cartão de crédito"?24:1} value={Number.isFinite(row.installments)?row.installments:""} onChange={e=>update({installments:e.target.valueAsNumber,enabled:false})}/></label>
+          <label>Acréscimo sobre a cotação (%)<input type="number" min={0} max={50} step={0.01} value={Number.isFinite(row.adjustmentBps)?row.adjustmentBps/100:""} onChange={e=>update({adjustmentBps:Math.round(e.target.valueAsNumber*100),enabled:false})}/></label>
+          <label><input type="checkbox" checked={row.enabled} onChange={e=>update({enabled:e.target.checked})}/> Autorizar esta condição para cotações</label>
+          <button type="button" onClick={()=>onChange({...profile,commercialPaymentPolicies:(profile.commercialPaymentPolicies??[]).filter((_,i)=>i!==index)})}>Remover condição</button>
+        </article>;
+      })}
+      <button type="button" disabled={(profile.commercialPaymentPolicies?.length??0)>=30} onClick={()=>onChange({...profile,commercialPaymentPolicies:[...(profile.commercialPaymentPolicies??[]),{table:"Padrão",method:"PIX",installments:1,adjustmentBps:0,enabled:false}]})}>Adicionar condição</button>
+      <small>Somente cartão de crédito tem parcelamento neste recurso inicial. Não oferece prazo do boleto ou transferência sem verificação adicional. Salve a configuração para aplicar.</small>
+    </details>
     <section aria-label="Encaminhamento técnico por WhatsApp">
       <h3>Responsáveis técnicos</h3><small>Quando a IA encaminhar um caso, os responsáveis poderão receber um aviso com acesso à conversa na Central. As respostas ao cliente continuam no número original.</small>
       {(profile.technicalRecipients??[]).map((row,index)=><article className={styles.routingReview} key={index}>
