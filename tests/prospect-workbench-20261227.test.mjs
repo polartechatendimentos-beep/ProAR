@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
 import {parseProspectResults,prospectSegments} from "../lib/chatdesk-prospect.ts";
-import {prospectQuickSegments,prospectQuickDraft,prospectWorkbenchCounts,prospectWorkbenchMatches} from "../lib/chatdesk-prospect-workbench.ts";
+import {prospectQuickSegments,prospectQuickDraft,prospectWorkbenchCounts,prospectWorkbenchMatches,prospectWorkbenchCsv} from "../lib/chatdesk-prospect-workbench.ts";
 import {canPrepareSdr} from "../lib/chatdesk-prospect-sdr.ts";
 
 test("radar preenche somente dados públicos válidos e deixa revisão pendente",()=>{
@@ -38,4 +38,9 @@ test("painel mantém confirmação ao mudar de pesquisa e mostra resultado pagin
  const panel=readFileSync(new URL("../app/atendimento/ProspectPanel.tsx",import.meta.url),"utf8"),library=readFileSync(new URL("../app/atendimento/ProspectLibrary.tsx",import.meta.url),"utf8");
  assert.match(panel,/visible\.slice\(0,leadLimit\)/);assert.match(panel,/prospectWorkbenchMatches/);assert.match(panel,/WhatsApp exige autorização registrada/);assert.match(library,/if\(!onSegment\|\|busy\|\|searchBusy\|\|!confirmReplace\(\)\)return/);
  assert.match(library,/visiblePlans\.map/);
+});
+
+test("CSV exporta lista de trabalho, mantém revisão explícita e neutraliza fórmulas",()=>{
+ const lead={id:"a",name:"=HYPERLINK(1)",city:"Mirassol",source:"https://example.org",distance:2.5,status:"revisar",contact:{phone:"551732345678",email:"",website:"",review:"pendente"}};
+ const csv=prospectWorkbenchCsv([lead]);assert.ok(csv.startsWith("\uFEFF"));assert.match(csv,/"Revisão \(não é autorização\)"/);assert.ok(csv.includes("\"'=HYPERLINK(1)\""));assert.ok(csv.includes('"pendente"'));assert.ok(csv.includes('"2,5"'));
 });
