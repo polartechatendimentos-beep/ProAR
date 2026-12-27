@@ -8,6 +8,7 @@ import {crmConversationOrigin,crmSourceMessage} from "./proar-crm-evidence.ts";
 import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 import {validAgendaDate,agendaToday} from "./agenda-calendar.ts";
 import {withinBusinessHours} from "./proar-autonomous-plan.ts";
+import {clearVerifiedAutomaticEchoHold} from "./chatdesk-automatic-hold.ts";
 import {completeChatSend} from "./chatdesk-delivery.ts";
 type Plan={id:string;sourceId:string;orderId:string;origin:WhatsAppOrigin;text:string;sourceAt:string};
 const phone=(v:unknown)=>{try{return actionPhone(v);}catch{return "";}};
@@ -42,5 +43,5 @@ export function finishAppointmentReminder(chat:ChatConversation,p:Plan,status:st
  if(!row||!["processing","dispatching"].includes(row.status||"")||row.text!==p.text||row.origin?.instance!==p.origin.instance||row.origin?.accountNumber!==p.origin.accountNumber||row.origin?.channel!==p.origin.channel||status==="accepted"&&!providerId)return null;
  const echoes=providerId?chat.messages.filter(m=>m!==row&&(m.id===providerId||m.providerMessageId===providerId)):[];
  if(echoes.some(m=>m.direction!=="out"||m.text!==row.text||m.origin?.instance!==p.origin.instance||m.origin?.accountNumber!==p.origin.accountNumber||m.origin?.channel!==p.origin.channel))return null;
- return completeChatSend({...chat,messages:chat.messages.filter(m=>!echoes.includes(m)).map(m=>m===row&&echoes[0]?.deliveryStatus?{...m,deliveryStatus:echoes[0].deliveryStatus}:m)},p.id,status,providerId);
+ return clearVerifiedAutomaticEchoHold(chat,completeChatSend({...chat,messages:chat.messages.filter(m=>!echoes.includes(m)).map(m=>m===row&&echoes[0]?.deliveryStatus?{...m,deliveryStatus:echoes[0].deliveryStatus}:m)},p.id,status,providerId),p.id,providerId,echoes.length===1);
 }
