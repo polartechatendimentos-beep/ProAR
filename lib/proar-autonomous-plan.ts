@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {commercialSeed,contextualCatalog} from "./proar-attendance-commercial.ts";
-import {localTriage,type ChatConversation,type LocalChatSettings} from "./chatdesk-local.ts";
+import {localTriage,type ChatConversation,type ChatMessage,type LocalChatSettings} from "./chatdesk-local.ts";
 import {verifiedContextEvent} from "./proar-attendance-system-context.ts";
 import {candidateQuickSlots,parseQuickSchedule} from "./quick-schedule-local.ts";
 import {shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts";
@@ -31,7 +31,8 @@ export function autonomousOrderNeedsReview(state:ActionState,customer:Row,phone:
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
 export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number};
-export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer};
+export type AutonomousAlternative={date:string;time:string};
+export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[]};
 export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:number){
  const a=settings.autonomous;
  return Boolean(a?.enabled&&settings.botEnabled&&settings.botActivatedAt&&(!settings.botTestPhone||settings.botTestPhone===chat.phone)&&!chat.assignee&&!chat.botPaused&&!chat.optOut&&verifiedContextEvent(chat,settings.companyId,"principal",accountNumber,eventId)&&chat.messages.some(m=>m.id===eventId&&m.direction==="in"&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now-Date.parse(m.at)<15*60_000&&Date.parse(m.at)<=now+60_000));
@@ -64,20 +65,33 @@ function contextFragment(text:string,address:string,now:Date){
  if(!/^(?:(?:pode ser|prefiro|para|dia|na|no)\s+)*(?:(?:hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?(?: que vem)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})(?:\s+(?:as\s+)?\d{1,2}(?::\d{2}|h\d{0,2})?)?[.!?]?$|^(?:as\s+)?\d{1,2}(?::\d{2}|h\d{0,2})[.!?]?$/.test(v))return null;
  try{const parsed=parseQuickSchedule(text,now);if(parsed.uncertainDate||!parsed.fields.appointment.date&&!parsed.fields.appointment.time)return null;return {address:false,date:parsed.fields.appointment.date,time:parsed.fields.appointment.time};}catch{return null;}
 }
+/** Numbered choice selects a candidate only: it is never a booking confirmation.
+ * Read exact structured alternatives from a verified, accepted bot turn. */
+function alternativeChoice(message:ChatMessage,previous:ChatMessage|undefined){
+ const q=norm(message.text);
+ const number=/^(?:opcao )?([12])$/.exec(q)?.[1]??(/^(?:a )?primeira(?: opcao)?$/.test(q)?"1":/^(?:a )?segunda opcao$/.test(q)?"2":null);
+ if(!number||!previous||previous.direction!=="out"||previous.actor!=="local-assistant"||previous.assistantReplyKey!=="proar-ia:no-slot"||previous.status!=="accepted"||!previous.providerMessageId||previous.deliveryStatus==="failed"||previous.hiddenLocally||previous.editedAt||!message.origin?.accountNumber||previous.origin?.channel!==message.origin.channel||previous.origin.instance!==message.origin.instance||previous.origin.accountNumber!==message.origin.accountNumber||message.replyToId&&message.replyToId!==previous.id&&message.replyToId!==previous.providerMessageId)return null;
+ const delay=Date.parse(message.at)-Date.parse(previous.at),options=previous.autonomousAlternatives;
+ if(!Number.isFinite(delay)||delay<0||delay>20*60_000||!Array.isArray(options)||options.length<1||options.length>2||options.some(a=>!validAgendaDate(a.date)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(a.time)))return null;
+ const choice=options[Number(number)-1];if(!choice)return null;
+ return {address:false,date:choice.date,time:choice.time};
+}
 function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:Date){
  if(!settings.autonomous?.bookingEnabled)return null;
  const customer=uniqueAppointmentCustomer(state.customers,chat.phone),address=clean(customer?.address);
  const visible=chat.messages.filter(m=>m.direction==="in"||m.direction==="out").slice(-15);
  const current=visible.at(-1);
- if(!current||current.id!==eventId||current.direction!=="in"||!current.origin||!contextFragment(current.text,address,now))return null;
+ if(!current||current.id!==eventId||current.direction!=="in"||!current.origin)return null;
+ const currentFragment=alternativeChoice(current,visible.at(-2))??contextFragment(current.text,address,now);
+ if(!currentFragment)return null;
  const origin=current.origin,valid=(m:typeof current)=>!m.hiddenLocally&&!m.editedAt&&!m.mediaKind&&m.origin?.channel==="principal"&&m.origin.instance===origin.instance&&m.origin.accountNumber===accountNumber&&Number.isFinite(Date.parse(m.at))&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now.getTime()-Date.parse(m.at)<=20*60_000&&Date.parse(m.at)<=now.getTime()+60_000;
  if(!valid(current))return null;
- const fragments=[contextFragment(current.text,address,now)!];
+ const fragments=[currentFragment];
  // Walk inbound/reply pairs backwards. A failed send or human/new topic breaks continuity.
  for(let i=visible.length-2;i>=1;i-=2){
   const sent=visible[i],inbound=visible[i-1];
   if(!valid(sent)||!valid(inbound)||sent.direction!=="out"||sent.actor!=="local-assistant"||sent.status!=="accepted"||sent.deliveryStatus==="failed"||!continuationKeys.has(sent.assistantReplyKey||"")||inbound.direction!=="in"||sent.id!=="local:"+inbound.id||Date.parse(inbound.at)>Date.parse(sent.at)||Date.parse(sent.at)>Date.parse(visible[i+1].at))return null;
-  const fragment=contextFragment(inbound.text,address,new Date(inbound.at));
+  const fragment=alternativeChoice(inbound,visible[i-2])??contextFragment(inbound.text,address,new Date(inbound.at));
   if(fragment){fragments.unshift(fragment);continue;}
   const q=norm(inbound.text),triage=localTriage(inbound.text);
   if(!explicitIntent(q)||triage.urgent||triage.optOut||/\b(?:nao|cancelar|reagendar|boleto|pix|cobranca|contrato|licitacao|atendente|humano)\b/.test(q))return null;
@@ -131,7 +145,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  // These are suggestions, not a reservation or a confirmable offer. A new
  // customer choice passes through the same live price/address/agenda checks.
  // Bounded search: requested day plus six days, at most two distinct slots.
- const alternatives:{date:string;time:string}[]=[];
+ const alternatives:AutonomousAlternative[]=[];
  if(validAgendaDate(date))for(let day=0;day<=6&&alternatives.length<2;day++){
   const d=shiftAgendaDate(date,day);
   for(const candidate of candidateQuickSlots(state.serviceOrders,staff,d,null,now,duration)){
@@ -141,7 +155,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
    break;
   }
  }
- if(alternatives.length)return {key:"proar-ia:no-slot",reply:"O horário solicitado não está disponível. Encontrei "+(alternatives.length===1?"esta opção: ":"estas opções: ")+alternatives.map(a=>label(a.date,a.time)).join(" ou ")+". Nenhuma está reservada. Qual data e horário você prefere?",first,handoff:false};
+ if(alternatives.length)return {key:"proar-ia:no-slot",alternatives,reply:"O horário solicitado não está disponível. Encontrei: "+alternatives.map((a,i)=>(i+1)+") "+label(a.date,a.time)).join(" • ")+". Nenhuma opção está reservada. Qual você prefere? Responda com o número da opção ou a data e horário.",first,handoff:false};
  return {key:"proar-ia:no-slot",reply:"Não encontrei outro horário disponível nos próximos dias consultados. Teria uma data diferente que funcione para você?",first,handoff:false};
 }
 export function offerAction(o:AutonomousOffer){return {kind:"schedule" as const,fields:[o.customerId,o.date,o.time,String(o.duration),o.employeeId,o.service,o.address]};}
