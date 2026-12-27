@@ -88,7 +88,8 @@ export function ProARFieldMobile() {
   const [loginRequired, setLoginRequired] = useState(false);
   const [online, setOnline] = useState(true);
   const [query, setQuery] = useState("");
-  const [visibleLimit,setVisibleLimit]=useState(100);
+  const orderPageSize=20;
+  const [visibleLimit,setVisibleLimit]=useState(orderPageSize);
   const [orderFilter,setOrderFilter]=useState<OrderFilter>("open"),[pendingState,setPendingState]=useState<{scope:string;orders:FieldOrder[]}>({scope:"",orders:[]}),[versionNotice,setVersionNotice]=useState(""),[updateAvailable,setUpdateAvailable]=useState(false);
   const preferences=useMobilePreferences(data?.user.scope);
   const {sort:orderSort,compact:compactOrders,favorite:favoriteFilter,group:groupOrders}=preferences.value;
@@ -281,7 +282,7 @@ export function ProARFieldMobile() {
     {filter:"overdue",label:"Atrasadas"},
   ] as const;
   function openFieldOrderFilter(filter:OrderFilter) {
-    setOrderFilter(filter);setQuery("");setVisibleLimit(100);
+    setOrderFilter(filter);setQuery("");setVisibleLimit(orderPageSize);
     if(filter==="overdue" || filter==="upcoming" || filter==="unassigned") setShowMoreOrderFilters(true);
     setSelected(null);setTab("ordens");
   }
@@ -399,14 +400,14 @@ export function ProARFieldMobile() {
                 <span><strong>{filterFieldOrders(orders,"","active",todayISO()).length}</strong>Em andamento</span>
                 <span><strong>{filterFieldOrders(orders,"","completed",todayISO()).length}</strong>Concluídas</span>
               </div>
-              <label className={styles.search}><Search size={18}/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar OS, cliente ou equipamento" aria-label="Buscar atendimento"/></label>
+              <label className={styles.search}><Search size={18}/><input type="search" value={query} onChange={event=>{setQuery(event.target.value);setVisibleLimit(orderPageSize);}} placeholder="Buscar OS, cliente ou equipamento" aria-label="Buscar atendimento"/></label>
               <div className={styles.filterChips} role="group" aria-label="Filtrar ordens">
-                {([["today","Hoje"],["overdue","Atrasadas"],["active","Em andamento"],["open","Abertas"],...(showMoreOrderFilters?[["all","Todas"],["upcoming","Próximas"],...(data.user.manager?[["completed","Concluídas"],["cancelled","Canceladas"],["unassigned","Sem técnico"]]:[])]:[])] as [OrderFilter,string][]).map(([key,label])=><button key={key} type="button" aria-pressed={orderFilter===key} onClick={()=>{setOrderFilter(key);setVisibleLimit(100);}}>{label}</button>)}
+                {([["today","Hoje"],["upcoming","Próximas"],["overdue","Atrasadas"],["active","Em andamento"],["open","Abertas"],...(showMoreOrderFilters?[["all","Todas"],...(data.user.manager?[["completed","Concluídas"],["cancelled","Canceladas"],["unassigned","Sem técnico"]]:[])]:[])] as [OrderFilter,string][]).map(([key,label])=><button key={key} type="button" aria-pressed={orderFilter===key} onClick={()=>{setOrderFilter(key);setVisibleLimit(orderPageSize);}}>{label}</button>)}
                 <button type="button" aria-expanded={showMoreOrderFilters} onClick={()=>setShowMoreOrderFilters(v=>!v)}>{showMoreOrderFilters?"Menos filtros":"Mais filtros"}</button>
               </div>
-              <div className={styles.orderToolbar}><strong>{filtered.length} resultado(s)</strong><button type="button" onClick={()=>setFavoriteFilter(orderFilter)} title="Salvar filtro favorito">★ {favoriteFilter===orderFilter?"Favorito":"Salvar filtro"}</button>{favoriteFilter&&<button type="button" onClick={()=>{setOrderFilter(favoriteFilter);setVisibleLimit(100);}}>Meu filtro</button>}<button type="button" aria-pressed={groupOrders} onClick={()=>setGroupOrders(!groupOrders)}>{groupOrders?"Lista":"Agrupar"}</button><label>Ordenar <select value={orderSort} onChange={e=>setOrderSort(e.target.value as typeof orderSort)}><option value="date">Mais antigas</option><option value="recent">Mais recentes</option><option value="client">Cliente</option></select></label><button type="button" aria-pressed={compactOrders} onClick={()=>setCompactOrders(!compactOrders)}>{compactOrders?"Detalhado":"Compacto"}</button></div>
-              {sortedOrders.length ? (groupOrders?groupedOrders.map(group=><div key={group.label}><h2 className={styles.orderGroupTitle}>{group.label} · {group.orders.length}</h2>{group.orders.map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)}</div>):sortedOrders.slice(0,visibleLimit).map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)) : <div className={styles.empty}><Search size={24} aria-hidden="true"/><h3>Nenhuma OS encontrada</h3><p>Limpe a busca ou os filtros para consultar outros atendimentos.</p><button type="button" className={styles.secondaryAction} onClick={()=>{setQuery("");setOrderFilter("all");setVisibleLimit(100);}}><RefreshCw size={15} aria-hidden="true"/> Limpar busca e filtros</button></div>}
-              {filtered.length>visibleLimit&&<button className={styles.secondaryAction} type="button" onClick={()=>setVisibleLimit(limit=>limit+100)}>Carregar mais OS ({filtered.length-visibleLimit} restantes)</button>}
+              <div className={styles.orderToolbar}><strong aria-live="polite">{Math.min(filtered.length,visibleLimit)} de {filtered.length} OS</strong><button type="button" onClick={()=>setFavoriteFilter(orderFilter)} title="Salvar filtro favorito">★ {favoriteFilter===orderFilter?"Favorito":"Salvar filtro"}</button>{favoriteFilter&&<button type="button" onClick={()=>{setOrderFilter(favoriteFilter);setVisibleLimit(orderPageSize);}}>Meu filtro</button>}<button type="button" aria-pressed={groupOrders} onClick={()=>setGroupOrders(!groupOrders)}>{groupOrders?"Lista":"Agrupar"}</button><label>Ordenar <select value={orderSort} onChange={e=>{setOrderSort(e.target.value as typeof orderSort);setVisibleLimit(orderPageSize);}}><option value="date">Mais antigas</option><option value="recent">Mais recentes</option><option value="client">Cliente</option></select></label><button type="button" aria-pressed={compactOrders} onClick={()=>setCompactOrders(!compactOrders)}>{compactOrders?"Detalhado":"Compacto"}</button></div>
+              {sortedOrders.length ? (groupOrders?groupedOrders.map(group=><div key={group.label}><h2 className={styles.orderGroupTitle}>{group.label} · {group.orders.length}</h2>{group.orders.map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)}</div>):sortedOrders.slice(0,visibleLimit).map(order=><OrderCard key={order.id} order={order} compact={compactOrders} onOpen={()=>setSelected(order.id)}/>)) : <div className={styles.empty}><Search size={24} aria-hidden="true"/><h3>Nenhuma OS encontrada</h3><p>Limpe a busca ou os filtros para consultar outros atendimentos.</p><button type="button" className={styles.secondaryAction} onClick={()=>{setQuery("");setOrderFilter("all");setVisibleLimit(orderPageSize);}}><RefreshCw size={15} aria-hidden="true"/> Limpar busca e filtros</button></div>}
+              {filtered.length>visibleLimit&&<button className={styles.secondaryAction} type="button" onClick={()=>setVisibleLimit(limit=>limit+orderPageSize)}>Carregar mais OS ({filtered.length-visibleLimit} restantes)</button>}
             </section>}
             {tab === "mais" && <section className={styles.screen}>
               <p className={styles.eyebrow}>PERFIL E CONTROLE</p><ProarModuleTitle icon={Menu} moduleName="Configurações" className={styles.title}>Mais</ProarModuleTitle>
