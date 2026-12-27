@@ -197,12 +197,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           if(flow.targetStage)next.stage=flow.targetStage;
           if(flow.addTags?.length)next.tags=[...new Set([...(next.tags||[]),...flow.addTags])].slice(0,20);
         }
-        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
+        if(dynamicPlan&&plan===dynamicPlan){if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;else if(dynamicPlan.key==="proar-ia:booked"||dynamicPlan.key==="proar-ia:booking-review"||dynamicPlan.key==="proar-ia:no-slot"){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}}
         if (plan.handoff) {
           next.assistantHandoffAt = at;
           next.botPaused = true;
         }
-        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
+        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(dynamicPlan&&plan===dynamicPlan&&dynamicPlan.alternatives?{autonomousAlternatives:dynamicPlan.alternatives}:{}), ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
         return next;
       });
       const reservedMessage = reserved.chat?.messages.find(message => message.id === botId);
