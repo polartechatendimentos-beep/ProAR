@@ -6,7 +6,7 @@ const clean=(v:unknown)=>String(v??"").replace(/[\u0000-\u0008\u000b-\u001f\u007
 const money=(v:number)=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}).replace(/\u00a0/g," ");
 const day=(v?:string)=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split("-").reverse().join("/"):"";
 /** Bound dimensions before jsPDF parses/decompresses a registered logo. */
-function boundedRaster(logo:string){
+export function boundedRaster(logo:string){
  const m=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(logo);
  if(!m||logo.length>2_666_720)return false;
  const b=Buffer.from(m[2],"base64"),fit=(w:number,h:number)=>w>0&&h>0&&w<=4096&&h<=4096;
