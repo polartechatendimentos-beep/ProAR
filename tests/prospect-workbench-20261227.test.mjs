@@ -44,3 +44,9 @@ test("CSV exporta lista de trabalho, mantém revisão explícita e neutraliza f�
  const lead={id:"a",name:"=HYPERLINK(1)",city:"Mirassol",source:"https://example.org",distance:2.5,status:"revisar",contact:{phone:"551732345678",email:"",website:"",review:"pendente"}};
  const csv=prospectWorkbenchCsv([lead]);assert.ok(csv.startsWith("\uFEFF"));assert.match(csv,/"Revisão \(não é autorização\)"/);assert.ok(csv.includes("\"'=HYPERLINK(1)\""));assert.ok(csv.includes('"pendente"'));assert.ok(csv.includes('"2,5"'));
 });
+
+test("prospecção tem acesso direto para administrador na barra lateral",()=>{
+ const page=readFileSync(new URL("../app/atendimento/page.tsx",import.meta.url),"utf8");
+ assert.match(page,/queue\.actor\.admin&&<button type="button" title="Prospecção IA" aria-label="Prospecção IA"/);
+ assert.match(page,/adminTabs\.filter\(item=>item!=="Automações"&&item!=="Prospecção IA"\)/);
+});
