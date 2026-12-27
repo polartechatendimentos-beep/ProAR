@@ -1,3 +1,4 @@
+import {resolveChatSignatureActor} from "@/lib/chatdesk-signature-store";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,changeChat,readChat} from "../../../../lib/chatdesk-store";
 import {applyChatCommand,canReadChat} from "../../../../lib/chatdesk-local";
@@ -56,9 +57,10 @@ export async function POST(req:NextRequest){
    if(!entitled("Clientes")||!allowed||erp._revision!==artifact.stateRevision||!current)return reply("Registro ou autorização mudou após a geração. Gere novamente.",409);
   }
   const name=safeMediaFilename(file.name,kind);
+  const signatureActor=await resolveChatSignatureActor(access.companyId,access.actor);
   const saved=await changeChat(access.companyId,phone,chat=>{
    if(!chat||artifact&&chat.revision!==artifact.chatRevision||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
-   const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
+   const result=applyChatCommand(chat,signatureActor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
    const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;
    return result.chat;

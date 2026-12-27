@@ -1,3 +1,4 @@
+import {resolveChatSignatureActor} from "@/lib/chatdesk-signature-store";
 import {displayChatMessage} from "@/lib/chatdesk-local";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import { createHash, randomUUID } from "node:crypto";
@@ -104,10 +105,11 @@ export async function POST(request: NextRequest) {
         }
       }
     }
+    const signatureActor=command.action==="send"&&access.actor.canWrite?await resolveChatSignatureActor(access.companyId,access.actor):access.actor;
     const committed = await changeChat(access.companyId, phone, previous => {
       if (!previous) throw new Error("Atendimento não encontrado.");
       if(command.action==="send"&&(!origin||!manualWhatsAppOriginAllowed(previous,origin,body.expectedAccountNumber,body.legacyConfirmed)))throw new Error("Confirme o número real e a origem do histórico antes de enviar. Nenhuma mensagem enviada.");
-      const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
+      const result = applyChatCommand(previous, signatureActor, command, new Date().toISOString());
       if(result.replay)return null;
       if(command.action==="send"&&origin){const reserved=result.chat.messages.find(message=>message.id===command.requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}}
       return result.chat;

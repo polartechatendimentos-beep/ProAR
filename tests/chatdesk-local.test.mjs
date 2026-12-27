@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'no
 import {localTriage,localOrderDraft,applyChatCommand,canReadChat,chatSectors} from '../lib/chatdesk-local.ts';
 import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound} from '../lib/chatdesk-events.ts';
 const source=async path=>stripTypeScriptTypes(await readFile(new URL(path,import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
-const actor={username:'jose',displayName:'José da Silva',role:'Técnico',admin:false,sectors:['Técnico'],writeSectors:['Técnico'],canWrite:true};
+const actor={username:'jose',displayName:'José da Silva',role:'Técnico',signatureIdentity:{name:"José da Silva",jobTitle:"Técnico de Campo"},admin:false,sectors:['Técnico'],writeSectors:['Técnico'],canWrite:true};
 const chat=()=>({companyId:'a',phone:'5517999990000',name:'Cliente A',sector:'Técnico',stage:'Novo contato',assignee:'',revision:1,botPaused:false,optOut:false,messages:[{id:'M1',direction:'in',text:'Meu ar não gela e mostra E4',at:'2026-11-12T10:00:00Z'}],requests:[],updatedAt:'2026-11-12T10:00:00Z'});
 const id='00000000-0000-4000-a000-000000000001';
 test('local assistant classifies without inventing diagnosis, price, visit or OS',()=>{
@@ -24,7 +24,7 @@ test('notes stay internal, signatures use authenticated actor and duplicate oper
  const internal=applyChatCommand(chat(),actor,{requestId:id,action:'note',text:'Apenas equipe'},'2026-11-12T11:00:00Z').chat;
  assert.equal(internal.messages.at(-1).direction,'note');
  const sent=applyChatCommand(chat(),actor,{requestId:id,action:'send',text:'Pode enviar a etiqueta?'},'2026-11-12T11:00:00Z').chat;
- assert.ok(sent.messages.at(-1).text.startsWith('*José da Silva — Técnico:*'));assert.equal(sent.messages.at(-1).status,'processing');assert.equal(sent.assignee,'jose');assert.equal(sent.botPaused,true);
+ assert.ok(sent.messages.at(-1).text.startsWith('*José da Silva — Técnico de Campo:*'));assert.equal(sent.messages.at(-1).status,'processing');assert.equal(sent.assignee,'jose');assert.equal(sent.botPaused,true);
  assert.equal(applyChatCommand(sent,actor,{requestId:id,action:'send',text:'mudou'},'2026-11-12T11:00:00Z').replay,true);assert.equal(sent.messages.length,2);
 });
 test('sector read permission cannot authorize writes and collaborators cannot steal assignments',()=>{
