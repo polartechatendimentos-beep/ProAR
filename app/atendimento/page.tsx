@@ -290,21 +290,22 @@ export default function Atendimento() {
   const accountTitle=activeAccount?.label|| (activeAccount?.accountNumber?formatWhatsAppNumber(activeAccount.accountNumber):"WhatsApp");
   const groupAccount=confirmedAccounts.find(account=>account.channel===groupChannel);
   const timelinePhone=chat?.phone||"";
-  const timelineScope=JSON.stringify([companyId,queue?.actor.username||"",timelinePhone]);
+  const timelineEventId=chat?.messages.findLast(m=>m.direction==="in")?.id||"";
+  const timelineScope=JSON.stringify([companyId,queue?.actor.username||"",timelinePhone,principalNumber,timelineEventId]);
   const authorizedMail=timelineMail.scope===timelineScope?timelineMail.items:noTimelineMail;
   const mailFreshness=JSON.stringify([mailInbox.connected,mailInbox.markers||[]]);
   const timeline=useMemo(()=>mixedTimeline(chat?.messages||[],searchingThread?noTimelineMail:authorizedMail),[chat,searchingThread,authorizedMail]);
   const emailPanelOpen=emailPanel.scope===timelineScope&&emailPanel.open;
-  const selectedMail=authorizedMail.find(item=>timelineMailKey(item)===emailPanel.messageKey)||authorizedMail[0]||null;
+  const selectedMail=authorizedMail.find(item=>item.folder!=="sent"&&timelineMailKey(item)===emailPanel.messageKey)||authorizedMail.find(item=>item.folder!=="sent")||null;
   useEffect(()=>{
-    if(!companyId||!timelinePhone)return;
+    if(!companyId||!timelinePhone||!principalNumber||!timelineEventId)return;
     const controller=new AbortController();
-    fetch("/api/atendimento/webmail?timelinePhone="+encodeURIComponent(timelinePhone),{cache:"no-store",signal:controller.signal,headers:{"X-Proar-Company-ID":companyId}})
+    fetch("/api/atendimento/webmail?"+new URLSearchParams({timelinePhone,timelineChannel:"principal",timelineAccountNumber:principalNumber,timelineEventId}),{cache:"no-store",signal:controller.signal,headers:{"X-Proar-Company-ID":companyId}})
       .then(async response=>{const result=await response.json();if(!response.ok||!Array.isArray(result.items))throw Error();return result;})
       .then(result=>{if(!controller.signal.aborted)setTimelineMail({scope:timelineScope,items:result.items,status:result.status});})
       .catch(()=>{if(!controller.signal.aborted)setTimelineMail({scope:timelineScope,items:[],status:"unavailable"});});
     return ()=>controller.abort();
-  },[companyId,timelinePhone,timelineScope,mailFreshness]);
+  },[companyId,timelinePhone,timelineScope,mailFreshness,principalNumber,timelineEventId]);
   const requestHeaders = useCallback((): Record<string, string> => companyId ? { "X-Proar-Company-ID": companyId } : {}, [companyId]);
   const resetQueueView = useCallback(() => {
     viewGeneration.current++;
@@ -841,7 +842,7 @@ export default function Atendimento() {
           if(entry.kind==="mail") {
             const mail=entry.item,key=timelineMailKey(mail);
             return <Fragment key={"mail:"+key}>{day&&day!==previousDay&&<div className={styles.threadDay}><time dateTime={entry.at}>{day}</time></div>}
-              <article className={styles.timelineMailCard} data-mail-tone={mailPalette[mail.accountId]} aria-label="E-mail recebido"><small><Mail size={14} aria-hidden="true"/> E-mail recebido · {stamp(entry.at)}</small><strong>{mail.subject}</strong><span>{mail.sender} · {mail.address}</span><button type="button" onClick={()=>setEmailPanel({scope:timelineScope,open:true,messageKey:key})}>Responder e-mail</button></article>
+              <article className={styles.timelineMailCard} data-mail-tone={mailPalette[mail.accountId]} aria-label={mail.folder==="sent"?"E-mail enviado":"E-mail recebido"}><small><Mail size={14} aria-hidden="true"/> {mail.folder==="sent"?"E-mail enviado":"E-mail recebido"} · {stamp(entry.at)}</small><strong>{mail.subject}</strong><span>{mail.sender} · {mail.address}</span>{mail.folder!=="sent"&&<button type="button" onClick={()=>setEmailPanel({scope:timelineScope,open:true,messageKey:key})}>Responder e-mail</button>}</article>
             </Fragment>;
           }
           const item=entry.item;
@@ -869,8 +870,8 @@ export default function Atendimento() {
           <button type="button" aria-pressed={emailPanelOpen} aria-controls="proar-email-reply" onClick={()=>setEmailPanel(value=>({...value,scope:timelineScope,open:true}))}><Mail size={14} aria-hidden="true"/> E-mail</button>
         </div>
         <div id="proar-email-reply" className={styles.timelineEmailPane} hidden={!emailPanelOpen}>
-          {timelineMail.scope===timelineScope&&timelineMail.status==="partial"&&<small>Algumas caixas não responderam. O histórico mostra só os e-mails encontrados.</small>}
-          <TimelineEmailCompose key={timelineScope+(selectedMail?timelineMailKey(selectedMail):"")} companyId={companyId} phone={chat.phone} active={emailPanelOpen} item={selectedMail} canWrite={canWrite&&!chat.optOut} onOpen={openMail}/>
+          {timelineMail.scope===timelineScope&&timelineMail.status==="partial"&&<small>Histórico parcial: algumas caixas ou mensagens ficaram fora do limite da consulta.</small>}
+          <TimelineEmailCompose key={timelineScope+(selectedMail?timelineMailKey(selectedMail):"")} companyId={companyId} phone={chat.phone} channel="principal" accountNumber={principalNumber} eventId={timelineEventId} active={emailPanelOpen} item={selectedMail} canWrite={canWrite&&!chat.optOut} onOpen={openMail}/>
         </div>
         <div hidden={emailPanelOpen} className={`${styles.composer} ${note?styles.composerNote:""}`}><div className={styles.actions}><button type="button" data-compose-mode="message" aria-pressed={!note} onClick={() => setNote(false)}><MessageSquare size={14}/> Mensagem ao cliente</button><button type="button" data-compose-mode="note" aria-pressed={note} onClick={() => setNote(true)}><StickyNote size={14}/> Nota interna</button></div>{!note && <details className={styles.replyTools}><summary>Respostas rápidas</summary><div className={styles.quickReplies} role="group" aria-label="Respostas rápidas"><input type="search" aria-label="Buscar respostas rápidas" placeholder="Buscar respostas rápidas" value={quickReplyQuery} onChange={event=>setQuickReplyQuery(event.target.value)}/>{visibleQuickReplies.length === 0 && <small role="status">Nenhuma resposta encontrada.</small>}{visibleQuickReplies.map(reply=><button key={reply.shortcut} title={reply.text} disabled={!canWrite||busy||chat.optOut} onClick={()=>setText(previous=>{const filled=fillQuickReply(reply.text,quickReplyContext);const trimmed=previous.trim();return trimmed.toLowerCase()===reply.shortcut?filled:trimmed?`${previous}\n\n${filled}`:filled;})}>{reply.shortcut}</button>)}</div></details>}<label className={styles.srOnly} htmlFor="chat-message">{note ? "Nota interna" : "Mensagem ao cliente"}</label>{!note&&replyQuote?.phone===chat.phone&&<blockquote><small>Respondendo a uma mensagem</small><p>{replyQuote.text.slice(0,220)}</p><button type="button" onClick={()=>setReplyQuote(null)}>Cancelar citação</button></blockquote>}<textarea id="chat-message" onKeyDown={event=>{if(event.key==="Tab"&&!note){const reply=quickReplies.find(item=>item.shortcut===text.trim().toLowerCase());if(reply){event.preventDefault();setText(fillQuickReply(reply.text,quickReplyContext));}}}} value={text} maxLength={3000} onChange={event => setText(event.target.value)} placeholder={note ? "Observação visível somente para a equipe" : "Escreva uma mensagem…"}/>{!note&&<ChatReplyAssistant key={`reply:${companyId}:${chat.phone}`} phone={chat.phone} companyId={companyId} draft={text} disabled={!canWrite||busy||chat.optOut} canRemember={queue.actor.admin} onApply={setText} onOpenSettings={()=>setTab("Assistente local")}/>}{!note&&canWrite&&!chat.optOut&&<div className={styles.composerTools}><MediaUpload key={`media:${companyId}:${chat.phone}`} phone={chat.phone} companyId={companyId} channel="principal" accountNumber={principalNumber} legacy={hasLegacyWhatsAppHistory(chat)} disabled={busy||!principalNumber} onSent={()=>{void loadChat(chat.phone).catch(()=>{});void loadQueue().catch(()=>{});}}/><WhatsAppShareDraft key={companyId+":"+chat.phone} disabled={busy||text.trim().length>2600} onDraft={value=>setText(previous=>previous.trim()?previous+"\n\n"+value:value)}/></div>}<div className={styles.sendBar}>{!note&&<a className={styles.attachmentLink} href={`https://wa.me/${chat.phone}`} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>}<small>{text.trim()&&"Rascunho guardado nesta sessão · "}{note ? "NOTA INTERNA • Não será enviada ao WhatsApp" : `De ${formatWhatsAppNumber(principalNumber)} · Para +${chat.phone} · ${queue.actor.displayName}`}</small>{!note&&unfilledFields.length>0&&<small role="status">Complete antes de enviar: {unfilledFields.map(field=>`{{${field}}}`).join(", ")}</small>}<button disabled={busy || !canWrite || !text.trim() || (!note && (chat.optOut || unfilledFields.length>0))} onClick={() => void command(note ? "note" : "send", { text })}>{note ? <StickyNote size={15}/> : <Send size={15}/>} {busy ? "Salvando…" : note ? "Salvar nota" : "Enviar resposta"}</button></div></div>
       </>}</section>
