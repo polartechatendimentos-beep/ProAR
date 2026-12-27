@@ -27,7 +27,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
  if(settings.companyId!==companyId||live.instance!==origin.instance||live.accountNumber!==origin.accountNumber||isTechnicalRecipient(settings.profile,phone)||await isWhatsAppContactBlocked(companyId,phone))return;
  const activation=Math.max(Date.parse(settings.botActivatedAt||""),Date.parse(profile.assistantPilot?.activatedAt||""));
  if(!Number.isFinite(activation))return;
- const effectiveSettings={...settings,botActivatedAt:new Date(activation).toISOString()};
+ const effectiveSettings={...settings,botActivatedAt:new Date(activation).toISOString(),autonomous:settings.autonomous?{...settings.autonomous,selfServiceEnabled:process.env.PROAR_SELF_SERVICE_ENABLED==="true"&&settings.autonomous.selfServiceEnabled===true}:undefined};
  const botId="local:"+eventId,eligible=(chat:Awaited<ReturnType<typeof readChat>>)=>{
   if(!chat||chat.companyId!==companyId||chat.phone!==phone||chat.channelId!==channel||chat.assignee||chat.optOut||chat.botPaused||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,Date.now())||!originMatchesChat(chat,origin)||hasLegacyWhatsAppHistory(chat)||chat.messages.some(m=>m.id===botId||m.direction==="out"&&m.actor==="local-assistant"&&["processing","dispatching","unknown","duplicate"].includes(m.status||""))||chat.messages.length>=1499)return false;
   const m=chat.messages.findLast(m=>m.direction==="in");
@@ -73,6 +73,8 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
   const chosen=faq?{...plan,...faq}:plan;
   next.sector=configuredChatDepartment(settings.profile,triage.sector==="Geral"?next.sector:triage.sector);
   if(plan===dynamicPlan&&dynamicPlan){
+   if(dynamicPlan.key==="proar-ia:self-return")next.sector=configuredChatDepartment(settings.profile,"Técnico");else if(/^proar-ia:self-(?:payment|finance|fiscal)/.test(dynamicPlan.key))next.sector=configuredChatDepartment(settings.profile,"Financeiro");
+   if(dynamicPlan.followUpTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.followUpTask;}
    if(dynamicPlan.waitlistTask){if(next.followUpTask?.status==="Pendente")return null;next.followUpTask=dynamicPlan.waitlistTask;}
    if(dynamicPlan.offer)next.autonomousOffer=dynamicPlan.offer;
    else if(["proar-ia:booked","proar-ia:booking-review","proar-ia:no-slot"].includes(dynamicPlan.key)){delete next.autonomousOffer;if(dynamicOrder&&!next.orderId)next.orderId=dynamicOrder;}
@@ -90,11 +92,12 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
    const [latest,channelProfile,active]=await Promise.all([chatSettings(companyId),readChannelProfile(companyId,channel),verifiedWhatsAppOrigin(config,channel)]);
    if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||latest.companyId!==companyId||latest.revision!==settings.revision||channelProfile.revision!==profile.revision||active.accountNumber!==origin.accountNumber||active.instance!==origin.instance||await isWhatsAppContactBlocked(companyId,phone))return false;
    if(message.assistantReplyKey?.startsWith("proar-ia:")){
+    if(message.assistantReplyKey.startsWith("proar-ia:self-")&&process.env.PROAR_SELF_SERVICE_ENABLED!=="true")return false;
     if(!latest.autonomous?.enabled)return false;
     if(bookedOffer&&persistedAutonomousBooking((await loadAutonomousState(companyId)).state.serviceOrders,bookedOffer)?.id!==dynamicOrder)return false;
     if(dynamicRevision!==undefined&&(await loadAutonomousState(companyId)).state._revision!==dynamicRevision)return false;
    }
-   return (await changeChat(companyId,phone,c=>c&&originMatchesChat(c,active)&&!hasLegacyWhatsAppHistory(c)&&!activeTechnicalChatOwner(c,Date.now())&&c.messages.findLast(m=>m.direction==="in")?.id===eventId&&pinnedChannelPilot(channelProfile,active,latest,phone,c.messages.findLast(m=>m.direction==="in")!.at,true)&&!c.messages.slice(c.messages.findIndex(m=>m.id===botId)+1).some(m=>m.direction==="out")?authorizeAutomaticDelivery(c,botId,message.assistantDisposition==="handoff"?message.at:undefined):null,channel)).changed;
+   return (await changeChat(companyId,phone,c=>c&&originMatchesChat(c,active)&&!hasLegacyWhatsAppHistory(c)&&!activeTechnicalChatOwner(c,Date.now())&&c.messages.findLast(m=>m.direction==="in")?.id===eventId&&(!message.assistantReplyKey?.startsWith("proar-ia:self-")||c.revision===reserved.chat?.revision)&&pinnedChannelPilot(channelProfile,active,latest,phone,c.messages.findLast(m=>m.direction==="in")!.at,true)&&!c.messages.slice(c.messages.findIndex(m=>m.id===botId)+1).some(m=>m.direction==="out")?authorizeAutomaticDelivery(c,botId,message.assistantDisposition==="handoff"?message.at:undefined):null,channel)).changed;
   });
   status=result.status;if(result.status==="accepted"&&"messageId" in result&&typeof result.messageId==="string"&&result.messageId)providerMessageId=result.messageId;else if(status==="accepted")status="unknown";
  }catch{/* No retries of an uncertain send. */}
