@@ -1,6 +1,6 @@
 # Matriz de execução e homologação — ProAR IA (100 pontos)
 
-Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: 2ab7125b4bae794136f47d346bd014b8abae83f9, CI 52067632627, 1.799 testes. O pacote de aviso de vaga e o pacote de status estão em validação.
+Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: 5eabdcca80bc85c9540f307f045cdd4fcfc7c761, CI 52068844916, 1.800 testes. Aviso de vaga validado em código; pacote de status em validação.
 
 **C** = recurso implementado com evidência de código/teste, não significa homologação real; **P** = cobertura parcial ou assistida, integração/escopo ainda pendente; **V** = alteração recente em validação. Nenhum item recebe neste momento status de ativação integral em produção. Etapas posteriores: homologar cenário em base de teste, conferir interface, aprovar ativação de cada canal e medir resultado real. O número de testes não mede a taxa de resolução autônoma.
 
@@ -55,7 +55,7 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 47 | Confirmar serviço, local, data e hora. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
 | 48 | Agendar após aceite explícito. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
 | 49 | Reagendar mesma OS autorizada. | C | proar-autonomous-plan / regional-slots / continuity / simulation / store | Agenda autenticada, competência e confirmação do cliente; validar canais individualmente |
-| 50 | Lista de espera por vaga. | V | proar-agenda-waitlist / waitlist-store / autonomous-continuity | Aviso único em piloto, CI final e homologação do transporte; não reserva sem aceite |
+| 50 | Lista de espera por vaga. | C | proar-agenda-waitlist / waitlist-store / autonomous-continuity | Aviso único em piloto com 1.800 testes aprovados; homologação do transporte; não reserva sem aceite |
 | 51 | Lembrete de agendamento. | P | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
 | 52 | Confirmar presença. | P | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
 | 53 | Avisar técnico a caminho com status real. | V | proar-service-status-pilot / piloto cron WhatsApp / testes | CI e homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
@@ -107,4 +107,4 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 99 | Isolar empresas e permissões. | C | whatsapp-channel-routing-regression / tenant checks / permission checks | Validação autenticada com perfis separados e tenant de teste |
 | 100 | Relatório de oportunidades para reduzir atendimento manual. | C | proar-ia-resolution / proar-autonomous-audit / proar-attendance-supervision | Medir dados reais após ativação; 90% é meta, ainda não comprovada |
 
-Contagem provisória: 66 implementados com evidência de código/teste; 29 parciais; 5 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
+Contagem provisória: 67 implementados com evidência de código/teste; 29 parciais; 4 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
