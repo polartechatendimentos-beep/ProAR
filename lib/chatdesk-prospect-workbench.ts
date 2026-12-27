@@ -1,5 +1,5 @@
 import {normalizeProspect} from "./chatdesk-prospect.ts";
-import type {ProspectLead} from "./chatdesk-prospect-plans.ts";
+import {prospectPriority,type ProspectLead} from "./chatdesk-prospect-plans.ts";
 import {sdrServices} from "./chatdesk-prospect-sdr.ts";
 
 export const prospectQuickSegments = [
@@ -30,4 +30,16 @@ export function prospectQuickDraft(companyName:string,segment:ProspectQuickSegme
 }
 export function prospectWorkbenchCounts(leads:readonly ProspectLead[]){
  return {total:leads.length,qualified:leads.filter(l=>l.status==="qualificado"&&l.contact?.review!=="nao_contatar").length,withData:leads.filter(prospectHasContact).length,pending:leads.filter(l=>!l.contact||l.contact.review==="pendente").length,blocked:leads.filter(l=>l.contact?.review==="nao_contatar").length};
+}
+
+/** Excel-friendly export. Text is protected against spreadsheet formula interpretation. */
+function csvCell(value:string|number){
+ const text=String(value);
+ const safe=typeof value==="string"&&/^[\s\uFEFF]*[=+\-@\t\r\n]/.test(text)?"'"+text:text;
+ return '"'+safe.replace(/"/g,'""')+'"';
+}
+export function prospectWorkbenchCsv(leads:readonly ProspectLead[]){
+ const header=["Empresa","Município","Distância km (linha reta)","Qualificação","Prioridade","Telefone público","E-mail público","Site","Origem","Revisão (não é autorização)"];
+ const rows=leads.map(l=>[l.name,l.city,Number.isFinite(l.distance)?l.distance.toLocaleString("pt-BR",{maximumFractionDigits:2}):"",l.status,prospectPriority(l).label,l.contact?.phone||"",l.contact?.email||"",l.contact?.website||"",l.source,l.contact?.review||"pendente"]);
+ return "\uFEFF"+[header,...rows].map(row=>row.map(csvCell).join(";")).join("\r\n");
 }
