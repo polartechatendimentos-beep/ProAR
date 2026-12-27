@@ -34,6 +34,10 @@ function previousKind(chat:ChatConversation,e:ChatMessage,now:number){
 function maskedReview():Plan{
  return {key:"proar-ia:self-review",reply:"Para proteger os dados do atendimento, precisamos conferir essas informações com a equipe. Vou deixar a solicitação para revisão, sem confirmar dados de terceiros.",first:false,handoff:true};
 }
+function suppliedOrderId(text:string){
+ const matches=[...text.matchAll(/\bOS\s*#?([A-Za-z0-9][A-Za-z0-9-]{0,95})\b/gi)].map(m=>m[1]).filter(value=>/\d/.test(value));
+ return matches.length===1?matches[0]:null;
+}
 function customerPhone(v:unknown){try{return actionPhone(v);}catch{return "";}}
 const money=(n:number)=>(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 /** The customer provides both their order reference and the address already
@@ -45,12 +49,15 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
  if(!settings.autonomous?.enabled||!settings.autonomous.selfServiceEnabled||!settings.botEnabled||!settings.botTestPhone||settings.botTestPhone!==chat.phone||settings.companyId!==chat.companyId||chat.botPaused||chat.assignee||chat.optOut||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,ms)||!origin||!crmSourceMessage(chat,e,origin)||t.urgent||t.complaint||t.optOut||chat.messages.findLast(m=>m.direction==="in"||m.direction==="out")?.id!==e.id||!Number.isFinite(Date.parse(e.at))||Date.parse(e.at)>ms||ms-Date.parse(e.at)>15*60000)return null;
  const direct=command.exec(e.text.trim()),prior=previousKind(chat,e,ms);
  const simple=prior?/^(?:OS\s*#?)?([#A-Za-z0-9][A-Za-z0-9-]{0,95})(?:\s*\|\s*|\s*;\s*|\s*,\s*|\s+-\s+|\s+)([^\r\n|]{10,180})$/i.exec(e.text.trim()):null;
- const kind=direct?fromWord(direct[1]):simple?prior:intent(e.text);
+ const turns=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),priorSource=turns.at(-3),priorPrompt=turns.at(-2);
+ const priorId=prior&&priorSource?.direction==="in"&&crmSourceMessage(chat,priorSource,origin)?suppliedOrderId(priorSource.text):null;
+ const addressOnly=prior&&priorId&&priorPrompt?.text.includes("OS "+priorId+",")&&!simple&&!direct&&e.text.trim().length>=12&&e.text.trim().length<=180?e.text.trim():null;
+ const kind=direct?fromWord(direct[1]):simple||addressOnly?prior:intent(e.text);
  if(!kind)return null;
  // For privacy, the challenge never indicates whether the phone, OS or
  // address exists, and never displays an address pulled from the ERP.
- if(!direct&&!simple)return {key:"proar-ia:self-identify:"+kind,reply:"Para conferir com segurança, preciso do número da OS e do endereço completo do atendimento. Pode me passar os dois, separados por uma barra (|)?",first:false,handoff:false};
- const id=direct?.[2]??simple?.[1],address=direct?.[3]??simple?.[2];
+ if(!direct&&!simple&&!addressOnly){const supplied=suppliedOrderId(e.text);return {key:"proar-ia:self-identify:"+kind,reply:supplied?"Para conferir a OS "+supplied+", pode me informar o endereço completo do atendimento?":"Para conferir com segurança, preciso do número da OS e do endereço completo do atendimento. Pode me passar os dois, separados por uma barra (|)?",first:false,handoff:false};}
+ const id=direct?.[2]??simple?.[1]??priorId,address=direct?.[3]??simple?.[2]??addressOnly;
  if(!safeId(id)||!address||norm(address).length<12)return maskedReview();
  const match=matchInboundCustomer(state.customers,chat.phone),rows=state.serviceOrders.filter(o=>String(o.id).toUpperCase()===id.toUpperCase()),o=rows[0];
  if(match.status!=="found"||rows.length!==1||!o||o.customerId!==match.customerId||norm(o.address)!==norm(address)||!safeId(o.id)||o.whatsappOptOut===true||o.whatsappPhone&&customerPhone(o.whatsappPhone)!==chat.phone||o.autonomousOriginChannel&&(o.autonomousOriginChannel!==origin.channel||o.autonomousOriginAccount!==origin.accountNumber||o.autonomousOriginInstance!==origin.instance))return maskedReview();
@@ -63,11 +70,12 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
  if(kind==="return"){
   // A return request is not an approved warranty or a new scheduled OS.
   // Existing pending work is preserved and the technical team receives context.
-  if(!/^(concluid[ao]|finalizad[ao]|encerrad[ao]|faturad[ao])$/.test(norm(o.status))||!Number.isFinite(Date.parse(String(o.checkOutAt??o.completedAt??""))))return maskedReview();
+  if(!/^(concluid[ao]|finalizad[ao]|encerrad[ao]|faturad[ao])$/.test(norm(o.status))||(!Number.isFinite(Date.parse(String(o.checkOutAt??o.completedAt??"")))||Date.parse(String(o.checkOutAt??o.completedAt??""))>ms))return maskedReview();
   const id="return:"+createHash("sha256").update(JSON.stringify([chat.companyId,o.id,e.id])).digest("hex").slice(0,32),at=now.toISOString();
   const followUpTask:ChatFollowUpTask={id,sourceKey:String(o.id),sourceRule:"selfservice-return",dueAt:at,createdAt:at,note:"Solicitação de retorno/garantia vinculada à OS "+o.id+". Conferir sintoma e condições aplicáveis; nenhuma cobertura, custo ou novo agendamento foi confirmado.",ownerUsername:"team:Técnico",ownerName:"Equipe Técnica",status:"Pendente"};
-  return {key:"proar-ia:self-return",reply:prefix+"Registrei sua solicitação de retorno para a equipe técnica conferir as condições da garantia. Ainda não confirmei cobertura nem nova visita.",first:false,handoff:true,...(chat.followUpTask?.status==="Pendente"?{}:{followUpTask})};
+  return {key:"proar-ia:self-return",reply:prefix+(chat.followUpTask?.status==="Pendente"?"A equipe técnica vai conferir sua solicitação junto ao retorno pendente.":"Registrei sua solicitação de retorno para a equipe técnica conferir as condições da garantia.")+" Ainda não confirmei cobertura nem nova visita.",first:false,handoff:true,...(chat.followUpTask?.status==="Pendente"?{}:{followUpTask})};
  }
+ if(o.whatsappConsent!==true||customerPhone(o.whatsappPhone)!==chat.phone)return maskedReview();
  const context=attendanceFinanceContext(state,chat.phone,{finance:kind!=="invoice",fiscal:kind==="invoice"},now);
  if(context.status!=="found")return maskedReview();
  if(kind==="invoice"){
