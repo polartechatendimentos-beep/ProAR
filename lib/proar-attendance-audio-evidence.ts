@@ -14,7 +14,7 @@ export function verifiedAudioMessage(input:AudioInput):ChatMessage|null{
  const records=chat.messages.filter(m=>m.id===input.messageId);
  if(records.length!==1)return null;
  const msg=records[0],at=Date.parse(msg.at);
- return msg.direction==="in"&&msg.mediaKind==="áudio"&&!msg.hiddenLocally&&!msg.editedAt&&same(msg.origin,origin)&&Number.isFinite(at)&&at<=now&&now-at<=24*3600000?msg:null;
+ return msg.direction==="in"&&msg.mediaKind==="áudio"&&!msg.hiddenLocally&&!msg.editedAt&&!(msg.remoteAction?.action==="deleteEveryone"&&msg.remoteAction.status==="accepted")&&same(msg.origin,origin)&&Number.isFinite(at)&&at<=now&&now-at<=24*3600000?msg:null;
 }
 /** A provider result is a draft observation, not verified facts or instructions.
  * No price, write, schedule, diagnosis or reply can result from it alone. */
@@ -42,7 +42,7 @@ export async function prepareAudioEvidence(input:AudioInput,deps:AudioDependenci
  * fetched from another account. Manual approval cannot silently send a reply. */
 export function attachReviewedAudioEvidence(chat:ChatConversation,input:AudioEvidence,reviewer:string,confirmedText:string,now:number):ChatConversation|null{
  const msg=chat.messages.find(m=>m.id===input.sourceId);
- if(input.status!=="review_required"||chat.companyId!==input.companyId||chat.phone!==input.phone||!msg||!reviewer.trim()||reviewer.length>120||!Number.isFinite(now)||msg.direction!=="in"||msg.mediaKind!=="áudio"||msg.hiddenLocally||msg.editedAt||chat.optOut||chat.stage==="Concluído"||!same(msg.origin,input.origin)||(chat.channelId??"principal")!==input.origin.channel||msg.at!==input.at||!normalizeAudioTranscript(input.text)||!normalizeAudioTranscript(confirmedText))return null;
+ if(input.status!=="review_required"||chat.companyId!==input.companyId||chat.phone!==input.phone||!msg||!reviewer.trim()||reviewer.length>120||!Number.isFinite(now)||msg.direction!=="in"||msg.mediaKind!=="áudio"||msg.hiddenLocally||msg.editedAt||msg.remoteAction?.action==="deleteEveryone"&&msg.remoteAction.status==="accepted"||chat.optOut||chat.stage==="Concluído"||!same(msg.origin,input.origin)||(chat.channelId??"principal")!==input.origin.channel||msg.at!==input.at||!normalizeAudioTranscript(input.text)||!normalizeAudioTranscript(confirmedText))return null;
  if(msg.audioEvidence)return null;
  const text=normalizeAudioTranscript(confirmedText)!;
  return {...chat,updatedAt:new Date(now).toISOString(),messages:chat.messages.map(m=>m.id===msg.id?{...m,audioEvidence:{...input,text,status:"reviewed",reviewedAt:new Date(now).toISOString(),reviewedBy:reviewer}}:m)};
@@ -52,6 +52,6 @@ export function attachReviewedAudioEvidence(chat:ChatConversation,input:AudioEvi
  * without explicit customer confirmation of names, numbers, dates and models. */
 export function reviewedAudioText(chat:ChatConversation,messageId:string,origin:WhatsAppOrigin){
  const m=chat.messages.find(row=>row.id===messageId),e=m?.audioEvidence;
- if(!m||!e||e.status!=="reviewed"||e.companyId!==chat.companyId||e.phone!==chat.phone||e.sourceId!==m.id||e.at!==m.at||m.direction!=="in"||m.mediaKind!=="áudio"||m.hiddenLocally||m.editedAt||!same(m.origin,origin)||!same(e.origin,origin)||!e.reviewedBy||!Number.isFinite(Date.parse(e.reviewedAt)))return null;
+ if(!m||!e||e.status!=="reviewed"||e.companyId!==chat.companyId||e.phone!==chat.phone||e.sourceId!==m.id||e.at!==m.at||m.direction!=="in"||m.mediaKind!=="áudio"||m.hiddenLocally||m.editedAt||m.remoteAction?.action==="deleteEveryone"&&m.remoteAction.status==="accepted"||!same(m.origin,origin)||!same(e.origin,origin)||!e.reviewedBy||!Number.isFinite(Date.parse(e.reviewedAt)))return null;
  return normalizeAudioTranscript(e.text);
 }
