@@ -37,7 +37,7 @@ test("multi-unit company address must be manually reviewed; no guessing branch",
 test("staff proposal must be actually accepted from same authenticated operator and exact generated text, then confirmed by customer",()=>{
  const p=prepareStaffCustomerContactProposal(state,companyId,chat,origin,inbound,requestId,now,"reviewer",true);
  assert.ok(p);assert.match(p.proposalText,/novo@example.invalid/);
- const c=confirmation(p);Object.assign(c.messages[1],{id:"manual-request",actor:"reviewer",text:"Equipe PolarTech:\n"+p.proposalText,providerMessageId:"synthetic-acceptance"});
+ const c=confirmation(p);Object.assign(c.messages[1],{id:"manual-request",actor:"reviewer",text:"*Equipe PolarTech — Administrador:*\n"+p.proposalText,providerMessageId:"synthetic-acceptance"});
  const result=prepareConfirmedCustomerContactUpdate(state,companyId,c,p,"confirm",actor,now+3000);
  assert.ok(result);assert.equal(persistedCustomerContactUpdate(result.next,p),true);
  assert.equal(persistedCustomerContactUpdate(state,p),false);
