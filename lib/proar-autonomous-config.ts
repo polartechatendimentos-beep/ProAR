@@ -1,5 +1,7 @@
 import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "./pdv-price-tables.ts";
-export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[]};
+import {FIELD_SERVICE_TYPES,type FieldServiceType} from "./field-service-competencies.ts";
+export type AutonomousServiceQualification={serviceId:string;serviceType:FieldServiceType};
+export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[]};
 export const defaultAutonomousConfig:AutonomousConfig={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:[]};
 export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
  if(raw===undefined)return defaultAutonomousConfig;
@@ -8,5 +10,21 @@ export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
  if(!BUDGET_PRICE_TABLES.includes(r.table as BudgetPriceTable)||!Array.isArray(r.serviceIds)||r.serviceIds.length>100||r.serviceIds.some(id=>typeof id!=="string"||!id.trim()||id.length>100||/[\r\n|]/.test(id)))throw Error("Informe tabela e códigos de serviços autorizados.");
  const serviceIds=[...new Set((r.serviceIds as string[]).map(id=>id.trim()))];
  if(r.enabled===true&&!serviceIds.length)throw Error("Selecione serviços autorizados antes de ativar a IA comercial.");
- return {enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
+ let serviceQualifications:AutonomousServiceQualification[]|undefined;
+ if(r.serviceQualifications!==undefined){
+  if(!Array.isArray(r.serviceQualifications)||r.serviceQualifications.length>100)throw Error("Informe os tipos de atendimento dos serviços autorizados.");
+  serviceQualifications=r.serviceQualifications.map(row=>{
+   if(!row||typeof row!=="object"||Array.isArray(row)||typeof row.serviceId!=="string"||!serviceIds.includes(row.serviceId)||!FIELD_SERVICE_TYPES.includes(row.serviceType))throw Error("Tipo de atendimento inválido ou serviço não autorizado.");
+   return {serviceId:row.serviceId,serviceType:row.serviceType};
+  });
+  if(new Set(serviceQualifications.map(row=>row.serviceId)).size!==serviceQualifications.length)throw Error("Há serviços com competências duplicadas.");
+ }
+ return {...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
+}
+
+/** Only an explicit administrator mapping authorizes automated technician selection. */
+export function autonomousServiceType(config:AutonomousConfig,serviceId:string):FieldServiceType|null{
+ if(!config.serviceIds.includes(serviceId))return null;
+ const matches=(config.serviceQualifications??[]).filter(row=>row.serviceId===serviceId&&FIELD_SERVICE_TYPES.includes(row.serviceType));
+ return matches.length===1?matches[0].serviceType:null;
 }
