@@ -150,3 +150,5 @@ Exibir denominador e escopo, excluindo grupos, origem incerta e opt-out; identif
 A sequência avança por evidência, sem duplicar componentes já existentes. Antes da ativação, testar com número de teste autorizado, revisar permissões/consentimento e conferir entrega real; não afirmar que todo o roteiro está concluído.
 
 - 30 e 80: resumo interno de encaminhamento reconstituído do trecho verificado, campos relatados, informações pendentes e prioridade; sem reutilizar ficha obsoleta, sem copiar dados financeiros/credenciais reconhecidos e sem compartilhar automaticamente. Testes aguardando CI; operador precisa revisar.
+
+- 92–93 e 100: registro por turno de continuidade ou encaminhamento, distribuição de motivos para melhoria dos fluxos e cobertura sem apagar revisão humana anterior. Espera pela escolha de horário não é transferência. Motivos antigos não comprovados ficam fora da distribuição; CI pendente.
