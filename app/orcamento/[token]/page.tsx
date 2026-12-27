@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 
 type Item = { description: string; quantity: number; unitValue: number; total: number };
-type Budget = { token: string; companyName: string; companyPhone?: string; client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string; items: Item[]; decision?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string } };
+type Budget = { token: string; version:string; companyCnpj?:string; paymentMethod?:string; surcharge?:number; companyName: string; companyPhone?: string; client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string; items: Item[]; decision?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string } };
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const day = (value?: string) => value ? value.slice(0, 10).split("-").reverse().join("/") : "";
@@ -16,6 +16,7 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
+  const [confirmed,setConfirmed]=useState(false);
   useEffect(() => {
     let active = true;
     fetch(`/api/budget-link?token=${encodeURIComponent(token)}`, { cache: "no-store" })
@@ -25,14 +26,14 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
     return () => { active = false; };
   }, [token]);
   const answer = async (decision: "Aprovado" | "Recusado") => {
-    if (sending) return;
+    if (sending||!budget?.version||!confirmed) return;
     if (decision === "Recusado" && !window.confirm("Confirmar a recusa deste orçamento?")) return;
     setSending(true); setError("");
     try {
-      const response = await fetch("/api/budget-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, decision, name, comment }) });
+      const response = await fetch("/api/budget-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, version:budget.version, decision, name, comment, confirmed:true }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      setBudget(result.budget);
+      setBudget(result.budget);setConfirmed(false);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível enviar a resposta."); }
     finally { setSending(false); }
   };
@@ -56,24 +57,28 @@ export default function PublicBudget({ params }: { params: Promise<{ token: stri
       .pb-result{padding:16px;border-radius:12px;font-weight:700}.pb-result.ok{background:#e3f9ec;color:#0b6b3a}.pb-result.no{background:#fdecea;color:#b42318}
       .pb-error{padding:12px;border-radius:10px;background:#fff4e5;color:#8a4b00}
       .pb-foot{font-size:12px;color:#627d98;text-align:center;margin-top:16px}
+      .pb-print{border:1px solid #bcccdc;background:white;color:#0b2545;padding:9px 14px;border-radius:8px;font-weight:700;cursor:pointer;justify-self:start}
+      @page {size:A4;margin:15mm} @media print{.public-budget{padding:0;background:#fff;color:#0b2545}.pb-card{max-width:none;box-shadow:none;border-radius:0;overflow:visible}.pb-head{print-color-adjust:exact;-webkit-print-color-adjust:exact}.pb-form,.pb-print,.pb-error{display:none!important}.pb-body{padding:12px 0}.pb-total{print-color-adjust:exact;-webkit-print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}.pb-foot{margin-top:12px}}
     `}</style>
     {!budget && !error && <p style={{ textAlign: "center" }}>Carregando orçamento...</p>}
     {!budget && error && <div className="pb-card"><div className="pb-body"><div className="pb-error" role="alert">{error}</div></div></div>}
     {budget && <div className="pb-card">
-      <header className="pb-head"><h1>Orçamento {budget.companyName}</h1><p>Para {budget.client}{budget.reference ? ` • ${budget.reference}` : ""}</p></header>
+      <header className="pb-head"><h1>Orçamento {budget.companyName}</h1><p>{budget.companyCnpj&&<>CNPJ: {budget.companyCnpj}<br/></>}Para {budget.client}{budget.reference ? ` • ${budget.reference}` : ""}</p></header>
       <div className="pb-body">
         <div className="pb-meta">{budget.createdAt && <span>Emitido em {day(budget.createdAt)}</span>}{budget.validUntil && <span>Válido até {day(budget.validUntil)}</span>}{budget.companyPhone && <span>Contato: {budget.companyPhone}</span>}</div>
         <div style={{ overflowX: "auto" }}><table><thead><tr><th>Descrição</th><th className="n">Qtd.</th><th className="n">Valor unit.</th><th className="n">Total</th></tr></thead><tbody>{budget.items.map((item, index) => <tr key={index}><td>{item.description}</td><td className="n">{item.quantity.toLocaleString("pt-BR")}</td><td className="n">{money(item.unitValue)}</td><td className="n">{money(item.total)}</td></tr>)}</tbody></table></div>
-        {budget.discount ? <div className="pb-meta"><span>Desconto: {money(budget.discount)}</span></div> : null}
+        {(budget.discount||budget.surcharge||budget.paymentMethod)?<div className="pb-meta">{budget.discount?<span>Desconto: {money(budget.discount)}</span>:null}{budget.surcharge?<span>Acréscimo: {money(budget.surcharge)}</span>:null}{budget.paymentMethod&&<span>Pagamento: {budget.paymentMethod}</span>}</div>:null}
         <div className="pb-total"><span>Total</span><span>{money(budget.total)}</span></div>
         {budget.notes && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{budget.notes}</p>}
+        <button className="pb-print" type="button" onClick={()=>window.print()}>Imprimir / salvar como PDF</button>
         {budget.decision ? <div className={`pb-result ${budget.decision.decision === "Aprovado" ? "ok" : "no"}`} role="status">Orçamento {budget.decision.decision === "Aprovado" ? "aprovado" : "recusado"} por {budget.decision.name} em {day(budget.decision.at)}. {budget.decision.decision === "Aprovado" ? "A empresa entrará em contato para agendar." : "Obrigado pelo retorno."}</div>
           : expired ? <div className="pb-error" role="alert">Este orçamento passou da validade. Peça uma versão atualizada à empresa.</div>
           : <form className="pb-form" onSubmit={event => { event.preventDefault(); void answer("Aprovado"); }}>
             <label>Seu nome<input value={name} onChange={event => setName(event.target.value)} autoComplete="name" required minLength={3} maxLength={120} placeholder="Nome de quem aprova"/></label>
             <label>Observação (opcional)<textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={500} rows={2} placeholder="Ex.: melhor dia para a visita"/></label>
             {error && <div className="pb-error" role="alert">{error}</div>}
-            <div className="pb-actions"><button className="pb-approve" type="submit" disabled={sending || name.trim().length < 3}>{sending ? "Enviando..." : "Aprovar orçamento"}</button><button className="pb-reject" type="button" disabled={sending || name.trim().length < 3} onClick={() => void answer("Recusado")}>Recusar</button></div>
+            <label><span><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Li os itens, valores e condições desta proposta e confirmo minha decisão.</span></label>
+            <div className="pb-actions"><button className="pb-approve" type="submit" disabled={sending || !confirmed || name.trim().length < 3}>{sending ? "Enviando..." : "Aprovar orçamento"}</button><button className="pb-reject" type="button" disabled={sending || !confirmed || name.trim().length < 3} onClick={() => void answer("Recusado")}>Recusar</button></div>
           </form>}
       </div>
     </div>}
