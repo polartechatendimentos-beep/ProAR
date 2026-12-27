@@ -5,6 +5,7 @@ import {commercialQuoteDraft,type CommercialQuotePreview,type QuoteSelection} fr
 import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "@/lib/pdv-price-tables";
 import styles from "@/components/ChatGPTAssistant.module.css";
 import {AttendanceCapacityEstimate} from "./AttendanceCapacityEstimate";
+import {AttendanceSavedQuotes} from "./AttendanceSavedQuotes";
 import {commercialPaymentLabel,type PaymentQuote} from "@/lib/proar-commercial-payment-policy";
 function AttendanceCommercialLookupInner({companyId,channel,accountNumber,phone,eventId,seed,canDraft,onDraft}:{companyId:string;channel:string;accountNumber:string;phone:string;eventId:string;seed:CommercialSeed;canDraft:boolean;onDraft:(text:string)=>void}){
  const [query,setQuery]=useState(seed.query),[quantity,setQuantity]=useState(seed.quantity),[table,setTable]=useState<BudgetPriceTable>("Padrão");
@@ -38,7 +39,7 @@ function AttendanceCommercialLookupInner({companyId,channel,accountNumber,phone,
  // Prefill and consult detected product/service once per verified conversation event.
  useEffect(()=>{if(seed.query)void search(seed.query,seed.quantity,"Padrão");return()=>pending.current?.abort();},[]); 
  const row=rows.find(r=>r.id===selected),draft=row?commercialDraft(row,confirmed):null,money=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
- return <details className={styles.copilot}><summary>Consulta de preços e estoque</summary><AttendanceCapacityEstimate key={[companyId,channel,accountNumber,phone,eventId].join(":")} canDraft={canDraft} onDraft={onDraft}/><form className={styles.trainingForm} onSubmit={e=>{e.preventDefault();void search();}}>
+ return <details className={styles.copilot}><summary>Consulta de preços, estoque e orçamentos</summary><AttendanceSavedQuotes companyId={companyId} channel={channel} accountNumber={accountNumber} phone={phone} eventId={eventId} canDraft={canDraft} onDraft={onDraft}/><AttendanceCapacityEstimate key={[companyId,channel,accountNumber,phone,eventId].join(":")} canDraft={canDraft} onDraft={onDraft}/><form className={styles.trainingForm} onSubmit={e=>{e.preventDefault();void search();}}>
  <label className={styles.trainingField}>Produto ou serviço<input value={query} maxLength={100} onChange={e=>{clear();setQuery(e.target.value);}} placeholder="Nome ou código cadastrado"/></label>
  <label className={styles.trainingField}>Quantidade<input value={quantity} inputMode="decimal" onChange={e=>{clear();setQuantity(e.target.value.replace(",","."));}}/></label>
  <label className={styles.trainingField}>Tabela<select value={table} onChange={e=>{clear();resetQuote();setTable(e.target.value as BudgetPriceTable);}}>{BUDGET_PRICE_TABLES.map(t=><option key={t}>{t}</option>)}</select></label>
