@@ -199,6 +199,7 @@ export function technicalDialoguePlan(messages:ChatMessage[],eventId:string,now:
  if(/\b(?:boleto|pix|nota fiscal|cobranca|quanto|preco|orcamento|garantia|licitacao|contrato|agendar|cancelar|atendente|humano|falar com)\b/.test(q))return null;
  const led=event.mediaKind?null:technicalLedPattern(event.text);
  if(led&&(led.kind==="complex"||led.kind==="unspecified")){
+  if(recentQuestion(messages,event)?.assistantReplyKey===keyPrefix+"erro:codigo")return {key:keyPrefix+"erro:equipe",reply:"Entendi. A sequência dessas luzes precisa ser conferida no manual exato do aparelho. Vou deixar seu atendimento com a equipe técnica.",first,handoff:true};
   const guidance=naturalTechnicalLookup(event.text);
   return {key:keyPrefix+"erro:codigo",reply:guidance?.question||"Quais luzes piscam e quantas vezes antes da pausa?",first,handoff:false};
  }
