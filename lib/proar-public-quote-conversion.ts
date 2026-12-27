@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import type {BudgetLinkPayload} from "./budget-link.ts";
 import {budgetVersion,currentPublicBudget} from "./budget-link.ts";
 import type {ActionState,ActionRow} from "./chatdesk-actions.ts";
@@ -8,7 +9,7 @@ import {crmConversationOrigin,crmSourceMessage,quoteOriginMatches} from "./proar
 import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 import {prepareCrmAction,confirmedCrmAction} from "./chatdesk-crm.ts";
 import {agendaToday} from "./agenda-calendar.ts";
-const decisionKey=(p:BudgetLinkPayload)=>[p.budgetId,p.version,p.decision?.at,p.decision?.name,p.decision?.decision,p.decision?.openWorkOrder].join("|");
+const decisionKey=(p:BudgetLinkPayload)=>createHash("sha256").update(JSON.stringify([p.companyId,p.budgetId,p.version,p.decision?.at,p.decision?.name,p.decision?.decision,p.decision?.comment,p.decision?.openWorkOrder])).digest("hex");
 function exactLinkDelivered(chat:ChatConversation,p:BudgetLinkPayload,slug:string,now:number){
  if(!/^[a-z0-9-]{1,63}$/.test(slug)||!p.decision||! /^[A-Za-z0-9_-]{20,80}$/.test(p.token))return false;
  const m=chat.messages.filter(m=>m.direction==="in"||m.direction==="out").at(-1),at=Date.parse(m?.at||""),acceptedAt=Date.parse(p.decision.at);
