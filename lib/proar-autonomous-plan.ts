@@ -39,7 +39,7 @@ export function autonomousOrderNeedsReview(state:ActionState,customer:Row,phone:
 }
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
-export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType};
+export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType;kind?:"reschedule";orderId?:string;previousScheduleFingerprint?:string;oldDate?:string;oldTime?:string};
 export type AutonomousAlternative={date:string;time:string};
 export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[]};
 export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:number){
@@ -116,9 +116,65 @@ function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,cha
  }
  return null;
 }
+/** Reschedule pilot only for an existing, explicitly identified, unstarted
+ * ProAR IA booking. No new service, price, address or customer is inferred. */
+const scheduleFingerprint=(o:Row)=>createHash("sha256").update(JSON.stringify([o.id,o.customerId,o.service,o.serviceType,o.address,o.date,o.time,o.techId,o.employeeId,o.estimatedDurationMinutes,o.durationMinutes,o.status,o.appointmentConfirmation,o.appointmentScheduleRevision,o.total,o.autonomousQuotedPrice,o.autonomousPriceTable,o.autonomousOfferId,o.catalogItems,o.startedAt,o.checkInAt,o.checkOutAt])).digest("hex");
+function existingRescheduleOrder(state:ActionState,customer:Row,id:string,now:Date){
+ const matches=state.serviceOrders.filter(r=>typeof r.id==="string"&&r.id.toUpperCase()===id.toUpperCase());
+ if(matches.length!==1)return null;
+ const o=matches[0],start=Date.parse(String(o.date)+"T"+String(o.time)+":00-03:00");
+ if(o.customerId!==customer.id||o.source!=="ProAR IA"||typeof o.autonomousOfferId!=="string"||!o.autonomousOfferId||!["Agendada","Reagendada","Cliente confirmado"].includes(String(o.status))||o.startedAt||o.checkInAt||o.checkOutAt||!Number.isFinite(start)||start<=now.getTime()||typeof o.total!=="number"||!Number.isFinite(o.total)||o.total<=0||o.total!==o.autonomousQuotedPrice||clean(o.address)!==clean(customer.address)||!clean(o.address))return null;
+ return o;
+}
+function rescheduleServiceId(o:Row){
+ const items=Array.isArray(o.catalogItems)?o.catalogItems:[];
+ return items.length===1&&items[0]?.kind==="Serviço"&&items[0]?.quantity===1&&typeof items[0]?.id==="string"?items[0].id:"";
+}
+function planAutonomousReschedule(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,event:ChatMessage,accountNumber:string,now:Date):AutonomousPlan|null{
+ const config=settings.autonomous!;
+ if(!config.rescheduleEnabled||!config.bookingEnabled||!/^reagendar\b/i.test(event.text.trim()))return null;
+ const review=(reply:string):AutonomousPlan=>({key:"proar-ia:reschedule-review",reply,first:false,handoff:true});
+ const request=/^REAGENDAR\s+(#?OS-[A-Z0-9-]{1,90})\s*\|\s*(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})\s*\|\s*([01]\d|2[0-3]):([0-5]\d)\s*\|\s*(.{10,500})$/i.exec(event.text.trim());
+ if(!request)return null; // Existing human handoff / appointment-reply flow remains available.
+ const customer=uniqueAppointmentCustomer(state.customers,chat.phone);
+ if(!customer||state.customers.filter(c=>c.id===customer.id).length!==1||!/^ativ[oa]$/.test(norm(customer.status))||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true||norm(request[5])!==norm(customer.address))return review("Preciso conferir o cadastro e o endereço antes de confirmar a alteração.");
+ if(chat.orderId&&chat.orderId.toUpperCase()!==request[1].toUpperCase())return review("Vou conferir qual atendimento deve ser reagendado com a equipe.");
+ const order=existingRescheduleOrder(state,customer,request[1],now);
+ if(!order)return review("Preciso que a equipe confira a ordem de serviço antes de alterar o horário.");
+ const serviceId=rescheduleServiceId(order),serviceType=autonomousServiceType(config,serviceId),duration=Number(order.estimatedDurationMinutes);
+ if(!serviceType||order.serviceType!==serviceType||order.autonomousPriceTable!==config.table||!Number.isInteger(duration)||duration<15||duration>480)return review("Preciso verificar os dados técnicos e as condições do atendimento antes de alterar o horário.");
+ const date=request[2].includes("/")?request[2].split("/").reverse().join("-"):request[2],time=request[3]+":"+request[4];
+ if(!validAgendaDate(date)||date===order.date&&time===order.time)return review("Escolha uma nova data e horário válidos para essa mesma visita.");
+ const staff=qualifiedAutonomousStaff(state.moduleRecords["Funcionários"]??[],serviceType);
+ const withoutOrder={...state,serviceOrders:state.serviceOrders.filter(o=>o.id!==order.id)};
+ const slots=autonomousRegionalSlots(withoutOrder,settings.companyId,customer,clean(order.address),staff,serviceType,date,time,now,duration);
+ if(!withinBusinessHours(settings,date,time,duration)||!slots.length)return review("Não encontrei disponibilidade confirmada nesse horário. A equipe pode conferir outras opções sem criar outra OS.");
+ const slot=slots[0],id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,event.id,order.id,date,time,slot.employeeId]));
+ const offer:AutonomousOffer={kind:"reschedule",id,sourceEventId:event.id,accountNumber,instance:event.origin!.instance,customerId:String(customer.id),serviceId,service:String(order.service),serviceType,date,time,employeeId:slot.employeeId,duration,address:clean(order.address),price:Number(order.total),table:config.table,orderId:String(order.id),oldDate:String(order.date),oldTime:String(order.time),previousScheduleFingerprint:scheduleFingerprint(order),expiresAt:now.getTime()+20*60_000};
+ try{prepareDeskAction(state,offerAction(offer),id,now);}catch{return review("Não consegui validar a alteração da mesma OS. A equipe vai conferir.");}
+ const label=(d:string)=>d.split("-").reverse().join("/");
+ return {key:"proar-ia:offer",first:false,handoff:false,offer,reply:"Posso alterar a OS "+offer.orderId+" ("+offer.service+") de "+label(offer.oldDate!)+" às "+offer.oldTime+" para "+label(date)+" às "+time+", no endereço informado: "+offer.address+". O serviço e o valor permanecem os mesmos. O horário anterior continua válido por enquanto. Responda CONFIRMO O REAGENDAMENTO para eu conferir novamente e alterar a mesma OS. Oferta válida por 20 minutos."};
+}
+function prepareRescheduledBooking(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,offer:AutonomousOffer,customer:Row,now:Date){
+ const config=settings.autonomous!;
+ if(!config.rescheduleEnabled||!offer.orderId||!offer.previousScheduleFingerprint||chat.orderId&&chat.orderId.toUpperCase()!==offer.orderId.toUpperCase())throw Error("Reagendamento não autorizado.");
+ const proof=persistedAutonomousBooking(state.serviceOrders,offer);
+ if(proof)return {next:state,record:proof,replay:true,summary:"Reagendamento já registrado."};
+ const order=existingRescheduleOrder(state,customer,offer.orderId,now);
+ if(!order||scheduleFingerprint(order)!==offer.previousScheduleFingerprint||rescheduleServiceId(order)!==offer.serviceId||order.service!==offer.service||order.total!==offer.price||order.date!==offer.oldDate||order.time!==offer.oldTime||clean(order.address)!==offer.address)throw Error("A OS original mudou. Confira com a equipe.");
+ const serviceType=autonomousServiceType(config,offer.serviceId);
+ if(!serviceType||serviceType!==offer.serviceType||order.serviceType!==serviceType)throw Error("Competência exigida pelo serviço mudou.");
+ const staff=qualifiedAutonomousStaff(state.moduleRecords["Funcionários"]??[],serviceType),withoutOrder={...state,serviceOrders:state.serviceOrders.filter(o=>o.id!==order.id)};
+ if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!autonomousRegionalSlots(withoutOrder,settings.companyId,customer,offer.address,staff,serviceType,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&s.employeeId===offer.employeeId))throw Error("Horário ou competência não está mais disponível.");
+ const p=prepareDeskAction(state,offerAction(offer),offer.id,now);
+ if(p.record.id!==offer.orderId||p.next.serviceOrders.length!==state.serviceOrders.length)throw Error("Reagendamento não preservou a OS original.");
+ Object.assign(p.record,{status:"Cliente confirmado",appointmentConfirmation:"Confirmado",appointmentConfirmedAt:now.toISOString(),appointmentReplyMessageId:chat.messages.findLast(m=>m.direction==="in")?.id,autonomousRescheduleOfferId:offer.id,autonomousRescheduleSourceEventId:offer.sourceEventId,changeReason:"Reagendamento confirmado pelo cliente na mesma OS"});
+ return p;
+}
 export function planAutonomousReply(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now=new Date()):AutonomousPlan|null{
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime()))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
+ if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const reschedule=planAutonomousReschedule(state,settings,chat,event,accountNumber,now);if(reschedule)return reschedule;}
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
  const context=!pricing?recoverScheduleContext(state,settings,chat,eventId,accountNumber,now):null;
@@ -169,13 +225,13 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  if(alternatives.length)return {key:"proar-ia:no-slot",alternatives,reply:"O horário solicitado não está disponível. Encontrei: "+alternatives.map((a,i)=>(i+1)+") "+label(a.date,a.time)).join(" • ")+". Nenhuma opção está reservada. Qual você prefere? Responda com o número da opção ou a data e horário.",first,handoff:false};
  return {key:"proar-ia:no-slot",reply:"Não encontrei outro horário disponível nos próximos dias consultados. Teria uma data diferente que funcione para você?",first,handoff:false};
 }
-export function offerAction(o:AutonomousOffer){return {kind:"schedule" as const,fields:[o.customerId,o.date,o.time,String(o.duration),o.employeeId,o.service,o.address]};}
+export function offerAction(o:AutonomousOffer){return o.kind==="reschedule"?{kind:"reschedule" as const,fields:[o.orderId??"",o.date,o.time,String(o.duration),o.employeeId]}:{kind:"schedule" as const,fields:[o.customerId,o.date,o.time,String(o.duration),o.employeeId,o.service,o.address]};}
 /** Explicit acceptance only; bare "sim", emojis, questions, or alternative
  * dates are not authorizations. Existing UUID confirmations remain supported. */
 export function autonomousConfirmationKind(text:string):"code"|"natural"|null{
  const value=text.normalize("NFC").trim().replace(/[.!]+$/,"").toLocaleLowerCase("pt-BR");
  if(/^confirmar agendamento\s+[a-f0-9-]{36}$/.test(value))return "code";
- if(/^(?:sim,?\s+)?(?:confirmo(?: o agendamento| a visita)?|pode agendar|pode marcar|confirmar agendamento)$/.test(value))return "natural";
+ if(/^(?:sim,?\s+)?(?:confirmo(?: o agendamento| o reagendamento| a visita)?|pode agendar|pode marcar|confirmar agendamento)$/.test(value))return "natural";
  return null;
 }
 export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumber:string,now=new Date()){
@@ -190,7 +246,8 @@ export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumbe
  if(kind==="natural"){
   // A natural answer must refer to the explicitly requested natural acceptance,
   // not to an older offer that required a code, or to a different phone/session.
-  if(!sent.text.includes("CONFIRMO O AGENDAMENTO"))return null;
+  if(!sent.text.includes(offer.kind==="reschedule"?"CONFIRMO O REAGENDAMENTO":"CONFIRMO O AGENDAMENTO"))return null;
+  if(offer.kind!=="reschedule"&&/reagendamento/i.test(event.text))return null;
  }
  const source=chat.messages.find(m=>m.id===offer.sourceEventId&&m.direction==="in");
  if(!source||source.hiddenLocally||source.editedAt||source.mediaKind||source.origin?.channel!=="principal"||source.origin.instance!==offer.instance||source.origin.accountNumber!==accountNumber||!Number.isFinite(Date.parse(source.at))||Date.parse(source.at)>Date.parse(sent.at))return null;
@@ -198,19 +255,21 @@ export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumbe
 }
 /** Revalidation covers every immutable field, not only the deterministic ID. */
 export function sameAutonomousOffer(a:AutonomousOffer|null|undefined,b:AutonomousOffer){
- return Boolean(a&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.serviceType===b.serviceType&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt);
+ return Boolean(a&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.serviceType===b.serviceType&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt&&a.kind===b.kind&&a.orderId===b.orderId&&a.oldDate===b.oldDate&&a.oldTime===b.oldTime&&a.previousScheduleFingerprint===b.previousScheduleFingerprint);
 }
 /** Only a unique, still-confirmed OS matching the offered terms is proof
  * of success. A cancelled, edited or duplicated record is never replayed. */
 export function persistedAutonomousBooking(orders:readonly Row[],offer:AutonomousOffer){
- const matches=orders.filter(r=>r.id==="OS-CHAT-"+offer.id);
+ const matches=orders.filter(r=>r.id===(offer.kind==="reschedule"?offer.orderId:"OS-CHAT-"+offer.id));
  if(matches.length!==1)return null;
  const r=matches[0];
+ if(offer.kind==="reschedule")return r.customerId===offer.customerId&&r.date===offer.date&&r.time===offer.time&&r.techId===offer.employeeId&&r.service===offer.service&&r.serviceType===offer.serviceType&&r.address===offer.address&&Number(r.estimatedDurationMinutes)===offer.duration&&r.total===offer.price&&r.status==="Cliente confirmado"&&r.appointmentConfirmation==="Confirmado"&&r.appointmentScheduleRevision===offer.id&&r.autonomousRescheduleOfferId===offer.id&&r.autonomousRescheduleSourceEventId===offer.sourceEventId?r:null;
  return r.customerId===offer.customerId&&r.date===offer.date&&r.time===offer.time&&r.techId===offer.employeeId&&r.service===offer.service&&r.address===offer.address&&Number(r.estimatedDurationMinutes)===offer.duration&&r.status==="Cliente confirmado"&&r.appointmentConfirmation==="Confirmado"&&r.source==="ProAR IA"&&(!offer.serviceType||r.serviceType===offer.serviceType&&r.autonomousServiceType===offer.serviceType)&&r.autonomousOfferId===offer.id&&r.autonomousSourceEventId===offer.sourceEventId&&r.autonomousPriceTable===offer.table&&r.autonomousQuotedPrice===offer.price&&r.total===offer.price?r:null;
 }
 export function prepareConfirmedAutonomousBooking(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,offer:AutonomousOffer,now=new Date()){
  const config=settings.autonomous,customer=uniqueAppointmentCustomer(state.customers,chat.phone);
  if(!config?.enabled||!config.bookingEnabled||!settings.botEnabled||!config.serviceIds.includes(offer.serviceId)||config.table!==offer.table||!customer||state.customers.filter(c=>c.id===customer.id).length!==1||customer.id!==offer.customerId||clean(customer.address)!==offer.address||!/^ativ[oa]$/.test(norm(customer.status))||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true)throw Error("Configuração, cliente ou endereço alterado.");
+ if(offer.kind==="reschedule")return prepareRescheduledBooking(state,settings,chat,offer,customer,now);
  const existing=state.serviceOrders.some(o=>o.id==="OS-CHAT-"+offer.id);
  if(existing){const replay=persistedAutonomousBooking(state.serviceOrders,offer);if(!replay)throw Error("OS existente alterada ou não confirmada. Confira com a equipe.");return {next:state,record:replay,replay:true,summary:"Agendamento já registrado."};}
  if(autonomousOrderNeedsReview(state,customer,chat.phone))throw Error("Já existe uma OS para conferir.");
