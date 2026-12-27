@@ -37,3 +37,9 @@ export function matchesDashboardOrderScope(order:Order,scope:DashboardOrderScope
     && (scope.filters==="Atrasadas" ? !isWaitingOnThirdParty(order.status) : true) && (scope.filters==="Atrasadas" || (validAgendaDate(order.date) && order.date>=scope.since && order.date<=scope.today))
     && matchesServiceOrderFilter(order,scope.filters,scope.today);
 }
+
+/** Próximas OS existentes, não horários livres. O filtro de perfil é aplicado antes desta função. */
+export function dashboardUpcomingOrders<T extends Order & {id:string;time?:string}>(orders:readonly T[],today:string,technician:string,status:string,limit=4):T[]{
+ const clock=(v?:string)=>v&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)?v:"99:99";
+ return orders.filter(order=>validAgendaDate(order.date)&&order.date>today&&matchesServiceOrderFilter(order,"Em aberto",today)&&(technician==="Todos"||order.tech===technician)&&(status==="Todos"||order.status===status)).sort((a,b)=>a.date.localeCompare(b.date)||clock(a.time).localeCompare(clock(b.time))||a.id.localeCompare(b.id)).slice(0,Math.max(0,limit));
+}
