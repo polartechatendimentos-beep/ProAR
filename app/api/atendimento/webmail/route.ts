@@ -12,7 +12,12 @@ import type { MailPreview } from "@/lib/chatdesk-inbox";
 import { webmailSalesContext } from "@/lib/webmail-sales";
 import { chatAccess, readChat } from "@/lib/chatdesk-store";
 import {canReadChat} from "@/lib/chatdesk-local";
-import {verifiedTimelineAddress,verifiedEnvelope} from "@/lib/chatdesk-timeline";
+import {assertActiveWhatsAppCompany,evolutionConnection} from "@/lib/evolution-tenant";
+import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
+import {additionalChannel} from "@/lib/whatsapp-channel-identity";
+import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
+import {inboundMatchTarget} from "@/lib/proar-inbound-customer";
+import {verifiedTimelineAddress,verifiedEnvelope,verifiedTimelineEnvelope,timelineScopeFields,type TimelineScope,exactMailboxAddress} from "@/lib/chatdesk-timeline";
 import {attachmentHeaders,attachmentIndex,webmailAttachmentLimit,webmailAttachmentList} from "@/lib/webmail-attachments";
 import { encryptTenantSecret, decryptTenantSecret } from "@/lib/tenant-crypto";
 import {savedWebmailAccounts,saveWebmailAccount} from "@/lib/webmail-persistence";
@@ -101,18 +106,21 @@ async function detail(client: ImapFlow, uid: number, validity: string) {
   if (!row || !row.source) throw new MailError("Mensagem indisponível.");
   return simpleParser(row.source, {skipImageLinks:true, skipTextToHtml:true});
 }
-async function authorizedTimelineAddress(req:NextRequest,scope:Scope,phone:string) {
- if(!/^55\d{10,11}$/.test(phone)||!hasPermission(scope.session,"clientes.visualizar"))return null;
- const chat=await readChat(scope.companyId,phone);
- if(!chat||!canReadChat(scope.actor,chat))return null;
+async function authorizedTimelineAddress(req:NextRequest,scope:Scope,context:TimelineScope|null,writing=false) {
+ if(!context||req.headers.get("X-Proar-Company-ID")!==scope.companyId||!hasPermission(scope.session,"clientes.visualizar")||(Array.isArray(scope.session.entitledModules)&&!scope.session.entitledModules.includes("Clientes")))return null;
+ const {timelinePhone:phone,timelineChannel,timelineAccountNumber,timelineEventId}=context;
+ const channel=timelineChannel==="principal"?undefined:additionalChannel(timelineChannel);
+ await assertActiveWhatsAppCompany(scope.companyId);
+ const config=channel?extraEvolutionConfig(scope.companyId,channel):(await evolutionConnection(scope.companyId))?.config;
+ if(!config)return null;
+ const [chat,origin]=await Promise.all([readChat(scope.companyId,phone,channel),verifiedWhatsAppOrigin(config,channel??"principal")]);
+ if(!chat||!canReadChat(scope.actor,chat)||origin.accountNumber!==timelineAccountNumber||!inboundMatchTarget(chat,scope.companyId,phone,origin,timelineEventId))return null;
+ if(writing&&(!scope.actor.canWrite||chat.optOut||(!scope.actor.admin&&(!scope.actor.writeSectors.includes(chat.sector)||(chat.assignee&&chat.assignee!==scope.actor.username)))))return null;
  const reply=await getState(req);
  if(!reply.ok)throw Error("Cadastro indisponível.");
  const {canonicalCompanyId,state}=await reply.json();
  if(canonicalCompanyId!==scope.companyId||(state?._companyId&&state._companyId!==scope.companyId)||!Array.isArray(state?.customers))return null;
  return verifiedTimelineAddress(phone,state.customers);
-}
-function parsedAddresses(value:Awaited<ReturnType<typeof detail>>["to"]){
-  return (Array.isArray(value)?value:value?[value]:[]).flatMap(group=>group.value.flatMap(entry=>entry.address?[entry.address]:[])).join(", ");
 }
 export async function GET(req: NextRequest) {
   const scope = chatAccess(req);
@@ -137,28 +145,46 @@ export async function GET(req: NextRequest) {
     return json({companyId:scope.companyId,rows});
   }
   if (query.has("accounts")) return json({accounts:available});
-  const timelinePhone=query.get("timelinePhone");
-  if(timelinePhone!==null) {
-    if(!/^55\d{10,11}$/.test(timelinePhone)||!hasPermission(scope.session,"clientes.visualizar"))return json({error:"Sem acesso ao histórico vinculado."},403);
+  if(query.has("timelinePhone")) {
+    const context=timelineScopeFields(Object.fromEntries(query));
     try {
-      const address=await authorizedTimelineAddress(req,scope,timelinePhone);
+      const address=await authorizedTimelineAddress(req,scope,context,query.has("uid"));
       if(address===null)return json({error:"Conversa não disponível para este perfil."},403);
-      if(!accounts.size)return json({items:[],status:"no_mailbox"});
       if(!address)return json({items:[],status:"no_verified_link"});
+      if(query.has("uid")){
+        const account=accounts.get(query.get("account")||"");
+        if(!account)return json({error:"Caixa não conectada."},403);
+        const mail=await withInbox(account.login,client=>detail(client,messageId(query.get("uid")),query.get("validity")||""));
+        if(!verifiedEnvelope(mail.from?.value,address)||!verifiedEnvelope((mail.replyTo||mail.from)?.value,address)||exactMailboxAddress(parsedAddresses(mail.to))!==exactMailboxAddress(account.login.user)||Boolean(parsedAddresses(mail.cc)||parsedAddresses(mail.bcc))||await authorizedTimelineAddress(req,scope,context,true)!==address)return json({error:"Destinatário ou conversa mudou."},403);
+        return json({recipient:address});
+      }
+      if(!accounts.size)return json({items:[],status:"no_mailbox"});
       const snapshots=await Promise.all([...accounts.values()].map(async ({id,login})=>{
-        try{return await withInbox(login,async client=>{
-          if(!client.mailbox)return null;
-          const validity=String(client.mailbox.uidValidity),end=client.mailbox.exists;
-          const envelopes=end?await client.fetchAll(Math.max(1,end-24)+":"+end,{envelope:true,flags:true,uid:true}):[];
-          return envelopes.flatMap((row):MailPreview[]=>{
-            if(!verifiedEnvelope(row.envelope?.from,address))return [];
-            const date=Date.parse(String(row.envelope?.date||""));
-            if(!Number.isFinite(date))return [];
-            return [{accountId:id,address:login.user,validity,uid:row.uid,sender:(row.envelope?.from?.[0]?.name||address).slice(0,180),subject:(row.envelope?.subject||"(Sem assunto)").slice(0,240),date:new Date(date).toISOString(),unread:!row.flags?.has("\\Seen")}];
-          });
-        });}catch{return null;}
+        const result:{items:MailPreview[];partial:boolean}={items:[],partial:false};
+        for(const folder of ["inbox","sent"] as const){
+          try{
+            const snapshot=await withClient(login,async client=>{
+              await openFolder(client,folder);
+              if(!client.mailbox)throw Error();
+              const validity=String(client.mailbox.uidValidity);
+              const found=await client.search(folder==="inbox"?{from:address}:{to:address},{uid:true});
+              const ids=Array.isArray(found)?found.sort((a,b)=>b-a):[];
+              const rows=ids.length?await client.fetchAll(ids.slice(0,25),{envelope:true,flags:true,uid:true},{uid:true}):[];
+              const items=rows.flatMap((row):MailPreview[]=>{
+                if(!verifiedTimelineEnvelope(folder,row.envelope,address,exactMailboxAddress(login.user)))return [];
+                const date=Date.parse(String(row.envelope?.date||""));if(!Number.isFinite(date))return [];
+                return [{accountId:id,address:login.user,validity,uid:row.uid,folder,sender:folder==="sent"?address:(row.envelope?.from?.[0]?.name||address).slice(0,180),subject:(row.envelope?.subject||"(Sem assunto)").slice(0,240),date:new Date(date).toISOString(),unread:folder==="inbox"&&!row.flags?.has("\\Seen")}];
+              });
+              return {items,partial:ids.length>25};
+            });
+            result.items.push(...snapshot.items);result.partial||=snapshot.partial;
+          }catch{result.partial=true;}
+        }
+        return result;
       }));
-      return json({items:snapshots.flatMap(items=>items||[]).sort((a,b)=>Date.parse(b.date!)-Date.parse(a.date!)).slice(0,20),status:snapshots.some(items=>items===null)?"partial":"ready"});
+      if(await authorizedTimelineAddress(req,scope,context)!==address)return json({error:"Conversa mudou. Atualize."},409);
+      const items=snapshots.flatMap(row=>row.items).sort((a,b)=>Date.parse(b.date!)-Date.parse(a.date!));
+      return json({items:items.slice(0,40),status:snapshots.some(row=>row.partial)||items.length>40?"partial":"ready"});
     }catch{return json({error:"Não foi possível consultar os e-mails vinculados agora."},503);}
   }
   if (query.has("avisos")) {
@@ -342,8 +368,8 @@ export async function POST(req: NextRequest) {
     const mail=body.action==="compose"||body.action==="draft"?null:await withClient(auth,async client=>{await openFolder(client,folder);return detail(client,messageId(body.uid),String(body.validity));});
     const address=(mail?.replyTo||mail?.from)?.value[0]?.address;
     if(body.timelinePhone!==undefined){
-      const expected=typeof body.timelinePhone==="string"?await authorizedTimelineAddress(req,scope,body.timelinePhone):null;
-      if(!expected||!verifiedEnvelope(mail?.from?.value,expected)||!verifiedEnvelope((mail?.replyTo||mail?.from)?.value,expected))return json({error:"O destinatário não corresponde ao cadastro desta conversa."},403);
+      const expected=await authorizedTimelineAddress(req,scope,timelineScopeFields(body),true);
+      if(!expected||!verifiedEnvelope(mail?.from?.value,expected)||!verifiedEnvelope((mail?.replyTo||mail?.from)?.value,expected)||exactMailboxAddress(parsedAddresses(mail?.to))!==exactMailboxAddress(auth.user)||Boolean(parsedAddresses(mail?.cc)||parsedAddresses(mail?.bcc)))return json({error:"O destinatário não corresponde ao cadastro desta conversa."},403);
     }
     const to=webmailRecipients(body.action==="reply"?address:body.to);
     const cc=webmailRecipients(body.timelinePhone===undefined?body.cc??"":"");
@@ -373,6 +399,7 @@ export async function POST(req: NextRequest) {
       });
       return json({saved:true});
     }
+    if(body.timelinePhone!==undefined&&(!address||await authorizedTimelineAddress(req,scope,timelineScopeFields(body),true)!==exactMailboxAddress(address)))return json({error:"Conversa ou destinatário mudou antes do envio."},409);
     const smtp = nodemailer.createTransport({host, port:465, secure:true, auth, connectionTimeout:10000, socketTimeout:20000, disableFileAccess:true, disableUrlAccess:true});
     let result;
     try {
