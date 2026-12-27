@@ -202,7 +202,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           next.assistantHandoffAt = at;
           next.botPaused = true;
         }
-        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, ...(dynamicPlan&&plan===dynamicPlan&&dynamicPlan.alternatives?{autonomousAlternatives:dynamicPlan.alternatives}:{}), ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
+        next.messages.push({ id: botId, origin, direction: "out", text, actor: "local-assistant", at, status: "processing", assistantReplyKey: plan.key, assistantDisposition:plan.handoff?"handoff":"continue", ...(dynamicPlan&&plan===dynamicPlan&&dynamicPlan.alternatives?{autonomousAlternatives:dynamicPlan.alternatives}:{}), ...(showNotice ? {hoursNoticeFor:notice.key} : {}), ...("nudge" in plan && plan.nudge ? { assistantNudge: true } : {}) });
         return next;
       });
       const reservedMessage = reserved.chat?.messages.find(message => message.id === botId);
