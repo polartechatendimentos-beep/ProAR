@@ -24,10 +24,10 @@ function intent(text:string):SelfServiceKind|null{
  const q=norm(text);
  if(/\b(?:cancelar|reagendar|estorno|reembolso|desconto|contestar|pagar agora|parcelar|alterar|mudar|orcamento)\b/.test(q))return null;
  if(/\b(?:prazo|vencimento|validade|ate quando|vigencia)\b/.test(q)&&/\bgarantia\b/.test(q))return "warranty";
- if(/\b(?:historico|servicos anteriores|atendimentos anteriores|ultima manutencao)\b/.test(q))return "history";
+ if(/\b(?:historico|servicos anteriores|atendimentos anteriores|ultima manutencao)\b/.test(q)&&/\b(?:qual|quais|quando|consultar|ver|mostrar|informe|informar|preciso)\b/.test(q))return "history";
  if(/\b(?:quais|qual|consultar|ver|cadastrad[oa]s?)\b/.test(q)&&/\b(?:equipamentos?|aparelhos?)\b/.test(q)&&/\b(?:os|ordem|cadastro|vinculad[oa]s?)\b/.test(q))return "equipment";
  if(/\b(?:qual|consultar|conferir|vinculad[oa])\b/.test(q)&&/\b(?:unidade|filial|setor|ambiente|sala)\b/.test(q)&&/\b(?:os|ordem|servico)\b/.test(q))return "location";
- if(/\bpmoc\b/.test(q)&&/\b(?:consultar|vigencia|vencimento|ativo|ativa|cadastrado|tenho|plano)\b/.test(q))return "pmoc";
+ if(/\bpmoc\b/.test(q)&&(/\b(?:consultar|vigencia|vencimento|ativo|ativa|cadastrado)\b/.test(q)||/\btenho (?:um )?pmoc\b/.test(q)))return "pmoc";
  if(/\b(?:garantia|retorno tecnico|retorno do tecnico)\b/.test(q))return "return";
  if(/\b(?:status|andamento|acompanhar|situacao|tecnico a caminho|tecnico chegou)\b/.test(q)&&/\b(?:os|ordem|servico|atendimento|tecnico)\b/.test(q))return "status";
  const f=financeQuestion(text);
@@ -90,10 +90,10 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
   // A verified service address is not permission to inspect the entire customer.
   // Limit results to the requested OS or previous services explicitly opted in
   // on the same destination, location and original business account.
-  const samePlace=(row:ActionRow)=>row.customerId===o.customerId&&row.whatsappConsent===true&&row.whatsappOptOut!==true&&customerPhone(row.whatsappPhone)===chat.phone&&norm(row.address)===norm(address)&&(!row.autonomousOriginChannel||row.autonomousOriginChannel===origin.channel&&row.autonomousOriginAccount===origin.accountNumber&&row.autonomousOriginInstance===origin.instance);
+  const samePlace=(row:ActionRow)=>row.customerId===o.customerId&&row.whatsappConsent===true&&row.whatsappOptOut!==true&&customerPhone(row.whatsappPhone)===chat.phone&&norm(row.address)===norm(address)&&(row.autonomousOriginChannel===origin.channel&&row.autonomousOriginAccount===origin.accountNumber&&row.autonomousOriginInstance===origin.instance);
   const unique=(all:ActionRow[],id:unknown)=>safeId(id)&&all.filter(row=>row.id===id).length===1;
   const completed=(row:ActionRow)=>/^(concluid[ao]|finalizad[ao]|encerrad[ao]|faturad[ao])$/.test(norm(row.status));
-  const pastDate=(row:ActionRow)=>{const raw=String(row.completedAt||row.checkOutAt||""),time=Date.parse(raw);return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw)&&Number.isFinite(time)&&time<=ms?time:null;};
+  const pastDate=(row:ActionRow)=>{const raw=String(row.completedAt||row.checkOutAt||""),time=Date.parse(raw);return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw)&&validAgendaDate(raw.slice(0,10))&&Number.isFinite(time)&&time<=ms?time:null;};
   const formatDate=(d:string)=>d.split("-").reverse().join("/");
   if(kind==="history"){
    const records=state.serviceOrders.filter(row=>samePlace(row)&&completed(row));
