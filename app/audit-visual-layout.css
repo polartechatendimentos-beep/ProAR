@@ -42,3 +42,47 @@
  html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-cart-items{flex:1 1 auto;min-height:0;overflow-y:auto}
  html:not([data-proar-high-contrast="true"]) .app-shell .pdv-polartech.pdv-counter .pdv-cart :is(.pdv-cart-head,.pdv-summary){flex:0 0 auto}
 }
+
+/* Auditoria 27/12 — não sacrificar campos operacionais para ganhar espaço. */
+@media screen {
+ .app-shell.proar-full-system .financial-module .finance-legacy-review .workday-list button{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center;gap:10px;width:100%;min-width:0;text-align:start;padding:10px!important;
+ }
+ .app-shell.proar-full-system .financial-module .finance-legacy-review .workday-list button>span:first-child{display:grid;min-width:0;gap:3px}
+ .app-shell.proar-full-system .financial-module .finance-legacy-review .workday-list :is(b,small){white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important}
+ .app-shell.proar-full-system .financial-module .finance-legacy-action{display:inline-flex;align-items:center;gap:5px;white-space:normal;font-size:12px;font-weight:650}
+ .app-shell.proar-full-system .financial-module .finance-navigation{display:flex!important;flex-direction:column!important;align-items:stretch!important;min-width:0;gap:8px!important}
+ .app-shell.proar-full-system .financial-module :is(.finance-main-tabs,.finance-sub-tabs){display:flex!important;flex-wrap:wrap!important;min-width:0;max-width:100%;overflow:visible!important;gap:4px!important}
+ .app-shell.proar-full-system .financial-module :is(.finance-main-tabs,.finance-sub-tabs) button{flex:0 1 auto;white-space:normal!important;min-width:0!important;line-height:1.3}
+ .app-shell.proar-full-system .financial-module .finance-filter-tools{display:flex!important;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+ .app-shell.proar-full-system .financial-module .finance-search{flex:1 1 220px;min-width:0!important;max-width:100%}
+ .app-shell.proar-full-system .financial-module .finance-search input{min-width:0;width:100%}
+ .app-shell.proar-full-system .financial-module .finance-kpis-remodeled{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))!important;gap:8px!important;padding:6px 0!important}
+ .app-shell.proar-full-system .financial-module .finance-kpis-remodeled .finance-kpi{min-height:84px!important;padding:10px!important;gap:6px}
+ .app-shell.proar-full-system .financial-module .finance-kpis-remodeled .finance-kpi span{white-space:normal!important;overflow:visible!important;overflow-wrap:break-word}
+ .app-shell.proar-full-system .financial-module .finance-kpis-remodeled .finance-kpi strong{font-size:clamp(16px,1.4vw,22px)!important;overflow-wrap:break-word}
+ .app-shell.proar-full-system .financial-module .finance-kpis-remodeled .finance-kpi>i{flex:none;width:32px!important;height:32px!important;border-radius:9px!important}
+}
+@media screen and (min-width:901px){
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory{--os-action-width:112px;--os-status-width:116px;max-width:100%;overflow-x:auto!important}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory table{width:100%!important;min-width:890px!important;table-layout:fixed!important;border-collapse:separate;border-spacing:0}
+ .os-responsive-directory .os-col-id{width:96px}.os-responsive-directory .os-col-schedule{width:124px}.os-responsive-directory .os-col-technician{width:114px}.os-responsive-directory .os-col-status{width:var(--os-status-width)}.os-responsive-directory .os-col-actions{width:var(--os-action-width)}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory :is(td,th){min-width:0!important;max-width:none!important;padding:7px 6px!important;white-space:normal!important;overflow-wrap:break-word}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory th{line-height:1.3}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .client-cell{align-items:flex-start}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .client-cell .os-premium-avatar{flex:0 0 26px;width:26px;height:26px}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .os-premium-service{display:grid;gap:3px;justify-items:start;min-width:0}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .os-premium-service strong{display:block!important;overflow:visible!important;white-space:normal!important;line-height:1.3}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .os-premium-date{gap:3px;white-space:normal}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .tech{min-width:0;white-space:normal;overflow-wrap:break-word;gap:4px}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .quick-order-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px!important;min-width:0}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .quick-order-actions button{width:100%!important;min-width:0!important;height:30px!important;min-height:30px!important;padding:3px!important}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory :is(th,td):nth-last-child(2){position:sticky;right:var(--os-action-width);z-index:2;background:var(--ux-card);box-shadow:-1px 0 var(--ux-border)}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory :is(th,td):last-child{position:sticky;right:0;z-index:2;background:var(--ux-card);box-shadow:-1px 0 var(--ux-border)}
+ .app-shell.proar-full-system .os-premium-directory .os-responsive-directory .status{white-space:normal!important;line-height:1.25;max-width:100%;overflow-wrap:break-word}
+}
+@media screen and (max-width:600px){
+ .app-shell.proar-full-system .financial-module .finance-legacy-review .workday-list button{grid-template-columns:minmax(0,1fr)!important;gap:7px;min-height:44px}
+ .app-shell.proar-full-system .financial-module .finance-legacy-action{color:var(--ux-muted)}
+ .app-shell.proar-full-system .financial-module :is(.finance-main-tabs,.finance-sub-tabs) button{min-height:44px!important}
+}
