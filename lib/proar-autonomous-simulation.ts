@@ -1,7 +1,7 @@
 import type {ActionState} from "./chatdesk-actions.ts";
 import type {ChatConversation,LocalChatSettings,ChatMessage} from "./chatdesk-local.ts";
 import {resolveBudgetUnitPrice,type BudgetPriceTable,type ProductTablePrices} from "./pdv-price-tables.ts";
-import {validateAutonomousConfig} from "./proar-autonomous-config.ts";
+import {validateAutonomousConfig,autonomousServiceType} from "./proar-autonomous-config.ts";
 import {planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking} from "./proar-autonomous-plan.ts";
 import {agendaToday,shiftAgendaDate} from "./agenda-calendar.ts";
 type Row=Record<string,unknown>;
@@ -29,14 +29,14 @@ export function simulateAutonomousService(rows:Row[],rawConfig:unknown,serviceId
  if(!config.serviceIds.includes(serviceId))throw Error("Selecione o serviço no catálogo antes de simular.");
  const options=autonomousServiceOptions(rows,config.table),matches=options.filter(o=>o.id===serviceId);
  if(matches.length!==1||!matches[0].selectable)throw Error("Serviço sem preço vigente ou cadastro válido.");
- const chosen=matches[0];
+ const chosen=matches[0],serviceType=autonomousServiceType(config,serviceId);
  const companyId="simulation-only",phone="5517999990000",accountNumber="551721222806",origin={channel:"principal" as const,instance:"simulation-only",accountNumber},at=now.toISOString();
  let date=shiftAgendaDate(agendaToday(now),1);
  while([0,6].includes(new Date(date+"T12:00:00Z").getUTCDay()))date=shiftAgendaDate(date,1);
  const scheduling=scenario!=="preco"&&scenario!=="humano"&&scenario!=="optout";
  const message=scheduling?"Agendar "+chosen.name+" dia "+date.split("-").reverse().join("/")+" às 08h, "+address:"Qual o valor de "+chosen.name+"?";
  const eventId="simulation-in";
- const projected:ActionState={customers:[{id:"SIM-C",name:"CLIENTE FICTÍCIO",phone,address,status:"Ativo"}],serviceOrders:scenario==="ocupado"?[{id:"SIM-BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"SIM-T",date,time:"08:00",status:"Agendada",estimatedDurationMinutes:480}]:[],moduleRecords:{Serviços:structuredClone(rows),Funcionários:[{id:"SIM-T",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00"}]}};
+ const projected:ActionState={customers:[{id:"SIM-C",name:"CLIENTE FICTÍCIO",phone,address,status:"Ativo"}],serviceOrders:scenario==="ocupado"?[{id:"SIM-BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"SIM-T",date,time:"08:00",status:"Agendada",estimatedDurationMinutes:480}]:[],moduleRecords:{Serviços:structuredClone(rows),Funcionários:[{id:"SIM-T",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"16:00",serviceCompetencies:serviceType?[serviceType]:[]}]}};
  const settings:LocalChatSettings={companyId,revision:1,companyName:"Empresa fictícia",greeting:"",botEnabled:true,botActivatedAt:at,botTestPhone:phone,autonomous:{...config,enabled:true,bookingEnabled:scheduling},businessHours:[1,2,3,4,5].map(day=>({day,opens:"08:00",closes:"16:00"}))};
  const chat:ChatConversation={companyId,phone,name:"CLIENTE FICTÍCIO",sector:"Comercial",stage:"Novo contato",assignee:scenario==="humano"?"Operador fictício":"",revision:1,botPaused:false,optOut:scenario==="optout",messages:[{id:eventId,direction:"in",text:message,at,origin}],requests:[],updatedAt:at};
  const plan=planAutonomousReply(projected,settings,chat,eventId,accountNumber,now);
