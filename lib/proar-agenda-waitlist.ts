@@ -1,3 +1,4 @@
+import {clearVerifiedAutomaticEchoHold} from "./chatdesk-automatic-hold.ts";
 import {createHash} from "node:crypto";
 import type {ChatConversation,ChatMessage,LocalChatSettings} from "./chatdesk-local.ts";
 import type {ActionState} from "./chatdesk-actions.ts";
@@ -86,5 +87,5 @@ export function finishWaitlistOffer(chat:ChatConversation,plan:WaitlistOfferPlan
  if(duplicates.some(m=>m.direction!=="out"||m.text!==row.text||m.origin?.channel!==origin.channel||m.origin.instance!==origin.instance||m.origin.accountNumber!==origin.accountNumber))return null;
  const at=now.toISOString(),accepted=outcome==="accepted";
  const next:ChatConversation={...chat,updatedAt:at,followUpTask:{...task,waitlistOfferOutcome:outcome,...(accepted?{status:"Concluída" as const,completedAt:at,completedBy:"system-cron"}:{}),note:accepted?"Aviso único de vaga aceito pelo WhatsApp; aguardar confirmação do cliente.":outcome==="blocked"?"Aviso de vaga bloqueado. Confira a solicitação sem reenviar.":"Envio sem confirmação. Confira o WhatsApp original; não reenviar automaticamente."},messages:chat.messages.filter(m=>!duplicates.includes(m)).map(m=>m.id===id?{...m,status:accepted?"accepted":outcome==="blocked"?"blocked-context":"unknown",...(accepted?{providerMessageId:providerId,...(duplicates[0]?.deliveryStatus?{deliveryStatus:duplicates[0].deliveryStatus}:{})}:{})}:m)};
- return next;
+ return clearVerifiedAutomaticEchoHold(chat,next,id!,accepted?providerId:undefined,duplicates.length===1,now.getTime());
 }
