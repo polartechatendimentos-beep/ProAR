@@ -19,7 +19,7 @@ async function readExactDecision(expected:BudgetLinkPayload){
  const id=budgetLinkId(expected.companyId,expected.budgetId),r=await databaseFetch(url+"/rest/v1/proar_state?select=id,payload&id=eq."+encodeURIComponent(id)+"&limit=2",{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
  if(!r.ok)return null;
  const rows=await r.json(),p=Array.isArray(rows)&&rows.length===1&&rows[0].id===id?rows[0].payload as BudgetLinkPayload:null;
- return p&&p.companyId===expected.companyId&&p.budgetId===expected.budgetId&&p.token===expected.token&&p.version===expected.version&&p.revision===expected.revision&&JSON.stringify(p.decision)===JSON.stringify(expected.decision)&&p.decision?.openWorkOrder===true?p:null;
+ return p&&p.companyId===expected.companyId&&p.budgetId===expected.budgetId&&p.token===expected.token&&p.version===expected.version&&p.revision===expected.revision&&p.decision?.decision===expected.decision?.decision&&p.decision?.name===expected.decision?.name&&p.decision?.at===expected.decision?.at&&p.decision?.version===expected.decision?.version&&p.decision?.comment===expected.decision?.comment&&p.decision?.openWorkOrder===true&&expected.decision?.openWorkOrder===true?p:null;
 }
 async function companySlug(companyId:string){
  const r=await supabaseRest("proar_companies?select=id,status,slug&id=eq."+encodeURIComponent(companyId)+"&limit=2"),rows=r.ok?await r.json():null,c=Array.isArray(rows)&&rows.length===1?rows[0]:null;
