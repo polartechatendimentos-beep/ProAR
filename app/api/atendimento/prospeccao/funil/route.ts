@@ -3,7 +3,7 @@ import {chatAccess} from "@/lib/chatdesk-store";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {commitJsonState} from "@/lib/state-commit";
 import {readProspectState} from "@/lib/chatdesk-prospect-store";
-import {parsePipelineCommand,applyPipelineCommand,pipelineView,PipelineError} from "@/lib/chatdesk-prospect-pipeline";
+import {parsePipelineCommand,applyPipelineCommand,pipelineView,pipelineAgendaView,PipelineError} from "@/lib/chatdesk-prospect-pipeline";
 import {readAuthBody,AuthRequestError} from "@/lib/auth-request-security";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -12,7 +12,7 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);
  if(!access?.actor.admin)return reply({error:"Acesso administrativo necessário."},403);
  const planId=request.nextUrl.searchParams.get("id")||"";
- try{const {state}=await readProspectState(access.companyId);return reply(pipelineView(state,planId,today()));}
+ try{const {state}=await readProspectState(access.companyId);return reply(request.nextUrl.searchParams.get("view")==="agenda"?pipelineAgendaView(state,today()):pipelineView(state,planId,today()));}
  catch(e){return e instanceof PipelineError?reply({error:e.message},e.status):reply({error:"Funil indisponível."},503);}
 }
 export async function POST(request:NextRequest){
