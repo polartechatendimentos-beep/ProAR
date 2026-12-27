@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 
 type R = Record<string, unknown>;
-export type BudgetDecision = { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string; version: string };
+export type BudgetDecision = { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string; version: string; openWorkOrder?:true };
 export type BudgetLinkPayload = {
   token: string; companyId: string; budgetId: string; version: string; companyName: string; companyPhone?: string;
   client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string;
@@ -21,12 +21,12 @@ export function budgetVersion(budget: R) {
   const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).map(item => [item.productId??item.id??"",item.kind??"",item.description??item.name??"",item.quantity,item.unitOfMeasure??"",item.unitValue,item.discountPercent??0]);
   return "v2-"+createHash("sha256").update(JSON.stringify([String(budget.id??""),budget.customerId??"",budget.client??"",budget.structureId??"",budget.unitId??"",budget.unit??"",budget.sectorId??"",budget.roomId??"",budget.reference??"",budget.budgetPriceTable??"",items,money(budget.value),money(budget.discount),money(budget.surcharge),budget.paymentMethod??"",budget.description??"",budget.notes??"",budget.endDate??""])).digest("hex").slice(0,32);
 }
-export function currentPublicBudget(budgets:readonly R[],customers:readonly R[],id:string,today:string){
+export function currentPublicBudget(budgets:readonly R[],customers:readonly R[],id:string,today:string,readConverted=false){
   const rows=budgets.filter(row=>row.id===id);
   if(rows.length!==1)throw Error("Orçamento não encontrado de forma única.");
   const row=rows[0],customer=customers.filter(c=>c.id===row.customerId&&typeof c.id==="string"&&c.id);
   if(customer.length!==1||!/^ativ[oa]$/i.test(String(customer[0].status??"").trim()))throw Error("Confirme o cadastro vinculado ao orçamento.");
-  if(!["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado"].includes(String(row.status??""))||row.approvalRequired===true&&row.approvalStatus!=="Aprovado")throw Error("Orçamento indisponível ou aguardando aprovação interna.");
+  if(!["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado",...(readConverted?["Convertido em OS"]:[])].includes(String(row.status??""))||row.approvalRequired===true&&row.approvalStatus!=="Aprovado")throw Error("Orçamento indisponível ou aguardando aprovação interna.");
   const validUntil=String(row.endDate??"");
   if(!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)||!Number.isFinite(Date.parse(validUntil+"T00:00:00Z"))||new Date(validUntil+"T00:00:00Z").toISOString().slice(0,10)!==validUntil||validUntil<today)throw Error("Confirme a validade do orçamento.");
   if(typeof row.value!=="number"||!Number.isFinite(row.value)||row.value<=0||!Array.isArray(row.purchaseItems)||!row.purchaseItems.length||row.purchaseItems.length>200)throw Error("Confira os itens e o total do orçamento.");
@@ -61,7 +61,7 @@ export function budgetLinkPayload(budget: R, company: { id: string; name: string
   };
 }
 
-export function decideBudget(payload: BudgetLinkPayload, input: { decision?: unknown; name?: unknown; comment?: unknown }, todayIso: string, nowIso: string): BudgetLinkPayload {
+export function decideBudget(payload: BudgetLinkPayload, input: { decision?: unknown; name?: unknown; comment?: unknown; authorizeWorkOrder?:unknown }, todayIso: string, nowIso: string): BudgetLinkPayload {
   if (payload.decision) throw new Error(`Este orçamento já foi ${payload.decision.decision === "Aprovado" ? "aprovado" : "recusado"} em ${payload.decision.at.slice(0, 10).split("-").reverse().join("/")}.`);
   if (payload.validUntil && payload.validUntil < todayIso) throw new Error("Este orçamento passou da validade. Peça uma versão atualizada à empresa.");
   const decision = input.decision === "Aprovado" || input.decision === "Recusado" ? input.decision : null;
@@ -69,5 +69,5 @@ export function decideBudget(payload: BudgetLinkPayload, input: { decision?: unk
   const name = String(input.name || "").replace(/\s+/g, " ").trim();
   if (name.length < 3 || name.length > 120) throw new Error("Informe o nome de quem está respondendo.");
   const comment = String(input.comment || "").trim().slice(0, 500) || undefined;
-  return { ...payload, revision:(payload.revision??0)+1,decision: { decision, name, comment, at: nowIso, version: payload.version } };
+  return { ...payload, revision:(payload.revision??0)+1,decision: { decision, name, comment, at: nowIso, version: payload.version,...(decision==="Aprovado"&&input.authorizeWorkOrder===true?{openWorkOrder:true as const}:{}) } };
 }
