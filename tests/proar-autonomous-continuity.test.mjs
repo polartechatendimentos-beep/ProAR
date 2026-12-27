@@ -243,3 +243,36 @@ test("missing capability and duplicate employee identity do not silently assign 
   const result=inbound(f,"a",request,0);assert.equal(result.offer,undefined);assert.equal(result.key,"proar-ia:no-slot");
  }
 });
+
+function rescheduleFixture(){
+ const f=fixture();
+ const old=inbound(f,"first","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"first",old,1);inbound(f,"first-confirm","Confirmo",2);
+ const prepared=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,old.offer,now(2));
+ f.state=prepared.next;f.chat.orderId=prepared.record.id;
+ f.chat.messages.push({id:"local:first-confirm",direction:"out",actor:"local-assistant",assistantReplyKey:"proar-ia:booked",status:"accepted",text:"Agendamento confirmado.",at:now(3).toISOString(),origin});
+ delete f.chat.autonomousOffer;
+ f.settings.autonomous.rescheduleEnabled=true;
+ return {f,orderId:prepared.record.id,request:"REAGENDAR "+prepared.record.id+" | 29/12/2026 | 10:00 | "+address};
+}
+test("reschedule pilot offers a new slot only for exact existing booking and confirms the same OS once",()=>{
+ const {f,orderId,request}=rescheduleFixture(),before=structuredClone(f.state);
+ const plan=inbound(f,"move",request,4);
+ assert.equal(plan.key,"proar-ia:offer");assert.equal(plan.offer.kind,"reschedule");assert.equal(plan.offer.orderId,orderId);assert.match(plan.reply,/CONFIRMO O REAGENDAMENTO/);assert.deepEqual(f.state,before);
+ accepted(f,"move",plan,5);inbound(f,"move-confirm","Confirmo o reagendamento",6);
+ const offer=confirmedOffer(f.chat,"move-confirm",account,now(6));
+ assert.ok(offer);assert.equal(offer.kind,"reschedule");
+ const changed=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,offer,now(6));
+ assert.equal(changed.next.serviceOrders.length,1);assert.equal(changed.record.id,orderId);assert.equal(changed.record.date,"2026-12-29");assert.equal(changed.record.time,"10:00");assert.equal(changed.record.total,before.serviceOrders[0].total);assert.equal(changed.record.customerId,before.serviceOrders[0].customerId);assert.deepEqual(f.state,before);
+ assert.equal(prepareConfirmedAutonomousBooking(changed.next,f.settings,f.chat,offer,now(7)).replay,true);
+ assert.equal(persistedAutonomousBooking(changed.next.serviceOrders,offer).id,orderId);
+ const native=prepareOperationalState(f.state,changed.next,{username:"proar-ia",displayName:"ProAR IA",can:permission=>permission==="os.editar"},now(6).toISOString());
+ assert.equal(native.serviceOrders.length,1);assert.equal(persistedAutonomousBooking(native.serviceOrders,offer)?.id,orderId);
+});
+test("rescheduling is off by default and blocks wrong address, changed original OS or disabled pilot",()=>{
+ const disabled=rescheduleFixture();delete disabled.f.settings.autonomous.rescheduleEnabled;assert.equal(inbound(disabled.f,"move",disabled.request,4),null);
+ const wrong=rescheduleFixture();assert.equal(inbound(wrong.f,"move",wrong.request.replace(address,"Outro endereço 555"),4).handoff,true);
+ const stale=rescheduleFixture(),p=inbound(stale.f,"move",stale.request,4);accepted(stale.f,"move",p,5);inbound(stale.f,"move-confirm","Confirmo o reagendamento",6);
+ stale.f.state.serviceOrders[0].time="09:00";
+ assert.throws(()=>prepareConfirmedAutonomousBooking(stale.f.state,stale.f.settings,stale.f.chat,p.offer,now(6)),/OS original mudou/);
+ assert.equal(stale.f.state.serviceOrders.length,1);
+});
