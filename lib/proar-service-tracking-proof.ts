@@ -6,7 +6,7 @@ export const serviceTrackingId=(company:string,order:string)=>"osmap-"+company+"
 const text=(value:unknown,max:number)=>typeof value==="string"?value.slice(0,max):"";
 /** Rebuild the public projection from the saved operational state only.
  * No internal notes, payment, address, phone, personal signature or costs. */
-export function publicServiceProjection(state:ActionState,company:string,orderId:string,token:string){
+export function publicServiceProjection(state:ActionState&{_companyId?:string},company:string,orderId:string,token:string){
  if(state._companyId!==company||!validTrackingId(company)||!validTrackingId(orderId)||!validTrackingToken(token))return null;
  const rows=state.serviceOrders.filter(o=>o.id===orderId),o=rows[0];
  if(rows.length!==1||!o||o.trackingToken!==token||state.serviceOrders.filter(o=>o.trackingToken===token).length!==1)return null;
