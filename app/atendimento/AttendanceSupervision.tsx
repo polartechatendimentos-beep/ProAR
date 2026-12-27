@@ -16,11 +16,13 @@ function HandoffDraft(props:Props){
 export function AttendanceSupervision({chat,companyId,accountNumber,channel,admin,onChanged}:Props){
  const [recoveryNotice,setRecoveryNotice]=useState(""),[recoveryBusy,setRecoveryBusy]=useState(false);
  const owner=chat.technicalRelayOwner;
- const recover=async(action:"reconcile"|"release")=>{
+ const [closureReason,setClosureReason]=useState("");
+ const recover=async(action:"reconcile"|"release"|"close_uncertain")=>{
   if(recoveryBusy||!owner||!admin||!accountNumber)return;
   if(action==="release"&&!window.confirm("Encerrar a ponte técnica? A IA permanecerá pausada até liberação expressa."))return;
+  if(action==="close_uncertain"&&(closureReason.trim().length<10||!window.confirm("A entrega não foi confirmada. Encerrar sem reenviar, mantendo o histórico e a IA pausada?")))return;
   setRecoveryBusy(true);setRecoveryNotice("");
-  try{const r=await fetch("/api/atendimento/ia-relay-recovery",{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action,phone:chat.phone,channel,accountNumber,reference:owner.reference,revision:chat.revision})});const d=await r.json();if(!r.ok)throw Error(d.error||"Operação não confirmada.");setRecoveryNotice(d.message);onChanged?.();}catch(error){setRecoveryNotice(error instanceof Error?error.message:"Operação não confirmada.");}finally{setRecoveryBusy(false);}
+  try{const r=await fetch("/api/atendimento/ia-relay-recovery",{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action,phone:chat.phone,channel,accountNumber,reference:owner.reference,revision:chat.revision,...(action==="close_uncertain"?{acknowledgeUncertain:true,reason:closureReason.trim()}:{})})});const d=await r.json();if(!r.ok)throw Error(d.error||"Operação não confirmada.");setRecoveryNotice(d.message);onChanged?.();}catch(error){setRecoveryNotice(error instanceof Error?error.message:"Operação não confirmada.");}finally{setRecoveryBusy(false);}
  };
  const data=attendanceSupervision(chat,companyId,channel,accountNumber),[label,color]=labels[data.state];
  return <section className={styles.routingReview} aria-label="Supervisão da IA" style={{borderLeft:"3px solid "+color}}>
@@ -34,7 +36,7 @@ export function AttendanceSupervision({chat,companyId,accountNumber,channel,admi
    {data.reply&&<div><small>Assistente • {timestamp(data.reply.at)} • {data.reply.delivery}</small><p>{data.reply.text||"Sem texto"}</p></div>}
   </details>}
   <HandoffDraft key={JSON.stringify([companyId,channel,accountNumber,chat.phone,chat.messages.findLast(m=>m.direction==="in")?.id])} chat={chat} companyId={companyId} channel={channel} accountNumber={accountNumber}/>
-  {admin&&owner&&accountNumber&&<details><summary>Conferir ponte técnica</summary><p>Responsável: {owner.name}. A conciliação só usa aceite já registrado; não reenvia. O encerramento mantém a IA pausada.</p><div className={styles.actions}><button type="button" disabled={recoveryBusy} onClick={()=>void recover("reconcile")}>Conferir envio original</button><button type="button" disabled={recoveryBusy} onClick={()=>void recover("release")}>Encerrar ponte técnica</button></div>{recoveryNotice&&<small role="status">{recoveryNotice}</small>}</details>}
+  {admin&&owner&&accountNumber&&<details><summary>Conferir ponte técnica</summary><p>Responsável: {owner.name}. A conciliação só usa aceite já registrado; não reenvia. O encerramento mantém a IA pausada.</p><div className={styles.actions}><button type="button" disabled={recoveryBusy} onClick={()=>void recover("reconcile")}>Conferir envio original</button><button type="button" disabled={recoveryBusy} onClick={()=>void recover("release")}>Encerrar ponte técnica</button></div><details><summary>Encerrar envio sem confirmação</summary><p>Use somente após conferir o WhatsApp original e o prazo do protocolo expirar. Nenhuma entrega será marcada e nada será reenviado.</p><label>Motivo<input maxLength={240} value={closureReason} onChange={event=>setClosureReason(event.target.value)} placeholder="Ex.: conferido pelo responsável"/></label><button type="button" disabled={recoveryBusy||closureReason.trim().length<10} onClick={()=>void recover("close_uncertain")}>Encerrar sem reenviar</button></details>{recoveryNotice&&<small role="status">{recoveryNotice}</small>}</details>}
   <small>Consulta interna; nenhuma ação envia mensagens.</small>
  </section>;
 }
