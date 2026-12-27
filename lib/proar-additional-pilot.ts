@@ -25,7 +25,9 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
  if(!config)return;
  const [settings,profile,live]=await Promise.all([chatSettings(companyId),readChannelProfile(companyId,channel),verifiedWhatsAppOrigin(config,channel)]);
  if(settings.companyId!==companyId||live.instance!==origin.instance||live.accountNumber!==origin.accountNumber||isTechnicalRecipient(settings.profile,phone)||await isWhatsAppContactBlocked(companyId,phone))return;
- const effectiveSettings={...settings,botActivatedAt:new Date(Math.max(Date.parse(settings.botActivatedAt||""),Date.parse(profile.assistantPilot?.activatedAt||""))).toString()==="Invalid Date"?undefined:new Date(Math.max(Date.parse(settings.botActivatedAt||""),Date.parse(profile.assistantPilot?.activatedAt||""))).toISOString()};
+ const activation=Math.max(Date.parse(settings.botActivatedAt||""),Date.parse(profile.assistantPilot?.activatedAt||""));
+ if(!Number.isFinite(activation))return;
+ const effectiveSettings={...settings,botActivatedAt:new Date(activation).toISOString()};
  const botId="local:"+eventId,eligible=(chat:Awaited<ReturnType<typeof readChat>>)=>{
   if(!chat||chat.companyId!==companyId||chat.phone!==phone||chat.channelId!==channel||chat.assignee||chat.optOut||chat.botPaused||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,Date.now())||!originMatchesChat(chat,origin)||hasLegacyWhatsAppHistory(chat)||chat.messages.some(m=>m.id===botId||m.direction==="out"&&m.actor==="local-assistant"&&["processing","dispatching","unknown","duplicate"].includes(m.status||""))||chat.messages.length>=1499)return false;
   const m=chat.messages.findLast(m=>m.direction==="in");
