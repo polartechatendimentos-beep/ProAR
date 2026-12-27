@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {claimTechnicalChat,technicalChatOwnerKey} from "../lib/proar-technical-chat-owner.ts";
 import {activeTechnicalChatOwner,centralTechnicalActionBlocked} from "../lib/proar-technical-chat-owner-state.ts";
+import {readFile} from "node:fs/promises";
+import {stripTypeScriptTypes} from "node:module";
+import {runInNewContext} from "node:vm";
+import {createHash,createHmac} from "node:crypto";
 import {applyChatCommand,handoffSupplementPlan} from "../lib/chatdesk-local.ts";
 const companyId="simulated",phone="5511999990010",staffA="5511999990011",staffB="5511999990012",origin={channel:"2",instance:"fixture",accountNumber:"5511999990013"},now=Date.parse("2026-12-26T20:00:00Z"),at=new Date(now).toISOString(),reference="ABCDEF123456",botId="local:event",secret="synthetic-secret";
 const settings={companyId,botEnabled:true,profile:{technicalHandoffAlerts:true,technicalRecipients:[{name:"Técnico A",phone:staffA},{name:"Técnico B",phone:staffB}]}};
@@ -30,4 +34,22 @@ test("Central cannot assign, send, transfer or resume assistant while technician
  assert.equal(activeTechnicalChatOwner({...first,assistantHandoffAt:new Date(now+1000).toISOString()},now+1000),null);
  const newer={...first,messages:[...first.messages,{id:"new",direction:"in",origin,at:new Date(now+1000).toISOString(),text:"Outra informação"}]};
  assert.equal(handoffSupplementPlan(newer,"new",now+1000),null);
+});
+
+test("reservation uses original additional-channel CAS and denies the competing staff command",async()=>{
+ const source=stripTypeScriptTypes(await readFile(new URL("../lib/proar-technical-relay-store.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ let current=original,liveSettings=settings,writes=0;
+ const {reserveTechnicalRelayConversation}=runInNewContext(source+"\n({reserveTechnicalRelayConversation})",{
+  createHash,createHmac,Date,requiredSecret:()=>secret,claimTechnicalChat,technicalChatOwnerKey,activeTechnicalChatOwner,
+  chatDb:async()=>({url:"https://db.invalid",key:"test"}),tenantHeaders:()=>({}),databaseFetch:async()=>({ok:true,json:async()=>[{payload:record}]}),chatSettings:async()=>liveSettings,
+  additionalChannel:ch=>{assert.equal(ch,"2");return ch;},
+  changeChat:async(id,p,transform,ch)=>{assert.equal(id,companyId);assert.equal(p,phone);assert.equal(ch,"2");const next=transform(current);if(next){writes++;current=next;}return {chat:current,changed:Boolean(next)};}
+ });
+ const results=await Promise.all([reserveTechnicalRelayConversation(record,origin,staffA,now),reserveTechnicalRelayConversation(record,origin,staffB,now)]);
+ assert.deepEqual(results.sort(),[false,true]);assert.equal(writes,1);
+ const winner=current.technicalRelayOwner.ownerKey===technicalChatOwnerKey(companyId,reference,staffA,secret)?staffA:staffB;
+ assert.equal(await reserveTechnicalRelayConversation(record,origin,winner,now),true);
+ liveSettings={...settings,profile:{...settings.profile,technicalHandoffAlerts:false}};
+ assert.equal(await reserveTechnicalRelayConversation(record,origin,winner,now),false);
+ assert.equal(writes,1);
 });
