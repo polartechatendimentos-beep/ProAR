@@ -36,9 +36,9 @@ export function isTechnicalRecipient(profile:LocalChatSettings["profile"],phone:
  try{return validateTechnicalRecipients(profile.technicalRecipients).some(r=>r.phone===phone);}catch{return false;}
 }
 /** Both approved staff targets, only for a durable, still-pending handoff from
- * the original verified connection. No alert to the customer or sender. */
+ * the verified original connection. No alert to the customer or sender. */
 export function technicalHandoffTargets(settings:LocalChatSettings,chat:ChatConversation|null,botId:string,origin:WhatsAppOrigin){
- if(!settings.profile?.technicalHandoffAlerts||!settings.botEnabled||!chat||chat.companyId!==settings.companyId||(chat.channelId??"principal")!=="principal"||origin.channel!=="principal"||!origin.accountNumber||!origin.instance||!chat.botPaused||chat.assignee||chat.optOut||chat.stage==="Concluído"||settings.botTestPhone&&settings.botTestPhone!==chat.phone)return [];
+ if(!settings.profile?.technicalHandoffAlerts||!settings.botEnabled||!chat||chat.companyId!==settings.companyId||(chat.channelId??"principal")!==origin.channel||!["principal","2","3","4"].includes(origin.channel)||!origin.accountNumber||!origin.instance||!chat.botPaused||chat.assignee||chat.optOut||chat.stage==="Concluído"||settings.botTestPhone&&settings.botTestPhone!==chat.phone)return [];
  const message=chat.messages.find(m=>m.id===botId&&m.direction==="out"&&m.actor==="local-assistant"&&m.assistantDisposition==="handoff");
  if(!botId.startsWith("local:")||!message||message.at!==chat.assistantHandoffAt||message.hiddenLocally||message.editedAt||message.origin?.channel!==origin.channel||message.origin.accountNumber!==origin.accountNumber||message.origin.instance!==origin.instance)return [];
  const source=chat.messages.find(m=>m.direction==="in"&&m.id===botId.slice(6));
