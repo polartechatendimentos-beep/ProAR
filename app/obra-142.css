@@ -284,3 +284,18 @@
   min-width: max-content;
   white-space: nowrap;
 }
+
+/* Auditoria da obra: feedback legível nos dois temas e atalhos sem perder formulários. */
+.app-shell.proar-full-system .houses-app .work-online-loading{min-height:110px;margin:0;padding:18px;justify-content:flex-start;gap:12px;background:var(--ux-card)!important;border-color:var(--ux-border)!important;color:var(--ux-cyan,var(--ux-text))!important;box-shadow:none}
+.app-shell.proar-full-system .houses-app .work-online-loading b{color:var(--ux-text)!important}
+.app-shell.proar-full-system .houses-app .work-online-loading span{color:var(--ux-muted)!important;white-space:normal!important}
+.app-shell.proar-full-system .houses-app .work-online-loading>div{min-width:0}
+.app-shell.proar-full-system .houses-app .work-manager-bar{flex-wrap:wrap;gap:8px}
+.app-shell.proar-full-system .houses-app .work-manager-bar>div:first-child{flex:1 1 340px;min-width:0;flex-wrap:wrap}
+.app-shell.proar-full-system .houses-app .work-manager-bar>div:first-child small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.35;flex:1 1 100%}
+.work-section-nav{display:flex;flex-wrap:wrap;gap:6px;padding:7px;border:1px solid var(--ux-border);border-radius:10px;background:var(--ux-card)}
+.work-section-nav>a{display:inline-flex;min-height:36px;align-items:center;justify-content:center;padding:6px 12px;text-decoration:none;font-size:12px;font-weight:650;color:var(--ux-text);border:1px solid var(--ux-border);border-radius:7px}
+.work-section-nav>a:focus-visible,.work-section-nav>a:hover{border-color:var(--ux-accent);outline-color:var(--ux-accent)}
+.houses-app :is(#obra-execucao,#obra-materiais,#obra-medicao,#obra-financeiro,#obra-unidades){scroll-margin-block-start:90px}
+@media(max-width:760px){.work-section-nav>a{min-height:44px;flex:1 1 95px}}
+@media(prefers-reduced-motion:reduce){.work-online-loading>svg{animation:none}}
