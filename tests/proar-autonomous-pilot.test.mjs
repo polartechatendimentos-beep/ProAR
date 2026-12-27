@@ -4,8 +4,8 @@ import {validateAutonomousConfig} from "../lib/proar-autonomous-config.ts";
 import {autonomousAllowed,planAutonomousReply,confirmedOffer,prepareConfirmedAutonomousBooking} from "../lib/proar-autonomous-plan.ts";
 const company="a",phone="5517999990000",account="551721222806",eventId="event-one",time="2026-12-26T20:00:00Z",now=new Date(time);
 const origin={channel:"principal",instance:"principal",accountNumber:account};
-const settings={companyId:company,botEnabled:true,botActivatedAt:"2026-12-26T19:00:00Z",botTestPhone:phone,autonomous:{enabled:true,bookingEnabled:true,table:"Padrão",serviceIds:["S1"]},businessHours:[{day:1,opens:"08:00",closes:"18:00"}]};
-const state={customers:[{id:"C1",name:"MARIA",phone,status:"Ativo",address:"Rua São Pedro, 123, Mirassol"}],serviceOrders:[],moduleRecords:{Serviços:[{id:"S1",name:"HIGIENIZAÇÃO 12.000 BTUS",value:180,status:"Ativo",estimatedMinutes:60}],Funcionários:[{id:"T1",name:"KAIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"18:00"}]}};
+const settings={companyId:company,botEnabled:true,botActivatedAt:"2026-12-26T19:00:00Z",botTestPhone:phone,autonomous:{enabled:true,bookingEnabled:true,table:"Padrão",serviceIds:["S1"],serviceQualifications:[{serviceId:"S1",serviceType:"Higienização"}]},businessHours:[{day:1,opens:"08:00",closes:"18:00"}]};
+const state={customers:[{id:"C1",name:"MARIA",phone,status:"Ativo",address:"Rua São Pedro, 123, Mirassol"}],serviceOrders:[],moduleRecords:{Serviços:[{id:"S1",name:"HIGIENIZAÇÃO 12.000 BTUS",value:180,status:"Ativo",estimatedMinutes:60}],Funcionários:[{id:"T1",name:"KAIO",employeeRole:"Técnico",status:"Ativo",workdayStart:"08:00",workdayEnd:"18:00",serviceCompetencies:["Higienização"]}]}};
 const chat=text=>({companyId:company,phone,sector:"Comercial",stage:"Novo contato",botPaused:false,optOut:false,assignee:"",messages:[{id:eventId,direction:"in",text,at:time,origin}]});
 test("settings disabled by default and require service allowlist",()=>{
  assert.equal(validateAutonomousConfig(undefined).enabled,false);
