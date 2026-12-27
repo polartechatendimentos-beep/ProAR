@@ -5,6 +5,8 @@ import {chatSettings,readChat} from "./chatdesk-store";
 import {autonomousAllowed,confirmedOffer,sameAutonomousOffer,persistedAutonomousBooking,prepareConfirmedAutonomousBooking,type AutonomousOffer} from "./proar-autonomous-plan";
 import {readChannelProfile} from "./whatsapp-channel-profile-store";
 import {pinnedChannelPilot} from "./whatsapp-channel-profile";
+import {resolveVerifiedSender} from "./evolution-verified-sender";
+import {evolutionConnection} from "./evolution-tenant";
 import {extraEvolutionConfig} from "./evolution-extra-channel";
 import {verifiedWhatsAppOrigin,originMatchesChat,hasLegacyWhatsAppHistory} from "./whatsapp-account-origin";
 import {additionalChannel} from "./whatsapp-channel-identity";
@@ -30,6 +32,7 @@ export async function commitAutonomousBooking(companyId:string,phone:string,even
   if(!channel)return true;
   const config=extraEvolutionConfig(companyId,channel);if(!config||process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true")return false;
   const [profile,origin,blocked]=await Promise.all([readChannelProfile(companyId,channel),verifiedWhatsAppOrigin(config,channel),isWhatsAppContactBlocked(companyId,phone)]);
+  if(!await resolveVerifiedSender(companyId,origin,async(id,ch)=>ch==="principal"?(await evolutionConnection(id))?.config??null:extraEvolutionConfig(id,ch),verifiedWhatsAppOrigin))return false;
   const event=chat.messages.findLast(m=>m.direction==="in"),source=chat.messages.find(m=>m.direction==="in"&&m.id===offer.sourceEventId),activation=Math.max(Date.parse(profile.assistantPilot?.activatedAt||""),Date.parse(settings.botActivatedAt||""));
   return Boolean(settings.companyId===companyId&&profile.revision===additionalPilotRevision&&origin.accountNumber===account&&origin.instance===offer.instance&&!blocked&&!activeTechnicalChatOwner(chat,Date.now())&&!hasLegacyWhatsAppHistory(chat)&&originMatchesChat(chat,origin)&&event?.id===eventId&&source&&Date.parse(source.at)>activation&&pinnedChannelPilot(profile,origin,settings,phone,event.at,true));
  };
