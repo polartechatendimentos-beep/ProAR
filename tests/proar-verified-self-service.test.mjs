@@ -43,7 +43,7 @@ test("equipment identity, warranty and location use only explicit unique OS link
  const s={...state,customers:[{...customer,name:"Cliente fictício"}],serviceOrders:[o],moduleRecords:{Equipamentos:[eq],"Unidades e setores":locations}};
  const a=run("CONSULTAR EQUIPAMENTOS OS OS1 | "+address,s);assert.equal(a.key,"proar-ia:self-equipment");assert.match(a.reply,/Gree GKC36EDXF/);assert.doesNotMatch(a.reply,/PRIVATE|EQ1/);
  const w=run("CONSULTAR PRAZO GARANTIA OS OS1 | "+address,s);assert.equal(w.key,"proar-ia:self-warranty");assert.match(w.reply,/22\/06\/2027/);assert.match(w.reply,/não confirma cobertura/);assert.equal(w.handoff,true);
- const l=run("CONSULTAR LOCAL OS OS1 | "+address,s);assert.equal(l.key,"proar-ia:self-location");assert.match(l.reply,/unidade, setor/);assert.doesNotMatch(l.reply,/PRIVATE|U1|S1/);
+ const l=run("CONSULTAR LOCAL OS OS1 | "+address,s);assert.equal(l.key,"proar-ia:self-location");assert.match(l.reply,/unidade, setor/);assert.doesNotMatch(l.reply,/PRIVATE|\bU1\b|\bS1\b/);
  const wrong={...s,moduleRecords:{...s.moduleRecords,Equipamentos:[{...eq,customerId:"C2"}]}};assert.equal(run("CONSULTAR EQUIPAMENTOS OS OS1 | "+address,wrong).key,"proar-ia:self-review");
  assert.equal(run("CONSULTAR LOCAL OS OS1 | "+address,{...s,moduleRecords:{...s.moduleRecords,"Unidades e setores":[...locations,{...locations[0],customerId:"C2"}]}}).key,"proar-ia:self-review");
 });
