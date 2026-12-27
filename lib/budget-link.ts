@@ -7,6 +7,7 @@ export type BudgetLinkPayload = {
   token: string; companyId: string; budgetId: string; version: string; companyName: string; companyPhone?: string;
   client: string; reference?: string; validUntil?: string; createdAt?: string; total: number; discount?: number; notes?: string;
   items: { description: string; quantity: number; unitValue: number; total: number }[];
+  revision?: number; paymentMethod?: string; surcharge?: number; companyCnpj?: string;
   decision?: BudgetDecision;
 };
 
@@ -14,23 +15,40 @@ const safe = (value: unknown, fallback: string) => String(value || fallback).rep
 export const budgetLinkId = (companyId: unknown, budgetId: unknown) => `budgetlink-${safe(companyId, "company")}-${safe(budgetId, "budget")}`;
 const money = (value: unknown) => Math.round((Number(value) || 0) * 100) / 100;
 
-/** Versão = itens + total + validade: se o orçamento mudar depois do aceite, o aceite antigo não vale para a versão nova. */
+/** Bind every commercial term and explicit customer/unit to this snapshot.
+ * Legacy version hashes intentionally require republishing before new approvals. */
 export function budgetVersion(budget: R) {
-  const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).map(item => [item.description, item.quantity, item.unitValue]);
-  return createHash("sha256").update(JSON.stringify([items, money(budget.value), budget.endDate || ""])).digest("hex").slice(0, 16);
+  const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).map(item => [item.productId??item.id??"",item.kind??"",item.description??item.name??"",item.quantity,item.unitOfMeasure??"",item.unitValue,item.discountPercent??0]);
+  return "v2-"+createHash("sha256").update(JSON.stringify([String(budget.id??""),budget.customerId??"",budget.client??"",budget.structureId??"",budget.unitId??"",budget.unit??"",budget.sectorId??"",budget.roomId??"",budget.reference??"",budget.budgetPriceTable??"",items,money(budget.value),money(budget.discount),money(budget.surcharge),budget.paymentMethod??"",budget.description??"",budget.notes??"",budget.endDate??""])).digest("hex").slice(0,32);
 }
-
-export function budgetLinkPayload(budget: R, company: { id: string; name: string; phone?: string }, token: string, previous?: BudgetLinkPayload | null): BudgetLinkPayload {
+export function currentPublicBudget(budgets:readonly R[],customers:readonly R[],id:string,today:string){
+  const rows=budgets.filter(row=>row.id===id);
+  if(rows.length!==1)throw Error("Orçamento não encontrado de forma única.");
+  const row=rows[0],customer=customers.filter(c=>c.id===row.customerId&&typeof c.id==="string"&&c.id);
+  if(customer.length!==1||/inativ|bloquead|cancelad/i.test(String(customer[0].status??"")))throw Error("Confirme o cadastro vinculado ao orçamento.");
+  if(!["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado"].includes(String(row.status??""))||row.approvalRequired===true&&row.approvalStatus!=="Aprovado")throw Error("Orçamento indisponível ou aguardando aprovação interna.");
+  const validUntil=String(row.endDate??"");
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(validUntil)||!Number.isFinite(Date.parse(validUntil+"T00:00:00Z"))||new Date(validUntil+"T00:00:00Z").toISOString().slice(0,10)!==validUntil||validUntil<today)throw Error("Confirme a validade do orçamento.");
+  if(typeof row.value!=="number"||!Number.isFinite(row.value)||row.value<=0||!Array.isArray(row.purchaseItems)||!row.purchaseItems.length||row.purchaseItems.length>200)throw Error("Confira os itens e o total do orçamento.");
+  for(const item of row.purchaseItems){if(!item||typeof item!=="object"||typeof item.description!=="string"||!item.description.trim()||typeof item.quantity!=="number"||!Number.isFinite(item.quantity)||item.quantity<=0||typeof item.unitValue!=="number"||!Number.isFinite(item.unitValue)||item.unitValue<0||item.discountPercent!==undefined&&(typeof item.discountPercent!=="number"||!Number.isFinite(item.discountPercent)||item.discountPercent<0||item.discountPercent>100))throw Error("Confira os itens do orçamento.");}
+  return row;
+}
+export function checkBudgetSnapshot(payload:BudgetLinkPayload,row:R,seenVersion?:unknown){
+  const version=budgetVersion(row);
+  if(payload.budgetId!==row.id||payload.version!==version||seenVersion!==undefined&&seenVersion!==version)throw Error("O orçamento foi alterado. Solicite o link atualizado antes de responder.");
+  return version;
+}
+export function budgetLinkPayload(budget: R, company: { id: string; name: string; phone?: string; cnpj?:string }, token: string, previous?: BudgetLinkPayload | null): BudgetLinkPayload {
   const version = budgetVersion(budget);
-  const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).filter(item => item.kind !== "Custo adicional").slice(0, 200).map(item => {
+  const items = (Array.isArray(budget.purchaseItems) ? budget.purchaseItems as R[] : []).slice(0, 200).map(item => {
     const quantity = Number(item.quantity) || 1, unitValue = money(item.unitValue);
     return { description: String(item.description || item.name || "Item").slice(0, 200), quantity, unitValue, total: money(quantity * unitValue * (1 - (Number(item.discountPercent) || 0) / 100)) };
   });
   return {
-    token, companyId: company.id, budgetId: String(budget.id || ""), version, companyName: company.name.slice(0, 120), companyPhone: company.phone,
+    token, companyId: company.id, budgetId: String(budget.id || ""), version, companyName: company.name.slice(0, 120), companyPhone: company.phone, companyCnpj:company.cnpj, revision:(previous?.revision??0)+1,
     client: String(budget.client || "Cliente").slice(0, 160), reference: budget.reference ? String(budget.reference).slice(0, 120) : undefined,
     validUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(budget.endDate || "")) ? String(budget.endDate) : undefined, createdAt: String(budget.date || budget.createdAt || "").slice(0, 10) || undefined,
-    total: money(budget.value), discount: money(budget.discount) || undefined, notes: budget.notes ? String(budget.notes).slice(0, 1000) : undefined, items,
+    total: money(budget.value), discount: money(budget.discount) || undefined, surcharge:money(budget.surcharge)||undefined,paymentMethod:typeof budget.paymentMethod==="string"?budget.paymentMethod.slice(0,80):undefined, notes: budget.notes ? String(budget.notes).slice(0, 1000) : undefined, items,
     decision: previous?.decision?.version === version ? previous.decision : undefined,
   };
 }
@@ -43,5 +61,5 @@ export function decideBudget(payload: BudgetLinkPayload, input: { decision?: unk
   const name = String(input.name || "").replace(/\s+/g, " ").trim();
   if (name.length < 3 || name.length > 120) throw new Error("Informe o nome de quem está respondendo.");
   const comment = String(input.comment || "").trim().slice(0, 500) || undefined;
-  return { ...payload, decision: { decision, name, comment, at: nowIso, version: payload.version } };
+  return { ...payload, revision:(payload.revision??0)+1,decision: { decision, name, comment, at: nowIso, version: payload.version } };
 }
