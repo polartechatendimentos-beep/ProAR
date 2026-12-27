@@ -11,6 +11,7 @@ import {buildPostSaleContext,npsReadiness} from "./proar-attendance-postsale.ts"
 import {publicServiceProjection,matchesServiceProjection,validTrackingId,validTrackingToken} from "./proar-service-tracking-proof.ts";
 import {budgetVersion,currentPublicBudget,type BudgetLinkPayload} from "./budget-link.ts";
 import {npsRequestMessage} from "./service-order-nps.ts";
+import {clearVerifiedAutomaticEchoHold} from "./chatdesk-automatic-hold.ts";
 import {completeChatSend} from "./chatdesk-delivery.ts";
 const phone=(v:unknown)=>{try{return actionPhone(v);}catch{return "";}};
 const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").trim().toLowerCase();
@@ -93,5 +94,5 @@ export function finishRelationshipNotice(chat:ChatConversation,n:RelationshipNot
  if(!row||!["processing","dispatching"].includes(row.status||"")||!direct(row,n.origin)||row.text!==n.text||status==="accepted"&&!providerId)return null;
  const echoes=providerId?chat.messages.filter(m=>m!==row&&(m.id===providerId||m.providerMessageId===providerId)):[];
  if(echoes.some(m=>m.direction!=="out"||m.text!==row.text||!direct(m,n.origin)))return null;
- return completeChatSend({...chat,messages:chat.messages.filter(m=>!echoes.includes(m)).map(m=>m===row&&echoes[0]?.deliveryStatus?{...m,deliveryStatus:echoes[0].deliveryStatus}:m)},n.id,status,providerId);
+ return clearVerifiedAutomaticEchoHold(chat,completeChatSend({...chat,messages:chat.messages.filter(m=>!echoes.includes(m)).map(m=>m===row&&echoes[0]?.deliveryStatus?{...m,deliveryStatus:echoes[0].deliveryStatus}:m)},n.id,status,providerId),n.id,providerId,echoes.length===1);
 }
