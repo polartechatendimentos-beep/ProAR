@@ -15,6 +15,6 @@ test("warm acknowledgment only once in same verified account; default and author
 });
 test("formal style preserves factual values and safety decisions",()=>{
  const p={...plan,reply:"Me diga se o valor de R$ 150,00 serve."};
- assert.equal(attendanceTone(p,"formal",e,[],now).reply,"Informe, por favor se o valor de R$ 150,00 serve.");
+ assert.equal(attendanceTone(p,"formal",e,[],now).reply,"Por favor, informe se o valor de R$ 150,00 serve.");
  const handoff={...p,handoff:true};assert.equal(attendanceTone(handoff,"formal",e,[],now),handoff);
 });
