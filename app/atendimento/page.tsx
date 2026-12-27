@@ -291,7 +291,7 @@ export default function Atendimento() {
   const groupAccount=confirmedAccounts.find(account=>account.channel===groupChannel);
   const timelinePhone=chat?.phone||"";
   const timelineEventId=chat?.messages.findLast(m=>m.direction==="in")?.id||"";
-  const timelineScope=JSON.stringify([companyId,queue?.actor.username||"",timelinePhone,principalNumber,timelineEventId]);
+  const timelineScope=JSON.stringify([companyId,queue?.actor.username||"",timelinePhone,principalNumber,timelineEventId,chat?.messages.findLast(m=>m.direction==="in")?.origin?.instance]);
   const authorizedMail=timelineMail.scope===timelineScope?timelineMail.items:noTimelineMail;
   const mailFreshness=JSON.stringify([mailInbox.connected,mailInbox.markers||[]]);
   const timeline=useMemo(()=>mixedTimeline(chat?.messages||[],searchingThread?noTimelineMail:authorizedMail),[chat,searchingThread,authorizedMail]);
