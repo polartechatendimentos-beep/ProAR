@@ -31,6 +31,11 @@ export function currentPublicBudget(budgets:readonly R[],customers:readonly R[],
   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(validUntil)||!Number.isFinite(Date.parse(validUntil+"T00:00:00Z"))||new Date(validUntil+"T00:00:00Z").toISOString().slice(0,10)!==validUntil||validUntil<today)throw Error("Confirme a validade do orçamento.");
   if(typeof row.value!=="number"||!Number.isFinite(row.value)||row.value<=0||!Array.isArray(row.purchaseItems)||!row.purchaseItems.length||row.purchaseItems.length>200)throw Error("Confira os itens e o total do orçamento.");
   for(const item of row.purchaseItems){if(!item||typeof item!=="object"||typeof item.description!=="string"||!item.description.trim()||typeof item.quantity!=="number"||!Number.isFinite(item.quantity)||item.quantity<=0||typeof item.unitValue!=="number"||!Number.isFinite(item.unitValue)||item.unitValue<0||item.discountPercent!==undefined&&(typeof item.discountPercent!=="number"||!Number.isFinite(item.discountPercent)||item.discountPercent<0||item.discountPercent>100))throw Error("Confira os itens do orçamento.");}
+  const adjustments=[row.discount??0,row.surcharge??0];
+  if(adjustments.some(v=>typeof v!=="number"||!Number.isFinite(v)||v<0))throw Error("Confira desconto e acréscimo.");
+  const subtotal=row.purchaseItems.reduce((sum,item)=>sum+item.quantity*item.unitValue*(1-(item.discountPercent??0)/100),0);
+  const total=money(subtotal-Number(adjustments[0])+Number(adjustments[1]));
+  if(!Number.isFinite(total)||Math.abs(total-money(row.value))>0.005)throw Error("O total não corresponde aos itens e ajustes do orçamento.");
   return row;
 }
 export function checkBudgetSnapshot(payload:BudgetLinkPayload,row:R,seenVersion?:unknown){
