@@ -10,6 +10,7 @@ export type ChatCompanyProfile={
   learnedFaqs?:LearnedFaq[];
   technicalRecipients?:TechnicalRecipient[];
   technicalHandoffAlerts?:boolean;
+  audioTranscriptionEnabled?:boolean;
   serviceArea:string;
   catalog:string[];
   departments:(typeof profileDepartments[number])[];
@@ -32,9 +33,10 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   if(reviewText&&!googleReviewUrl)throw new Error("Informe o link de avaliação do Google começando com https:// (ex.: https://g.page/r/...).");
   const catalog=[...new Map(p.catalog.map((row:string)=>[row.trim().normalize("NFC").toLocaleLowerCase("pt-BR"),row.trim()])).values()];
   const learnedFaqs=validateLearnedFaqs(p.learnedFaqs),technicalRecipients=validateTechnicalRecipients(p.technicalRecipients);
+  if(p.audioTranscriptionEnabled!==undefined&&typeof p.audioTranscriptionEnabled!=="boolean")throw Error("Configuração de transcrição inválida.");
   if(p.technicalHandoffAlerts!==undefined&&typeof p.technicalHandoffAlerts!=="boolean")throw Error("Configuração de avisos técnicos inválida.");
   if(p.technicalHandoffAlerts===true&&!technicalRecipients.length)throw Error("Cadastre os responsáveis antes de ativar os avisos.");
-  return {...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  return {...(p.audioTranscriptionEnabled===true?{audioTranscriptionEnabled:true}:{}),...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{
