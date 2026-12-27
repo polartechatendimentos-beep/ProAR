@@ -121,7 +121,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         && !chat?.messages.some(message => message.id === botId);
       const mayReply = result.changed || repairReservation;
       let appointmentHandled = false, agendaFailed = false;
-      try { appointmentHandled = !triage.optOut && await recordAppointmentReply(companyId, event); }
+      try { appointmentHandled = !triage.optOut && await recordAppointmentReply(companyId, event, origin); }
       catch (error) {
         // Continue only if we can durably flag this new conversation for staff.
         if (!freshContext || !mayReply || chat?.assignee || (chat?.botPaused && !chat.assistantHandoffAt) || chat?.optOut) throw error;
