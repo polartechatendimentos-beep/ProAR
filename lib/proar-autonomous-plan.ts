@@ -42,7 +42,7 @@ export function autonomousOrderNeedsReview(state:ActionState,customer:Row,phone:
 }
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
-export type AutonomousOffer={channel?:InboxWhatsAppChannel;id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType;kind?:"reschedule";orderId?:string;previousScheduleFingerprint?:string;oldDate?:string;oldTime?:string};
+export type AutonomousOffer={channel?:InboxWhatsAppChannel;id:string;sourceEventId:string;replyMessageId?:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType;kind?:"reschedule";orderId?:string;previousScheduleFingerprint?:string;oldDate?:string;oldTime?:string};
 export type AutonomousAlternative={date:string;time:string};
 export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[];waitlistTask?:ChatFollowUpTask};
 export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:number,channel:InboxWhatsAppChannel="principal"){
@@ -89,10 +89,11 @@ function alternativeChoice(message:ChatMessage,previous:ChatMessage|undefined){
  return {address:false,date:choice.date,time:choice.time};
 }
 const waitlistPhrase="QUERO ENTRAR NA LISTA DE ESPERA";
+export const waitlistNotifyPhrase="QUERO ENTRAR NA LISTA DE ESPERA E RECEBER UM AVISO";
 function waitlistChoice(chat:ChatConversation,event:ChatMessage,enabled:boolean){
- if(!enabled||norm(event.text)!==norm(waitlistPhrase))return false;
+ if(!enabled||![norm(waitlistPhrase),norm(waitlistNotifyPhrase)].includes(norm(event.text)))return false;
  const visible=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),previous=visible.at(-2);
- return Boolean(visible.at(-1)?.id===event.id&&previous?.direction==="out"&&previous.actor==="local-assistant"&&previous.assistantReplyKey==="proar-ia:no-slot"&&previous.status==="accepted"&&previous.providerMessageId&&previous.deliveryStatus!=="failed"&&!previous.hiddenLocally&&!previous.editedAt&&previous.text.includes(waitlistPhrase)&&previous.origin?.accountNumber===event.origin?.accountNumber&&previous.origin?.instance===event.origin?.instance&&previous.origin?.channel===event.origin?.channel&&(!event.replyToId||event.replyToId===previous.id||event.replyToId===previous.providerMessageId));
+ return Boolean(visible.at(-1)?.id===event.id&&previous?.direction==="out"&&previous.actor==="local-assistant"&&previous.assistantReplyKey==="proar-ia:no-slot"&&previous.status==="accepted"&&previous.providerMessageId&&previous.deliveryStatus!=="failed"&&!previous.hiddenLocally&&!previous.editedAt&&previous.text.includes(norm(event.text)===norm(waitlistNotifyPhrase)?waitlistNotifyPhrase:waitlistPhrase)&&previous.origin?.accountNumber===event.origin?.accountNumber&&previous.origin?.instance===event.origin?.instance&&previous.origin?.channel===event.origin?.channel&&(!event.replyToId||event.replyToId===previous.id||event.replyToId===previous.providerMessageId));
 }
 function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:Date,waitlist=false){
  if(!settings.autonomous?.bookingEnabled)return null;
@@ -188,6 +189,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
  const waiting=waitlistChoice(chat,event,config.waitlistEnabled===true);
+ const notifyOnce=waiting&&config.waitlistNotifyEnabled===true&&settings.botTestPhone===chat.phone&&norm(event.text)===norm(waitlistNotifyPhrase);
  const context=!pricing?recoverScheduleContext(state,settings,chat,eventId,accountNumber,now,waiting):null;
  const scheduling=directSchedule||Boolean(context);
  if(!scheduling&&!pricing||/\bnao (?:quero|preciso|vou|pode|agende|marque)\b/.test(q))return null;
@@ -226,10 +228,10 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
   if(chat.followUpTask?.status==="Pendente")return {key:"proar-ia:waitlist-review",reply:"Já existe um retorno pendente neste atendimento. Vou deixar a equipe conferir seu pedido sem duplicar o registro.",first,handoff:true};
   const id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,event.id,"waitlist",...scopedOfferParts(chat,event.origin)]));
   const note=("Lista de espera • "+selected.name+" • "+date.split("-").reverse().join("/")+(time?" às "+time:" (qualquer horário)")+" • Conferir agenda e confirmar com o cliente; não é reserva.").slice(0,300);
-  const waitlistTask:ChatFollowUpTask={id,dueAt:new Date(now.getTime()+5*60_000).toISOString(),note,ownerUsername:"team:"+chat.sector,ownerName:"Equipe "+chat.sector,createdAt:now.toISOString(),status:"Pendente",sourceKey:event.id,sourceRule:"agenda-waitlist",agendaWaitlist:{customerId:String(customer.id),serviceId:selected.id,service:selected.name,serviceType,date,time,duration,address,price:selected.unitPrice!,table:config.table,origin:{channel:chat.channelId??"principal",instance:event.origin!.instance,accountNumber},sourceEventId:event.id,expiresAt:Date.parse(date+"T23:59:59-03:00")}};
-  return {key:"proar-ia:waitlist",reply:"Seu pedido de encaixe foi registrado para a equipe conferir. Ainda não há horário reservado. Se houver uma opção, será preciso confirmar antes de agendar.",first,handoff:false,waitlistTask};
+  const waitlistTask:ChatFollowUpTask={id,dueAt:new Date(now.getTime()+5*60_000).toISOString(),note,ownerUsername:"team:"+chat.sector,ownerName:"Equipe "+chat.sector,createdAt:now.toISOString(),status:"Pendente",sourceKey:event.id,sourceRule:"agenda-waitlist",agendaWaitlist:{customerId:String(customer.id),serviceId:selected.id,service:selected.name,serviceType,date,time,duration,address,price:selected.unitPrice!,table:config.table,origin:{channel:chat.channelId??"principal",instance:event.origin!.instance,accountNumber},sourceEventId:event.id,...(notifyOnce?{notifyOnce:true}:{}),expiresAt:Date.parse(date+"T23:59:59-03:00")}};
+  return {key:"proar-ia:waitlist",reply:notifyOnce?"Seu pedido de encaixe foi registrado. Se surgir uma vaga para esse período, você autorizou um único aviso por aqui. Ainda não há reserva; o horário deve ser confirmado antes de agendar.":"Seu pedido de encaixe foi registrado para a equipe conferir. Ainda não há horário reservado. Se houver uma opção, será preciso confirmar antes de agendar.",first,handoff:false,waitlistTask};
  }
- const waitlistHint=config.waitlistEnabled===true&&validAgendaDate(date)&&date>=agendaToday(now)&&date<=shiftAgendaDate(agendaToday(now),30)?" Se quiser entrar na lista de espera para o período solicitado, responda "+waitlistPhrase+".":"";
+ const waitlistHint=config.waitlistEnabled===true&&validAgendaDate(date)&&date>=agendaToday(now)&&date<=shiftAgendaDate(agendaToday(now),30)?" Se quiser entrar na lista de espera para o período solicitado, responda "+(config.waitlistNotifyEnabled===true&&settings.botTestPhone===chat.phone?waitlistNotifyPhrase+" (autoriza um único aviso se houver vaga)":waitlistPhrase)+".":"";
  // These are suggestions, not a reservation or a confirmable offer. A new
  // customer choice passes through the same live price/address/agenda checks.
  // Bounded search: requested day plus six days, at most two distinct slots.
@@ -261,8 +263,8 @@ export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumbe
  if(!offer||(offer.channel??"principal")!==channel||!event||event.hiddenLocally||event.editedAt||event.mediaKind||offer.accountNumber!==accountNumber||event.origin?.instance!==offer.instance||offer.expiresAt<=now.getTime()||!verifiedContextEvent(chat,chat.companyId,channel,accountNumber,eventId)||chat.assignee||chat.botPaused)return null;
  const kind=autonomousConfirmationKind(event.text);
  if(!kind||kind==="code"&&event.text.trim().toUpperCase()!==("CONFIRMAR AGENDAMENTO "+offer.id).toUpperCase())return null;
- const sent=chat.messages.find(m=>m.id==="local:"+offer.sourceEventId&&m.assistantReplyKey==="proar-ia:offer"&&m.direction==="out"&&m.status==="accepted"&&m.deliveryStatus!=="failed");
- if(!sent||sent.hiddenLocally||sent.editedAt||sent.actor!=="local-assistant"||sent.origin?.channel!==channel||sent.origin.instance!==offer.instance||sent.origin.accountNumber!==accountNumber||!Number.isFinite(Date.parse(sent.at))||!Number.isFinite(Date.parse(event.at))||Date.parse(event.at)<Date.parse(sent.at)||Date.parse(event.at)>offer.expiresAt||Date.parse(event.at)>now.getTime()+60_000||chat.messages.slice(chat.messages.indexOf(sent)+1).some(m=>(m.direction==="in"||m.direction==="out")&&m.id!==event.id))return null;
+ const sent=chat.messages.find(m=>m.id===(offer.replyMessageId??"local:"+offer.sourceEventId)&&m.assistantReplyKey==="proar-ia:offer"&&m.direction==="out"&&m.status==="accepted"&&m.deliveryStatus!=="failed");
+ if(!sent||(offer.replyMessageId&&(!sent.providerMessageId||!chat.followUpTask?.agendaWaitlist?.notifyOnce||chat.followUpTask.waitlistOfferId!==offer.replyMessageId||chat.followUpTask.agendaWaitlist.sourceEventId!==offer.sourceEventId))||sent.hiddenLocally||sent.editedAt||sent.actor!=="local-assistant"||sent.origin?.channel!==channel||sent.origin.instance!==offer.instance||sent.origin.accountNumber!==accountNumber||!Number.isFinite(Date.parse(sent.at))||!Number.isFinite(Date.parse(event.at))||Date.parse(event.at)<Date.parse(sent.at)||Date.parse(event.at)>offer.expiresAt||Date.parse(event.at)>now.getTime()+60_000||chat.messages.slice(chat.messages.indexOf(sent)+1).some(m=>(m.direction==="in"||m.direction==="out")&&m.id!==event.id))return null;
  if(event.replyToId&&event.replyToId!==sent.id&&event.replyToId!==sent.providerMessageId)return null;
  if(kind==="natural"){
   // A natural answer must refer to the explicitly requested natural acceptance,
@@ -277,7 +279,7 @@ export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumbe
 }
 /** Revalidation covers every immutable field, not only the deterministic ID. */
 export function sameAutonomousOffer(a:AutonomousOffer|null|undefined,b:AutonomousOffer){
- return Boolean(a&&(a.channel??"principal")===(b.channel??"principal")&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.serviceType===b.serviceType&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt&&a.kind===b.kind&&a.orderId===b.orderId&&a.oldDate===b.oldDate&&a.oldTime===b.oldTime&&a.previousScheduleFingerprint===b.previousScheduleFingerprint);
+ return Boolean(a&&(a.channel??"principal")===(b.channel??"principal")&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.replyMessageId===b.replyMessageId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.serviceType===b.serviceType&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt&&a.kind===b.kind&&a.orderId===b.orderId&&a.oldDate===b.oldDate&&a.oldTime===b.oldTime&&a.previousScheduleFingerprint===b.previousScheduleFingerprint);
 }
 /** Only a unique, still-confirmed OS matching the offered terms is proof
  * of success. A cancelled, edited or duplicated record is never replayed. */
@@ -292,6 +294,7 @@ export function persistedAutonomousBooking(orders:readonly Row[],offer:Autonomou
 export function prepareConfirmedAutonomousBooking(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,offer:AutonomousOffer,now=new Date()){
  const config=settings.autonomous,customer=uniqueAppointmentCustomer(state.customers,chat.phone);
  if((offer.channel??"principal")!==(chat.channelId??"principal")||!config?.enabled||!config.bookingEnabled||!settings.botEnabled||!config.serviceIds.includes(offer.serviceId)||config.table!==offer.table||!customer||state.customers.filter(c=>c.id===customer.id).length!==1||customer.id!==offer.customerId||clean(customer.address)!==offer.address||!/^ativ[oa]$/.test(norm(customer.status))||customer.financialStatus==="Bloqueado"||customer.billingBlocked===true)throw Error("Configuração, cliente ou endereço alterado.");
+ if(offer.replyMessageId&&(!config.waitlistEnabled||!config.waitlistNotifyEnabled||settings.botTestPhone!==chat.phone))throw Error("Piloto de lista de espera desativado.");
  if(offer.kind==="reschedule")return prepareRescheduledBooking(state,settings,chat,offer,customer,now);
  const existing=state.serviceOrders.some(o=>o.id==="OS-CHAT-"+offer.id);
  if(existing){const replay=persistedAutonomousBooking(state.serviceOrders,offer);if(!replay)throw Error("OS existente alterada ou não confirmada. Confira com a equipe.");return {next:state,record:replay,replay:true,summary:"Agendamento já registrado."};}
