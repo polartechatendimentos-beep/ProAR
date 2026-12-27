@@ -148,4 +148,5 @@ Exibir denominador e escopo, excluindo grupos, origem incerta e opt-out; identif
 - 46: HEAD d9c11e4, 1.678/1.678 testes, preview 200/200/403. Alternativas de horários consultadas no ERP, sem reservar. Escolha 1/2 só de resposta aceita e verificada; nova oferta revalida agenda, preço e endereço; confirmação posterior separada. Somente próximos dias consultados e profissionais ativos.
 
 A sequência avança por evidência, sem duplicar componentes já existentes. Antes da ativação, testar com número de teste autorizado, revisar permissões/consentimento e conferir entrega real; não afirmar que todo o roteiro está concluído.
-\n- 30 e 80: resumo interno de encaminhamento reconstituído do trecho verificado, campos relatados, informações pendentes e prioridade; sem reutilizar ficha obsoleta, sem copiar dados financeiros/credenciais reconhecidos e sem compartilhar automaticamente. Testes aguardando CI; operador precisa revisar.\n
+
+- 30 e 80: resumo interno de encaminhamento reconstituído do trecho verificado, campos relatados, informações pendentes e prioridade; sem reutilizar ficha obsoleta, sem copiar dados financeiros/credenciais reconhecidos e sem compartilhar automaticamente. Testes aguardando CI; operador precisa revisar.
