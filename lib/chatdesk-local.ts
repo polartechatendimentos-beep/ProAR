@@ -885,7 +885,7 @@ export function sortChatQueue(items: ChatConversation[], nowMs: number) {
 }
 export function displayChatMessage(message:ChatMessage):ChatMessage {
   const {editHistory:_edits,...visible}=message;
-  if(message.hiddenLocally||message.remoteAction?.action==="deleteEveryone"&&message.remoteAction.status==="accepted")return {...visible,text:message.hiddenLocally?"Mensagem ocultada no ProAR.":"Solicitação de exclusão aceita pelo WhatsApp.",mediaKind:undefined,mediaFileName:undefined};
+  if(message.hiddenLocally||message.remoteAction?.action==="deleteEveryone"&&message.remoteAction.status==="accepted")return {...visible,text:message.hiddenLocally?"Mensagem ocultada no ProAR.":"Solicitação de exclusão aceita pelo WhatsApp.",mediaKind:undefined,mediaFileName:undefined,audioEvidence:undefined};
   return visible;
 }
 export function chatQueueSummary(chat: ChatConversation): ChatConversation {
@@ -894,5 +894,6 @@ export function chatQueueSummary(chat: ChatConversation): ChatConversation {
   const incoming = chat.messages.findLast(message => message.direction === "in");
   const outbound = chat.messages.findLast(message => message.direction === "out");
   const lastOutbound = outbound && { at: outbound.at, status: outbound.status, deliveryStatus: outbound.deliveryStatus };
-  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1).map(displayChatMessage), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming:incoming&&displayChatMessage(incoming), humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
+  const summaries=(message:ChatMessage)=>({...displayChatMessage(message),audioEvidence:undefined});
+  return { ...visible, messages: chat.messages.filter(message=>message.direction==="in"||message.direction==="out").slice(-1).map(summaries), requests: [], queueActivity: { unansweredSince: firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)), urgent:intake?.urgent, incoming:incoming&&summaries(incoming), humanReplyAt: lastHumanReplyAt(chat), lastOutbound } };
 }
