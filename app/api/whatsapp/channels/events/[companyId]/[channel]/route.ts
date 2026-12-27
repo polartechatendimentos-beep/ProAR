@@ -9,6 +9,7 @@ import {validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parse
 import {requiredSecret} from "@/lib/security-env";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
+import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
 import {replyOnAdditionalPilot} from "@/lib/proar-additional-pilot";
 import {pinnedChannelPilot} from "@/lib/whatsapp-channel-profile";
 import {changeChat,chatSettings} from "@/lib/chatdesk-store";
@@ -52,7 +53,12 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
       next.messages.push({id:event.id,origin,direction:"out",text:event.text,at:event.at,actor:"WhatsApp",providerMessageId:event.id,mediaKind:event.mediaKind,mediaFileName:event.mediaFileName});
       next.updatedAt=new Date().toISOString();
-      if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot&&!next.botPaused){next.botPaused=true;delete next.assistantHandoffAt;return cancelPendingAutomaticReplies(next);}
+      if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot&&!next.botPaused){
+        const pending=next.messages.filter(m=>m.direction==="out"&&m.actor==="local-assistant"&&m.status==="dispatching"&&!m.providerMessageId);
+        next.botPaused=true;delete next.assistantHandoffAt;delete next.assistantEchoHold;
+        if(pending.length===1&&origin.accountNumber)next.assistantEchoHold={providerId:event.id,botId:pending[0].id,revision:next.revision+1};
+        return cancelPendingAutomaticReplies(next);
+      }
       return next;
     },channel);
       if(!originMatchesChat(result.chat,origin)){
@@ -66,7 +72,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
       if(current?.messages.some(message=>message.id===event.id&&message.direction==="in"))return null;
       const next=current?structuredClone(current):initialChat(companyId,channel,event.phone,event.name,event.at,profile.department);
       if(next.messages.length>=1500)throw new Error("Histórico cheio.");
-      if(!current&&pilotSettings?.companyId===companyId&&pinnedChannelPilot(profile,origin,pilotSettings,event.phone,event.at,true))next.botPaused=false;
+      if(!current&&pilotSettings?.companyId===companyId&&event.phone!==origin.accountNumber&&!isTechnicalRecipient(pilotSettings.profile,event.phone)&&pinnedChannelPilot(profile,origin,pilotSettings,event.phone,event.at,true))next.botPaused=false;
       next.optOut||=localTriage(event.text).optOut||isMarketingRefusal(event.text);
       if(next.stage==="Concluído")next.stage="Novo contato";
       if(next.name===event.phone)next.name=event.name;
