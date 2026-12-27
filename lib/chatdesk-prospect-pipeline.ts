@@ -80,3 +80,29 @@ export function pipelineView(state:ProspectState,planId:string,today:string){
  const won=rows.filter(r=>!r.blocked&&r.fields.stage==="ganho").length,lost=rows.filter(r=>!r.blocked&&r.fields.stage==="perdido").length;
  return {planName:plan.name,revision:state.revision,rows,counts,metrics:{total:rows.length,blocked:rows.filter(r=>r.blocked).length,open:open.length,overdue:rows.filter(r=>r.overdue).length,dueToday:rows.filter(r=>r.dueToday).length,estimateCents:open.reduce((n,r)=>n+r.fields.estimateCents,0),won,lost}};
 }
+
+export const pipelineAgendaBuckets=["atrasadas","hoje","proximas","futuras","semTarefa"] as const;
+export type PipelineAgendaBucket=typeof pipelineAgendaBuckets[number];
+export type PipelineAgendaRow={planId:string;planName:string;leadId:string;name:string;city:string;stage:PipelineStage;nextAction:ActionKind;dueDate:string;bucket:PipelineAgendaBucket};
+/** Acompanhamento interno consolidado, sem criar tarefas, agendamentos, mensagens ou alterar funil. */
+export function pipelineAgendaView(state:ProspectState,today:string){
+ const end=new Date(today+"T00:00:00Z");end.setUTCDate(end.getUTCDate()+7);
+ const nextSeven=end.toISOString().slice(0,10);
+ const rows:PipelineAgendaRow[]=[];
+ let suspended=0;
+ const storedTasks=new Set((state.pipeline||[]).filter(record=>record.nextAction!=="nenhuma").map(record=>JSON.stringify([record.planId,record.leadId])));
+ for(const plan of state.plans){
+  const view=pipelineView(state,plan.id,today);
+  for(const row of view.rows){
+   const f=row.fields;
+   if(row.blocked){if(storedTasks.has(JSON.stringify([plan.id,row.id])))suspended++;continue;}
+   if(f.stage==="ganho"||f.stage==="perdido")continue;
+   if(f.nextAction==="nenhuma"&&!row.qualified)continue;
+   const bucket:PipelineAgendaBucket=f.nextAction==="nenhuma"?"semTarefa":f.dueDate<today?"atrasadas":f.dueDate===today?"hoje":f.dueDate<=nextSeven?"proximas":"futuras";
+   rows.push({planId:plan.id,planName:plan.name,leadId:row.id,name:row.name,city:row.city,stage:f.stage,nextAction:f.nextAction,dueDate:f.dueDate,bucket});
+  }
+ }
+ rows.sort((a,b)=>pipelineAgendaBuckets.indexOf(a.bucket)-pipelineAgendaBuckets.indexOf(b.bucket)||a.dueDate.localeCompare(b.dueDate)||a.name.localeCompare(b.name,"pt-BR")||a.planId.localeCompare(b.planId)||a.leadId.localeCompare(b.leadId));
+ const counts=Object.fromEntries(pipelineAgendaBuckets.map(bucket=>[bucket,rows.filter(r=>r.bucket===bucket).length])) as Record<PipelineAgendaBucket,number>;
+ return {today,nextSeven,revision:state.revision,rows,counts,suspended};
+}
