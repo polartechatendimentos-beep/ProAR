@@ -19,7 +19,7 @@ import {loadAutonomousState,commitAutonomousBooking} from "./proar-autonomous-st
 import {isMarketingRefusal} from "./chatdesk-marketing-consent";
 /** Controlled pilot only: explicitly confirmed bookings, no broadcast and no fallback
  * sender. Only the existing tenant test recipient and verified fresh text. */
-export async function replyOnAdditionalPilot(companyId:string,phone:string,eventId:string,origin:WhatsAppOrigin){
+export async function replyOnAdditionalPilot(companyId:string,phone:string,eventId:string,origin:WhatsAppOrigin,appointmentHandled?:boolean){
  if(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||origin.channel==="principal"||!origin.accountNumber||phone===origin.accountNumber)return;
  const channel=additionalChannel(origin.channel),config=extraEvolutionConfig(companyId,channel);
  if(!config)return;
@@ -40,7 +40,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
  if(!initial||!eligible(initial))return;
  const riskOrComplaint=(c:typeof initial)=>c.messages.filter(m=>m.direction==="in"&&Date.parse(m.at)>=Date.now()-120000).some(m=>{const t=localTriage(m.text);return t.urgent||t.complaint;});
  const input=initial.messages.findLast(m=>m.direction==="in")!;
- if(settings.autonomous?.enabled&&!riskOrComplaint(initial)&&autonomousAllowed(effectiveSettings,initial,eventId,origin.accountNumber,Date.now(),channel)){
+ if(appointmentHandled===undefined&&settings.autonomous?.enabled&&!riskOrComplaint(initial)&&autonomousAllowed(effectiveSettings,initial,eventId,origin.accountNumber,Date.now(),channel)){
   const confirmation=autonomousConfirmationKind(input.text);
   if(confirmation==="code"||confirmation==="natural"&&initial.autonomousOffer){
    try{
@@ -67,9 +67,9 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
   const complaint=current.messages.filter(m=>m.direction==="in"&&Date.parse(m.at)>=Date.now()-120000).some(m=>localTriage(m.text).complaint);
   const triage=localTriage(event.text);
   next.intake=updateServiceIntake(next.intake,next.messages,eventId);
-  const plan=recentRisk?{key:"urgent",reply:"Por segurança, interrompa o uso do equipamento. Se for seguro, desligue o disjuntor e aguarde a avaliação da equipe técnica.",handoff:true,first:false}:complaint?{key:"complaint",reply:"Entendi. Vou encaminhar sua solicitação à nossa equipe para dar continuidade.",handoff:true,first:false}:dynamicPlan&&autonomousAllowed(effectiveSettings,current,eventId,origin.accountNumber!,Date.now(),channel)&&(plannedChatRevision===undefined||current.revision===plannedChatRevision)?dynamicPlan:pilotReplyPlan(next.messages,eventId,profile.assistantPilot!.activatedAt,Date.now(),false,false,next.intake,settings.profile?.tone);
+  const plan=recentRisk?{key:"urgent",reply:"Por segurança, interrompa o uso do equipamento. Se for seguro, desligue o disjuntor e aguarde a avaliação da equipe técnica.",handoff:true,first:false}:complaint?{key:"complaint",reply:"Entendi. Vou encaminhar sua solicitação à nossa equipe para dar continuidade.",handoff:true,first:false}:appointmentHandled!==undefined?{key:"agenda:confirmacao",reply:appointmentHandled?"Sua resposta sobre o agendamento foi registrada no ProAR. Se pediu reagendamento, a equipe ainda precisa confirmar o novo horário.":"Ainda não consegui confirmar a resposta deste agendamento. Vou pedir à equipe que confira.",handoff:!appointmentHandled,first:false}:dynamicPlan&&autonomousAllowed(effectiveSettings,current,eventId,origin.accountNumber!,Date.now(),channel)&&(plannedChatRevision===undefined||current.revision===plannedChatRevision)?dynamicPlan:pilotReplyPlan(next.messages,eventId,profile.assistantPilot!.activatedAt,Date.now(),false,false,next.intake,settings.profile?.tone);
   if(!plan)return null;
-  const faq=plan!==dynamicPlan&&!plan.handoff&&!triage.urgent&&!triage.complaint&&!plan.key.startsWith("tecnico:dialogo:")?companyProfileFaq(settings.profile,event.text):null;
+  const faq=appointmentHandled===undefined&&plan!==dynamicPlan&&!plan.handoff&&!triage.urgent&&!triage.complaint&&!plan.key.startsWith("tecnico:dialogo:")?companyProfileFaq(settings.profile,event.text):null;
   const chosen=faq?{...plan,...faq}:plan;
   next.sector=configuredChatDepartment(settings.profile,triage.sector==="Geral"?next.sector:triage.sector);
   if(plan===dynamicPlan&&dynamicPlan){
