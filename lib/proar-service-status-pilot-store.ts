@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {databaseFetch} from "./supabase-rest";
 import {chatSettings,readChat,changeChat} from "./chatdesk-store";
 import {loadAutonomousState} from "./proar-autonomous-store";
 import {crmConversationOrigin} from "./proar-crm-evidence";
@@ -14,7 +16,7 @@ import type {LocalChatSettings} from "./chatdesk-local";
 const lookup=async(id:string,ch:WhatsAppOrigin["channel"])=>ch==="principal"?(await evolutionConnection(id))?.config??null:extraEvolutionConfig(id,ch);
 export async function runServiceStatusPilot(companyId:string,settings:LocalChatSettings,attempted:Set<string>,deadline:number){
  const phone=settings.botTestPhone;if(process.env.PROAR_SERVICE_STATUS_PILOT_ENABLED!=="true"||settings.companyId!==companyId||!phone||!settings.autonomous?.serviceStatusNotifyEnabled||Date.now()>deadline-18000||await isWhatsAppContactBlocked(companyId,phone))return null;
- const {state}=await loadAutonomousState(companyId);
+ const {state,headers,url}=await loadAutonomousState(companyId);
  const chats=await Promise.all(([undefined,"2","3","4"] as const).map(async channel=>({channel,chat:await readChat(companyId,phone,channel)})));
  const candidates=chats.flatMap(({channel,chat})=>{
   if(!chat)return [];const origin=crmConversationOrigin(chat);if(!origin)return [];
@@ -29,6 +31,11 @@ export async function runServiceStatusPilot(companyId:string,settings:LocalChatS
  const p=channel?await readChannelProfile(companyId,channel):null;
  if(channel&&(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||!p?.assistantPilot||p.assistantPilot.instance!==origin.instance||p.assistantPilot.accountNumber!==origin.accountNumber||Date.parse(notice.eventAt)<=Date.parse(p.assistantPilot.activatedAt)))return null;
  if(!await resolveVerifiedSender(companyId,origin,lookup,verifiedWhatsAppOrigin)||Date.now()>deadline-12000)return null;
+ // A tenant-wide immutable claim prevents restarting the same OS event
+ // through another account even if the original chat was subsequently removed.
+ const claimId="service-status-reservation:"+createHash("sha256").update(JSON.stringify([companyId,notice.sourceId])).digest("hex");
+ const claimed=await databaseFetch(url+"?on_conflict=id",{method:"POST",headers:{...headers,Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({id:claimId,payload:{companyId,sourceId:notice.sourceId,claimedAt:new Date().toISOString()},updated_at:new Date().toISOString()})});
+ if(!claimed.ok)return null;const rows=await claimed.json();if(!Array.isArray(rows)||rows.length!==1||rows[0]?.id!==claimId)return null;
  const reserved=await changeChat(companyId,phone,c=>c&&c.revision===chat.revision?reserveServiceStatus(c,notice):null,channel);
  if(!reserved.changed||!reserved.chat)return null;
  let status="unknown",providerId:string|undefined;
