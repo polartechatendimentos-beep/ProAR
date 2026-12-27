@@ -136,7 +136,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         })) continue;
       } else if (recentBot || !await tenantEvolutionAutomationEnabled(companyId)) continue;
       let dynamicPlan:AutonomousPlan|null=null, dynamicRevision:number|undefined, dynamicOrder:string|undefined, bookedOffer:AutonomousOffer|undefined;
-      if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
+      if(settings.autonomous?.enabled&&freshContext&&origin.accountNumber&&!triage.urgent&&!triage.complaint&&!appointmentHandled&&!agendaFailed&&autonomousAllowed(settings,chat,event.id,origin.accountNumber,Date.now())){
         const confirmationKind=autonomousConfirmationKind(event.text);
         const confirmation=confirmationKind==="code"||confirmationKind==="natural"&&Boolean(chat.autonomousOffer);
         try{
@@ -169,9 +169,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const reserved = await changeChat(companyId, event.phone, current => {
         if (!current || current.assignee || (current.botPaused && (!freshContext || !current.assistantHandoffAt)) || current.optOut || current.messages.some(message => message.id === botId)) return null;
         if (current.messages.findLast(message => message.direction === "in")?.id !== event.id) return null;
-        const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed
+        const menu = !dynamicPlan && settings.profile?.welcomeMenu && freshContext && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed
           ? welcomeMenuReply(settings.companyName,current.messages,event) : null;
-        let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
+        let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
         const basePlan = dynamicPlan&&origin.accountNumber&&autonomousAllowed(settings,current,event.id,origin.accountNumber,Date.now())?dynamicPlan:current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
           ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
@@ -179,7 +179,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
         if(basePlan?.key.startsWith("tecnico:dialogo:"))flow=undefined;
-        const faq = !dynamicPlan && !menu && !current.botPaused && !flow && !triage.urgent && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
+        const faq = !dynamicPlan && !menu && !current.botPaused && !flow && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
           ? companyProfileFaq(settings.profile,event.text) : null;
         // The FAQ only replaces a valid response for a new message; it does not bypass freshness or ownership.
         if (!basePlan && !menu) return null;
