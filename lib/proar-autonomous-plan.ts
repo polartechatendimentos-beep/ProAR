@@ -1,10 +1,10 @@
 import {createHash} from "node:crypto";
 import {commercialSeed,contextualCatalog} from "./proar-attendance-commercial.ts";
-import {localTriage,type ChatConversation,type ChatMessage,type LocalChatSettings} from "./chatdesk-local.ts";
+import {localTriage,type ChatConversation,type ChatMessage,type ChatFollowUpTask,type LocalChatSettings} from "./chatdesk-local.ts";
 import {verifiedContextEvent} from "./proar-attendance-system-context.ts";
 import {parseQuickSchedule} from "./quick-schedule-local.ts";
 import {autonomousRegionalSlots} from "./proar-autonomous-regional-slots.ts";
-import {shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts";
+import {agendaToday,shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
 import {autonomousServiceType,type AutonomousConfig} from "./proar-autonomous-config.ts";
 import {technicianCompetencyCandidates,type FieldServiceType} from "./field-service-competencies.ts";
@@ -41,7 +41,7 @@ const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
 export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType;kind?:"reschedule";orderId?:string;previousScheduleFingerprint?:string;oldDate?:string;oldTime?:string};
 export type AutonomousAlternative={date:string;time:string};
-export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[]};
+export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[];waitlistTask?:ChatFollowUpTask};
 export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:number){
  const a=settings.autonomous;
  return Boolean(a?.enabled&&settings.botEnabled&&settings.botActivatedAt&&(!settings.botTestPhone||settings.botTestPhone===chat.phone)&&!chat.assignee&&!chat.botPaused&&!chat.optOut&&verifiedContextEvent(chat,settings.companyId,"principal",accountNumber,eventId)&&chat.messages.some(m=>m.id===eventId&&m.direction==="in"&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now-Date.parse(m.at)<15*60_000&&Date.parse(m.at)<=now+60_000));
@@ -85,13 +85,19 @@ function alternativeChoice(message:ChatMessage,previous:ChatMessage|undefined){
  const choice=options[Number(number)-1];if(!choice)return null;
  return {address:false,date:choice.date,time:choice.time};
 }
-function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:Date){
+const waitlistPhrase="QUERO ENTRAR NA LISTA DE ESPERA";
+function waitlistChoice(chat:ChatConversation,event:ChatMessage,enabled:boolean){
+ if(!enabled||norm(event.text)!==norm(waitlistPhrase))return false;
+ const visible=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),previous=visible.at(-2);
+ return Boolean(visible.at(-1)?.id===event.id&&previous?.direction==="out"&&previous.actor==="local-assistant"&&previous.assistantReplyKey==="proar-ia:no-slot"&&previous.status==="accepted"&&previous.providerMessageId&&previous.deliveryStatus!=="failed"&&!previous.hiddenLocally&&!previous.editedAt&&previous.text.includes(waitlistPhrase)&&previous.origin?.accountNumber===event.origin?.accountNumber&&previous.origin?.instance===event.origin?.instance&&previous.origin?.channel===event.origin?.channel&&(!event.replyToId||event.replyToId===previous.id||event.replyToId===previous.providerMessageId));
+}
+function recoverScheduleContext(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:Date,waitlist=false){
  if(!settings.autonomous?.bookingEnabled)return null;
  const customer=uniqueAppointmentCustomer(state.customers,chat.phone),address=clean(customer?.address);
  const visible=chat.messages.filter(m=>m.direction==="in"||m.direction==="out").slice(-15);
  const current=visible.at(-1);
  if(!current||current.id!==eventId||current.direction!=="in"||!current.origin)return null;
- const currentFragment=alternativeChoice(current,visible.at(-2))??contextFragment(current.text,address,now);
+ const currentFragment=waitlist?{address:false,date:null,time:null}:alternativeChoice(current,visible.at(-2))??contextFragment(current.text,address,now);
  if(!currentFragment)return null;
  const origin=current.origin,valid=(m:typeof current)=>!m.hiddenLocally&&!m.editedAt&&!m.mediaKind&&m.origin?.channel==="principal"&&m.origin.instance===origin.instance&&m.origin.accountNumber===accountNumber&&Number.isFinite(Date.parse(m.at))&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now.getTime()-Date.parse(m.at)<=20*60_000&&Date.parse(m.at)<=now.getTime()+60_000;
  if(!valid(current))return null;
@@ -177,7 +183,8 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const reschedule=planAutonomousReschedule(state,settings,chat,event,accountNumber,now);if(reschedule)return reschedule;}
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
- const context=!pricing?recoverScheduleContext(state,settings,chat,eventId,accountNumber,now):null;
+ const waiting=waitlistChoice(chat,event,config.waitlistEnabled===true);
+ const context=!pricing?recoverScheduleContext(state,settings,chat,eventId,accountNumber,now,waiting):null;
  const scheduling=directSchedule||Boolean(context);
  if(!scheduling&&!pricing||/\bnao (?:quero|preciso|vou|pode|agende|marque)\b/.test(q))return null;
  const found=context?.found??sameService(state,config,event.text),first=!chat.messages.some(m=>m.direction==="out"&&m.actor==="local-assistant");
@@ -209,6 +216,16 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
   const offer=buildOffer(slot);if(!offer)continue;
   return {key:"proar-ia:offer",first,handoff:false,offer,reply:quote+" Tenho uma opção para "+label(offer.date,offer.time)+". Local: "+address+". Ainda não está reservado. Funciona para você? Se estiver tudo certo, responda CONFIRMO O AGENDAMENTO. Vou conferir novamente a disponibilidade antes de marcar. Essa oferta vale por 20 minutos."};
  }
+ if(waiting){
+  const today=agendaToday(now),latest=shiftAgendaDate(today,30);
+  if(!validAgendaDate(date)||date<today||date>latest||time&&Date.parse(date+"T"+time+":00-03:00")<=now.getTime())return {key:"proar-ia:agenda-review",reply:"Esse período não está mais disponível para lista de espera. Qual outra data funciona para você?",first,handoff:false};
+  if(chat.followUpTask?.status==="Pendente")return {key:"proar-ia:waitlist-review",reply:"Já existe um retorno pendente neste atendimento. Vou deixar a equipe conferir seu pedido sem duplicar o registro.",first,handoff:true};
+  const id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,event.id,"waitlist"]));
+  const note=("Lista de espera • "+selected.name+" • "+date.split("-").reverse().join("/")+(time?" às "+time:" (qualquer horário)")+" • Conferir agenda e confirmar com o cliente; não é reserva.").slice(0,300);
+  const waitlistTask:ChatFollowUpTask={id,dueAt:new Date(now.getTime()+5*60_000).toISOString(),note,ownerUsername:"team:"+chat.sector,ownerName:"Equipe "+chat.sector,createdAt:now.toISOString(),status:"Pendente",sourceKey:event.id,sourceRule:"agenda-waitlist"};
+  return {key:"proar-ia:waitlist",reply:"Seu pedido de encaixe foi registrado para a equipe conferir. Ainda não há horário reservado. Se houver uma opção, será preciso confirmar antes de agendar.",first,handoff:false,waitlistTask};
+ }
+ const waitlistHint=config.waitlistEnabled===true&&validAgendaDate(date)&&date>=agendaToday(now)&&date<=shiftAgendaDate(agendaToday(now),30)?" Se quiser entrar na lista de espera para o período solicitado, responda "+waitlistPhrase+".":"";
  // These are suggestions, not a reservation or a confirmable offer. A new
  // customer choice passes through the same live price/address/agenda checks.
  // Bounded search: requested day plus six days, at most two distinct slots.
@@ -222,8 +239,8 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
    break;
   }
  }
- if(alternatives.length)return {key:"proar-ia:no-slot",alternatives,reply:"O horário solicitado não está disponível. Encontrei: "+alternatives.map((a,i)=>(i+1)+") "+label(a.date,a.time)).join(" • ")+". Nenhuma opção está reservada. Qual você prefere? Responda com o número da opção ou a data e horário.",first,handoff:false};
- return {key:"proar-ia:no-slot",reply:"Não encontrei outro horário disponível nos próximos dias consultados. Teria uma data diferente que funcione para você?",first,handoff:false};
+ if(alternatives.length)return {key:"proar-ia:no-slot",alternatives,reply:"O horário solicitado não está disponível. Encontrei: "+alternatives.map((a,i)=>(i+1)+") "+label(a.date,a.time)).join(" • ")+". Nenhuma opção está reservada. Qual você prefere? Responda com o número da opção ou a data e horário."+waitlistHint,first,handoff:false};
+ return {key:"proar-ia:no-slot",reply:"Não encontrei outro horário disponível nos próximos dias consultados. Teria uma data diferente que funcione para você?"+waitlistHint,first,handoff:false};
 }
 export function offerAction(o:AutonomousOffer){return o.kind==="reschedule"?{kind:"reschedule" as const,fields:[o.orderId??"",o.date,o.time,String(o.duration),o.employeeId]}:{kind:"schedule" as const,fields:[o.customerId,o.date,o.time,String(o.duration),o.employeeId,o.service,o.address]};}
 /** Explicit acceptance only; bare "sim", emojis, questions, or alternative
