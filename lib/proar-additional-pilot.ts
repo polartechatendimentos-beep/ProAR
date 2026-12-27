@@ -25,6 +25,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
  if(!config)return;
  const [settings,profile,live]=await Promise.all([chatSettings(companyId),readChannelProfile(companyId,channel),verifiedWhatsAppOrigin(config,channel)]);
  if(settings.companyId!==companyId||live.instance!==origin.instance||live.accountNumber!==origin.accountNumber||isTechnicalRecipient(settings.profile,phone)||await isWhatsAppContactBlocked(companyId,phone))return;
+ const effectiveSettings={...settings,botActivatedAt:new Date(Math.max(Date.parse(settings.botActivatedAt||""),Date.parse(profile.assistantPilot?.activatedAt||""))).toString()==="Invalid Date"?undefined:new Date(Math.max(Date.parse(settings.botActivatedAt||""),Date.parse(profile.assistantPilot?.activatedAt||""))).toISOString()};
  const botId="local:"+eventId,eligible=(chat:Awaited<ReturnType<typeof readChat>>)=>{
   if(!chat||chat.companyId!==companyId||chat.phone!==phone||chat.channelId!==channel||chat.assignee||chat.optOut||chat.botPaused||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,Date.now())||!originMatchesChat(chat,origin)||hasLegacyWhatsAppHistory(chat)||chat.messages.some(m=>m.id===botId||m.direction==="out"&&m.actor==="local-assistant"&&["processing","dispatching","unknown","duplicate"].includes(m.status||""))||chat.messages.length>=1499)return false;
   const m=chat.messages.findLast(m=>m.direction==="in");
@@ -37,7 +38,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
  if(!initial||!eligible(initial))return;
  const riskOrComplaint=(c:typeof initial)=>c.messages.filter(m=>m.direction==="in"&&Date.parse(m.at)>=Date.now()-120000).some(m=>{const t=localTriage(m.text);return t.urgent||t.complaint;});
  const input=initial.messages.findLast(m=>m.direction==="in")!;
- if(settings.autonomous?.enabled&&!riskOrComplaint(initial)&&autonomousAllowed(settings,initial,eventId,origin.accountNumber,Date.now(),channel)){
+ if(settings.autonomous?.enabled&&!riskOrComplaint(initial)&&autonomousAllowed(effectiveSettings,initial,eventId,origin.accountNumber,Date.now(),channel)){
   const confirmation=autonomousConfirmationKind(input.text);
   if(confirmation==="code"||confirmation==="natural"&&initial.autonomousOffer){
    try{
@@ -54,7 +55,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
     dynamicPlan={key:"proar-ia:booked",reply:(offer.kind==="reschedule"?"Combinado! Sua visita foi reagendada na mesma OS para ":"Combinado! Sua visita ficou marcada para ")+offer.date.split("-").reverse().join("/")+" às "+offer.time+". Ordem de serviço "+dynamicOrder+". Obrigado!",first:false,handoff:false};
    }catch{dynamicPlan={key:"proar-ia:booking-review",reply:"Ainda não consegui confirmar o horário. Vou pedir à equipe que confira a agenda antes de marcar.",first:false,handoff:true};}
   }else{
-   try{const storage=await loadAutonomousState(companyId);dynamicPlan=planAutonomousReply(storage.state,settings,initial,eventId,origin.accountNumber,new Date(),channel);dynamicRevision=storage.state._revision;plannedChatRevision=initial.revision;}catch{/* use only safe local reply */}
+   try{const storage=await loadAutonomousState(companyId);dynamicPlan=planAutonomousReply(storage.state,effectiveSettings,initial,eventId,origin.accountNumber,new Date(),channel);dynamicRevision=storage.state._revision;plannedChatRevision=initial.revision;}catch{/* use only safe local reply */}
   }
  }
  const reserved=await changeChat(companyId,phone,current=>{
@@ -64,7 +65,7 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
   const complaint=current.messages.filter(m=>m.direction==="in"&&Date.parse(m.at)>=Date.now()-120000).some(m=>localTriage(m.text).complaint);
   const triage=localTriage(event.text);
   next.intake=updateServiceIntake(next.intake,next.messages,eventId);
-  const plan=recentRisk?{key:"urgent",reply:"Por segurança, interrompa o uso do equipamento. Se for seguro, desligue o disjuntor e aguarde a avaliação da equipe técnica.",handoff:true,first:false}:complaint?{key:"complaint",reply:"Entendi. Vou encaminhar sua solicitação à nossa equipe para dar continuidade.",handoff:true,first:false}:dynamicPlan&&autonomousAllowed(settings,current,eventId,origin.accountNumber!,Date.now(),channel)&&(plannedChatRevision===undefined||current.revision===plannedChatRevision)?dynamicPlan:pilotReplyPlan(next.messages,eventId,profile.assistantPilot!.activatedAt,Date.now(),false,false,next.intake);
+  const plan=recentRisk?{key:"urgent",reply:"Por segurança, interrompa o uso do equipamento. Se for seguro, desligue o disjuntor e aguarde a avaliação da equipe técnica.",handoff:true,first:false}:complaint?{key:"complaint",reply:"Entendi. Vou encaminhar sua solicitação à nossa equipe para dar continuidade.",handoff:true,first:false}:dynamicPlan&&autonomousAllowed(effectiveSettings,current,eventId,origin.accountNumber!,Date.now(),channel)&&(plannedChatRevision===undefined||current.revision===plannedChatRevision)?dynamicPlan:pilotReplyPlan(next.messages,eventId,profile.assistantPilot!.activatedAt,Date.now(),false,false,next.intake);
   if(!plan)return null;
   const faq=plan!==dynamicPlan&&!plan.handoff&&!triage.urgent&&!triage.complaint&&!plan.key.startsWith("tecnico:dialogo:")?companyProfileFaq(settings.profile,event.text):null;
   const chosen=faq?{...plan,...faq}:plan;
