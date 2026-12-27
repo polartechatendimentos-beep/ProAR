@@ -1,5 +1,5 @@
 export type InboxChannel="all"|"whatsapp"|"email";
-export type MailPreview={accountId:string;address:string;validity:string;uid:number;subject:string;sender:string;date?:string;unread:boolean};
+export type MailPreview={accountId:string;address:string;validity:string;uid:number;folder?:"inbox"|"sent";subject:string;sender:string;date?:string;unread:boolean};
 export type MailInbox={state?:"loading"|"ready"|"unavailable";items:MailPreview[];connected:number;unavailable:number;markers?:{id:string;marker:string|null}[]};
 export type InboxRow<C>={channel:"whatsapp";chat:C}|{channel:"email";mail:MailPreview};
 const epoch=(s:string|undefined)=>Date.parse(s||"")||0;
