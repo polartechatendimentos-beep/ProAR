@@ -20,10 +20,11 @@ export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
   if(new Set(serviceQualifications.map(row=>row.serviceId)).size!==serviceQualifications.length)throw Error("Há serviços com competências duplicadas.");
  }
  if(r.rescheduleEnabled!==undefined&&typeof r.rescheduleEnabled!=="boolean")throw Error("Configuração de reagendamento inválida.");
+ if(r.serviceStatusNotifyEnabled!==undefined&&typeof r.serviceStatusNotifyEnabled!=="boolean")throw Error("Configuração de avisos da OS inválida.");
  if(r.quoteConversionEnabled!==undefined&&typeof r.quoteConversionEnabled!=="boolean")throw Error("Configuração de conversão automática inválida.");
  if(r.waitlistNotifyEnabled!==undefined&&typeof r.waitlistNotifyEnabled!=="boolean")throw Error("Configuração de aviso de vaga inválida.");
  if(r.waitlistEnabled!==undefined&&typeof r.waitlistEnabled!=="boolean")throw Error("Configuração de lista de espera inválida.");
- return {...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true&&r.waitlistNotifyEnabled===true?{waitlistNotifyEnabled:true}:{}),...(r.enabled===true&&r.quoteConversionEnabled===true?{quoteConversionEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true?{waitlistEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.rescheduleEnabled===true?{rescheduleEnabled:true}:{}),...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
+ return {...(r.enabled===true&&r.serviceStatusNotifyEnabled===true?{serviceStatusNotifyEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true&&r.waitlistNotifyEnabled===true?{waitlistNotifyEnabled:true}:{}),...(r.enabled===true&&r.quoteConversionEnabled===true?{quoteConversionEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.waitlistEnabled===true?{waitlistEnabled:true}:{}),...(r.enabled===true&&r.bookingEnabled===true&&r.rescheduleEnabled===true?{rescheduleEnabled:true}:{}),...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
 }
 
 /** Only an explicit administrator mapping authorizes automated technician selection. */
