@@ -1,3 +1,4 @@
+import {validateCommercialPaymentPolicies,type CommercialPaymentPolicy} from "./proar-commercial-payment-policy.ts";
 import {safeGoogleReviewUrl} from "./service-order-nps.ts";
 import {validateLearnedFaqs,learnedFaqReply,type LearnedFaq} from "./proar-attendance-learning.ts";
 import {validateTechnicalRecipients,type TechnicalRecipient} from "./proar-technical-recipients.ts";
@@ -10,6 +11,7 @@ export type ChatCompanyProfile={
   learnedFaqs?:LearnedFaq[];
   technicalRecipients?:TechnicalRecipient[];
   technicalHandoffAlerts?:boolean;
+  commercialPaymentPolicies?:CommercialPaymentPolicy[];
   audioTranscriptionEnabled?:boolean;
   photoLabelEnabled?:boolean;
   serviceArea:string;
@@ -38,7 +40,8 @@ export function validateChatCompanyProfile(value:unknown):ChatCompanyProfile|und
   if(p.audioTranscriptionEnabled!==undefined&&typeof p.audioTranscriptionEnabled!=="boolean")throw Error("Configuração de transcrição inválida.");
   if(p.technicalHandoffAlerts!==undefined&&typeof p.technicalHandoffAlerts!=="boolean")throw Error("Configuração de avisos técnicos inválida.");
   if(p.technicalHandoffAlerts===true&&!technicalRecipients.length)throw Error("Cadastre os responsáveis antes de ativar os avisos.");
-  return {...(p.photoLabelEnabled===true?{photoLabelEnabled:true}:{}),...(p.audioTranscriptionEnabled===true?{audioTranscriptionEnabled:true}:{}),...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
+  const commercialPaymentPolicies=validateCommercialPaymentPolicies(p.commercialPaymentPolicies);
+  return {...(p.commercialPaymentPolicies!==undefined?{commercialPaymentPolicies}:{}),...(p.photoLabelEnabled===true?{photoLabelEnabled:true}:{}),...(p.audioTranscriptionEnabled===true?{audioTranscriptionEnabled:true}:{}),...(p.learnedFaqs!==undefined?{learnedFaqs}:{}),...(p.technicalRecipients!==undefined?{technicalRecipients}:{}),...(p.technicalHandoffAlerts===true?{technicalHandoffAlerts:true}:{}),tone:p.tone as ChatCompanyProfile["tone"],serviceArea:p.serviceArea.trim(),catalog,...(p.welcomeMenu===true?{welcomeMenu:true}:{}),...(googleReviewUrl?{googleReviewUrl}:{}),departments:profileDepartments.filter(sector=>sector==="Geral"||(p.departments as unknown[]).includes(sector))};
 }
 
 export function defaultChatCompanyProfile():ChatCompanyProfile{
