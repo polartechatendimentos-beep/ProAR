@@ -4,7 +4,7 @@ import {chatSettings,readChat,changeChat} from "./chatdesk-store";
 import {loadAutonomousState} from "./proar-autonomous-store";
 import {crmConversationOrigin} from "./proar-crm-evidence";
 import {planServiceStatusNotice,reserveServiceStatus,serviceStatusStillAllowed,completeServiceStatus} from "./proar-service-status-pilot";
-import {dispatchVerifiedEvolutionJob,evolutionJobId} from "./evolution-jobs";
+import {dispatchVerifiedEvolutionJob,evolutionJobId,reserveLegacyEvolutionSource} from "./evolution-jobs";
 import {authorizeAutomaticDelivery} from "./chatdesk-automatic-hold";
 import {resolveVerifiedSender,verifiedSenderSource} from "./evolution-verified-sender";
 import {evolutionConnection} from "./evolution-tenant";
@@ -31,6 +31,7 @@ export async function runServiceStatusPilot(companyId:string,settings:LocalChatS
  const p=channel?await readChannelProfile(companyId,channel):null;
  if(channel&&(process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED!=="true"||!p?.assistantPilot||p.assistantPilot.instance!==origin.instance||p.assistantPilot.accountNumber!==origin.accountNumber||Date.parse(notice.eventAt)<=Date.parse(p.assistantPilot.activatedAt)))return null;
  if(!await resolveVerifiedSender(companyId,origin,lookup,verifiedWhatsAppOrigin)||Date.now()>deadline-12000)return null;
+ if(notice.legacySourceId&&!await reserveLegacyEvolutionSource(companyId,notice.legacySourceId,verifiedSenderSource(notice.sourceId,origin),phone))return null;
  // A tenant-wide immutable claim prevents restarting the same OS event
  // through another account even if the original chat was subsequently removed.
  const claimId="service-status-reservation:"+createHash("sha256").update(JSON.stringify([companyId,notice.sourceId])).digest("hex");
