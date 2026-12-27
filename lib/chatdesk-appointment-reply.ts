@@ -1,12 +1,14 @@
 import { parseAppointmentReply, uniqueAppointmentCustomer, appointmentSource, appointmentReplyAllowed, type ActionState } from "./chatdesk-actions";
 import { resolveTenantDb, tenantHeaders } from "./tenant-rest";
 import { databaseFetch, commitNeonOperationalState, PRIMARY_DATABASE_URL } from "./supabase-rest";
+import {appointmentOriginAllowed} from "./proar-appointment-origin";
+import type {WhatsAppOrigin} from "./whatsapp-account-origin";
 import { evolutionJobId } from "./evolution-jobs";
 import { prepareOperationalState, independentOperationalRows } from "./operational-ledger";
 /** Only a verified webhook may call this. It records confirmation, timeline and the matching agenda status; never changes a slot, cancels or creates records. */
-export async function recordAppointmentReply(companyId: string, event: {id:string;phone:string;text:string;at:string}) {
+export async function recordAppointmentReply(companyId: string, event: {id:string;phone:string;text:string;at:string}, origin?:WhatsAppOrigin) {
   const reply = parseAppointmentReply(event.text);
-  if (!reply) return false;
+  if (!reply||!origin?.accountNumber) return false;
   const db = await resolveTenantDb(companyId);
   if (!db.url || !db.key) throw new Error("Base indisponível.");
   const headers = tenantHeaders(db.key), id = db.dedicated ? "main" : companyId;
@@ -15,7 +17,9 @@ export async function recordAppointmentReply(companyId: string, event: {id:strin
     if (!response.ok) throw new Error("Agenda indisponível.");
     const state = (await response.json())[0]?.payload as ActionState & {_companyId?:string};
     if (!state || state._companyId !== companyId) return false;
-    const order = state.serviceOrders.find(row => String(row.id).toUpperCase() === reply.orderId);
+    const matching=state.serviceOrders.filter(row=>String(row.id).toUpperCase()===reply.orderId);
+    if(matching.length!==1)return false;
+    const order=matching[0];
     if (!order || order.appointmentReplyMessageId === event.id) return false;
     // The original send check may predate a duplicate cadastro entered for this number.
     // Resolve again from the current tenant state before accepting the WhatsApp reply.
@@ -24,7 +28,7 @@ export async function recordAppointmentReply(companyId: string, event: {id:strin
     const jobResponse = await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(evolutionJobId(companyId,appointmentSource(order)))}&select=payload&limit=1`,{headers,cache:"no-store"});
     if (!jobResponse.ok) throw new Error("Histórico indisponível.");
     const job = (await jobResponse.json())[0]?.payload;
-    if (job?.companyId !== companyId || !appointmentReplyAllowed(order,customer,event.phone,event.at,job)) return false;
+    if (job?.companyId !== companyId || !appointmentOriginAllowed(job,origin,event.phone) || !appointmentReplyAllowed(order,customer,event.phone,event.at,job)) return false;
     // A delayed webhook must never overwrite a newer reply.
     if (Date.parse(String(order.appointmentConfirmedAt || "")) >= Date.parse(event.at)) return false;
     const next = structuredClone(state);
