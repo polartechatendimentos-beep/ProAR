@@ -29,3 +29,16 @@ test("physical account, tenant and duplicate protections; partial scan never has
  const extra=iaResolutionEvidence(companyId,[{channel:"2",items:[c()],partial:false},{channel:"3",items:[],partial:true}],null,1,now);
  assert.equal(extra.proven,1);assert.equal(extra.observedPercent,null);
 });
+
+test("additional booking evidence requires the original physical account on both ERP order and audit event",()=>{
+ const offer="fixture-offer",orderId="OS-CHAT-"+offer;
+ const order={id:orderId,customerId:"C1",source:"ProAR IA",autonomousOfferId:offer,autonomousOriginChannel:"2",autonomousOriginAccount:origin.accountNumber,autonomousOriginInstance:origin.instance,status:"Cliente confirmado",appointmentConfirmation:"Confirmado",createdAt:reply.at};
+ const mark={id:"proar-ia-booking:"+offer,direction:"event",actor:"ProAR IA",origin,at:reply.at,text:"Agendamento confirmado"};
+ const final={...reply,assistantReplyKey:"proar-ia:booked",text:"Agendamento "+orderId};
+ const chat=c([inbound,mark,final],{orderId});
+ const state={customers:[{id:"C1",phone:chat.phone,status:"Ativo"}],serviceOrders:[order],moduleRecords:{}};
+ const calc=(st=state,ch=chat)=>iaResolutionEvidence(companyId,[{channel:"2",items:[ch],partial:false}],st,1,now);
+ assert.equal(calc().counts.bookingVerified,1);
+ assert.equal(calc({...state,serviceOrders:[{...order,autonomousOriginInstance:"other"}]}).counts.bookingVerified,0);
+ assert.equal(calc(state,{...chat,messages:[inbound,{...mark,origin:{...origin,channel:"3"}},final]}).counts.bookingVerified,0);
+});
