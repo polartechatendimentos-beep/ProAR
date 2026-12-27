@@ -17,7 +17,7 @@ export const diagnosticQuestions=[
  {id:'safety',text:'Há sinal de risco ou entrada de emergência que exija interromper a investigação e seguir o procedimento do local?'}
 ] as const;
 export function errorAssistantContext(input:{brand:string;family:string;code:string;model:string;symptoms:string;confirmed:boolean}){
- const normalized={brand:clean(input.brand,80),family:clean(input.family,180),code:clean(input.code,32),model:clean(input.model,120),symptoms:clean(input.symptoms),confirmed:input.confirmed===true};
+ const normalized={brand:clean(input.brand,80),family:clean(input.family,180),code:clean(input.code,80),model:clean(input.model,120),symptoms:clean(input.symptoms),confirmed:input.confirmed===true};
  const rows=searchTechnicalCodes(normalized.brand,normalized.family,normalized.code);
  const entry=normalized.code&&rows.length===1?rows[0]:null;
  const models=entry&&'models' in entry?entry.models:undefined;
