@@ -44,7 +44,7 @@ export function planPublicQuoteApproval(state:ActionState,chat:ChatConversation,
  if(state.serviceOrders.some(o=>o.sourceBudgetId===q.id)||(state.moduleRecords.Vendas||[]).some(o=>o.sourceBudgetId===q.id))return null;
  try{currentPublicBudget(rows,state.customers,p.budgetId,agendaToday(now));}catch{return null;}
  const items=Array.isArray(q.purchaseItems)?q.purchaseItems:[];
- if(!items.some(i=>i.kind==="Serviço")||items.filter(i=>i.kind==="Serviço").some(i=>!settings.autonomous!.serviceIds.includes(String(i.productId||i.id))))return null;
+ if(!items.some(i=>i.kind==="Serviço")||items.filter(i=>i.kind==="Serviço").some(i=>{const id=String(i.productId||i.id),rows=(state.moduleRecords.Serviços||[]).filter(r=>r.id===id);return !settings.autonomous!.serviceIds.includes(id)||rows.length!==1||!/^ativ[oa]$/i.test(String(rows[0].status??""));}))return null;
  if(q.clientApproval&&!exactApproval(q,p))return null;
  if(exactApproval(q,p)){
   const prepared=prepareCrmAction(state,chat,{action:"convert",phone:chat.phone,budgetId:p.budgetId},now);
