@@ -136,7 +136,7 @@ const fragmentBlocked=(text:string)=>/\b(?:boleto|pix|nota fiscal|cobranca|preco
 function technicalFragment(text:string,step?:Step){
  if(!text.trim()||fragmentBlocked(text)||classify(text)||text.length>160||/\?$/.test(text.trim()))return false;
  const q=fold(text),location=locationFields(text,step);
- return Boolean(technicalLookupBrands.some(brand=>wordMatch(text,brand))||modelToken(text)||/\b(?:modelo|\d{1,3}(?:[.,]\d{3})?\s*(?:btus?|kbtus?))\b/.test(q)||location.city||location.district||location.address||/^(?:hoje|ontem|anteontem|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))[.! ]*$/.test(q)||step==="codigo"&&statedCode(q));
+ return Boolean(answers("modelo",text)||technicalLookupBrands.some(brand=>wordMatch(text,brand))||modelToken(text)||/\b(?:modelo|(?:\d{1,6}|\d{1,3}[.,]\d{3})\s*(?:btus?|kbtus?))\b/.test(q)||location.city||location.district||location.address||/^(?:hoje|ontem|anteontem|\d+\s*(?:dias?|horas?|semanas?|mes(?:es)?))[.! ]*$/.test(q)||step==="codigo"&&statedCode(q));
 }
 export function mergeVerifiedTechnicalBursts(messages:ChatMessage[],eventId:string):ChatMessage[]{
  const stop=messages.findIndex(m=>m.direction==="in"&&m.id===eventId);
