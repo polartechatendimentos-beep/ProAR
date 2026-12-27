@@ -5,7 +5,7 @@ import {matchesServiceOrderFilter} from "./dashboard-order-filters.ts";
 import {agendaToday} from "./agenda-calendar.ts";
 export type InboundCustomerMatchStatus="found"|"not_found"|"ambiguous"|"inactive"|"unavailable"|"invalid_phone";
 export type InboundOrderSummary={status:"verified"|"needs_review";openCount?:number;lateCount?:number;draftCount?:number;legacyUnlinked?:boolean};
-export type InboundCustomerMatch={status:InboundCustomerMatchStatus;customerId?:string;orders?:InboundOrderSummary;history?:import("./proar-customer-history-summary").CustomerHistorySummary;companyId:string;phone:string;channel:string;accountNumber:string;instance:string;sourceEventId:string;checkedAt:string};
+export type InboundCustomerMatch={status:InboundCustomerMatchStatus;customerId?:string;orders?:InboundOrderSummary;history?:import("./proar-customer-history-summary").CustomerHistorySummary;coverage?:import("./proar-customer-coverage-summary").CustomerCoverageSummary;companyId:string;phone:string;channel:string;accountNumber:string;instance:string;sourceEventId:string;checkedAt:string};
 const safePhone=(value:unknown)=>{try{return actionPhone(value);}catch{return "";}};
 export function matchInboundCustomer(customers:readonly ActionRow[],phone:string,orders?:readonly ActionRow[],now=new Date()):Pick<InboundCustomerMatch,"status"|"customerId"|"orders">{
  const number=safePhone(phone);if(!number)return {status:"invalid_phone"};
