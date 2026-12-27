@@ -30,3 +30,9 @@ test("booking confirmation is counted separately only with matching operative re
  assert.equal(iaCoverage(companyId,[{...c,messages:[incoming,reply]}],state,false,1,now).bookingVerified,0);
  assert.equal(iaCoverage(companyId,[{...c,messages:[incoming,mark,{...reply,deliveryStatus:"failed"}]}],state,false,1,now).bookingVerified,0);
 });
+
+test("recorded transfer is not counted as wholly automated when later resumed",()=>{
+ const c=chat(1,[incoming,{...delivered,assistantDisposition:"handoff"},{...incoming,id:"new",at:"2026-12-26T19:03:00Z"},{...delivered,id:"local:new",at:"2026-12-26T19:04:00Z"}],{assignee:"",botPaused:false});
+ const r=iaCoverage(companyId,[c],null,false,1,now);
+ assert.equal(r.human,1);assert.equal(r.deliveredByIA,0);assert.equal(r.coveragePercent,0);
+});
