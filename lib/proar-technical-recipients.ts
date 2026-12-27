@@ -1,3 +1,5 @@
+import type {ChatConversation,LocalChatSettings} from "./chatdesk-local.ts";
+import type {WhatsAppOrigin} from "./whatsapp-account-origin.ts";
 export type TechnicalRecipient={name:string;phone:string};
 function normalizedPhone(input:unknown){
  if(typeof input!=="string"||!/^[+\d() .-]{10,25}$/.test(input))throw Error("Informe WhatsApp brasileiro com DDD.");
@@ -27,4 +29,19 @@ export function technicalAlertDraft(settings:{companyId:string;profile?:{technic
  if(!recipient||phone===sourceAccount||phone===customerPhone)return null;
  const message="Olá, "+recipient.name+"! Há um atendimento técnico aguardando avaliação na Central do ProAR. Acesse o sistema com seu usuário para conferir o resumo e dar continuidade. Aviso interno • ProAR IA.";
  return {recipient,message,url:"https://wa.me/"+recipient.phone+"?text="+encodeURIComponent(message)};
+}
+
+export function isTechnicalRecipient(profile:LocalChatSettings["profile"],phone:string){
+ if(!profile?.technicalHandoffAlerts)return false;
+ try{return validateTechnicalRecipients(profile.technicalRecipients).some(r=>r.phone===phone);}catch{return false;}
+}
+/** Both approved staff targets, only for a durable, still-pending handoff from
+ * the original verified connection. No alert to the customer or sender. */
+export function technicalHandoffTargets(settings:LocalChatSettings,chat:ChatConversation|null,botId:string,origin:WhatsAppOrigin){
+ if(!settings.profile?.technicalHandoffAlerts||!settings.botEnabled||!chat||chat.companyId!==settings.companyId||(chat.channelId??"principal")!=="principal"||origin.channel!=="principal"||!origin.accountNumber||!origin.instance||!chat.botPaused||chat.assignee||chat.optOut||chat.stage==="Concluído"||settings.botTestPhone&&settings.botTestPhone!==chat.phone)return [];
+ const message=chat.messages.find(m=>m.id===botId&&m.direction==="out"&&m.actor==="local-assistant"&&m.assistantDisposition==="handoff");
+ if(!botId.startsWith("local:")||!message||message.at!==chat.assistantHandoffAt||message.hiddenLocally||message.editedAt||message.origin?.channel!==origin.channel||message.origin.accountNumber!==origin.accountNumber||message.origin.instance!==origin.instance)return [];
+ const source=chat.messages.find(m=>m.direction==="in"&&m.id===botId.slice(6));
+ if(!source||source.origin?.channel!==origin.channel||source.origin.accountNumber!==origin.accountNumber||source.origin.instance!==origin.instance||source.hiddenLocally||source.editedAt)return [];
+ try{return validateTechnicalRecipients(settings.profile.technicalRecipients).filter(r=>r.phone!==chat.phone&&r.phone!==origin.accountNumber);}catch{return [];}
 }
