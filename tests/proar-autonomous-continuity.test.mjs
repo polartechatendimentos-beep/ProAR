@@ -315,7 +315,7 @@ test("additional account price, exact offer and ERP proof remain isolated; defau
  assert.deepEqual(f.state.serviceOrders,[]);
 });
 
-import {checkAgendaWaitlist,recordAgendaWaitlistCheck} from "../lib/proar-agenda-waitlist.ts";
+import {checkAgendaWaitlist,recordAgendaWaitlistCheck,planWaitlistOffer,reserveWaitlistOffer,waitlistOfferStillAllowed,finishWaitlistOffer} from "../lib/proar-agenda-waitlist.ts";
 test("periodic waitlist observes freed exact slot and creates one internal alert, without reservation",()=>{
  const f=fixture();f.settings.autonomous.waitlistEnabled=true;f.settings.botTestPhone=phone;
  f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
@@ -333,4 +333,21 @@ test("periodic waitlist observes freed exact slot and creates one internal alert
  assert.equal(checkAgendaWaitlist(f.state,f.settings,changed,origin,now(7)).status,"review");
  f.state.moduleRecords.Serviços[0].value=200;
  assert.equal(checkAgendaWaitlist(f.state,f.settings,f.chat,origin,now(8)).status,"review");
+});
+
+test("one-time waitlist offer is opt-in, exact and never reserves before new confirmation",()=>{
+ const f=fixture();f.settings.autonomous.waitlistEnabled=true;f.settings.autonomous.waitlistNotifyEnabled=true;f.settings.botTestPhone=phone;
+ f.state.serviceOrders.push({id:"BLOCK",customerId:"OTHER",tech:"TÉCNICO FICTÍCIO",techId:"T1",date:"2026-12-28",time:"08:00",status:"Agendada",estimatedDurationMinutes:480});
+ const a=inbound(f,"a","Agendar higienização 12.000 BTUs dia 28/12 às 08h, "+address,0);accepted(f,"a",a,1);
+ const b=inbound(f,"b","QUERO ENTRAR NA LISTA DE ESPERA E RECEBER UM AVISO",2);accepted(f,"b",b,3,{deliveryStatus:"delivered"});f.chat.followUpTask=b.waitlistTask;delete f.chat.autonomousOffer;
+ assert.equal(b.waitlistTask.agendaWaitlist.notifyOnce,true);f.state.serviceOrders=[];
+ const p=planWaitlistOffer(f.state,f.settings,f.chat,origin,now(5));assert.ok(p);assert.match(p.text,/Ainda não está reservado/);assert.equal(f.state.serviceOrders.length,0);
+ const legacy=structuredClone(f.chat);delete legacy.followUpTask.agendaWaitlist.notifyOnce;assert.equal(planWaitlistOffer(f.state,f.settings,legacy,origin,now(5)),null);
+ const reserved=reserveWaitlistOffer(f.chat,p,origin,now(5));assert.ok(reserved);assert.equal(planWaitlistOffer(f.state,f.settings,reserved,origin,now(6)),null);
+ assert.equal(waitlistOfferStillAllowed(f.state,f.settings,reserved,p,origin,now(6)),true);
+ assert.equal(waitlistOfferStillAllowed(f.state,f.settings,{...reserved,optOut:true},p,origin,now(6)),false);
+ const limited=finishWaitlistOffer(reserved,p,origin,"unknown",undefined,now(7));assert.equal(limited.followUpTask.waitlistOfferOutcome,"unknown");assert.equal(planWaitlistOffer(f.state,f.settings,limited,origin,now(8)),null);
+ const delivered=finishWaitlistOffer(reserved,p,origin,"accepted","provider-offer",now(7));assert.equal(delivered.followUpTask.status,"Concluída");
+ f.chat=delivered;inbound(f,"c","Confirmo o agendamento",8);assert.equal(confirmedOffer(f.chat,"c",account,now(8))?.id,p.offer.id);
+ const result=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,p.offer,now(8));assert.equal(result.next.serviceOrders.length,1);assert.equal(f.state.serviceOrders.length,0);
 });
