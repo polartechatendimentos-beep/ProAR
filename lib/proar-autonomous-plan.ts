@@ -180,6 +180,7 @@ function prepareRescheduledBooking(state:ActionState,settings:LocalChatSettings,
 export function planAutonomousReply(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now=new Date()):AutonomousPlan|null{
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime()))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
+ if(triage.complaint)return null;
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const reschedule=planAutonomousReschedule(state,settings,chat,event,accountNumber,now);if(reschedule)return reschedule;}
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
