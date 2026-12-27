@@ -115,3 +115,5 @@
 .moreResults{width:100%;min-height:36px;margin-top:8px;text-align:center}
 .root .listTools label{min-width:0}.root .listTools input{width:100%;min-width:0}
 @media(max-width:760px){.workbenchNav :is(a,button),.moreResults,.savedResearch summary{min-height:44px}.root .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.root .contactOption{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--muted);line-height:1.35;padding:5px 0}.root .contactOption input{flex:none;width:16px!important;height:16px!important;min-height:0!important}
