@@ -8,6 +8,7 @@ import {agendaToday,shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts"
 import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
 import {autonomousServiceType,type AutonomousConfig} from "./proar-autonomous-config.ts";
 import {technicianCompetencyCandidates,type FieldServiceType} from "./field-service-competencies.ts";
+import {planVerifiedSelfService} from "./proar-verified-self-service.ts";
 import type {InboxWhatsAppChannel} from "./whatsapp-multi-inbox";
 type Row=Record<string,unknown>;
 const scopedOfferParts=(chat:ChatConversation,origin:ChatMessage["origin"])=>chat.channelId?[chat.channelId,origin?.instance]:[];
@@ -44,7 +45,7 @@ const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
 export type AutonomousOffer={channel?:InboxWhatsAppChannel;id:string;sourceEventId:string;replyMessageId?:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType;kind?:"reschedule";orderId?:string;previousScheduleFingerprint?:string;oldDate?:string;oldTime?:string};
 export type AutonomousAlternative={date:string;time:string};
-export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[];waitlistTask?:ChatFollowUpTask};
+export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[];waitlistTask?:ChatFollowUpTask;followUpTask?:ChatFollowUpTask};
 export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:number,channel:InboxWhatsAppChannel="principal"){
  const a=settings.autonomous;
  return Boolean(a?.enabled&&settings.botEnabled&&settings.botActivatedAt&&(!settings.botTestPhone||settings.botTestPhone===chat.phone)&&!chat.assignee&&!chat.botPaused&&!chat.optOut&&(chat.channelId??"principal")===channel&&verifiedContextEvent(chat,settings.companyId,channel,accountNumber,eventId)&&chat.messages.some(m=>m.id===eventId&&m.direction==="in"&&Date.parse(m.at)>=Date.parse(settings.botActivatedAt!)&&now-Date.parse(m.at)<15*60_000&&Date.parse(m.at)<=now+60_000));
@@ -185,6 +186,7 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime(),channel))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
  if(triage.complaint)return null;
+ if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const self=planVerifiedSelfService(state,settings,chat,event,now);if(self)return self;}
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const reschedule=planAutonomousReschedule(state,settings,chat,event,accountNumber,now);if(reschedule)return reschedule;}
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
