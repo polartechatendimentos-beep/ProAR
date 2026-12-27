@@ -16,6 +16,7 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
     <p>Estas informações são utilizadas nas respostas desta empresa. Mantenha os dados do catálogo atualizados, sem cadastrar dados de clientes neste perfil.</p>
     <label><input type="checkbox" checked={profile.welcomeMenu===true} onChange={event=>onChange({...profile,welcomeMenu:event.target.checked})}/> Mostrar menu de boas-vindas no WhatsApp</label>
     <small>Oferece Insumos, Venda, Manutenção, Financeiro e Outros assuntos em novos contatos que começam com uma saudação. Respostas em texto livre continuam funcionando. Requer o assistente geral ativo.</small>
+    <details><summary>Leitura de anexos com IA · piloto</summary><label><input type="checkbox" checked={profile.audioTranscriptionEnabled===true} onChange={e=>onChange({...profile,audioTranscriptionEnabled:e.target.checked})}/> Permitir transcrição revisada de áudio</label><label><input type="checkbox" checked={profile.photoLabelEnabled===true} onChange={e=>onChange({...profile,photoLabelEnabled:e.target.checked})}/> Permitir leitura revisada de etiquetas e visores</label><small>Requer liberação do ambiente, chave própria validada e autorização por anexo. A análise não responde, agenda ou grava dados do ERP sozinha.</small></details>
     <label>Tom de voz<select value={profile.tone} onChange={event=>{
       const tone=profileTones.find(item=>item===event.target.value);
       if(tone)onChange({...profile,tone});
