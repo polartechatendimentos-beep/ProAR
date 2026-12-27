@@ -85,10 +85,12 @@ export async function reserveTechnicalRelayConversation(record:RelayRecord,origi
  if(!latest||latest.revision!==record.revision||!immutable(latest,record)||latest.state.expiresAt<=now)return false;
  const settings=await chatSettings(record.companyId),secret=requiredSecret("PROAR_TENANT_MASTER_KEY");
  const channel=origin.channel==="principal"?undefined:additionalChannel(origin.channel);
+ let eligible=false;
  const outcome=await changeChat(record.companyId,record.state.customerPhone,current=>{
   const next=claimTechnicalChat(current,settings,latest,origin,staffPhone,secret,now);
+  eligible=Boolean(next);
   return next&&next!==current?next:null;
  },channel);
  const owner=outcome.chat&&activeTechnicalChatOwner(outcome.chat,now);
- return Boolean(owner&&owner.reference===record.reference&&owner.botId===record.botId&&owner.ownerKey===technicalChatOwnerKey(record.companyId,record.reference,staffPhone,secret));
+ return Boolean(eligible&&owner&&owner.reference===record.reference&&owner.botId===record.botId&&owner.ownerKey===technicalChatOwnerKey(record.companyId,record.reference,staffPhone,secret));
 }
