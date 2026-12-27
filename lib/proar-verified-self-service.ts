@@ -9,16 +9,25 @@ import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 import {executionStatus} from "./proar-attendance-execution.ts";
 import {attendanceFinanceContext,financeQuestion} from "./proar-attendance-finance.ts";
 import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
-export type SelfServiceKind="status"|"payment"|"balance"|"invoice"|"copy"|"return";
+import {equipmentWarranty} from "./chatdesk-equipment-warranty.ts";
+import {customerHierarchy} from "./customer-hierarchy.ts";
+import {pmocPlanReadiness} from "./pmoc-plan-readiness.ts";
+import type {PmocVisitPlan} from "./pmoc-visit-monitor.ts";
+export type SelfServiceKind="status"|"payment"|"balance"|"invoice"|"copy"|"return"|"history"|"equipment"|"warranty"|"location"|"pmoc";
 type Plan={key:string;reply:string;first:boolean;handoff:boolean;followUpTask?:ChatFollowUpTask};
 const norm=(v:unknown)=>typeof v==="string"?v.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim():"";
 const safeId=(id:unknown):id is string=>typeof id==="string"&&/^[#a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/.test(id);
-const words:Record<SelfServiceKind,string>={status:"STATUS",payment:"PAGAMENTO",balance:"VENCIMENTO",invoice:"NOTA",copy:"SEGUNDA VIA",return:"GARANTIA"};
-const fromWord=(v:string):SelfServiceKind|null=>(Object.keys(words) as SelfServiceKind[]).find(k=>words[k]===v.toUpperCase())??null;
-const command=/^CONSULTAR\s+(STATUS|PAGAMENTO|VENCIMENTO|NOTA|SEGUNDA VIA|GARANTIA)\s+OS\s+([#A-Za-z0-9][A-Za-z0-9-]{0,95})\s*\|\s*([^\r\n|]{10,180})[.!]?$/i;
+const words:Record<SelfServiceKind,string>={status:"STATUS",payment:"PAGAMENTO",balance:"VENCIMENTO",invoice:"NOTA",copy:"SEGUNDA VIA",return:"GARANTIA",history:"HISTORICO",equipment:"EQUIPAMENTOS",warranty:"PRAZO GARANTIA",location:"LOCAL",pmoc:"PMOC"};
+const fromWord=(v:string):SelfServiceKind|null=>(Object.keys(words) as SelfServiceKind[]).find(k=>words[k]===v.normalize("NFD").replace(/\p{Diacritic}/gu,"").toUpperCase())??null;
+const command=/^CONSULTAR\s+(STATUS|PAGAMENTO|VENCIMENTO|NOTA|SEGUNDA VIA|GARANTIA|HIST[ÓO]RICO|EQUIPAMENTOS|PRAZO GARANTIA|LOCAL|PMOC)\s+OS\s+([#A-Za-z0-9][A-Za-z0-9-]{0,95})\s*\|\s*([^\r\n|]{10,180})[.!]?$/i;
 function intent(text:string):SelfServiceKind|null{
  const q=norm(text);
  if(/\b(?:cancelar|reagendar|estorno|reembolso|desconto|contestar|pagar agora|parcelar|alterar|mudar|orcamento)\b/.test(q))return null;
+ if(/\b(?:prazo|vencimento|validade|ate quando|vigencia)\b/.test(q)&&/\bgarantia\b/.test(q))return "warranty";
+ if(/\b(?:historico|servicos anteriores|atendimentos anteriores|ultima manutencao)\b/.test(q))return "history";
+ if(/\b(?:quais|qual|consultar|ver|cadastrad[oa]s?)\b/.test(q)&&/\b(?:equipamentos?|aparelhos?)\b/.test(q)&&/\b(?:os|ordem|cadastro|vinculad[oa]s?)\b/.test(q))return "equipment";
+ if(/\b(?:qual|consultar|conferir|vinculad[oa])\b/.test(q)&&/\b(?:unidade|filial|setor|ambiente|sala)\b/.test(q)&&/\b(?:os|ordem|servico)\b/.test(q))return "location";
+ if(/\bpmoc\b/.test(q)&&/\b(?:consultar|vigencia|vencimento|ativo|ativa|cadastrado|tenho|plano)\b/.test(q))return "pmoc";
  if(/\b(?:garantia|retorno tecnico|retorno do tecnico)\b/.test(q))return "return";
  if(/\b(?:status|andamento|acompanhar|situacao|tecnico a caminho|tecnico chegou)\b/.test(q)&&/\b(?:os|ordem|servico|atendimento|tecnico)\b/.test(q))return "status";
  const f=financeQuestion(text);
@@ -77,6 +86,60 @@ export function planVerifiedSelfService(state:ActionState,settings:LocalChatSett
   return {key:"proar-ia:self-return",reply:prefix+(chat.followUpTask?.status==="Pendente"?"A equipe técnica vai conferir sua solicitação junto ao retorno pendente.":"Registrei sua solicitação de retorno para a equipe técnica conferir as condições da garantia.")+" Ainda não confirmei cobertura nem nova visita.",first:false,handoff:true,...(chat.followUpTask?.status==="Pendente"?{}:{followUpTask})};
  }
  if(o.whatsappConsent!==true||customerPhone(o.whatsappPhone)!==chat.phone)return maskedReview();
+ if(["history","equipment","warranty","location","pmoc"].includes(kind)){
+  // A verified service address is not permission to inspect the entire customer.
+  // Limit results to the requested OS or previous services explicitly opted in
+  // on the same destination, location and original business account.
+  const samePlace=(row:ActionRow)=>row.customerId===o.customerId&&row.whatsappConsent===true&&row.whatsappOptOut!==true&&customerPhone(row.whatsappPhone)===chat.phone&&norm(row.address)===norm(address)&&(!row.autonomousOriginChannel||row.autonomousOriginChannel===origin.channel&&row.autonomousOriginAccount===origin.accountNumber&&row.autonomousOriginInstance===origin.instance);
+  const unique=(all:ActionRow[],id:unknown)=>safeId(id)&&all.filter(row=>row.id===id).length===1;
+  const completed=(row:ActionRow)=>/^(concluid[ao]|finalizad[ao]|encerrad[ao]|faturad[ao])$/.test(norm(row.status));
+  const pastDate=(row:ActionRow)=>{const raw=String(row.completedAt||row.checkOutAt||""),time=Date.parse(raw);return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw)&&Number.isFinite(time)&&time<=ms?time:null;};
+  const formatDate=(d:string)=>d.split("-").reverse().join("/");
+  if(kind==="history"){
+   const records=state.serviceOrders.filter(row=>samePlace(row)&&completed(row));
+   if(!records.length||records.some(row=>!unique(state.serviceOrders,row.id)||pastDate(row)===null))return maskedReview();
+   const last=Math.max(...records.map(row=>pastDate(row)!));
+   return {key:"proar-ia:self-history",reply:"Encontrei "+records.length+" atendimento(s) concluído(s) com registro confirmado para este mesmo local e contato. O último foi em "+formatDate(agendaToday(new Date(last)))+". Posso conferir a situação de uma OS específica pelo número.",first:false,handoff:false};
+  }
+  if(kind==="location"){
+   const all=state.moduleRecords["Unidades e setores"],ids=[o.unitId,o.sectorId,o.roomId,o.structureId].filter(v=>v!==undefined&&v!==null&&v!=="");
+   if(!Array.isArray(all)||!ids.length||ids.some(id=>!unique(all,id)))return maskedReview();
+   if(typeof customer.name!=="string"||!safeId(customer.id))return maskedReview();
+   const active=all.filter(row=>row.customerId===o.customerId&&/^ativ[oa]$/.test(norm(row.status)));
+   const nodes=customerHierarchy({id:customer.id,name:customer.name},active);
+   const selected=nodes.find(n=>n.id===(o.roomId||o.structureId||o.sectorId||o.unitId)&&!n.issue);
+   if(!selected||!ids.every(id=>selected.path.includes(String(id)))||selected.path.some(id=>!unique(all,id)))return maskedReview();
+   const labels=["unit","sector","room"].filter(k=>nodes.some(n=>selected.path.includes(n.id)&&n.kind===k)).map(k=>k==="unit"?"unidade":k==="sector"?"setor":"ambiente");
+   if(!labels.length)return maskedReview();
+   return {key:"proar-ia:self-location",reply:prefix+"O vínculo de "+labels.join(", ")+" consta no cadastro desse endereço. A equipe pode conferir os nomes e eventuais alterações sem expor outros locais.",first:false,handoff:false};
+  }
+  const all=state.moduleRecords.Equipamentos;
+  if(!Array.isArray(all)||!Array.isArray(o.equipmentIds)||!o.equipmentIds.length||o.equipmentIds.length>30||new Set(o.equipmentIds).size!==o.equipmentIds.length)return maskedReview();
+  const eq=o.equipmentIds.map(id=>all.find(r=>r.id===id));
+  if(o.equipmentIds.some(id=>!unique(all,id))||eq.some(row=>!row||row.customerId!==o.customerId||!/^ativ[oa]$/.test(norm(row.status))||["unitId","sectorId","roomId"].some(key=>row[key]&&row[key]!==o[key]||o[key]&&row[key]!==o[key])))return maskedReview();
+  const equipment=eq as ActionRow[];
+  if(kind==="equipment"){
+   const safe=(v:unknown)=>typeof v==="string"&&/^[\p{L}0-9][\p{L}0-9 ._/-]{0,39}$/u.test(v)&&v===v.trim()&&!/https|@/i.test(v)?v:"";
+   const descriptions=equipment.map(r=>{const brand=safe(r.brand),model=safe(r.model);return brand&&model?brand+" "+model:"";});
+   return {key:"proar-ia:self-equipment",reply:prefix+"Há "+equipment.length+" equipamento(s) cadastrado(s) e vinculado(s) a esta OS."+(descriptions.every(Boolean)&&descriptions.length<=5?" Modelos registrados: "+descriptions.join("; ")+".":" A equipe pode conferir os modelos na ficha técnica."),first:false,handoff:false};
+  }
+  if(kind==="warranty"){
+   const warranty=equipment.map(row=>equipmentWarranty(row,agendaToday(now)));
+   if(warranty.length!==1||!["within","expired"].includes(warranty[0].state)||!warranty[0].estimatedUntil)return maskedReview();
+   return {key:"proar-ia:self-warranty",reply:prefix+"Pelas datas registradas, a referência estimada de prazo da garantia do equipamento é "+formatDate(warranty[0].estimatedUntil)+". Isso não confirma cobertura do defeito, condições do fabricante ou garantia do serviço. A equipe técnica precisa conferir.",first:false,handoff:true};
+  }
+  if(kind==="pmoc"){
+   const plans=state.moduleRecords.PMOC;
+   if(!Array.isArray(plans))return maskedReview();
+   const linked=plans.filter(p=>p.plannedVisitOrderId===o.id);
+   if(linked.length!==1)return maskedReview();
+   const p=linked[0],today=agendaToday(now);
+   if(!unique(plans,p.id)||p.customerId!==o.customerId||norm(p.status)!=="ativo"||typeof p.startsAt!=="string"||!validAgendaDate(p.startsAt)||p.startsAt>today||typeof p.expiresAt!=="string"||!validAgendaDate(p.expiresAt)||p.expiresAt<today||!Array.isArray(p.equipmentIds)||p.equipmentIds.some(id=>!o.equipmentIds?.includes(id))||["unitId","sectorId","roomId"].some(k=>p[k]&&p[k]!==o[k]))return maskedReview();
+   if(pmocPlanReadiness(p as unknown as PmocVisitPlan,[{id:String(customer.id)}],equipment,today).length)return maskedReview();
+   return {key:"proar-ia:self-pmoc",reply:prefix+"Há um plano PMOC ativo vinculado a esta visita, com vigência cadastrada até "+formatDate(p.expiresAt)+". Isso não confirma a execução ou a regularidade técnica; a equipe pode conferir os registros.",first:false,handoff:false};
+  }
+  return maskedReview();
+ }
  const context=attendanceFinanceContext(state,chat.phone,{finance:kind!=="invoice",fiscal:kind==="invoice"},now);
  if(context.status!=="found")return maskedReview();
  if(kind==="invoice"){
