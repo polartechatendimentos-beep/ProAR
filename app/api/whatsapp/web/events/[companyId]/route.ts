@@ -180,7 +180,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         let flow = !dynamicPlan && !menu && !current.botPaused && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed ? matchChatAutomation(settings.flows,event.text,current.sector) : undefined;
         const basePlan = dynamicPlan&&origin.accountNumber&&autonomousAllowed(settings,current,event.id,origin.accountNumber,Date.now())?dynamicPlan:current.botPaused ? handoffSupplementPlan(current, event.id, Date.now(), appointmentHandled, agendaFailed)
           : settings.botActivatedAt
-          ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake)
+          ? contextual ? pilotReplyPlan(current.messages, event.id, settings.botActivatedAt, Date.now(), agendaFailed, appointmentHandled, current.intake, settings.profile?.tone)
             : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
