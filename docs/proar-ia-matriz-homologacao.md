@@ -1,6 +1,6 @@
 # Matriz de execução e homologação — ProAR IA (100 pontos)
 
-Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: 5eabdcca80bc85c9540f307f045cdd4fcfc7c761, CI 52068844916, 1.800 testes. Aviso de vaga validado em código; pacote de status em validação.
+Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: faefe90d15a5dd961b04bc247f3dacb49ec4d924, CI 52070169614, 1.802 testes. Avisos de vaga e status validados em código; pós-venda em validação.
 
 **C** = recurso implementado com evidência de código/teste, não significa homologação real; **P** = cobertura parcial ou assistida, integração/escopo ainda pendente; **V** = alteração recente em validação. Nenhum item recebe neste momento status de ativação integral em produção. Etapas posteriores: homologar cenário em base de teste, conferir interface, aprovar ativação de cada canal e medir resultado real. O número de testes não mede a taxa de resolução autônoma.
 
@@ -58,24 +58,24 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 50 | Lista de espera por vaga. | C | proar-agenda-waitlist / waitlist-store / autonomous-continuity | Aviso único em piloto com 1.800 testes aprovados; homologação do transporte; não reserva sem aceite |
 | 51 | Lembrete de agendamento. | P | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
 | 52 | Confirmar presença. | P | proar-appointment-origin / chatdesk-appointment-reply / evolution-jobs | Job de lembrete e aceite exatos; homologar por número, não assumir origem legada |
-| 53 | Avisar técnico a caminho com status real. | V | proar-service-status-pilot / piloto cron WhatsApp / testes | CI e homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
+| 53 | Avisar técnico a caminho com status real. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
 | 54 | Consultar status da OS. | P | proar-attendance-execution / ia-context | Consulta e rascunho verificado, não resposta autônoma em todos os casos |
-| 55 | Avisar pendência de peças. | V | proar-service-status-pilot / piloto cron WhatsApp / testes | CI e homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
-| 56 | Explicar atrasos confirmados. | V | proar-service-status-pilot / piloto cron WhatsApp / testes | CI e homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
+| 55 | Avisar pendência de peças. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
+| 56 | Explicar atrasos confirmados. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
 | 57 | Enviar relatório somente ao destinatário autorizado. | P | ia-order-document / proar-attendance-order-artifact / artifact-proof | PDF e anexo manual verificado; validar artefato real autorizado sem disparar a cliente |
 | 58 | Retorno e garantia. | P | proar-attendance-execution / customer-coverage-summary / AttendanceSystemLookup | Garantia e retorno dependem de vínculo e avaliação; sem abrir nova OS automaticamente |
 | 59 | Registrar informação nova durante execução. | C | proar-attendance-order-note / ia-context POST | Homologar nota em OS de teste com permissão e revisão CAS |
-| 60 | Notificar conclusão real. | V | proar-service-status-pilot / piloto cron WhatsApp / testes | CI e homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
+| 60 | Notificar conclusão real. | C | proar-service-status-pilot / piloto cron WhatsApp / testes | 1.802 testes aprovados; homologação de consentimento, evento e entrega; casos sem status comprovado continuam revisão |
 | 61 | Classificar solicitação financeira. | P | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
 | 62 | Consultar cobrança com titularidade. | P | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
 | 63 | Segunda via de título Pix/boleto. | P | proar-financial-artifact / ia-financial-document / artifact-proof | Cópia original revisada e anexada manualmente; provedor fiscal/bancário não disponibilizado |
 | 64 | Confirmar pagamento após conciliação. | P | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
 | 65 | Vencimentos e condições autorizadas. | P | proar-attendance-finance / ia-financeiro / respectivos testes | Consulta assistida; titularidade e conciliação antes de divulgar ou confirmar baixa |
 | 66 | Enviar NFS-e emitida ao destinatário autorizado. | P | proar-financial-artifact / ia-financial-document / artifact-proof | Cópia original revisada e anexada manualmente; provedor fiscal/bancário não disponibilizado |
-| 67 | Pesquisa de satisfação. | P | proar-attendance-postsale / ia-pos-venda / NPS readiness | Pesquisa/periodicidade/renovação verificadas para revisão; disparo autorizado e homologação ainda pendentes |
+| 67 | Pesquisa de satisfação. | V | proar-relationship-pilot / tracking-proof / ia-pos-venda / NPS readiness | Aviso piloto com consentimento e janela de atendimento; CI e homologação pendentes |
 | 68 | Reclamações prioritárias. | C | proar-attendance-complaint / triagem e testes | Homologar escalonamento humano |
-| 69 | Lembretes de manutenção conforme periodicidade aplicável. | P | proar-attendance-postsale / ia-pos-venda / NPS readiness | Pesquisa/periodicidade/renovação verificadas para revisão; disparo autorizado e homologação ainda pendentes |
-| 70 | Renovação contratual com autorização. | P | proar-attendance-postsale / ia-pos-venda / NPS readiness | Pesquisa/periodicidade/renovação verificadas para revisão; disparo autorizado e homologação ainda pendentes |
+| 69 | Lembretes de manutenção conforme periodicidade aplicável. | V | proar-relationship-pilot / tracking-proof / ia-pos-venda / NPS readiness | Aviso piloto com consentimento e janela de atendimento; CI e homologação pendentes |
+| 70 | Renovação contratual com autorização. | V | proar-relationship-pilot / tracking-proof / ia-pos-venda / NPS readiness | Aviso piloto com consentimento e janela de atendimento; CI e homologação pendentes |
 | 71 | Oportunidades de conversas qualificadas. | C | chatdesk-crm / proar-crm-evidence / attendance-saved-quotes | Conferir sinal derivado de eventos, dados financeiros e motivo real da perda; sem movimentação inventada |
 | 72 | Funil por eventos confiáveis. | C | chatdesk-crm / proar-crm-evidence / attendance-saved-quotes | Conferir sinal derivado de eventos, dados financeiros e motivo real da perda; sem movimentação inventada |
 | 73 | Segmento e potencial de leads. | C | chatdesk-crm / proar-crm-evidence / attendance-saved-quotes | Conferir sinal derivado de eventos, dados financeiros e motivo real da perda; sem movimentação inventada |
@@ -107,4 +107,4 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 99 | Isolar empresas e permissões. | C | whatsapp-channel-routing-regression / tenant checks / permission checks | Validação autenticada com perfis separados e tenant de teste |
 | 100 | Relatório de oportunidades para reduzir atendimento manual. | C | proar-ia-resolution / proar-autonomous-audit / proar-attendance-supervision | Medir dados reais após ativação; 90% é meta, ainda não comprovada |
 
-Contagem provisória: 67 implementados com evidência de código/teste; 29 parciais; 4 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
+Contagem provisória: 71 implementados com evidência de código/teste; 26 parciais; 3 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
