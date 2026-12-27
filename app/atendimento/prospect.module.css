@@ -142,3 +142,9 @@
 .portfolioBadges{display:flex;flex-wrap:wrap;gap:4px;min-width:0}.portfolioBadges span{display:inline-block;font-size:11px;line-height:1.3;padding:3px 5px;border:1px solid var(--line);border-inline-start:3px solid var(--portfolio-color,#64748b);border-radius:5px;background:var(--surface-soft);color:var(--ink);max-width:100%;overflow-wrap:anywhere}
 .root :is(.portfolioCards button,.portfolioBadges span)[data-tone=blue]{--portfolio-color:#38bdf8}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=amber]{--portfolio-color:#f59e0b}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=green]{--portfolio-color:#10b981}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=red]{--portfolio-color:#ef4444}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=neutral]{--portfolio-color:#64748b}
 @media(max-width:760px){.root .portfolioRow{grid-template-columns:minmax(0,1fr) auto}.portfolioRow>div:first-child{grid-column:1/-1}.portfolioRow button{min-height:44px}.root .portfolioCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.root .followupAgenda{display:grid;gap:7px;min-width:0}
+.root .followupAgenda>button{justify-self:start;min-height:36px}
+.root .followupAgenda p{margin:3px 0;line-height:1.35}
+.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=purple]{--portfolio-color:#8b5cf6}
+@media(max-width:760px){.root .followupAgenda>button{min-height:44px}}
