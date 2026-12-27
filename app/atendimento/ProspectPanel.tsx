@@ -91,8 +91,8 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
     }catch(error){if(!controller.signal.aborted)setFeedback(error instanceof Error?error.message:"Falha na consulta.");}
     finally{if(!controller.signal.aborted)setSearchBusy(false);}
   }
-  function loadPlan(plan:ProspectPlan){
-    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
+  function loadPlan(plan:ProspectPlan,focusLead?:string){
+    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery(focusLead||"");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment(plan.segment);setCity(plan.city);setRadius(plan.radius);setService(plan.service);setLimit(plan.limit);setEmail(plan.email);setWhatsapp(plan.whatsapp);setDraft(plan.draft);setLeads(plan.leads);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function newPlan(){
