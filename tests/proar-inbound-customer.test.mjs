@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {matchInboundCustomer,inboundOrderSummary,inboundMatchTarget,attachInboundCustomerMatch,customerMatchForChat} from "../lib/proar-inbound-customer.ts";
+import {customerCoverageSummary} from "../lib/proar-customer-coverage-summary.ts";
 import {customerHistorySummary} from "../lib/proar-customer-history-summary.ts";
 const companyId="SIM",phone="5517999990000",account="551721222806",origin={channel:"principal",instance:"test",accountNumber:account},checkedAt="2026-12-26T21:00:00Z";
 const c={id:"C1",phone:"(17) 99999-0000",whatsapp:"+55 17 99999-0000",status:"Ativo",name:"Cliente fictício",address:"Rua fictícia"};
@@ -90,7 +91,7 @@ test("live customer verification is read-only, freshly reads OS and isolates all
   additionalChannel:v=>v,evolutionConnection:async()=>({config:{instance:"test"}}),
   extraEvolutionConfig:()=>({instance:"commercial"}),
   verifiedWhatsAppOrigin:async(config,ch)=>{assert.equal(config.instance,serverOrigin.instance);assert.equal(ch,serverOrigin.channel);return serverOrigin;},
-  inboundMatchTarget,matchInboundCustomer,customerHistorySummary,
+  inboundMatchTarget,matchInboundCustomer,customerHistorySummary,customerCoverageSummary,
   loadAutonomousState:async(id)=>{assert.equal(id,companyId);erpReads++;return {state:{customers:[c],serviceOrders:orders,moduleRecords:{Equipamentos:[]}}};}
  });
  const req=(ch="principal",acc=account,event=row.id,tenant=companyId)=>({headers:{get:()=>tenant},nextUrl:{searchParams:new URLSearchParams({channel:ch,account:acc,event,phone})}});
