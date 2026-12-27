@@ -5,9 +5,30 @@ type PublicQuote=Pick<BudgetLinkPayload,"companyName"|"companyCnpj"|"companyPhon
 const clean=(v:unknown)=>String(v??"").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g," ").trim();
 const money=(v:number)=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}).replace(/\u00a0/g," ");
 const day=(v?:string)=>v&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split("-").reverse().join("/"):"";
+/** Bound dimensions before jsPDF parses/decompresses a registered logo. */
+function boundedRaster(logo:string){
+ const m=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(logo);
+ if(!m||logo.length>2_666_720)return false;
+ const b=Buffer.from(m[2],"base64"),fit=(w:number,h:number)=>w>0&&h>0&&w<=4096&&h<=4096;
+ if(b.length<24||b.length>2_000_000)return false;
+ if(m[1]==="png")return b.toString("ascii",12,16)==="IHDR"&&fit(b.readUInt32BE(16),b.readUInt32BE(20));
+ if(m[1]==="jpeg"){
+  if(b[0]!==255||b[1]!==216)return false;
+  for(let i=2;i+4<b.length;){if(b[i++]!==255)return false;while(b[i]===255)i++;const marker=b[i++];if(marker===217||marker===218)return false;if(i+2>b.length)return false;const size=b.readUInt16BE(i);if(size<2||i+size>b.length)return false;
+   if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return size>=7&&fit(b.readUInt16BE(i+5),b.readUInt16BE(i+3));i+=size;
+  }return false;
+ }
+ if(b.toString("ascii",0,4)!=="RIFF"||b.toString("ascii",8,12)!=="WEBP")return false;
+ const type=b.toString("ascii",12,16);
+ if(type==="VP8X"&&b.length>=30)return fit(1+b.readUIntLE(24,3),1+b.readUIntLE(27,3));
+ if(type==="VP8 "&&b.length>=30&&b[23]===157&&b[24]===1&&b[25]===42)return fit(b.readUInt16LE(26)&16383,b.readUInt16LE(28)&16383);
+ if(type==="VP8L"&&b.length>=25&&b[20]===47){const bits=b.readUInt32LE(21);return fit((bits&16383)+1,((bits>>>14)&16383)+1);}
+ return false;
+}
 /** Compact A4 with company registration profile, repeated table header
  * and bounded page breaks. No ERP-private cost rows, tokens or IDs are used. */
 export function createBudgetPdf(quote:PublicQuote,company:ReportCompanyProfile={}){
+ if(!quote.items.length||quote.items.length>200||!Number.isFinite(quote.total)||quote.total<=0||quote.total>1e10||quote.items.some(i=>![i.quantity,i.unitValue,i.total].every(v=>Number.isFinite(v)&&v>=0&&v<=1e10)))throw Error("Valores fora do limite de visualização do documento.");
  const doc=new jsPDF({unit:"mm",format:"a4",compress:false});
  doc.setProperties({title:"Orçamento comercial",author:clean(quote.companyName),subject:"Proposta comercial"});
  const brand=reportCompanyProfile({name:quote.companyName,cnpj:quote.companyCnpj,phone:quote.companyPhone,...company}),navy:[number,number,number]=[17,40,70],blue:[number,number,number]=[38,176,218];
@@ -18,7 +39,7 @@ export function createBudgetPdf(quote:PublicQuote,company:ReportCompanyProfile={
   doc.setFillColor(...blue);doc.rect(13,12,184,1.3,"F");
   doc.setTextColor(...navy);doc.setFont("helvetica","bold");doc.setFontSize(16);
   let logo=false;
-  try{if(/^data:image\/(?:png|jpeg|webp);base64,/.test(brand.logo)&&brand.logo.length<=2_666_720){
+  try{if(boundedRaster(brand.logo)){
    const info=doc.getImageProperties(brand.logo);if(info.width>0&&info.height>0&&info.width<=4096&&info.height<=4096){const scale=Math.min(32/info.width,23/info.height);doc.addImage(brand.logo,info.fileType,13,17,info.width*scale,info.height*scale);logo=true;}
   }}catch{/* A malformed/unrenderable registered logo must not corrupt the PDF. */}
   if(!logo)text(brand.initials,13,25);
