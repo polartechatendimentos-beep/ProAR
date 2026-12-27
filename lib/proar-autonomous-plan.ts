@@ -5,8 +5,16 @@ import {verifiedContextEvent} from "./proar-attendance-system-context.ts";
 import {candidateQuickSlots,parseQuickSchedule} from "./quick-schedule-local.ts";
 import {shiftAgendaDate,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState} from "./chatdesk-actions.ts";
-import type {AutonomousConfig} from "./proar-autonomous-config.ts";
+import {autonomousServiceType,type AutonomousConfig} from "./proar-autonomous-config.ts";
+import {technicianCompetencyCandidates,type FieldServiceType} from "./field-service-competencies.ts";
 type Row=Record<string,unknown>;
+/** Confirm the declared capability against every employee record so duplicate
+ * aliases cannot pass by filtering the roster before validation. */
+export function qualifiedAutonomousStaff(staff:Row[],serviceType:FieldServiceType){
+ const profiles=staff.map(row=>({id:typeof row.id==="string"?row.id:"",name:typeof row.name==="string"?row.name:"",status:/^ativ[oa]$/i.test(String(row.status??"").trim())?"Ativo":String(row.status??""),serviceCompetencies:row.serviceCompetencies}));
+ const eligible=new Set(technicianCompetencyCandidates(profiles,serviceType).eligible);
+ return staff.filter(row=>typeof row.name==="string"&&eligible.has(row.name.trim())&&/^ativ[oa]$/i.test(String(row.status??"").trim()));
+}
 const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const money=(n:number)=>n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 // Use exact terminal states: "Não concluída" or custom status labels never
@@ -30,7 +38,7 @@ export function autonomousOrderNeedsReview(state:ActionState,customer:Row,phone:
 }
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 function uuid(seed:string){const h=createHash("sha256").update(seed).digest("hex");return [h.slice(0,8),h.slice(8,12),"4"+h.slice(13,16),"8"+h.slice(17,20),h.slice(20,32)].join("-");}
-export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number};
+export type AutonomousOffer={id:string;sourceEventId:string;accountNumber:string;instance:string;customerId:string;serviceId:string;service:string;date:string;time:string;employeeId:string;duration:number;address:string;price:number;table:string;expiresAt:number;serviceType?:FieldServiceType};
 export type AutonomousAlternative={date:string;time:string};
 export type AutonomousPlan={key:string;reply:string;first:boolean;handoff:boolean;offer?:AutonomousOffer;alternatives?:AutonomousAlternative[]};
 export function autonomousAllowed(settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now:number){
@@ -128,12 +136,14 @@ export function planAutonomousReply(state:ActionState,settings:LocalChatSettings
  const addressConfirmed=context?.addressConfirmed??norm(event.text).includes(norm(address));
  if(!addressConfirmed)return {key:"proar-ia:schedule-info",reply:(context?"":quote+" ")+"Pode me passar o endereço completo da visita?",first,handoff:false};
  if(!date)return {key:"proar-ia:agenda-date",reply:(context?"":quote+" ")+"Qual dia você prefere para o atendimento?",first,handoff:false};
- const staff=state.moduleRecords["Funcionários"]??[];
+ const serviceType=autonomousServiceType(config,selected.id);
+ if(!serviceType)return {key:"proar-ia:competency-review",reply:"Preciso conferir a equipe técnica adequada para este serviço antes de oferecer um horário.",first,handoff:true};
+ const staff=qualifiedAutonomousStaff(state.moduleRecords["Funcionários"]??[],serviceType);
  const buildOffer=(slot:{date:string;time:string;tech:string}):AutonomousOffer|null=>{
   const employees=staff.filter(r=>r.name===slot.tech&&/^ativ[oa]$/.test(norm(r.status))&&r.id);
   if(employees.length!==1||!withinBusinessHours(settings,slot.date,slot.time,duration))return null;
   const id=uuid(JSON.stringify([settings.companyId,accountNumber,chat.phone,eventId,slot.date,slot.time,employees[0].id]));
-  const offer:AutonomousOffer={id,sourceEventId:eventId,accountNumber,instance:event.origin!.instance,customerId:String(customer.id),serviceId:selected.id,service:selected.name,date:slot.date,time:slot.time,employeeId:String(employees[0].id),duration,address,price:selected.unitPrice!,table:config.table,expiresAt:now.getTime()+20*60_000};
+  const offer:AutonomousOffer={id,sourceEventId:eventId,accountNumber,instance:event.origin!.instance,customerId:String(customer.id),serviceId:selected.id,service:selected.name,date:slot.date,time:slot.time,employeeId:String(employees[0].id),serviceType,duration,address,price:selected.unitPrice!,table:config.table,expiresAt:now.getTime()+20*60_000};
   try{prepareDeskAction(state,offerAction(offer),id,now);}catch{return null;}
   return offer;
  };
@@ -187,7 +197,7 @@ export function confirmedOffer(chat:ChatConversation,eventId:string,accountNumbe
 }
 /** Revalidation covers every immutable field, not only the deterministic ID. */
 export function sameAutonomousOffer(a:AutonomousOffer|null|undefined,b:AutonomousOffer){
- return Boolean(a&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt);
+ return Boolean(a&&a.id===b.id&&a.sourceEventId===b.sourceEventId&&a.accountNumber===b.accountNumber&&a.instance===b.instance&&a.customerId===b.customerId&&a.serviceId===b.serviceId&&a.service===b.service&&a.date===b.date&&a.time===b.time&&a.employeeId===b.employeeId&&a.duration===b.duration&&a.serviceType===b.serviceType&&a.address===b.address&&a.price===b.price&&a.table===b.table&&a.expiresAt===b.expiresAt);
 }
 /** Only a unique, still-confirmed OS matching the offered terms is proof
  * of success. A cancelled, edited or duplicated record is never replayed. */
@@ -195,7 +205,7 @@ export function persistedAutonomousBooking(orders:readonly Row[],offer:Autonomou
  const matches=orders.filter(r=>r.id==="OS-CHAT-"+offer.id);
  if(matches.length!==1)return null;
  const r=matches[0];
- return r.customerId===offer.customerId&&r.date===offer.date&&r.time===offer.time&&r.techId===offer.employeeId&&r.service===offer.service&&r.address===offer.address&&Number(r.estimatedDurationMinutes)===offer.duration&&r.status==="Cliente confirmado"&&r.appointmentConfirmation==="Confirmado"&&r.source==="ProAR IA"&&r.autonomousOfferId===offer.id&&r.autonomousSourceEventId===offer.sourceEventId&&r.autonomousPriceTable===offer.table&&r.autonomousQuotedPrice===offer.price&&r.total===offer.price?r:null;
+ return r.customerId===offer.customerId&&r.date===offer.date&&r.time===offer.time&&r.techId===offer.employeeId&&r.service===offer.service&&r.address===offer.address&&Number(r.estimatedDurationMinutes)===offer.duration&&r.status==="Cliente confirmado"&&r.appointmentConfirmation==="Confirmado"&&r.source==="ProAR IA"&&(!offer.serviceType||r.serviceType===offer.serviceType&&r.autonomousServiceType===offer.serviceType)&&r.autonomousOfferId===offer.id&&r.autonomousSourceEventId===offer.sourceEventId&&r.autonomousPriceTable===offer.table&&r.autonomousQuotedPrice===offer.price&&r.total===offer.price?r:null;
 }
 export function prepareConfirmedAutonomousBooking(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,offer:AutonomousOffer,now=new Date()){
  const config=settings.autonomous,customer=uniqueAppointmentCustomer(state.customers,chat.phone);
@@ -206,9 +216,12 @@ export function prepareConfirmedAutonomousBooking(state:ActionState,settings:Loc
  const current=contextualCatalog(state,offer.serviceId,1,config.table,["Serviços"],false).find(r=>r.id===offer.serviceId);
  const row=state.moduleRecords.Serviços?.find(r=>r.id===offer.serviceId);
  if(!current||!row||state.moduleRecords.Serviços?.filter(r=>r.id===offer.serviceId).length!==1||!/^ativ[oa]$/.test(norm(row.status))||current.unitPrice!==offer.price||current.name!==offer.service||Number(row?.estimatedMinutes)!==offer.duration||config.table!=="Padrão"&&current.priceRule!=="Tabela "+config.table)throw Error("Preço ou serviço atualizado.");
- const staff=state.moduleRecords["Funcionários"]??[];
+ const serviceType=autonomousServiceType(config,offer.serviceId);
+ if(!serviceType||offer.serviceType!==serviceType)throw Error("Competência exigida pelo serviço mudou. Confira com a equipe.");
+ const staff=qualifiedAutonomousStaff(state.moduleRecords["Funcionários"]??[],serviceType);
+ if(!staff.some(e=>e.id===offer.employeeId))throw Error("Competência do técnico não confirmada para este serviço.");
  if(!withinBusinessHours(settings,offer.date,offer.time,offer.duration)||!candidateQuickSlots(state.serviceOrders,staff,offer.date,offer.time,now,offer.duration).some(s=>s.time===offer.time&&staff.some(e=>e.id===offer.employeeId&&e.name===s.tech)))throw Error("Horário não está mais disponível.");
  const p=prepareDeskAction(state,offerAction(offer),offer.id,now);
- const record=p.record;Object.assign(record,{status:"Cliente confirmado",appointmentConfirmation:"Confirmado",whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,npsEnabled:false,source:"ProAR IA",catalogItems:[{id:offer.serviceId,name:offer.service,kind:"Serviço",quantity:1}],servicesTotal:offer.price,productsTotal:0,total:offer.price,autonomousOfferId:offer.id,autonomousSourceEventId:offer.sourceEventId,autonomousQuotedPrice:offer.price,autonomousPriceTable:offer.table,changeReason:"Agendamento confirmado pelo cliente em oferta verificada"});
+ const record=p.record;Object.assign(record,{serviceType,autonomousServiceType:serviceType,status:"Cliente confirmado",appointmentConfirmation:"Confirmado",whatsappUpdatesEnabled:false,whatsappAppointmentReminderEnabled:false,whatsappStatusUpdatesEnabled:false,npsEnabled:false,source:"ProAR IA",catalogItems:[{id:offer.serviceId,name:offer.service,kind:"Serviço",quantity:1}],servicesTotal:offer.price,productsTotal:0,total:offer.price,autonomousOfferId:offer.id,autonomousSourceEventId:offer.sourceEventId,autonomousQuotedPrice:offer.price,autonomousPriceTable:offer.table,changeReason:"Agendamento confirmado pelo cliente em oferta verificada"});
  return p;
 }
