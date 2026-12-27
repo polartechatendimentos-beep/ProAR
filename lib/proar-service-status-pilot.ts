@@ -7,6 +7,7 @@ import {matchInboundCustomer} from "./proar-inbound-customer.ts";
 import {crmConversationOrigin} from "./proar-crm-evidence.ts";
 import {activeTechnicalChatOwner} from "./proar-technical-chat-owner-state.ts";
 import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
+import {clearVerifiedAutomaticEchoHold} from "./chatdesk-automatic-hold.ts";
 import {completeChatSend} from "./chatdesk-delivery.ts";
 const norm=(v:unknown)=>String(v??"").normalize("NFD").replace(/\p{Diacritic}/gu,"").trim().toLowerCase();
 const exactPhone=(value:unknown)=>{try{return actionPhone(value);}catch{return "";}};
@@ -61,5 +62,5 @@ export function completeServiceStatus(chat:ChatConversation,notice:ServiceStatus
  const duplicates=providerId?chat.messages.filter(m=>m!==row&&(m.providerMessageId===providerId||m.id===providerId)):[];
  if(duplicates.some(m=>m.direction!=="out"||m.text!==row.text||m.origin?.accountNumber!==notice.origin.accountNumber||m.origin?.instance!==notice.origin.instance||m.origin?.channel!==notice.origin.channel))return null;
  const merged={...chat,messages:chat.messages.filter(m=>!duplicates.includes(m)).map(m=>m===row&&duplicates[0]?.deliveryStatus?{...m,deliveryStatus:duplicates[0].deliveryStatus}:m)};
- return completeChatSend(merged,notice.id,status,providerId);
+ return clearVerifiedAutomaticEchoHold(chat,completeChatSend(merged,notice.id,status,providerId),notice.id,providerId,duplicates.length===1);
 }
