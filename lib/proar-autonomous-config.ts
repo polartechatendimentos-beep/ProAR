@@ -1,7 +1,7 @@
 import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "./pdv-price-tables.ts";
 import {FIELD_SERVICE_TYPES,type FieldServiceType} from "./field-service-competencies.ts";
 export type AutonomousServiceQualification={serviceId:string;serviceType:FieldServiceType};
-export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[]};
+export type AutonomousConfig={enabled:boolean;bookingEnabled:boolean;table:BudgetPriceTable;serviceIds:string[];serviceQualifications?:AutonomousServiceQualification[];rescheduleEnabled?:boolean};
 export const defaultAutonomousConfig:AutonomousConfig={enabled:false,bookingEnabled:false,table:"Padrão",serviceIds:[]};
 export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
  if(raw===undefined)return defaultAutonomousConfig;
@@ -19,7 +19,8 @@ export function validateAutonomousConfig(raw:unknown):AutonomousConfig{
   });
   if(new Set(serviceQualifications.map(row=>row.serviceId)).size!==serviceQualifications.length)throw Error("Há serviços com competências duplicadas.");
  }
- return {...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
+ if(r.rescheduleEnabled!==undefined&&typeof r.rescheduleEnabled!=="boolean")throw Error("Configuração de reagendamento inválida.");
+ return {...(r.enabled===true&&r.bookingEnabled===true&&r.rescheduleEnabled===true?{rescheduleEnabled:true}:{}),...(serviceQualifications!==undefined?{serviceQualifications}:{}),enabled:r.enabled===true,bookingEnabled:r.enabled===true&&r.bookingEnabled===true,table:r.table as BudgetPriceTable,serviceIds};
 }
 
 /** Only an explicit administrator mapping authorizes automated technician selection. */
