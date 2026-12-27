@@ -32,7 +32,7 @@ export function prospectPublicContact(tags:Record<string,string>|undefined,sourc
  return website||phone||email?{...draft,website,phone,email}:undefined;
 }
 type OsmElement = {type?:string;id?:number;lat?:number;lon?:number;center?:{lat:number;lon:number};tags?:Record<string,string>};
-export function parseProspectResults(elements:OsmElement[],lat:number,lon:number,radius:number,limit:number):ProspectResult[] {
+export function parseProspectResults(elements:OsmElement[],lat:number,lon:number,radius:number,limit:number,includeContacts=false):ProspectResult[] {
   const candidates:ProspectResult[]=[];
   for(const item of elements){
     const name=item.tags?.name?.trim();
@@ -41,7 +41,8 @@ export function parseProspectResults(elements:OsmElement[],lat:number,lon:number
     const distance=distanceKm(lat,lon,y,x);
     if(distance>radius)continue;
     const source="https://www.openstreetmap.org/"+item.type+"/"+item.id;
-    const contact=prospectPublicContact(item.tags,source);
+    const website=businessWebsite(item.tags?.["contact:website"]||item.tags?.website);
+    const contact=includeContacts?prospectPublicContact(item.tags,source):website?{...emptyProspectContact,website,source}:undefined;
     candidates.push({id:"osm:"+item.type+":"+item.id,name:name.slice(0,160),city:(item.tags?.["addr:city"]||item.tags?.["addr:municipality"]||"Município a conferir").slice(0,120),distance:Math.floor(distance*100)/100,source,status:"revisar",...(contact?{contact}:{})});
   }
   const ids=new Set<string>();
