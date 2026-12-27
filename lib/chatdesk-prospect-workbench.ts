@@ -1,6 +1,7 @@
 import {normalizeProspect} from "./chatdesk-prospect.ts";
 import {prospectPriority,type ProspectLead} from "./chatdesk-prospect-plans.ts";
-import {sdrServices} from "./chatdesk-prospect-sdr.ts";
+import {canPrepareSdr,sdrServices} from "./chatdesk-prospect-sdr.ts";
+import {prospectBlockKeys} from "./chatdesk-prospect-campaign.ts";
 
 export const prospectQuickSegments = [
  {segment:"Clínicas médicas",service:sdrServices[0],focus:"Conforto de pacientes e continuidade da operação"},
@@ -52,4 +53,44 @@ export function fillPendingProspectContact(lead:ProspectLead,incoming:ProspectLe
  if(!old)return {...lead,contact:incoming.contact};
  const contact={...old,source:old.source||incoming.contact.source,website:old.website||incoming.contact.website,phone:old.phone||incoming.contact.phone,email:old.email||incoming.contact.email};
  return {...lead,contact};
+}
+
+/** Fila exclusivamente consultiva. Não concede consentimento, altera contatos nem mescla empresas. */
+export const prospectTriageOptions=[
+ {key:"duplicidade",label:"Possíveis duplicidades",hint:"Confira unidades ou contatos compartilhados",tone:"amber"},
+ {key:"semCanal",label:"Sem canal comercial",hint:"Conferir telefone ou e-mail",tone:"blue"},
+ {key:"revisar",label:"A revisar",hint:"Validar dados e qualificação",tone:"amber"},
+ {key:"preparar",label:"Preparar abordagem",hint:"Rascunho individual, sem envio",tone:"purple"},
+ {key:"rascunho",label:"Rascunho preparado",hint:"Revisar antes de utilizar",tone:"green"},
+ {key:"excluido",label:"Não contatar / descartadas",hint:"Fora dos próximos contatos",tone:"red"},
+] as const;
+export type ProspectTriageKey=(typeof prospectTriageOptions)[number]["key"];
+export type ProspectTriageRow={bucket:ProspectTriageKey;reason:string;duplicate:boolean;blocked:boolean};
+export function prospectTriage(leads:readonly ProspectLead[],channels:{email:boolean;whatsapp:boolean}):Map<string,ProspectTriageRow>{
+ const groups=new Map<string,Set<string>>();
+ const identityKeys=(lead:ProspectLead)=>{
+  const keys=prospectBlockKeys(lead).filter(k=>k.startsWith("email:")||k.startsWith("phone:"));
+  const name=normalizeProspect(lead.name),city=normalizeProspect(lead.city);
+  if(name&&city&&city!==normalizeProspect("Município a conferir"))keys.push("name-city:"+JSON.stringify([name,city]));
+  return keys;
+ };
+ const blockedKeys=new Set(leads.filter(l=>l.contact?.review==="nao_contatar").flatMap(prospectBlockKeys));
+ for(const lead of leads)for(const key of identityKeys(lead)){const ids=groups.get(key)||new Set<string>();ids.add(lead.id);groups.set(key,ids);}
+ return new Map(leads.map(lead=>{
+  const duplicate=identityKeys(lead).some(key=>(groups.get(key)?.size||0)>1);
+  const blocked=lead.contact?.review==="nao_contatar"||prospectBlockKeys(lead).some(key=>blockedKeys.has(key));
+  const review=(bucket:ProspectTriageKey,reason:string):[string,ProspectTriageRow]=>[lead.id,{bucket,reason,duplicate,blocked}];
+  if(blocked)return review("excluido","Bloqueio nesta pesquisa ou canal compartilhado com registro bloqueado.");
+  if(lead.status==="descartado")return review("excluido","Empresa descartada pelo operador.");
+  if(duplicate)return review("duplicidade","Nome e município ou canal comercial coincidente. Confira se são unidades distintas.");
+  const hasChannel=Boolean((channels.email&&lead.contact?.email)||(channels.whatsapp&&lead.contact?.phone));
+  if(!hasChannel)return review("semCanal","Nenhum telefone ou e-mail disponível nos canais selecionados.");
+  if(lead.status!=="qualificado"||lead.contact?.review!=="revisado")return review("revisar","Revise a ficha comercial e qualifique a empresa.");
+  if(lead.sdrDraft){
+   const ch=lead.sdrDraft.channel;
+   if(channels[ch]&&canPrepareSdr(lead,ch))return review("rascunho","Abordagem existente; revisão da campanha e autorização ainda necessárias.");
+   return review("revisar","O canal da abordagem existente precisa ser revisto.");
+  }
+  return review("preparar","Ficha revisada e empresa qualificada. Prepare um rascunho, sem enviar.");
+ }));
 }
