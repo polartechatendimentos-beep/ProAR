@@ -1,3 +1,4 @@
+import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
 import {activeTechnicalChatOwner,centralTechnicalActionBlocked} from "./proar-technical-chat-owner-state.ts";
 import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
@@ -131,10 +132,10 @@ export function businessHoursNotice(hours:BusinessDay[]|undefined, now=new Date(
 const isNudge = (text: string) => /^[.…]+$/u.test(text.trim());
 const leakIntent = /\b(?:ping(?:a|ando|ano|andu|ou)|gotej(?:a|ando|ou)|vazando(?: agua)?|vazamento de agua|(?:cai|caindo|escorre|escorrendo) agua)\b/;
 export function localTriage(text: string) {
-  const value = normalized(text);
+  const value = normalizeAttendanceIntent(text);
   const urgent = /(?:agua\s+(?:perto|proxima|caindo)\s+(?:d[oa]s?\s+|n[ao]s?\s+)?(?:tomada|fiacao|componentes? eletricos?|partes? eletricas?)|(?:cheiro|odor) (?:de )?(?:plastico |fio )?queimad|cheirando queimad|fumaca|faisca|choque eletric|curto.circuito|fio(?:s)? (?:esta(?:o)? )?derretend|disjuntor (?:esta )?(?:desarm(?:and|ou|a)|caind|caiu|cai\b)|tomada (?:esta )?(?:esquentand|derretend))/.test(value);
   const optOut = /(?:nao (?:quero|desejo) (?:mais )?receber|nao (?:me )?(?:mande|envie) mais mensagens|pare de (?:me )?enviar|pare de mandar mensagens|retire meu (?:numero|contato)|cancelar (?:as )?mensagens|remover meu (?:numero|contato))/.test(value) || /^(?:sair|parar|stop|cancelar)[.!\s]*$/.test(value.trim());
-  const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedendo|fedor|cheirando (?:mal|mofo)|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
+  const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao|\bquanto (?:custa|fica|sai)\b|\bqual (?:e )?o? ?valor\b/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedendo|fedor|cheirando (?:mal|mofo)|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
   const found = matches.filter(([, expression]) => expression.test(value)).map(([sector]) => sector);
   const sector: ChatSector = urgent || leakIntent.test(value) ? "Técnico" : found[0] || "Geral";
   const suggestions: Record<ChatSector, string> = {
