@@ -2,7 +2,8 @@ import type {ChatConversation,ChatMessage} from "./chatdesk-local.ts";
 import type {WhatsAppOrigin} from "./whatsapp-account-origin.ts";
 const audioMimes=["audio/ogg","audio/mpeg","audio/mp4","audio/wav","audio/webm"] as const;
 const maxBytes=4*1024*1024;
-export type AudioEvidence={sourceId:string;origin:WhatsAppOrigin;at:string;text:string;status:"review_required";provider:string};
+export type AudioEvidence={companyId:string;phone:string;sourceId:string;origin:WhatsAppOrigin;at:string;text:string;status:"review_required";provider:string};
+export type ReviewedAudioEvidence=Omit<AudioEvidence,"status">&{status:"reviewed";reviewedAt:string;reviewedBy:string};
 type VerifiedAudio={bytes:Uint8Array;mime:string;kind:string};
 type AudioInput={companyId:string;chat:ChatConversation;messageId:string;origin:WhatsAppOrigin;enabled:boolean;authorized:boolean;now:number};
 type AudioDependencies={verifyOrigin:(companyId:string,origin:WhatsAppOrigin)=>Promise<boolean>;readAttachment:(chat:ChatConversation,message:ChatMessage)=>Promise<VerifiedAudio>;transcribe:(data:VerifiedAudio)=>Promise<unknown>;provider:string};
@@ -34,15 +35,23 @@ export async function prepareAudioEvidence(input:AudioInput,deps:AudioDependenci
  if(!await deps.verifyOrigin(input.companyId,input.origin))return null;
  const transcript=normalizeAudioTranscript(await deps.transcribe(attachment));
  if(!transcript)return null;
- return {sourceId:message.id,origin:{...input.origin},at:message.at,text:transcript,status:"review_required",provider:deps.provider.slice(0,60)};
+ return {companyId:input.companyId,phone:input.chat.phone,sourceId:message.id,origin:{...input.origin},at:message.at,text:transcript,status:"review_required",provider:deps.provider.slice(0,60)};
 }
 /** Use only a draft bound to a new, exact original audio record and an
  * authorized reviewer. Do not rewrite the original text or use a transcript
  * fetched from another account. Manual approval cannot silently send a reply. */
 export function attachReviewedAudioEvidence(chat:ChatConversation,input:AudioEvidence,reviewer:string,confirmedText:string,now:number):ChatConversation|null{
  const msg=chat.messages.find(m=>m.id===input.sourceId);
- if(input.status!=="review_required"||!msg||!reviewer.trim()||reviewer.length>120||!Number.isFinite(now)||msg.direction!=="in"||msg.mediaKind!=="áudio"||msg.hiddenLocally||msg.editedAt||chat.optOut||chat.stage==="Concluído"||!same(msg.origin,input.origin)||(chat.channelId??"principal")!==input.origin.channel||msg.at!==input.at||!normalizeAudioTranscript(input.text)||!normalizeAudioTranscript(confirmedText))return null;
+ if(input.status!=="review_required"||chat.companyId!==input.companyId||chat.phone!==input.phone||!msg||!reviewer.trim()||reviewer.length>120||!Number.isFinite(now)||msg.direction!=="in"||msg.mediaKind!=="áudio"||msg.hiddenLocally||msg.editedAt||chat.optOut||chat.stage==="Concluído"||!same(msg.origin,input.origin)||(chat.channelId??"principal")!==input.origin.channel||msg.at!==input.at||!normalizeAudioTranscript(input.text)||!normalizeAudioTranscript(confirmedText))return null;
  if(msg.audioEvidence)return null;
  const text=normalizeAudioTranscript(confirmedText)!;
  return {...chat,updatedAt:new Date(now).toISOString(),messages:chat.messages.map(m=>m.id===msg.id?{...m,audioEvidence:{...input,text,status:"reviewed",reviewedAt:new Date(now).toISOString(),reviewedBy:reviewer}}:m)};
+}
+
+/** For staff suggestions only; never feed this result into autonomous actions
+ * without explicit customer confirmation of names, numbers, dates and models. */
+export function reviewedAudioText(chat:ChatConversation,messageId:string,origin:WhatsAppOrigin){
+ const m=chat.messages.find(row=>row.id===messageId),e=m?.audioEvidence;
+ if(!m||!e||e.status!=="reviewed"||e.companyId!==chat.companyId||e.phone!==chat.phone||e.sourceId!==m.id||e.at!==m.at||m.direction!=="in"||m.mediaKind!=="áudio"||m.hiddenLocally||m.editedAt||!same(m.origin,origin)||!same(e.origin,origin)||!e.reviewedBy||!Number.isFinite(Date.parse(e.reviewedAt)))return null;
+ return normalizeAudioTranscript(e.text);
 }
