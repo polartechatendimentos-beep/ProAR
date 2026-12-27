@@ -1,6 +1,6 @@
 # Matriz de execução e homologação — ProAR IA (100 pontos)
 
-Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: 68ad17cc37dec47f4d3c044f7493bc24daaa5e0d, CI 52074434048, 1.817 testes, zero falhas e vulnerabilidades. Consultas de códigos e LEDs aprovadas em código e Mobile. Consulta da ficha por OS em validação, com histórico restrito à conta comprovada, sem expor outros endereços ou confirmar cobertura de garantia/contrato.
+Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do roteiro sem alterar a numeração. A PR #724 é de desenvolvimento; produção #723 permanece preservada. Último checkpoint completo confirmado: b5fddb899a7218984b9138c9896a93645d221c56, CI 52076488954, 1.821 testes aprovados, zero falhas e vulnerabilidades. Preview verificado: health com SHA exato, Atendimento e Mobile HTTP 200, cron não autorizado HTTP 401. Login administrativo para homologação operacional pendente. Nenhuma ativação, disparo ou alteração em produção foi realizada neste pacote.
 
 **C** = recurso implementado com evidência de código/teste, não significa homologação real; **P** = cobertura parcial ou assistida, integração/escopo ainda pendente; **V** = alteração recente em validação. Nenhum item recebe neste momento status de ativação integral em produção. Etapas posteriores: homologar cenário em base de teste, conferir interface, aprovar ativação de cada canal e medir resultado real. O número de testes não mede a taxa de resolução autônoma.
 
@@ -20,11 +20,11 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 12 | Reconhecer cliente recorrente. | C | proar-inbound-customer / customer-history-summary | Cadastro e conversa reais, mantendo dados internos |
 | 13 | Detectar cadastro duplicado. | C | proar-inbound-customer / customer-history-summary | Cadastro e conversa reais, mantendo dados internos |
 | 14 | Consultar OS abertas sem expor pesquisa. | C | proar-inbound-customer / customer-history-summary | Cadastro e conversa reais, mantendo dados internos |
-| 15 | Consultar histórico após verificar titular. | V | proar-customer-history-summary / customer-coverage-summary / ia-context | Piloto de consulta por OS, titularidade, contato e endereço coincidentes; não divulga outros endereços nem cobertura garantida. Contrato sem vínculo comprovado permanece assistido |
-| 16 | Identificar equipamentos vinculados. | V | proar-customer-history-summary / customer-coverage-summary / ia-context | Piloto de consulta por OS, titularidade, contato e endereço coincidentes; não divulga outros endereços nem cobertura garantida. Contrato sem vínculo comprovado permanece assistido |
-| 17 | Consultar garantia vigente. | V | proar-customer-history-summary / customer-coverage-summary / ia-context | Piloto de consulta por OS, titularidade, contato e endereço coincidentes; não divulga outros endereços nem cobertura garantida. Contrato sem vínculo comprovado permanece assistido |
-| 18 | Reconhecer contratos/PMOC. | V | proar-customer-history-summary / customer-coverage-summary / ia-context | Piloto de consulta por OS, titularidade, contato e endereço coincidentes; não divulga outros endereços nem cobertura garantida. Contrato sem vínculo comprovado permanece assistido |
-| 19 | Identificar unidades, filiais e setores. | V | proar-customer-history-summary / customer-coverage-summary / ia-context | Piloto de consulta por OS, titularidade, contato e endereço coincidentes; não divulga outros endereços nem cobertura garantida. Contrato sem vínculo comprovado permanece assistido |
+| 15 | Consultar histórico após verificar titular. | C | proar-customer-history-summary / customer-coverage-summary / ia-context | 1.821 testes aprovados; consulta limitada a OS e vínculos comprovados, consentimento e conta de origem; homologar pelo sistema |
+| 16 | Identificar equipamentos vinculados. | C | proar-customer-history-summary / customer-coverage-summary / ia-context | 1.821 testes aprovados; consulta limitada a OS e vínculos comprovados, consentimento e conta de origem; homologar pelo sistema |
+| 17 | Consultar garantia vigente. | P | proar-customer-history-summary / customer-coverage-summary / ia-context | Prazo estimado do equipamento consultado mediante vínculo, titularidade e consentimento; cobertura efetiva e condições de garantia exigem revisão humana |
+| 18 | Reconhecer contratos/PMOC. | P | proar-customer-history-summary / customer-coverage-summary / ia-context | PMOC ativo com vínculo à visita e vigência confirmada; contrato sem vínculo comprovado permanece assistido; não confirma regularidade técnica |
+| 19 | Identificar unidades, filiais e setores. | C | proar-customer-history-summary / customer-coverage-summary / ia-context | 1.821 testes aprovados; consulta limitada a OS e vínculos comprovados, consentimento e conta de origem; homologar pelo sistema |
 | 20 | Atualizar cadastro após confirmação. | C | ia-customer-contact / proar-customer-contact-update | Homologar confirmação e edição de cadastro fictício, sem alterar cliente real |
 | 21 | Consultar acervo em linguagem natural. | C | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | 1.817 testes aprovados; fontes Gree Rev.004/K7 e LED Fujitsu UK com modelo literal, cobertura não universal; homologar pelo sistema |
 | 22 | Validar código com marca/modelo exato. | C | proar-technical-code-lookup / proar-natural-technical-query / mobile-error-catalog | 1.817 testes aprovados; fontes Gree Rev.004/K7 e LED Fujitsu UK com modelo literal, cobertura não universal; homologar pelo sistema |
@@ -107,4 +107,14 @@ Atualização: 27/12/2026. Esta matriz acompanha os 100 itens originais do rotei
 | 99 | Isolar empresas e permissões. | C | whatsapp-channel-routing-regression / tenant checks / permission checks | Validação autenticada com perfis separados e tenant de teste |
 | 100 | Relatório de oportunidades para reduzir atendimento manual. | C | proar-ia-resolution / proar-autonomous-audit / proar-attendance-supervision | Medir dados reais após ativação; 90% é meta, ainda não comprovada |
 
-Contagem provisória: 85 implementados com evidência de código/teste; 10 parciais; 5 em validação. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
+Contagem provisória: 88 implementados com evidência de código/teste; 12 parciais; nenhum em validação de código. Total: 100. As classificações devem refletir a evidência de cada nova homologação. Não são uma declaração de entrega em produção.
+
+
+## Pendências operacionais para concluir o pacote
+- V04/05/23/79: validar credencial de IA no ambiente adequado e testar áudio, fotos, OCR e anexos autorizados, sem dados reais de terceiros.
+- V17/18: validar documentos e política de garantia/contrato por vínculo exato; revisão humana nos casos não comprovados.
+- V33: validação de dimensionamento com dados do ambiente e avaliação profissional para cenários complexos.
+- V57/63/66: homologar artefato original de relatório, cobrança ou NFS-e e entrega a destinatário autorizado. Não emitir, inventar ou encaminhar documentos sem validação.
+- V75: cadência com opt-in, cancelamento em resposta e template autorizado para a janela exigida pelo canal; sem envio comercial não autorizado.
+- V95: verificar conexão e entrega de WhatsApp/e-mail com conta e contato de teste, sem inferir falha por falta de eventos.
+- Para todos: homologação autenticada, aprovação de ativação por canal, monitoramento real. A meta de resolução autônoma de 90% ainda não foi medida.
