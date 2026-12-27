@@ -11,7 +11,7 @@ import { ProspectContactEditor } from "./ProspectContactEditor";
 import { ProspectSdrEditor } from "./ProspectSdrEditor";
 import {canPrepareSdr,sdrServices,type SdrDraft} from "@/lib/chatdesk-prospect-sdr";
 import {clinicCampaignCity,clinicCampaignDraft,clinicCampaignEnabled,clinicCampaignRadius,clinicCampaignService,type ClinicSegment} from "@/lib/chatdesk-prospect-clinics";
-import {prospectQuickDraft,prospectWorkbenchCounts,prospectWorkbenchMatches,prospectHasContact,prospectWorkbenchCsv,type ProspectDataFilter,type ProspectQuickSegment} from "@/lib/chatdesk-prospect-workbench";
+import {prospectQuickDraft,prospectWorkbenchCounts,prospectWorkbenchMatches,prospectHasContact,prospectWorkbenchCsv,fillPendingProspectContact,type ProspectDataFilter,type ProspectQuickSegment} from "@/lib/chatdesk-prospect-workbench";
 import { contactReadiness, type ProspectContact } from "@/lib/chatdesk-prospect-contact";
 import { prospectPriority, type ProspectLead as Lead, type ProspectPlan } from "@/lib/chatdesk-prospect-plans";
 const emptyLead = { name: "", city: "", distance: "", source: "" };
@@ -29,6 +29,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
   const [limit, setLimit] = useState(100);
   const [email, setEmail] = useState(true);
   const [whatsapp, setWhatsapp] = useState(true);
+  const [includeContacts,setIncludeContacts]=useState(false);
   const [draft, setDraft] = useState("");
   const [lead, setLead] = useState(emptyLead);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -66,7 +67,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
     const controller=new AbortController();
     activeSearch.current?.abort(); activeSearch.current=controller;setSearchBusy(true);setSearchNote("");setFeedback("");
     try{
-      const params=new URLSearchParams({segment,city,radius:String(radius),limit:String(limit)});
+      const params=new URLSearchParams({segment,city,radius:String(radius),limit:String(limit),includeContacts:String(includeContacts)});
       const response=await fetch("/api/atendimento/prospeccao?"+params,{cache:"no-store",headers:{"X-Proar-Company-ID":companyId},signal:controller.signal});
       const result=await response.json() as {items?:ProspectResult[];error?:string;note?:string};
       if(controller.signal.aborted)return;
@@ -75,9 +76,10 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
       setLeads(old=>{
         const next=[...old];
         for(const item of items){
-          if(next.length>=limit)break;
-          if(next.some(l=>l.id===item.id||(normalizeProspect(l.name)===normalizeProspect(item.name)&&normalizeProspect(l.city)===normalizeProspect(item.city)&&Math.abs(l.distance-item.distance)<.1)))continue;
-          next.push(item);
+          const existing=next.findIndex(l=>l.id===item.id);
+          if(existing>=0){next[existing]=fillPendingProspectContact(next[existing],item);continue;}
+          if(next.some(l=>normalizeProspect(l.name)===normalizeProspect(item.name)&&normalizeProspect(l.city)===normalizeProspect(item.city)&&Math.abs(l.distance-item.distance)<.1))continue;
+          if(next.length<limit)next.push(item);
         }
         return next;
       });
@@ -169,6 +171,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
         </div>
         <label>Serviço oferecido<select value={service} disabled={editorOpen} onChange={e=>setService(e.target.value)}>{services.map(v=><option key={v}>{v}</option>)}</select></label>
         <div className={prospect.channels}><label><input type="checkbox" disabled={editorOpen} checked={email} onChange={e=>setEmail(e.target.checked)}/> <Mail size={16}/> E-mail</label><label><input type="checkbox" disabled={editorOpen} checked={whatsapp} onChange={e=>setWhatsapp(e.target.checked)}/> <MessageSquare size={16}/> WhatsApp autorizado</label></div>
+        <label className={prospect.contactOption}><input type="checkbox" checked={includeContacts} disabled={searchBusy||editorOpen} onChange={e=>setIncludeContacts(e.target.checked)}/> Incluir telefone e e-mail comerciais publicados na fonte, para revisão (opcional)</label>
         <div className={prospect.actions}><button type="button" disabled={!valid||!supported||searchBusy||editorOpen} onClick={()=>void searchCompanies()}><Radar size={16}/>{searchBusy?"Buscando…":"Buscar empresas"}</button><a className={prospect.external} href={valid?researchUrl:undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!valid}><Search size={16}/> Consultar mapa externo</a><button disabled={!valid} type="button" onClick={createDraft}><Plus size={16}/> Criar modelo</button></div>
         <p className={prospect.notice}>Use um segmento da lista e cidade - UF para busca automática. Distâncias em linha reta. Outros segmentos podem ser pesquisados manualmente. A cobertura depende da fonte. O assistente SDR prepara rascunhos individuais para empresas qualificadas e com canal revisado. Segmento e cidade ficam bloqueados enquanto houver empresas na lista.</p>
         {searchNote&&<p role="status">{searchNote}</p>}
