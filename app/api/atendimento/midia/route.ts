@@ -9,6 +9,11 @@ import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} fr
 import {isWhatsAppContactBlocked} from "../../../../lib/whatsapp-channel-optout";
 import {evolutionRequestWithConfig} from "../../../../lib/proar-evolution";
 import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload} from "../../../../lib/chatdesk-whatsapp-media";
+import {verifyAttendanceArtifact,artifactHash} from "@/lib/proar-attendance-artifact-proof";
+import {requiredSecret} from "@/lib/security-env";
+import {loadAutonomousState} from "@/lib/proar-autonomous-store";
+import {authorizedOrderReceipt} from "@/lib/proar-attendance-order-artifact";
+import {hasPermission} from "@/lib/permissions";
 import {maxWhatsAppImageBytes} from "../../../../lib/chatdesk-whatsapp-image";
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -36,9 +41,16 @@ export async function POST(req:NextRequest){
   if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
   if(!manualWhatsAppOriginAllowed(before,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true"))return reply("Confirme o número real e o histórico antes de enviar. Nenhum arquivo enviado.",409);
+  const artifactValue=data.get("artifactProof"),artifact=artifactValue===null?null:verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"));
+  if(artifactValue!==null&&!artifact)return reply("Documento preparado expirou ou não foi confirmado. Gere novamente.",409);
+  if(artifact){
+   if(artifact.kind!=="os-report"||kind!=="documento"||artifact.companyId!==access.companyId||artifact.actor!==access.actor.username||artifact.phone!==phone||artifact.origin.channel!==origin.channel||artifact.origin.accountNumber!==origin.accountNumber||artifact.origin.instance!==origin.instance||artifact.chatRevision!==before.revision||artifact.requestId!==requestId||!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar")||artifact.sha256!==artifactHash(new Uint8Array(await file.arrayBuffer())))return reply("Documento ou destinatário mudou. Gere novamente.",409);
+   const {state:erp}=await loadAutonomousState(access.companyId);
+   if(erp._revision!==artifact.stateRevision||!authorizedOrderReceipt(erp,access.companyId,before,origin,artifact.eventId,artifact.recordId,undefined))return reply("OS mudou após a geração. Gere novamente.",409);
+  }
   const name=safeMediaFilename(file.name,kind);
   const saved=await changeChat(access.companyId,phone,chat=>{
-   if(!chat||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
+   if(!chat||artifact&&chat.revision!==artifact.chatRevision||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
    const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
    const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;
@@ -49,6 +61,7 @@ export async function POST(req:NextRequest){
   try{
    const latest=await readChat(access.companyId,phone,channel),currentOrigin=await verifiedWhatsAppOrigin(config,channel??"principal");
    if(!latest||!canReadChat(access.actor,latest)||(!access.actor.admin&&(!access.actor.writeSectors.includes(latest.sector)||latest.assignee!==access.actor.username))||latest.optOut||await isWhatsAppContactBlocked(access.companyId,phone)||currentOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(latest,currentOrigin))status="blocked-context";
+   else if(artifact&&(!verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"))||latest.messages.findLast(m=>m.direction==="in")?.id!==artifact.eventId||(await loadAutonomousState(access.companyId)).state._revision!==artifact.stateRevision))status="blocked-context";
    else{
     const media=Buffer.from(await file.arrayBuffer()).toString("base64"),payload=whatsAppMediaPayload(phone,kind,file.type,media,name,caption);
     const response=await evolutionRequestWithConfig(config,payload.path,payload.body);
