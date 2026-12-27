@@ -1,3 +1,4 @@
+import {cancelObsoleteQuoteReview} from "../lib/proar-crm-review-task.ts";
 import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
 import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
@@ -45,7 +46,7 @@ test('webhook authentication is per company and rejects own messages, groups and
 });
 test('tenant chat store rejects foreign payload and optimistic conflicts preserve concurrent notes',async()=>{
  const code=await source('../lib/chatdesk-store.ts');let foreign=true;const current=chat();let writes=0;
- const context={createHash,encodeURIComponent,structuredClone,chatSectors,canReadChat,resolveTenantDb:async()=>({url:'https://db.test',key:'test'}),tenantHeaders:()=>({}),databaseFetch:async()=>Response.json([{payload:foreign?{...current,companyId:'b'}:current}]),commitJsonState:async(fetch,url,headers,id,previous,payload)=>{writes++;if(writes===1){current.messages.push({id:'concurrent',direction:'note',text:'Outro colaborador',at:'2026-11-12T11:00:00Z'});current.revision++;return {ok:false,conflict:true};}return {ok:true,payload};}};
+ const context={cancelObsoleteQuoteReview,createHash,encodeURIComponent,structuredClone,chatSectors,canReadChat,resolveTenantDb:async()=>({url:'https://db.test',key:'test'}),tenantHeaders:()=>({}),databaseFetch:async()=>Response.json([{payload:foreign?{...current,companyId:'b'}:current}]),commitJsonState:async(fetch,url,headers,id,previous,payload)=>{writes++;if(writes===1){current.messages.push({id:'concurrent',direction:'note',text:'Outro colaborador',at:'2026-11-12T11:00:00Z'});current.revision++;return {ok:false,conflict:true};}return {ok:true,payload};}};
  const store=runInNewContext(code+'\n({readChat,changeChat,chatRecordId})',context);
  assert.notEqual(store.chatRecordId('a',current.phone),store.chatRecordId('b',current.phone));await assert.rejects(store.readChat('a',current.phone),/outra empresa/);
  foreign=false;const result=await store.changeChat('a',current.phone,previous=>({...structuredClone(previous),assignee:'jose'}));assert.equal(result.chat.messages.at(-1).text,'Outro colaborador');assert.equal(result.chat.assignee,'jose');assert.equal(writes,2);
