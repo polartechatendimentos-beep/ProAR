@@ -210,3 +210,34 @@
  .root .contactContent{gap:2px}
  .root .preview{line-height:1.35}
 }
+
+
+/* Mesmos sinais cromáticos nos outros números, preservando superfícies e dimensões. */
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .root {
+  --extra-blue:#38bdf8;--extra-green:#10b981;--extra-amber:#f59e0b;--extra-violet:#8b5cf6;--extra-rose:#f43f5e;
+ }
+ .root .metrics button{--extra-tone:var(--extra-blue)}
+ .root .metrics button[data-filter-tone="waiting"]{--extra-tone:var(--extra-amber)}
+ .root .metrics button[data-filter-tone="unread"]{--extra-tone:var(--extra-rose)}
+ .root .metrics button[data-filter-tone="pinned"]{--extra-tone:var(--extra-violet)}
+ :global(html:not([data-proar-high-contrast="true"])) .root .metrics button:not(:disabled) {
+  background:color-mix(in srgb,var(--extra-tone,var(--extra-blue)) 13%,var(--surface))!important;
+  border-color:color-mix(in srgb,var(--extra-tone,var(--extra-blue)) 55%,var(--line))!important;color:var(--ink)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .root .metrics button:not(:disabled):is(:hover,[aria-pressed=true]) {
+  background:color-mix(in srgb,var(--extra-tone,var(--extra-blue)) 26%,var(--surface))!important;
+  border-color:var(--extra-tone,var(--extra-blue))!important;box-shadow:inset 0 -2px var(--extra-tone,var(--extra-blue));
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .root .metrics button :is(svg,strong){color:color-mix(in srgb,var(--extra-tone,var(--extra-blue)) 70%,var(--ink))!important}
+ :global(html:not([data-proar-high-contrast="true"])) .root .queue .contactCard[data-unread=true] {
+  border-inline-start:3px solid var(--extra-rose);
+  background:linear-gradient(100deg,color-mix(in srgb,var(--extra-rose) 12%,var(--surface)),var(--surface))!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .root .composer>[role=group]>button:first-child:not(:disabled) {
+  border-color:color-mix(in srgb,var(--extra-green) 58%,var(--line))!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .root .composer>[role=group]>button:last-child:not(:disabled) {
+  border-color:color-mix(in srgb,var(--extra-amber) 58%,var(--line))!important;
+ }
+}
