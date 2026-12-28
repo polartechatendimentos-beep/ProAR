@@ -1,3 +1,4 @@
+import {agendaEditHistory} from "./agenda-edit-history.ts";
 import {budgetVersion} from "./budget-link.ts";
 import {isQuoteApproved} from "./operational-follow-through.ts";
 import { closedThrough, isLockedDate, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
@@ -387,13 +388,15 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if(before){if(before.plannedCostSnapshot!==undefined)order.plannedCostSnapshot=before.plannedCostSnapshot;else delete order.plannedCostSnapshot;}else{const estimate=snapshotOrderCost(order,[...list(modules.Produtos).map(row=>({...row,kind:"Produto"})),...list(modules.Serviços).map(row=>({...row,kind:"Serviço"}))],now);if(estimate)order.plannedCostSnapshot=estimate;else delete order.plannedCostSnapshot;}
     // Item 126: o servidor conta cada reagendamento (troca de data de OS em aberto) e guarda de/para, quando e o motivo.
     if (before) {
+      const agendaHistory=agendaEditHistory(before,order,now,actor.displayName||actor.username);
+      if(agendaHistory.length)order.agendaEditHistory=agendaHistory;else delete order.agendaEditHistory;
       const history = Array.isArray(before.rescheduleHistory) ? before.rescheduleHistory as ErpRecord[] : [];
       const moved = /^\d{4}-\d{2}-\d{2}$/.test(String(before.date || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(order.date || "")) && before.date !== order.date && !/conclu|cancel/i.test(String(before.status || ""));
       order.rescheduleHistory = moved ? [...history, { from: before.date, to: order.date, at: now, by: actor.displayName || actor.username, reason: String(order.changeReason || "").slice(0, 200) }].slice(-20) : history;
       order.rescheduleCount = (Number(before.rescheduleCount) || 0) + (moved ? 1 : 0);
       if (!order.rescheduleHistory.length) delete order.rescheduleHistory;
       if (!order.rescheduleCount) delete order.rescheduleCount;
-    }
+    } else delete order.agendaEditHistory;
     if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && order.noCharge !== true && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
       financial.push({ id: `FIN-OS-${order.id}`, name: `Conta a receber • ${order.id}`, client: order.client, serviceOrderId: order.id, transactionType: "Receber", status: "Em aberto", value: Number(order.total || order.nfseValue || 0), date: now.slice(0, 10), createdAt: now });
     }

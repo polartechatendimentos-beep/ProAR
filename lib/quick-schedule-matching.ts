@@ -60,7 +60,7 @@ export function resolveQuickScheduleLocation(customer:QuickScheduleCustomer,loca
  const matches=nodes.filter(node=>!node.issue&&(node.kind==="unit"||node.kind==="sector")&&normalizeScheduleText(node.name)===normalized&&String(node.record.customerId||"")===customer.id);
  if(matches.length!==1)return null;
  const node=matches[0],selection=hierarchySelection(customer,nodes,node.id);
- return {...selection,address:String(node.record.address||"").trim()};
+ return {...selection,address:String(selection.address||"").trim()};
 }
 export function exactQuickScheduleCustomer(name:string,customers:QuickScheduleCustomer[]){
  const normalized=normalizeScheduleText(name);

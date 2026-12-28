@@ -14,6 +14,7 @@ import * as teamPlanning from '../lib/agenda-team-planning.ts';
 import * as competencies from '../lib/field-service-competencies.ts';
 import * as visualStatus from '../lib/proar-visual-status.ts';
 import * as commercial from '../lib/commercial-opportunities.ts';
+import * as editHistory from '../lib/agenda-edit-history.ts';
 
 const require=createRequire(import.meta.url);
 const ts=require('typescript');
@@ -36,6 +37,8 @@ const modules={
  '../lib/proar-visual-status':visualStatus,
  '../lib/commercial-opportunities':commercial,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
+ '@/lib/agenda-edit-history':editHistory,
+ './AgendaBatchScheduler':{AgendaBatchScheduler:()=>null},
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
 let narrow=false;
