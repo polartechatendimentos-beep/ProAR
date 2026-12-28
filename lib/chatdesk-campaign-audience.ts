@@ -1,4 +1,8 @@
 import {chatDb,chatPrefix} from "@/lib/chatdesk-store";
+import {prospectWhatsAppOrigin} from "@/lib/proar-whatsapp-prospect-origin";
+import {channelChatPrefix} from "@/lib/whatsapp-channel-identity";
+import {isWhatsAppMarketingBlocked} from "@/lib/whatsapp-channel-optout";
+import {isPolartech} from "@/lib/proar-whatsapp-purpose";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {tenantHeaders} from "@/lib/tenant-rest";
@@ -8,7 +12,9 @@ export async function scanMarketingAudience(companyId:string,segment:BroadcastSe
     const checkedAt=new Date();
     await assertActiveWhatsAppCompany(companyId);
     const db=await chatDb(companyId);
-    const prefix=chatPrefix(companyId);
+    const sender=isPolartech(companyId)?await prospectWhatsAppOrigin(companyId):null;
+    if(isPolartech(companyId)&&!sender)throw Error("WhatsApp de prospecção não confirmado.");
+    const prefix=sender?.storageChannel?channelChatPrefix(companyId,sender.storageChannel):chatPrefix(companyId);
     const audience:BroadcastAudienceRecord[]=[];
     let after="";
     for(let page=0;page<MAX_PAGES;page++){
@@ -26,7 +32,10 @@ export async function scanMarketingAudience(companyId:string,segment:BroadcastSe
         audience.push({companyId,phone,optOut,marketingConsent,sector,stage});
         after=row.id;
       }
-      if(rows.length<=PAGE_SIZE)return {...broadcastAudiencePreview(companyId,audience,checkedAt.getTime(),true,segment),checkedAt:checkedAt.toISOString()};
+      if(rows.length<=PAGE_SIZE){
+        if(sender){const candidates=audience.filter(row=>broadcastAudiencePreview(companyId,[row],checkedAt.getTime(),true,segment).eligible===1);if(candidates.length>50)return {eligible:null,complete:false};for(let i=0;i<candidates.length;i+=5)await Promise.all(candidates.slice(i,i+5).map(async row=>{if(typeof row.phone==="string"&&await isWhatsAppMarketingBlocked(companyId,row.phone))row.optOut=true;}));}
+        return {...broadcastAudiencePreview(companyId,audience,checkedAt.getTime(),true,segment),checkedAt:checkedAt.toISOString()};
+      }
     }
     return {eligible:null,complete:false};
 }
