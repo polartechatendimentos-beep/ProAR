@@ -91,7 +91,7 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone,operator,a
     if(!phone)return;
     const result=await request<Thread>("?phone="+encodeURIComponent(phone),undefined,signal);
     if(result.chat.companyId!==companyId||result.chat.channelId!==channel||result.chat.phone!==phone)throw new Error("Conversa de outro número recusada.");
-    if(!signal?.aborted)setThread(result);
+    if(!signal?.aborted)setThread(previous=>previous&&JSON.stringify(previous)===JSON.stringify(result)?previous:result);
   },[request,companyId,channel]);
   useEffect(()=>{
     if(!selected)return;
