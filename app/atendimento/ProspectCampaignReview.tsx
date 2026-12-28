@@ -7,11 +7,13 @@ import {matchesWhatsAppImage,maxWhatsAppImageBytes,maxWhatsAppCaption,whatsappIm
 import {optOutText} from "@/lib/chatdesk-prospect-sdr";
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
+import {ProspectFolderResults} from "./ProspectFolderResults";
 const labels:Record<ReviewStatus,string>={bloqueado:"Bloqueado / recusa",fora_raio:"Fora do raio",nao_qualificado:"Não qualificado",sem_rascunho:"Sem abordagem SDR",canal_desativado:"Canal desativado",canal_nao_revisado:"Canal não revisado",duplicado:"Canal duplicado",email_pendente:"E-mail: base legal e bloqueios a verificar",whatsapp_pendente:"WhatsApp: autorização não confirmada",whatsapp_consentido:"WhatsApp: consentimento registrado"};
 type Recipient={id:string;name:string;phone:string};
 type Snapshot={rows:ReviewRow[];folderRecipients?:Recipient[];checkedAt:string;revision:number;planName:string;complete:boolean;checkedPhones:number;totalPhones:number;blockCount:number;mode:"review-only"};
 export function ProspectCampaignReview({companyId,operator,principalNumber,planId,planName,onClose}:{companyId:string;operator:string;principalNumber:string;planId:string;planName:string;onClose:()=>void}){
  const [result,setResult]=useState<Snapshot|null>(null);
+ const [resultsOpen,setResultsOpen]=useState(false);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[filter,setFilter]=useState("todos");
  const [folder,setFolder]=useState<{file:File;url:string}|null>(null),[folderBusy,setFolderBusy]=useState(true),[folderNotice,setFolderNotice]=useState("");
  const [selected,setSelected]=useState<string[]>([]),[caption,setCaption]=useState("Segue nossa apresentação comercial. "+optOutText);
@@ -72,6 +74,7 @@ export function ProspectCampaignReview({companyId,operator,principalNumber,planI
   <h2><ShieldCheck size={20}/> Revisão de campanha — {planName}</h2>
   <p>Consulta a pesquisa salva no servidor, não alterações locais. Conferência de rascunhos, duplicidades, bloqueios conhecidos e consentimento de marketing existente na Central de Atendimento. Após conferir, selecione as empresas para o folder.</p>
   <div className={prospect.actions}><button type="button" disabled={busy||Boolean(sendingId)} onClick={()=>void check()}><Search size={16}/>{busy?"Conferindo…":"Conferir público salvo"}</button><button type="button" disabled={Boolean(sendingId)} onClick={onClose}><X size={16}/> Fechar</button></div>
+  <details className={prospect.savedResearch} onToggle={event=>setResultsOpen(event.currentTarget.open)}><summary>Monitorar resultado dos folders</summary>{resultsOpen&&<ProspectFolderResults companyId={companyId} planId={planId}/>}</details>
   {result&&<>
    <div className={prospect.metrics}>{Object.entries({Empresas:counts.total,"Consentimento WhatsApp":counts.consent,"Bloqueadas":counts.blocked,"Outras pendências":counts.pending}).map(([label,value])=><article key={label}><span><small>{label}</small><strong>{value}</strong></span></article>)}</div>
    <p>Pesquisa consultada: {result.planName} · {new Date(result.checkedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}. {result.blockCount} identificadores bloqueados no módulo.</p>
