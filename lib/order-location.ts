@@ -4,6 +4,21 @@ const value = (item: Row | undefined, ...keys: string[]) => {
   return "";
 };
 const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
+/** Resolve a selected customer without ever treating blank aliases as a match. */
+export function resolveOrderCustomer<T extends Row>(order: Row, customers: T[]): T | undefined {
+  const id = String(order.customerId || "").trim();
+  if (id) {
+    const exact = customers.find(customer => value(customer, "id", "customerId", "uuid") === id);
+    if (exact) return exact;
+  }
+  const name = normalize(String(order.client || ""));
+  if (!name) return undefined;
+  const matches = customers.filter(customer =>
+    [value(customer, "name"), value(customer, "legalName", "razaoSocial"), value(customer, "tradeName", "nomeFantasia")]
+      .some(alias => Boolean(alias) && normalize(alias) === name)
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
 /** Resolve only locations belonging to the customer of this order. */
 export function orderLocation(order: Row, structures: Row[]) {
   const scoped = structures.filter(item => {

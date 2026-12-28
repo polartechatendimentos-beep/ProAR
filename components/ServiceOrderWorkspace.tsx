@@ -13,7 +13,7 @@ import { isEquipmentLabelCode, normalizeEquipmentLabelCode } from "@/lib/equipme
 import {orderStatusOptions,orderStatusTone,orderReadiness,orderRevenueChanged,preserveWorkspaceAmounts,workspaceDraftKey,makeWorkspaceDraft,restoreWorkspaceDraft} from "../lib/order-workspace-state";
 import {applyEquipmentLabelPhoto,equipmentLabelProgress,type MissingEquipmentLabels} from "@/lib/order-equipment-label-evidence";
 import {equipmentCompletionRequired,equipmentWorkRows,updateEquipmentWork,usesEquipmentWork,type EquipmentWorkKey} from "@/lib/order-equipment-checklist";
-import {orderLocation,orderCustomerPatch} from "../lib/order-location";
+import {orderLocation,orderCustomerPatch,resolveOrderCustomer} from "../lib/order-location";
 import "./service-order-workspace.css";
 
 export type WorkspaceOrder = {
@@ -129,10 +129,7 @@ export function ServiceOrderWorkspace({ order, focusAddress=false, companyId, ba
     contact: text(item, "contact", "responsible"),
     organizationType:text(item,"organizationType"),
   })).filter(item => item.id && item.name);
-  const customerById = draft.customerId ? customers.find(item => text(item, "id", "customerId", "uuid") === String(draft.customerId)) : undefined;
-  const draftClientKey = normalizeCustomerKey(draft.client);
-  const customerByName = customers.find(item => [text(item, "name"), text(item, "legalName", "razaoSocial"), text(item, "tradeName", "nomeFantasia")].some(value => normalizeCustomerKey(value) === draftClientKey));
-  const customer = customerById || customerByName;
+  const customer = resolveOrderCustomer(draft, customers);
   const selectedCustomerId = text(customer, "id", "customerId", "uuid") || String(draft.customerId || "");
   const municipal=isMunicipalCustomer({id:selectedCustomerId,name:draft.client,organizationType:String(customer?.organizationType||"")});
   const selectedCustomerName = text(customer, "name", "legalName", "tradeName", "client") || draft.client;
