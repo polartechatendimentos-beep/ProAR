@@ -3,6 +3,7 @@ import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomou
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
 import {prospectFolderReply} from "@/lib/chatdesk-prospect-reply";
 import {recordProspectFolderReply} from "@/lib/chatdesk-prospect-reply-store";
+import {isDedicatedProspectNumber} from "@/lib/proar-whatsapp-purpose";
 import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
 import {handleTechnicalInbound} from "@/lib/proar-technical-relay-delivery";
 import {activeTechnicalChatOwner} from "@/lib/proar-technical-chat-owner-state";
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       if(chat?.technicalRelayOwner&&activeTechnicalChatOwner(chat,Date.now()))continue;
       // Check the current ERP customer by the real sender phone before local or autonomous replies.
       const customerStorage=origin.accountNumber?await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,chat):undefined;
+      if(isDedicatedProspectNumber(companyId,origin.accountNumber))continue; // Prospecção não executa atendimento geral automático.
       const botId = `local:${event.id}`;
       // A verified redelivery can repair a failed reservation, not an uncertain send.
       const newest = chat?.messages.findLast(message => message.direction === "in");
