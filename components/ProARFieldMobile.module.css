@@ -599,3 +599,17 @@
 }
 @media(max-width:350px){.orderScreen .fieldJourneyActions{grid-template-columns:1fr}}
 @media(forced-colors:active){.orderScreen .fieldJourneyIcon{display:grid}}
+
+
+/* ProAR Mobile: mesmos cartões e estados visuais, sem alterar o tamanho dos alvos. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) :is(.homeKpis,.libraryTiles) button[data-proar-tone]:not(:disabled){
+  border-block-start:3px solid var(--proar-accent)!important;
+  border-color:color-mix(in srgb,var(--proar-accent) 45%,var(--field-control))!important;
+  border-block-start-color:var(--proar-accent)!important;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--proar-accent) 17%,var(--field-card)),var(--field-card))!important;
+  color:var(--field-text)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) :is(.homeKpis,.libraryTiles) button[data-proar-tone] svg{color:var(--proar-accent)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .app:not([data-proar-accessible="true"]) .homeKpis button[data-proar-tone] strong{color:var(--field-text)!important}
+}
