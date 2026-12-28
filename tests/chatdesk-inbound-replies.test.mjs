@@ -1,4 +1,5 @@
 import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
+import {prospectFolderReply} from "../lib/chatdesk-prospect-reply.ts";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
 import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
@@ -53,6 +54,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},refreshInboundCustomerMatch,
     after:callback=>pushCallbacks.push(callback),
+    prospectFolderReply,recordProspectFolderReply:async()=>{throw Error("Fixture has no verified prospecting folder; CRM must not be changed.");},
     notifyInboxInbound:async(id,events)=>{assert.equal(id,tenant);for(const event of events)assert.ok(chats.get(event.phone)?.messages.some(m=>m.direction==="in"&&m.id===event.id));pushBatches.push(events.map(e=>e.id));if(failPush)throw Error("Push unavailable");return "accepted";},
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
