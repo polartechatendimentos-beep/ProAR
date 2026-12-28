@@ -29,7 +29,7 @@ test("agenda manual independe da interpretação e revisão mantém nome telefon
  const file=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  const quick=file("components/QuickScheduleAssistant.tsx"),page=file("app/page.tsx"),draftSource=file("lib/order-create-draft.ts");
  assert.match(quick,/Preencher sem IA/);assert.match(quick,/Telefone \/ WhatsApp \(opcional\)/);assert.match(quick,/updateAppointment\(\{date:/);assert.match(quick,/updateIdentity/);
- assert.match(page,/pendingCustomer:quickCustomerDraft/);assert.match(page,/setQuickCustomerDraft\(field.pendingCustomer\)/);
+ assert.match(page,/pendingCustomer:quickCustomerDraft/);assert.match(page,/setQuickCustomerDraft\(\{\.\.\.field\.pendingCustomer,organizationType:field\.pendingCustomer\.organizationType\}\)/);
  assert.match(page,/prepareInlineOrderCustomer\(data.inlineCustomer,customerRecords,data.creationRequestId/);
  assert.match(page,/receipt.customers.some\(row=>row.id===inlineCreated.id\)/);
  assert.match(page,/if\(inlineCreated\)throw new Error\("Cliente e OS não foram confirmados/);
