@@ -1,4 +1,5 @@
 import {displayChatMessage} from "@/lib/chatdesk-local";
+import {directoryNamesForVisibleChats} from "@/lib/chatdesk-directory-name-store";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import { createHash, randomUUID } from "node:crypto";
 import { autoClosePlan, autoDistributionPlan, automationActor } from "@/lib/chatdesk-auto-distribution";
@@ -39,7 +40,8 @@ export async function GET(request: NextRequest) {
     if (phone) {
       const chat = await readChat(access.companyId, phone);
       if (!chat || !canReadChat(access.actor, chat)) return reply({ error: "Atendimento indisponível para este usuário." }, 404);
-      const { pendingDeliveryReceipts: _pending, ...visibleChat } = chat;
+      const [namedChat]=await directoryNamesForVisibleChats(access,[chat]);
+      const { pendingDeliveryReceipts: _pending, ...visibleChat } = namedChat;
       return reply({ chat: { ...visibleChat, messages:chat.messages.map(displayChatMessage), requests: [] }, assistant: localTriage(chat.messages.filter(message => message.direction === "in").at(-1)?.text || ""), orderDraft: localOrderDraft(chat) });
     }
     const offset = Number(request.nextUrl.searchParams.get("offset") || 0);
@@ -59,7 +61,7 @@ export async function GET(request: NextRequest) {
       if (changed) queue = await listChats(access.companyId, access.actor, offset);
     }
     const history = access.actor.admin ? await evolutionSendHistory(access.companyId) : [];
-    return reply({ ...queue, actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
+    return reply({ ...queue, items:await directoryNamesForVisibleChats(access,queue.items), actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
   } catch { return reply({ error: "Não foi possível carregar a central. Confira a sessão e a base da empresa." }, 503); }
 }
 export async function POST(request: NextRequest) {

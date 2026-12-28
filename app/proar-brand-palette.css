@@ -150,3 +150,5 @@ html:not([data-proar-sidebar-compact="true"]) .app-shell .sidebar .nav-group but
     border-color:color-mix(in srgb,var(--dash-accent) 45%,transparent)!important;
   }
 }
+
+
