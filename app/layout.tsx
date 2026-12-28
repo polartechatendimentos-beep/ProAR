@@ -18,6 +18,7 @@ import "./visual-priority-system.css";
 import "./proar-brand-palette.css";
 import "./proar-density.css";
 import "./proar-operation-colors.css";
+import "./proar-client-names.css";
 import "./proar-quick-guide.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
