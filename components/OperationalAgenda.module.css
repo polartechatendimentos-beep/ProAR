@@ -543,6 +543,69 @@
  }
 }
 
+/* Functional accents for operational Agenda actions and card details.
+   Scoped to this module; no change to the system background or status meanings. */
+@media (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="start"]{--agenda-action-accent:#0f766e}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="route"]{--agenda-action-accent:#92400e}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="whatsapp"]{--agenda-action-accent:#166534}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="address"]{--agenda-action-accent:#92400e}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="navigate"]{--agenda-action-accent:#475569}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="today"]{--agenda-action-accent:#1d4ed8}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="filter"]{--agenda-action-accent:#6d28d9}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="book"]{--agenda-action-accent:#0e7490}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="start"]{--agenda-action-accent:#5eead4}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="route"]{--agenda-action-accent:#fbbf24}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="whatsapp"]{--agenda-action-accent:#4ade80}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="address"]{--agenda-action-accent:#fbbf24}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="navigate"]{--agenda-action-accent:#a8c3dc}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="today"]{--agenda-action-accent:#60a5fa}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="filter"]{--agenda-action-accent:#c4b5fd}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda [data-agenda-action="book"]{--agenda-action-accent:#67e8f9}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(a,button)[data-agenda-action]{
+   color:var(--agenda-action-accent)!important;
+   background:color-mix(in srgb,var(--agenda-action-accent) 13%,var(--ux-card,#fff))!important;
+   border:1px solid color-mix(in srgb,var(--agenda-action-accent) 60%,var(--ux-border,#a8bcd1))!important;
+   font-weight:700!important;text-decoration:none;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(a,button)[data-agenda-action]:hover:not(:disabled){
+   background:color-mix(in srgb,var(--agenda-action-accent) 23%,var(--ux-card,#fff))!important;
+   border-color:var(--agenda-action-accent)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda button[data-agenda-action="book"]:not(:disabled){
+   color:#fff!important;background:#0e7490!important;border-color:#0e7490!important;
+ }
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda button[data-agenda-action="book"]:not(:disabled){
+   color:#062330!important;background:#67e8f9!important;border-color:#67e8f9!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda button[data-agenda-action]:disabled{opacity:.5!important;cursor:not-allowed}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(a,button)[data-agenda-action]:focus-visible{outline:2px solid var(--agenda-action-accent)!important;outline-offset:2px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tomorrowConfirm{border-left:4px solid #8b5cf6}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tomorrowConfirm summary b{display:flex;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.25}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tomorrowConfirm summary b svg{color:#8b5cf6;flex:none}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tomorrowCount{display:inline-flex;min-width:21px;height:21px;align-items:center;justify-content:center;border-radius:999px;padding:2px 6px;background:#ede9fe;color:#5b21b6!important;font-size:11px!important;font-weight:800}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventIdentity{display:flex!important;flex-direction:column;align-items:flex-start!important;width:100%;gap:4px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventClient{display:block;width:100%;text-align:left!important;line-height:1.24}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .timeChip{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:7px;background:#e0f2fe!important;color:#075985!important;border:1px solid #7dd3fc;font-variant-numeric:tabular-nums;font-weight:800}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .timeChip.timeMissing{background:#fef3c7!important;color:#854d0e!important;border-color:#fbbf24}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventOrderRef{color:#5b21b6!important;background:#ede9fe!important;border:1px solid #c4b5fd;border-radius:6px;padding:3px 6px;font-weight:700;line-height:1.15}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventMeta .eventTechnician{padding:3px 7px;border-radius:9px;border:1px solid #c4b5fd;background:#ede9fe!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventMeta .eventTechnician .technicianBadge{color:#5b21b6!important}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .timeChip{background:#0b4056!important;color:#bae6fd!important;border-color:#38bdf8}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .timeChip.timeMissing{background:#45300b!important;color:#fde68a!important;border-color:#f59e0b}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventOrderRef{color:#ddd6fe!important;background:#32224b!important;border-color:#8b5cf6}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventMeta .eventTechnician{background:#2c2241!important;border-color:#8b5cf6}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventMeta .eventTechnician .technicianBadge{color:#ddd6fe!important}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .tomorrowCount{background:#3c2461;color:#e9d5ff!important;border:1px solid #a78bfa}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .mobileOverview summary{display:flex;align-items:center;gap:6px;cursor:pointer}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .mobileOverview summary svg{color:#8b5cf6;flex:none}
+ @media(max-width:700px){
+   :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .quickCardActions{gap:5px}
+   :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .quickCardActions :is(a,button)[data-agenda-action]{flex:1 1 auto;min-height:42px;justify-content:center}
+   :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .eventMeta{gap:5px;flex-wrap:wrap}
+ }
+}
+
 /* Desktop density: reduce the upper chrome, not the events, colors or TV mode.
    Keep touch layouts and high-contrast accessibility unchanged. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
