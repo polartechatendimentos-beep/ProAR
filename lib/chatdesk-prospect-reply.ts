@@ -1,3 +1,4 @@
+import {isPolartech,isDedicatedProspectNumber} from "./proar-whatsapp-purpose.ts";
 import type {ChatConversation,ChatMessage} from "./chatdesk-local.ts";
 import type {ProspectState} from "./chatdesk-prospect-plans.ts";
 import {applyPipelineCommand,defaultPipeline,pipelineBlocked} from "./chatdesk-prospect-pipeline.ts";
@@ -7,10 +8,11 @@ const visible=(m:ChatMessage)=>!m.hiddenLocally&&!m.editedAt&&!(m.remoteAction?.
 /** Only a direct quote of the known, accepted folder identifies the campaign;
  * proximity or the same phone alone is not attribution. */
 export function prospectFolderReply(chat:ChatConversation,companyId:string,accountNumber:string,eventId:string):ProspectReplyEvidence|null{
- if(chat.companyId!==companyId||chat.channelId||!accountNumber)return null;
+ const channel=chat.channelId??"principal";
+ if(chat.companyId!==companyId||!accountNumber||(isPolartech(companyId)?!isDedicatedProspectNumber(companyId,accountNumber):channel!=="principal"))return null;
  const inbound=chat.messages.find(m=>m.direction==="in"&&m.id===eventId);
- if(!inbound||!inbound.replyToId||!visible(inbound)||inbound.origin?.channel!=="principal"||inbound.origin.accountNumber!==accountNumber||!inbound.origin.instance)return null;
- const candidates=chat.messages.filter(m=>m.direction==="out"&&m.prospectFolder&&m.providerMessageId===inbound.replyToId&&m.status==="accepted"&&m.deliveryStatus!=="failed"&&visible(m)&&m.origin?.channel==="principal"&&m.origin.accountNumber===accountNumber&&m.origin.instance===inbound.origin?.instance);
+ if(!inbound||!inbound.replyToId||!visible(inbound)||inbound.origin?.channel!==channel||inbound.origin.accountNumber!==accountNumber||!inbound.origin.instance)return null;
+ const candidates=chat.messages.filter(m=>m.direction==="out"&&m.prospectFolder&&m.providerMessageId===inbound.replyToId&&m.status==="accepted"&&m.deliveryStatus!=="failed"&&visible(m)&&m.origin?.channel===channel&&m.origin.accountNumber===accountNumber&&m.origin.instance===inbound.origin?.instance);
  if(candidates.length!==1)return null;
  const folder=candidates[0],ref=folder.prospectFolder!,start=Date.parse(folder.at),end=Date.parse(inbound.at);
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<start||end-start>30*86400000||!ref.planId||!ref.leadId||!ref.planName)return null;
