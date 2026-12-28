@@ -6,6 +6,7 @@ import { evolutionConnection } from "./evolution-tenant";
 import { evolutionRequestWithConfig, sendEvolutionTextWithConfig } from "./proar-evolution";
 import { isWhatsAppContactBlocked } from "./whatsapp-channel-optout";
 import { extraEvolutionConfig } from "./evolution-extra-channel";
+import {isPolartech,polartechWhatsAppNumbers} from "./proar-whatsapp-purpose";
 import { verifiedWhatsAppOrigin, type WhatsAppOrigin } from "./whatsapp-account-origin";
 import { resolveVerifiedSender, verifiedSenderSource } from "./evolution-verified-sender";
 import {appointmentRecipientFingerprint} from "./proar-appointment-origin";
@@ -41,6 +42,8 @@ async function dispatchJob(companyId: string, sourceId: string, to: string, text
   // to the verified physical account without changing the existing job ID.
   const appointment=sourceId.startsWith("appointment:")||Boolean(appointmentSourceId);
   if(appointment&&!origin){origin=await verifiedWhatsAppOrigin(config,"principal");if(!origin.accountNumber||!/^[1-9]\d{9,14}$/.test(to))return {status:"blocked-origin"};config=await resolveOrigin(companyId,origin);if(!config)return {status:"blocked-origin"};}
+  // General ERP jobs may not silently use the dedicated prospecting number.
+  if(isPolartech(companyId)){const sender=await verifiedWhatsAppOrigin(config,origin?.channel??"principal");if(sender.accountNumber!==polartechWhatsAppNumbers.general)return {status:"blocked-origin"};}
   const state = await evolutionRequestWithConfig(config, "instance/connectionState");
   if (state.instance?.state !== "open") return { status: "disconnected" };
   const db = await resolveTenantDb(companyId);
@@ -66,6 +69,7 @@ async function dispatchJob(companyId: string, sourceId: string, to: string, text
       config=await resolveOrigin(companyId,origin);
       allowed=Boolean(config)&&!await isWhatsAppContactBlocked(companyId,to);
     }
+    if(allowed&&config&&isPolartech(companyId)){const sender=await verifiedWhatsAppOrigin(config,origin?.channel??"principal");allowed=sender.accountNumber===polartechWhatsAppNumbers.general;}
   }catch(error){if(!origin)throw error;allowed=false;}
   if (!allowed||!config) {
     const blocked = await databaseFetch(`${endpoint}?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", headers: tenantHeaders(db.key),
