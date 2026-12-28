@@ -1,4 +1,5 @@
 import {displayChatMessage} from "@/lib/chatdesk-local";
+import {directoryNamesForVisibleChats} from "@/lib/chatdesk-directory-name-store";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
 import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
 import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
@@ -54,14 +55,15 @@ export async function GET(request:NextRequest,context:Context){
       if(!validPhone(phone))return reply({error:"Telefone inválido."},400);
       const chat=await readChat(access.companyId,phone,channel);
       if(!chat||!canReadChat(access.actor,chat))return reply({error:"Atendimento indisponível."},404);
-      const {pendingDeliveryReceipts:_pending,...visible}=chat;
+      const [namedChat]=await directoryNamesForVisibleChats(access,[chat]);
+      const {pendingDeliveryReceipts:_pending,...visible}=namedChat;
       const canManage=access.actor.admin||access.actor.writeSectors.includes(chat.sector);
       return reply({chat:{...visible,messages:chat.messages.map(displayChatMessage),requests:[]},canManage,canMarkAnswered:canMarkChatAnswered(access.actor,chat,Date.now()),canReply:!chat.optOut&&chat.messages.some(message=>message.direction==="in")&&canManage&&(access.actor.admin||!chat.assignee||chat.assignee===access.actor.username)});
     }
     const offset=Number(request.nextUrl.searchParams.get("offset")||0);
     if(!Number.isSafeInteger(offset)||offset<0||offset>100000)return reply({error:"Página inválida."},400);
     const queue=await listFullVisibleChats(access.companyId,access.actor,offset,50,channel);
-    return reply({...queue,items:queue.items.map(chatQueueSummary)});
+    return reply({...queue,items:await directoryNamesForVisibleChats(access,queue.items.map(chatQueueSummary))});
   }catch{return reply({error:"Não foi possível consultar este canal de WhatsApp."},503);}
 }
 export async function POST(request:NextRequest,context:Context){
