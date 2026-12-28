@@ -3,7 +3,7 @@ import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
 import {unresolvedEvolutionMessages} from "../lib/chatdesk-events.ts";
 import {isMarketingRefusal,revokeMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
-import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
+import {authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho} from "../lib/chatdesk-automatic-hold.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
@@ -66,7 +66,7 @@ test("actual profile store and event handler keep two companies and one identica
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
   unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,hasLegacyWhatsAppHistory,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance}),preserveUnresolvedMessages:async()=>{},
   chatSettings:store.chatSettings,localTriage,isMarketingRefusal,revokeMarketingConsent,matchChatAutomation,eventReplyPlan,pilotReplyPlan,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
-  companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,
+  companyProfileFaq,configuredChatDepartment,configuredChatGreeting,applyChatDeliveryReceipt,completeChatSend,authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho,
   recordAppointmentReply:async()=>false,changeChat:async(company,to,change)=>{const key=company+":"+to,old=chats.get(key)||null,next=change(old);if(next)chats.set(key,next);return {chat:next||old,changed:Boolean(next)};},
   dispatchEvolutionJob:async(company,_key,to,text,authorize)=>{if(authorize&&!await authorize())return {status:"blocked-context"};outbound.push({company,to,text});return {status:"accepted",messageId:"fake-"+company};},
  });
