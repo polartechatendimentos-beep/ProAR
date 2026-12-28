@@ -1,4 +1,7 @@
 import {parseEvolutionReactions} from "@/lib/chatdesk-events";
+import {isDedicatedProspectNumber} from "@/lib/proar-whatsapp-purpose";
+import {prospectFolderReply} from "@/lib/chatdesk-prospect-reply";
+import {recordProspectFolderReply} from "@/lib/chatdesk-prospect-reply-store";
 import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
@@ -67,7 +70,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
       }
     }
-    const pilotSettings=process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot?await chatSettings(companyId):null;
+    const pilotSettings=!isDedicatedProspectNumber(companyId,origin.accountNumber)&&process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true"&&profile.assistantPilot?await chatSettings(companyId):null;
     for(const event of inbound){
       const result=await changeChat(companyId,event.phone,current=>{
       if(!originMatchesChat(current,origin))return null;
@@ -85,6 +88,8 @@ export async function POST(request:NextRequest,context:{params:Promise<{companyI
         await preserveUnresolvedMessages(companyId,channel,origin.instance,[{id:event.id,direction:"in",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldInbound++;
       }else if(origin.accountNumber){
         await refreshInboundCustomerMatch(companyId,event.phone,origin,event.id,result.chat,channel);
+        if(result.chat&&prospectFolderReply(result.chat,companyId,origin.accountNumber,event.id)?.interest)try{after(async()=>{try{await recordProspectFolderReply(companyId,event.phone,origin.accountNumber!,event.id,channel);}catch{console.warn("prospect-reply: crm_not_confirmed");}});}catch{/* no fallback */}
+        if(isDedicatedProspectNumber(companyId,origin.accountNumber))continue;
         if(pilotSettings&&profile.assistantPilot&&!event.mediaKind&&result.changed)try{after(async()=>{try{const command=parseAppointmentReply(event.text);let appointmentHandled:boolean|undefined;if(command){appointmentHandled=false;try{appointmentHandled=await recordAppointmentReply(companyId,event,origin);}catch{/* no success claim */}}await replyOnAdditionalPilot(companyId,event.phone,event.id,origin,appointmentHandled);}catch{console.warn("additional-pilot: outcome_not_confirmed");}});}catch{/* no fallback send */}
         if(!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: channel_command_not_confirmed");}});}catch{/* no fallback send */}
       }

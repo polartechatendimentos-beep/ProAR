@@ -8,6 +8,7 @@ import {additionalWhatsAppChannels} from "@/lib/whatsapp-channel-identity";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {tenantHeaders} from "@/lib/tenant-rest";
 import {commitJsonState} from "@/lib/state-commit";
+import {generalInboxNumber,purposeLabel,prospectAccountFor,isDedicatedProspectNumber} from "@/lib/proar-whatsapp-purpose";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 const labelKey=(companyId:string)=>"whatsapp-account-labels:"+createHash("sha256").update(companyId).digest("hex");
@@ -37,7 +38,7 @@ export async function GET(request:NextRequest){
  const access=chatAccess(request);if(!access)return reply({error:"Acesso negado."},403);
  try{
   const [accounts,stored]=await Promise.all([realAccounts(access.companyId),labels(access.companyId)]);
-  return reply({accounts:accounts.map(a=>({...a,label:a.accountNumber?stored.previous?.names[a.accountNumber]:undefined})),defaultAccountNumber:stored.previous?.defaultAccountNumber});
+  return reply({accounts:accounts.map(a=>({...a,label:purposeLabel(access.companyId,a.accountNumber)||(a.accountNumber?stored.previous?.names[a.accountNumber]:undefined)})),defaultAccountNumber:generalInboxNumber(access.companyId,stored.previous?.defaultAccountNumber),prospectAccount:prospectAccountFor(access.companyId,accounts)});
  }catch{return reply({error:"Não foi possível confirmar os números."},503);}
 }
 export async function POST(request:NextRequest){
@@ -47,6 +48,7 @@ export async function POST(request:NextRequest){
   const body=JSON.parse(raw);
   const number=body?.accountNumber,label=typeof body?.label==="string"?body.label.trim():"";
   if(typeof number!=="string"||!/^[1-9]\d{9,14}$/.test(number)||!label||label.length>40||/[\u0000-\u001f\u007f]/.test(label))return reply({error:"Informe um nome válido."},400);
+  if(body.makeDefault===true&&isDedicatedProspectNumber(access.companyId,number))return reply({error:"O número de Prospecção não pode substituir o Geral."},409);
   const accounts=await realAccounts(access.companyId);
   if(accounts.filter(a=>a.accountNumber===number).length!==1)return reply({error:"Número de origem não confirmado. Atualize a conexão."},409);
   const {db,id,previous}=await labels(access.companyId);

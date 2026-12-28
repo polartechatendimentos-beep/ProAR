@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import {latestProspectFolderReply} from "@/lib/chatdesk-prospect-reply";
 import {attendanceHandoffDraft} from "@/lib/proar-ia-handoff";
 import type {ChatConversation} from "@/lib/chatdesk-local";
 import {attendanceSupervision,type SupervisionState} from "@/lib/proar-attendance-supervision";
@@ -25,8 +26,10 @@ export function AttendanceSupervision({chat,companyId,accountNumber,channel,admi
   try{const r=await fetch("/api/atendimento/ia-relay-recovery",{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({action,phone:chat.phone,channel,accountNumber,reference:owner.reference,revision:chat.revision,...(action==="close_uncertain"?{acknowledgeUncertain:true,reason:closureReason.trim()}:{})})});const d=await r.json();if(!r.ok)throw Error(d.error||"Operação não confirmada.");setRecoveryNotice(d.message);onChanged?.();}catch(error){setRecoveryNotice(error instanceof Error?error.message:"Operação não confirmada.");}finally{setRecoveryBusy(false);}
  };
  const data=attendanceSupervision(chat,companyId,channel,accountNumber),[label,color]=labels[data.state];
+ const campaign=latestProspectFolderReply(chat,companyId,accountNumber);
  return <section className={styles.routingReview} aria-label="Supervisão da IA" style={{borderLeft:"3px solid "+color}}>
   <small>SUPERVISÃO DA IA</small><strong style={{color}}>{label}</strong><p>{data.reason}</p>
+  {campaign&&<p><b>Retorno ao folder:</b> {campaign.planName} · {campaign.interest?"Interesse explícito identificado; confira o funil comercial.":"Resposta citada; sem interesse comercial confirmado."}</p>}
   {data.pendingQuestion&&<p><b>Pergunta pendente:</b> {data.pendingQuestion}</p>}
   <p><b>Próximo passo:</b> {data.next}</p>
   {chat.followUpTask?.agendaWaitlist&&<details><summary>Lista de espera de agendamento</summary><p>{chat.followUpTask.note}</p>{chat.followUpTask.waitlistCheck&&<small style={{color:chat.followUpTask.waitlistCheck.status==="available"?"#10b981":"#f59e0b"}}>Conferido em {timestamp(chat.followUpTask.waitlistCheck.checkedAt)}. Nenhuma reserva automática.</small>}{chat.followUpTask.waitlistOfferId&&<small role="status">Aviso único: {chat.followUpTask.waitlistOfferOutcome==="accepted"?"aceito pelo WhatsApp, aguarda cliente":chat.followUpTask.waitlistOfferOutcome==="blocked"?"bloqueado":chat.followUpTask.waitlistOfferOutcome==="unknown"?"envio sem confirmação; conferir sem reenviar":"em conferência; não reenviar" }.</small>}</details>}

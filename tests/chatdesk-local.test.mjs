@@ -1,3 +1,4 @@
+import {isDedicatedProspectNumber,isPolartech,polartechWhatsAppNumbers} from "../lib/proar-whatsapp-purpose.ts";
 import {cancelObsoleteQuoteReview} from "../lib/proar-crm-review-task.ts";
 import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
@@ -85,6 +86,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
  const phone='5517999990000',now=Date.now(),activatedAt=new Date(now-60000).toISOString();
  let current=null,sends=[],settings={botEnabled:true,botActivatedAt:activatedAt,botTestPhone:'',companyName:'Teste',greeting:'',flows:[]};
  const webhook=runInNewContext(code+'\nPOST',{
+  isDedicatedProspectNumber,
   NextResponse:{json:(body,options={})=>({body,status:options.status??200})},validChatWebhookToken:()=>true,requiredSecret:()=> 's'.repeat(32),
   process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:'true'}},Date,JSON,structuredClone,assertActiveWhatsAppCompany:async()=>{},
   evolutionConnection:async()=>({config:{instance:'instance'}}),parseEvolutionInbound:body=>body.events,parseEvolutionOutbound:()=>[],parseEvolutionDelivery:()=>[],

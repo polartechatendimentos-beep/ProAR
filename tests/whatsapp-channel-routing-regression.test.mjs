@@ -11,6 +11,8 @@ import {originMatchesChat} from "../lib/whatsapp-account-origin.ts";
 import {applyChatDeliveryReceipt} from "../lib/chatdesk-delivery.ts";
 import {localTriage} from "../lib/chatdesk-local.ts";
 import {attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer} from "../lib/proar-inbound-customer.ts";
+import {isDedicatedProspectNumber} from "../lib/proar-whatsapp-purpose.ts";
+import {prospectFolderReply} from "../lib/chatdesk-prospect-reply.ts";
 import {isMarketingRefusal} from "../lib/chatdesk-marketing-consent.ts";
 test("same customer and message id on two channels stay isolated, including a re-pair and ambiguous outgoing event",async()=>{
  const company="fixture",phone="5517999990000",secret="fixture-secret".repeat(4);
@@ -26,7 +28,7 @@ test("same customer and message id on two channels stay isolated, including a re
   requireSecret:()=>secret,requiredSecret:()=>secret,assertActiveWhatsAppCompany:async id=>assert.equal(id,company),extraEvolutionConfig:(_,ch)=>({instance:"instance-"+ch}),
   originMatchesChat,verifiedWhatsAppOrigin:async(config,channel)=>({instance:config.instance,channel,accountNumber:owner}),
   preserveUnresolvedMessages:async(c,channel,instance,events)=>held.push(...events.map(event=>({c,channel,instance,event}))),
-  readChannelProfile:async()=>({department:"Geral"}),localTriage,isMarketingRefusal,applyChatDeliveryReceipt,structuredClone,
+  readChannelProfile:async()=>({department:"Geral"}),isDedicatedProspectNumber,prospectFolderReply,recordProspectFolderReply:async()=>{throw Error("Unexpected prospect CRM write.");},localTriage,isMarketingRefusal,applyChatDeliveryReceipt,structuredClone,
   changeChat:async(c,to,fn,ch)=>{assert.equal(c,company);const key=ch+":"+to,prior=store.get(key)||null,next=fn(prior);if(next)store.set(key,next);return {chat:next||prior,changed:Boolean(next)};}
  });
  const send=async(ch,body,tokenCh=ch)=>process({headers:new Headers({"x-proar-webhook-secret":chatWebhookToken(additionalChannelScope(company,tokenCh),secret)}),text:async()=>JSON.stringify(body)},{params:Promise.resolve({companyId:company,channel:ch})});
