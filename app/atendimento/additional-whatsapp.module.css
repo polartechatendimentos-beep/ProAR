@@ -241,3 +241,12 @@
   border-color:color-mix(in srgb,var(--extra-amber) 58%,var(--line))!important;
  }
 }
+
+/* Atendente vê primeiro o cliente, as quatro ações essenciais e o histórico. */
+.root .thread>header{gap:4px;padding:7px 10px!important}
+.root .threadActions{gap:4px}
+.root .threadIdentity>div>small{margin-top:1px;line-height:1.2}
+.root .nestedTools{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-block:6px 2px}
+.root .nestedTools .moreActions{min-width:0;max-width:100%}
+.root .thread .messages{flex:1 1 230px;min-height:180px}
+@media(max-width:760px){.root .thread>header{gap:5px}.root .thread .messages{min-height:220px;max-height:60dvh}.root .threadActions>button,.root .threadActions>details>summary{min-height:44px!important}}
