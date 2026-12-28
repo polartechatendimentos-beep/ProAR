@@ -1,4 +1,4 @@
-import type {ProspectLead,ProspectPlan} from "./chatdesk-prospect-plans.ts";
+import type {ProspectLead,ProspectPlan,ProspectState} from "./chatdesk-prospect-plans.ts";
 import {canPrepareSdr} from "./chatdesk-prospect-sdr.ts";
 import type {BroadcastAudienceRecord} from "./chatdesk-broadcast-draft.ts";
 import {broadcastAudiencePreview} from "./chatdesk-broadcast-draft.ts";
@@ -55,4 +55,13 @@ export function previewProspectCampaign(plan:ProspectPlan,blocks:ProspectBlock[]
   }
   return {id:l.id,name:l.name,channel,status};
  });
+}
+
+/** Revalidação pontual para folder: cadastro revisado, destinatário exato, bloqueios e consentimento. */
+export function prospectFolderAllowed(state:ProspectState,companyId:string,planId:string,leadId:string,phone:string,revision:number,record:BroadcastAudienceRecord|null,now:number){
+ if(state.companyId!==companyId||state.revision!==revision||!record||record.companyId!==companyId||record.phone!==phone)return false;
+ const plan=state.plans.find(p=>p.id===planId),lead=plan?.leads.find(l=>l.id===leadId);
+ if(!plan||!lead||lead.contact?.phone!==phone||lead.sdrDraft?.channel!=="whatsapp")return false;
+ const blocks=accumulateProspectBlocks(state.blocks||[],state.plans.flatMap(p=>p.leads),"verificação",new Date(now).toISOString());
+ return previewProspectCampaign(plan,blocks,companyId,new Map([[phone,record]]),now).some(row=>row.id===leadId&&row.status==="whatsapp_consentido");
 }
