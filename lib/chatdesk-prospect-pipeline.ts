@@ -106,3 +106,29 @@ export function pipelineAgendaView(state:ProspectState,today:string){
  const counts=Object.fromEntries(pipelineAgendaBuckets.map(bucket=>[bucket,rows.filter(r=>r.bucket===bucket).length])) as Record<PipelineAgendaBucket,number>;
  return {today,nextSeven,revision:state.revision,rows,counts,suspended};
 }
+
+export type PipelineIndicatorCounts={records:number;eligible:number;qualified:number;open:number;proposals:number;overdue:number;won:number;lost:number;excluded:number};
+export type PipelineIndicatorRow=PipelineIndicatorCounts&{closed:number;winRate:number|null;name:string;planId?:string;segment:string;plans:number};
+const emptyIndicators=():PipelineIndicatorCounts=>({records:0,eligible:0,qualified:0,open:0,proposals:0,overdue:0,won:0,lost:0,excluded:0});
+const addIndicators=(a:PipelineIndicatorCounts,b:PipelineIndicatorCounts):PipelineIndicatorCounts=>({records:a.records+b.records,eligible:a.eligible+b.eligible,qualified:a.qualified+b.qualified,open:a.open+b.open,proposals:a.proposals+b.proposals,overdue:a.overdue+b.overdue,won:a.won+b.won,lost:a.lost+b.lost,excluded:a.excluded+b.excluded});
+function indicatorRow(counts:PipelineIndicatorCounts,name:string,segment:string,plans:number,planId?:string):PipelineIndicatorRow{
+ const closed=counts.won+counts.lost;
+ return {...counts,closed,winRate:closed?Math.round(1000*counts.won/closed)/10:null,name,segment,plans,...(planId?{planId}:{})};
+}
+/** Fotografia da carteira atual. Contagem por registro de pesquisa, não cliente único ou receita. */
+export function pipelineIndicatorView(state:ProspectState,today:string){
+ const plans:PipelineIndicatorRow[]=[];
+ const groups=new Map<string,{name:string;counts:PipelineIndicatorCounts;plans:number}>();
+ let total=emptyIndicators();
+ for(const plan of state.plans){
+  const view=pipelineView(state,plan.id,today);
+  const rows=view.rows.filter(row=>!row.blocked),closed=rows.filter(row=>row.history.length>0);
+  const counts:PipelineIndicatorCounts={records:view.rows.length,eligible:rows.length,qualified:rows.filter(r=>r.qualified).length,open:view.metrics.open,proposals:rows.filter(r=>r.fields.stage==="proposta").length,overdue:view.metrics.overdue,won:closed.filter(r=>r.fields.stage==="ganho").length,lost:closed.filter(r=>r.fields.stage==="perdido").length,excluded:view.metrics.blocked};
+  plans.push(indicatorRow(counts,plan.name,plan.segment,1,plan.id));total=addIndicators(total,counts);
+  const key=plan.segment.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim().replace(/\s+/g," ");
+  const group=groups.get(key)||{name:plan.segment,counts:emptyIndicators(),plans:0};
+  groups.set(key,{...group,counts:addIndicators(group.counts,counts),plans:group.plans+1});
+ }
+ const segments=[...groups.values()].map(group=>indicatorRow(group.counts,group.name,group.name,group.plans));
+ return {today,revision:state.revision,total:indicatorRow(total,"Total da carteira","Todos",plans.length),plans,segments};
+}
