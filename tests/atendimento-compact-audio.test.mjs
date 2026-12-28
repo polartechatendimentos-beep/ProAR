@@ -30,3 +30,14 @@ test("customer uppercase is presentational and applied to OS and mobile",()=>{
  assert.match(css,/text-transform:uppercase/);
  assert.doesNotMatch(css,/textarea|\.messages|\binput\b/);
 });
+
+test("attachment preserves its identity across identical polls and cannot load indefinitely",()=>{
+ const view=source("app/atendimento/WhatsAppAttachment.tsx"),extra=source("app/atendimento/AdditionalWhatsAppInbox.tsx");
+ assert.match(view,/memo\(function StableWhatsAppAttachment/);
+ assert.match(view,/previous\.companyId===next\.companyId&&previous\.phone===next\.phone&&previous\.channel===next\.channel/);
+ assert.match(view,/JSON\.stringify\(previous\.message\)===JSON\.stringify\(next\.message\)/);
+ assert.match(extra,/setThread\(previous=>previous&&JSON\.stringify\(previous\)===JSON\.stringify\(result\)\?previous:result\)/);
+ assert.match(view,/controller\.abort\(\);playRequested\.current=false;setBusy\(false\);setError/);
+ assert.match(view,/window\.clearTimeout\(timeout\)/);
+ assert.match(view,/if\(!blob\.size\)throw new Error/);
+});
