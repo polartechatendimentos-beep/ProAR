@@ -10,8 +10,8 @@ import prospect from "./prospect.module.css";
 import {ProspectFolderResults} from "./ProspectFolderResults";
 const labels:Record<ReviewStatus,string>={bloqueado:"Bloqueado / recusa",fora_raio:"Fora do raio",nao_qualificado:"Não qualificado",sem_rascunho:"Sem abordagem SDR",canal_desativado:"Canal desativado",canal_nao_revisado:"Canal não revisado",duplicado:"Canal duplicado",email_pendente:"E-mail: base legal e bloqueios a verificar",whatsapp_pendente:"WhatsApp: autorização não confirmada",whatsapp_consentido:"WhatsApp: consentimento registrado"};
 type Recipient={id:string;name:string;phone:string};
-type Snapshot={rows:ReviewRow[];folderRecipients?:Recipient[];checkedAt:string;revision:number;planName:string;complete:boolean;checkedPhones:number;totalPhones:number;blockCount:number;mode:"review-only"};
-export function ProspectCampaignReview({companyId,operator,principalNumber,planId,planName,onClose}:{companyId:string;operator:string;principalNumber:string;planId:string;planName:string;onClose:()=>void}){
+type Snapshot={rows:ReviewRow[];folderRecipients?:Recipient[];sender?:{channel:"principal"|"2"|"3"|"4";accountNumber:string};checkedAt:string;revision:number;planName:string;complete:boolean;checkedPhones:number;totalPhones:number;blockCount:number;mode:"review-only"};
+export function ProspectCampaignReview({companyId,operator,planId,planName,onClose}:{companyId:string;operator:string;principalNumber:string;planId:string;planName:string;onClose:()=>void}){
  const [result,setResult]=useState<Snapshot|null>(null);
  const [resultsOpen,setResultsOpen]=useState(false);
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[filter,setFilter]=useState("todos");
@@ -42,11 +42,11 @@ export function ProspectCampaignReview({companyId,operator,principalNumber,planI
  }
  function toggleRecipient(id:string){setSelected(old=>old.includes(id)?old.filter(item=>item!==id):[...old,id]);}
  async function sendSelected(recipient:Recipient){
-  if(!folder||!result||!principalNumber||!selected.includes(recipient.id)||outcomes[recipient.id]||sendLock.current||busy||folderBusy||!caption.includes(optOutText)||caption.length>maxWhatsAppCaption)return;
-  if(!window.confirm("Enviar o folder de prospecção para "+recipient.name+" (+"+recipient.phone+") pelo WhatsApp +"+principalNumber+"? O consentimento será revalidado antes do envio."))return;
+  if(!folder||!result||!result.sender?.accountNumber||!selected.includes(recipient.id)||outcomes[recipient.id]||sendLock.current||busy||folderBusy||!caption.includes(optOutText)||caption.length>maxWhatsAppCaption)return;
+  if(!window.confirm("Enviar o folder de prospecção para "+recipient.name+" (+"+recipient.phone+") pelo WhatsApp de prospecção +"+result.sender.accountNumber+"? O consentimento será revalidado antes do envio."))return;
   sendLock.current=true;setSendingId(recipient.id);setFolderNotice("");
   try{
-   const data=new FormData();data.set("file",folder.file);data.set("caption",caption);data.set("phone",recipient.phone);data.set("channel","principal");data.set("expectedAccountNumber",principalNumber);data.set("requestId",crypto.randomUUID());data.set("prospectPlanId",planId);data.set("prospectLeadId",recipient.id);data.set("prospectRevision",String(result.revision));
+   const data=new FormData();data.set("file",folder.file);data.set("caption",caption);data.set("phone",recipient.phone);data.set("channel",result.sender.channel);data.set("expectedAccountNumber",result.sender.accountNumber);data.set("requestId",crypto.randomUUID());data.set("prospectPlanId",planId);data.set("prospectLeadId",recipient.id);data.set("prospectRevision",String(result.revision));
    const response=await fetch("/api/atendimento/midia",{method:"POST",headers:{"X-Proar-Company-ID":companyId},body:data});
    const json=await response.json();
    const label=response.ok&&json.folderStatus==="accepted"?"Aceito pelo WhatsApp":json.folderStatus==="already_registered"?"Já registrado":json.folderStatus==="blocked"?"Bloqueado":"Sem confirmação";
@@ -83,14 +83,14 @@ export function ProspectCampaignReview({companyId,operator,principalNumber,planI
    <div className={prospect.tableWrap}><table><thead><tr><th>Selecionar</th><th>Empresa</th><th>Canal planejado</th><th>Resultado da revisão</th></tr></thead><tbody>{visible.map(row=><tr key={row.id}><td><input type="checkbox" aria-label={"Selecionar empresa "+row.name} checked={selected.includes(row.id)} disabled={!recipientById.has(row.id)||Boolean(outcomes[row.id])||Boolean(sendingId)} onChange={()=>toggleRecipient(row.id)}/></td><td>{row.name}</td><td>{row.channel==="email"?"E-mail":row.channel==="whatsapp"?"WhatsApp":"—"}</td><td>{labels[row.status]}{outcomes[row.id]&&<small> · {outcomes[row.id].label}</small>}</td></tr>)}</tbody></table></div>
    <fieldset className={prospect.waImage}>
     <legend><ImagePlus size={17}/> Folder de prospecção (WhatsApp)</legend>
-    <p>Selecione a arte da pesquisa e as empresas com autorização confirmada. O envio é individual, pela caixa principal confirmada, sem disparo em massa.</p>
+    <p>Selecione a arte da pesquisa e as empresas com autorização confirmada. O envio é individual, pelo número dedicado à prospecção, sem disparo em massa.</p>
     <label>Carregar folder JPG ou PNG até 4 MB<input aria-label="Carregar folder de prospecção" type="file" accept={whatsappImageAccept} disabled={folderBusy||busy||Boolean(sendingId)} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void saveFolder(file);}}/></label>
     {folder&&<div className={prospect.waImagePreview}>{/* eslint-disable-next-line @next/next/no-img-element -- prévia de imagem local */}<img src={folder.url} alt="Prévia do folder de prospecção"/><small>{folder.file.name}</small></div>}
     {!folder&&!folderBusy&&<p>Nenhum folder válido neste aparelho.</p>}
     <label>Legenda com opção de recusa<textarea rows={3} maxLength={maxWhatsAppCaption} value={caption} disabled={Boolean(sendingId)} onChange={e=>setCaption(e.target.value)}/></label>
-    <p>Origem: {principalNumber?"+"+principalNumber:"WhatsApp principal não confirmado"} · {selected.length} empresa(s) selecionada(s).</p>
+    <p>Origem: {result.sender?.accountNumber?"+"+result.sender.accountNumber+" · Prospecção":"WhatsApp de prospecção não confirmado"} · {selected.length} empresa(s) selecionada(s).</p>
     <div className={prospect.actions}><button type="button" disabled={Boolean(sendingId)||!recipients.length} onClick={()=>setSelected(recipients.filter(r=>visible.some(row=>row.id===r.id)&&!outcomes[r.id]).map(r=>r.id))}>Selecionar autorizadas desta lista</button><button type="button" disabled={Boolean(sendingId)||!selected.length} onClick={()=>setSelected([])}>Limpar seleção</button></div>
-    {recipients.filter(r=>selected.includes(r.id)||outcomes[r.id]).map(r=><article className={prospect.portfolioRow} key={r.id}><div><strong>{r.name}</strong><small>+{r.phone}</small></div>{outcomes[r.id]?<p role="status">{outcomes[r.id].label}: {outcomes[r.id].message}</p>:<button type="button" disabled={!folder||folderBusy||!principalNumber||!caption.includes(optOutText)||Boolean(sendingId)||busy} onClick={()=>void sendSelected(r)}><Send size={15}/> {sendingId===r.id?"Enviando…":"Enviar folder"}</button>}</article>)}
+    {recipients.filter(r=>selected.includes(r.id)||outcomes[r.id]).map(r=><article className={prospect.portfolioRow} key={r.id}><div><strong>{r.name}</strong><small>+{r.phone}</small></div>{outcomes[r.id]?<p role="status">{outcomes[r.id].label}: {outcomes[r.id].message}</p>:<button type="button" disabled={!folder||folderBusy||!result.sender?.accountNumber||!caption.includes(optOutText)||Boolean(sendingId)||busy} onClick={()=>void sendSelected(r)}><Send size={15}/> {sendingId===r.id?"Enviando…":"Enviar folder"}</button>}</article>)}
     {folderNotice&&<p role="status">{folderNotice}</p>}
    </fieldset>
    {!visible.length&&<p>Nenhuma empresa nesta visão.</p>}
