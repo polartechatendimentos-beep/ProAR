@@ -117,3 +117,46 @@
 @media(max-width:760px){.workbenchNav :is(a,button),.moreResults,.savedResearch summary{min-height:44px}.root .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .root .contactOption{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--muted);line-height:1.35;padding:5px 0}.root .contactOption input{flex:none;width:16px!important;height:16px!important;min-height:0!important}
+
+/* Fila comercial consultiva, compacta e legível em ambos os temas. */
+.root .triageHeader{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.triageHeader strong{font-size:14px;color:var(--ink)}.triageHeader small{font-size:11px;color:var(--muted)}
+.root .triageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:6px;margin:0 0 10px}
+.root .triageGrid button{display:grid;gap:4px;text-align:start;align-items:start;justify-content:stretch;min-width:0;min-height:58px;padding:8px;border:1px solid var(--line);border-inline-start:3px solid var(--triage-color,#38bdf8);border-radius:8px;background:var(--surface-soft);white-space:normal;color:var(--ink)}
+.root .triageGrid button[aria-pressed=true]{outline:2px solid var(--triage-color,#38bdf8);outline-offset:-2px}
+.triageGrid button span{display:flex;gap:6px;align-items:center}.triageGrid button strong{font-size:19px;line-height:1.2;font-variant-numeric:tabular-nums}.triageGrid button small{font-size:11px;line-height:1.25;color:var(--muted)}
+.root :is(.triageGrid button,.nextAction)[data-tone=amber]{--triage-color:#f59e0b}
+.root :is(.triageGrid button,.nextAction)[data-tone=blue]{--triage-color:#38bdf8}
+.root :is(.triageGrid button,.nextAction)[data-tone=purple]{--triage-color:#8b5cf6}
+.root :is(.triageGrid button,.nextAction)[data-tone=green]{--triage-color:#10b981}
+.root :is(.triageGrid button,.nextAction)[data-tone=red]{--triage-color:#ef4444}
+.root .nextAction{display:inline-block;font-size:11px;line-height:1.3;margin-top:5px;padding:3px 6px;max-width:100%;border:1px solid var(--line);border-inline-start:3px solid var(--triage-color,#38bdf8);border-radius:5px;color:var(--ink);background:var(--surface-soft);white-space:normal}
+@media(max-width:560px){.root .triageGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.root .triageGrid button{min-height:68px}}
+
+/* Carteira comercial da biblioteca: compacta e sem tabelas largas no mobile. */
+.root .portfolioCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:6px;margin:8px 0}
+.root .portfolioCards button{display:grid;justify-items:start;min-width:0;gap:3px;text-align:start;white-space:normal;padding:8px;background:var(--surface-soft);border:1px solid var(--line);border-inline-start:3px solid var(--portfolio-color,#64748b);border-radius:8px;color:var(--ink)}
+.root .portfolioCards button[aria-pressed=true]{outline:2px solid var(--portfolio-color,#64748b);outline-offset:-2px}.portfolioCards strong{font-size:19px;font-variant-numeric:tabular-nums}.portfolioCards small{font-size:11px;line-height:1.3;color:var(--muted)}
+.root .portfolioTools{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.portfolioTools label{flex:1 1 220px;min-width:0}.portfolioTools button{min-height:35px}
+.portfolioRows{display:grid;gap:6px;margin:6px 0}.root .portfolioRow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}.portfolioRow strong,.portfolioRow small{display:block;overflow-wrap:anywhere;line-height:1.3}.portfolioRow strong{font-size:13px}.portfolioRow small{font-size:11px;color:var(--muted);margin-top:3px}
+.portfolioBadges{display:flex;flex-wrap:wrap;gap:4px;min-width:0}.portfolioBadges span{display:inline-block;font-size:11px;line-height:1.3;padding:3px 5px;border:1px solid var(--line);border-inline-start:3px solid var(--portfolio-color,#64748b);border-radius:5px;background:var(--surface-soft);color:var(--ink);max-width:100%;overflow-wrap:anywhere}
+.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=blue]{--portfolio-color:#38bdf8}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=amber]{--portfolio-color:#f59e0b}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=green]{--portfolio-color:#10b981}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=red]{--portfolio-color:#ef4444}.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=neutral]{--portfolio-color:#64748b}
+@media(max-width:760px){.root .portfolioRow{grid-template-columns:minmax(0,1fr) auto}.portfolioRow>div:first-child{grid-column:1/-1}.portfolioRow button{min-height:44px}.root .portfolioCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.root .followupAgenda{display:grid;gap:7px;min-width:0}
+.root .followupAgenda>button{justify-self:start;min-height:36px}
+.root .followupAgenda p{margin:3px 0;line-height:1.35}
+.root :is(.portfolioCards button,.portfolioBadges span)[data-tone=purple]{--portfolio-color:#8b5cf6}
+@media(max-width:760px){.root .followupAgenda>button{min-height:44px}}
+
+.root .indicatorGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));gap:5px;min-width:0}
+.indicatorGrid>div{min-width:0;display:grid;gap:3px;padding:7px;background:var(--surface-soft);border:1px solid var(--line);border-inline-start:3px solid var(--portfolio-color,#64748b);border-radius:7px;color:var(--ink)}
+.indicatorGrid strong{font-size:17px;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}.indicatorGrid small{font-size:10px;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+.indicatorGrid [data-tone=blue]{--portfolio-color:#38bdf8}.indicatorGrid [data-tone=green]{--portfolio-color:#10b981}.indicatorGrid [data-tone=red]{--portfolio-color:#ef4444}.indicatorGrid [data-tone=purple]{--portfolio-color:#8b5cf6}.indicatorGrid [data-tone=neutral]{--portfolio-color:#64748b}
+.indicatorRows{display:grid;gap:7px}.root .indicatorRow{display:grid;gap:7px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}.indicatorRow header{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap}.indicatorRow header strong,.indicatorRow header small{display:block;overflow-wrap:anywhere}.indicatorRow header strong{font-size:14px}.indicatorRow header small{font-size:11px;color:var(--muted);margin-top:3px}
+.root .workbenchNav button[aria-pressed=true]{outline:2px solid #38bdf8;outline-offset:-2px}
+@media(max-width:560px){.root .indicatorGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.indicatorGrid strong{font-size:15px}.indicatorRow header button{min-height:44px}}
+
+.root .taskCheckbox{display:flex!important;align-items:center;gap:5px;min-width:0;white-space:normal;font-size:11px;color:var(--muted)}
+.root .taskCheckbox input{width:18px!important;height:18px!important;min-height:0!important;flex:none}
+@media(max-width:760px){.root .taskCheckbox{min-height:44px}}

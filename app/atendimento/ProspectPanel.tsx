@@ -11,7 +11,7 @@ import { ProspectContactEditor } from "./ProspectContactEditor";
 import { ProspectSdrEditor } from "./ProspectSdrEditor";
 import {canPrepareSdr,sdrServices,type SdrDraft} from "@/lib/chatdesk-prospect-sdr";
 import {clinicCampaignCity,clinicCampaignDraft,clinicCampaignEnabled,clinicCampaignRadius,clinicCampaignService,type ClinicSegment} from "@/lib/chatdesk-prospect-clinics";
-import {prospectQuickDraft,prospectWorkbenchCounts,prospectWorkbenchMatches,prospectHasContact,prospectWorkbenchCsv,fillPendingProspectContact,type ProspectDataFilter,type ProspectQuickSegment} from "@/lib/chatdesk-prospect-workbench";
+import {prospectQuickDraft,prospectWorkbenchCounts,prospectWorkbenchMatches,prospectHasContact,prospectWorkbenchCsv,fillPendingProspectContact,prospectTriage,prospectTriageOptions,type ProspectTriageKey,type ProspectDataFilter,type ProspectQuickSegment} from "@/lib/chatdesk-prospect-workbench";
 import { contactReadiness, type ProspectContact } from "@/lib/chatdesk-prospect-contact";
 import { prospectPriority, type ProspectLead as Lead, type ProspectPlan } from "@/lib/chatdesk-prospect-plans";
 const emptyLead = { name: "", city: "", distance: "", source: "" };
@@ -20,7 +20,7 @@ function safeLeadSource(raw:string){
   try{const url=new URL(raw);return (url.protocol==="https:"||url.protocol==="http:")&&!url.username&&!url.password?url:null;}catch{return null;}
 }
 const statusLabels = { revisar: "A revisar", qualificado: "Qualificado", descartado: "Descartado" };
-export function ProspectPanel({ companyId, operator, companyName, onCampaigns }: { companyId:string; operator:string; companyName: string; onCampaigns: () => void }) {
+export function ProspectPanel({ companyId, operator, companyName, principalNumber, onCampaigns }: { companyId:string; operator:string; companyName: string; principalNumber: string; onCampaigns: () => void }) {
   const [cadencesOpen,setCadencesOpen]=useState(false);
   const [segment, setSegment] = useState("Clínicas odontológicas");
   const [city, setCity] = useState("Mirassol - SP");
@@ -41,6 +41,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
   const [contactFilter,setContactFilter]=useState("todos");
   const [leadQuery,setLeadQuery]=useState("");
   const [dataFilter,setDataFilter]=useState<ProspectDataFilter>("todos");
+  const [triageFilter,setTriageFilter]=useState<ProspectTriageKey|"todos">("todos");
   const pageSize=20;
   const [leadLimit,setLeadLimit]=useState(pageSize);
   const [searchBusy,setSearchBusy]=useState(false);
@@ -52,6 +53,8 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
   const valid = Boolean(segment.trim() && city.trim() && (email || whatsapp) && Number.isInteger(radius) && radius >= 10 && radius <= 250);
   const eligible = leads.filter(l => l.distance <= radius);
   const counts=prospectWorkbenchCounts(eligible);
+  const triage=prospectTriage(leads,{email,whatsapp});
+  const triageCount=(key:ProspectTriageKey)=>eligible.filter(lead=>triage.get(lead.id)?.bucket===key).length;
   const reviewed=eligible.filter(l=>l.contact?.review==="revisado").length;
   const blocked=eligible.filter(l=>l.contact?.review==="nao_contatar").length;
   const editingLead=leads.find(l=>l.id===editingId);
@@ -59,7 +62,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
   const editorOpen=Boolean(editingLead||sdrLead);
   useEffect(()=>{if(editorOpen)editorAnchor.current?.focus();},[editorOpen,editingId,sdrId]);
   const draftCount=eligible.filter(l=>l.sdrDraft).length;
-  const visible = eligible.filter(l => (filter === "todos" || l.status === filter)&&(contactFilter==="todos"||(l.contact?.review||"pendente")===contactFilter)&&prospectWorkbenchMatches(l,leadQuery,dataFilter)).sort((a,b)=>sort==="prioridade"?prospectPriority(b).score-prospectPriority(a).score||a.distance-b.distance:a.distance-b.distance);
+  const visible = eligible.filter(l => (filter === "todos" || l.status === filter)&&(contactFilter==="todos"||(l.contact?.review||"pendente")===contactFilter)&&prospectWorkbenchMatches(l,leadQuery,dataFilter)&&(triageFilter==="todos"||triage.get(l.id)?.bucket===triageFilter)).sort((a,b)=>sort==="prioridade"?prospectPriority(b).score-prospectPriority(a).score||a.distance-b.distance:a.distance-b.distance);
   const researchUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(segment.trim() + " em " + city.trim());
 
   async function searchCompanies(){
@@ -88,12 +91,12 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
     }catch(error){if(!controller.signal.aborted)setFeedback(error instanceof Error?error.message:"Falha na consulta.");}
     finally{if(!controller.signal.aborted)setSearchBusy(false);}
   }
-  function loadPlan(plan:ProspectPlan){
-    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setLeadLimit(pageSize);
+  function loadPlan(plan:ProspectPlan,focusLead?:string){
+    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery(focusLead||"");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment(plan.segment);setCity(plan.city);setRadius(plan.radius);setService(plan.service);setLimit(plan.limit);setEmail(plan.email);setWhatsapp(plan.whatsapp);setDraft(plan.draft);setLeads(plan.leads);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function newPlan(){
-    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setLeadLimit(pageSize);
+    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment("Clínicas odontológicas");setCity("Mirassol - SP");setRadius(60);setService(services[0]);setLimit(100);setEmail(true);setWhatsapp(true);setDraft("");setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function startClinic(selected:ClinicSegment){
@@ -103,7 +106,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
   }
   function startSegment(selected:ProspectQuickSegment){
     const next=prospectQuickDraft(companyName,selected);
-    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setLeadLimit(pageSize);
+    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment(selected);setService(next.service);setDraft(next.draft);setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("Público e abordagem preparados. Confira a região e busque empresas; nenhum contato foi realizado.");
   }
   function applyContact(contact:ProspectContact){
@@ -159,7 +162,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
     </div>
     <nav className={prospect.workbenchNav} aria-label="Áreas da prospecção"><a href="#prospect-pesquisas">Pesquisas</a><a href="#prospect-radar">Radar comercial</a><a href="#prospect-resultados">Empresas</a><a href="#prospect-abordagem">Abordagem</a><button type="button" onClick={onCampaigns}>Campanhas</button></nav>
     <details className={styles.panel} onToggle={event=>setCadencesOpen(event.currentTarget.open)}><summary>Cadências de prospecção</summary>{cadencesOpen&&<ProspectCadences key={companyId} companyId={companyId}/>}</details>
-    <ProspectLibrary companyId={companyId} operator={operator} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
+    <ProspectLibrary companyId={companyId} operator={operator} principalNumber={principalNumber} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
     <div className={prospect.columns}>
       <section id="prospect-radar" className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
@@ -198,20 +201,22 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
         <button type="submit" disabled={!valid||searchBusy}><Plus size={16}/> Adicionar</button>
       </form>
       <p>Dados públicos para conferir: <strong>{counts.withData}</strong> · Revisão pendente: <strong>{counts.pending}</strong> · Contatos revisados: <strong>{reviewed}</strong> · Não contatar nesta pesquisa: <strong>{blocked}</strong>. Abordagens individuais: <strong>{draftCount}</strong>. Dados revisados não são autorização de marketing.</p>
+      <div className={prospect.triageHeader}><strong>Fila de trabalho</strong><small>Selecione uma etapa para ver as empresas. Alertas são locais à pesquisa; não concedem consentimento.</small></div>
+      <div className={prospect.triageGrid} role="group" aria-label="Filtrar pela próxima ação comercial">{prospectTriageOptions.map(option=><button key={option.key} type="button" aria-pressed={triageFilter===option.key} data-tone={option.tone} onClick={()=>{setTriageFilter(triageFilter===option.key?"todos":option.key);setLeadQuery("");setDataFilter("todos");setFilter("todos");setContactFilter("todos");setLeadLimit(pageSize);}}><span><strong>{triageCount(option.key)}</strong><small>{option.label}</small></span><small>{option.hint}</small></button>)}</div>
       <div className={prospect.listTools}><label>Buscar empresa ou município<input type="search" value={leadQuery} placeholder="Nome, cidade ou contato comercial" onChange={e=>{setLeadQuery(e.target.value);setLeadLimit(pageSize);}}/></label><label>Dados comerciais<select value={dataFilter} onChange={e=>{setDataFilter(e.target.value as ProspectDataFilter);setLeadLimit(pageSize);}}><option value="todos">Todos</option><option value="comDados">Com site, telefone ou e-mail</option><option value="semDados">Sem dados de contato</option><option value="comTelefone">Com telefone</option><option value="comEmail">Com e-mail</option></select></label><label>Filtrar<select value={filter} onChange={e=>{setFilter(e.target.value);setLeadLimit(pageSize);}}><option value="todos">Todas</option>{Object.entries(statusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Revisão de contatos<select value={contactFilter} onChange={e=>{setContactFilter(e.target.value);setLeadLimit(pageSize);}}><option value="todos">Todas</option><option value="pendente">Pendentes</option><option value="revisado">Revisados</option><option value="nao_contatar">Não contatar</option></select></label><label>Ordenar<select value={sort} onChange={e=>{setSort(e.target.value);setLeadLimit(pageSize);}}><option value="distancia">Proximidade</option><option value="prioridade">Prioridade comercial</option></select></label><button type="button" disabled={!valid||searchBusy||editorOpen} onClick={downloadPlan}><Download size={16}/> Exportar rascunho</button><button type="button" disabled={!visible.length||searchBusy||editorOpen} onClick={downloadLeadCsv}><Download size={16}/> Exportar para Excel</button></div>
       {leads.length > eligible.length && <p>{leads.length-eligible.length} empresa(s) fora do raio atual, excluídas desta visão e da exportação.</p>}
-      <div className={prospect.resultsStatus}><strong aria-live="polite">{Math.min(visible.length,leadLimit)} de {visible.length} resultado(s)</strong>{(leadQuery||dataFilter!=="todos"||filter!=="todos"||contactFilter!=="todos")&&<button type="button" onClick={()=>{setLeadQuery("");setDataFilter("todos");setFilter("todos");setContactFilter("todos");setLeadLimit(pageSize);}}>Limpar filtros</button>}</div>
+      <div className={prospect.resultsStatus}><strong aria-live="polite">{Math.min(visible.length,leadLimit)} de {visible.length} resultado(s)</strong>{(leadQuery||dataFilter!=="todos"||filter!=="todos"||contactFilter!=="todos"||triageFilter!=="todos")&&<button type="button" onClick={()=>{setLeadQuery("");setDataFilter("todos");setFilter("todos");setContactFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);}}>Limpar filtros</button>}</div>
       {visible.length ? <div className={prospect.tableWrap}><table className={prospect.leadTable} role="table" aria-label="Empresas em prospecção">
         <thead role="rowgroup"><tr role="row"><th role="columnheader">Empresa</th><th role="columnheader">Qualificação</th><th role="columnheader">Prioridade</th><th role="columnheader">Ficha comercial</th><th role="columnheader">Abordagem</th><th role="columnheader">Origem</th><th role="columnheader">Ação</th></tr></thead>
         <tbody role="rowgroup">{visible.slice(0,leadLimit).map(l=>{
-          const priority=prospectPriority(l),source=safeLeadSource(l.source);
+          const priority=prospectPriority(l),source=safeLeadSource(l.source),nextAction=triage.get(l.id);
           const reviewTone=l.contact?.review==="nao_contatar"?"blocked":l.contact?.review==="revisado"?"ready":"pending";
           return <tr role="row" key={l.id} data-qualification={l.status}>
-            <th scope="row" role="rowheader" className={prospect.leadIdentity}><strong>{l.name}</strong><small><MapPin size={13} aria-hidden="true"/>{l.city} · {l.distance} km</small></th>
+            <th scope="row" role="rowheader" className={prospect.leadIdentity}><strong>{l.name}</strong><small><MapPin size={13} aria-hidden="true"/>{l.city} · {l.distance} km</small>{nextAction&&<span className={prospect.nextAction} data-tone={prospectTriageOptions.find(o=>o.key===nextAction.bucket)?.tone} title={nextAction.reason}>{prospectTriageOptions.find(o=>o.key===nextAction.bucket)?.label}{nextAction.duplicate&&nextAction.bucket!=="duplicidade"?" · possível duplicidade":""}</span>}</th>
             <td role="cell" className={prospect.leadQualification}><span className={prospect.mobileFieldLabel}>Qualificação</span><select data-tone={l.status==="qualificado"?"ready":l.status==="descartado"?"neutral":"pending"} aria-label={"Qualificação de "+l.name} value={l.status} disabled={editorOpen} onChange={e=>{const status=e.target.value as Lead["status"];setLeads(old=>old.map(item=>item.id===l.id?{...item,status,...(status!=="qualificado"?{sdrDraft:undefined}:{})}:item));}}>{Object.entries(statusLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></td>
             <td role="cell" className={prospect.leadPriority}><strong className={prospect.leadPill} data-tone={priority.label==="Alta"?"ready":priority.label==="Média"?"blue":priority.label==="Não contatar"?"blocked":"neutral"} aria-label={"Prioridade "+priority.label+", "+priority.score+" de 100"}>{priority.label} · {priority.score}/100</strong></td>
             <td role="cell" className={prospect.leadReview}><span className={prospect.leadPill} data-tone={reviewTone}>{contactReadiness(l.contact)}</span>{prospectHasContact(l)&&<small className={prospect.contactIndicators}>{[l.contact?.website?"Site":null,l.contact?.phone?"Telefone":null,l.contact?.email?"E-mail":null].filter(Boolean).join(" · ")}</small>}<button type="button" className={prospect.reviewLeadButton} disabled={editorOpen} onClick={()=>setEditingId(l.id)}>Editar ficha</button></td>
-            <td role="cell" className={prospect.leadSdr}><button type="button" className={prospect.sdrLeadButton} disabled={editorOpen||!supported||!((email&&canPrepareSdr(l,"email"))||(whatsapp&&canPrepareSdr(l,"whatsapp")))} onClick={()=>setSdrId(l.id)}>{l.sdrDraft?"Rever abordagem":"Preparar abordagem"}</button><small>{l.sdrDraft?"Rascunho "+(l.sdrDraft.channel==="email"?"e-mail":"WhatsApp"):"Requer qualificação e canal revisado"}</small></td>
+            <td role="cell" className={prospect.leadSdr}><button type="button" className={prospect.sdrLeadButton} disabled={editorOpen||nextAction?.blocked||!supported||!((email&&canPrepareSdr(l,"email"))||(whatsapp&&canPrepareSdr(l,"whatsapp")))} onClick={()=>setSdrId(l.id)}>{l.sdrDraft?"Rever abordagem":"Preparar abordagem"}</button><small>{nextAction?.blocked?"Bloqueio identificado nesta pesquisa":l.sdrDraft?"Rascunho "+(l.sdrDraft.channel==="email"?"e-mail":"WhatsApp"):"Requer qualificação e canal revisado"}</small></td>
             <td role="cell" className={prospect.leadSource}>{source?<a href={source.href} target="_blank" rel="noopener noreferrer" aria-label={"Abrir fonte de "+l.name+" ("+source.hostname+")"} title={source.href}><ExternalLink size={14} aria-hidden="true"/> Abrir fonte</a>:<span title={l.source}>{l.source}</span>}</td>
             <td role="cell" className={prospect.leadRemove}><button type="button" disabled={editorOpen} aria-label={"Remover "+l.name} onClick={()=>setLeads(old=>old.filter(item=>item.id!==l.id))}><Trash2 size={16}/></button></td>
           </tr>;

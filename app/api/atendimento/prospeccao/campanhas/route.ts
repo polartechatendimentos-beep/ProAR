@@ -26,6 +26,10 @@ export async function GET(request:NextRequest){
    for(const {phone,chat} of batch)records.set(phone,chat?{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent}:null);
   }
   const rows=previewProspectCampaign(plan,blocks,access.companyId,records,checkedAt.getTime());
-  return reply({rows,checkedAt:checkedAt.toISOString(),revision:state.revision,planName:plan.name,complete:phones.length<=50,checkedPhones:selected.length,totalPhones:phones.length,blockCount:blocks.length,mode:"review-only"});
+  const folderRecipients=rows.filter(row=>row.status==="whatsapp_consentido").flatMap(row=>{
+   const phone=plan.leads.find(lead=>lead.id===row.id)?.contact?.phone;
+   return phone?[{id:row.id,name:row.name,phone}]:[];
+  });
+  return reply({rows,folderRecipients,checkedAt:checkedAt.toISOString(),revision:state.revision,planName:plan.name,complete:phones.length<=50,checkedPhones:selected.length,totalPhones:phones.length,blockCount:blocks.length,mode:"review-only"});
  }catch{return reply({error:"Não foi possível verificar o público e os bloqueios. Nenhum resultado de autorização foi confirmado."},503);}
 }

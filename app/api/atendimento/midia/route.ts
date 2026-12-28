@@ -17,21 +17,38 @@ import {authorizedFinancialArtifact} from "@/lib/proar-financial-artifact";
 import {authorizedOrderReceipt} from "@/lib/proar-attendance-order-artifact";
 import {hasPermission} from "@/lib/permissions";
 import {maxWhatsAppImageBytes} from "../../../../lib/chatdesk-whatsapp-image";
+import {readProspectState} from "@/lib/chatdesk-prospect-store";
+import {prospectFolderAllowed} from "@/lib/chatdesk-prospect-campaign";
+import {prospectFolderRequestId} from "@/lib/chatdesk-prospect-folder-id";
+import {broadcastAudiencePreview} from "@/lib/chatdesk-broadcast-draft";
+import {optOutText} from "@/lib/chatdesk-prospect-sdr";
 export const runtime="nodejs";
 export const maxDuration=60;
-const reply=(message:string,status:number)=>NextResponse.json({message},{status,headers:{"Cache-Control":"private,no-store"}});
+const reply=(message:string,status:number,folderStatus?:string)=>NextResponse.json({message,...(folderStatus?{folderStatus}:{})},{status,headers:{"Cache-Control":"private,no-store"}});
 export async function POST(req:NextRequest){
  const access=chatAccess(req);
  if(!access||req.headers.get("sec-fetch-site")!=="same-origin"||req.headers.get("origin")!==req.nextUrl.origin)return reply("Acesso negado.",403);
  const len=Number(req.headers.get("content-length"));
  if(!len||len>4200000)return reply("Selecione um arquivo de até 4 MB.",413);
  try{
-  const data=await req.formData(),file=data.get("file"),phone=String(data.get("phone")),requestId=String(data.get("requestId")),rawChannel=data.get("channel");
+  const data=await req.formData(),file=data.get("file"),phone=String(data.get("phone")),rawChannel=data.get("channel");
+  let requestId=String(data.get("requestId"));
   if(!(file instanceof File)||!file.size||file.size>maxWhatsAppImageBytes||!/^\d{10,15}$/.test(phone)||!(/^[a-f0-9-]{36}$/i.test(requestId)))return reply("Arquivo ou conversa inválida.",400);
   const channel=rawChannel===null||rawChannel==="principal"?undefined:additionalChannel(rawChannel);
   const kind=detectWhatsAppMedia(file.type,new Uint8Array(await file.slice(0,12).arrayBuffer()),file.size);
   if(!kind)return reply("Formato de arquivo inválido. Use JPG, PNG, MP3, OGG, WEBM, MP4 ou PDF.",400);
   let caption:string;try{caption=mediaCaption(data.get("caption"),kind);}catch(error){return reply((error as Error).message,400);}
+  const rawPlan=data.get("prospectPlanId"),rawLead=data.get("prospectLeadId"),rawRevision=data.get("prospectRevision");
+  const prospectMode=rawPlan!==null||rawLead!==null||rawRevision!==null;
+  const folder=prospectMode?{planId:String(rawPlan),leadId:String(rawLead),revision:Number(rawRevision)}:null;
+  if(folder&&(!access.actor.admin||rawChannel!=="principal"||channel||kind!=="foto"||data.get("artifactProof")!==null||typeof rawPlan!=="string"||!/^([0-9a-f-]{36})$/i.test(rawPlan)||typeof rawLead!=="string"||!rawLead.trim()||typeof rawRevision!=="string"||!/^\d+$/.test(rawRevision)||!Number.isSafeInteger(folder.revision)||!caption.includes(optOutText)))return reply("Reveja o folder, o destinatário e a instrução de recusa.",400,"blocked");
+  if(folder)requestId=prospectFolderRequestId(access.companyId,phone,new Uint8Array(await file.arrayBuffer()));
+  const folderAllowed=async (chat:Awaited<ReturnType<typeof readChat>>)=>{
+   if(!folder)return true;
+   if(!chat)return false;
+   const {state}=await readProspectState(access.companyId);
+   return prospectFolderAllowed(state,access.companyId,folder.planId,folder.leadId,phone,folder.revision,{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent},Date.now());
+  };
   await assertActiveWhatsAppCompany(access.companyId);
   const config=channel?extraEvolutionConfig(access.companyId,channel):(await evolutionConnection(access.companyId))?.config;
   if(!config)return reply("Conecte o WhatsApp deste número.",409);
@@ -39,6 +56,7 @@ export async function POST(req:NextRequest){
   if(!before||!canReadChat(access.actor,before)||(!access.actor.admin&&!access.actor.writeSectors.includes(before.sector)))return reply("Atendimento indisponível.",403);
   if(channel&&!before.messages.some(message=>message.direction==="in"))return reply("Este canal permite responder somente a conversas recebidas.",409);
   if(before.optOut||await isWhatsAppContactBlocked(access.companyId,phone))return reply("O cliente solicitou a interrupção de mensagens.",409);
+  if(folder&&!await folderAllowed(before))return reply("Consentimento ou pesquisa mudou. Confira o público novamente.",409,"blocked");
   const state=await evolutionRequestWithConfig(config,"instance/connectionState");
   if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
@@ -58,16 +76,18 @@ export async function POST(req:NextRequest){
   const name=safeMediaFilename(file.name,kind);
   const saved=await changeChat(access.companyId,phone,chat=>{
    if(!chat||artifact&&chat.revision!==artifact.chatRevision||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
+   if(folder){if(broadcastAudiencePreview(access.companyId,[{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent}],Date.now(),true).eligible!==1)throw Error("Consentimento não confirmado.");if(chat.messages.some(message=>message.id===requestId))return null;}
    const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
    const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;
    return result.chat;
   },channel);
-  if(!saved.changed)return reply("Solicitação já registrada. Confira o histórico.",200);
+  if(!saved.changed)return reply("Solicitação já registrada. Confira o histórico.",200,folder?"already_registered":undefined);
   let id:string|undefined,status="unknown";
   try{
    const latest=await readChat(access.companyId,phone,channel),currentOrigin=await verifiedWhatsAppOrigin(config,channel??"principal");
    if(!latest||!canReadChat(access.actor,latest)||(!access.actor.admin&&(!access.actor.writeSectors.includes(latest.sector)||latest.assignee!==access.actor.username))||latest.optOut||await isWhatsAppContactBlocked(access.companyId,phone)||currentOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(latest,currentOrigin))status="blocked-context";
+   else if(folder&&!await folderAllowed(latest))status="blocked-context";
    else if(artifact&&!await (async()=>{
     if(!verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"))||latest.messages.findLast(m=>m.direction==="in")?.id!==artifact.eventId)return false;
     const {state:erp}=await loadAutonomousState(access.companyId);if(erp._revision!==artifact.stateRevision)return false;
@@ -88,6 +108,6 @@ export async function POST(req:NextRequest){
    if(duplicate)next.messages=next.messages.filter(message=>message!==duplicate).map(message=>message.id===requestId?{...message,deliveryStatus:duplicate.deliveryStatus||message.deliveryStatus}:message);
    return next;
   },channel);
-  return reply(id?"Arquivo aceito pelo WhatsApp.":status==="blocked-context"?"Envio bloqueado. Confira número e permissões.":"Envio sem confirmação. Confira o histórico antes de repetir.",id?200:status==="blocked-context"?409:502);
+  return reply(id?"Arquivo aceito pelo WhatsApp.":status==="blocked-context"?"Envio bloqueado. Confira número e permissões.":"Envio sem confirmação. Confira o histórico antes de repetir.",id?200:status==="blocked-context"?409:502,folder?(id?"accepted":status==="blocked-context"?"blocked":"uncertain"):undefined);
  }catch{return reply("Não foi possível confirmar o envio. Confira a conversa e suas permissões.",409);}
 }
