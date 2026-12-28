@@ -114,6 +114,33 @@
 .templateLibrary>summary span{font-variant-numeric:tabular-nums;font-size:11px}
 @media(max-width:760px){.templateLibrary>summary,.automationScope>a{min-height:44px}}
 
+/* Mesmos acentos da carteira de OS, preservando o tema da automação. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .moduleNav a {
+  --nav-tone:var(--auto-purple);
+  background:color-mix(in srgb,var(--nav-tone) 13%,var(--auto-card));
+  border-color:color-mix(in srgb,var(--nav-tone) 40%,var(--auto-line));
+  color:var(--auto-text);box-shadow:inset 0 -2px color-mix(in srgb,var(--nav-tone) 65%,transparent);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .moduleNav a:is([href="/automacoes/minhas-tarefas"],[href="/automacoes/certidoes"]){--nav-tone:var(--auto-warn)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .moduleNav a:is([href="/automacoes/contratos"],[href="/automacoes/relacionamento"]){--nav-tone:var(--auto-good)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .moduleNav a:is([href="/automacoes/gestao"],[href="/automacoes/ged"]){--nav-tone:var(--auto-accent)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .moduleNav a:hover {
+  background:color-mix(in srgb,var(--nav-tone) 23%,var(--auto-card));border-color:var(--nav-tone);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .step[data-tone] {
+  --step-tone:var(--auto-accent);
+  background:linear-gradient(140deg,color-mix(in srgb,var(--step-tone) 11%,var(--auto-surface)),var(--auto-surface));
+  border-color:color-mix(in srgb,var(--step-tone) 40%,var(--auto-line));border-inline-start-color:var(--step-tone);
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .step[data-tone="violet"]{--step-tone:var(--auto-purple)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .step[data-tone="green"]{--step-tone:var(--auto-good)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .step[data-tone] h3 svg{color:var(--step-tone)}
+ :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .flow[aria-pressed=true] {
+  background:color-mix(in srgb,var(--auto-purple) 15%,var(--auto-card));border-color:var(--auto-purple);box-shadow:inset 3px 0 var(--auto-purple);
+ }
+}
+
 /* Same administrative cadence in Automation 360, excluding touch and high-contrast. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .shell{
@@ -151,3 +178,5 @@
 @media screen and (pointer:coarse) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,button){min-height:var(--proar-density-touch,44px)!important}
 }
+
+
