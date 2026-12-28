@@ -4,8 +4,9 @@ import {AudioLines,CheckCircle2,LoaderCircle,MapPin,Mic,MicOff,Phone,UserRound,W
 import {normalizeScheduleText,rankScheduleCustomers,type CustomerCandidate,type QuickScheduleCustomer} from "@/lib/quick-schedule-matching";
 import {isQuickClientName,parseQuickSchedule,type QuickFields,type QuickSlot} from "@/lib/quick-schedule-local";
 import type {OrderScheduleSeed} from "@/lib/order-workspace-state";
+import {validAgendaDate} from "@/lib/agenda-calendar";
 type Extracted=Omit<QuickFields,"appointment">&{appointment:Omit<QuickFields["appointment"],"technician"|"service">&{technician:string|null;service:string|null}};
-type Props={initialText?:string;customers:QuickScheduleCustomer[];technicians:string[];onCreate:(seed:OrderScheduleSeed)=>void;existingOrder?:(requestKey:string)=>{id:string;open:()=>void}|undefined};
+type Props={initialText?:string;referenceDate?:string;customers:QuickScheduleCustomer[];technicians:string[];onCreate:(seed:OrderScheduleSeed)=>void;existingOrder?:(requestKey:string)=>{id:string;open:()=>void}|undefined};
 type SpeechAlternative={transcript:string};type SpeechResult=ArrayLike<SpeechAlternative>&{isFinal?:boolean};type SpeechEvent={resultIndex:number;results:ArrayLike<SpeechResult>};
 type SpeechRecognizer={lang:string;interimResults:boolean;continuous:boolean;onresult:((event:SpeechEvent)=>void)|null;onerror:((event:{error?:string})=>void)|null;onend:(()=>void)|null;start:()=>void;stop:()=>void;abort:()=>void};
 type SpeechConstructor=new()=>SpeechRecognizer;
@@ -25,7 +26,7 @@ const rankExtracted=(fields:Extracted,customers:QuickScheduleCustomer[])=>{
  return [...ranked,...companies.filter(item=>!ranked.some(match=>match.customer.id===item.customer.id))].slice(0,10);
 };
 const buildAddress=(fields:Extracted["address"])=>[fields.street,fields.number,fields.complement,fields.neighborhood,[fields.city,fields.state].filter(Boolean).join(" - "),fields.zipCode].map(value=>value?.trim()).filter(Boolean).join(", ");
-export function QuickScheduleAssistant({initialText="",customers,technicians,onCreate,existingOrder}:Props){
+export function QuickScheduleAssistant({initialText="",referenceDate,customers,technicians,onCreate,existingOrder}:Props){
  const [text,setText]=useState(initialText.slice(0,3000)),[busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [nameReviewed,setNameReviewed]=useState(false);
  const [fields,setFields]=useState<Extracted|null>(null),[candidates,setCandidates]=useState<CustomerCandidate[]>([]),[selectedId,setSelectedId]=useState(""),[homonymChoice,setHomonymChoice]=useState<"same"|"new"|null>(null);
@@ -62,8 +63,9 @@ export function QuickScheduleAssistant({initialText="",customers,technicians,onC
   finally{setBusy(false)}
  };
  const manual=()=>{
-  setError("");setNotice("Preencha os dados diretamente. A disponibilidade será conferida ao revisar a OS.");setSlots([]);setSlot(null);setChecked(false);setRegisteredAddress(false);setHomonymChoice(null);setNameReviewed(true);setRequestKey(crypto.randomUUID());
+  setError("");setNotice("Preencha os dados diretamente. A disponibilidade será conferida ao revisar a OS.");setSlots([]);setSlot(null);setChecked(false);setRegisteredAddress(false);setHomonymChoice(null);setNameReviewed(true);setRequestKey(fields&&requestKey?requestKey:crypto.randomUUID());
   let extracted:Extracted;try{extracted=fields||parseQuickSchedule(text).fields;}catch{extracted=parseQuickSchedule("").fields;}
+  if(!fields&&!text.trim()&&referenceDate&&validAgendaDate(referenceDate)){extracted={...extracted,appointment:{...extracted.appointment,date:referenceDate}};setNotice("Data da agenda preenchida para revisão. Confirme horário e técnico antes de salvar.");}
   const ranked=rankExtracted(extracted,customers);setFields(extracted);setCandidates(ranked);setSelectedId("");
  };
  const updateIdentity=(next:Extracted)=>{setFields(next);setCandidates(rankExtracted(next,customers));setSelectedId("");setHomonymChoice(null);setRegisteredAddress(false);setError("");};
