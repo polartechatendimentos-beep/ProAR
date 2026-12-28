@@ -5055,7 +5055,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     setSelectedCatalogIds(field.selectedCatalogIds);
     setCatalogQuantities(field.catalogQuantities);
 
-    if(field.pendingCustomer){setQuickCustomerDraft(field.pendingCustomer);setQuickCustomerOpen(true);}else setQuickCustomerOpen(false);
+    if(field.pendingCustomer){setQuickCustomerDraft({...field.pendingCustomer,organizationType:field.pendingCustomer.organizationType});setQuickCustomerOpen(true);}else setQuickCustomerOpen(false);
     setAwaitingDraftChoice(false);setDraftNotice("saved");
   };
   const discardOrderFormDraft=()=>{
