@@ -6,7 +6,7 @@ import {assertActiveWhatsAppCompany,evolutionConnection} from "../../../../lib/e
 import {extraEvolutionConfig} from "../../../../lib/evolution-extra-channel";
 import {additionalChannel} from "../../../../lib/whatsapp-channel-identity";
 import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed} from "../../../../lib/whatsapp-account-origin";
-import {isWhatsAppContactBlocked} from "../../../../lib/whatsapp-channel-optout";
+import {isWhatsAppContactBlocked,isWhatsAppMarketingBlocked} from "../../../../lib/whatsapp-channel-optout";
 import {evolutionRequestWithConfig} from "../../../../lib/proar-evolution";
 import {detectWhatsAppMedia,mediaCaption,safeMediaFilename,whatsAppMediaPayload} from "../../../../lib/chatdesk-whatsapp-media";
 import {verifyAttendanceArtifact,artifactHash} from "@/lib/proar-attendance-artifact-proof";
@@ -18,6 +18,7 @@ import {authorizedOrderReceipt} from "@/lib/proar-attendance-order-artifact";
 import {hasPermission} from "@/lib/permissions";
 import {maxWhatsAppImageBytes} from "../../../../lib/chatdesk-whatsapp-image";
 import {readProspectState} from "@/lib/chatdesk-prospect-store";
+import {prospectWhatsAppOrigin} from "@/lib/proar-whatsapp-prospect-origin";
 import {prospectFolderAllowed} from "@/lib/chatdesk-prospect-campaign";
 import {prospectFolderRequestId} from "@/lib/chatdesk-prospect-folder-id";
 import {broadcastAudiencePreview} from "@/lib/chatdesk-broadcast-draft";
@@ -41,12 +42,14 @@ export async function POST(req:NextRequest){
   const rawPlan=data.get("prospectPlanId"),rawLead=data.get("prospectLeadId"),rawRevision=data.get("prospectRevision");
   const prospectMode=rawPlan!==null||rawLead!==null||rawRevision!==null;
   const folder=prospectMode?{planId:String(rawPlan),leadId:String(rawLead),revision:Number(rawRevision)}:null;
-  if(folder&&(!access.actor.admin||rawChannel!=="principal"||channel||kind!=="foto"||data.get("artifactProof")!==null||typeof rawPlan!=="string"||!/^([0-9a-f-]{36})$/i.test(rawPlan)||typeof rawLead!=="string"||!rawLead.trim()||typeof rawRevision!=="string"||!/^\d+$/.test(rawRevision)||!Number.isSafeInteger(folder.revision)||!caption.includes(optOutText)))return reply("Reveja o folder, o destinatário e a instrução de recusa.",400,"blocked");
+  if(folder&&(!access.actor.admin||typeof rawChannel!=="string"||!(rawChannel==="principal"||channel)||kind!=="foto"||data.get("artifactProof")!==null||typeof rawPlan!=="string"||!/^([0-9a-f-]{36})$/i.test(rawPlan)||typeof rawLead!=="string"||!rawLead.trim()||typeof rawRevision!=="string"||!/^\d+$/.test(rawRevision)||!Number.isSafeInteger(folder.revision)||!caption.includes(optOutText)))return reply("Reveja o folder, o destinatário e a instrução de recusa.",400,"blocked");
+  const prospectSender=folder?await prospectWhatsAppOrigin(access.companyId):null;
+  if(folder&&(!prospectSender||prospectSender.channel!==(channel??"principal")||prospectSender.accountNumber!==data.get("expectedAccountNumber")))return reply("Número de prospecção não confirmado. Nenhum outro número será usado.",409,"blocked");
   if(folder)requestId=prospectFolderRequestId(access.companyId,phone,new Uint8Array(await file.arrayBuffer()));
   let folderPlanName="";
   const folderAllowed=async (chat:Awaited<ReturnType<typeof readChat>>)=>{
    if(!folder)return true;
-   if(!chat)return false;
+   if(!chat||!prospectSender||!originMatchesChat(chat,prospectSender)||!chat.messages.some(message=>message.direction==="in"&&message.origin?.accountNumber===prospectSender.accountNumber&&message.origin.channel===prospectSender.channel&&message.origin.instance===prospectSender.instance)||await isWhatsAppMarketingBlocked(access.companyId,phone))return false;
    const {state}=await readProspectState(access.companyId);
    const allowed=prospectFolderAllowed(state,access.companyId,folder.planId,folder.leadId,phone,folder.revision,{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent},Date.now());
    if(allowed)folderPlanName=state.plans.find(plan=>plan.id===folder.planId)?.name||"";
@@ -63,7 +66,8 @@ export async function POST(req:NextRequest){
   const state=await evolutionRequestWithConfig(config,"instance/connectionState");
   if(state?.instance?.state!=="open")return reply("WhatsApp desconectado. Nenhum arquivo enviado.",409);
   const origin=await verifiedWhatsAppOrigin(config,channel??"principal");
-  if(!manualWhatsAppOriginAllowed(before,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true"))return reply("Confirme o número real e o histórico antes de enviar. Nenhum arquivo enviado.",409);
+  if(folder&&(!prospectSender||origin.accountNumber!==prospectSender.accountNumber||origin.instance!==prospectSender.instance||origin.channel!==prospectSender.channel))return reply("A conexão de prospecção mudou. Nenhum arquivo enviado.",409,"blocked");
+  if(!manualWhatsAppOriginAllowed(before,origin,data.get("expectedAccountNumber"),folder?false:data.get("legacyConfirmed")==="true"))return reply("Confirme o número real e o histórico antes de enviar. Nenhum arquivo enviado.",409);
   const artifactValue=data.get("artifactProof"),artifact=artifactValue==null?null:verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"));
   if(artifactValue!=null&&!artifact)return reply("Documento preparado expirou ou não foi confirmado. Gere novamente.",409);
   if(artifact){
@@ -78,7 +82,7 @@ export async function POST(req:NextRequest){
   }
   const name=safeMediaFilename(file.name,kind);
   const saved=await changeChat(access.companyId,phone,chat=>{
-   if(!chat||artifact&&chat.revision!==artifact.chatRevision||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
+   if(!chat||artifact&&chat.revision!==artifact.chatRevision||!manualWhatsAppOriginAllowed(chat,origin,data.get("expectedAccountNumber"),folder?false:data.get("legacyConfirmed")==="true")||(channel&&!chat.messages.some(message=>message.direction==="in")))throw Error("Atendimento indisponível.");
    if(folder){if(broadcastAudiencePreview(access.companyId,[{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent}],Date.now(),true).eligible!==1)throw Error("Consentimento não confirmado.");if(chat.messages.some(message=>message.id===requestId))return null;}
    const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
@@ -90,7 +94,7 @@ export async function POST(req:NextRequest){
   try{
    const latest=await readChat(access.companyId,phone,channel),currentOrigin=await verifiedWhatsAppOrigin(config,channel??"principal");
    if(!latest||!canReadChat(access.actor,latest)||(!access.actor.admin&&(!access.actor.writeSectors.includes(latest.sector)||latest.assignee!==access.actor.username))||latest.optOut||await isWhatsAppContactBlocked(access.companyId,phone)||currentOrigin.accountNumber!==origin.accountNumber||!originMatchesChat(latest,currentOrigin))status="blocked-context";
-   else if(folder&&!await folderAllowed(latest))status="blocked-context";
+   else if(folder&&(!prospectSender||currentOrigin.channel!==prospectSender.channel||currentOrigin.accountNumber!==prospectSender.accountNumber||currentOrigin.instance!==prospectSender.instance||!await folderAllowed(latest)))status="blocked-context";
    else if(artifact&&!await (async()=>{
     if(!verifyAttendanceArtifact(artifactValue,requiredSecret("PROAR_TENANT_MASTER_KEY"))||latest.messages.findLast(m=>m.direction==="in")?.id!==artifact.eventId)return false;
     const {state:erp}=await loadAutonomousState(access.companyId);if(erp._revision!==artifact.stateRevision)return false;
