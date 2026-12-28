@@ -47,7 +47,8 @@ test("folder revalida consentimento antes de reservar e antes de chamar provedor
  assert.match(route,/folder&&!await folderAllowed\(before\)/);
  assert.match(route,/folder&&!await folderAllowed\(latest\)/);
  assert.match(route,/prospectFolderRequestId\(access.companyId,phone/);
- assert.match(route,/rawChannel!=="principal"/);
+ assert.match(route,/prospectSender.channel!==\(channel\?\?"principal"\)/);
+ assert.match(route,/prospectSender.accountNumber!==data.get\("expectedAccountNumber"\)/);
  assert.match(route,/caption.includes\(optOutText\)/);
  assert.match(review,/window.confirm\("Enviar o folder de prospecção para/);
  assert.match(review,/outcomes\[recipient.id\]/);
