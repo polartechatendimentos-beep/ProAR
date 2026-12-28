@@ -567,12 +567,17 @@
 .agenda .confirmationList summary{cursor:pointer;padding:4px 0;font-weight:700}
 .agenda .customerDialog :is(button,a):focus-visible,.agenda .teamOverview :is(button,summary):focus-visible,.agenda .customerQuickButton:focus-visible{outline:2px solid var(--ux-focus,#38bdf8);outline-offset:2px}
 @media (forced-colors:none){
- .agenda .customerQuickButton{color:var(--proar-violet,#a78bfa)!important;background:color-mix(in srgb,var(--proar-violet,#a78bfa) 12%,transparent)!important}
- .agenda .confirmationChips>span,.agenda .teamGaps>span,.agenda .teamMember>header>span[data-proar-tone]{color:var(--proar-accent,var(--ux-text,#eef7ff));background:color-mix(in srgb,var(--proar-accent,#38bdf8) 11%,transparent)}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda .customerQuickButton{color:var(--proar-violet,#a78bfa)!important;background:color-mix(in srgb,var(--proar-violet,#a78bfa) 12%,transparent)!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda :is(.confirmationChips>span,.teamGaps>span,.teamMember>header>span[data-proar-tone]){color:var(--proar-accent,var(--ux-text,#eef7ff));background:color-mix(in srgb,var(--proar-accent,#38bdf8) 11%,transparent)}
  :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda .customerQuickButton{color:#5b21b6!important}
 }
 @media(max-width:700px){.agenda .customerQuickButton{flex:1 1 auto;min-height:42px}.agenda .customerDialog{padding:12px}.agenda .teamOverview>summary{min-height:42px}}
 
+@media (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda .statusEnRoute{background:#3b2a5a!important;color:#ede9fe!important;border-color:#a78bfa}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda .statusEnRoute i{background:#a78bfa}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda .statusEnRoute{background:#ede9fe!important;color:#5b21b6!important;border-color:#a78bfa}
+}
 /* Functional accents for operational Agenda actions and card details.
    Scoped to this module; no change to the system background or status meanings. */
 @media (forced-colors:none){
