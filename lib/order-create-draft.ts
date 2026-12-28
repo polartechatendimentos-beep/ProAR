@@ -1,6 +1,8 @@
+import type {InlineOrderCustomerDraft} from "./order-inline-customer";
 import type { HierarchySelection } from "./customer-hierarchy";
 
 export type OrderCreateFields = {
+  pendingCustomer?: InlineOrderCustomerDraft;
   selectedClient: string; selectedClientId: string; unit: string; sector: string; room: string; orderObservations?: string;
   hierarchyLocation: HierarchySelection | null; orderAddressOverride: string | null;
   tech: string; date: string; time: string; description: string;
@@ -88,6 +90,8 @@ function validFields(v: unknown): v is OrderCreateFields {
     !strings(v.selectedEquipmentIds) || !strings(v.selectedCatalogIds) || !object(v.catalogQuantities) ||
     !Object.values(v.catalogQuantities).every(nonNegative) ||
     !(v.orderAddressOverride === null || typeof v.orderAddressOverride === "string")) return false;
+  const pending=v.pendingCustomer;
+  if(pending!==undefined&&(!object(pending)||!["name","legalName","tradeName","doc","phone","email","address","city","state"].every(k=>typeof pending[k]==="string"&&(pending[k] as string).length<=1000)||!["street","addressNumber","zipCode","neighborhood","complement","organizationType"].every(k=>pending[k]===undefined||typeof pending[k]==="string"&&(pending[k] as string).length<=1000)))return false;
   const location = v.hierarchyLocation;
   return location === null || (object(location) && strings(location.path) &&
     ["customerId","client","unit","sector","room"].every(k => typeof location[k] === "string") &&
