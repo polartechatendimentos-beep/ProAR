@@ -14,6 +14,7 @@ import * as teamPlanning from '../lib/agenda-team-planning.ts';
 import * as competencies from '../lib/field-service-competencies.ts';
 import * as visualStatus from '../lib/proar-visual-status.ts';
 import * as commercial from '../lib/commercial-opportunities.ts';
+import * as overview from '../lib/agenda-operational-overview.ts';
 
 const require=createRequire(import.meta.url);
 const ts=require('typescript');
@@ -35,13 +36,14 @@ const modules={
  './FieldManagementPanel':{FieldManagementPanel:()=>null},
  '../lib/proar-visual-status':visualStatus,
  '../lib/commercial-opportunities':commercial,
+ '../lib/agenda-operational-overview':overview,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
  './QuickScheduleAssistant':{QuickScheduleAssistant:()=>null},
 };
 let narrow=false;
 let simulateTv=false;let hookCall=0;
 const mod={exports:{}};
-runInNewContext(js,{exports:mod.exports,module:mod,require:name=>name==="react"?{...React,useSyncExternalStore:()=>narrow,useState:(initial)=>{const call=hookCall++;return React.useState(simulateTv&&call===12?true:simulateTv&&call===13?"Semana":initial);}}:modules[name]??require(name)});
+runInNewContext(js,{exports:mod.exports,module:mod,require:name=>name==="react"?{...React,useSyncExternalStore:()=>narrow,useState:(initial)=>{const call=hookCall++;return React.useState(simulateTv&&call===13?true:simulateTv&&call===14?"Semana":initial);}}:modules[name]??require(name)});
 const row=(id,changes={})=>({id,client:'Cliente teste',unit:'Unidade teste',service:'Instalação',address:'Rua teste',status:'Agendada',tone:'blue',date:today,time:'08:30',tech:'Técnico A',...changes});
 const markup=(orders,editable=true,props={})=>{hookCall=0;return renderToStaticMarkup(React.createElement(mod.exports.OperationalAgenda,{companyId:'synthetic',orders,onCreate(){},onSelect(){},onScheduleUpdate:editable?async()=>true:undefined,...props}));};
 const block=html=>html.match(/<section class="todayIssues"[\s\S]*?<\/section>/)?.[0]||'';
