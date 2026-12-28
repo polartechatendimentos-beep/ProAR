@@ -148,3 +148,11 @@
 .root .followupAgenda p{margin:3px 0;line-height:1.35}
 .root :is(.portfolioCards button,.portfolioBadges span)[data-tone=purple]{--portfolio-color:#8b5cf6}
 @media(max-width:760px){.root .followupAgenda>button{min-height:44px}}
+
+.root .indicatorGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));gap:5px;min-width:0}
+.indicatorGrid>div{min-width:0;display:grid;gap:3px;padding:7px;background:var(--surface-soft);border:1px solid var(--line);border-inline-start:3px solid var(--portfolio-color,#64748b);border-radius:7px;color:var(--ink)}
+.indicatorGrid strong{font-size:17px;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}.indicatorGrid small{font-size:10px;line-height:1.25;color:var(--muted);overflow-wrap:anywhere}
+.indicatorGrid [data-tone=blue]{--portfolio-color:#38bdf8}.indicatorGrid [data-tone=green]{--portfolio-color:#10b981}.indicatorGrid [data-tone=red]{--portfolio-color:#ef4444}.indicatorGrid [data-tone=purple]{--portfolio-color:#8b5cf6}.indicatorGrid [data-tone=neutral]{--portfolio-color:#64748b}
+.indicatorRows{display:grid;gap:7px}.root .indicatorRow{display:grid;gap:7px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}.indicatorRow header{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap}.indicatorRow header strong,.indicatorRow header small{display:block;overflow-wrap:anywhere}.indicatorRow header strong{font-size:14px}.indicatorRow header small{font-size:11px;color:var(--muted);margin-top:3px}
+.root .workbenchNav button[aria-pressed=true]{outline:2px solid #38bdf8;outline-offset:-2px}
+@media(max-width:560px){.root .indicatorGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.indicatorGrid strong{font-size:15px}.indicatorRow header button{min-height:44px}}
