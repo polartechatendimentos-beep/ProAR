@@ -148,11 +148,13 @@ test('Modo TV semanal renderiza cliente, técnico, status e horário sem endere�
   const html=markup([row('OS-TV',{service:'Higienização, Rua Oculta 100',address:'Rua Oculta 100',tech:'Kaio'}),row('OS-TV-FUTURA',{date:'2026-11-28',client:'Cliente da semana',tech:'Kaio',status:'Faturada'}),row('OS-CANCELADA',{status:'Cancelada',client:'Cliente cancelado'})]);
   assert.match(html,/Agenda em Modo TV/);
   assert.match(html,/AGENDA DA SEMANA/);
-  assert.match(html,/Cliente da semana/);
+  assert.match(html,/\bCLIENTE DA SEMANA\b/);
+  assert.match(html,/\bCLIENTE TESTE\b/);
+  assert.doesNotMatch(html,/Cliente (?:da semana|teste)/);
   assert.match(html,/Kaio/);
   assert.match(html,/Higienização/);
   assert.match(html,/1 concluído\(s\)/);
   assert.match(html,/Atualização não confirmada/);
-  assert.doesNotMatch(html,/Rua Oculta|Cliente cancelado|Agendar serviço/);
+  assert.doesNotMatch(html,/Rua Oculta|CLIENTE CANCELADO|Cliente cancelado|Agendar serviço/);
  }finally{simulateTv=false;}
 });

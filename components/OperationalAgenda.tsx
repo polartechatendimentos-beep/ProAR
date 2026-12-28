@@ -127,7 +127,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
   const matches=customers.filter(customer=>customer.name===order.client);
   return matches.length===1?matches[0]:undefined;
  };
- const currentClientName=(order:T)=>{const fields=order as unknown as Record<string,unknown>;const customer=customers.find(item=>item.id&&String(item.id)===String(fields.customerId||""))||customers.find(item=>String(item.name||"")===order.client);return String(customer?.name||order.client||"Cliente não informado");};
+ const currentClientName=(order:T)=>{const fields=order as unknown as Record<string,unknown>;const customer=customers.find(item=>item.id&&String(item.id)===String(fields.customerId||""))||customers.find(item=>String(item.name||"")===order.client);return String(customer?.name||order.client||"Cliente não informado").toLocaleUpperCase("pt-BR");};
  const isDefaultLocation=(value:unknown)=>{const label=String(value??"").trim();return !label||/^(undefined|null|n\/?a|-)$/i.test(label)||/^(unidade principal|cliente principal|endereço principal|local não informado|local de atendimento não selecionado|sala\s*\/\s*ambiente não informado|sala ou ambiente)$/i.test(label);};
  const technicianInfo=(name:string)=>{
   const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();

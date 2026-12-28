@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+const source=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+test("voice attachment opens a native audio player explicitly and keeps origin checks",()=>{
+ const view=source("app/atendimento/WhatsAppAttachment.tsx"),route=source("app/api/whatsapp/attachment/route.ts");
+ assert.match(view,/Ouvir áudio/);
+ assert.match(view,/data-proar-voice-playback/);
+ assert.match(view,/<audio [^>]*controls preload="metadata"/);
+ assert.match(view,/event\.currentTarget\.play\(\)/);
+ assert.match(view,/x-proar-company-id/);
+ assert.match(view,/URL\.revokeObjectURL/);
+ assert.match(route,/originMatchesChat\(chat,origin\)/);
+ assert.match(route,/canReadChat\(access\.actor,chat\)/);
+});
+test("compact conversation keeps customer review and system actions accessible",()=>{
+ const view=source("app/atendimento/AdditionalWhatsAppInbox.tsx"),badge=source("app/atendimento/InboundCustomerBadge.tsx");
+ assert.match(view,/<InboundCustomerBadge compact/);
+ assert.match(badge,/<details/);
+ assert.match(view,/nestedTools/);
+ assert.match(view,/outer\.open=true;panel\.open=true/);
+ assert.match(view,/Ações no ERP/);
+ assert.match(view,/Marcar respondida/);
+});
+test("customer uppercase is presentational and applied to OS and mobile",()=>{
+ const css=source("app/proar-client-names.css");
+ assert.match(source("app/layout.tsx"),/import "\.\/proar-client-names\.css"/);
+ assert.match(css,/\.client-cell strong/);
+ assert.match(css,/\[data-proar-field-client\]/);
+ assert.match(css,/text-transform:uppercase/);
+ assert.doesNotMatch(css,/textarea|\.messages|\binput\b/);
+});

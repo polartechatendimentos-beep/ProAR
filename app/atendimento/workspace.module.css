@@ -2059,3 +2059,30 @@
   background:color-mix(in srgb,var(--desk-card) 20%,var(--surface))!important;
  }
 }
+
+
+/* Inbox only: reduce header chrome; keep the original brand surfaces and visible warning states. */
+@media(min-width:1101px){
+ .workspace[data-proar-inbox-focus=true]{--inbox-rail-width:190px}
+ .workspace[data-proar-inbox-focus=true] .content.clearWorkspace{padding:6px 10px}
+ .workspace[data-proar-inbox-focus=true] .clearWorkspace>.header{min-height:48px;padding:6px 9px;margin-block-end:5px;gap:6px}
+ .workspace[data-proar-inbox-focus=true] .headerActions{gap:5px}
+ .workspace[data-proar-inbox-focus=true] .headerActions :is(.themeToggle,.focusToggle,.refresh){min-height:30px;padding:4px 7px}
+ .workspace[data-proar-inbox-focus=true] .headerActions :is(.themeToggle,.focusToggle,.refresh)>span{font-size:11px}
+ .workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false] .operationalPane .desk{height:max(480px,calc(100dvh - 150px))}
+ .workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false] .operationalPane .deskCollapsed{grid-template-columns:clamp(255px,28%,345px) minmax(0,1fr) 45px;gap:7px}
+}
+.workspace[data-proar-inbox-focus=true] .conversation .chatHeader{padding:7px 10px;gap:5px}
+.workspace[data-proar-inbox-focus=true] .conversation .threadTools{margin:0;padding:3px 8px}
+.workspace[data-proar-inbox-focus=true] .conversation .threadTools>summary{min-height:28px;font-size:12px}
+.workspace[data-proar-inbox-focus=true] .conversation .messages{padding:10px 14px;gap:8px;min-height:160px}
+.workspace[data-proar-inbox-focus=true] .conversation .messages [data-message-menu]{margin:2px 0;max-width:100%}
+.workspace[data-proar-inbox-focus=true] .conversation .messages [data-message-menu]>summary{display:flex;align-items:center;justify-content:flex-end;gap:3px;min-height:22px;cursor:pointer;list-style:none;color:var(--muted);font-size:10px}
+.workspace[data-proar-inbox-focus=true] .conversation .composer{padding:6px 9px;gap:4px}
+.workspace[data-proar-inbox-focus=true] .conversation .composer .actions{padding:3px 0}
+.workspace[data-proar-inbox-focus=true] .conversation .composer textarea{min-height:48px}
+.workspace[data-proar-inbox-focus=true] .conversation .timelineChannelSwitch{padding:3px 9px;gap:4px}
+@media(max-width:760px){
+ .workspace[data-proar-inbox-focus=true] .conversation .threadTools>summary,.workspace[data-proar-inbox-focus=true] .conversation .messages [data-message-menu]>summary{min-height:44px}
+ .workspace[data-proar-inbox-focus=true] .conversation .composer textarea{font-size:16px}
+}

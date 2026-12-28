@@ -241,3 +241,71 @@
   border-color:color-mix(in srgb,var(--extra-amber) 58%,var(--line))!important;
  }
 }
+
+/* Atendente vê primeiro o cliente, as quatro ações essenciais e o histórico. */
+.root .thread>header{gap:4px;padding:7px 10px!important}
+.root .threadActions{gap:4px}
+.root .threadIdentity>div>small{margin-top:1px;line-height:1.2}
+.root .nestedTools{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-block:6px 2px}
+.root .nestedTools .moreActions{min-width:0;max-width:100%}
+.root .thread .messages{flex:1 1 230px;min-height:180px}
+@media(max-width:760px){.root .thread>header{gap:5px}.root .thread .messages{min-height:220px;max-height:60dvh}.root .threadActions>button,.root .threadActions>details>summary{min-height:44px!important}}
+
+
+/* Conversation-first inbox: account controls, queue filters, and conversation each have one place. */
+.root .channel{gap:6px;padding:8px;box-shadow:none}
+.root .channel>.header{gap:7px;min-height:40px;padding:2px 3px!important}
+.root .channelIdentity{gap:7px}
+.root .channelIdentity .channelIcon{width:30px;height:30px;border-radius:8px}
+.root .channelIdentity h3{font-size:14px!important;line-height:1.2}
+.root .channelIdentity p{margin:1px 0 0;font-size:11px!important}
+.root .status{padding:4px 8px;font-size:11px}
+.channelCommands{min-width:0;margin:0}
+.channelCommands>summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;border:1px solid var(--line);border-radius:7px;padding:5px 9px;min-height:30px;font-size:12px}
+.channelCommands[open]{flex-basis:100%;padding:5px;border:1px solid var(--line);border-radius:8px}
+.channelCommands[open] .headerActions{padding:6px 0}
+.channelCommands .notice{padding:6px;margin:0}
+.root[data-compact=true] .channel .workspace{height:clamp(460px,calc(100dvh - 148px),1200px);grid-template-columns:clamp(250px,30%,345px) minmax(0,1fr)}
+.root .queue{padding:8px;gap:5px;scrollbar-width:thin}
+.root .queue .queueHeading{padding:0 0 1px}
+.root .queue .metrics[role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0 0 3px;flex:none}
+.root .queue .metrics[role=group] button{min-width:0!important;min-height:30px!important;justify-content:space-between!important;padding:4px 6px!important;gap:2px!important;border-radius:6px!important}
+.root .queue .metrics[role=group] button strong{font-size:12px!important}
+.root .queue .metrics[role=group] button small{font-size:10px!important}
+.root .queue .metrics[role=group]>small{grid-column:1/-1;font-size:10px;text-align:start}
+.root .queue .contactCard .contactMeta{gap:3px}
+.root .queue .contactCard{border-radius:7px!important}
+.root .thread>header{padding:6px 9px!important;gap:4px;flex:none}
+.root .threadIdentity .channelTag{max-width:none;font-size:10px}
+.root .threadIdentity>div{gap:1px}
+.root .threadIdentity strong{font-size:15px}
+.root .threadActions>button,.root .threadActions>details>summary{font-size:11px;min-height:30px!important;padding:4px 7px!important}
+.root .thread .messages{min-height:220px;flex:1 1 auto;gap:6px;padding:8px 12px}
+.root .thread .messages article{padding:7px 10px;box-shadow:none}
+.root .thread .messages article small{margin-top:2px}
+.root .composer{border-top:1px solid var(--line);gap:4px;padding:6px 9px!important;min-width:0}
+.root .composer>[role=group]{gap:4px;flex-wrap:wrap}
+.root .composer>[role=group]>button{flex:0 1 auto;min-height:29px!important}
+.composeUtility{display:flex;flex-wrap:wrap;gap:4px;align-items:start;min-width:0}
+.root .composeUtility>details,.root .composeUtility .composerTools>details{flex:0 1 auto!important;width:auto!important;margin:0!important;padding:0!important;min-width:0;max-width:100%}
+.root .composeUtility>details[open],.root .composeUtility .composerTools>details[open]{flex:1 1 100%!important;width:100%!important}
+.root .composeUtility .composerTools{display:contents}
+.root .composeUtility details>summary{display:flex;align-items:center;gap:4px;min-height:29px;padding:4px 7px!important;font-size:11px!important}
+.root .composer textarea{min-height:48px!important;max-height:110px}
+.root .composer>button{min-height:42px!important}
+.root .messages [data-message-menu]{margin:2px 0 0;align-self:flex-end;max-width:100%}
+.root .messages [data-message-menu]>summary{display:flex;justify-content:flex-end;align-items:center;gap:3px;cursor:pointer;list-style:none;font-size:10px;color:var(--muted);min-height:22px}
+.root .messages [data-message-menu]>summary span{font-size:10px}
+.root .messages [data-message-menu][open]>summary{border-bottom:1px solid var(--line);margin-bottom:5px}
+.root .thread .nestedTools>details{margin:0;padding:5px!important}
+@media(max-width:760px){
+ .root[data-compact=true] .channel .workspace{height:auto;grid-template-columns:none;min-height:0}
+ .root[data-compact=true] .workspace[data-selected=true] .thread{min-height:calc(100dvh - 20px)}
+ .root .queue .metrics[role=group] button,.channelCommands>summary,.root .threadActions>button,.root .threadActions>details>summary,.root .composer>[role=group]>button,.root .composeUtility details>summary{min-height:44px!important}
+ .root .messages [data-message-menu]>summary{min-height:44px}
+ .root .threadIdentity .channelTag{max-width:110px}
+ .root .thread .messages{min-height:44dvh;max-height:65dvh}
+ .root .composer[data-mode=message] textarea,.root .composer[data-mode=note] textarea{font-size:16px}
+ .root .composer:has(details[open]){position:relative}
+}
+@media(forced-colors:active){.channelCommands>summary,.root .messages [data-message-menu]>summary{border:1px solid ButtonText}}

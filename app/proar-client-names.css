@@ -1,0 +1,14 @@
+/* Nomes de clientes em caixa alta somente na apresentação.
+   Não altera dados, endereços, textos de mensagens, serviços ou a busca. */
+[data-proar-client-name],
+[data-proar-field-client],
+.app-shell .client-cell strong,
+.app-shell .os-mobile-client,
+.app-shell .customer-directory-person strong,
+.app-shell .customer-preview-identity h3,
+.app-shell .budget-saved-identity strong,
+.app-shell .pdv-customer-quick strong,
+.app-shell .technician-command-grid button > div > strong,
+.app-shell .commercial-manager table tbody td:nth-child(2) > strong {
+  text-transform:uppercase;
+}
