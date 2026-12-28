@@ -30,7 +30,6 @@ export function agendaConfirmation(order:AgendaOrder){
 }
 export function dailyTeamSchedule<T extends AgendaOrder>(company:string,day:string,staff:AgendaTeamMember[],orders:T[],customers:Record<string,unknown>[],synced:boolean){
  if(!company||!validAgendaDate(day)||orders.some(o=>!inScope(o,company)))return [];
- const dayRows=orders.filter(o=>o.date===day&&!closed(o)&&!draft(o));
  const weekend=[0,6].includes(new Date(day+"T12:00:00Z").getUTCDay());
  return staff.filter(s=>norm(s.status)==="ativo"&&id(s.id)&&id(s.name)&&uniqueById(staff,s.id)&&staff.filter(x=>norm(x.name)===norm(s.name)).length===1).map(s=>{
   const assigned=orders.filter(o=>!closed(o)&&!draft(o)&&(o.date===day||!validAgendaDate(o.date))&&(o.employeeId===s.id||o.techId===s.id||norm(o.tech)===norm(s.name)));
@@ -40,8 +39,8 @@ export function dailyTeamSchedule<T extends AgendaOrder>(company:string,day:stri
    const end=start!==null&&typeof duration==="number"&&Number.isInteger(duration)&&duration>0&&start+duration<=1440?start+duration:null;
    const exact=(!o.employeeId||o.employeeId===s.id)&&(!o.techId||o.techId===s.id)&&norm(o.tech)===norm(s.name)&&uniqueById(orders,o.id);
    if(!exact||start===null||end===null)uncertain=true;
-   const matches=customers.filter(c=>id(c.id)&&c.id===o.customerId&&inScope(c,company));
-   const c=matches.length===1?matches[0]:null;
+   const matches=customers.filter(c=>id(c.id)&&c.id===o.customerId);
+   const c=matches.length===1&&inScope(matches[0],company)?matches[0]:null;
    const region=c&&id(c.city)&&/^[A-Z]{2}$/.test(id(c.state))&&norm(c.address)&&norm(c.address)===norm(o.address)?id(c.city)+" / "+id(c.state):"Região não confirmada";
    return {order:o,start,end,region,conflict:false};
   }).sort((a,b)=>(a.start??1441)-(b.start??1441));
@@ -58,6 +57,6 @@ export function dailyTeamSchedule<T extends AgendaOrder>(company:string,day:stri
    if(cursor<end)gaps.push({from:cursor,to:end});
   }
   const state=!synced?"Base não sincronizada":absent?"Indisponível no cadastro":weekend?"Jornada do fim de semana não confirmada":badAbsence||uncertain?"Dados incompletos":conflict?"Conflito de horário":start===null||end===null||start>=end?"Jornada não informada":"Intervalos entre OS";
-  return {id:s.id,name:s.name,entries,gaps,state,conflict,absent,unassigned:dayRows.filter(o=>!o.employeeId&&!o.techId&&!norm(o.tech)).length};
+  return {id:s.id,name:s.name,entries,gaps,state,conflict,absent};
  });
 }
