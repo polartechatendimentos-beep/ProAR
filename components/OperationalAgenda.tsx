@@ -83,7 +83,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const selectedCustomerOrder=orders.find(order=>order.id===customerOrderId);
  const customerView=quickCustomer(companyId,selectedCustomerOrder,customers,orders,canContact);
  const dayTeam=useMemo(()=>onScheduleUpdate||canManageField?dailyTeamSchedule(companyId,day,technicianProfiles,orders,customers,tvDataStatus==="synced"):[],[companyId,day,technicianProfiles,orders,customers,tvDataStatus,onScheduleUpdate,canManageField]);
- const dayConfirmations=useMemo(()=>orders.filter(order=>order.date===day&&!closedAgendaOrder(order)&&!/rascunho|encerrad|faturad/i.test(order.status)),[orders,day]);
+ const dayConfirmations=useMemo(()=>orders.filter(order=>(!order.companyId||order.companyId===companyId)&&order.date===day&&!closedAgendaOrder(order)&&!/rascunho|encerrad|faturad/i.test(order.status)),[orders,day,companyId]);
  const filtered=useMemo(()=>filterAgendaOrders(orders,{status,tech,query,today,overdueOnly:overdue}),[orders,status,tech,query,today,overdue]);
  const serviceFiltered=useMemo(()=>serviceFilter==="all"?filtered:filtered.filter(order=>serviceKind(order)===serviceFilter),[filtered,serviceFilter]);
  const dates=agendaDates(day,mode);
@@ -155,6 +155,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
   const record=order as unknown as Record<string,unknown>,raw=String(order.status||"").trim();
   if(/cancelad/i.test(raw))return{label:raw||"Cancelada",tone:"statusCancelled"};
   if(/conclu|finaliz|encerrad|faturad/i.test(raw))return{label:"Concluída",tone:"statusCompleted"};
+  if(/^(a caminho|em deslocamento)$/i.test(raw)&&!record.checkInAt&&!record.startedAt)return{label:"A caminho",tone:"statusEnRoute"};
   if(record.checkInAt||record.startedAt||/em campo|em andamento|executando/i.test(raw))return{label:"Em andamento",tone:"statusActive"};
   if(order.date<today&&!closedAgendaOrder(order))return{label:"Atrasada",tone:"statusOverdue"};
   return{label:raw||"Agendada",tone:"statusScheduled"};
