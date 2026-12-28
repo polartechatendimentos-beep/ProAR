@@ -13,7 +13,7 @@ import {clinicCampaignName,clinicSegments,type ClinicSegment} from "@/lib/chatde
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 type Library={revision:number;plans:ProspectPlan[]};
-export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLoad,onNew,onClinic,onSegment}:{companyId:string;operator:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan,focusLead?:string)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void;onSegment?:(segment:ProspectQuickSegment)=>void}){
+export function ProspectLibrary({companyId,operator,principalNumber,fields,valid,searchBusy,onLoad,onNew,onClinic,onSegment}:{companyId:string;operator:string;principalNumber:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan,focusLead?:string)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void;onSegment?:(segment:ProspectQuickSegment)=>void}){
  const [library,setLibrary]=useState<Library|null>(null);
  const [id,setId]=useState("");
  const [reviewId,setReviewId]=useState("");
@@ -156,7 +156,7 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
   {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setAgendaOpen(event.currentTarget.open)}><summary>Agenda de retornos comerciais</summary>{agendaOpen&&<ProspectFollowupAgenda companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)} onOpen={openAgendaRow}/>}</details>}
   {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setIndicatorsOpen(event.currentTarget.open)}><summary>Indicadores de conversão comercial</summary>{indicatorsOpen&&<ProspectCommercialIndicators companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)} onOpen={openIndicatorPlan}/>}</details>}
   {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setTaskAutomationOpen(event.currentTarget.open)}><summary>Automação de próximas tarefas</summary>{taskAutomationOpen&&<ProspectTaskAutomation companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)||dirty} onApplied={tasksApplied}/>}</details>}
-  {reviewing&&<ProspectCampaignReview key={reviewing.id} companyId={companyId} planId={reviewing.id} planName={reviewing.name} onClose={()=>setReviewId("")}/>}
+  {reviewing&&<ProspectCampaignReview key={reviewing.id} companyId={companyId} operator={operator} principalNumber={principalNumber} planId={reviewing.id} planName={reviewing.name} onClose={()=>setReviewId("")}/>}
   {pipelinePlan&&<ProspectPipeline key={JSON.stringify([pipelinePlan.id,pipelineFocus])} companyId={companyId} planId={pipelinePlan.id} planName={pipelinePlan.name} focusLeadId={pipelineFocus} onChanged={()=>{setAgendaRefresh(n=>n+1);setId("");setBaseline("");setNotice("Funil alterado. Ao fechar, atualize a biblioteca antes de salvar a pesquisa.");}} onClose={()=>{setPipelineId("");void refresh();}}/>}
   <p role="status">{notice}</p>
  </section>;
