@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Kanban,RefreshCw,Save,X,CalendarClock} from "lucide-react";
-import {pipelineStages,stageLabels,actionKinds,pipelineAgendaBuckets,type PipelineAgendaBucket,type PipelineAgendaRow,type pipelineAgendaView,type PipelineFields,type PipelineStage,type ActionKind,type pipelineView} from "@/lib/chatdesk-prospect-pipeline";
+import {pipelineStages,stageLabels,actionKinds,pipelineAgendaBuckets,type PipelineAgendaBucket,type PipelineAgendaRow,type pipelineAgendaView,type pipelineIndicatorView,type PipelineIndicatorRow,type PipelineFields,type PipelineStage,type ActionKind,type pipelineView} from "@/lib/chatdesk-prospect-pipeline";
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 type View=ReturnType<typeof pipelineView>;
@@ -82,6 +82,42 @@ export function ProspectFollowupAgenda({companyId,revisionKey,disabled,onOpen}:{
    </article>)}</div>{!visible.length&&<p>Nenhuma oportunidade nesta visão.</p>}
    {visible.length>limit&&<button type="button" className={prospect.moreResults} onClick={()=>setLimit(n=>n+20)}>Mostrar mais {Math.min(20,visible.length-limit)} registros</button>}
    <small>As oportunidades são registros por pesquisa, não empresas únicas. Qualificação não significa autorização de contato.</small>
+  </>}
+ </section>;
+}
+
+type IndicatorView=ReturnType<typeof pipelineIndicatorView>;
+const percentage=(value:number|null)=>value===null?"—":value.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
+const indicatorItems=(row:PipelineIndicatorRow)=>[
+ ["Registros",row.records,"blue"],["Qualificados",row.qualified,"green"],["Em aberto",row.open,"blue"],["Na etapa proposta",row.proposals,"purple"],["Atrasados",row.overdue,"red"],["Ganhos registrados",row.won,"green"],["Perdas registradas",row.lost,"neutral"],["Excluídos da análise",row.excluded,"neutral"],["Taxa de ganho",percentage(row.winRate),"purple"]
+] as const;
+export function ProspectCommercialIndicators({companyId,revisionKey,disabled,onOpen}:{companyId:string;revisionKey:number;disabled:boolean;onOpen:(planId:string)=>void}){
+ const [view,setView]=useState<IndicatorView|null>(null),[notice,setNotice]=useState(""),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
+ const [tab,setTab]=useState<"segmentos"|"pesquisas">("segmentos"),[query,setQuery]=useState(""),[sort,setSort]=useState("qualificados");
+ useEffect(()=>{
+  const controller=new AbortController();setLoading(true);setNotice("");setView(null);
+  fetch("/api/atendimento/prospeccao/funil?view=indicadores",{headers:{"X-Proar-Company-ID":companyId},signal:controller.signal,cache:"no-store"}).then(async response=>{
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||"Indicadores comerciais indisponíveis.");
+   if(!controller.signal.aborted)setView(data as IndicatorView);
+  }).catch(error=>{if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha na consulta.");}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[companyId,revisionKey,refresh]);
+ const normalize=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();
+ const visible=(tab==="segmentos"?view?.segments||[]:view?.plans||[]).filter(row=>normalize(row.name+" "+row.segment).includes(normalize(query))).sort((a,b)=>(sort==="ganhos"?b.won-a.won:sort==="atrasados"?b.overdue-a.overdue:sort==="registros"?b.records-a.records:b.qualified-a.qualified)||a.name.localeCompare(b.name,"pt-BR"));
+ return <section className={prospect.followupAgenda} aria-label="Indicadores de prospecção">
+  <p>Fotografia dos registros atuais das pesquisas salvas, excluindo bloqueados, descartados e fora do raio dos indicadores ativos. Taxa de ganho = ganhos registrados ÷ encerramentos registrados. São registros por pesquisa, não clientes únicos nem faturamento. Proposta indica a etapa atual, não um orçamento emitido.</p>
+  <button type="button" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={15}/> Atualizar indicadores</button>
+  {loading&&<p role="status">Consultando indicadores…</p>}{notice&&<p role="status">{notice}</p>}
+  {view&&<>
+   <div className={prospect.indicatorGrid} aria-label="Totais da carteira">{indicatorItems(view.total).map(([label,value,tone])=><div key={label} data-tone={tone}><strong>{value}</strong><small>{label}</small></div>)}</div>
+   <small>{view.total.closed} encerramento(s) registrado(s) · {view.total.plans} pesquisa(s). Sem encerramentos, a taxa aparece como “—”.</small>
+   <div className={prospect.workbenchNav} role="group" aria-label="Agrupar indicadores"><button type="button" aria-pressed={tab==="segmentos"} onClick={()=>{setTab("segmentos");setQuery("");}}>Por segmento</button><button type="button" aria-pressed={tab==="pesquisas"} onClick={()=>{setTab("pesquisas");setQuery("");}}>Por pesquisa</button></div>
+   <div className={prospect.portfolioTools}><label>Buscar<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={tab==="segmentos"?"Nome do segmento":"Nome da pesquisa ou segmento"}/></label><label>Ordenar<select value={sort} onChange={e=>setSort(e.target.value)}><option value="qualificados">Mais qualificados</option><option value="ganhos">Mais ganhos registrados</option><option value="atrasados">Mais atrasados</option><option value="registros">Mais registros</option></select></label></div>
+   <div className={prospect.indicatorRows}>{visible.map(row=><article key={row.planId||row.segment} className={prospect.indicatorRow}>
+    <header><div><strong>{row.name}</strong><small>{row.planId?row.segment:row.plans+" pesquisa(s)"} · {row.closed} encerramento(s)</small></div>{row.planId&&<button type="button" disabled={disabled} onClick={()=>onOpen(row.planId!)}><Kanban size={15}/> Abrir funil</button>}</header>
+    <div className={prospect.indicatorGrid}>{indicatorItems(row).map(([label,value,tone])=><div key={label} data-tone={tone}><strong>{value}</strong><small>{label}</small></div>)}</div>
+   </article>)}</div>{!visible.length&&<p>Nenhum indicador nesta visão.</p>}
   </>}
  </section>;
 }
