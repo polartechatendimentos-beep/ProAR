@@ -755,3 +755,45 @@
  .agenda.agenda:not(:fullscreen) .week .event.compact .timeChip{max-width:100%;white-space:normal;line-height:1.25}
  .agenda.agenda:not(:fullscreen) .week .event.compact .eventTechnician{white-space:normal;overflow-wrap:break-word;max-width:100%}
 }
+
+/* Identificação do cliente: destaque compacto e independente da cor do serviço. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event.compact .eventClient{
+  box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding-inline:5px;
+  border-inline-start:2px solid #38bdf8;border-radius:4px;background:#0c3852;
+  color:#f0f9ff!important;font-size:14px!important;font-weight:800!important;line-height:1.26;
+  letter-spacing:0;overflow-wrap:anywhere;
+ }
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event.compact .eventClient{
+  background:#e0f2fe;color:#075985!important;border-inline-start-color:#0284c7;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .event.compact .eventClient{
+  display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;
+ }
+}
+
+/* Agenda: pílulas semânticas de status, horário confirmado e referência da OS. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"]{
+  background:#103b2e!important;color:#bbf7d0!important;border-color:#22c55e;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i,
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i:after{background:#4ade80!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .timeChip:not(.timeMissing),
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventTime .eventOrderRef,
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvTime:not(.timeMissing){
+  background:#35234f!important;color:#ede9fe!important;border:1px solid #a78bfa;border-radius:6px;
+  padding:2px 5px;font-weight:750!important;font-variant-numeric:tabular-nums;max-width:100%;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvTime:not(.timeMissing) small{color:inherit!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"]{
+  background:#dcfce7!important;color:#166534!important;border-color:#16a34a;
+ }
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i,
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i:after{background:#15803d!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event .timeChip:not(.timeMissing),
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventTime .eventOrderRef,
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvTime:not(.timeMissing){
+  background:#ede9fe!important;color:#5b21b6!important;border-color:#a78bfa;
+ }
+}

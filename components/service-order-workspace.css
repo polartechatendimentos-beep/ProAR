@@ -287,3 +287,17 @@ body:not([data-theme="light"]) .os-work-state[data-complete="true"]{color:#8de5b
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){background-color:var(--os-field)!important;border-color:#497b8d!important;color:var(--os-text)!important;-webkit-text-fill-color:var(--os-text)!important;color-scheme:dark}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .order-detail-modal .os-embedded :is(input,select,textarea)[aria-invalid=true]{border-color:#ff8998!important}
 }
+
+/* Resumo da OS: cada coluna tem altura natural; a conferência lateral não espaça os cartões da esquerda. */
+.os-embedded .os-summary-grid{align-items:start}
+.os-embedded .os-summary-grid :is(.os-main-column,.os-side-column){align-content:start;align-items:start;grid-auto-rows:max-content;min-width:0;gap:10px}
+.os-embedded .os-summary-grid :is(.os-main-column,.os-side-column)>.os-card{min-width:0;margin:0}
+@media screen and (min-width:901px) and (pointer:fine) and (forced-colors:none){
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid{padding:12px 14px;gap:12px}
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-card{padding:12px}
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-card-heading{margin-bottom:8px;gap:8px}
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-form-grid{gap:8px 10px;align-items:start}
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-form-grid label{gap:4px;min-width:0}
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-form-grid :is(input,select){min-height:38px;padding-block:6px;box-sizing:border-box}
+ html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-main-column .os-card textarea{min-height:90px;padding:9px;box-sizing:border-box}
+}

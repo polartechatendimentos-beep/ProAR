@@ -17,7 +17,7 @@ test("four metric cards use one row from 1000px desktop while mobile keeps its e
  assert.match(block,/min-width:1000px\).*pointer:fine[\s\S]*?\.stats\{\s*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 });
 test("new Agenda filter grid stays within available width and follows accessibility constraints",()=>{
- const priority=css.slice(css.indexOf("/* Calendário em primeiro lugar."));
+ const priority=css.slice(css.indexOf("/* Calendário em primeiro lugar."),css.indexOf("/* Compact calendar cards:"));
  assert.match(priority,/grid-template-columns:minmax\(200px,1\.65fr\) repeat\(3,minmax\(115px,1fr\)\)/);
  assert.match(priority,/min-width:701px\) and \(max-width:900px\).*pointer:fine/);
  assert.match(priority,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);

@@ -523,3 +523,38 @@ html[data-proar-system-theme="dark"] .customer-search-no-results{
 .os-review-warning small{line-height:1.45}
 .os-review-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
 @media(max-width:700px){.os-inline-unit-address{grid-template-columns:repeat(2,minmax(0,1fr))}.os-review-overlay{padding:10px}.os-review-card{padding:15px}.os-review-grid{grid-template-columns:1fr}.os-review-grid>div.wide{grid-column:auto}.os-review-actions{flex-direction:column-reverse}.os-review-actions button{min-height:44px}}
+
+
+/* Ficha de agendamento: rótulos acima dos campos, em vez de texto colado ao valor. */
+.quick-schedule-card .quick-schedule-review{align-items:start;min-width:0;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.quick-schedule-card .quick-schedule-data,.quick-schedule-card .quick-schedule-matches{min-width:0;max-width:100%}
+.quick-schedule-card .quick-schedule-data>label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:5px;align-items:start;min-width:0;width:100%;margin:0;font-size:12px;line-height:1.35}
+.quick-schedule-card .quick-schedule-data>label>span{display:flex;align-items:center;gap:5px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.quick-schedule-card .quick-schedule-data>label>span svg{flex:none;color:var(--proar-cyan,#38bdf8)}
+.quick-schedule-card .quick-schedule-data>label :is(input,select){display:block!important;width:100%!important;max-width:100%!important;min-width:0;box-sizing:border-box;min-height:36px;margin:0!important}
+.quick-schedule-card .quick-schedule-data>label:has(input:first-child){align-items:start}
+.quick-schedule-card .quick-schedule-matches>button>span:nth-child(2)>strong{white-space:normal;overflow-wrap:anywhere}
+.quick-schedule-card .quick-schedule-matches>div:has(>button[aria-pressed=true])>button[aria-pressed=true]{outline:2px solid #38bdf8;outline-offset:-2px}
+@media(max-width:760px){.quick-schedule-card .quick-schedule-review{grid-template-columns:minmax(0,1fr)}.quick-schedule-card .quick-schedule-data>label :is(input,select){min-height:44px;font-size:16px}}
+
+/* Cadastro simples em blocos compactos, com endereço e agenda lado a lado onde couber. */
+.quick-schedule-card .quick-schedule-data{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}
+.quick-schedule-card .quick-schedule-data>:is(b,small,.quick-schedule-wide,.quick-schedule-group-title){grid-column:1/-1}
+.quick-schedule-card .quick-schedule-data>.quick-schedule-group-title{font-size:11px;font-weight:750;color:var(--blue,#7dd3fc);padding:5px 0 2px;margin-top:2px;border-bottom:1px solid var(--line,#31506a)}
+.quick-schedule-card .quick-schedule-data>.quick-schedule-address-note{padding:5px 7px;border-radius:6px;background:color-mix(in srgb,var(--surface,#10263b) 90%,#f59e0b);border-inline-start:2px solid #f59e0b}
+.quick-schedule-card .quick-schedule-data>label{align-content:start}
+.quick-schedule-card .quick-schedule-data>label :is(input,select){padding:6px 9px}
+@media(max-width:380px){.quick-schedule-card .quick-schedule-data{grid-template-columns:minmax(0,1fr)}}
+
+/* Nova OS: cliente, unidade/setor e ambiente em uma só faixa. */
+.os-create-layer .os-create-general>.os-create-customer{grid-column:1/-1;min-width:0;padding:10px 12px;gap:7px}
+.os-create-layer .os-create-identity-row{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px 12px;min-width:0}
+.os-create-layer .os-create-identity-row>label{display:grid!important;min-width:0;align-content:start;gap:5px;width:100%;font-size:12px;font-weight:700}
+.os-create-layer .os-create-identity-row :is(select,.customer-search-control){min-width:0;width:100%;height:40px;min-height:40px;box-sizing:border-box}
+.os-create-layer .os-create-identity-row .customer-search-control input{min-width:0;text-transform:uppercase;font-weight:800;color:var(--ux-text,#eaf3ff)}
+.os-create-layer .os-create-identity-row .customer-search-clear{display:inline-flex;align-items:center;justify-content:center;flex:0 0 27px;width:27px;height:27px;padding:0;border-radius:6px;border:1px solid var(--ux-border,#31506a);background:var(--ux-card,#142d40);color:var(--ux-text,#eaf3ff);cursor:pointer}
+.os-create-layer .os-create-location-trail{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0;padding:4px 7px;border-radius:6px;color:var(--ux-muted,#b6c8dd);font-size:11px;line-height:1.4}
+.os-create-layer .os-create-location-trail svg{flex:none}
+.os-create-layer .os-create-location-trail span{overflow-wrap:anywhere;min-width:0}
+.os-create-layer .os-create-location-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.os-create-layer .os-create-identity-row{grid-template-columns:minmax(0,1fr)}.os-create-layer .os-create-identity-row :is(select,.customer-search-control){min-height:44px;height:44px}}

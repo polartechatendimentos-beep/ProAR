@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Building2, MapPin, Search } from "lucide-react";
+import { Building2, MapPin, Search, X } from "lucide-react";
 import {
   customerHierarchy,
   hierarchySelection,
@@ -34,12 +34,14 @@ type Props = {
   disabled?: boolean;
   invalid?: boolean;
   errorId?: string;
+  showCustomerName?: boolean;
+  onClear?: () => void;
   onSelect: (customer: CustomerOption, selection: HierarchySelection, label: string) => void;
 };
 
 const normalize = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLocaleLowerCase("pt-BR");
 
-export function CustomerLocationSearch({ customers, structures, value = "", disabled = false, invalid = false, errorId, onSelect }: Props) {
+export function CustomerLocationSearch({ customers, structures, value = "", disabled = false, invalid = false, errorId, showCustomerName = false, onClear, onSelect }: Props) {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
 
@@ -98,7 +100,7 @@ export function CustomerLocationSearch({ customers, structures, value = "", disa
   }, [customers, structures, query]);
 
   const choose = (option: LocationOption) => {
-    setQuery(option.name);
+    setQuery(showCustomerName?option.customer.name:option.name);
     setOpen(false);
     onSelect(option.customer, option.selection, option.name);
   };
@@ -123,6 +125,7 @@ export function CustomerLocationSearch({ customers, structures, value = "", disa
             if (event.key === "Enter" && options[0]) { event.preventDefault(); choose(options[0]); }
           }}
         />
+        {onClear&&value&&!disabled&&<button type="button" className="customer-search-clear" aria-label="Limpar cliente selecionado" onClick={()=>{setQuery("");setOpen(false);onClear();}}><X size={14}/></button>}
       </div>
       {open && !disabled && (
         <div className="customer-search-results">
