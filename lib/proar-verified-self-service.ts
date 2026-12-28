@@ -72,7 +72,7 @@ function plannedVisitReply(state:ActionState,chat:ChatConversation,e:ChatMessage
  const addressProof=(o:ActionRow)=>{
   const address=norm(o.address);
   if(address.length<12||! /\b\d{1,6}\b/.test(address)||/\b(?:a definir|nao informado|sem endereco)\b/.test(address))return false;
-  return turns.some(m=>crmSourceMessage(chat,m,origin)&&Number.isFinite(Date.parse(m.at))&&Date.parse(m.at)<=ms&&ms-Date.parse(m.at)<=7*86400000&&(" "+norm(m.text)+" ").includes(" "+address+" "));
+  return turns.some(m=>(!challenge||m.id===e.id)&&crmSourceMessage(chat,m,origin)&&Number.isFinite(Date.parse(m.at))&&Date.parse(m.at)<=ms&&ms-Date.parse(m.at)<=7*86400000&&(" "+norm(m.text)+" ").includes(" "+address+" "));
  };
  const candidates=orders.filter(addressProof);
  if(candidates.length!==1)return challenge?maskedReview():ask;
