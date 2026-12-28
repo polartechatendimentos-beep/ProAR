@@ -156,3 +156,7 @@
 .indicatorRows{display:grid;gap:7px}.root .indicatorRow{display:grid;gap:7px;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}.indicatorRow header{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap}.indicatorRow header strong,.indicatorRow header small{display:block;overflow-wrap:anywhere}.indicatorRow header strong{font-size:14px}.indicatorRow header small{font-size:11px;color:var(--muted);margin-top:3px}
 .root .workbenchNav button[aria-pressed=true]{outline:2px solid #38bdf8;outline-offset:-2px}
 @media(max-width:560px){.root .indicatorGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.indicatorGrid strong{font-size:15px}.indicatorRow header button{min-height:44px}}
+
+.root .taskCheckbox{display:flex!important;align-items:center;gap:5px;min-width:0;white-space:normal;font-size:11px;color:var(--muted)}
+.root .taskCheckbox input{width:18px!important;height:18px!important;min-height:0!important;flex:none}
+@media(max-width:760px){.root .taskCheckbox{min-height:44px}}
