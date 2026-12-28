@@ -606,6 +606,23 @@
  }
 }
 
+/* Customer identity comes first in full cards; compact calendar cells retain their existing structure. */
+.agenda.agenda .event:not(.compact) .customerHeader{display:flex!important;width:100%;max-width:100%;align-items:center;justify-content:flex-start;min-width:0;gap:8px;padding:4px 6px;border-radius:8px}
+.agenda.agenda .event:not(.compact) .customerAvatar{display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;height:34px;border:1px solid currentColor;border-radius:9px}
+.agenda.agenda .event:not(.compact) .customerHeading{display:flex;flex-direction:column;align-items:flex-start;min-width:0;flex:1 1 auto;gap:1px;text-align:left}
+.agenda.agenda .event:not(.compact) .customerHeading small{font-size:10px!important;text-transform:uppercase;letter-spacing:.06em;font-weight:700;line-height:1.2}
+.agenda.agenda .event:not(.compact) .customerHeading .eventClient{font-size:16px!important;font-weight:800!important;line-height:1.25;overflow-wrap:anywhere;text-align:left!important;white-space:normal}
+@media (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerHeader{background:#e0f2fe!important;border:1px solid #7dd3fc}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerAvatar{color:#0369a1!important;background:#bae6fd!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerHeading small{color:#075985!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerHeading .eventClient{color:#0c4a6e!important}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerHeader{background:color-mix(in srgb,#38bdf8 13%,var(--ux-card,#0c2939))!important;border-color:#247b9c}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerAvatar{background:#12445a!important;color:#7dd3fc!important}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerHeading small{color:#7dd3fc!important}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda .event:not(.compact) .customerHeading .eventClient{color:#f0f9ff!important}
+}
+
 /* Desktop density: reduce the upper chrome, not the events, colors or TV mode.
    Keep touch layouts and high-contrast accessibility unchanged. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
