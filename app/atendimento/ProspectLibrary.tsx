@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {FolderOpen,Save,Plus,RefreshCw,Trash2,Stethoscope,Building2} from "lucide-react";
-import {ProspectPipeline,ProspectFollowupAgenda,ProspectCommercialIndicators} from "./ProspectPipeline";
+import {ProspectPipeline,ProspectFollowupAgenda,ProspectCommercialIndicators,ProspectTaskAutomation} from "./ProspectPipeline";
 import type {PipelineAgendaRow} from "@/lib/chatdesk-prospect-pipeline";
 import {ProspectWhatsAppImage} from "./ProspectWhatsAppImage";
 import {localProspectImage,localProspectImageKey} from "@/lib/chatdesk-prospect-image-local";
@@ -21,6 +21,7 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
  const [pipelineFocus,setPipelineFocus]=useState("");
  const [agendaOpen,setAgendaOpen]=useState(false);
  const [indicatorsOpen,setIndicatorsOpen]=useState(false);
+ const [taskAutomationOpen,setTaskAutomationOpen]=useState(false);
  const [agendaRefresh,setAgendaRefresh]=useState(0);
  const [name,setName]=useState("");
  const [libraryQuery,setLibraryQuery]=useState("");
@@ -56,6 +57,11 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
  function openIndicatorPlan(planId:string){
   if(busy||searchBusy||pipelinePlan||!library?.plans.some(plan=>plan.id===planId))return;
   setReviewId("");setPipelineFocus("");setPipelineId(planId);
+ }
+ function tasksApplied(previous:number,next:number,count:number){
+  setAgendaRefresh(n=>n+1);
+  setLibrary(current=>current&&current.revision===previous?{...current,revision:next}:null);
+  setNotice(count+" tarefa(s) internas salvas. Atualize a biblioteca se a revisão estiver desatualizada. Nenhuma mensagem foi enviada.");
  }
  function confirmReplace(){return (!dirty&&!fields.leads.length&&!fields.draft.trim()&&!name.trim())||window.confirm("Substituir o conteúdo atual? Salve ou exporte antes de continuar se necessário.");}
  async function refresh(){
@@ -149,6 +155,7 @@ export function ProspectLibrary({companyId,operator,fields,valid,searchBusy,onLo
   </details>}
   {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setAgendaOpen(event.currentTarget.open)}><summary>Agenda de retornos comerciais</summary>{agendaOpen&&<ProspectFollowupAgenda companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)} onOpen={openAgendaRow}/>}</details>}
   {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setIndicatorsOpen(event.currentTarget.open)}><summary>Indicadores de conversão comercial</summary>{indicatorsOpen&&<ProspectCommercialIndicators companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)} onOpen={openIndicatorPlan}/>}</details>}
+  {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setTaskAutomationOpen(event.currentTarget.open)}><summary>Automação de próximas tarefas</summary>{taskAutomationOpen&&<ProspectTaskAutomation companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)||dirty} onApplied={tasksApplied}/>}</details>}
   {reviewing&&<ProspectCampaignReview key={reviewing.id} companyId={companyId} planId={reviewing.id} planName={reviewing.name} onClose={()=>setReviewId("")}/>}
   {pipelinePlan&&<ProspectPipeline key={JSON.stringify([pipelinePlan.id,pipelineFocus])} companyId={companyId} planId={pipelinePlan.id} planName={pipelinePlan.name} focusLeadId={pipelineFocus} onChanged={()=>{setAgendaRefresh(n=>n+1);setId("");setBaseline("");setNotice("Funil alterado. Ao fechar, atualize a biblioteca antes de salvar a pesquisa.");}} onClose={()=>{setPipelineId("");void refresh();}}/>}
   <p role="status">{notice}</p>
