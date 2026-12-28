@@ -35,7 +35,8 @@ function quickSchedulePhone(value:string){
   if(/\b(?:cpf|cnpj|cep|rg|documento|inscri[cç][aã]o|protocolo)\s*[:=-]?\s*$/iu.test(preceding))continue;
   const digits=match[1].replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");
   if(!/^[1-9]\d(?:9\d{8}|[2-5]\d{7})$/.test(digits))continue;
-  return {index,formatted:"("+digits.slice(0,2)+") "+digits.slice(2,-4)+"-"+digits.slice(-4)};
+  const legacyFormatted=/^(?:\+?55\s+)?(?:\(\d{2}\)|\d{2})[\s-]+\d{4,5}[\s-]?\d{4}$/.test(match[1]);
+  return {index,formatted:legacyFormatted?match[1]:"("+digits.slice(0,2)+") "+digits.slice(2,-4)+"-"+digits.slice(-4)};
  }
  return null;
 }

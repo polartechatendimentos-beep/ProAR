@@ -176,8 +176,8 @@ test("agendamento rápido identifica DDD junto ao celular e mantém o endereço 
  assert.match(fields.appointment.notes,/AR CONDICIONADO NÃO ESTA GELANDO/);
 });
 test("telefone brasileiro em formatos comuns é normalizado sem confundir CPF ou CEP",()=>{
- for(const phone of ["17981263978","17 98126-3978","(17)98126-3978","+55 17 98126-3978","5517981263978","WhatsApp: 1798126-3978"]){
-  assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - "+phone+" - manutenção amanhã",now).fields.client.phone,"(17) 98126-3978");
+ for(const [phone,expected] of [["17981263978","(17) 98126-3978"],["17 98126-3978","17 98126-3978"],["(17)98126-3978","(17) 98126-3978"],["+55 17 98126-3978","+55 17 98126-3978"],["5517981263978","(17) 98126-3978"],["WhatsApp: 1798126-3978","(17) 98126-3978"]]){
+  assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - "+phone+" - manutenção amanhã",now).fields.client.phone,expected);
  }
  assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - 1732535688 - higienização",now).fields.client.phone,"(17) 3253-5688");
  assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - CPF: 17981263978 - RUA EXEMPLO 2425 - CEP 15138-010 - manutenção",now).fields.client.phone,null);
