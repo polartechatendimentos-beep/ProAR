@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Kanban,RefreshCw,Save,X,CalendarClock} from "lucide-react";
-import {pipelineStages,stageLabels,actionKinds,pipelineAgendaBuckets,type PipelineAgendaBucket,type PipelineAgendaRow,type pipelineAgendaView,type pipelineIndicatorView,type PipelineIndicatorRow,type PipelineFields,type PipelineStage,type ActionKind,type pipelineView} from "@/lib/chatdesk-prospect-pipeline";
+import {pipelineStages,stageLabels,actionKinds,pipelineAgendaBuckets,TASK_BATCH_LIMIT,type pipelineTaskSuggestions,type PipelineTaskSuggestion,type PipelineAgendaBucket,type PipelineAgendaRow,type pipelineAgendaView,type pipelineIndicatorView,type PipelineIndicatorRow,type PipelineFields,type PipelineStage,type ActionKind,type pipelineView} from "@/lib/chatdesk-prospect-pipeline";
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 type View=ReturnType<typeof pipelineView>;
@@ -118,6 +118,61 @@ export function ProspectCommercialIndicators({companyId,revisionKey,disabled,onO
     <header><div><strong>{row.name}</strong><small>{row.planId?row.segment:row.plans+" pesquisa(s)"} · {row.closed} encerramento(s)</small></div>{row.planId&&<button type="button" disabled={disabled} onClick={()=>onOpen(row.planId!)}><Kanban size={15}/> Abrir funil</button>}</header>
     <div className={prospect.indicatorGrid}>{indicatorItems(row).map(([label,value,tone])=><div key={label} data-tone={tone}><strong>{value}</strong><small>{label}</small></div>)}</div>
    </article>)}</div>{!visible.length&&<p>Nenhum indicador nesta visão.</p>}
+  </>}
+ </section>;
+}
+
+type TaskPreview=ReturnType<typeof pipelineTaskSuggestions>;
+const taskEndpoint="/api/atendimento/prospeccao/funil/tarefas";
+const taskSelectionKey=(row:PipelineTaskSuggestion)=>JSON.stringify([row.planId,row.leadId]);
+export function ProspectTaskAutomation({companyId,revisionKey,disabled,onApplied}:{companyId:string;revisionKey:number;disabled:boolean;onApplied:(previous:number,next:number,count:number)=>void}){
+ const [view,setView]=useState<TaskPreview|null>(null),[notice,setNotice]=useState(""),[loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
+ const [saving,setSaving]=useState(false),[query,setQuery]=useState(""),[limit,setLimit]=useState(20),[selected,setSelected]=useState<string[]>([]);
+ const active=useRef<AbortController|null>(null);
+ useEffect(()=>{
+  const controller=new AbortController();active.current=controller;setLoading(true);setSaving(false);setNotice("");setView(null);setSelected([]);
+  fetch(taskEndpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal}).then(async response=>{
+   const data=await response.json();
+   if(!response.ok||data.mode!=="internal-tasks-only")throw Error(data.error||"Simulação indisponível.");
+   if(!controller.signal.aborted)setView(data as TaskPreview);
+  }).catch(error=>{if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha na consulta.");}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  return ()=>controller.abort();
+ },[companyId,revisionKey,refresh]);
+ const normalize=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();
+ const visible=(view?.rows||[]).filter(row=>normalize([row.name,row.city,row.planName,actionLabels[row.nextAction]].join(" ")).includes(normalize(query)));
+ const selectedRows=(view?.rows||[]).filter(row=>selected.includes(taskSelectionKey(row)));
+ function toggle(row:PipelineTaskSuggestion){
+  const key=taskSelectionKey(row);setSelected(old=>old.includes(key)?old.filter(k=>k!==key):old.length<TASK_BATCH_LIMIT?[...old,key]:old);
+ }
+ async function apply(){
+  if(!view||disabled||loading||saving||!selectedRows.length||selectedRows.length>TASK_BATCH_LIMIT||!active.current)return;
+  if(!window.confirm("Criar "+selectedRows.length+" tarefa(s) internas com data "+view.dueDate.split("-").reverse().join("/")+"? Não haverá disparo de mensagem, reserva de horário ou abertura de OS."))return;
+  const controller=active.current,snapshot=view;
+  setSaving(true);setNotice("");
+  try{
+   const response=await fetch(taskEndpoint,{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({revision:snapshot.revision,referenceDate:snapshot.referenceDate,items:selectedRows.map(row=>({planId:row.planId,leadId:row.leadId}))}),signal:controller.signal});
+   const data=await response.json();
+   if(!response.ok||data.mode!=="internal-tasks-only"||data.created!==selectedRows.length)throw Error(data.error||"Não foi possível confirmar as tarefas. Atualize a simulação.");
+   if(!controller.signal.aborted){setView(data as TaskPreview);setSelected([]);setNotice(data.created+" tarefa(s) salvas. Nenhuma mensagem enviada.");onApplied(snapshot.revision,data.revision,data.created);}
+  }catch(error){if(!controller.signal.aborted){setView(null);setSelected([]);setNotice(error instanceof Error?error.message:"Gravação não confirmada. Atualize antes de tentar novamente.");}}
+  finally{if(!controller.signal.aborted)setSaving(false);}
+ }
+ return <section className={prospect.followupAgenda} aria-label="Automação supervisionada de tarefas">
+  <p>O sistema sugere próximas tarefas para oportunidades qualificadas, abertas e sem tarefa pendente. A criação só acontece após sua seleção e confirmação. O vencimento é o próximo dia de segunda a sexta (feriados não considerados), para acompanhamento interno.</p>
+  <button type="button" disabled={loading||saving} onClick={()=>{setRefresh(n=>n+1);setLimit(20);}}>Atualizar simulação</button>
+  {loading&&<p role="status">Simulando próximas tarefas…</p>}{notice&&<p role="status">{notice}</p>}
+  {view&&<>
+   <div className={prospect.indicatorGrid}><div data-tone="purple"><strong>{view.rows.length}</strong><small>Sugestões disponíveis</small></div><div data-tone="amber"><strong>{view.duplicateSkipped}</strong><small>Possíveis repetições excluídas</small></div><div data-tone="neutral"><strong>{view.historySkipped}</strong><small>Limite de histórico atingido</small></div><div data-tone="blue"><strong>{view.dueDate.split("-").reverse().join("/")}</strong><small>Vencimento interno</small></div></div>
+   <div className={prospect.portfolioTools}><label>Buscar sugestões<input type="search" disabled={saving} value={query} onChange={e=>{setQuery(e.target.value);setLimit(20);setSelected([]);}} placeholder="Empresa, pesquisa, cidade ou tarefa"/></label><button type="button" disabled={saving||disabled||!visible.length} onClick={()=>setSelected(visible.slice(0,TASK_BATCH_LIMIT).map(taskSelectionKey))}>Selecionar até 20 desta lista</button><button type="button" disabled={saving||!selected.length} onClick={()=>setSelected([])}>Limpar seleção</button></div>
+   <p aria-live="polite">{selected.length} selecionada(s) de até {TASK_BATCH_LIMIT} · {Math.min(limit,visible.length)} de {visible.length} sugestões.</p>
+   <div className={prospect.portfolioRows}>{visible.slice(0,limit).map(row=><article key={taskSelectionKey(row)} className={prospect.portfolioRow}>
+    <div><strong>{row.name}</strong><small>{row.city} · {row.planName}</small><small>{row.reason}</small></div>
+    <div className={prospect.portfolioBadges}><span data-tone="purple">{actionLabels[row.nextAction]}</span><small>{stageLabels[row.stage]}</small></div>
+    <label className={prospect.taskCheckbox}><input type="checkbox" checked={selected.includes(taskSelectionKey(row))} disabled={saving||disabled||(!selected.includes(taskSelectionKey(row))&&selected.length>=TASK_BATCH_LIMIT)} onChange={()=>toggle(row)} aria-label={"Selecionar tarefa de "+row.name}/> Selecionar</label>
+   </article>)}</div>
+   {!visible.length&&<p>Nenhuma sugestão nesta visão.</p>}{visible.length>limit&&<button type="button" className={prospect.moreResults} onClick={()=>setLimit(n=>n+20)}>Mostrar mais {Math.min(20,visible.length-limit)}</button>}
+   <button type="button" disabled={disabled||saving||loading||!selectedRows.length} onClick={()=>void apply()}><Save size={15}/> {saving?"Salvando…":"Criar tarefas internas selecionadas"}</button>
+   <small>Bloqueadas, descartadas, encerradas, fora do raio, tarefas já existentes e possíveis duplicidades não são automatizadas. A autorização de contato continua separada.</small>
   </>}
  </section>;
 }
