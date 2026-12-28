@@ -190,3 +190,20 @@ test("telefone extraído participa do vínculo de cadastro existente com o mesmo
  const matches=rankScheduleCustomers(fields.client,[{id:"fixture-1",name:"CLIENTE TESTE",phone:"+55 17 98126-3978"},{id:"fixture-2",name:"OUTRO CLIENTE",phone:"(17) 99999-9999"}]);
  assert.equal(matches[0].customer.id,"fixture-1");assert.equal(matches[0].phoneMatch,true);assert.equal(matches[0].kind,"strong");
 });
+
+test("nova OS exibe cliente principal, unidade/setor e sala lado a lado sem duplicar a seleção",async()=>{
+ const source=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8"),css=await readFile(new URL("../app/globals.css",import.meta.url),"utf8"),search=await readFile(new URL("../components/CustomerLocationSearch.tsx",import.meta.url),"utf8");
+ assert.match(source,/className="os-create-identity-row" aria-label="Cliente, unidade e ambiente"/);
+ assert.match(source,/value=\{selectedClient\} showCustomerName onClear=/);
+ assert.match(source,/value=\{orderParentId\}/);
+ assert.match(source,/event.target.value\|\|orderParentId/);
+ assert.match(css,/\.os-create-identity-row\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,1fr\) minmax\(0,1fr\)/);
+ assert.match(search,/setQuery\(showCustomerName\?option.customer.name:option.name\)/);
+});
+test("sala de unidade sem setor continua disponível e pertence apenas ao cliente",async()=>{
+ const {orderSectorLocationOptions}=await import("../lib/order-location-options.ts");
+ const client={id:"a",name:"CLIENTE A"},other={id:"b",name:"CLIENTE B"};
+ const records=[{id:"u",name:"Unidade",customerId:"a",hierarchyLevel:"Unidade",status:"Ativo"},{id:"r",name:"Sala",customerId:"a",parentId:"u",hierarchyLevel:"Sala",status:"Ativo"},{id:"other",name:"Outra sala",customerId:"b",hierarchyLevel:"Sala",status:"Ativo"}];
+ const options=orderSectorLocationOptions(client,records,[client,other],"","u");
+ assert.deepEqual(options.rooms.map(node=>node.id),["r"]);
+});

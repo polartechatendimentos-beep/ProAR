@@ -545,3 +545,16 @@ html[data-proar-system-theme="dark"] .customer-search-no-results{
 .quick-schedule-card .quick-schedule-data>label{align-content:start}
 .quick-schedule-card .quick-schedule-data>label :is(input,select){padding:6px 9px}
 @media(max-width:380px){.quick-schedule-card .quick-schedule-data{grid-template-columns:minmax(0,1fr)}}
+
+/* Nova OS: cliente, unidade/setor e ambiente em uma só faixa. */
+.os-create-layer .os-create-general>.os-create-customer{grid-column:1/-1;min-width:0;padding:10px 12px;gap:7px}
+.os-create-layer .os-create-identity-row{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px 12px;min-width:0}
+.os-create-layer .os-create-identity-row>label{display:grid!important;min-width:0;align-content:start;gap:5px;width:100%;font-size:12px;font-weight:700}
+.os-create-layer .os-create-identity-row :is(select,.customer-search-control){min-width:0;width:100%;height:40px;min-height:40px;box-sizing:border-box}
+.os-create-layer .os-create-identity-row .customer-search-control input{min-width:0;text-transform:uppercase;font-weight:800;color:var(--ux-text,#eaf3ff)}
+.os-create-layer .os-create-identity-row .customer-search-clear{display:inline-flex;align-items:center;justify-content:center;flex:0 0 27px;width:27px;height:27px;padding:0;border-radius:6px;border:1px solid var(--ux-border,#31506a);background:var(--ux-card,#142d40);color:var(--ux-text,#eaf3ff);cursor:pointer}
+.os-create-layer .os-create-location-trail{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0;padding:4px 7px;border-radius:6px;color:var(--ux-muted,#b6c8dd);font-size:11px;line-height:1.4}
+.os-create-layer .os-create-location-trail svg{flex:none}
+.os-create-layer .os-create-location-trail span{overflow-wrap:anywhere;min-width:0}
+.os-create-layer .os-create-location-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.os-create-layer .os-create-identity-row{grid-template-columns:minmax(0,1fr)}.os-create-layer .os-create-identity-row :is(select,.customer-search-control){min-height:44px;height:44px}}
