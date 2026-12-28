@@ -543,6 +543,36 @@
  }
 }
 
+/* Compact customer and team consultation; use theme tokens and semantic labels. */
+.agenda .customerQuickButton{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:700;min-height:36px;border:1px solid var(--ux-border,#52799b);border-radius:8px}
+.agenda .customerDialog{box-sizing:border-box;width:min(96%,520px);max-height:88dvh;padding:15px;margin:auto;border:1px solid var(--ux-border,#52799b);border-radius:13px;color:var(--ux-text,#eef7ff);background:var(--ux-card,#13263a);overflow:auto}
+.agenda .customerDialog::backdrop{background:rgba(0,0,0,.55)}
+.agenda .customerDialog>header,.agenda .teamMember>header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.agenda .customerDialog>header>div{min-width:0;flex:1}
+.agenda .customerDialog h3{margin:3px 0 0;font-size:18px;font-weight:800;overflow-wrap:anywhere}
+.agenda .customerDialog p{margin:8px 0;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
+.agenda .customerDialog>header button{min-width:36px;min-height:36px;display:grid;place-items:center;border-radius:8px}
+.agenda .customerHistory,.agenda .teamMember{display:grid;gap:5px;margin:8px 0;padding:8px;border:1px solid var(--ux-border,#52799b);border-radius:9px;min-width:0}
+.agenda .customerHistory h4{margin:0;font-size:13px}
+.agenda .customerHistory button,.agenda .teamEntry,.agenda .confirmationList button{display:grid;gap:3px;text-align:left;padding:6px 8px;min-height:40px;border:1px solid var(--ux-border,#52799b);border-radius:7px;min-width:0;width:100%;overflow-wrap:anywhere;color:inherit;background:transparent}
+.agenda .customerHistory small,.agenda .teamEntry small,.agenda .confirmationList small,.agenda .teamOverview p{font-size:12px;color:var(--ux-muted,#b0c8dd)}
+.agenda .teamOverview{margin:6px 0 9px;padding:0 9px;border:1px solid var(--ux-border,#52799b);border-radius:10px;background:var(--ux-card,#13263a);color:var(--ux-text,#eef7ff)}
+.agenda .teamOverview>summary{display:flex;align-items:center;gap:6px;min-height:38px;font-weight:700;cursor:pointer;flex-wrap:wrap;font-size:13px}
+.agenda .teamOverview>summary b{margin-left:auto;font-variant-numeric:tabular-nums}
+.agenda .teamOverview p{margin:5px 0 8px;line-height:1.4}
+.agenda .confirmationChips,.agenda .teamGaps{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.agenda .confirmationChips>span,.agenda .teamGaps>span,.agenda .teamMember>header>span[data-proar-tone]{padding:3px 7px;border:1px solid var(--ux-border,#52799b);border-radius:7px;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.agenda .teamGaps b{font-size:12px}
+.agenda .confirmationList{margin:6px 0;display:grid;gap:4px}
+.agenda .confirmationList summary{cursor:pointer;padding:4px 0;font-weight:700}
+.agenda .customerDialog :is(button,a):focus-visible,.agenda .teamOverview :is(button,summary):focus-visible,.agenda .customerQuickButton:focus-visible{outline:2px solid var(--ux-focus,#38bdf8);outline-offset:2px}
+@media (forced-colors:none){
+ .agenda .customerQuickButton{color:var(--proar-violet,#a78bfa)!important;background:color-mix(in srgb,var(--proar-violet,#a78bfa) 12%,transparent)!important}
+ .agenda .confirmationChips>span,.agenda .teamGaps>span,.agenda .teamMember>header>span[data-proar-tone]{color:var(--proar-accent,var(--ux-text,#eef7ff));background:color-mix(in srgb,var(--proar-accent,#38bdf8) 11%,transparent)}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda .customerQuickButton{color:#5b21b6!important}
+}
+@media(max-width:700px){.agenda .customerQuickButton{flex:1 1 auto;min-height:42px}.agenda .customerDialog{padding:12px}.agenda .teamOverview>summary{min-height:42px}}
+
 /* Functional accents for operational Agenda actions and card details.
    Scoped to this module; no change to the system background or status meanings. */
 @media (forced-colors:none){
