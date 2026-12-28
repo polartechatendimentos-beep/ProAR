@@ -532,6 +532,7 @@
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyAgenda{padding:14px 10px;margin-top:8px;gap:5px}
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyAgenda h3{margin:2px 0;font-size:15px!important}
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyAgenda p{margin:0 0 4px;max-width:52ch}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .clearQuickFilters{font-weight:700;text-decoration:underline;text-underline-offset:2px}
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyActions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;width:100%}
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyActions button{min-height:38px;text-wrap:balance}
  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .quickDayAdd{align-self:flex-start;min-height:34px;max-width:100%;padding:4px 8px;color:var(--ux-text);border-color:var(--ux-accent)}
