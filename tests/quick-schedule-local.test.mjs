@@ -168,8 +168,8 @@ test("agenda grifa apenas agendado em verde; horário definido e referência da 
 });
 
 test("agendamento rápido identifica DDD junto ao celular e mantém o endereço e sintoma",()=>{
- const {fields}=parseQuickSchedule("agendar, CLIENTE TESTE - 1798126-3978 - RUA EXEMPLO 2425 - AR CONDICIONADO NÃO ESTA GELANDO",now);
- assert.equal(fields.client.name,"CLIENTE TESTE");
+ const {fields}=parseQuickSchedule("agendar, MARIA TESTE - 1798126-3978 - RUA EXEMPLO 2425 - AR CONDICIONADO NÃO ESTA GELANDO",now);
+ assert.equal(fields.client.name,"MARIA TESTE");
  assert.equal(fields.client.phone,"(17) 98126-3978");
  assert.equal(fields.address.street,"RUA EXEMPLO");assert.equal(fields.address.number,"2425");
  assert.equal(fields.appointment.service,"Manutenção corretiva");
@@ -177,17 +177,17 @@ test("agendamento rápido identifica DDD junto ao celular e mantém o endereço 
 });
 test("telefone brasileiro em formatos comuns é normalizado sem confundir CPF ou CEP",()=>{
  for(const [phone,expected] of [["17981263978","(17) 98126-3978"],["17 98126-3978","17 98126-3978"],["(17)98126-3978","(17) 98126-3978"],["+55 17 98126-3978","+55 17 98126-3978"],["5517981263978","(17) 98126-3978"],["WhatsApp: 1798126-3978","(17) 98126-3978"]]){
-  assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - "+phone+" - manutenção amanhã",now).fields.client.phone,expected);
+  assert.equal(parseQuickSchedule("Agendar MARIA TESTE - "+phone+" - manutenção amanhã",now).fields.client.phone,expected);
  }
- assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - 1732535688 - higienização",now).fields.client.phone,"(17) 3253-5688");
- assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - CPF: 17981263978 - RUA EXEMPLO 2425 - CEP 15138-010 - manutenção",now).fields.client.phone,null);
- assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - Rua Exemplo 2425 - CEP 15138-010 - manutenção",now).fields.client.phone,null);
- assert.equal(parseQuickSchedule("Agendar CLIENTE TESTE - Rua Exemplo 2425 - telefone 1798126-3978 - manutenção",now).fields.address.number,"2425");
+ assert.equal(parseQuickSchedule("Agendar MARIA TESTE - 1732535688 - higienização",now).fields.client.phone,"(17) 3253-5688");
+ assert.equal(parseQuickSchedule("Agendar MARIA TESTE - CPF: 17981263978 - RUA EXEMPLO 2425 - CEP 15138-010 - manutenção",now).fields.client.phone,null);
+ assert.equal(parseQuickSchedule("Agendar MARIA TESTE - Rua Exemplo 2425 - CEP 15138-010 - manutenção",now).fields.client.phone,null);
+ assert.equal(parseQuickSchedule("Agendar MARIA TESTE - Rua Exemplo 2425 - telefone 1798126-3978 - manutenção",now).fields.address.number,"2425");
 });
 test("telefone extraído participa do vínculo de cadastro existente com o mesmo número",async()=>{
  const {rankScheduleCustomers}=await import("../lib/quick-schedule-matching.ts");
- const {fields}=parseQuickSchedule("Agendar CLIENTE TESTE - 1798126-3978 - manutenção",now);
- const matches=rankScheduleCustomers(fields.client,[{id:"fixture-1",name:"CLIENTE TESTE",phone:"+55 17 98126-3978"},{id:"fixture-2",name:"OUTRO CLIENTE",phone:"(17) 99999-9999"}]);
+ const {fields}=parseQuickSchedule("Agendar MARIA TESTE - 1798126-3978 - manutenção",now);
+ const matches=rankScheduleCustomers(fields.client,[{id:"fixture-1",name:"MARIA TESTE",phone:"+55 17 98126-3978"},{id:"fixture-2",name:"OUTRO CLIENTE",phone:"(17) 99999-9999"}]);
  assert.equal(matches[0].customer.id,"fixture-1");assert.equal(matches[0].phoneMatch,true);assert.equal(matches[0].kind,"strong");
 });
 
