@@ -48,3 +48,28 @@ export function clearVerifiedAutomaticEchoHold(current:ChatConversation,next:Cha
  if(!accepted)return next;
  const resumed={...next,botPaused:false};delete resumed.assistantEchoHold;return resumed;
 }
+
+/** Unknown fresh outbound traffic (operator, Meta agent, another integration)
+ * must win over a queued assistant reply. Do not infer who sent it. Historical
+ * synchronization never changes ownership. An in-flight echo can be reconciled
+ * only with the exact provider ACK and unchanged ownership revision. */
+export function holdForExternalOutbound(chat:ChatConversation,providerId:string,now=Date.now()){
+ const echoes=chat.messages.filter(m=>m.direction==="out"&&m.actor==="WhatsApp Web"&&m.providerMessageId===providerId);
+ const echo=echoes.length===1?echoes[0]:null,at=Date.parse(echo?.at||"");
+ if(!echo?.origin?.accountNumber||!Number.isFinite(at)||now-at>15*60000||at>now+60000||chat.assignee||chat.optOut||chat.stage==="Concluído"||chat.botPaused&&!chat.assistantHandoffAt&&!chat.assistantEchoHold)return chat;
+ const inFlight=chat.messages.filter(m=>m.direction==="out"&&m.actor==="local-assistant"&&m.status==="dispatching"&&!m.providerMessageId&&m.origin?.instance===echo.origin?.instance&&m.origin?.accountNumber===echo.origin?.accountNumber&&m.origin?.channel===echo.origin?.channel);
+ const next={...chat,botPaused:true};delete next.assistantHandoffAt;delete next.assistantEchoHold;
+ if(!chat.botPaused&&inFlight.length===1&&inFlight[0].text===echo.text&&!echo.mediaKind&&!echo.editedAt&&!echo.hiddenLocally)next.assistantEchoHold={providerId,botId:inFlight[0].id,revision:chat.revision+1};
+ return cancelPendingAutomaticReplies(next);
+}
+export function reconcileVerifiedExternalEcho(current:ChatConversation,next:ChatConversation|null,id:string,providerId:string|undefined,now=Date.now()){
+ if(!next||!providerId)return next;
+ const sent=next.messages.filter(m=>m.id===id&&m.direction==="out"&&m.actor==="local-assistant"&&m.status==="accepted"&&m.providerMessageId===providerId),echoes=next.messages.filter(m=>m.id!==id&&m.direction==="out"&&m.actor==="WhatsApp Web"&&m.providerMessageId===providerId);
+ if(sent.length!==1||echoes.length!==1)return next;
+ const m=sent[0],e=echoes[0];
+ if(!m.origin?.accountNumber||m.origin.accountNumber!==e.origin?.accountNumber||m.origin.instance!==e.origin?.instance||m.origin.channel!==e.origin?.channel||m.text!==e.text||e.mediaKind||e.editedAt||e.hiddenLocally)return next;
+ const rank=(status:ChatMessage["deliveryStatus"])=>status==="read"?3:status==="delivered"?2:status==="failed"?1:0;
+ const deliveryStatus=rank(e.deliveryStatus)>rank(m.deliveryStatus)?e.deliveryStatus:m.deliveryStatus;
+ const merged={...next,messages:next.messages.filter(item=>item!==e).map(item=>item===m?{...item,deliveryStatus}:item)};
+ return clearVerifiedAutomaticEchoHold(current,merged,id,providerId,true,now);
+}
