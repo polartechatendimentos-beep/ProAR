@@ -61,3 +61,24 @@ test("plain reports about maintenance and new PMOC requests do not trigger ident
  assert.equal(run("Quero um plano PMOC para minha clínica"),null);
  assert.equal(run("Quando foi a última manutenção?").key,"proar-ia:self-identify:history");
 });
+
+test("pergunta natural sobre uma visita consulta programação real após prova de endereço, sem prometer chegada",()=>{
+ const planned={...order,status:"Agendada",date:"2026-12-28",time:"14:30"};
+ const base={...state,serviceOrders:[planned]};
+ const history=[{id:"previous-address",direction:"in",origin,text:"Meu endereço é "+address,at:previous}];
+ const q="Bom dia, consegue me confirmar o horário que vocês vêm?";
+ const p=run(q,base,history);assert.equal(p.key,"proar-ia:self-appointment-status");assert.match(p.reply,/28\/12\/2026 às 14:30/);assert.match(p.reply,/não uma previsão de chegada/);assert.doesNotMatch(p.reply,/Fictícia|OS1/);
+ const ask=run(q,base);assert.equal(ask.key,"proar-ia:self-appointment-identify");assert.doesNotMatch(ask.reply,/14:30|Fictícia|OS1/);
+ const prompt={id:"prompt",direction:"out",actor:"local-assistant",assistantReplyKey:ask.key,origin,status:"accepted",deliveryStatus:"read",providerMessageId:"fixture",text:ask.reply,at:previous};
+ assert.equal(run(address,base,[prompt]).key,"proar-ia:self-appointment-status");
+ assert.equal(run("ok",base,[prompt]).key,"proar-ia:self-review");
+ assert.equal(run(q,{...base,serviceOrders:[{...planned,time:"08:00"}]},history).key,"proar-ia:self-appointment-review");
+ const late=run(q,{...base,serviceOrders:[{...planned,date:"2026-12-27"}]},history);
+ assert.equal(late.handoff,true);assert.equal(late.followUpTask.sourceKey,"OS1");assert.equal(late.followUpTask.dueAt,now.toISOString());
+ for(const changed of [{whatsappConsent:false},{whatsappPhone:"5517999996666"},{autonomousOriginChannel:"2"},{status:"Não agendada"}]){
+  const plan=run(q,{...base,serviceOrders:[{...planned,...changed}]},history);assert.doesNotMatch(plan.reply,/14:30/);
+ }
+ assert.equal(run(q,{...base,serviceOrders:[planned,{...planned,id:"OS2"}]},history).key,"proar-ia:self-appointment-identify");
+ assert.equal(run("quero agendar outro aparelho",base,history),null);
+ assert.equal(run(q,base,[{...history[0],origin:{...origin,instance:"other"}}]),null);
+});
