@@ -495,6 +495,54 @@
 .tvControls button[aria-pressed="true"]{outline:2px solid var(--ux-accent,#67d8ff);outline-offset:1px}
 .tvControls button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
 .agenda.agenda .tvFoot[data-stale="true"]{color:var(--proar-amber,#f9cb66)!important;font-weight:700}
+/* Navigation colors identify the view, never the appointment status.
+   Keep the system backgrounds, spacing, keyboard focus and high-contrast mode. */
+@media (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Dia"]{--agenda-view-accent:#075985;--agenda-view-active:#bae6fd;--agenda-view-ink:#164e63}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Semana"]{--agenda-view-accent:#6d28d9;--agenda-view-active:#ede9fe;--agenda-view-ink:#4c1d95}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Mês"]{--agenda-view-accent:#047857;--agenda-view-active:#d1fae5;--agenda-view-ink:#065f46}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Técnico"]{--agenda-view-accent:#92400e;--agenda-view-active:#fef3c7;--agenda-view-ink:#78350f}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Lista"]{--agenda-view-accent:#1d4ed8;--agenda-view-active:#dbeafe;--agenda-view-ink:#1e3a8a}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Dia"]{--agenda-view-accent:#38bdf8;--agenda-view-active:#38bdf8;--agenda-view-ink:#071c28}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Semana"]{--agenda-view-accent:#a78bfa;--agenda-view-active:#a78bfa;--agenda-view-ink:#071c28}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Mês"]{--agenda-view-accent:#34d399;--agenda-view-active:#34d399;--agenda-view-ink:#071c28}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Técnico"]{--agenda-view-accent:#fbbf24;--agenda-view-active:#fbbf24;--agenda-view-ink:#071c28}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view="Lista"]{--agenda-view-accent:#93c5fd;--agenda-view-active:#93c5fd;--agenda-view-ink:#071c28}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view][aria-pressed="false"]{
+  color:var(--agenda-view-accent)!important;
+  background:color-mix(in srgb,var(--agenda-view-accent) 13%,var(--ux-card,#fff))!important;
+  border:1px solid color-mix(in srgb,var(--agenda-view-accent) 58%,transparent)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view][aria-pressed="true"]{
+  color:var(--agenda-view-ink)!important;background:var(--agenda-view-active)!important;
+  border:1px solid var(--agenda-view-accent)!important;
+  box-shadow:inset 0 -3px 0 var(--agenda-view-accent)!important;
+  font-weight:800!important;
+ }
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view][aria-pressed="true"]{
+  box-shadow:inset 0 -3px 0 #071c2870!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.modes,.tvControls) button[data-agenda-view]:focus-visible{
+  outline:2px solid var(--agenda-view-accent);outline-offset:2px;
+ }
+}
+
+/* Empty state and direct booking actions: keep calendar and operations in view. */
+@media (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyAgenda{padding:14px 10px;margin-top:8px;gap:5px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyAgenda h3{margin:2px 0;font-size:15px!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyAgenda p{margin:0 0 4px;max-width:52ch}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .clearQuickFilters{font-weight:700;text-decoration:underline;text-underline-offset:2px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyActions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;width:100%}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyActions button{min-height:38px;text-wrap:balance}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .quickDayAdd{align-self:flex-start;min-height:34px;max-width:100%;padding:4px 8px;color:var(--ux-text);border-color:var(--ux-accent)}
+ @media (max-width:700px){
+  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .mobileFilterBar{gap:6px;flex-wrap:wrap;align-items:center}
+  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .mobileFilterBar button{min-height:42px;flex:1 1 auto;padding:6px 10px}
+  :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .emptyActions button{min-height:42px;flex:1 1 auto}
+ }
+}
+
 /* Desktop density: reduce the upper chrome, not the events, colors or TV mode.
    Keep touch layouts and high-contrast accessibility unchanged. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){

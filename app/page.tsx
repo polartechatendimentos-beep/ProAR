@@ -138,6 +138,7 @@ import { CustomerLocationSearch } from "@/components/CustomerLocationSearch";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { centsToMoney, moneyToCents } from "@/lib/money-input";
 import { validateCpf, validateCnpj, findDuplicateCustomers } from "@/lib/customer-validation";
+import {inlineCustomerProblem,inlineOrderCustomerMatches,inlineOrderCustomerAddress,prepareInlineOrderCustomer,type InlineOrderCustomerDraft} from "@/lib/order-inline-customer";
 import { contactReviewRequired } from "@/lib/customer-contact-review";
 import { pmocPlanReadiness } from "@/lib/pmoc-plan-readiness";
 import { pmocMonthlyBatch, type PmocVisitPlan } from "@/lib/pmoc-visit-monitor";
@@ -4316,6 +4317,7 @@ function GenericModule({ name, company, onOpen, onDelete, onUpdate, onBulkUpdate
 
 type ModalSave = {
   creationRequestId?: string;
+  inlineCustomer?:InlineOrderCustomerDraft;
   structureId?: string; unitId?: string; sectorId?: string; roomId?: string;
   title: string;
   customerId?: string;
@@ -4874,7 +4876,10 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const parentCustomer = isLinkedStructure ? title.split("•")[1]?.trim() : "";
   const parentStructures = isLinkedStructure ? customerStructures(parentCustomer, customers, structures) : [];
   const parentCandidates = parentStructures.filter(item => item.id !== parentStructureId);
-  const selectedClientData = (isNewOrder && selectedClientId ? customers.find(customer => customer.id === selectedClientId) : undefined) ?? customers.find(customer => customer.name === selectedClient);
+  const pendingNewCustomer=Boolean(isNewOrder&&quickCustomerOpen&&!selectedClientId);
+  const orderClientName=pendingNewCustomer?quickCustomerDraft.name.trim():selectedClient;
+  const quickCustomerMatches=pendingNewCustomer?inlineOrderCustomerMatches(quickCustomerDraft,customers):[];
+  const selectedClientData=isNewOrder&&selectedClientId?customers.find(customer=>customer.id===selectedClientId):pendingNewCustomer||isNewOrder&&initialOrderSeed?.newCustomer&&!selectedClientId?undefined:findUniqueRegistrationName(customers,selectedClient);
   useEffect(() => { if (!isNewOrder || !selectedClientId) return; const selected = customers.find(customer => customer.id === selectedClientId); if (selected && selected.name !== selectedClient) setSelectedClient(selected.name); }, [customers, isNewOrder, selectedClient, selectedClientId]);
   const orderLocations=selectedClientData?orderSectorLocationOptions(selectedClientData,structures,customers,hierarchyLocation?.sectorId||"",hierarchyLocation?.unitId||""):null;
   const availableRooms = isNewOrder?(orderLocations?.rooms.map(node=>node.record as ModuleRecord)||[]):selectedClient ? customerStructures(selectedClient, customers, structures).filter(item => /sala|ambiente|consult|labor|farm|uti|recep|almox|audit|cozinha|cpd|quarto/i.test(`${item.name} ${item.category ?? ""} ${item.environmentType ?? ""}`)) : [];
@@ -4901,8 +4906,8 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     const [hours, minutes] = orderEstimatedDuration.split(":").map(Number);
     return Math.max(0, (Number.isFinite(hours) ? hours : 0) * 60 + (Number.isFinite(minutes) ? minutes : 0));
   })();
-  const orderAddress = orderAddressOverride ?? (hierarchyLocation?.address?.trim() || (unit ? availableUnits.find(item => item.name === unit)?.address : selectedClientData?.address) || "");
-  const orderContact=orderContactPlan({phone:selectedClientData?.phone,whatsapp:selectedClientData?.whatsapp,updates:orderWhatsappEnabled,reminder:orderWhatsappReminderEnabled,statusUpdates:orderWhatsappStatusEnabled,nps:orderNpsEnabled});
+  const orderAddress = orderAddressOverride ?? (pendingNewCustomer?inlineOrderCustomerAddress(quickCustomerDraft):hierarchyLocation?.address?.trim() || (unit ? availableUnits.find(item => item.name === unit)?.address : selectedClientData?.address) || "");
+  const orderContact=orderContactPlan({phone:pendingNewCustomer?quickCustomerDraft.phone:selectedClientData?.phone,whatsapp:pendingNewCustomer?undefined:selectedClientData?.whatsapp,updates:orderWhatsappEnabled,reminder:orderWhatsappReminderEnabled,statusUpdates:orderWhatsappStatusEnabled,nps:orderNpsEnabled});
   const openCustomerAddressEditor=(contactOnly=false)=>{
     if(!selectedClientData||customerAddressLock.current)return;
     const {address,zipCode,street,addressNumber,complement,neighborhood,city,state,name,legalName,tradeName,doc,contact,phone,email}=selectedClientData;
@@ -4967,6 +4972,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   const orderFormDraft: OrderCreateFields = {
     selectedClient, selectedClientId, unit, sector, room, hierarchyLocation, orderAddressOverride, tech, date, time, description,
     orderObservations,
+    ...(pendingNewCustomer?{pendingCustomer:quickCustomerDraft}:{}),
     orderPriority:orderPriority||"Normal", orderServiceType, orderChecklist, orderTag, orderExternalCode, orderCheckInRequirement,
     orderEstimatedDuration, orderPmocRepeat, orderNpsEnabled, orderWhatsappEnabled, orderWhatsappReminderEnabled, orderWhatsappStatusEnabled,
     orderReminderHours, orderDiscount, selectedEquipmentIds, selectedCatalogIds, catalogQuantities,
@@ -5049,7 +5055,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     setSelectedCatalogIds(field.selectedCatalogIds);
     setCatalogQuantities(field.catalogQuantities);
 
-    setQuickCustomerOpen(false);
+    if(field.pendingCustomer){setQuickCustomerDraft({...field.pendingCustomer,organizationType:field.pendingCustomer.organizationType});setQuickCustomerOpen(true);}else setQuickCustomerOpen(false);
     setAwaitingDraftChoice(false);setDraftNotice("saved");
   };
   const discardOrderFormDraft=()=>{
@@ -5071,8 +5077,17 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
   };
   const saveNewOrder = async (status: "Agendada" | "Rascunho",confirmed=false) => {
     if(orderSaveLock.current||quickSectorBusy||quickCustomerLock.current||customerAddressLock.current)return;
+    const confirmedOrder=newOrderRequestId.current?serviceOrders.find(order=>order.creationRequestId===newOrderRequestId.current):undefined;
+    if(confirmedOrder){if(orderDraftRaw.current)try{clearOrderCreateDraft(orderDraftStore,orderDraftKey,orderDraftRaw.current);}catch{}setReviewStatus(null);setOrderSaveError("A OS "+confirmedOrder.id+" já foi registrada. Abra a ordem na agenda; nenhuma cópia será criada.");return;}
     if(customerAddressEditor){const message="Feche ou salve o cadastro do cliente antes de salvar a OS.";setCustomerAddressNotice(message);setOrderSaveError(message);setOrderTab("Geral");return;}
-    const issue=orderCreationProblem({client:selectedClient,date,financialStatus:selectedClientData?.financialStatus,draft:status==="Rascunho"})
+    if(pendingNewCustomer){
+      if(!canCreateCustomer){setOrderSaveError("Seu perfil não permite cadastrar clientes. Selecione um cadastro existente.");return;}
+      if(offlineOrderDraft||status==="Rascunho"){if(keepOrderDraft(true)){setOrderSaveError("");setReviewStatus(null);setOrderTab("Geral");}else setOrderSaveError(draftFailureRef.current||"Não foi possível guardar o cadastro e a OS neste aparelho.");return;}
+      const customerIssue=inlineCustomerProblem(quickCustomerDraft,customers);
+      if(customerIssue){setQuickCustomerError(customerIssue);setOrderSaveError(customerIssue);setReviewStatus(null);setOrderTab("Geral");return;}
+      if(unit||sector||room||selectedEquipmentIds.length){setOrderSaveError("Para o novo cliente, remova vínculos de outra empresa e confirme o endereço da visita.");return;}
+    }else if(!selectedClientData||selectedClientData.status==="Inativo"){setOrderProblem({field:"customer",message:"Selecione um cadastro ativo ou abra a opção Cadastrar cliente."});setReviewStatus(null);setOrderTab("Geral");return;}
+    const issue=orderCreationProblem({client:orderClientName,date,financialStatus:selectedClientData?.financialStatus,draft:status==="Rascunho"})
       ?? (status==="Agendada"?orderScheduleProblem({time,tech,description,catalogCount:selectedOrderItems.length}):null);
     setOrderSaveError("");
     if(issue){
@@ -5081,7 +5096,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       return;
     }
     setOrderProblem(null);
-    if(initialOrderSeed?.quickSchedule&&status==="Agendada"&&!orderAddress.trim()){
+    if((initialOrderSeed?.quickSchedule||pendingNewCustomer)&&status==="Agendada"&&!orderAddress.trim()){
       setReviewStatus(null);setOrderTab("Geral");setOrderSaveError("Informe o endereço da visita para agendar, ou guarde como rascunho.");
       window.requestAnimationFrame(()=>{const details=orderFormRef.current?.querySelector<HTMLDetailsElement>("details.os-create-context");if(details){details.open=true;const address=details.querySelector<HTMLInputElement>('input[placeholder="Rua, número e cidade"]');address?.scrollIntoView({block:"center"});address?.focus({preventScroll:true});}});return;
     }
@@ -5094,7 +5109,8 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     orderSaveLock.current=true;setOrderSaveBusy(true);setOrderSaveError("");
     try{await onSave({
       creationRequestId:(newOrderRequestId.current ??= crypto.randomUUID()),
-      title, name: "", client: selectedClient, doc: "", contact: selectedClientData?.contact ?? "", phone: orderContact.phone,
+      title, name: "", client: orderClientName, doc: "", contact: selectedClientData?.contact ?? "", phone: orderContact.phone,
+      ...(pendingNewCustomer?{inlineCustomer:quickCustomerDraft}:{}),
       unit, tech, date, time, description, status, value: orderTotal, category: orderServiceType, kind: "Serviço",
       communicationDraft:orderObservations.trim()?{internalNote:orderObservations.trim()}:undefined,
       catalogItems: selectedOrderItems.map(item => ({ id:item.id, name:item.name, kind:item.kind || "Serviço", quantity:catalogQuantities[item.id] || 1 })),
@@ -5112,7 +5128,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       whatsappUpdatesEnabled:orderContact.whatsappUpdatesEnabled, whatsappAppointmentReminderEnabled:orderContact.whatsappAppointmentReminderEnabled, whatsappStatusUpdatesEnabled:orderContact.whatsappStatusUpdatesEnabled,
       appointmentReminderHours:orderReminderHours, equipmentIds:selectedEquipmentIds, discount:orderDiscount, servicesTotal:orderServicesTotal, productsTotal:orderProductsTotal,
       ...(hierarchyLocation || {}),
-      customerId:selectedClientData?.id,
+      customerId:pendingNewCustomer?undefined:selectedClientData?.id,
       address:orderAddress,
       copyVisitAddressToCustomer:canCopyVisitAddress&&copyVisitAddressToCustomer,
     });
@@ -5168,7 +5184,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       const hasChanges=orderFormSnapshot!==orderInitialSnapshot.current || Boolean(orderDraftRaw.current);
       if(!awaitingDraftChoice){
         const saved=hasChanges&&keepOrderDraft(true);
-        if((quickCustomerOpen||quickSectorOpen)&&formDirty&&!window.confirm("O cadastro rápido não confirmado não será guardado. Deseja fechar?"))return;
+        if(((quickCustomerOpen&&!pendingNewCustomer)||quickSectorOpen)&&formDirty&&!window.confirm("O cadastro rápido não confirmado não será guardado. Deseja fechar?"))return;
         if(hasChanges&&!saved&&!window.confirm("Não foi possível guardar o formulário neste aparelho. Deseja fechar mesmo assim?"))return;
       }
     }else if(formDirty&&!window.confirm("Você tem dados não salvos. Deseja realmente sair sem salvar?"))return;
@@ -5257,8 +5273,10 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                     <label>CPF / CNPJ • opcional<input inputMode="numeric" value={quickCustomerDraft.doc} onChange={event=>setQuickCustomerDraft(current=>({...current,doc:event.target.value}))} placeholder="Somente números"/></label>
                     <label>Telefone<input type="tel" value={quickCustomerDraft.phone} onChange={event=>setQuickCustomerDraft(current=>({...current,phone:event.target.value}))}/></label>
                     <label>E-mail<input type="email" value={quickCustomerDraft.email} onChange={event=>setQuickCustomerDraft(current=>({...current,email:event.target.value}))}/></label>
-                    <CustomerAddressFields value={quickCustomerDraft} onChange={patch=>setQuickCustomerDraft(current=>({...current,...patch}))}/>
+                    <CustomerAddressFields value={quickCustomerDraft} onChange={patch=>{setQuickCustomerDraft(current=>({...current,...patch}));if(pendingNewCustomer)setOrderAddressOverride(null);}}/>
                   </div></fieldset>
+                  {pendingNewCustomer&&quickCustomerMatches.length>0&&<div className="os-inline-customer-actions"><small>Encontramos possíveis cadastros existentes. Confira antes de criar:</small>{quickCustomerMatches.slice(0,8).map(item=><button type="button" key={item.id} className="outline-btn" disabled={item.status==="Inativo"||quickCustomerBusy} onClick={()=>{setSelectedClientId(item.id);setSelectedClient(item.name);chooseModalLocation(hierarchySelection(item,[]));setQuickCustomerOpen(false);setQuickCustomerError("");setOrderSaveError("");clearOrderProblem("customer");}}>{item.name} · {item.phone||item.email||"Conferir cadastro"}{item.status==="Inativo"?" · Inativo":""}</button>)}</div>}
+                  {pendingNewCustomer&&<small>O cadastro será salvo junto com a OS na confirmação final. CPF/CNPJ e telefone são opcionais.</small>}
                   {quickCustomerError&&<p role="alert" className="os-inline-customer-error">{quickCustomerError}</p>}
                   <div className="os-inline-customer-actions"><button type="button" className="outline-btn" disabled={quickCustomerBusy} onClick={()=>setQuickCustomerOpen(false)}>Cancelar cadastro</button><button type="button" className="primary-btn" disabled={quickCustomerBusy||orderSaveBusy||quickSectorBusy} onClick={()=>void createCustomerFromOrder()}>{quickCustomerBusy?"Salvando cliente…":"Salvar cliente e selecionar"}</button></div>
                 </section>}
@@ -5387,15 +5405,15 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
           </div>}
         </div>
 
-        {draftNotice&&<p role="status" className={draftNotice==="error"?"os-create-local-state os-create-inline-error":"os-create-local-state"}>{draftNotice==="saved"?(draftTemporary?"Rascunho temporário nesta aba • não feche a aba antes de confirmar a OS":"Rascunho neste aparelho • OS ainda não confirmada"):(draftFailure||"Rascunho não atualizado. Confira o armazenamento.")}</p>}
+        {draftNotice&&<p role="status" className={draftNotice==="error"?"os-create-local-state os-create-inline-error":"os-create-local-state"}>{draftNotice==="saved"?(draftTemporary?"Rascunho temporário nesta aba • não feche a aba antes de confirmar a OS":pendingNewCustomer?"Rascunho salvo neste aparelho • cliente e OS ainda não confirmados":"Rascunho neste aparelho • OS ainda não confirmada"):(draftFailure||"Rascunho não atualizado. Confira o armazenamento.")}</p>}
         {orderProblem&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>OS ainda não agendada.</strong> {orderProblem.message}</p>}
         {orderSaveError&&<p role="alert" className="os-create-inline-error os-create-save-error"><strong>Envio sem confirmação.</strong> {orderSaveError}</p>}
         <footer className="os-create-footer">
-          <div className="os-create-footer-secondary"><button type="button" className="outline-btn os-create-cancel" onClick={requestClose}><X size={15}/>{draftNotice==="saved"?"Fechar":"Cancelar"}</button><button type="button" className="outline-btn os-create-draft-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Rascunho",true)} aria-label={offlineOrderDraft?"Guardar rascunho neste aparelho":"Salvar rascunho"}><FileText size={15}/>{orderSaveBusy?"Salvando…":offlineOrderDraft?"Guardar rascunho":"Salvar rascunho"}</button></div>
-          <div className="os-create-footer-summary"><span className="os-create-item-count">{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</span><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong><button type="button" className="primary-btn os-create-schedule-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Agendada")}>{orderSaveBusy ? <><svg className="h-4 w-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/></svg>Salvando...</> : <><CheckCircle2 size={15}/>{offlineOrderDraft?"Revisar e guardar pedido":"Revisar e agendar OS"}</>}</button></div>
+          <div className="os-create-footer-secondary"><button type="button" className="outline-btn os-create-cancel" onClick={requestClose}><X size={15}/>{draftNotice==="saved"?"Fechar":"Cancelar"}</button><button type="button" className="outline-btn os-create-draft-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Rascunho",true)} aria-label={offlineOrderDraft?"Guardar rascunho neste aparelho":"Salvar rascunho"}><FileText size={15}/>{orderSaveBusy?"Salvando…":offlineOrderDraft||pendingNewCustomer?"Guardar rascunho":"Salvar rascunho"}</button></div>
+          <div className="os-create-footer-summary"><span className="os-create-item-count">{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</span><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong><button type="button" className="primary-btn os-create-schedule-action" disabled={orderSaveBusy||quickSectorBusy||quickCustomerBusy} onClick={() => void saveNewOrder("Agendada")}>{orderSaveBusy ? <><svg className="h-4 w-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/></svg>Salvando...</> : <><CheckCircle2 size={15}/>{offlineOrderDraft?"Revisar e guardar pedido":pendingNewCustomer?"Revisar cliente e agendar":"Revisar e agendar OS"}</>}</button></div>
         </footer>
       </section>
-        {reviewStatus&&<div className="os-review-overlay" role="dialog" aria-modal="true" aria-labelledby="os-review-title"><section className="os-review-card os-premium-confirmation"><header className="os-review-heading"><span className="os-review-heading-icon"><ClipboardList size={25} aria-hidden="true"/></span><div><span>CONFERÊNCIA FINAL • ORDEM DE SERVIÇO</span><h2 id="os-review-title">Confira os dados antes de salvar</h2><p>Revise as informações do atendimento antes de confirmar.</p></div></header><div className="os-review-grid"><div><small><UserRound size={17} aria-hidden="true"/> CLIENTE</small><strong>{selectedClient||"Não informado"}</strong></div><div><small><Building2 size={17} aria-hidden="true"/> UNIDADE / SETOR</small><strong>{[unit,sector,room].filter(Boolean).join(" • ")||"Endereço do cliente"}</strong></div><div className="wide"><small><MapPin size={17} aria-hidden="true"/> ENDEREÇO DO ATENDIMENTO</small><strong>{orderAddress||"Não informado"}</strong></div><div><small><CalendarDays size={17} aria-hidden="true"/> DATA E HORÁRIO</small><strong>{date?new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR"):"Não definida"}{reviewStatus==="Agendada"?` • ${time||"Sem horário"}`:" • Rascunho"}</strong></div><div><small><Wrench size={17} aria-hidden="true"/> TÉCNICO</small><strong>{tech||"A definir"}</strong></div><div className="wide"><small><ClipboardList size={17} aria-hidden="true"/> SERVIÇO</small><strong>{description||selectedOrderItems.map(item=>item.name).join(", ")||"Não informado"}</strong></div><div><small><Boxes size={17} aria-hidden="true"/> ITENS E EQUIPAMENTOS</small><strong>{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</strong></div><div className="os-review-total"><small><CircleDollarSign size={17} aria-hidden="true"/> VALOR ESTIMADO</small><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div></div>{reviewStatus==="Agendada"&&!orderContact.available&&<div className="os-review-warning"><b><AlertTriangle size={16}/> Agendamento sem telefone</b><small>É possível registrar a visita normalmente. O WhatsApp, lembretes e a pesquisa de satisfação ficam desativados nesta OS. Confirme o atendimento por outro meio ou volte para cadastrar o telefone.</small></div>}{reviewStatus==="Agendada"&&(()=>{const warnings=getScheduleWarnings();return <>{warnings.overlaps.length>0&&<div className="os-review-warning"><b><AlertTriangle size={16}/> Conflito de agenda</b>{warnings.overlaps.map(item=><small key={item.id}>O técnico já tem a OS {item.id} às {item.time} • {item.address||item.client}.</small>)}{!offlineOrderDraft&&warnings.nextTime?<><button type="button" className="outline-btn" onClick={()=>{if(warnings.nextTime){setTime(warnings.nextTime);setOrderSaveError("");}}}>Usar {warnings.nextTime}</button><small>Sugestão pela agenda atual. O horário só é reservado após a confirmação do banco.</small></>:<small>Escolha outro horário ou técnico antes de enviar.</small>}</div>}{warnings.travel.length>0&&<div className="os-review-warning travel"><b><MapPin size={16}/> Confira o deslocamento</b>{warnings.travel.map(({item})=><small key={item.id}>Há menos de 30 minutos entre endereços diferentes envolvendo a OS {item.id}. Confira a rota antes de confirmar.</small>)}</div>}</>;})()}<div className="os-review-actions"><button type="button" className="outline-btn" disabled={orderSaveBusy} onClick={()=>setReviewStatus(null)}><ArrowLeft size={17}/> Voltar e corrigir</button><button type="button" className="primary-btn" disabled={orderSaveBusy||(reviewStatus==="Agendada"&&getScheduleWarnings().overlaps.length>0)} onClick={()=>{const status=reviewStatus;setReviewStatus(null);if(status)void saveNewOrder(status,true);}}><CheckCircle2 size={17}/>{orderSaveBusy?"Salvando…":offlineOrderDraft?"Guardar neste aparelho":reviewStatus==="Agendada"?(orderContact.available?"Confirmar e agendar":"Agendar sem telefone"):"Confirmar e salvar rascunho"}</button></div></section></div>}
+        {reviewStatus&&<div className="os-review-overlay" role="dialog" aria-modal="true" aria-labelledby="os-review-title"><section className="os-review-card os-premium-confirmation"><header className="os-review-heading"><span className="os-review-heading-icon"><ClipboardList size={25} aria-hidden="true"/></span><div><span>CONFERÊNCIA FINAL • ORDEM DE SERVIÇO</span><h2 id="os-review-title">Confira os dados antes de salvar</h2><p>Revise as informações do atendimento antes de confirmar.</p></div></header><div className="os-review-grid"><div><small><UserRound size={17} aria-hidden="true"/> CLIENTE</small><strong>{orderClientName||"Não informado"}{pendingNewCustomer?" · novo cadastro":""}</strong></div><div><small><Building2 size={17} aria-hidden="true"/> UNIDADE / SETOR</small><strong>{[unit,sector,room].filter(Boolean).join(" • ")||"Endereço do cliente"}</strong></div><div className="wide"><small><MapPin size={17} aria-hidden="true"/> ENDEREÇO DO ATENDIMENTO</small><strong>{orderAddress||"Não informado"}</strong></div><div><small><CalendarDays size={17} aria-hidden="true"/> DATA E HORÁRIO</small><strong>{date?new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR"):"Não definida"}{reviewStatus==="Agendada"?` • ${time||"Sem horário"}`:" • Rascunho"}</strong></div><div><small><Wrench size={17} aria-hidden="true"/> TÉCNICO</small><strong>{tech||"A definir"}</strong></div><div className="wide"><small><ClipboardList size={17} aria-hidden="true"/> SERVIÇO</small><strong>{description||selectedOrderItems.map(item=>item.name).join(", ")||"Não informado"}</strong></div><div><small><Boxes size={17} aria-hidden="true"/> ITENS E EQUIPAMENTOS</small><strong>{selectedOrderItems.length} item(ns) • {selectedEquipmentIds.length} equipamento(s)</strong></div><div className="os-review-total"><small><CircleDollarSign size={17} aria-hidden="true"/> VALOR ESTIMADO</small><strong>R$ {orderTotal.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div></div>{reviewStatus==="Agendada"&&!orderContact.available&&<div className="os-review-warning"><b><AlertTriangle size={16}/> Agendamento sem telefone</b><small>É possível registrar a visita normalmente. O WhatsApp, lembretes e a pesquisa de satisfação ficam desativados nesta OS. Confirme o atendimento por outro meio ou volte para cadastrar o telefone.</small></div>}{reviewStatus==="Agendada"&&(()=>{const warnings=getScheduleWarnings();return <>{warnings.overlaps.length>0&&<div className="os-review-warning"><b><AlertTriangle size={16}/> Conflito de agenda</b>{warnings.overlaps.map(item=><small key={item.id}>O técnico já tem a OS {item.id} às {item.time} • {item.address||item.client}.</small>)}{!offlineOrderDraft&&warnings.nextTime?<><button type="button" className="outline-btn" onClick={()=>{if(warnings.nextTime){setTime(warnings.nextTime);setOrderSaveError("");}}}>Usar {warnings.nextTime}</button><small>Sugestão pela agenda atual. O horário só é reservado após a confirmação do banco.</small></>:<small>Escolha outro horário ou técnico antes de enviar.</small>}</div>}{warnings.travel.length>0&&<div className="os-review-warning travel"><b><MapPin size={16}/> Confira o deslocamento</b>{warnings.travel.map(({item})=><small key={item.id}>Há menos de 30 minutos entre endereços diferentes envolvendo a OS {item.id}. Confira a rota antes de confirmar.</small>)}</div>}</>;})()}<div className="os-review-actions"><button type="button" className="outline-btn" disabled={orderSaveBusy} onClick={()=>setReviewStatus(null)}><ArrowLeft size={17}/> Voltar e corrigir</button><button type="button" className="primary-btn" disabled={orderSaveBusy||(reviewStatus==="Agendada"&&getScheduleWarnings().overlaps.length>0)} onClick={()=>{const status=reviewStatus;setReviewStatus(null);if(status)void saveNewOrder(status,true);}}><CheckCircle2 size={17}/>{orderSaveBusy?"Salvando…":offlineOrderDraft?"Guardar neste aparelho":reviewStatus==="Agendada"?(pendingNewCustomer?"Cadastrar e agendar":orderContact.available?"Confirmar e agendar":"Agendar sem telefone"):"Confirmar e salvar rascunho"}</button></div></section></div>}
     </div>
     {servicePickerOpen && <div className="service-picker-layer" role="dialog" aria-modal="true" aria-label="Selecionar serviços"><button type="button" className="service-picker-backdrop" aria-label="Fechar seleção de serviços" onClick={() => setServicePickerOpen(false)}/><section className="service-picker"><header><div><span>CATÁLOGO DE SERVIÇOS</span><h3>Selecionar vários serviços</h3><p>Pesquise e marque todos os itens necessários para esta ordem.</p></div><button type="button" aria-label="Fechar" onClick={() => setServicePickerOpen(false)}><X size={17}/></button></header><label className="service-picker-search"><Search size={17}/><input autoFocus value={serviceSearch} onChange={event => setServiceSearch(event.target.value)} placeholder="Pesquisar por nome ou categoria..."/><small>{visibleServiceOptions.length} resultado(s)</small></label><div className="service-picker-grid">{visibleServiceOptions.map(item => <label key={item.id} className={servicePickerIds.includes(item.id) ? "selected" : ""}><input type="checkbox" checked={servicePickerIds.includes(item.id)} onChange={() => setServicePickerIds(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])}/><span><Wrench size={17}/></span><div><b>{item.name}</b><small>{item.category || item.description || "Serviço cadastrado"}</small></div><CheckCircle2 size={16}/></label>)}</div>{!visibleServiceOptions.length && <div className="catalog-empty"><Search size={18}/><span>Nenhum serviço encontrado para esta pesquisa.</span></div>}<footer><span><b>{servicePickerIds.length}</b> serviço(s) marcado(s)</span><div><button type="button" className="outline-btn" onClick={() => setServicePickerOpen(false)}>Cancelar</button><button type="button" className="primary-btn" onClick={() => { setSelectedCatalogIds(current => [...current.filter(id => !serviceRecords.some(item => item.id === id)), ...servicePickerIds]); setServicePickerIds([]); if(servicePickerIds.length)clearOrderProblem("service");setServicePickerOpen(false); }}><CheckCircle2 size={15}/> Aplicar seleção</button></div></footer></section></div>}
   </>, document.body);
@@ -6421,11 +6439,16 @@ export default function Home() {
         showFeedback(`O.S. ${alreadySaved.id} já confirmada. Nenhuma cópia foi criada.`, "success");
         return;
       }
+      if(data.inlineCustomer&&(!hasAction("Clientes","Criar")||!navigator.onLine||databaseMode!=="online"))throw new Error("Conecte-se com permissão de cadastro para confirmar cliente e OS. O rascunho permanece neste aparelho.");
+      if(data.inlineCustomer&&(data.customerId||data.unitId||data.sectorId||data.roomId||data.structureId||(data.equipmentIds||[]).length))throw new Error("Revise os vínculos do novo cliente antes de agendar.");
+      const inlineCreated:Customer|undefined=data.inlineCustomer?prepareInlineOrderCustomer(data.inlineCustomer,customerRecords,data.creationRequestId||""):undefined;
+      const confirmedCustomer=inlineCreated||(data.customerId?customerRecords.find(customer=>customer.id===data.customerId):findUniqueRegistrationName(customerRecords,data.client));
+      if(!confirmedCustomer||confirmedCustomer.status==="Inativo")throw new Error("O cliente não foi confirmado. Selecione um cadastro ativo.");
       const newOrder: ServiceOrder = {
         id: nextDesktopOsId(serviceOrders),
         creationRequestId:data.creationRequestId,
-        client: data.client,
-        customerId: data.customerId || customerRecords.find(customer => customer.name === data.client)?.id,
+        client: confirmedCustomer.name,
+        customerId: confirmedCustomer.id,
         unit: data.unit || "Unidade principal",
         unitId: data.unitId,
         sectorId: data.sectorId,
@@ -6481,7 +6504,8 @@ export default function Home() {
       }
       const updatedOrders = [newOrder, ...serviceOrders];
       let updatedModules=appendAudit(moduleRecords,"OS criada",`Ordens de serviço • ${newOrder.id}`,"Nova ordem de serviço cadastrada.",{moduleName:"Ordens de serviço",recordId:newOrder.id,after:newOrder as unknown as Record<string,unknown>});
-      let updatedCustomers=customerRecords;
+      let updatedCustomers=inlineCreated?[inlineCreated,...customerRecords]:customerRecords;
+      if(inlineCreated)updatedModules=appendAudit(updatedModules,"Cliente criado",`Clientes • ${inlineCreated.name}`,"Cadastro e OS confirmados na mesma operação.",{moduleName:"Clientes",recordId:inlineCreated.id,after:inlineCreated as unknown as Record<string,unknown>});
       if(data.copyVisitAddressToCustomer){
         if(!hasAction("Clientes","Editar"))throw new Error("Seu perfil não permite atualizar o cadastro do cliente. Desmarque a opção de salvar o endereço no cadastro.");
         const customer=customerRecords.find(row=>row.id===newOrder.customerId);
@@ -6490,8 +6514,9 @@ export default function Home() {
         updatedCustomers=customerRecords.map(row=>row.id===customer.id?updated:row);
         updatedModules=appendAudit(updatedModules,"Cliente atualizado",`Clientes • ${customer.name}`,"Endereço principal confirmado no Agendamento Fácil.",{moduleName:"Clientes",recordId:customer.id,before:customer as unknown as Record<string,unknown>,after:updated as unknown as Record<string,unknown>});
       }
-      if(!await persistSharedState(updatedCustomers, updatedOrders, updatedModules,false,receipt=>receipt.serviceOrders.some(row=>row.id===newOrder.id&&row.creationRequestId===newOrder.creationRequestId))){
+      if(!await persistSharedState(updatedCustomers, updatedOrders, updatedModules,false,receipt=>receipt.serviceOrders.some(row=>row.id===newOrder.id&&row.creationRequestId===newOrder.creationRequestId&&row.customerId===confirmedCustomer.id)&&(!inlineCreated||receipt.customers.some(row=>row.id===inlineCreated.id)))){
         // The response may have been lost after the commit. Preserve the original creation token.
+        if(inlineCreated)throw new Error("Cliente e OS não foram confirmados. O formulário completo foi preservado; revise a conexão antes de tentar novamente.");
         let keptLocally=false;
         if(osDraftScope&&activeQueueScope.current===localScope){try{deferOs();keptLocally=true;}catch{/* The form still has the full attempt. */}}
         throw new Error(keptLocally?"O banco não confirmou a OS. Há uma cópia em Ordens guardadas neste aparelho; nenhum horário foi confirmado.":"O banco não confirmou a OS. Os campos estão preservados. Confira a conexão antes de tentar novamente.");
@@ -6839,17 +6864,9 @@ export default function Home() {
   const createOrderCustomer=async(draft:CustomerDraft & {address:string;organizationType:Customer["organizationType"]}):Promise<Customer|null>=>{
     if(!hasAction("Clientes","Criar"))throw new Error("Seu perfil não permite cadastrar clientes.");
     if(!navigator.onLine)throw new Error("Sem conexão. Os campos foram mantidos; conecte-se para salvar o cliente.");
-    const name=draft.name.trim(),digits=draft.doc.replace(/\D/g,"");
-    if(!name)throw new Error("Informe o nome ou razão social do cliente.");
-    const documentError=customerDocumentError(draft.doc);
-    if(documentError)throw new Error(documentError);
-    if(draft.email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim()))throw new Error("Confira o e-mail informado.");
-    const byDocument=digits?customerRecords.filter(item=>item.doc.replace(/\D/g,"")===digits):[];
-    if(byDocument.length>1)throw new Error("Há mais de um cliente com este documento. Regularize o cadastro antes de continuar.");
-    if(byDocument.length===1){if(byDocument[0].status==="Inativo")throw new Error("Este documento pertence a um cliente inativo. Revise o cadastro.");return byDocument[0];}
-    if(customerRecords.some(item=>normalizeRelation(item.name)===normalizeRelation(name)))throw new Error("Já existe um cliente com este nome. Selecione-o na pesquisa ou diferencie o nome.");
-    const created:Customer={id:"CLI-"+crypto.randomUUID(),name,legalName:draft.legalName.trim()||name,tradeName:draft.tradeName.trim()||name,doc:digits,contact:"",phone:draft.phone.trim(),email:draft.email.trim(),city:draft.city.trim(),state:draft.state.trim().toUpperCase(),address:draft.address.trim(),zipCode:draft.zipCode?.trim(),street:draft.street?.trim(),addressNumber:draft.addressNumber?.trim(),complement:draft.complement?.trim(),neighborhood:draft.neighborhood?.trim(),units:0,status:"Ativo",personType:digits.length===11||draft.organizationType==="Pessoa Física"?"PF":"PJ",organizationType:draft.organizationType||"Empresa",financialStatus:"Liberado"};
-    if(!await persistSharedState([created,...customerRecords],serviceOrders,moduleRecords))throw new Error("Cliente não salvo. Revise a conexão e tente novamente; o formulário foi preservado.");
+    const created:Customer=prepareInlineOrderCustomer(draft,customerRecords,crypto.randomUUID());
+    const updatedModules=appendAudit(moduleRecords,"Cliente criado",`Clientes • ${created.name}`,"Cadastro rápido pela Ordem de Serviço.",{moduleName:"Clientes",recordId:created.id,after:created as unknown as Record<string,unknown>});
+    if(!await persistSharedState([created,...customerRecords],serviceOrders,updatedModules,false,receipt=>receipt.customers.some(row=>row.id===created.id)))throw new Error("Cliente não salvo. Revise a conexão e tente novamente; o formulário foi preservado.");
     return created;
   };
   const createOrderStructure=async(draft:StructureDraft & {client:string}):Promise<ModuleRecord|null>=>{
