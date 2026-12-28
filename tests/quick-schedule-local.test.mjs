@@ -207,3 +207,12 @@ test("sala de unidade sem setor continua disponível e pertence apenas ao client
  const options=orderSectorLocationOptions(client,records,[client,other],"","u");
  assert.deepEqual(options.rooms.map(node=>node.id),["r"]);
 });
+
+test("resumo da OS não espalha cartões da coluna principal para igualar a altura da lateral",async()=>{
+ const css=await readFile(new URL("../components/service-order-workspace.css",import.meta.url),"utf8");
+ const rules=css.slice(css.indexOf("/* Resumo da OS: cada coluna tem altura natural"));
+ assert.match(rules,/\.os-summary-grid\{align-items:start\}/);
+ assert.match(rules,/\.os-summary-grid :is\(\.os-main-column,\.os-side-column\)\{align-content:start;align-items:start;grid-auto-rows:max-content;min-width:0;gap:10px\}/);
+ assert.match(rules,/min-width:901px\) and \(pointer:fine\) and \(forced-colors:none\)/);
+ assert.match(rules,/\.os-form-grid :is\(input,select\)\{min-height:38px/);
+});
