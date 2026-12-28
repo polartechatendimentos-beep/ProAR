@@ -10,7 +10,7 @@ import {applyProviderReaction} from "@/lib/whatsapp-message-actions";
 import {originMatchesChat,verifiedWhatsAppOrigin,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
 import {preserveUnresolvedMessages} from "@/lib/chatdesk-unresolved-inbox";
 import { companyProfileFaq, configuredChatDepartment, configuredChatGreeting, welcomeMenuReply } from "../../../../../../lib/chatdesk-company-profile";
-import { authorizeAutomaticDelivery, markAutomaticReplyBlocked } from "../../../../../../lib/chatdesk-automatic-hold";
+import { authorizeAutomaticDelivery, markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho } from "../../../../../../lib/chatdesk-automatic-hold";
 import { recordAppointmentReply } from "../../../../../../lib/chatdesk-appointment-reply";
 import { NextRequest, NextResponse, after } from "next/server";
 import {notifyInboxInbound} from "../../../../../../lib/chatdesk-inbox-push-store";
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       const next: ChatConversation = previous ? structuredClone(previous) : { companyId, phone: event.phone, name: event.phone, sector: "Geral", stage: "Novo contato", assignee: "", revision: 0, botPaused: false, optOut: false, messages: [], requests: [], updatedAt: event.at };
       next.messages.push({ id: event.id, origin, direction: "out", actor: "WhatsApp Web", text: event.text, at: event.at, providerMessageId: event.id, ...(event.replyToId ? {replyToId:event.replyToId}:{}), ...(event.mediaKind ? {mediaKind:event.mediaKind}:{}) , ...(event.mediaFileName?{mediaFileName:event.mediaFileName}:{}) });
       next.updatedAt = new Date().toISOString();
-      return next;
+      return process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED==="true"?holdForExternalOutbound(next,event.id):next;
     });
       if(!originMatchesChat(result.chat,origin)){
         await preserveUnresolvedMessages(companyId,"principal",origin.instance,[{id:event.id,direction:"out",remote:event.phone+"@s.whatsapp.net",at:event.at,text:event.text,mediaKind:event.mediaKind,reason:"account_mismatch",accountNumber:origin.accountNumber}]);held++;heldOutbound++;
@@ -246,7 +246,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       }catch { /* Keep an auditable uncertain result. */ }
       await changeChat(companyId, event.phone, current => {
         if(status==="blocked-context"||status==="blocked-optout")return markAutomaticReplyBlocked(current,botId,status);
-        const next = completeChatSend(current, botId, status, providerMessageId);
+        const delivered=completeChatSend(current, botId, status, providerMessageId);
+        const next=current?reconcileVerifiedExternalEcho(current,delivered,botId,providerMessageId):delivered;
         if (freshContext && status === "accepted" && next && !next.assignee && !next.optOut && next.stage!=="Concluído"
           && (expectedHandoffAt ? next.assistantHandoffAt===expectedHandoffAt : !next.botPaused)) {
           const newerTurn = next.messages.findLast(message => message.direction === "in")?.id !== event.id;
