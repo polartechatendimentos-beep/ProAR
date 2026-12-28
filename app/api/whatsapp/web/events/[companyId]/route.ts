@@ -1,6 +1,8 @@
 import {autonomousAllowed,autonomousConfirmationKind,confirmedOffer,planAutonomousReply,persistedAutonomousBooking,type AutonomousOffer,type AutonomousPlan} from "@/lib/proar-autonomous-plan";
 import {loadAutonomousState,commitAutonomousBooking} from "@/lib/proar-autonomous-store";
 import {refreshInboundCustomerMatch} from "@/lib/proar-inbound-customer-store";
+import {prospectFolderReply} from "@/lib/chatdesk-prospect-reply";
+import {recordProspectFolderReply} from "@/lib/chatdesk-prospect-reply-store";
 import {isTechnicalRecipient} from "@/lib/proar-technical-recipients";
 import {handleTechnicalInbound} from "@/lib/proar-technical-relay-delivery";
 import {activeTechnicalChatOwner} from "@/lib/proar-technical-chat-owner-state";
@@ -114,6 +116,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
       if(settings.profile?.technicalHandoffAlerts&&isTechnicalRecipient(settings.profile,event.phone)){
         if(origin.accountNumber&&!event.mediaKind&&process.env.PROAR_TECHNICAL_RELAY_ENABLED==="true")try{after(async()=>{try{await handleTechnicalInbound({companyId,phone:event.phone,origin:{...origin,accountNumber:origin.accountNumber!},id:event.id,text:event.text,at:Date.parse(event.at)});}catch{console.warn("technical-relay: command_not_confirmed");}});}catch{/* no fallback send */}
         continue;
+      }
+      // Direct, interested reply to an accepted prospecting folder: durable CRM write is independent of automatic answers.
+      if(chat&&origin.accountNumber&&prospectFolderReply(chat,companyId,origin.accountNumber,event.id)?.interest){
+        try{after(async()=>{try{await recordProspectFolderReply(companyId,event.phone,origin.accountNumber!,event.id);}catch{console.warn("prospect-reply: crm_not_confirmed");}});}catch{console.warn("prospect-reply: reconciliation_not_scheduled");}
       }
       // For a reconnected account, do not use an unverified historical context to generate an automatic reply.
       if(origin.accountNumber&&chat&&hasLegacyWhatsAppHistory(chat))continue;
