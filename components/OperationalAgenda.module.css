@@ -755,3 +755,19 @@
  .agenda.agenda:not(:fullscreen) .week .event.compact .timeChip{max-width:100%;white-space:normal;line-height:1.25}
  .agenda.agenda:not(:fullscreen) .week .event.compact .eventTechnician{white-space:normal;overflow-wrap:break-word;max-width:100%}
 }
+
+/* Identificação do cliente: destaque compacto e independente da cor do serviço. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event.compact .eventClient{
+  box-sizing:border-box;width:100%;min-width:0;max-width:100%;padding-inline:5px;
+  border-inline-start:2px solid #38bdf8;border-radius:4px;background:#0c3852;
+  color:#f0f9ff!important;font-size:14px!important;font-weight:800!important;line-height:1.26;
+  letter-spacing:0;overflow-wrap:anywhere;
+ }
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event.compact .eventClient{
+  background:#e0f2fe;color:#075985!important;border-inline-start-color:#0284c7;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(:fullscreen) .week .event.compact .eventClient{
+  display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;
+ }
+}

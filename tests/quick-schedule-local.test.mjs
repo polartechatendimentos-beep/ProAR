@@ -142,3 +142,14 @@ test("revisão da OS recebe estrutura exata e abre cadastro interno quando unida
  assert.match(source,/useState\(Boolean\(seedCustomer&&requestedSite&&!seedLocation\)\)/);
  assert.match(source,/requestedSite&&status==="Agendada"&&!hierarchyLocation\?\.structureId/);
 });
+
+test("agenda semanal realça nome do cliente sem truncar e respeita tema claro e alto contraste",async()=>{
+ const component=await readFile(new URL("../components/OperationalAgenda.tsx",import.meta.url),"utf8"),css=await readFile(new URL("../components/OperationalAgenda.module.css",import.meta.url),"utf8");
+ assert.match(component,/compact&&<strong className=\{styles.eventClient\}>\{currentClient\}<\/strong>/);
+ assert.match(component,/toLocaleUpperCase\("pt-BR"\)/);
+ const rule=css.slice(css.indexOf("/* Identificação do cliente: destaque compacto"));
+ assert.match(rule,/html:not\(\[data-proar-high-contrast="true"\]\)/);
+ assert.match(rule,/\.event\.compact \.eventClient\{[\s\S]*font-weight:800!important/);
+ assert.match(rule,/data-proar-system-theme="light"/);
+ assert.match(rule,/\.week \.event\.compact \.eventClient\{\s*display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere/);
+});
