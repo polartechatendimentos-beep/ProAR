@@ -180,7 +180,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
    </span>
    <span className={styles.eventMeta}>
     <span className={styles.eventTechnician}>{technicianBadge(order.tech||"")}</span>
-    <span className={[styles.eventStatus,styles[status.tone as keyof typeof styles]].join(" ")} data-proar-tone={orderVisualTone(status.label)}><i aria-hidden="true"/> {status.label}{order.appointmentConfirmation?" • "+order.appointmentConfirmation:""}</span>
+    <span className={[styles.eventStatus,styles[status.tone as keyof typeof styles]].join(" ")} data-proar-tone={orderVisualTone(status.label)} data-agenda-scheduled={/^agendad[oa]$/i.test(status.label)?"true":undefined}><i aria-hidden="true"/> {status.label}{order.appointmentConfirmation?" • "+order.appointmentConfirmation:""}</span>
     {readiness.length>0&&<span className={styles.readinessBadge} title={readiness.join(", ")}>Dados a conferir</span>}
    </span>
   </button>
@@ -210,7 +210,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const tvCard=(order:T)=>{const status=statusInfo(order),kind=serviceKind(order),end=orderEndTime(order as unknown as Record<string,unknown>);return <article key={order.id} className={[styles.tvCard,agendaTvIsCompleted(order.status)?styles.tvDone:""].filter(Boolean).join(" ")} data-agenda-service={kind} data-proar-tone={serviceTones[kind]}>
   <span className={[styles.tvTime,hasAgendaTime(order.time)?"":styles.timeMissing].filter(Boolean).join(" ")}>{hasAgendaTime(order.time)?order.time:"A definir"}{hasAgendaTime(order.time)&&end?<small> – {end}</small>:null}</span>
   <div className={styles.tvBody}>{tvPeriod==="Semana"&&<small>{label(order.date,{weekday:"short",day:"2-digit",month:"2-digit"})}</small>}<strong>{currentClientName(order)}</strong><span>{agendaTvService(order)}</span></div>
-  <span className={[styles.eventStatus,styles[status.tone as keyof typeof styles]].join(" ")} data-proar-tone={orderVisualTone(status.label)}><i aria-hidden="true"/> {status.label}</span>
+  <span className={[styles.eventStatus,styles[status.tone as keyof typeof styles]].join(" ")} data-proar-tone={orderVisualTone(status.label)} data-agenda-scheduled={/^agendad[oa]$/i.test(status.label)?"true":undefined}><i aria-hidden="true"/> {status.label}</span>
  </article>;};
  if(tv)return <section ref={agendaRef} className={[styles.agenda,styles.tvMode].join(" ")} aria-label="Agenda em Modo TV">
   <header className={styles.tvHeader}><div><span className={styles.kicker}><CalendarDays size={18} aria-hidden="true"/> {tvPeriod==="Dia"?"AGENDA DE HOJE":"AGENDA DA SEMANA"}</span><h2>{tvPeriod==="Dia"?label(today,{weekday:"long",day:"numeric",month:"long"}):`${label(agendaDates(today,"Semana")[0])} – ${label(agendaDates(today,"Semana")[6])}`}</h2></div><strong className={styles.tvClock} aria-label={"Agora "+nowTime}>{nowTime}</strong><div className={styles.tvSummary}><span>{tvOrders.filter(order=>!agendaTvIsCompleted(order.status)).length} em aberto</span><span>{tvOrders.filter(order=>agendaTvIsCompleted(order.status)).length} concluído(s)</span></div><div className={styles.tvControls} role="group" aria-label="Período do Modo TV">{(["Dia","Semana"] as const).map(period=><button key={period} type="button" data-agenda-view={period} aria-pressed={tvPeriod===period} onClick={()=>setTvPeriod(period)}>{period}</button>)}</div><button type="button" ref={tvExitRef} className={styles.tvExit} onClick={()=>void leaveTv()}><X size={18} aria-hidden="true"/>Sair do Modo TV</button></header>

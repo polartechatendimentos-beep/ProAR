@@ -771,3 +771,29 @@
   display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere;
  }
 }
+
+/* Agenda: pílulas semânticas de status, horário confirmado e referência da OS. */
+@media screen and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"]{
+  background:#103b2e!important;color:#bbf7d0!important;border-color:#22c55e;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i,
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i:after{background:#4ade80!important}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .timeChip:not(.timeMissing),
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventTime .eventOrderRef,
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvTime:not(.timeMissing){
+  background:#35234f!important;color:#ede9fe!important;border:1px solid #a78bfa;border-radius:6px;
+  padding:2px 5px;font-weight:750!important;font-variant-numeric:tabular-nums;max-width:100%;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvTime:not(.timeMissing) small{color:inherit!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"]{
+  background:#dcfce7!important;color:#166534!important;border-color:#16a34a;
+ }
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i,
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda :is(.event,.tvCard) .eventStatus[data-agenda-scheduled="true"] i:after{background:#15803d!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event .timeChip:not(.timeMissing),
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .event .eventTime .eventOrderRef,
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvTime:not(.timeMissing){
+  background:#ede9fe!important;color:#5b21b6!important;border-color:#a78bfa;
+ }
+}

@@ -153,3 +153,16 @@ test("agenda semanal realça nome do cliente sem truncar e respeita tema claro e
  assert.match(rule,/data-proar-system-theme="light"/);
  assert.match(rule,/\.week \.event\.compact \.eventClient\{\s*display:block!important;-webkit-line-clamp:unset;overflow:visible;white-space:normal;overflow-wrap:anywhere/);
 });
+
+test("agenda grifa apenas agendado em verde; horário definido e referência da OS são roxos",async()=>{
+ const component=await readFile(new URL("../components/OperationalAgenda.tsx",import.meta.url),"utf8"), css=await readFile(new URL("../components/OperationalAgenda.module.css",import.meta.url),"utf8");
+ assert.equal(component.split('data-agenda-scheduled={/^agendad[oa]$/i.test(status.label)?"true":undefined}').length,3);
+ const rules=css.slice(css.indexOf("/* Agenda: pílulas semânticas"));
+ assert.ok(rules.includes('.eventStatus[data-agenda-scheduled="true"]'));
+ assert.ok(rules.includes("background:#103b2e!important;color:#bbf7d0!important"));
+ assert.ok(rules.includes(".timeChip:not(.timeMissing)"));
+ assert.ok(rules.includes(".eventTime .eventOrderRef"));
+ assert.ok(rules.includes("background:#35234f!important;color:#ede9fe!important"));
+ assert.ok(rules.includes('data-proar-system-theme="light"'));
+ assert.ok(rules.split("\n").filter(line=>line.includes(":global")).every(line=>line.includes('not([data-proar-high-contrast="true"])')));
+});
