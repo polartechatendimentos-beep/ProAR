@@ -127,7 +127,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
   const matches=customers.filter(customer=>customer.name===order.client);
   return matches.length===1?matches[0]:undefined;
  };
- const currentClientName=(order:T)=>{const fields=order as unknown as Record<string,unknown>;const customer=customers.find(item=>item.id&&String(item.id)===String(fields.customerId||""))||customers.find(item=>String(item.name||"")===order.client);return String(customer?.name||order.client||"Cliente não informado");};
+ const currentClientName=(order:T)=>{const fields=order as unknown as Record<string,unknown>;const customer=customers.find(item=>item.id&&String(item.id)===String(fields.customerId||""))||customers.find(item=>String(item.name||"")===order.client);return String(customer?.name||order.client||"Cliente não informado").toLocaleUpperCase("pt-BR");};
  const isDefaultLocation=(value:unknown)=>{const label=String(value??"").trim();return !label||/^(undefined|null|n\/?a|-)$/i.test(label)||/^(unidade principal|cliente principal|endereço principal|local não informado|local de atendimento não selecionado|sala\s*\/\s*ambiente não informado|sala ou ambiente)$/i.test(label);};
  const technicianInfo=(name:string)=>{
   const normalized=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();
@@ -170,10 +170,10 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
   const active=!closedAgendaOrder(order)&&!(/conclu|finaliz|encerrad|faturad|rascunho/i.test(order.status||""));
   const quick=!compact&&active;
   return <div key={order.id} className={styles.eventWrapper}><button className={[styles.event,categoryClass,compact?styles.compact:"",urgency?styles.urgentEvent:""].join(" ")} key={order.id} data-agenda-service={kind} data-proar-tone={serviceTones[kind]} draggable={Boolean(onScheduleUpdate)} onDragStart={event=>{event.dataTransfer.setData("text/proar-order-id",order.id);event.dataTransfer.effectAllowed="move";}} onClick={()=>onSelect(order)} aria-label={["Abrir "+order.id,currentClient,service,validAgendaDate(order.date)?label(order.date,{day:"2-digit",month:"2-digit",year:"numeric"}):"Sem data",order.time||"Horário a definir",order.tech||"Sem técnico",status.label].join(" • ")} title={"Abrir "+order.id+" — "+currentClient+" • "+service+(locationContext?" • "+locationContext:"")+(onScheduleUpdate?" • Arraste para outro dia para reagendar":"")}>
-   {!compact&&<span className={styles.customerHeader}><span className={styles.customerAvatar} aria-hidden="true"><UserRound size={17}/></span><span className={styles.customerHeading}><small>Cliente</small><strong data-proar-client-name="" className={styles.eventClient}>{currentClient}</strong></span></span>}
+   {!compact&&<span className={styles.customerHeader}><span className={styles.customerAvatar} aria-hidden="true"><UserRound size={17}/></span><span className={styles.customerHeading}><small>Cliente</small><strong className={styles.eventClient}>{currentClient}</strong></span></span>}
    <span className={styles.eventTime}><span className={[styles.timeChip,hasAgendaTime(order.time)?"":styles.timeMissing].filter(Boolean).join(" ")}><Clock size={12} aria-hidden="true"/>{order.time||"A definir"}{orderEndTime(order as unknown as Record<string,unknown>)?" – "+orderEndTime(order as unknown as Record<string,unknown>):""}</span><small className={styles.eventOrderRef}>{order.id}</small>{!compact&&mode==="Lista"&&validAgendaDate(order.date)&&<small className={styles.mobileOrderDate}>{label(order.date)}</small>}</span>
    <span className={styles.eventIdentity}>
-    {compact&&<strong data-proar-client-name="" className={styles.eventClient}>{currentClient}</strong>}
+    {compact&&<strong className={styles.eventClient}>{currentClient}</strong>}
     <span className={styles.eventService}>{service}</span>
     {locationContext&&<small className={styles.eventContext}>{locationContext}</small>}
     {!compact&&(!locationContext||locationAddress===address)&&<span className={styles.eventAddress}><MapPin size={12} aria-hidden="true"/>{locationAddress}</span>}
@@ -209,7 +209,7 @@ export function OperationalAgenda<T extends AgendaOrder>({companyId,orders,onCre
  const freshness=agendaTvFreshness(tvDataStatus,tvLastSync,clock?.getTime()??Number.NaN);
  const tvCard=(order:T)=>{const status=statusInfo(order),kind=serviceKind(order),end=orderEndTime(order as unknown as Record<string,unknown>);return <article key={order.id} className={[styles.tvCard,agendaTvIsCompleted(order.status)?styles.tvDone:""].filter(Boolean).join(" ")} data-agenda-service={kind} data-proar-tone={serviceTones[kind]}>
   <span className={[styles.tvTime,hasAgendaTime(order.time)?"":styles.timeMissing].filter(Boolean).join(" ")}>{hasAgendaTime(order.time)?order.time:"A definir"}{hasAgendaTime(order.time)&&end?<small> – {end}</small>:null}</span>
-  <div className={styles.tvBody}>{tvPeriod==="Semana"&&<small>{label(order.date,{weekday:"short",day:"2-digit",month:"2-digit"})}</small>}<strong data-proar-client-name="">{currentClientName(order)}</strong><span>{agendaTvService(order)}</span></div>
+  <div className={styles.tvBody}>{tvPeriod==="Semana"&&<small>{label(order.date,{weekday:"short",day:"2-digit",month:"2-digit"})}</small>}<strong>{currentClientName(order)}</strong><span>{agendaTvService(order)}</span></div>
   <span className={[styles.eventStatus,styles[status.tone as keyof typeof styles]].join(" ")} data-proar-tone={orderVisualTone(status.label)}><i aria-hidden="true"/> {status.label}</span>
  </article>;};
  if(tv)return <section ref={agendaRef} className={[styles.agenda,styles.tvMode].join(" ")} aria-label="Agenda em Modo TV">
