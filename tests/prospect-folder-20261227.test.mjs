@@ -45,7 +45,8 @@ test("folder revalida consentimento antes de reservar e antes de chamar provedor
  const review=readFileSync(new URL("../app/atendimento/ProspectCampaignReview.tsx",import.meta.url),"utf8");
  const api=readFileSync(new URL("../app/api/atendimento/prospeccao/campanhas/route.ts",import.meta.url),"utf8");
  assert.match(route,/folder&&!await folderAllowed\(before\)/);
- assert.match(route,/folder&&!await folderAllowed\(latest\)/);
+ assert.match(route,/currentOrigin.accountNumber!==prospectSender.accountNumber/);
+ assert.match(route,/!await folderAllowed\(latest\)/);
  assert.match(route,/prospectFolderRequestId\(access.companyId,phone/);
  assert.match(route,/prospectSender.channel!==\(channel\?\?"principal"\)/);
  assert.match(route,/prospectSender.accountNumber!==data.get\("expectedAccountNumber"\)/);
