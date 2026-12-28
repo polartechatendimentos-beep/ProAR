@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {prospectFolderAllowed,previewProspectCampaign} from "../lib/chatdesk-prospect-campaign.ts";
+import {prospectFolderRequestId} from "../lib/chatdesk-prospect-folder-id.ts";
+const company="test",phone="5517991234567",now=Date.parse("2026-12-27T20:00:00Z");
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const lead={id:id(1),name:"Empresa A",city:"Mirassol",distance:3,status:"qualificado",source:"Site",contact:{phone,email:"",website:"",review:"revisado",source:"Site",notes:""},sdrDraft:{channel:"whatsapp",subject:"",message:"Apresentação",source:"local"}};
+const plan={id:id(100),name:"Drogarias",whatsapp:true,email:false,radius:60,leads:[lead]};
+const state={companyId:company,revision:8,plans:[plan],blocks:[]};
+const record={companyId:company,phone,optOut:false,marketingConsent:{channel:"whatsapp",purpose:"marketing",status:"granted",recordedAt:"2026-12-26T20:00:00Z",evidenceId:"evid-123"}};
+const allowed=(s=state,r=record,rev=8,l=lead.id,target=phone)=>prospectFolderAllowed(s,company,plan.id,l,target,rev,r,now);
+test("folder só autoriza contato exato com consentimento expresso de marketing e pesquisa atual",()=>{
+ assert.equal(allowed(),true);
+ assert.equal(allowed(state,{...record,marketingConsent:undefined}),false);
+ assert.equal(allowed(state,{...record,optOut:true}),false);
+ assert.equal(allowed(state,{...record,marketingConsent:{...record.marketingConsent,status:"revoked"}}),false);
+ assert.equal(allowed(state,{...record,marketingConsent:{...record.marketingConsent,purpose:"transactional"}}),false);
+ assert.equal(allowed(state,{...record,companyId:"outro"}),false);
+ assert.equal(allowed(state,record,7),false);
+ assert.equal(allowed(state,record,8,lead.id,"5517991234568"),false);
+});
+test("bloqueio histórico, revisão pendente, canal desligado e duplicidade impedem o envio",()=>{
+ const withLead=l=>({...state,plans:[{...plan,leads:[l]}]});
+ assert.equal(allowed({...state,blocks:[{key:"phone:"+phone,actor:"admin",at:"2026-12-26T00:00:00Z"}]}),false);
+ assert.equal(allowed(withLead({...lead,contact:{...lead.contact,review:"pendente"}})),false);
+ assert.equal(allowed(withLead({...lead,distance:90})),false);
+ assert.equal(allowed({...state,plans:[{...plan,whatsapp:false}]}),false);
+ const duplicate={...lead,id:id(2),name:"Outra filial"};
+ const multi={...state,plans:[{...plan,leads:[lead,duplicate]}]};
+ assert.equal(allowed(multi,record,8,duplicate.id),false);
+ const rows=previewProspectCampaign(plan,[],company,new Map([[phone,record]]),now);assert.equal(rows[0].status,"whatsapp_consentido");
+});
+test("chave de folder é estável por empresa, telefone e conteúdo da arte",()=>{
+ const a=Uint8Array.from([1,2,3]),b=Uint8Array.from([1,2,4]);
+ const key=prospectFolderRequestId(company,phone,a);
+ assert.match(key,/^[a-f0-9-]{36}$/);
+ assert.equal(key,prospectFolderRequestId(company,phone,a));
+ assert.notEqual(key,prospectFolderRequestId(company,phone,b));
+ assert.notEqual(key,prospectFolderRequestId("outro",phone,a));
+ assert.notEqual(key,prospectFolderRequestId(company,"5517991234568",a));
+});
+test("folder revalida consentimento antes de reservar e antes de chamar provedor, sem retry",()=>{
+ const route=readFileSync(new URL("../app/api/atendimento/midia/route.ts",import.meta.url),"utf8");
+ const review=readFileSync(new URL("../app/atendimento/ProspectCampaignReview.tsx",import.meta.url),"utf8");
+ const api=readFileSync(new URL("../app/api/atendimento/prospeccao/campanhas/route.ts",import.meta.url),"utf8");
+ assert.match(route,/folder&&!await folderAllowed\(before\)/);
+ assert.match(route,/folder&&!await folderAllowed\(latest\)/);
+ assert.match(route,/prospectFolderRequestId\(access.companyId,phone/);
+ assert.match(route,/rawChannel!=="principal"/);
+ assert.match(route,/caption.includes\(optOutText\)/);
+ assert.match(review,/window.confirm\("Enviar o folder de prospecção para/);
+ assert.match(review,/outcomes\[recipient.id\]/);
+ assert.match(api,/rows.filter\(row=>row.status==="whatsapp_consentido"\)/);
+ assert.doesNotMatch(review,/Promise.all\(.*sendSelected/);
+});
