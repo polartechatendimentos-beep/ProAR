@@ -43,11 +43,14 @@ export async function POST(req:NextRequest){
   const folder=prospectMode?{planId:String(rawPlan),leadId:String(rawLead),revision:Number(rawRevision)}:null;
   if(folder&&(!access.actor.admin||rawChannel!=="principal"||channel||kind!=="foto"||data.get("artifactProof")!==null||typeof rawPlan!=="string"||!/^([0-9a-f-]{36})$/i.test(rawPlan)||typeof rawLead!=="string"||!rawLead.trim()||typeof rawRevision!=="string"||!/^\d+$/.test(rawRevision)||!Number.isSafeInteger(folder.revision)||!caption.includes(optOutText)))return reply("Reveja o folder, o destinatário e a instrução de recusa.",400,"blocked");
   if(folder)requestId=prospectFolderRequestId(access.companyId,phone,new Uint8Array(await file.arrayBuffer()));
+  let folderPlanName="";
   const folderAllowed=async (chat:Awaited<ReturnType<typeof readChat>>)=>{
    if(!folder)return true;
    if(!chat)return false;
    const {state}=await readProspectState(access.companyId);
-   return prospectFolderAllowed(state,access.companyId,folder.planId,folder.leadId,phone,folder.revision,{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent},Date.now());
+   const allowed=prospectFolderAllowed(state,access.companyId,folder.planId,folder.leadId,phone,folder.revision,{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent},Date.now());
+   if(allowed)folderPlanName=state.plans.find(plan=>plan.id===folder.planId)?.name||"";
+   return allowed;
   };
   await assertActiveWhatsAppCompany(access.companyId);
   const config=channel?extraEvolutionConfig(access.companyId,channel):(await evolutionConnection(access.companyId))?.config;
@@ -79,7 +82,7 @@ export async function POST(req:NextRequest){
    if(folder){if(broadcastAudiencePreview(access.companyId,[{companyId:chat.companyId,phone:chat.phone,optOut:chat.optOut,marketingConsent:chat.marketingConsent}],Date.now(),true).eligible!==1)throw Error("Consentimento não confirmado.");if(chat.messages.some(message=>message.id===requestId))return null;}
    const result=applyChatCommand(chat,access.actor,{action:"send",requestId,text:kind+" · "+name+(caption?"\n"+caption:"")},new Date().toISOString());
    if(result.replay)return null;
-   const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;
+   const message=result.chat.messages.find(m=>m.id===requestId)!;message.mediaKind=kind;message.mediaFileName=name;message.origin=origin;if(folder)message.prospectFolder={planId:folder.planId,leadId:folder.leadId,planName:folderPlanName};
    return result.chat;
   },channel);
   if(!saved.changed)return reply("Solicitação já registrada. Confira o histórico.",200,folder?"already_registered":undefined);

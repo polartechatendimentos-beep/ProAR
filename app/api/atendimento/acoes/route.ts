@@ -2,6 +2,8 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
 import { chatdeskCatalog } from "../../../../lib/chatdesk-commercial-context";
+import {customerCoverageSummary} from "@/lib/proar-customer-coverage-summary";
+import {customerHistorySummary} from "@/lib/proar-customer-history-summary";
 import { chatAccess } from "../../../../lib/chatdesk-store";
 import { hasPermission } from "../../../../lib/permissions";
 import { requiredSecret } from "../../../../lib/security-env";
@@ -43,7 +45,15 @@ export async function GET(request: NextRequest) {
       const unit = request.nextUrl.searchParams.get("unit") || undefined;
       const equipmentId = request.nextUrl.searchParams.get("equipmentId") || undefined;
       const linkedOrderId = request.nextUrl.searchParams.get("linkedOrderId") || undefined;
-      return reply({context:chatCustomerContext(state,contextPhone,{unit,equipmentId,linkedOrderId})});
+      const context=chatCustomerContext(state,contextPhone,{unit,equipmentId,linkedOrderId});
+      if(!access.actor.admin||!context.customer||!hasPermission(access.session,"clientes.visualizar"))return reply({context});
+      const customerId=context.customer.id;
+      const budgetRows=state.moduleRecords.Orçamentos;
+      const budgetCandidates=Array.isArray(budgetRows)?budgetRows.filter(row=>row.customerId===customerId):null;
+      const budgets=budgetCandidates&&budgetCandidates.every(row=>typeof row.id==="string"&&row.id.trim()&&budgetRows.filter(other=>other.id===row.id).length===1)?budgetCandidates:null;
+      const coverage=customerCoverageSummary(state,contextPhone,{locations:Array.isArray(state.moduleRecords["Unidades e setores"]),pmoc:Array.isArray(state.moduleRecords.PMOC)&&hasPermission(access.session,"equipamentos.visualizar"),publicContracts:Array.isArray(state.moduleRecords.Certames)&&hasPermission(access.session,"licitacoes.visualizar")});
+      const history=hasPermission(access.session,"os.visualizar")?customerHistorySummary(state,contextPhone,hasPermission(access.session,"equipamentos.visualizar")):null;
+      return reply({context:{...context,overview360:{history,coverage,budgets:budgets?{count:budgets.length,rows:[...budgets].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||""))).slice(0,3).map(row=>({id:row.id,status:row.status,date:row.date}))}:null}}});
     }
     const query = String(request.nextUrl.searchParams.get("q") || "").trim().toLocaleLowerCase("pt-BR").slice(0,100);
     const modules = Object.entries(state.moduleRecords || {}).map(([module, rows]) => ({ module, count: rows.length }));
