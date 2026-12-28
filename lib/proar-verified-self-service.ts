@@ -49,6 +49,48 @@ function suppliedOrderId(text:string){
 }
 function customerPhone(v:unknown){try{return actionPhone(v);}catch{return "";}}
 const money=(n:number)=>(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+/** Natural requests to check a visit are not new bookings. Read the existing
+ * record only for a verified destination with explicit consent and a unique,
+ * customer-supplied service address. Do not treat a planned time as an ETA. */
+function appointmentQuestion(text:string){
+ const q=norm(text);
+ if(/\b(?:nao|cancelar|reagendar|remarcar|marcar|agendar|novo|outra|orcamento|valor|preco|parcelar|quando posso|horario disponivel|disponibilidade)\b/.test(q))return false;
+ return /\b(?:horario|que horas|quando)\b/.test(q)&&/\b(?:vem|vao vir|vai vir|vir[aã]o|chega|chegar|chegam|passam|atendimento|visita|tecnico|agendamento|programado)\b/.test(q)
+  || /\b(?:confirmar|confirma|confirmacao)\b/.test(q)&&/\b(?:horario|visita|agendamento)\b/.test(q);
+}
+function plannedVisitReply(state:ActionState,chat:ChatConversation,e:ChatMessage,now:Date,origin:NonNullable<ReturnType<typeof crmConversationOrigin>>):Plan|null{
+ const ms=now.getTime(),turns=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),p=turns.at(-2);
+ const challenge=Boolean(p?.assistantReplyKey==="proar-ia:self-appointment-identify"&&p.direction==="out"&&p.actor==="local-assistant"&&p.status==="accepted"&&p.providerMessageId&&["delivered","read"].includes(p.deliveryStatus||"")&&!p.hiddenLocally&&!p.editedAt&&ms-Date.parse(p.at)>=0&&ms-Date.parse(p.at)<=20*60000&&(!e.replyToId||e.replyToId===p.id||e.replyToId===p.providerMessageId));
+ if(!appointmentQuestion(e.text)&&!challenge)return null;
+ const ask:Plan={key:"proar-ia:self-appointment-identify",reply:"Para conferir a programação certa, pode me informar o endereço completo da visita?",first:false,handoff:false};
+ const match=matchInboundCustomer(state.customers,chat.phone);
+ if(match.status!=="found")return challenge?maskedReview():ask;
+ const customer=state.customers.find(c=>c.id===match.customerId);
+ if(!customer||customer.whatsappOptOut===true)return challenge?maskedReview():ask;
+ const orders=state.serviceOrders.filter(o=>o.customerId===match.customerId&&!/^(?:cancelad[oa]|concluid[oa]|finalizad[oa]|encerrad[oa]|faturad[oa]|servico concluido)$/.test(norm(o.status)));
+ // A linked but unverified extra operation makes a generic query ambiguous.
+ const addressProof=(o:ActionRow)=>{
+  const address=norm(o.address);
+  if(address.length<12||! /\b\d{1,6}\b/.test(address)||/\b(?:a definir|nao informado|sem endereco)\b/.test(address))return false;
+  return turns.some(m=>crmSourceMessage(chat,m,origin)&&Number.isFinite(Date.parse(m.at))&&Date.parse(m.at)<=ms&&ms-Date.parse(m.at)<=7*86400000&&(" "+norm(m.text)+" ").includes(" "+address+" "));
+ };
+ const candidates=orders.filter(addressProof);
+ if(candidates.length!==1)return challenge?maskedReview():ask;
+ const o=candidates[0];
+ if(!safeId(o.id)||state.serviceOrders.filter(row=>row.id===o.id).length!==1||o.whatsappConsent!==true||o.whatsappOptOut===true||customerPhone(o.whatsappPhone)!==chat.phone||o.autonomousOriginChannel&&(o.autonomousOriginChannel!==origin.channel||o.autonomousOriginAccount!==origin.accountNumber||o.autonomousOriginInstance!==origin.instance)||!o.autonomousOriginChannel&&origin.channel!=="principal")return maskedReview();
+ // Never answer a generic visit query with a different explicitly linked OS.
+ if(chat.orderId&&chat.orderId!==o.id)return maskedReview();
+ const date=typeof o.date==="string"?o.date:"",time=typeof o.time==="string"?o.time:"",today=agendaToday(now);
+ const clock=new Intl.DateTimeFormat("en-GB",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(now);
+ const status=executionStatus({id:o.id,service:"",status:String(o.status??""),date,time,unit:"",late:validAgendaDate(date)&&date<today&&!o.checkInAt&&!o.checkOutAt},now);
+ if(!status||status.closed)return maskedReview();
+ if(["tecnico a caminho","tecnico no local","em atendimento"].includes(norm(o.status)))return {key:"proar-ia:self-appointment-status",reply:status.detail,first:false,handoff:false};
+ if(!["agendada","reagendada","cliente confirmado"].includes(norm(o.status))||!validAgendaDate(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||date<today||date===today&&time<=clock){
+  const task:ChatFollowUpTask={id:"visit:"+createHash("sha256").update(JSON.stringify([chat.companyId,origin.channel,origin.instance,o.id,e.id])).digest("hex").slice(0,32),sourceKey:String(o.id),sourceRule:"selfservice-visit",dueAt:now.toISOString(),createdAt:now.toISOString(),note:"Cliente pediu confirmação do horário de visita. Conferir programação atual da OS "+o.id+" e retornar; não há previsão de chegada confirmada.",ownerUsername:"team:Atendimento",ownerName:"Equipe de Atendimento",status:"Pendente"};
+  return {key:"proar-ia:self-appointment-review",reply:"Preciso conferir a programação atual com a equipe antes de confirmar o horário de chegada.",first:false,handoff:true,...(chat.followUpTask?.status==="Pendente"?{}:{followUpTask:task})};
+ }
+ return {key:"proar-ia:self-appointment-status",reply:"O horário programado no sistema é "+date.split("-").reverse().join("/")+" às "+time+". Esse é o horário agendado, não uma previsão de chegada em tempo real.",first:false,handoff:false};
+}
 /** The customer provides both their order reference and the address already
  * known to them. Combined with original physical account and matched active
  * customer, this only authorizes a minimal status answer, not bank data,
@@ -56,6 +98,7 @@ const money=(n:number)=>(n/100).toLocaleString("pt-BR",{style:"currency",currenc
 export function planVerifiedSelfService(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,e:ChatMessage,now=new Date()):Plan|null{
  const ms=now.getTime(),origin=crmConversationOrigin(chat),t=localTriage(e.text);
  if(!settings.autonomous?.enabled||!settings.autonomous.selfServiceEnabled||!settings.botEnabled||!settings.botTestPhone||settings.botTestPhone!==chat.phone||settings.companyId!==chat.companyId||chat.botPaused||chat.assignee||chat.optOut||chat.stage==="Concluído"||activeTechnicalChatOwner(chat,ms)||!origin||!crmSourceMessage(chat,e,origin)||t.urgent||t.complaint||t.optOut||chat.messages.findLast(m=>m.direction==="in"||m.direction==="out")?.id!==e.id||!Number.isFinite(Date.parse(e.at))||Date.parse(e.at)>ms||ms-Date.parse(e.at)>15*60000)return null;
+ const visit=plannedVisitReply(state,chat,e,now,origin);if(visit)return visit;
  const direct=command.exec(e.text.trim()),prior=previousKind(chat,e,ms);
  const rawSimple=prior?/^(?:OS\s+#?)?([#A-Za-z0-9][A-Za-z0-9-]{0,95})(?:\s*\|\s*|\s*;\s*|\s*,\s*|\s+-\s+|\s+)([^\r\n|]{10,180})$/i.exec(e.text.trim()):null;
  const simple=rawSimple&&(/\d/.test(rawSimple[1])||e.text.includes("|"))?rawSimple:null;
