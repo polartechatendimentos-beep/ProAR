@@ -1,5 +1,6 @@
+import {customerHierarchy,hierarchySelection,type HierarchyRecord} from "./customer-hierarchy.ts";
 export type QuickScheduleCustomer = {
- id:string; name:string; legalName?:string; tradeName?:string; phone?:string; whatsapp?:string; address?:string;
+ id:string; name:string; status?:string; organizationType?:string; legalName?:string; tradeName?:string; phone?:string; whatsapp?:string; address?:string;
  street?:string; addressNumber?:string; neighborhood?:string; city?:string; state?:string;
 };
 export type QuickScheduleTarget = {
@@ -40,7 +41,7 @@ export function rankScheduleCustomers(target:QuickScheduleTarget,customers:Quick
   const phoneMatch=Boolean(targetPhone&&targetPhone.length>=10&&[customer.phone,customer.whatsapp].some(value=>phoneDigits(value)===targetPhone));
   const saved=customerAddress(customer);
   const addressMatch=Boolean(targetStreet&&targetNumber&&saved.street&&saved.number===targetNumber&&similarity(targetStreet,saved.street)>=0.78);
-  const nameScore=Math.round(100*similarity(normalizeScheduleText(target.name),normalizeScheduleText(customer.name||customer.legalName||customer.tradeName||"")));
+  const nameScore=Math.round(100*Math.max(...[customer.name,customer.legalName,customer.tradeName].map(alias=>similarity(normalizeScheduleText(target.name),normalizeScheduleText(alias)))));
   let score=Math.round(nameScore*.48+(addressMatch?100:0)*.34+(phoneMatch?100:0)*.18);
   let kind:CustomerCandidate["kind"]="probable";
   if(phoneMatch||(addressMatch&&nameScore>=60)){score=Math.max(score,94);kind="strong";}
@@ -49,4 +50,21 @@ export function rankScheduleCustomers(target:QuickScheduleTarget,customers:Quick
   else if(score<35)return null;
   return {customer,score,nameScore,addressMatch,phoneMatch,kind};
  }).filter((item):item is CustomerCandidate=>Boolean(item)).sort((a,b)=>b.score-a.score||a.customer.name.localeCompare(b.customer.name,"pt-BR")).slice(0,Math.min(10,Math.max(1,limit)));
+}
+
+/** Exact active facility within the selected customer's hierarchy. Never substitute headquarters. */
+export function resolveQuickScheduleLocation(customer:QuickScheduleCustomer,locationName:string,structures:HierarchyRecord[],customers:QuickScheduleCustomer[]){
+ const normalized=normalizeScheduleText(locationName);
+ if(!normalized||/inativ|cancelad/i.test(customer.status||""))return null;
+ const nodes=customerHierarchy(customer,structures,customers);
+ const matches=nodes.filter(node=>!node.issue&&(node.kind==="unit"||node.kind==="sector")&&normalizeScheduleText(node.name)===normalized&&String(node.record.customerId||"")===customer.id);
+ if(matches.length!==1)return null;
+ const node=matches[0],selection=hierarchySelection(customer,nodes,node.id);
+ return {...selection,address:String(node.record.address||"").trim()};
+}
+export function exactQuickScheduleCustomer(name:string,customers:QuickScheduleCustomer[]){
+ const normalized=normalizeScheduleText(name);
+ if(!normalized)return null;
+ const exact=customers.filter(customer=>!/inativ|cancelad/i.test(customer.status||"")&&[customer.name,customer.legalName,customer.tradeName].some(alias=>normalizeScheduleText(alias)===normalized));
+ return exact.length===1?exact[0]:null;
 }

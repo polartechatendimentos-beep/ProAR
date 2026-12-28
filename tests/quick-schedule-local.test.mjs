@@ -89,3 +89,56 @@ test("task fragments do not become new customer names",()=>{
   assert.equal(parseQuickSchedule(input,date).fields.client.name,null);
  }
 });
+
+test("pedido de Prefeitura com horário aleatório reconhece cliente, unidade e problema sem inventar endereço",()=>{
+ const result=parseQuickSchedule("AGENDAR AMANHA HORARIO ALEATORIO - PREFEITURA MUNICIPAL DE BALSAMO - CEMITERIO MUNICIPAL - AR CONDICIONADO NÃO ESTA FUNCIONANDO",new Date("2026-12-28T16:07:30Z"));
+ assert.equal(result.fields.client.name,"PREFEITURA MUNICIPAL DE BALSAMO");
+ assert.equal(result.fields.appointment.date,"2026-12-29");
+ assert.equal(result.fields.appointment.time,null);
+ assert.equal(result.flexibleTime,true);
+ assert.equal(result.fields.appointment.service,"Manutenção corretiva");
+ assert.match(result.fields.appointment.notes,/Local informado: CEMITERIO MUNICIPAL/);
+ assert.match(result.fields.appointment.notes,/AR CONDICIONADO NÃO ESTA FUNCIONANDO/);
+ assert.equal(result.fields.address.street,null);
+ assert.equal(result.fields.address.number,null);
+ const slots=candidateQuickSlots([],[tech],result.fields.appointment.date,result.fields.appointment.time,new Date("2026-12-28T16:07:30Z"));
+ assert.equal(slots[0].time,"08:00");
+});
+test("alias de razão social localiza a entidade, sem considerar nome sozinho vínculo forte",async()=>{
+ const {rankScheduleCustomers}=await import("../lib/quick-schedule-matching.ts");
+ const matches=rankScheduleCustomers({name:"PREFEITURA MUNICIPAL DE BALSAMO"},[{id:"fixture",name:"MUNICÍPIO DE BÁLSAMO",legalName:"PREFEITURA MUNICIPAL DE BÁLSAMO"}]);
+ assert.equal(matches[0].customer.id,"fixture");
+ assert.equal(matches[0].kind,"homonym");
+});
+test("ficha apresenta campos empilhados e primeira opção somente com disponibilidade consultada",async()=>{
+ const component=await readFile(new URL("../components/QuickScheduleAssistant.tsx",import.meta.url),"utf8"),css=await readFile(new URL("../app/globals.css",import.meta.url),"utf8");
+ assert.match(component,/result\.flexibleTime===true&&result\.checked===true&&verifiedSlots\.length>0\)setSlot\(verifiedSlots\[0\]\)/);
+ assert.match(component,/sem confirmar a reserva/);
+ assert.match(css,/\.quick-schedule-card \.quick-schedule-data>label\{display:grid!important/);
+ assert.match(css,/\.quick-schedule-card \.quick-schedule-data>label :is\(input,select\)\{display:block!important;width:100%!important/);
+});
+
+test("unidade Cemitério Municipal é vinculada exclusivamente à Prefeitura selecionada, nunca a outro cliente ou à sede",async()=>{
+ const {resolveQuickScheduleLocation,exactQuickScheduleCustomer}=await import("../lib/quick-schedule-matching.ts");
+ const prefeitura={id:"prefeitura",name:"PREFEITURA MUNICIPAL DE BALSAMO",address:"SEDE administrativa",status:"Ativo"};
+ const outro={id:"outra",name:"OUTRO CLIENTE"};
+ const unit={id:"cemiterio",name:"CEMITÉRIO MUNICIPAL",customerId:prefeitura.id,hierarchyLevel:"Unidade",status:"Ativo",address:"Endereço específico"};
+ const otherUnit={...unit,id:"outro",customerId:outro.id};
+ assert.equal(exactQuickScheduleCustomer("PREFEITURA MUNICIPAL DE BÁLSAMO",[prefeitura,outro]).id,prefeitura.id);
+ assert.equal(exactQuickScheduleCustomer(prefeitura.name,[prefeitura,{...prefeitura,id:"duplicate"}]),null);
+ assert.equal(resolveQuickScheduleLocation(prefeitura,"CEMITERIO MUNICIPAL",[otherUnit],[prefeitura,outro]),null);
+ const linked=resolveQuickScheduleLocation(prefeitura,"CEMITERIO MUNICIPAL",[otherUnit,unit],[prefeitura,outro]);
+ assert.equal(linked.customerId,prefeitura.id);
+ assert.equal(linked.structureId,unit.id);
+ assert.equal(linked.address,"Endereço específico");
+ assert.equal(resolveQuickScheduleLocation(prefeitura,unit.name,[{...unit,address:""}],[prefeitura]).address,"");
+ assert.equal(resolveQuickScheduleLocation(prefeitura,unit.name,[unit,{...unit,id:"duplicada"}],[prefeitura]),null);
+ assert.equal(resolveQuickScheduleLocation(prefeitura,unit.name,[{...unit,status:"Inativo"}],[prefeitura]),null);
+});
+test("revisão da OS recebe estrutura exata e abre cadastro interno quando unidade não existe",async()=>{
+ const source=await readFile(new URL("../app/page.tsx",import.meta.url),"utf8"),component=await readFile(new URL("../components/QuickScheduleAssistant.tsx",import.meta.url),"utf8");
+ assert.match(component,/requestedLocationName:locationName.trim\(\)\|\|undefined,structureId:useExisting\?matchedLocation\?\.structureId/);
+ assert.match(source,/const seedNode=seedNodes.find\(node=>node.id===initialOrderSeed\?\.structureId&&!node.issue&&node.record.customerId===seedCustomer\?\.id/);
+ assert.match(source,/useState\(Boolean\(seedCustomer&&requestedSite&&!seedLocation\)\)/);
+ assert.match(source,/requestedSite&&status==="Agendada"&&!hierarchyLocation\?\.structureId/);
+});
