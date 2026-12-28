@@ -79,7 +79,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
  const {pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake}=await import('../lib/chatdesk-local.ts');
  const {welcomeMenuReply}=await import('../lib/chatdesk-company-profile.ts');
  const {canReplyToNewInbound}=await import('../lib/chatdesk-events.ts');
- const {authorizeAutomaticDelivery,markAutomaticReplyBlocked}=await import('../lib/chatdesk-automatic-hold.ts');
+ const {authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho}=await import('../lib/chatdesk-automatic-hold.ts');
  const {completeChatSend}=await import('../lib/chatdesk-delivery.ts');
  const code=await source('../app/api/whatsapp/web/events/[companyId]/route.ts');
  const phone='5517999990000',now=Date.now(),activatedAt=new Date(now-60000).toISOString();
@@ -92,7 +92,7 @@ test('contextual webhook handles ordinary customers, honors the test allowlist a
   chatSettings:async()=>settings,configuredChatDepartment:(_,sector)=>sector,configuredChatGreeting:()=>'*Assistente virtual:*',companyProfileFaq:()=>null,
   changeChat:async(_company,_phone,mutate)=>{const next=mutate(current);if(next)current=next;return {chat:current,changed:Boolean(next)};},
   localTriage,welcomeMenuReply,canReplyToNewInbound,isMarketingRefusal,revokeMarketingConsent,pilotReplyPlan,eventReplyPlan,matchChatAutomation,handoffSupplementPlan,businessHoursNotice,recordIntakeReply,updateServiceIntake,
-  recordAppointmentReply:async()=>false,authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
+  recordAppointmentReply:async()=>false,authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho,completeChatSend,
   dispatchEvolutionJob:async(_company,key,to,text,allowed)=>{if(!await allowed())return {status:'blocked-context'};sends.push({key,to,text});return {status:'accepted',messageId:'provider-'+sends.length};}
  });
  const send=async(id,text,at=new Date(now-1000).toISOString())=>webhook({headers:new Headers(),text:async()=>JSON.stringify({instance:'instance',events:[{id,text,phone,name:'Cliente de teste',at}]})},{params:Promise.resolve({companyId:'a'})});

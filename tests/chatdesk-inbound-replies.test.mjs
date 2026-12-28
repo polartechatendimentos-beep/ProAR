@@ -10,7 +10,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import {canReplyToNewInbound, chatWebhookToken, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips} from '../lib/chatdesk-events.ts';
 import {applyChatDeliveryReceipt, completeChatSend} from "../lib/chatdesk-delivery.ts";
-import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
+import {authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho} from "../lib/chatdesk-automatic-hold.ts";
 import {applyChatCommand, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
 import {attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer} from "../lib/proar-inbound-customer.ts";
 import {tenantSlugFromHost} from "../lib/tenant-host.ts";
@@ -54,7 +54,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},refreshInboundCustomerMatch,
     after:callback=>pushCallbacks.push(callback),
     notifyInboxInbound:async(id,events)=>{assert.equal(id,tenant);for(const event of events)assert.ok(chats.get(event.phone)?.messages.some(m=>m.direction==="in"&&m.id===event.id));pushBatches.push(events.map(e=>e.id));if(failPush)throw Error("Push unavailable");return "accepted";},
-    process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
+    process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
     evolutionConnection:async()=>({config:{instance}}), chatSettings:async()=>settings,
     unresolvedEvolutionMessages,parseEvolutionReactions,originMatchesChat,hasLegacyWhatsAppHistory,verifiedWhatsAppOrigin:async(config,channel)=>({channel,instance:config.instance,accountNumber:ownerNumber}),preserveUnresolvedMessages:async(_,channel,instance,events)=>held.push(...events.map(event=>({channel,instance,event}))),

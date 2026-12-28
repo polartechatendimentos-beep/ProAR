@@ -351,3 +351,18 @@ test("one-time waitlist offer is opt-in, exact and never reserves before new con
  f.chat=delivered;inbound(f,"c","Confirmo o agendamento",8);assert.equal(confirmedOffer(f.chat,"c",account,now(8))?.id,p.offer.id);
  const result=prepareConfirmedAutonomousBooking(f.state,f.settings,f.chat,p.offer,now(8));assert.equal(result.next.serviceOrders.length,1);assert.equal(f.state.serviceOrders.length,0);
 });
+
+test("parcelamento parte da cotação entregue e condição autorizada, sem cobrança ou OS",()=>{
+ const setup=()=>{
+  const f=fixture();f.settings.botTestPhone=phone;f.settings.autonomous.selfServiceEnabled=true;
+  f.settings.profile={commercialPaymentPolicies:[{table:"Padrão",method:"Cartão de crédito",installments:10,adjustmentBps:1000,enabled:true}]};
+  const p=inbound(f,"price","Qual o valor de higienização 12.000 BTUs?",0);assert.equal(p.key,"proar-ia:price");accepted(f,"price",p,1,{deliveryStatus:"delivered"});
+  return f;
+ };
+ const f=setup(),p=inbound(f,"payment","E esse valor você parcela?",2);
+ assert.equal(p.key,"proar-ia:self-installments");assert.match(p.reply,/198,00/);assert.match(p.reply,/10× R\$\s*19,80/);assert.equal(f.state.serviceOrders.length,0);
+ for(const mutate of [g=>{g.state.moduleRecords.Serviços[0].value=190},g=>{g.chat.messages.at(-1).deliveryStatus="failed"},g=>{g.chat.messages.at(-1).actor="WhatsApp Web"},g=>{g.settings.profile.commercialPaymentPolicies[0].enabled=false}]){
+  const g=setup();mutate(g);const plan=inbound(g,"payment","Parcela em 10x?",2);assert.equal(plan.key,"proar-ia:self-installments-review");assert.doesNotMatch(plan.reply,/198,00|19,80/);
+ }
+ const g=setup();assert.equal(inbound(g,"payment","Parcela em 5x?",2).key,"proar-ia:self-installments-review");
+});

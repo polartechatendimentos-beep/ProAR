@@ -9,6 +9,7 @@ import {actionPhone,uniqueAppointmentCustomer,prepareDeskAction,type ActionState
 import {autonomousServiceType,type AutonomousConfig} from "./proar-autonomous-config.ts";
 import {technicianCompetencyCandidates,type FieldServiceType} from "./field-service-competencies.ts";
 import {planVerifiedSelfService} from "./proar-verified-self-service.ts";
+import {commercialPaymentQuotes,commercialPaymentLabel} from "./proar-commercial-payment-policy.ts";
 import type {InboxWhatsAppChannel} from "./whatsapp-multi-inbox";
 type Row=Record<string,unknown>;
 const scopedOfferParts=(chat:ChatConversation,origin:ChatMessage["origin"])=>chat.channelId?[chat.channelId,origin?.instance]:[];
@@ -197,11 +198,33 @@ function prepareRescheduledBooking(state:ActionState,settings:LocalChatSettings,
  Object.assign(p.record,{status:"Cliente confirmado",appointmentConfirmation:"Confirmado",appointmentConfirmedAt:now.toISOString(),appointmentReplyMessageId:chat.messages.findLast(m=>m.direction==="in")?.id,autonomousRescheduleOfferId:offer.id,autonomousRescheduleSourceEventId:offer.sourceEventId,changeReason:"Reagendamento confirmado pelo cliente na mesma OS"});
  return p;
 }
+/** Installments are calculated from a delivered, adjacent ProAR price quote
+ * and the current approved price table, not from a number or rate in chat. */
+function planAutonomousInstallments(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,event:ChatMessage,now:Date):AutonomousPlan|null{
+ const q=norm(event.text);
+ if(!settings.botTestPhone||settings.botTestPhone!==chat.phone||!settings.autonomous?.selfServiceEnabled||! /\b(?:parcel[aeiou][a-z]*|divide|dividir|quantas vezes|cartao de credito|\d{1,2}\s*x)\b/.test(q)||/\b(?:nao quero|nao pode|cancelar|estorno|reembolso|desconto|ja paguei|parcelas atrasadas)\b/.test(q))return null;
+ const review={key:"proar-ia:self-installments-review",reply:"Vou conferir o orçamento e as condições vigentes antes de te passar o valor das parcelas.",first:false,handoff:true};
+ const turns=chat.messages.filter(m=>m.direction==="in"||m.direction==="out"),source=turns.at(-3),sent=turns.at(-2),origin=event.origin;
+ const valid=(m:ChatMessage|undefined)=>Boolean(m&&origin?.accountNumber&&m.origin?.accountNumber===origin.accountNumber&&m.origin?.channel===origin.channel&&m.origin?.instance===origin.instance&&!m.mediaKind&&!m.hiddenLocally&&!m.editedAt&&Number.isFinite(Date.parse(m.at))&&now.getTime()-Date.parse(m.at)>=0&&now.getTime()-Date.parse(m.at)<=20*60000);
+ if(turns.at(-1)?.id!==event.id||!source||!sent||!valid(event)||!valid(source)||!valid(sent)||source.direction!=="in"||sent.direction!=="out"||sent.actor!=="local-assistant"||sent.assistantReplyKey!=="proar-ia:price"||sent.id!=="local:"+source.id||sent.status!=="accepted"||!sent.providerMessageId||!["delivered","read"].includes(sent.deliveryStatus||"")||Date.parse(source.at)>Date.parse(sent.at)||Date.parse(sent.at)>Date.parse(event.at)||event.replyToId&&event.replyToId!==sent.id&&event.replyToId!==sent.providerMessageId)return review;
+ const config=settings.autonomous,found=sameService(state,config,source.text);
+ if(!found||found.selected.total===null||found.selected.unitPrice===null)return review;
+ const selected=found.selected;
+ const original=selected.name+" fica em "+money(selected.unitPrice!)+" por "+selected.unit+(selected.quantity!==1?". Para "+selected.quantity+" unidades, fica "+money(selected.total!):"")+". O valor depende da confirmação das condições do local e dos materiais.";
+ if(!sent.text.includes(original))return review;
+ try{
+  const options=commercialPaymentQuotes(Math.round(selected.total!*100),config.table,settings.profile?.commercialPaymentPolicies).filter(p=>p.method==="Cartão de crédito"&&p.installments>1);
+  const requested=q.match(/\b(\d{1,2})\s*(?:x|vezes|parcelas)\b/),choice=requested?options.find(p=>p.installments===Number(requested[1])):options.sort((a,b)=>b.installments-a.installments)[0];
+  if(!choice)return review;
+  return {key:"proar-ia:self-installments",reply:commercialPaymentLabel(choice)+". Condição cadastrada para a cotação atual; materiais extras e serviço final precisam de conferência. Nenhum pagamento foi realizado.",first:false,handoff:false};
+ }catch{return review;}
+}
 export function planAutonomousReply(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now=new Date(),channel:InboxWhatsAppChannel="principal"):AutonomousPlan|null{
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime(),channel))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
  if(triage.complaint)return null;
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const self=planVerifiedSelfService(state,settings,chat,event,now);if(self)return self;}
+ if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const installments=planAutonomousInstallments(state,settings,chat,event,now);if(installments)return installments;}
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const reschedule=planAutonomousReschedule(state,settings,chat,event,accountNumber,now);if(reschedule)return reschedule;}
  if(triage.urgent||triage.optOut||event.mediaKind||/\b(?:boleto|pix|nota fiscal|cobranca|licitacao|contrato)\b/.test(norm(event.text))||/falar com|atendente|humano|reagendar|cancelar/.test(norm(event.text)))return null;
  const q=norm(event.text),directSchedule=/\b(?:agendar|agende|marcar|marque|horario disponivel)\b/.test(q),pricing=/\b(?:preco|valor|quanto|orcamento|cotacao)\b/.test(q);
