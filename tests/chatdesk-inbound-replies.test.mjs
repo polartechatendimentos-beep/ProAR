@@ -38,6 +38,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const tenant = 'fixture-a', instance = 'fixture-instance';
   const pilotPhone = '5517999990000', otherPhone = '5517999990001';
   const chats = new Map(), jobs = [], pushCallbacks=[], pushBatches=[];
+  let unexpectedProspectWrites=0;
   let failPush=false;
   let ownerNumber="5517111111111";const held=[];
   const now = Math.floor(Date.now() / 1000) - 4;
@@ -54,7 +55,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   const handle = runInNewContext(source+'\nPOST', {
     NextResponse:{json:(body, init)=>({body,status:init?.status??200})},refreshInboundCustomerMatch,
     after:callback=>pushCallbacks.push(callback),
-    prospectFolderReply,recordProspectFolderReply:async()=>{throw Error("Fixture has no verified prospecting folder; CRM must not be changed.");},
+    prospectFolderReply,recordProspectFolderReply:async()=>{unexpectedProspectWrites++;},
     notifyInboxInbound:async(id,events)=>{assert.equal(id,tenant);for(const event of events)assert.ok(chats.get(event.phone)?.messages.some(m=>m.direction==="in"&&m.id===event.id));pushBatches.push(events.map(e=>e.id));if(failPush)throw Error("Push unavailable");return "accepted";},
     process:{env}, structuredClone,isMarketingRefusal,revokeMarketingConsent, companyProfileFaq,configuredChatDepartment,configuredChatGreeting, validChatWebhookToken, parseEvolutionInbound, parseEvolutionOutbound, parseEvolutionDelivery, evolutionInboundSkips, applyChatDeliveryReceipt, completeChatSend, authorizeAutomaticDelivery, markAutomaticReplyBlocked, canReplyToNewInbound, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, handoffSupplementPlan, recordIntakeReply, updateServiceIntake,
     requiredSecret:()=>secret, assertActiveWhatsAppCompany:async id=>assert.equal(id,tenant),
@@ -72,6 +73,7 @@ test('authenticated arrival can answer immediately with the reminders switch off
   async function webhook(body, token=chatWebhookToken(tenant,secret)) {
     const response=await handle({headers:new Headers({'x-proar-webhook-secret':token}), text:async()=>JSON.stringify(body)}, {params:Promise.resolve({companyId:tenant})});
     for(const callback of pushCallbacks.splice(0))await callback();
+    assert.equal(unexpectedProspectWrites,0,"No verified folder reply: CRM must remain unchanged");
     return response;
   }
   async function inbound(id, phone, messageTimestamp, text, token=chatWebhookToken(tenant,secret), replyToId) {
