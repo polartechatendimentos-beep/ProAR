@@ -135,7 +135,7 @@ export function CustomerSearchSelect({
       {emptyLabel && <button type="button" className="customer-search-empty-option" onMouseDown={event => event.preventDefault()} onClick={() => { setQuery(""); setOpen(false); onChange(emptyValue, undefined); }}><span className="customer-search-avatar">—</span><span><b>{emptyLabel}</b><small>Continuar sem selecionar um cliente específico</small></span></button>}
       {matches.length ? matches.map(item => <button type="button" key={item.id} onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}>
         <span className="customer-search-avatar">{item.name.split(" ").filter(Boolean).slice(0,2).map(part => part[0]).join("").toUpperCase()}</span>
-        <span><b>{item.name}</b><small>{[item.doc, item.phone, item.contact].filter(Boolean).join(" • ") || item.legalName || item.tradeName || "Cadastro de cliente"}</small></span>
+        <span><b data-proar-client-name="">{item.name}</b><small>{[item.doc, item.phone, item.contact].filter(Boolean).join(" • ") || item.legalName || item.tradeName || "Cadastro de cliente"}</small></span>
         {(valueMode === "id" ? item.id : item.name) === value && <CheckCircle2 size={15}/>}
       </button>) : <div className="customer-search-no-results"><Search size={15}/><span>Nenhum cliente encontrado</span></div>}
     </div>}
