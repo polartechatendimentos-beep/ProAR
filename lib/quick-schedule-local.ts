@@ -30,11 +30,12 @@ function serviceFirstClient(text:string,start:number,end:number){
 function quickSchedulePhone(value:string){
  const pattern=/(?<![\p{L}\p{N}./-])(?:(?:telefone|tel\.?|celular|whatsapp|whats|fone)\s*[:=-]?\s*)?((?:\+?55[\s-]*)?(?:\(\s*[1-9]\d\s*\)|[1-9]\d)[\s-]*(?:9\d{4}|[2-5]\d{3})[\s-]?\d{4})(?![\p{L}\p{N}/-])/giu;
  for(const match of value.matchAll(pattern)){
-  const preceding=value.slice(Math.max(0,match.index-40),match.index);
+  const index=match.index??0;
+  const preceding=value.slice(Math.max(0,index-40),index);
   if(/\b(?:cpf|cnpj|cep|rg|documento|inscri[cç][aã]o|protocolo)\s*[:=-]?\s*$/iu.test(preceding))continue;
   const digits=match[1].replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");
   if(!/^[1-9]\d(?:9\d{8}|[2-5]\d{7})$/.test(digits))continue;
-  return {index:match.index,formatted:"("+digits.slice(0,2)+") "+digits.slice(2,-4)+"-"+digits.slice(-4)};
+  return {index,formatted:"("+digits.slice(0,2)+") "+digits.slice(2,-4)+"-"+digits.slice(-4)};
  }
  return null;
 }
