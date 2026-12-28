@@ -4,6 +4,7 @@ import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {createHash} from "node:crypto";
+import {isPolartech,polartechWhatsAppNumbers} from "../lib/proar-whatsapp-purpose.ts";
 import {resolveVerifiedSender,verifiedSenderSource} from "../lib/evolution-verified-sender.ts";
 
 const company="tenant-test";
@@ -32,7 +33,7 @@ test("refuses an account confirmed twice and isolates job keys by physical sourc
 async function jobHarness({changed=false,blocked=false,context=true,duplicate=false,uncertain=false}={}){
  const writes=[],sends=[];let resolves=0;
  const source=stripTypeScriptTypes(await readFile(new URL("../lib/evolution-jobs.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
- const box={createHash,Date,JSON,encodeURIComponent,
+ const box={createHash,Date,JSON,encodeURIComponent,isPolartech,polartechWhatsAppNumbers,
   isWhatsAppContactBlocked:async()=>blocked,
   resolveTenantDb:async()=>({url:"https://db.invalid",key:"fake"}),tenantHeaders:()=>({}),
   evolutionConnection:async()=>({config:config(commercial)}),extraEvolutionConfig:(_,ch)=>ch==="2"?config(general):null,
