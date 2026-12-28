@@ -20,7 +20,7 @@ function safeLeadSource(raw:string){
   try{const url=new URL(raw);return (url.protocol==="https:"||url.protocol==="http:")&&!url.username&&!url.password?url:null;}catch{return null;}
 }
 const statusLabels = { revisar: "A revisar", qualificado: "Qualificado", descartado: "Descartado" };
-export function ProspectPanel({ companyId, operator, companyName, onCampaigns }: { companyId:string; operator:string; companyName: string; onCampaigns: () => void }) {
+export function ProspectPanel({ companyId, operator, companyName, principalNumber, onCampaigns }: { companyId:string; operator:string; companyName: string; principalNumber: string; onCampaigns: () => void }) {
   const [cadencesOpen,setCadencesOpen]=useState(false);
   const [segment, setSegment] = useState("Clínicas odontológicas");
   const [city, setCity] = useState("Mirassol - SP");
@@ -162,7 +162,7 @@ export function ProspectPanel({ companyId, operator, companyName, onCampaigns }:
     </div>
     <nav className={prospect.workbenchNav} aria-label="Áreas da prospecção"><a href="#prospect-pesquisas">Pesquisas</a><a href="#prospect-radar">Radar comercial</a><a href="#prospect-resultados">Empresas</a><a href="#prospect-abordagem">Abordagem</a><button type="button" onClick={onCampaigns}>Campanhas</button></nav>
     <details className={styles.panel} onToggle={event=>setCadencesOpen(event.currentTarget.open)}><summary>Cadências de prospecção</summary>{cadencesOpen&&<ProspectCadences key={companyId} companyId={companyId}/>}</details>
-    <ProspectLibrary companyId={companyId} operator={operator} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
+    <ProspectLibrary companyId={companyId} operator={operator} principalNumber={principalNumber} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
     <div className={prospect.columns}>
       <section id="prospect-radar" className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
