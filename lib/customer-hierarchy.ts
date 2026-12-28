@@ -43,7 +43,7 @@ export function hierarchySelection(customer: HierarchyCustomer, nodes: Hierarchy
   const path = selected ? selected.path.map(key => nodes.find(item => item.id === key)!).filter(Boolean) : [];
   const nearest = (kind: HierarchyNode["kind"]) => [...path].reverse().find(item => item.kind === kind);
   const unit = nearest("unit"), sector = nearest("sector"), room = nearest("room");
-  return {customerId:customer.id, client:customer.name, unit:unit?.name || "", unitId:unit?.id, sector:sector?.name || "", sectorId:sector?.id, room:room?.name || "", roomId:room?.id, structureId:selected?.id, address:String(selected?.record.address || unit?.record.address || customer.address || ""), path:[customer.name,...path.map(item=>item.name)]};
+  return {customerId:customer.id, client:customer.name, unit:unit?.name || "", unitId:unit?.id, sector:sector?.name || "", sectorId:sector?.id, room:room?.name || "", roomId:room?.id, structureId:selected?.id, address:String(selected ? (selected.record.address || (unit && selected.id!==unit.id ? unit.record.address : "") || "") : customer.address || ""), path:[customer.name,...path.map(item=>item.name)]};
 }
 export function filterHierarchy(nodes: HierarchyNode[], query: string) {
   const term = normalize(query);

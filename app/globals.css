@@ -558,3 +558,16 @@ html[data-proar-system-theme="dark"] .customer-search-no-results{
 .os-create-layer .os-create-location-trail span{overflow-wrap:anywhere;min-width:0}
 .os-create-layer .os-create-location-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.os-create-layer .os-create-identity-row{grid-template-columns:minmax(0,1fr)}.os-create-layer .os-create-identity-row :is(select,.customer-search-control){min-height:44px;height:44px}}
+
+/* Agenda: revisão compacta de lote, mantendo a paleta existente. */
+.agenda-batch-card{padding:10px 14px;scroll-margin-top:80px}
+.agenda-batch-card>summary{cursor:pointer;display:flex;align-items:center;gap:8px;color:#7dd3fc;font-size:13px}
+.agenda-batch-card>summary small{color:#b9cde0;font-weight:400;margin-left:auto}
+.agenda-batch-card[open]>summary{margin-bottom:4px}
+.agenda-batch-card>p,.agenda-batch-card>small{font-size:12px;color:#c6d9ed}
+.agenda-batch-defaults{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+.agenda-batch-row{min-width:0;margin:5px 0;grid-template-columns:repeat(4,minmax(0,1fr));padding:10px;border-radius:8px}
+.agenda-batch-row>legend{color:#c4b5fd;font-size:13px;padding:0 5px}
+.agenda-batch-row .quick-schedule-wide{grid-column:1/-1;min-width:0}
+.agenda-batch-card [role="status"]{padding:8px;background:#0b2033;border-left:3px solid #38bdf8;border-radius:5px}
+@media(max-width:720px){.agenda-batch-row,.agenda-batch-defaults{grid-template-columns:repeat(2,minmax(0,1fr))}.agenda-batch-defaults>button{grid-column:1/-1}.agenda-batch-card>summary{flex-wrap:wrap}.agenda-batch-card>summary small{margin-left:0}}

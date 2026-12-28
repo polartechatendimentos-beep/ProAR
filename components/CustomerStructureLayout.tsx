@@ -1,12 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import {updateCustomerAddress,type CustomerAddress} from "@/lib/customer-address";
 import { CustomerHierarchyTree } from "./CustomerHierarchyTree";
 import { isMunicipalCustomer } from "@/lib/customer-hierarchy";
 import { useCustomerHierarchy } from "./CustomerHierarchyContext";
 import { Building2, CheckCircle2, ChevronRight, Edit3, MapPin, Plus, Save, Search, Trash2, Wrench, X } from "lucide-react";
 
 type RecordItem = Record<string, unknown>;
+const addressFields=["address","street","addressNumber","neighborhood","complement","city","state","zipCode"] as const;
+const addressFrom=(row:RecordItem):CustomerAddress=>Object.fromEntries(addressFields.map(k=>[k,String(row[k]||"")]));
 type Props = {
   canEdit: boolean;
   customer: RecordItem & { id: string; name: string };
@@ -38,7 +41,7 @@ export function CustomerStructureLayout({ canEdit, customer, structures, service
   const [selectedId, setSelectedId] = useState(String(structures[0]?.id ?? ""));
   const [showInactive, setShowInactive] = useState(false);
   const [detailTab, setDetailTab] = useState("Ambiente");
-  const [structureForm, setStructureForm] = useState<null | { id?: string; name: string; hierarchyLevel: string; parentId: string; responsible: string; phone: string; email: string; description: string }>(null);
+  const [structureForm, setStructureForm] = useState<null | { id?: string; name: string; hierarchyLevel: string; parentId: string; responsible: string; phone: string; email: string; description: string } & CustomerAddress>(null);
   const publicCustomer=isMunicipalCustomer({id:customer.id,name:customer.name,organizationType:String(customer.organizationType || "")});
   const hierarchyParents: Record<string, string[]> = publicCustomer ? {
     Secretaria: [],
@@ -71,7 +74,7 @@ export function CustomerStructureLayout({ canEdit, customer, structures, service
     const levels = hierarchyParents[level] ?? [];
     return structures.filter(item => levels.some(parentLevel => (publicCustomer ? canonicalPublicLevel(item) : normalizeLevel(item)).toLocaleLowerCase("pt-BR") === parentLevel.toLocaleLowerCase("pt-BR")));
   };
-  const openStructureForm = (level = "Secretaria", parentId = "") => canEdit && setStructureForm({ name: "", hierarchyLevel: level, parentId, responsible: "", phone: "", email: "", description: "" });
+  const openStructureForm = (level = "Secretaria", parentId = "") => canEdit && setStructureForm({ name: "", hierarchyLevel: level, parentId, responsible: "", phone: "", email: "", description: "", address:"" });
   const saveStructureForm = async () => {
     if (!canEdit || !structureForm?.name.trim()) return;
     const parent = structures.find(item => String(item.id) === structureForm.parentId);
@@ -95,6 +98,7 @@ export function CustomerStructureLayout({ canEdit, customer, structures, service
       phone: structureForm.phone.trim() || undefined,
       email: structureForm.email.trim() || undefined,
       description: structureForm.description.trim() || undefined,
+      ...Object.fromEntries(addressFields.map(key=>[key,structureForm[key]?.trim()||undefined])),
       status: original?.status || "Ativo",
       createdAt: original?.createdAt || new Date().toLocaleString("pt-BR"),
     });
@@ -154,6 +158,8 @@ export function CustomerStructureLayout({ canEdit, customer, structures, service
       <label>Responsável<input value={structureForm.responsible} onChange={event => setStructureForm(current => current ? {...current, responsible:event.target.value} : current)} placeholder="Nome do responsável"/></label>
       <label>Telefone<input value={structureForm.phone} onChange={event => setStructureForm(current => current ? {...current, phone:event.target.value} : current)} placeholder="(17) 0000-0000"/></label>
       <label className="wide">E-mail<input type="email" value={structureForm.email} onChange={event => setStructureForm(current => current ? {...current, email:event.target.value} : current)} placeholder="email@prefeitura.sp.gov.br"/></label>
+      <details className="wide"><summary>Campos do endereço (opcional)</summary><div className="profile-form-grid">{([["street","Logradouro"],["addressNumber","Número"],["neighborhood","Bairro"],["complement","Complemento"],["city","Cidade"],["state","UF"],["zipCode","CEP"]] as const).map(([key,label])=><label key={key}>{label}<input maxLength={key==="state"?2:key==="zipCode"?9:150} value={structureForm[key]||""} onChange={event=>setStructureForm(current=>current?updateCustomerAddress(current,{[key]:key==="state"?event.target.value.toUpperCase():event.target.value}):current)}/></label>)}</div></details>
+      <label className="wide">Endereço próprio do local<input value={structureForm.address||""} maxLength={500} onChange={event=>setStructureForm(current=>current?{...current,address:event.target.value}:current)} placeholder="Rua, número, bairro, cidade/UF e CEP"/><small>Usado nas novas OS deste local. Não altera o endereço da matriz.</small></label>
       <label className="wide">Observações<textarea value={structureForm.description} onChange={event => setStructureForm(current => current ? {...current, description:event.target.value} : current)} placeholder="Informações complementares do órgão, unidade, setor ou ambiente."/></label>
     </div><footer><button type="button" className="outline-btn" onClick={() => setStructureForm(null)}>Cancelar</button><button type="button" className="primary-btn" disabled={!canEdit || !structureForm.name.trim() || (publicCustomer && ["Setor","Sala","Ambiente"].includes(structureForm.hierarchyLevel) && !structureForm.parentId && !(structureForm.id && structures.some(item=>String(item.id)===structureForm.id && !item.parentId && !item.parentStructureId && normalizeLevel(item)===structureForm.hierarchyLevel)))} onClick={saveStructureForm}><Save size={14}/> Salvar vínculo</button></footer></section></div>;
   if (publicCustomer) {
@@ -161,7 +167,7 @@ export function CustomerStructureLayout({ canEdit, customer, structures, service
     const children = structures.filter(item=>(showInactive || !/inativ|cancelad/i.test(String(item.status||""))) && String(item.parentId || item.parentStructureId || "") === (active ? String(active.id) : ""));
     const kind = active ? canonicalPublicLevel(active) : "Matriz";
     const nextLevel = !active ? "Unidade" : ["Unidade","Filial"].includes(kind) ? "Setor" : ["Setor","Secretaria"].includes(kind) ? "Ambiente" : "";
-    const edit = (item:RecordItem) => canEdit && setStructureForm({id:String(item.id),name:String(item.name||""),hierarchyLevel:String(item.hierarchyLevel||item.category||"Unidade"),parentId:String(item.parentId||item.parentStructureId||""),responsible:String(item.responsible||item.contact||""),phone:String(item.phone||""),email:String(item.email||""),description:String(item.description||"")});
+    const edit = (item:RecordItem) => canEdit && setStructureForm({id:String(item.id),name:String(item.name||""),hierarchyLevel:String(item.hierarchyLevel||item.category||"Unidade"),parentId:String(item.parentId||item.parentStructureId||""),responsible:String(item.responsible||item.contact||""),phone:String(item.phone||""),email:String(item.email||""),description:String(item.description||""),...addressFrom(item)});
     return <div className="customer-structure-screen">
       <div className="customer-structure-title"><div><h3>Matriz → Filial/Unidade → Setor → Ambiente</h3><p>Expanda a Prefeitura e selecione o local para consultar ou gerenciar seus vínculos.</p></div></div>
       <label className="municipal-inactive-filter"><input type="checkbox" checked={showInactive} onChange={event=>setShowInactive(event.target.checked)}/> Mostrar locais inativos</label>
@@ -196,7 +202,7 @@ export function CustomerStructureLayout({ canEdit, customer, structures, service
         <header className="selected-unit-head"><div><span className="section-kicker">UNIDADE SELECIONADA</span><h3>{selectedUnit ? text(selectedUnit,"name","unit") : "Selecione uma unidade"}</h3><p>{selectedUnit ? text(selectedUnit,"address","street","description") : "Os setores e ambientes aparecerão aqui."}</p></div><button className="primary-btn" disabled={!selectedUnit} onClick={() => openStructureForm("Setor", selectedUnitId)}><Plus size={14}/> Novo Setor nesta Unidade</button></header>
         <div className="structure-sector-list">{selectedChildren.map(item => {
           const itemEquipment=equipment.filter(eq => [text(eq,"room","environment","ambiente","installationLocation"),text(eq,"sector","setor")].includes(text(item,"name","unit")));
-          return <article className="structure-sector-card" key={String(item.id)}><div className="sector-card-copy"><span className="tree-node-icon"><MapPin size={15}/></span><div><div className="sector-card-title"><b>{text(item,"name","unit")}</b><em>{text(item,"category","type","hierarchyLevel")}</em></div><p>{text(item,"description","observation","observations")}</p><small>{itemEquipment.length} equipamento(s) vinculado(s)</small></div></div><div className="sector-card-actions"><button className="icon-btn" onClick={() => {setSelectedId(String(item.id)); setDetailTab("Equipamentos");}} title="Ver equipamentos"><Wrench size={14}/></button><button className="icon-btn" onClick={() => { setStructureForm({ id:String(item.id), name:text(item,"name","unit"), hierarchyLevel:text(item,"hierarchyLevel","category","type"), parentId:String(item.parentId??""), responsible:text(item,"responsible","contact")==="—"?"":text(item,"responsible","contact"), phone:text(item,"phone")==="—"?"":text(item,"phone"), email:text(item,"email")==="—"?"":text(item,"email"), description:text(item,"description")==="—"?"":text(item,"description") }); }} title="Editar"><Edit3 size={14}/></button><button className="icon-btn icon-danger" onClick={() => canEdit && void onDeleteStructure(item)} title="Excluir / inativar"><Trash2 size={14}/></button></div></article>;
+          return <article className="structure-sector-card" key={String(item.id)}><div className="sector-card-copy"><span className="tree-node-icon"><MapPin size={15}/></span><div><div className="sector-card-title"><b>{text(item,"name","unit")}</b><em>{text(item,"category","type","hierarchyLevel")}</em></div><p>{text(item,"description","observation","observations")}</p><small>{itemEquipment.length} equipamento(s) vinculado(s)</small></div></div><div className="sector-card-actions"><button className="icon-btn" onClick={() => {setSelectedId(String(item.id)); setDetailTab("Equipamentos");}} title="Ver equipamentos"><Wrench size={14}/></button><button className="icon-btn" onClick={() => { setStructureForm({ id:String(item.id), name:text(item,"name","unit"), hierarchyLevel:text(item,"hierarchyLevel","category","type"), parentId:String(item.parentId??""), responsible:text(item,"responsible","contact")==="—"?"":text(item,"responsible","contact"), phone:text(item,"phone")==="—"?"":text(item,"phone"), email:text(item,"email")==="—"?"":text(item,"email"), description:text(item,"description")==="—"?"":text(item,"description"),...addressFrom(item) }); }} title="Editar"><Edit3 size={14}/></button><button className="icon-btn icon-danger" onClick={() => canEdit && void onDeleteStructure(item)} title="Excluir / inativar"><Trash2 size={14}/></button></div></article>;
         })}{selectedUnit && !selectedChildren.length && <div className="empty-state compact"><MapPin size={20}/><b>Nenhum setor ou ambiente nesta unidade</b><span>Use “Novo Setor nesta Unidade” para criar o primeiro vínculo.</span></div>}{!selectedUnit && <div className="empty-state compact"><Building2 size={20}/><b>Nenhuma unidade selecionada</b><span>Cadastre ou selecione uma unidade.</span></div>}</div>
         <footer className="structure-live-summary"><span><CheckCircle2 size={14}/> Estrutura vinculada ao cadastro real do cliente</span><b>{selectedChildren.length} ambiente(s) • {equipment.filter(eq => selectedChildren.some(child => [text(eq,"room","environment","ambiente","installationLocation"),text(eq,"sector","setor")].includes(text(child,"name","unit")))).length} equipamento(s)</b></footer>
       </main>
