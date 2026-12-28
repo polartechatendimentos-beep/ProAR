@@ -1948,3 +1948,71 @@
 .workspace .crmViews button[aria-pressed=true]{border-color:#38bdf8;background:color-mix(in srgb,#38bdf8 13%,var(--surface));box-shadow:inset 0 -2px #38bdf8}
 .workspace .crmViewBody{min-width:0;display:grid;gap:8px}.workspace .crmViewBody[hidden]{display:none!important}
 @media(max-width:760px){.workspace .crmViews button{flex:1 1 125px;min-height:44px}}
+
+
+/* Atendimento: realce cromático dos comandos, sem alterar o fundo ou a densidade do workspace. */
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) {
+  --desk-blue:#38bdf8;--desk-green:#10b981;--desk-amber:#f59e0b;
+  --desk-violet:#8b5cf6;--desk-rose:#f43f5e;--desk-slate:#94a3b8;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) .inboxRail :is(button,summary)[data-proar-brand]:not(:disabled) {
+  background:color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 10%,var(--surface))!important;
+  border-color:color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 32%,var(--line))!important;
+  color:var(--ink)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) .inboxRail :is(button,summary)[data-proar-brand]:is(:hover,[aria-current="page"]),
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) .inboxRailMenu[open]>summary[data-proar-brand] {
+  background:linear-gradient(100deg,color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 28%,var(--surface)),color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 10%,var(--surface)))!important;
+  border-color:var(--brand-swatch,var(--desk-blue))!important;
+  box-shadow:inset 3px 0 var(--brand-swatch,var(--desk-blue));
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) .inboxRail [data-proar-brand] .inboxRailIcon {
+  background:color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 23%,var(--surface))!important;
+  color:color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 72%,var(--ink))!important;
+  box-shadow:none;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) .inboxRail [data-proar-brand] .inboxRailBadge {
+  background:color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 28%,var(--surface))!important;
+  color:var(--ink)!important;
+  border:1px solid color-mix(in srgb,var(--brand-swatch,var(--desk-blue)) 55%,var(--line));
+ }
+ .workspace .quickQueuePills button{--desk-control:var(--desk-blue)}
+ .workspace .quickQueuePills button:nth-child(2){--desk-control:var(--desk-green)}
+ .workspace .quickQueuePills button[data-filter-tone="waiting"]{--desk-control:var(--desk-amber)}
+ .workspace .quickQueuePills button[data-filter-tone="unread"]{--desk-control:var(--desk-rose)}
+ .workspace .quickQueuePills button[data-filter-tone="pinned"]{--desk-control:var(--desk-violet)}
+ .workspace :is(.themeToggle,.inboxReceptionBanner button){--desk-control:var(--desk-amber)}
+ .workspace :is(.focusToggle,.contextShortcut){--desk-control:var(--desk-violet)}
+ .workspace :is(.refresh,.queueTitle>button,.priorityBar button){--desk-control:var(--desk-blue)}
+ .workspace .claimAction{--desk-control:var(--desk-green)}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) :is(.quickQueuePills button,.themeToggle,.focusToggle,.refresh,.contextShortcut,.claimAction,.priorityBar button):not(:disabled) {
+  background:color-mix(in srgb,var(--desk-control,var(--desk-blue)) 12%,var(--surface))!important;
+  border-color:color-mix(in srgb,var(--desk-control,var(--desk-blue)) 55%,var(--line))!important;
+  color:var(--ink)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) :is(.quickQueuePills button,.themeToggle,.focusToggle,.refresh,.contextShortcut,.claimAction,.priorityBar button):not(:disabled):is(:hover,[aria-pressed=true],[aria-expanded=true]) {
+  background:color-mix(in srgb,var(--desk-control,var(--desk-blue)) 26%,var(--surface))!important;
+  border-color:var(--desk-control,var(--desk-blue))!important;
+  box-shadow:inset 0 -2px var(--desk-control,var(--desk-blue));
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.quickQueuePills button,.headerActions button,.claimAction,.contextShortcut) > svg {
+  color:color-mix(in srgb,var(--desk-control,var(--desk-blue)) 70%,var(--ink));
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace:not([data-proar-accessible="true"]) .supervisionDisclosure>summary {
+  border-inline-start:3px solid var(--desk-violet);
+  background:color-mix(in srgb,var(--desk-violet) 10%,var(--surface));
+  border-radius:8px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) :is(.supervisionDisclosure,.whatsAppFilters)>summary>svg {color:color-mix(in srgb,var(--desk-violet) 70%,var(--ink))}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .queueTitle h2>span {
+  background:color-mix(in srgb,var(--desk-blue) 22%,var(--surface))!important;color:var(--ink)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspace[data-proar-appearance]:not([data-proar-accessible="true"]) .conversation .chatEmpty .queueSummary article {
+  background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 24%,var(--surface)),color-mix(in srgb,var(--accent) 9%,var(--surface)))!important;
+  border-color:color-mix(in srgb,var(--accent) 52%,var(--line))!important;
+  border-block-start-color:var(--accent)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .conversation .chatEmpty .queueSummary article>svg {color:var(--accent)}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .conversation .chatEmpty .queueSummary article>span {color:var(--ink)}
+}
