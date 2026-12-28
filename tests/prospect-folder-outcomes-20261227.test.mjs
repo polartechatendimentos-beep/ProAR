@@ -34,7 +34,7 @@ test("último folder incerto, bloqueado e recusa ficam separados dos resultados 
 test("consulta paginada, administrativa e somente leitura sem disparo ou modificação",()=>{
  const route=readFileSync(new URL("../app/api/atendimento/prospeccao/campanhas/resultados/route.ts",import.meta.url),"utf8");
  const ui=readFileSync(new URL("../app/atendimento/ProspectFolderResults.tsx",import.meta.url),"utf8");
- assert.match(route,/if\(!access\?\.actor.admin\)return reply/);assert.match(route,/readProspectState\(access.companyId\)/);assert.match(route,/readChat\(access.companyId,phone\)/);
+ assert.match(route,/if\(!access\?\.actor.admin\)return reply/);assert.match(route,/readProspectState\(access.companyId\)/);assert.match(route,/readChat\(access.companyId,phone,sender.storageChannel\)/);
  assert.match(route,/leads.slice\(offset,offset\+PAGE_SIZE\)/);
  assert.doesNotMatch(route,/export async function POST|changeChat|dispatchEvolutionJob/);
  assert.match(ui,/Totais somente da página/);assert.match(ui,/ausência de resposta vinculada não significa/);
