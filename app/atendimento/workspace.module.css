@@ -2016,3 +2016,46 @@
  :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .conversation .chatEmpty .queueSummary article>svg {color:var(--accent)}
  :global(html:not([data-proar-high-contrast="true"])) .workspace:not([data-proar-accessible="true"]) .conversation .chatEmpty .queueSummary article>span {color:var(--ink)}
 }
+
+
+/* Referência visual do Painel inicial: seleção ciano/azul, ícones em blocos de cor
+   e cartões com filete superior. Mantém as superfícies e medidas existentes. */
+@media screen and (forced-colors:none) {
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .inboxRail :is(button,summary)[data-proar-brand]:not([aria-current="page"]):not(:hover):not(:disabled) {
+  background:transparent!important;
+  border-color:transparent!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .inboxRail button[data-proar-brand][aria-current="page"] {
+  background:linear-gradient(100deg,#05b1cc,#2857dd)!important;
+  color:#fff!important;border-color:#218bdc!important;
+  box-shadow:0 3px 10px #06b6d330;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark:not([data-proar-accessible="true"]) .inboxRail button[data-proar-brand][aria-current="page"] .inboxRailIcon {
+  background:transparent!important;color:#fff!important;
+ }
+ .workspace .queueSummary article:nth-child(1){--desk-card:#f59e0b}
+ .workspace .queueSummary article:nth-child(2){--desk-card:#a66af0}
+ .workspace .queueSummary article:nth-child(3){--desk-card:#2eac88}
+ .workspace .queueSummary article:nth-child(4){--desk-card:#eb5677}
+ .workspace .deskOverview article[data-overview="mail"]{--desk-card:#16b4d4}
+ .workspace .deskOverview article[data-overview="waiting"]{--desk-card:#f59e0b}
+ .workspace .deskOverview article[data-overview="sla"]{--desk-card:#eb5677}
+ .workspace .deskOverview article[data-overview="unread"]{--desk-card:#16b4d4}
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark[data-proar-appearance]:not([data-proar-accessible="true"]) :is(.conversation .chatEmpty .queueSummary article,.deskOverview article[data-overview]) {
+  background:linear-gradient(145deg,color-mix(in srgb,var(--desk-card) 17%,var(--surface)),var(--surface) 95%)!important;
+  border-color:color-mix(in srgb,var(--desk-card) 24%,var(--line))!important;
+  border-block-start:3px solid var(--desk-card)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark[data-proar-appearance]:not([data-proar-accessible="true"]) .conversation .chatEmpty .queueSummary article>svg {
+  color:color-mix(in srgb,var(--desk-card) 80%,var(--ink))!important;
+  background:color-mix(in srgb,var(--desk-card) 20%,var(--surface));
+  border-radius:7px;box-sizing:content-box;padding:4px;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark[data-proar-appearance]:not([data-proar-accessible="true"]) :is(.conversation .chatEmpty .queueSummary article,.deskOverview article[data-overview]) strong {
+  color:var(--ink)!important;
+ }
+ :global(html:not([data-proar-high-contrast="true"])) .workspace.workspaceDark[data-proar-appearance]:not([data-proar-accessible="true"]) .deskOverview article[data-overview] .overviewIcon {
+  color:color-mix(in srgb,var(--desk-card) 80%,var(--ink))!important;
+  background:color-mix(in srgb,var(--desk-card) 20%,var(--surface))!important;
+ }
+}
