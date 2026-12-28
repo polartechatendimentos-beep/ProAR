@@ -1,3 +1,4 @@
+import {isDedicatedProspectNumber,isPolartech,polartechWhatsAppNumbers} from "../lib/proar-whatsapp-purpose.ts";
 import {validateAutonomousConfig} from "../lib/proar-autonomous-config.ts";
 import {parseEvolutionReactions} from "../lib/chatdesk-events.ts";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
@@ -61,6 +62,7 @@ test("actual profile store and event handler keep two companies and one identica
  records.set(store.settingsId("beta"),mismatched);
  const secret="not-a-real-secret".repeat(3);
  const handler=runInNewContext((await load("../app/api/whatsapp/web/events/[companyId]/route.ts"))+"\nPOST",{
+  isDedicatedProspectNumber,
   NextResponse:{json:(body,options)=>({body,status:options?.status??200})},
   process:{env:{PROAR_EVOLUTION_AUTOMATION_ENABLED:"true"}}, structuredClone,validChatWebhookToken,parseEvolutionInbound,parseEvolutionOutbound,parseEvolutionDelivery,canReplyToNewInbound,
   requiredSecret:()=>secret,assertActiveWhatsAppCompany:async()=>{},evolutionConnection:async id=>({config:{instance:"instance-"+id}}),tenantEvolutionAutomationEnabled:async()=>true,
