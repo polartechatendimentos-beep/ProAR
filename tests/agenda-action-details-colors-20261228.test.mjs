@@ -27,3 +27,13 @@ test("detalhes móveis realçam horário, OS, técnico e lembrete, sem confundir
  assert.ok(block.split("\n").filter(l=>l.includes(":global")).every(l=>l.includes('not([data-proar-high-contrast="true"])')));
  assert.match(block,/forced-colors:none/);
 });
+
+test("cliente vem primeiro nos cards completos, sem duplicar nome nos compactos",()=>{
+ const start=view.indexOf("{!compact&&<span className={styles.customerHeader}");
+ const time=view.indexOf("<span className={styles.eventTime}",start);
+ const compact=view.indexOf("{compact&&<strong className={styles.eventClient}>{currentClient}</strong>}",time);
+ assert.ok(start>=0&&time>start&&compact>time);
+ assert.match(view,/customerHeading\}><small>Cliente<\/small><strong className=\{styles.eventClient\}>\{currentClient\}<\/strong>/);
+ assert.match(css,/\.customerHeading \.eventClient\{font-size:16px!important;font-weight:800!important;line-height:1.25;overflow-wrap:anywhere/);
+ assert.match(css,/\.customerHeader\{display:flex!important;width:100%;max-width:100%/);
+});
