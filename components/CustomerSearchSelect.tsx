@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Search, X } from "lucide-react";
 import { CustomerHierarchyTree } from "./CustomerHierarchyTree";
 import { useCustomerHierarchy } from "./CustomerHierarchyContext";
@@ -60,10 +60,16 @@ export function CustomerSearchSelect({
   const [query, setQuery] = useState(selected?.name ?? (value === emptyValue ? "" : value));
   const [open, setOpen] = useState(false);
 
+  const editingSelection = useRef(false);
+  const selectedLabel = selected?.name ?? (value === emptyValue ? "" : value);
   useEffect(() => {
-    const current = customers.find(item => (valueMode === "id" ? item.id : item.name) === value);
-    setQuery(current?.name ?? (value === emptyValue ? "" : value));
-  }, [customers, value, valueMode, emptyValue]);
+    if (editingSelection.current && value === emptyValue) {
+      editingSelection.current = false;
+      return;
+    }
+    editingSelection.current = false;
+    setQuery(selectedLabel);
+  }, [selectedLabel, value, emptyValue]);
 
   const matches = useMemo(() => {
     const term = normalize(query);
@@ -93,6 +99,7 @@ export function CustomerSearchSelect({
   }, [customers, maxResults, query]);
 
   const choose = (item: CustomerSearchOption) => {
+    editingSelection.current = false;
     setChosenId(item.id);
     setQuery(item.name);
     setOpen(false);
@@ -100,6 +107,7 @@ export function CustomerSearchSelect({
   };
 
   const clear = () => {
+    editingSelection.current = false;
     setChosenId("");
     setQuery("");
     setOpen(true);
@@ -118,14 +126,18 @@ export function CustomerSearchSelect({
         onBlur={() => window.setTimeout(() => setOpen(false), 120)}
         onChange={event => {
           setQuery(event.target.value);
-          if (selected && event.target.value !== selected.name) onChange(emptyValue, undefined);
+          if (selected && event.target.value !== selected.name) {
+            editingSelection.current = true;
+            onChange(emptyValue, undefined);
+          }
           setOpen(true);
         }}
         onKeyDown={event => {
           if (event.key === "Escape") setOpen(false);
-          if (event.key === "Enter" && matches[0]) {
+          if (event.key === "Enter") {
             event.preventDefault();
-            choose(matches[0]);
+            if (matches.length === 1) choose(matches[0]);
+            else setOpen(true);
           }
         }}
       />
