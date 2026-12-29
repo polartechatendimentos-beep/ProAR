@@ -9,9 +9,9 @@ const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
+const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -104,6 +104,26 @@ try{
   await budgetTabs.getByRole("button",{name:/^Orçamentos/}).click();
   await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
   console.log("AUDIT_BUDGET_LIST_FIRST_PASS");
+  await navigate("Estoque");
+  const stockSection=page.getByRole("region",{name:"Consulta de saldo do estoque",exact:true});
+  await stockSection.waitFor();
+  const stockTabs=page.getByRole("navigation",{name:"Áreas do estoque"});
+  assert.equal(await stockTabs.getByRole("button",{name:"Consultar saldo",exact:true}).getAttribute("aria-pressed"),"true");
+  const productRow=stockSection.getByRole("row").filter({hasText:"COBRE FICTÍCIO"});
+  assert.match(await productRow.innerText(),/12,5.*3/s);
+  await productRow.getByRole("button",{name:"Ver histórico",exact:true}).click();
+  await page.getByText("Histórico filtrado: COBRE FICTÍCIO",{exact:true}).waitFor();
+  assert.ok(await page.getByText("Saldo registrado por localização",{exact:true}).isVisible());
+  assert.ok(await page.getByRole("row").filter({hasText:"COBRE FICTÍCIO"}).filter({hasText:"28/12/2026"}).getByText("28/12/2026",{exact:true}).isVisible());
+  await stockTabs.getByRole("button",{name:"Ferramentas por veículo",exact:true}).click();
+  await page.getByText("Cadastrar ferramenta no veículo",{exact:true}).waitFor();
+  assert.equal(await stockSection.count(),0);
+  await stockTabs.getByRole("button",{name:"Movimentar",exact:true}).click();
+  await page.getByRole("heading",{name:"Registrar movimento de estoque",exact:true}).waitFor();
+  await stockTabs.getByRole("button",{name:"Consultar saldo",exact:true}).click();
+  await page.getByText("Histórico filtrado: COBRE FICTÍCIO",{exact:true}).waitFor();
+  console.log("AUDIT_STOCK_QUERY_FIRST_PASS");
+
   console.log("AUDIT_WORK_REPORT_COUNT_PASS");
   console.log("AUDIT_REPORT_BADGE_PASS");
   await navigate("Funcionários");
