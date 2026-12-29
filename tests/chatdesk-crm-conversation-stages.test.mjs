@@ -17,7 +17,11 @@ test("drag and keyboard use the same authorized stage move, no phone or customer
  assert.match(source,/await onMove\(move\.phone,to\)/);
  assert.doesNotMatch(source,/fetch\(|dispatchEvolutionJob|setData\("text\/plain"/);
  assert.match(css,/overflow-x:auto/);
- assert.ok(pipeline.indexOf("{!denied&&children}")<pipeline.indexOf('aria-label="Indicadores desta página do funil"'));
+ const triage=pipeline.indexOf("{!denied&&children}");
+ const indicators=pipeline.indexOf('aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}');
+ assert.ok(triage>=0&&indicators>triage,"Carteira e triagem continuam antes dos indicadores, inclusive quando a consulta geral falha.");
+ assert.match(pipeline,/summaryState==="unavailable"\?"Indicadores gerais indisponíveis/);
+
 });
 
 test("channel badge requires a WhatsApp message, not lead origin, notes, or draft",()=>{
