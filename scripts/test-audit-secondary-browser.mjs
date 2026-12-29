@@ -39,7 +39,10 @@ try{
  async function navigate(name){
   const nav=page.getByRole("navigation",{name:"Módulos do ProAR completo"});
   const button=nav.getByRole("button",{name,exact:true});
-  if(!await button.isVisible()){
+  // During hydration the navigation briefly shows only favorites. Allow the
+  // requested button to mount before attempting to expand the menu.
+  try{await button.waitFor({state:"visible",timeout:4500});}
+  catch{
    const more=nav.getByRole("button",{name:/Expandir módulos|Todos os módulos|Mostrar módulos/});
    if(await more.count()===1&&await more.isVisible())await more.click();
   }
@@ -60,7 +63,7 @@ try{
  }
  try{
   await page.goto(base+"/?tab=fiscal");
-  await navigate("Fiscal");
+  await page.getByRole("heading",{name:"Central Fiscal",exact:true}).waitFor({timeout:15000});
   await page.getByRole("button",{name:"NFS-e",exact:true}).click();
   const pending=page.getByRole("row").filter({hasText:orders[0].id});
   await pending.getByText("Valor a conferir",{exact:true}).waitFor();
