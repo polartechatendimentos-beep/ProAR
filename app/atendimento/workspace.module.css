@@ -2115,3 +2115,15 @@
 /* Keep icons and their headings aligned in the automation dashboard. */
 .workspace .automationStatusCompact h2{display:inline-flex!important;align-items:center;gap:8px;min-width:0;line-height:1.3}
 .workspace .automationStatusCompact h2>svg{flex:none}
+
+/* Composer utility controls stay in a single compact row when closed. A tool
+   expands below that row only when requested; previews and warnings stay visible. */
+.workspace .conversation .composer .composeUtility{display:flex;flex-wrap:wrap;align-items:start;gap:4px;min-width:0;padding-block:3px}
+.workspace .composer .composeUtility .composerTools,.workspace .composer .composeUtility :global(.chat-reply-ai){display:contents}
+.workspace .composer .composeUtility>details,.workspace .composer .composeUtility .composerTools>details,.workspace .composer .composeUtility :global(.chat-reply-ai-controls){flex:0 1 auto!important;width:auto!important;margin:0!important;padding:0!important;min-width:0;max-width:100%}
+.workspace .composer .composeUtility>details[open],.workspace .composer .composeUtility .composerTools>details[open],.workspace .composer .composeUtility :global(.chat-reply-ai-controls[open]){flex-basis:100%!important;width:100%!important}
+.workspace .composer .composeUtility>details>summary,.workspace .composer .composeUtility .composerTools>details>summary,.workspace .composer .composeUtility :global(.chat-reply-ai-controls)>summary{display:flex;align-items:center;gap:5px;min-height:32px;padding:5px 8px!important;box-sizing:border-box;white-space:nowrap;font-size:11px!important;cursor:pointer;border:1px solid var(--line);border-radius:7px}
+.workspace .composer .composeUtility :global(.chat-reply-ai-controls)>summary{color:var(--ink);border-color:#8b5cf6}
+.workspace .composer .composeUtility :global(.chat-reply-ai) section,.workspace .composer .composeUtility :global(.chat-reply-ai)>p{flex:1 1 100%;margin:3px 0}
+.workspace .composer .composeUtility :global(.chat-reply-ai-controls)>:global(.chat-reply-ai-toolbar){padding:6px 0}
+@media(max-width:760px){.workspace .composer .composeUtility>details>summary,.workspace .composer .composeUtility .composerTools>details>summary,.workspace .composer .composeUtility :global(.chat-reply-ai-controls)>summary{min-height:44px}}

@@ -51,7 +51,7 @@ export function MediaUpload({phone,companyId,channel="principal",disabled=false,
    if(res.ok){if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current="";setPreview("");pick(null);setCaption("");onSent?.();}
   }catch{if(alive.current)say("Envio sem confirmação. Confira o histórico antes de repetir.");}finally{sending.current=false;if(alive.current)lock(false);}
  }
- return <details style={{maxWidth:"100%"}}><summary><Paperclip size={15}/> {artifact?"Documento preparado · revisar e enviar":"Anexar arquivo ou gravar áudio"}</summary>
+ return <details style={{maxWidth:"100%"}}><summary title="Anexar arquivo ou gravar áudio"><Paperclip size={15}/> {artifact?"Documento preparado · revisar e enviar":"Anexo / áudio"}</summary>
  {!artifact&&<div style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
  <input aria-label="Selecionar foto, vídeo, áudio ou PDF de até 4 MB" disabled={disabled||busy||recording||permission} type="file" accept={whatsAppMediaAccept} onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value="";if(f)choose(f);}}/>
  <button type="button" disabled={disabled||busy||permission} onClick={()=>void mic()}>{recording?<Square size={15}/>:<Mic size={15}/>} {recording?"Parar gravação":"Gravar áudio"}</button>

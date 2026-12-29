@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {Sparkles} from 'lucide-react';
 import type {ReplyMode} from '@/lib/chatdesk-reply-local';
 type Props={phone:string;companyId:string;draft:string;disabled:boolean;canRemember?:boolean;onApply:(text:string)=>void;onOpenSettings?:()=>void};
 export function ChatReplyAssistant({phone,companyId,draft,disabled,canRemember=false,onApply,onOpenSettings}:Props){
@@ -32,7 +33,7 @@ export function ChatReplyAssistant({phone,companyId,draft,disabled,canRemember=f
   try{const r=await fetch('/api/atendimento/sugestao',{method:'POST',headers:{'Content-Type':'application/json','X-Proar-Company-ID':companyId},body:JSON.stringify({action:'remember',phone,text:model})});const d=await r.json();if(!r.ok)throw Error(d.error||'Modelo não salvo.');setNotice('Referência salva para a empresa. As próximas sugestões poderão usar esse estilo.');}catch(e){setNotice(e instanceof Error?e.message:'Falha ao salvar referência.');}finally{setBusy(false);}
  }
  return <div className="chat-reply-ai" aria-label="Sugestões de mensagem com IA">
-  <div className="chat-reply-ai-toolbar">
+  <details className="chat-reply-ai-controls"><summary><Sparkles size={14} aria-hidden="true"/> ProAR IA{busy?" · gerando…":""}</summary><div className="chat-reply-ai-toolbar">
    <button type="button" disabled={disabled||busy} onClick={()=>void suggest(draft.trim()?'completar':'responder')}>✨ {busy?'Gerando sugestão…':'Sugerir mensagem'}</button>
    <button type="button" disabled={disabled||busy||!draft.trim()} onClick={()=>void suggest('melhorar')}>Melhorar texto</button>
    <details>
@@ -45,7 +46,7 @@ export function ChatReplyAssistant({phone,companyId,draft,disabled,canRemember=f
     {canRemember&&<><button type="button" disabled={disabled||busy||draft.trim().length<10} onClick={()=>void remember()}>Salvar texto como referência da empresa</button>{draft.trim().length>0&&draft.trim().length<10&&<small>Use pelo menos 10 caracteres para salvar uma referência.</small>}</>}
     <small>Ao digitar, a sugestão é local. Nas opções manuais, o ProAR usa a IA quando disponível. Nada é enviado automaticamente ao cliente.</small>
    </details>
-  </div>
+  </div></details>
   {result&&result.input===draft&&!disabled&&<section aria-label="Prévia da sugestão"><p>{result.text}</p><small>{result.source==='local'?'Sugestão local. ':'Sugestão de IA. '}Confira antes de enviar.</small><div><button type="button" disabled={disabled||busy} onClick={()=>{applied.current=result.text;onApply(result.text);setResult(null);}}>Usar sugestão</button><button type="button" onClick={()=>setResult(null)}>Descartar</button></div></section>}
   {notice&&<p role="status">{notice}{onOpenSettings&&/ative a ia|configura[cç][aã]o/i.test(notice)&&<> <button type="button" onClick={onOpenSettings}>Abrir configurações do assistente</button></>}</p>}
  </div>;

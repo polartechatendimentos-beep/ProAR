@@ -15,7 +15,8 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0;
+ let groupAsk=0, principalFixture=false;
+ const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -25,7 +26,10 @@ try{
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
-  if(url.pathname==="/api/atendimento")return route.fulfill({json:queue});
+  if(url.pathname==="/api/atendimento"){
+   if(url.searchParams.get("phone")===principalChat.phone&&principalFixture)return route.fulfill({json:{chat:principalChat}});
+   return route.fulfill({json:principalFixture?{...queue,items:[principalChat]}:queue});
+  }
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
@@ -195,6 +199,34 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
+  principalFixture=true;await page.goto(base+"/atendimento");
+  await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
+  const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
+  await message.waitFor();
+  const utility=page.getByRole("group",{name:"Ferramentas da mensagem",exact:true});
+  await utility.waitFor();
+  const summaries=utility.locator("details:not(details details)>summary");
+  assert.equal(await summaries.count(),4);
+  const boxes=await summaries.evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().top,h:el.getBoundingClientRect().height})));
+  assert.ok(boxes.every(b=>Math.abs(b.y-boxes[0].y)<4),"Quatro ferramentas fechadas devem caber em uma linha no desktop");
+  await utility.getByText("ProAR IA",{exact:true}).click();
+  await utility.getByRole("button",{name:"Sugerir mensagem",exact:false}).waitFor();
+  assert.ok(await message.isVisible());
+  await utility.getByText("ProAR IA",{exact:true}).click();
+  await utility.getByText("Respostas rápidas",{exact:true}).click();
+  await utility.getByRole("searchbox",{name:"Buscar respostas rápidas",exact:true}).waitFor();
+  assert.ok(await message.isVisible());
+  await utility.getByText("Respostas rápidas",{exact:true}).first().click();
+  await page.getByRole("button",{name:"Nota interna",exact:true}).click();
+  assert.equal(await utility.count(),0);
+  await page.getByRole("button",{name:"Mensagem ao cliente",exact:true}).click();
+  assert.ok(await utility.isVisible());
+  {
+    const send=page.getByRole("button",{name:"Enviar resposta",exact:true});
+    assert.ok(await send.isDisabled(),"Nenhuma mensagem fictícia deve ser enviada");
+  }
+  console.log("AUDIT_PRIMARY_COMPOSER_PASS");
+
  await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);
