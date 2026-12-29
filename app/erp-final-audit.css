@@ -1,0 +1,126 @@
+/* ERP-only final audit; leave Atendimento and mobile navigation untouched. */
+.app-shell.proar-full-system .financial .finance-total {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:8px;
+}
+.app-shell.proar-full-system .financial .finance-total>strong {margin:0;max-width:100%;overflow-wrap:anywhere}
+.app-shell.proar-full-system .financial .finance-total>span {
+  position:static;
+  margin:0;
+  max-width:100%;
+  line-height:1.35;
+  white-space:normal;
+  align-self:flex-start;
+}
+.app-shell.proar-full-system .financial .finance-total>span svg {flex:none}
+@media (min-width:1200px) {
+  html body .app-shell.proar-full-system.has-mobile-nav .main>.topbar[data-compact-actions="true"] {
+    display:flex!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    gap:10px!important;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] .headline {
+    flex:1 1 0!important;
+    min-width:0!important;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] .headline-copy {
+    min-width:0!important;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] .headline-copy>p {
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] :is(.top-actions.top-actions-user-only,.header-action-group) {
+    display:flex!important;
+    flex:0 0 auto!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    gap:8px!important;
+    min-width:0!important;
+    max-width:none!important;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] .proar-header-primary {
+    white-space:nowrap!important;
+    flex:none!important;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] :is(.profile,.switch-user-btn) {
+    flex:none!important;
+    white-space:nowrap!important;
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] .profile>div:last-child{
+    min-width:0;max-width:clamp(90px,10vw,165px);
+  }
+  html body .app-shell.proar-full-system.has-mobile-nav .topbar[data-compact-actions="true"] .profile>div:last-child :is(strong,small) {
+    display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar {
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px!important;
+  align-items:end!important;
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar>label {
+  min-width:0;
+  width:100%;
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar .report-payment-filter {
+  max-width:240px!important;
+  width:100%;
+  box-sizing:border-box;
+  justify-self:start;
+  flex:none!important;
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar .report-active-filter {
+  grid-column:1/-1;
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control {
+  display:flex!important;
+  align-items:center!important;
+  gap:12px!important;
+  padding-inline:12px 8px!important;
+  min-width:0;
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control>svg {
+  flex:none!important;
+  position:static!important;
+  transform:none!important;
+}
+.app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control>input {
+  flex:1 1 0;
+  min-width:0!important;
+  padding-left:0!important;
+}
+@media (min-width:1600px) {
+  .app-shell.proar-full-system .reports-page .report-filter-bar{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media (max-width:900px) {
+  .app-shell.proar-full-system .reports-page .report-filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:520px) {
+  .app-shell.proar-full-system .reports-page .report-filter-bar{grid-template-columns:minmax(0,1fr)}
+  .app-shell.proar-full-system .reports-page .report-filter-bar .report-payment-filter{max-width:none!important}
+}
+.app-shell.proar-full-system .company-logo-field .logo-remove {
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center;
+  flex-wrap:nowrap!important;
+  gap:6px!important;
+}
+.app-shell.proar-full-system .company-logo-field .logo-remove svg {flex:none}
+.app-shell .activity-loading-skeleton{display:grid;gap:8px;margin-block:8px;min-width:0}
+.app-shell .activity-loading-skeleton article{display:flex;align-items:center;gap:12px;background:var(--ux-card,#102136);border:1px solid var(--ux-border,#36526b);border-radius:10px;min-height:64px;padding:12px}
+.app-shell .activity-loading-skeleton .skeleton-avatar{height:28px;width:28px;border-radius:8px;background:color-mix(in srgb,var(--ux-muted,#9bb0c7) 20%,transparent);flex:none}
+.app-shell .activity-loading-skeleton .skeleton-lines{display:grid;gap:7px;min-width:0;flex:1}
+.app-shell .activity-loading-skeleton .skeleton-lines span{height:9px;border-radius:9px;background:color-mix(in srgb,var(--ux-muted,#9bb0c7) 20%,transparent)}
+.app-shell .activity-loading-skeleton .skeleton-lines span:nth-child(1){width:40%}
+.app-shell .activity-loading-skeleton .skeleton-lines span:nth-child(2){width:68%}
+.app-shell .activity-loading-skeleton .skeleton-lines span:nth-child(3){width:24%}
+@media (prefers-reduced-motion:no-preference){.app-shell .activity-loading-skeleton article{animation:erp-audit-skeleton 1.4s ease-in-out infinite alternate}}
+@keyframes erp-audit-skeleton{from{opacity:.7}to{opacity:1}}
+.app-shell .activity-center .activity-date-filter input{width:100%;min-width:0}

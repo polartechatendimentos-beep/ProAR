@@ -2132,3 +2132,24 @@
 .workspace .inboxRailMenuPanel{position:fixed;inset-block-start:auto;inset-block-end:max(10px,env(safe-area-inset-bottom));inset-inline-start:calc(var(--inbox-rail-width) + 5px);box-sizing:border-box;inline-size:min(248px,calc(100vw - var(--inbox-rail-width) - 15px));min-inline-size:0;max-inline-size:none;max-block-size:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain}
 .workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand]{min-width:0;white-space:normal;overflow-wrap:normal;line-height:1.35}
 @media(max-width:760px){.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand]{min-height:44px}}
+
+/* Filas estáveis: abrir a ficha não muda a largura da lista nem quebra as pílulas. */
+.workspace .queue [data-channel-inbox-title]>div>small{color:var(--muted);font-size:11px}
+.workspace .queue [data-channel-inbox-search] input{padding-inline-start:36px!important}
+.workspace .queue [data-channel-inbox-filters]{flex-wrap:nowrap!important;overflow-x:auto}
+.workspace .queue [data-channel-inbox-filters]>button{flex:0 0 auto!important}
+@media(min-width:1101px) and (max-width:1440px){
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr) 45px!important;gap:8px}
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.conversation{margin-inline-end:calc(var(--context-width) + 8px)}
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.assistant:not(.assistantCollapsed){position:absolute;inset:0 0 0 auto;width:var(--context-width);max-width:calc(100% - var(--inbox-column) - 8px);min-height:0;max-height:none;box-sizing:border-box;z-index:30;overflow:auto;box-shadow:-8px 0 24px #0005}
+}
+@media(min-width:701px) and (max-width:1100px){
+ .workspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){position:relative;grid-template-columns:minmax(230px,320px) minmax(0,1fr)!important}
+ .workspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.assistant:not(.assistantCollapsed){position:absolute;inset:0 0 0 auto;width:min(360px,calc(100% - 230px));min-height:0;max-height:none;box-sizing:border-box;z-index:30;overflow:auto;box-shadow:-8px 0 24px #0005}
+}
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-primary]:not(:disabled){background:#38bdf8!important;background-image:none!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:600}
+ .workspace.workspace[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-primary]:not(:disabled):hover{background:#7dd3fc!important;color:#0b131e!important}
+}
+.crmReadError{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-inline-start:3px solid #f59e0b;border-radius:8px;color:var(--ink);background:var(--surface-soft)}

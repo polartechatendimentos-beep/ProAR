@@ -60,8 +60,8 @@ export async function GET(request:NextRequest){
    const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";
    if(!["Todas","WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))return reply({error:"Origem inválida."},400);
    await assertActiveWhatsAppCompany(access.companyId);
-   const [state,connection]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId)]);
-   const live=connection?await verifiedWhatsAppOrigin(connection.config,"principal"):null,caps=capabilities(access),now=new Date();
+   const [state,live]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId).then(connection=>connection?verifiedWhatsAppOrigin(connection.config,"principal"):null)]);
+   const caps=capabilities(access),now=new Date();
    const summary=await scanCrmPipeline((offset,size)=>listFullVisibleChats(access.companyId,access.actor,offset,size),
     chat=>chat.companyId===access.companyId&&chat.channelId===undefined&&canReadChat(access.actor,chat)?crmItemsForChat(state,chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))},now):[],
     {search,source,recoveryOnly:request.nextUrl.searchParams.get("recovery")==="1"});
@@ -70,9 +70,9 @@ export async function GET(request:NextRequest){
   const offset=Number(request.nextUrl.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>100_000)return reply({error:"Página inválida."},400);
   await assertActiveWhatsAppCompany(access.companyId);
-  const [state,page]=await Promise.all([operationalState(request,access),listFullVisibleChats(access.companyId,access.actor,offset,20)]);
+  const [state,page,live]=await Promise.all([operationalState(request,access),listFullVisibleChats(access.companyId,access.actor,offset,20),evolutionConnection(access.companyId).then(connection=>connection?verifiedWhatsAppOrigin(connection.config,"principal"):null)]);
   // Full rows stay server-only; the API returns only the bounded CRM projection.
-  const caps=capabilities(access),connection=await evolutionConnection(access.companyId),live=connection?await verifiedWhatsAppOrigin(connection.config,"principal"):null;
+  const caps=capabilities(access);
   const items=page.items.flatMap(chat=>chat&&canReadChat(access.actor,chat)
    ?crmItemsForChat(state,chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))}):[]);
   return reply({items,reportAllowed:access.actor.admin,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});

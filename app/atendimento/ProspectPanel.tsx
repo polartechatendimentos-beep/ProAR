@@ -16,12 +16,15 @@ import { contactReadiness, type ProspectContact } from "@/lib/chatdesk-prospect-
 import { prospectPriority, type ProspectLead as Lead, type ProspectPlan } from "@/lib/chatdesk-prospect-plans";
 const emptyLead = { name: "", city: "", distance: "", source: "" };
 const services:readonly string[] = sdrServices;
+const prospectTabs=[["pesquisas","Pesquisas"],["radar","Radar comercial"],["resultados","Empresas"],["abordagem","Abordagem"]] as const;
+type ProspectTab=typeof prospectTabs[number][0];
 function safeLeadSource(raw:string){
   try{const url=new URL(raw);return (url.protocol==="https:"||url.protocol==="http:")&&!url.username&&!url.password?url:null;}catch{return null;}
 }
 const statusLabels = { revisar: "A revisar", qualificado: "Qualificado", descartado: "Descartado" };
 export function ProspectPanel({ companyId, operator, companyName, principalNumber, onCampaigns }: { companyId:string; operator:string; companyName: string; principalNumber: string; onCampaigns: () => void }) {
   const [cadencesOpen,setCadencesOpen]=useState(false);
+  const [activeSubTab,setActiveSubTab]=useState<ProspectTab>("pesquisas");
   const [segment, setSegment] = useState("Clínicas odontológicas");
   const [city, setCity] = useState("Mirassol - SP");
   const [radius, setRadius] = useState(60);
@@ -92,6 +95,7 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
     finally{if(!controller.signal.aborted)setSearchBusy(false);}
   }
   function loadPlan(plan:ProspectPlan,focusLead?:string){
+    setActiveSubTab(focusLead?"resultados":"radar");
     setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery(focusLead||"");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment(plan.segment);setCity(plan.city);setRadius(plan.radius);setService(plan.service);setLimit(plan.limit);setEmail(plan.email);setWhatsapp(plan.whatsapp);setDraft(plan.draft);setLeads(plan.leads);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
@@ -100,11 +104,12 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
     setSegment("Clínicas odontológicas");setCity("Mirassol - SP");setRadius(60);setService(services[0]);setLimit(100);setEmail(true);setWhatsapp(true);setDraft("");setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function startClinic(selected:ClinicSegment){
-    newPlan();
+    newPlan();setActiveSubTab("radar");
     setSegment(selected);setCity(clinicCampaignCity);setRadius(clinicCampaignRadius);
     setService(clinicCampaignService);setLimit(25);setDraft(clinicCampaignDraft);
   }
   function startSegment(selected:ProspectQuickSegment){
+    setActiveSubTab("radar");
     const next=prospectQuickDraft(companyName,selected);
     setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment(selected);setService(next.service);setDraft(next.draft);setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("Público e abordagem preparados. Confira a região e busque empresas; nenhum contato foi realizado.");
@@ -160,11 +165,15 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
         return <article key={String(label)}><MetricIcon size={20}/><span><small>{String(label)}</small><strong>{String(value)}</strong></span></article>;
       })}
     </div>
-    <nav className={prospect.workbenchNav} aria-label="Áreas da prospecção"><a href="#prospect-pesquisas">Pesquisas</a><a href="#prospect-radar">Radar comercial</a><a href="#prospect-resultados">Empresas</a><a href="#prospect-abordagem">Abordagem</a><button type="button" onClick={onCampaigns}>Campanhas</button></nav>
+    <nav className={prospect.workbenchNav} aria-label="Áreas da prospecção"><div role="tablist" aria-label="Etapas da prospecção">{prospectTabs.map(([key,label],index)=><button key={key} type="button" role="tab" id={"prospect-tab-"+key} aria-controls={"prospect-"+key+"-panel"} aria-selected={activeSubTab===key} tabIndex={activeSubTab===key?0:-1} disabled={editorOpen&&key!==activeSubTab} onClick={()=>setActiveSubTab(key)} onKeyDown={event=>{
+      if(editorOpen||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;event.preventDefault();
+      const target=prospectTabs[event.key==="Home"?0:event.key==="End"?prospectTabs.length-1:(index+(event.key==="ArrowLeft"?-1:1)+prospectTabs.length)%prospectTabs.length][0];setActiveSubTab(target);document.getElementById("prospect-tab-"+target)?.focus();
+    }}>{label}</button>)}</div><button className={prospect.campaignShortcut} type="button" onClick={onCampaigns}>Campanhas <ArrowRight size={14} aria-hidden="true"/></button></nav>
+    <div role="tabpanel" id="prospect-pesquisas-panel" aria-labelledby="prospect-tab-pesquisas" hidden={activeSubTab!=="pesquisas"}>
     <details className={styles.panel} onToggle={event=>setCadencesOpen(event.currentTarget.open)}><summary>Cadências de prospecção</summary>{cadencesOpen&&<ProspectCadences key={companyId} companyId={companyId}/>}</details>
     <ProspectLibrary companyId={companyId} operator={operator} principalNumber={principalNumber} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
-    <div className={prospect.columns}>
-      <section id="prospect-radar" className={styles.panel}>
+    </div>
+    <section id="prospect-radar-panel" role="tabpanel" aria-labelledby="prospect-tab-radar" hidden={activeSubTab!=="radar"} className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
         <div className={prospect.fields}>
           <label>Segmento<input value={segment} disabled={searchBusy||leads.length>0} maxLength={120} onChange={e=>setSegment(e.target.value)} placeholder="Ex.: clínicas odontológicas" list="prospect-segments"/><datalist id="prospect-segments">{prospectSegments.map(s=><option key={s.label} value={s.label}/>)}</datalist></label>
@@ -180,18 +189,17 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
         {searchNote&&<p role="status">{searchNote}</p>}
         <small>Dados cartográficos: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© colaboradores OpenStreetMap · ODbL</a>.</small>
       </section>
-      <section id="prospect-abordagem" className={styles.panel}>
+      <section id="prospect-abordagem-panel" role="tabpanel" aria-labelledby="prospect-tab-abordagem" hidden={activeSubTab!=="abordagem"} className={styles.panel}>
         <h2><Mail size={20}/> Abordagem comercial</h2><p>Modelo editável, sem disparo automático.</p>
         <label>Mensagem<textarea rows={7} value={draft} maxLength={3000} onChange={e=>setDraft(e.target.value)} placeholder="Crie ou escreva uma apresentação comercial…"/></label>
         <div className={prospect.actions}><button type="button" disabled={!draft.trim()} onClick={()=>void copyDraft()}><Clipboard size={16}/> Copiar texto</button><button type="button" onClick={onCampaigns}><ArrowRight size={16}/> Abrir campanhas existentes</button></div>
         <div className={prospect.notice}><ShieldCheck size={19}/> WhatsApp exige autorização registrada. No e-mail, avalie a base legal, a pertinência e o direito de recusa. Nenhuma mensagem é enviada por esta aba.</div>
       </section>
-    </div>
     {editorOpen&&<div ref={editorAnchor} className={prospect.leadEditor} tabIndex={-1} aria-label="Editor da empresa">
     {editingLead&&<ProspectContactEditor key={editingLead.id} lead={editingLead} onSave={applyContact} onClose={()=>setEditingId("")}/>}
     {sdrLead&&<ProspectSdrEditor key={sdrLead.id} lead={sdrLead} companyId={companyId} companyName={companyName} segment={segment} service={service} email={email} whatsapp={whatsapp} onSave={applySdr} onClose={()=>setSdrId("")}/>}
     </div>}
-    <section id="prospect-resultados" className={styles.panel}>
+    <section id="prospect-resultados-panel" role="tabpanel" aria-labelledby="prospect-tab-resultados" hidden={activeSubTab!=="resultados"} className={styles.panel}>
       <h2><Building2 size={20}/> Empresas e qualificação</h2><p>Adicione empresas conferidas em fontes permitidas. Salve a pesquisa na biblioteca para manter os resultados. A qualificação é manual e a prioridade segue regras de proximidade e revisão, não uma previsão de compra.</p>
       <form className={prospect.leadForm} onSubmit={addLead}>
         <label>Empresa<input required maxLength={160} value={lead.name} onChange={e=>setLead({...lead,name:e.target.value})}/></label>

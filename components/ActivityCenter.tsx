@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { BrazilianScheduleInput } from "./BrazilianScheduleInput";
+import { auditDisplayText, auditReferenceMap, auditRecordLabel, auditFieldValue } from "@/lib/erp-presentation";
 import { Activity, CalendarDays, Clock3, Filter, Search, UserRound } from "lucide-react";
 
 type AuditRecord = {
@@ -58,7 +60,7 @@ function auditDateKey(value: unknown) {
   return Number.isNaN(date.getTime()) ? "" : auditDay.format(date);
 }
 
-function auditValue(value: unknown, field: string) {
+function auditValue(value: unknown, field: string, references: ReadonlyMap<string,string>) {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Sim" : "Não";
   if (Array.isArray(value)) return value.length ? `${value.length} item(ns)` : "Vazio";
@@ -66,7 +68,7 @@ function auditValue(value: unknown, field: string) {
   if (typeof value === "number" && /(cost|price|value|valor|custo)/i.test(field)) {
     return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   }
-  return String(value);
+  return auditFieldValue(value,field,references);
 }
 
 function auditFieldLabel(field: unknown) {
@@ -75,7 +77,9 @@ function auditFieldLabel(field: unknown) {
   return raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/^./, value => value.toLocaleUpperCase("pt-BR"));
 }
 
-export function ActivityCenter({ records }: { records: AuditRecord[] }) {
+type Named = {id?:string;name?:string;client?:string};
+export function ActivityCenter({ records, customers = [], orders = [] }: { records: AuditRecord[]; customers?:readonly Named[]; orders?:readonly Named[] }) {
+  const references=useMemo(()=>auditReferenceMap(customers,orders),[customers,orders]);
   const [query, setQuery] = useState("");
   const [moduleFilter, setModuleFilter] = useState("Todos");
   const [userFilter, setUserFilter] = useState("Todos");
@@ -89,14 +93,15 @@ export function ActivityCenter({ records }: { records: AuditRecord[] }) {
   const filtered = useMemo(() => records.filter(item => {
     const moduleName = String(item.module || "Sistema");
     const user = actorLabel(item);
-    const text = `${item.action || ""} ${item.reason || ""} ${item.recordId || ""} ${moduleName} ${user}`.toLocaleLowerCase("pt-BR");
+    const text = `${item.action || ""} ${item.reason || ""} ${item.recordId || ""} ${auditRecordLabel(item.recordId,references)} ${moduleName} ${user}`.toLocaleLowerCase("pt-BR");
     const dateKey = auditDateKey(item.createdAt);
     return (!query || text.includes(query.toLocaleLowerCase("pt-BR").trim()))
       && (moduleFilter === "Todos" || moduleName === moduleFilter)
       && (userFilter === "Todos" || user === userFilter)
       && (!fromDate || (dateKey && dateKey >= fromDate))
       && (!toDate || (dateKey && dateKey <= toDate));
-  }).sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()), [records, query, moduleFilter, userFilter, fromDate, toDate]);
+  }).sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()), [records, query, moduleFilter, userFilter, fromDate, toDate, references]);
+  const rangeInvalid=Boolean(fromDate&&toDate&&fromDate>toDate);
   const filterKey = `${query}|${moduleFilter}|${userFilter}|${fromDate}|${toDate}`;
   const [lastFilterKey, setLastFilterKey] = useState(filterKey);
   if (lastFilterKey !== filterKey) { setLastFilterKey(filterKey); setVisible(PAGE_SIZE); }
@@ -111,35 +116,36 @@ export function ActivityCenter({ records }: { records: AuditRecord[] }) {
     </div>
     <div className="activity-toolbar">
       <label className="list-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar ação, registro, usuário ou módulo..."/></label>
-      <label><Filter size={14}/><select aria-label="Filtrar por módulo" value={moduleFilter} onChange={event => setModuleFilter(event.target.value)}><option>Todos</option>{modules.map(item => <option key={item}>{item}</option>)}</select></label>
-      <label><UserRound size={14}/><select aria-label="Filtrar por usuário" value={userFilter} onChange={event => setUserFilter(event.target.value)}><option>Todos</option>{users.map(item => <option key={item}>{item}</option>)}</select></label>
-      <label className="activity-date-filter"><CalendarDays size={14}/><span>De</span><input aria-label="Data inicial" type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)}/></label>
-      <label className="activity-date-filter"><CalendarDays size={14}/><span>Até</span><input aria-label="Data final" type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)}/></label>
+      <label><Filter size={14}/><select aria-label="Filtrar por módulo" value={moduleFilter} onChange={event => setModuleFilter(event.target.value)}><option>Todos</option>{modules.map(item => <option key={item} value={item}>{auditDisplayText(item,references)}</option>)}</select></label>
+      <label><UserRound size={14}/><select aria-label="Filtrar por usuário" value={userFilter} onChange={event => setUserFilter(event.target.value)}><option>Todos</option>{users.map(item => <option key={item} value={item}>{auditDisplayText(item,references)}</option>)}</select></label>
+      <label className="activity-date-filter"><CalendarDays size={14}/><span>De</span><BrazilianScheduleInput aria-label="Data inicial" kind="date" value={fromDate} onValueChange={setFromDate}/></label>
+      <label className="activity-date-filter"><CalendarDays size={14}/><span>Até</span><BrazilianScheduleInput aria-label="Data final" kind="date" value={toDate} onValueChange={setToDate}/></label>
     </div>
+    {rangeInvalid&&<p className="sync-note" role="alert">A data inicial não pode ser posterior à data final.</p>}
     <div className="activity-stats">
       <article><small>EVENTOS REGISTRADOS</small><strong>{records.length}</strong></article>
-      <article><small>RESULTADOS DESTA BUSCA</small><strong>{filtered.length}</strong></article>
+      <article><small>RESULTADOS DESTA BUSCA</small><strong>{rangeInvalid?"—":filtered.length}</strong></article>
       <article><small>USUÁRIOS IDENTIFICADOS</small><strong>{users.length}</strong></article>
     </div>
     <div className="activity-list" aria-label="Histórico de atividades">
-      {page.length ? page.map((item, index) => {
+      {rangeInvalid?<div className="activity-empty"><Activity size={25}/><b>Corrija o período para consultar o histórico.</b></div>:page.length ? page.map((item, index) => {
         const changes = Object.entries(item.changes ?? {});
-        const title = item.action || "Atividade registrada";
-        const moduleName = item.module || "Sistema";
-        const user = actorLabel(item);
+        const title = auditDisplayText(item.action || "Atividade registrada",references);
+        const moduleName = auditDisplayText(item.module || "Sistema",references);
+        const user = auditDisplayText(actorLabel(item),references);
         const date = new Date(item.createdAt || "");
         const timestamp = Number.isNaN(date.getTime()) ? "Data não informada" : auditTime.format(date);
         return <article className="activity-entry" key={item.id || `${moduleName}-${index}`}>
           <span className="activity-dot"><Activity size={14}/></span>
           <div className="activity-main">
-            <header><div className="activity-title"><b>{title}</b><small>{moduleName}{item.recordId ? ` • ${item.recordId}` : ""}</small></div><time dateTime={item.createdAt}>{timestamp}</time></header>
+            <header><div className="activity-title"><b>{title}</b><small>{moduleName}{item.recordId ? ` • ${auditRecordLabel(item.recordId,references)}` : ""}</small></div><time dateTime={item.createdAt}>{timestamp}</time></header>
             <div className="activity-summary">
-              <p>{item.reason || "Operação registrada."}</p>
+              <p>{auditDisplayText(item.reason || "Operação registrada.",references)}</p>
             </div>
             {changes.length > 0 && <details className="activity-details" onToggle={event => { const open = (event.currentTarget as HTMLDetailsElement).open; const key = item.id || `${moduleName}-${index}`; setOpenDetails(previous => { const next = new Set(previous); if (open) next.add(key); else next.delete(key); return next; }); }}>
               <summary>{changes.length} alteração(ões) • Ver detalhes</summary>
               {openDetails.has(item.id || `${moduleName}-${index}`) && <div className="activity-changes">{changes.map(([field, change]) => <div className="activity-change" key={field}>
-                <b>{auditFieldLabel(field)}</b><span>{auditValue(change.before, String(field || ""))}</span><i>→</i><strong>{auditValue(change.after, String(field || ""))}</strong>
+                <b>{auditDisplayText(auditFieldLabel(field),references)}</b><span>{auditValue(change.before, String(field || ""),references)}</span><i>→</i><strong>{auditValue(change.after, String(field || ""),references)}</strong>
               </div>)}</div>}
             </details>}
             <footer><UserRound size={12}/><span>{user}</span></footer>
