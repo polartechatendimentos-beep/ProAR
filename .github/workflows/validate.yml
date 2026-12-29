@@ -94,6 +94,7 @@ jobs:
           if [ "$READY" != 1 ]; then cat /tmp/proar-order-browser.log; exit 1; fi
           node scripts/test-order-responsive-browser.mjs || { cat /tmp/proar-order-browser.log; exit 1; }
           node scripts/test-audit-secondary-browser.mjs || { cat /tmp/proar-order-browser.log; exit 1; }
+          node scripts/test-audit-mobile-attendance-browser.mjs || { cat /tmp/proar-order-browser.log; exit 1; }
       - name: Public procurement source probe
         continue-on-error: true
         timeout-minutes: 2

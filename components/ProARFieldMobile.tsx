@@ -51,10 +51,12 @@ function formatDate(value: string) {
 }
 function statusTone(value: string) {
   if (!isOpenMobileOrder(value) && !/cancelad/i.test(value)) return styles.statusDone;
+  if (/^agendad[oa]$/i.test(value.trim())) return styles.statusScheduled;
   if (/andamento|execu[cç][aã]o|iniciad/i.test(value)) return styles.statusActive;
   if (/cancelad|atrasad/i.test(value)) return styles.statusAlert;
   return styles.statusPending;
 }
+function fieldStatusAccent(value:string) { return /^agendad[oa]$/i.test(value.trim()) ? "emerald" : orderVisualTone(value); }
 function displayTime(value: string) {
   return /^\d{2}:\d{2}/.test(value) ? value.slice(0, 5) : value || "A definir";
 }
@@ -66,11 +68,11 @@ function OrderCard({ order, onOpen, compact=false }: { order: FieldOrder; onOpen
   const today=todayISO(),late=filterFieldOrders([order],"","overdue",today).length>0;
   const state=late?"Atrasada":order.status||"Sem status";
   return <button type="button" className={`${styles.orderCard} ${compact?styles.orderCompact:""} ${styles[`${fieldOrderTone(order,todayISO())}Card`]}`} onClick={onOpen} aria-label={`Consultar ${order.id} • ${order.client||"Cliente não identificado"} • ${order.service||"Atendimento técnico"}`} data-proar-field-card="">
-    <span className={styles.orderTop}><strong>{order.id}</strong><span className={`${styles.status} ${statusTone(state)}`} data-proar-field-state="" data-proar-tone={orderVisualTone(state)}>{state}</span></span>
+    <span className={styles.orderTop}><strong>{order.id}</strong><span className={`${styles.status} ${statusTone(state)}`} data-proar-field-state="" data-proar-tone={fieldStatusAccent(state)}>{state}</span></span>
     <strong className={styles.orderClient} data-proar-field-client="">{order.client || "Cliente não identificado"}</strong>
     <span className={styles.orderTitle} data-proar-field-service="">{order.service || "Atendimento técnico"}</span>
-    <span className={styles.orderMuted}>{[order.unit, order.equipmentIds.length ? `${order.equipmentIds.length} equipamento(s)` : ""].filter(Boolean).join(" · ")}</span>
-    <span className={styles.orderBottom}><span><CalendarDays size={14}/>{formatDate(order.date)} · {displayTime(order.time)}</span><ChevronRight size={18}/></span>
+    <span className={styles.orderMuted}>{[order.unit, order.tech, late && order.status!==state ? order.status : "", order.equipmentIds.length ? `${order.equipmentIds.length} equipamento(s)` : ""].filter(Boolean).join(" · ")}</span>
+    <span className={styles.orderBottom}><span className={styles.fieldTime}><CalendarDays size={14}/>{formatDate(order.date)} · {displayTime(order.time)}</span><ChevronRight size={18}/></span>
   </button>;
 }
 
@@ -101,6 +103,7 @@ export function ProARFieldMobile() {
   const [showMoreOrderFilters,setShowMoreOrderFilters]=useState(false);
   const agendaLinkHandled=useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
+  useEffect(()=>{const frame=requestAnimationFrame(()=>window.scrollTo({top:0,behavior:"instant"}));return()=>cancelAnimationFrame(frame);},[selected,tab]);
   const [catalogReceipt,setCatalogReceipt]=useState<import("@/lib/mobile-service-catalog").FieldCatalogReceipt>();
   const [executionSavedFor,setExecutionSavedFor]=useState<string|null>(null);
   const [day, setDay] = useState(todayISO);
@@ -335,7 +338,8 @@ export function ProARFieldMobile() {
             <button type="button" className={styles.back} onClick={()=>{setSelected(null);setExecutionSavedFor(null);setCatalogReceipt(undefined);}}><ArrowLeft size={18}/> Voltar</button>
             <div className={styles.osIdentity}>
               <div className={styles.osTitleRow}><ProarModuleTitle icon={ClipboardList} moduleName="Ordens de serviço" className={styles.title}>{current.id}</ProarModuleTitle><span className={`${styles.status} ${statusTone(current.status)}`}>{current.status || "Sem status"}</span></div>
-              <h2 className={styles.osCustomer}>{current.client || "Cliente não informado"}</h2>
+              <h2 className={styles.osCustomer} data-proar-client-name="">{current.client || "Cliente não informado"}</h2>
+              {current.unit&&<p className={styles.osUnit}><MapPin size={15} aria-hidden="true"/> {current.unit}</p>}
               <p className={styles.osServiceSummary}>{current.service || "Atendimento técnico"}</p><p className={styles.osTimeSummary}>{formatDate(current.date)} · {displayTime(current.time)} {current.tech&&` · ${current.tech}`}</p>
               {currentAddress&&<div className={styles.osRoute}><p>{currentAddress}</p><a className={styles.secondaryAction} href={mapApp==="waze"?`https://www.waze.com/ul?q=${encodeURIComponent(currentAddress)}&navigate=yes`:`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(currentAddress)}`} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> Abrir rota</a></div>}
               <details className={styles.osDisclosure}><summary>Detalhes da OS</summary>
@@ -350,7 +354,7 @@ export function ProARFieldMobile() {
                 {currentAddress&&<label className={styles.formLabel}>Aplicativo de navegação<select value={mapApp} onChange={event=>setMapApp(event.target.value)}><option value="google">Google Maps</option><option value="waze">Waze</option></select></label>}
               </details>
               {current.customerNotes&&<div className={styles.customerAccessNote} role="note"><strong>Antes de chegar</strong>{current.customerNotes.accessNotes&&<p>{current.customerNotes.accessNotes}</p>}{current.customerNotes.contact&&<small>Contato preferido: {current.customerNotes.contact}</small>}</div>}
-              {(()=>{const history=customerHistory(orders,current);return history.length?<details className={styles.osDisclosure}><summary>Últimos atendimentos deste cliente ({history.length})</summary><ul className={styles.historyList}>{history.map(item=><li key={item.id}><button type="button" onClick={()=>setSelected(item.id)}><strong>{formatDate(item.date)} • {item.service||"Atendimento"}</strong><span>{item.id}{item.tech?` • ${item.tech}`:""} • {item.status||"Sem status"}</span>{(item.diagnosis||item.executedService)&&<small>{item.executedService||item.diagnosis}</small>}</button></li>)}</ul></details>:null;})()}
+              {(()=>{const history=customerHistory(orders,current);return history.length?<details className={styles.osDisclosure}><summary>Últimos atendimentos deste cliente ({history.length})</summary><ul className={styles.historyList}>{history.map(item=><li key={item.id}><button type="button" onClick={()=>setSelected(item.id)}><strong>{formatDate(item.date)} • {item.service||"Atendimento"}</strong><span>{item.id}{item.unit?` • ${item.unit}`:""}{item.tech?` • ${item.tech}`:""} • {item.status||"Sem status"}</span>{(item.diagnosis||item.executedService)&&<small>{item.executedService||item.diagnosis}</small>}</button></li>)}</ul></details>:null;})()}
             </div>
             {pendingOrders.some(order=>order.id===current.id)&&<p role="status" className={styles.syncBanner}><CloudOff size={16}/> Envio pendente nesta OS. A conclusão ainda não foi confirmada no servidor.</p>}
             {!isOpenMobileOrder(current.status)&&<p className={styles.disclaimer}>OS encerrada: consulta do histórico. Os dados de execução permanecem preservados.</p>}
@@ -369,7 +373,7 @@ export function ProARFieldMobile() {
               <article className={styles.nextAppointment} aria-label="Próximo atendimento">
                 <div className={styles.nextAppointmentHead}><span><CalendarDays size={15} aria-hidden="true"/> PRÓXIMO ATENDIMENTO</span>{nextAppointment&&<span className={styles.status + " " + statusTone(nextAppointment.status)}>{filterFieldOrders([nextAppointment],"","overdue",fieldKpiToday).length?"Atrasada":nextAppointment.status}</span>}</div>
                 {nextAppointment ? <>
-                  <strong className={styles.nextAppointmentClient}>{nextAppointment.client||"Cliente não informado"}</strong>
+                  <strong className={styles.nextAppointmentClient} data-proar-client-name="">{nextAppointment.client||"Cliente não informado"}</strong>
                   <span className={styles.nextAppointmentService}>{nextAppointment.service||"Atendimento técnico"}</span>
                   <div className={styles.nextAppointmentMeta}><span><CalendarDays size={14} aria-hidden="true"/>{nextAppointment.date===fieldKpiToday?"Hoje":formatDate(nextAppointment.date)} · {displayTime(nextAppointment.time)}</span>{nextAppointment.unit&&<span><MapPin size={14} aria-hidden="true"/>{nextAppointment.unit}</span>}</div>
                   <button type="button" onClick={()=>setSelected(nextAppointment.id)}>Abrir atendimento <ArrowRight size={16} aria-hidden="true"/></button>
@@ -389,7 +393,7 @@ export function ProARFieldMobile() {
             {tab === "agenda" && <section className={styles.screen}>
               <p className={styles.eyebrow}>PLANEJAMENTO</p><ProarModuleTitle icon={CalendarDays} moduleName="Agenda" className={styles.title}>Agenda</ProarModuleTitle>
               <p className={styles.subtitle}>Atendimentos agendados no ProAR.</p>
-              <div className={styles.sectionHeading}><button type="button" aria-pressed={agendaMode==="day"} onClick={()=>setAgendaMode("day")}>Dia</button><button type="button" aria-pressed={agendaMode==="week"} onClick={()=>setAgendaMode("week")}>Semana</button></div>{agendaMode==="week"&&<p>Semana de {formatDate(week[0]||day)} a {formatDate(week[6]||day)}</p>}
+              <div className={styles.agendaModes}><button type="button" data-agenda-mode="day" aria-pressed={agendaMode==="day"} onClick={()=>setAgendaMode("day")}>Dia</button><button type="button" data-agenda-mode="week" aria-pressed={agendaMode==="week"} onClick={()=>setAgendaMode("week")}>Semana</button></div>{agendaMode==="week"&&<p>Semana de {formatDate(week[0]||day)} a {formatDate(week[6]||day)}</p>}
               <label className={styles.dayPicker}>Selecionar data <input type="date" value={day} onChange={event=>setDay(event.target.value)}/></label>
               <div className={styles.sectionHeading}><h2>{agendaOrders.length} atendimento(s)</h2><button type="button" onClick={()=>setDay(todayISO())}>Hoje</button></div>
               {agendaOrders.length ? agendaOrders.map(order=><OrderCard key={order.id} order={order} onOpen={()=>setSelected(order.id)}/>) : <div className={styles.empty}>Nenhum atendimento para {agendaMode==="week"?"esta semana":formatDate(day)}.</div>}

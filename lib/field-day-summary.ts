@@ -1,16 +1,17 @@
 // Itens 163 (resumo do dia do técnico) e 168 (últimas OS do cliente antes de chegar).
-type Order = { id: string; client?: string; address?: string; service?: string; status?: string; date?: string; time?: string; tech?: string; diagnosis?: string; executedService?: string; appliedMaterials?: { name: string; quantity: number }[]; appliedServices?: { name: string; quantity: number }[] };
+type Order = { id: string; client?: string; customerHistoryGroup?:string; unit?:string; address?: string; service?: string; status?: string; date?: string; time?: string; tech?: string; diagnosis?: string; executedService?: string; appliedMaterials?: { name: string; quantity: number }[]; appliedServices?: { name: string; quantity: number }[] };
 const plain = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const done = (status: unknown) => /conclu|finaliz/.test(plain(status));
 const cancelled = (status: unknown) => /cancel/.test(plain(status));
 
-/** Até `limit` OS anteriores do mesmo cliente (mesmo endereço primeiro), da mais recente para a mais antiga. */
+/** Histórico somente do cliente identificado: grupos autorizados são comparados exatamente, nunca por nome isolado. */
 export function customerHistory<T extends Order>(orders: T[], current: Order, limit = 5): T[] {
-  const client = plain(current.client), address = plain(current.address);
-  if (!client) return [];
+  const clientId = String(current.customerHistoryGroup||"").trim(), address = plain(current.address), unit=plain(current.unit);
+  if (!clientId) return [];
+  const sameLocation=(order:Order)=>Boolean(unit&&plain(order.unit)===unit||address&&plain(order.address)===address);
   return orders
-    .filter(order => order.id !== current.id && plain(order.client) === client && !cancelled(order.status) && String(order.date || "") <= String(current.date || "9999"))
-    .sort((a, b) => Number(Boolean(address) && plain(b.address) === address) - Number(Boolean(address) && plain(a.address) === address) || String(b.date || "").localeCompare(String(a.date || "")))
+    .filter(order => order.id !== current.id && String(order.customerHistoryGroup||"").trim() === clientId && !cancelled(order.status) && String(order.date || "") <= String(current.date || "9999"))
+    .sort((a, b) => Number(sameLocation(b)) - Number(sameLocation(a)) || String(b.date || "").localeCompare(String(a.date || "")))
     .slice(0, limit);
 }
 

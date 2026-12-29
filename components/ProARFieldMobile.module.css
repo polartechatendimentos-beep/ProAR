@@ -626,3 +626,20 @@
 .app[data-mobile-theme="light"]:not(.sunlightMode):not([data-proar-accessible="true"]) .filterChips button[data-proar-tone="violet"]:not([aria-pressed="true"]){color:#5b21b6;border-color:#7c3aed}
 .app[data-mobile-theme="light"]:not(.sunlightMode):not([data-proar-accessible="true"]) .filterChips button[data-proar-tone="amber"]:not([aria-pressed="true"]){color:#854d0e;border-color:#a16207}
 .app[data-mobile-theme="light"]:not(.sunlightMode):not([data-proar-accessible="true"]) .filterChips button[data-proar-tone="emerald"]:not([aria-pressed="true"]){color:#166534;border-color:#15803d}
+
+/* Audit: keep the service location and time visible; color supplements text. */
+.statusScheduled{background:#12503d;color:#b8f8d2}
+.osUnit {display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:750;padding:4px 8px;border-radius:7px;border:1px solid #357e70;background:#103b36;color:#b8f8d2;max-width:100%;overflow-wrap:anywhere}
+.app[data-mobile-theme="light"]:not(.sunlightMode) .osUnit{background:#def6e8;color:#185e3c;border-color:#79af92}
+.app[data-mobile-theme="light"]:not(.sunlightMode) .statusScheduled{background:#d8f5df;color:#185b35}
+.agendaModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px}
+.agendaModes button{border:1px solid var(--field-line);border-radius:9px;background:var(--field-card);color:var(--field-text);font:inherit;font-weight:700;cursor:pointer}
+.agendaModes button[aria-pressed="true"][data-agenda-mode="day"]{background:#114f68;border-color:#65d8ee;color:#e9faff}
+.agendaModes button[aria-pressed="true"][data-agenda-mode="week"]{background:#493680;border-color:#c1a7ff;color:#f5efff}
+.app[data-mobile-theme="light"]:not(.sunlightMode) .agendaModes button[aria-pressed="true"][data-agenda-mode="day"]{background:#d7f2fb;color:#17516d;border-color:#52a4c5}
+.app[data-mobile-theme="light"]:not(.sunlightMode) .agendaModes button[aria-pressed="true"][data-agenda-mode="week"]{background:#eee6ff;color:#493180;border-color:#9b82d3}
+@media(forced-colors:none){
+  .app:not(.sunlightMode) .orderCard .fieldTime{color:#d9c5ff;font-weight:750}
+  .app[data-mobile-theme="light"]:not(.sunlightMode) .orderCard .fieldTime{color:#6243a4}
+}
+@media(forced-colors:active){.osUnit,.agendaModes button{forced-color-adjust:auto}}

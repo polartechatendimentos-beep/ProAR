@@ -57,6 +57,8 @@ export async function GET(request: NextRequest) {
         }
       }
     }
+    // Only group authorized orders in this snapshot. Never expose the underlying customer identifier.
+    const historyGroups=new Map<string,string>();
     const orders = mobileFieldOrders([...records.values()], {
       username: session.username,
       displayName: session.displayName,
@@ -65,8 +67,10 @@ export async function GET(request: NextRequest) {
     }).map(order => {
       const source = records.get(order.id)!;
       const customerId = String(source.customerId ?? "").trim();
+      if(customerId&&!historyGroups.has(customerId))historyGroups.set(customerId,String(historyGroups.size+1));
       return {
         ...order,
+        ...(customerId?{customerHistoryGroup:historyGroups.get(customerId)}:{}),
         client: customerNames.get(customerId)?.slice(0, 150) || order.client,
         ...(customerNotes.get(customerId) ? { customerNotes: customerNotes.get(customerId) } : {}),
         editToken: fieldOrderFingerprint(source),
