@@ -1,0 +1,137 @@
+/* Layout audit: scoped repairs for actual nested screens. No global button/text
+   rules: preserve status colors, high contrast and printing. */
+@media screen {
+ body .service-picker-layer>.service-picker .service-picker-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-content:start;padding:12px 14px!important;gap:10px!important;
+ }
+ body .service-picker-layer>.service-picker .service-picker-grid>label {
+  display:grid!important;position:relative;grid-template-columns:20px minmax(0,1fr) auto!important;
+  grid-template-rows:auto auto;align-items:start!important;gap:4px 10px!important;
+  min-height:78px;height:auto!important;max-height:none!important;padding:10px!important;overflow:visible!important;
+ }
+ body .service-picker-layer>.service-picker .service-picker-grid>label>input {
+  position:static!important;opacity:1!important;pointer-events:auto!important;
+  display:block!important;width:18px!important;height:18px!important;margin:2px 0 0!important;
+  grid-column:1;grid-row:1;accent-color:#0891b2;
+ }
+ body .service-picker-layer>.service-picker .service-picker-grid>label>span,
+ body .service-picker-layer>.service-picker .service-picker-grid>label>svg{display:none!important}
+ body .service-picker-layer>.service-picker .service-picker-grid>label>div {
+  grid-column:2/-1;grid-row:1;min-width:0!important;width:100%!important;max-width:none!important;
+  display:grid!important;gap:4px;
+ }
+ body .service-picker-layer>.service-picker .service-picker-grid>label b {
+  font-size:13px!important;font-weight:700;line-height:1.35!important;
+  white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important;
+  display:block!important;max-width:none!important;width:100%!important;
+ }
+ body .service-picker-layer>.service-picker .service-picker-grid>label small {
+  font-size:11px!important;line-height:1.3!important;white-space:normal!important;
+  overflow-wrap:break-word!important;max-width:100%!important;
+ }
+ body .service-picker-layer>.service-picker .service-picker-grid>label>.os-picker-price {
+  grid-column:2/-1;grid-row:2;justify-self:end;font-size:14px!important;line-height:1.3!important;
+  white-space:normal!important;font-weight:800;
+ }
+ body .service-picker-layer>.service-picker .service-picker-search small,
+ body .service-picker-layer>.service-picker footer>span {font-size:12px!important;line-height:1.35!important}
+ body .service-picker-layer>.service-picker .service-picker-search{display:flex!important;align-items:center}
+ body .service-picker-layer>.service-picker .service-picker-search input {min-width:0;flex:1}
+ @media(max-width:720px){
+  body .service-picker-layer>.service-picker .service-picker-grid{grid-template-columns:minmax(0,1fr)!important;padding:8px!important;}
+  body .service-picker-layer>.service-picker .service-picker-grid>label{min-height:64px;}
+  body .service-picker-layer>.service-picker .service-picker-search{flex-wrap:wrap}
+  body .service-picker-layer>.service-picker .service-picker-search small{flex-basis:100%;padding-left:25px}
+ }
+ /* Do not force a 500px municipal hierarchy above every OS tab. The existing
+    disclosure remains accessible and expands only on request. */
+ body .order-detail-modal[data-proar-detail-compact="true"] .os-embedded .os-location-toggle {
+  display:flex!important;align-items:center;justify-content:space-between;width:100%;
+  gap:8px;min-height:44px;border:1px solid var(--os-line,#31566a);border-radius:8px;
+  padding:8px 12px!important;background:var(--os-surface);color:var(--os-text)!important;
+  font-size:13px!important;
+ }
+ body .order-detail-modal[data-proar-detail-compact="true"] .os-embedded .os-location-section:not(.expanded) .os-location-bar {display:none!important}
+ body .order-detail-modal[data-proar-detail-compact="true"] .os-embedded .customer-hierarchy-nodes{max-height:min(240px,35vh)!important}
+ body .customer-hierarchy .hierarchy-node-choice span {font-size:13px!important;line-height:1.3;overflow-wrap:break-word}
+ body .customer-hierarchy .hierarchy-node-choice small,body .customer-hierarchy .customer-hierarchy-root small {font-size:11px!important}
+ /* Budget editor: align controls to the top. A descriptive note should not
+    vertically center adjacent controls. */
+ body .app-shell .budget-workspace .budget-order-fields {align-items:start!important}
+ body .app-shell .budget-workspace .budget-order-fields>label{align-content:start!important;align-self:start!important}
+ body .budget-workspace .budget-price-table-field>small {font-size:11px!important;line-height:1.35!important;font-weight:500}
+ body .budget-workspace .budget-customer-field>.budget-field-label {font-size:12px!important}
+ body .os-create-layer .execution-notice small,body .os-create-layer .execution-notice b,
+ body .os-create-layer .catalog-empty,body .os-create-layer .catalog-empty small {font-size:12px!important;line-height:1.4!important}
+ body .customer-linked-records {min-width:0}
+ body .customer-linked-group{display:grid;gap:8px;padding:12px;border:1px solid var(--ux-line,#365a6b);border-radius:10px;}
+ body .customer-linked-group header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+ body .customer-linked-group header h4{margin:0;font-size:14px}
+ body .customer-linked-group ul{display:grid;gap:6px;padding:0;margin:0;list-style:none}
+ body .customer-linked-group li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px;border:1px solid var(--ux-line,#365a6b);border-radius:7px;min-width:0}
+ body .customer-linked-group li>div{display:grid;gap:4px;min-width:0;overflow-wrap:break-word}
+ body .customer-linked-group li b{font-size:13px!important;line-height:1.35}
+ body .customer-linked-group li small {font-size:11px!important;line-height:1.35}
+ body .customer-linked-group li>span{flex-shrink:0;font-size:12px;max-width:35%;overflow-wrap:break-word}
+}
+@media screen and (forced-colors:none) {
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.customer-hierarchy,.registration-ai-assistant,.kind-selector,.module-form-guidance,.execution-notice,.os-report-preview) {
+  background:#0e3242!important;color:#e6f4ff!important;border-color:#3a6376!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.customer-hierarchy-caption,.customer-hierarchy-path,.customer-hierarchy-search,.registration-ai-assistant summary) {
+  background:#123e50!important;color:#e6f4ff!important;border-color:#3a6376!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.customer-hierarchy,.registration-ai-assistant,.kind-selector,.module-form-guidance,.execution-notice,.os-report-preview) :is(b,strong,small,p,h3,span,summary) {
+  color:#e1f0f8!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-hierarchy :is(button,.hierarchy-node-choice) {color:#e1f0f8!important;background:transparent!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-hierarchy .customer-hierarchy-nodes li.selected{background:#184b60!important;border-left-color:#67e8f9}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-hierarchy .customer-hierarchy-root,html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-hierarchy .customer-hierarchy-nodes li {border-color:#31566a}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-profile-workspace .customer-attention-panel.has-alerts span {
+  background:#473412!important;color:#fde5a3!important;border:1px solid #b98b35!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .budget-workspace .pdv-notice[role="status"] {
+  background:#123f36!important;color:#b5f5d0!important;border:1px solid #398b68!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .budget-workspace .pdv-notice[role="alert"] {
+  background:#4b2531!important;color:#ffd4dd!important;border:1px solid #c56c88!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .service-picker-layer>.service-picker .service-picker-grid>label b {color:#e9f6ff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .service-picker-layer>.service-picker .service-picker-grid>label>.os-picker-price {color:#c4b5fd!important}
+}
+
+/* Second visual audit: purchase and work dialogs. */
+@media screen {
+ body .purchase-payment-title>div {display:grid!important;gap:4px;min-width:0}
+ body .purchase-payment-title small,body .purchase-item-labels>span {font-size:11px!important;line-height:1.3!important}
+ body .purchase-total {display:flex!important;justify-content:space-between!important;align-items:center;gap:10px!important;flex-wrap:wrap}
+ body .purchase-total>div {display:grid!important;gap:2px;text-align:right}
+ body .purchase-total small,body .purchase-total>span {font-size:12px!important}
+ body .house-update-modal .house-stage-progress {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px 4px!important}
+ body .house-update-modal .house-stage-progress>div {min-width:0;overflow:visible}
+ body .house-update-modal .house-stage-progress>div span {font-size:10px!important;line-height:1.3!important;text-align:center;overflow-wrap:break-word}
+ body .house-update-modal .house-modal-tabs>button {min-height:42px;font-size:13px!important}
+ body .house-update-modal .stage-photo-slots>label {min-height:104px!important;gap:5px!important}
+ body .house-update-modal .stage-photo-slots>label :is(b,small),
+ body .house-update-modal .incident-photo-upload :is(b,small),
+ body .house-update-modal .incident-register-body label,
+ body .house-update-modal .status-preview span {font-size:12px!important;line-height:1.35!important}
+ body .house-history-modal .house-timeline article>div {padding:12px!important}
+ body .house-history-modal .house-timeline :is(strong,time,p,small) {font-size:12px!important;line-height:1.4!important}
+ body .house-history-modal .house-timeline article:focus-visible{outline:2px solid #38bdf8;outline-offset:3px;border-radius:8px}
+ @media(max-width:520px){
+  body .house-update-modal .house-stage-progress{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .house-update-modal .stage-photo-slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ }
+}
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.purchase-xml-import,.purchase-payment .payment-type-options>label,.house-update-modal .stage-photo-slots>label,.house-update-modal .incident-photo-upload,.house-update-modal .status-preview,.house-history-modal .house-timeline article>div,.house-history-detail .house-history-photos){
+  color:#e1f0f8!important;background:#12394b!important;border-color:#49738a!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.purchase-xml-import,.purchase-payment .payment-type-options>label,.house-update-modal .stage-photo-slots>label,.house-update-modal .incident-photo-upload,.house-update-modal .status-preview,.house-history-modal .house-timeline article>div) :is(b,small,strong,p,time,span){color:#e1f0f8!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .purchase-payment .payment-type-options>label.active,
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button.active {background:#164b5e!important;border-color:#35d8e8!important;color:#f0f9ff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button:not(.active){background:#153445!important;color:#c9e4ef!important;border-color:#49738a!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-stage-progress>div :is(span,i){color:#e0f2fe!important}
+}

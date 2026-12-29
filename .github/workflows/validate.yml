@@ -80,6 +80,20 @@ jobs:
             sleep 1
           done
           node scripts/test-document-reader-browser.mjs
+      - name: OS responsive browser fixtures
+        timeout-minutes: 4
+        run: |
+          npm start -- --port 3107 > /tmp/proar-order-browser.log 2>&1 &
+          ORDER_APP_PID=$!
+          trap 'kill $ORDER_APP_PID || true' EXIT
+          READY=0
+          for i in {1..45}; do
+            if curl -fsS http://127.0.0.1:3107/api/health >/dev/null; then READY=1; break; fi
+            sleep 1
+          done
+          if [ "$READY" != 1 ]; then cat /tmp/proar-order-browser.log; exit 1; fi
+          node scripts/test-order-responsive-browser.mjs || { cat /tmp/proar-order-browser.log; exit 1; }
+          node scripts/test-audit-secondary-browser.mjs || { cat /tmp/proar-order-browser.log; exit 1; }
       - name: Public procurement source probe
         continue-on-error: true
         timeout-minutes: 2
@@ -115,6 +129,8 @@ jobs:
           name: proar-validation-diagnostics-${{ github.run_id }}
           path: |
             /tmp/proar-next.log
+            /tmp/proar-order-browser.log
+            /tmp/proar-layout-fixtures/
             /tmp/proar-home.html
             /tmp/proar-health.json
             /tmp/auth.json
