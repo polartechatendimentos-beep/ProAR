@@ -5,6 +5,7 @@ import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
 import {grantMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
+import {scanCrmPipeline} from "../lib/chatdesk-crm-pipeline-summary.ts";
 import {crmConversationOrigin} from "../lib/proar-crm-evidence.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
@@ -63,7 +64,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const actor={username:"qa",admin:false,canWrite:true,sectors:["Comercial"],writeSectors:["Comercial"]};
  let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0;
  let pending=0,release;const barrier=new Promise(resolve=>{release=resolve;});
- const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,
+ const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,scanCrmPipeline,
   hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},crmConversationOrigin,evolutionConnection:async()=>({config:{instance:"fixture"}}),verifiedWhatsAppOrigin:async()=>origin,readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
   getState:async()=>Response.json({state,canonicalCompanyId:chat.companyId}),
   putState:async request=>{
@@ -77,6 +78,12 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const request=(body,origin="https://proar.test")=>({headers:new Headers({origin,"sec-fetch-site":"same-origin","X-Proar-Company-ID":chat.companyId}),url:"https://proar.test/api/atendimento/crm",nextUrl:new URL("https://proar.test/api/atendimento/crm"),text:async()=>JSON.stringify(body)});
  const listing=await (await route.GET(request(null))).json();
  assert.equal(listing.companyId,chat.companyId);assert.equal(listing.hasMore,true);assert.equal(listing.items[0].stage,"qualified");
+ const reportRequest=request(null);reportRequest.nextUrl.searchParams.set("report","pipeline");
+ const reportResponse=await route.GET(reportRequest);assert.equal(reportResponse.status,200);const report=await reportResponse.json();
+ assert.equal(report.scope.accountNumber,origin.accountNumber);assert.equal(report.summary.total,1);assert.equal(report.summary.complete,false);
+ assert.equal(report.items,undefined);
+ const forged=request(null);forged.nextUrl.searchParams.set("report","pipeline");forged.headers.set("X-Proar-Company-ID","outra-empresa");
+ assert.equal((await route.GET(forged)).status,403);
  const action={action:"draft",phone,key:listing.items[0].key};
  assert.equal((await route.POST(request(action,"https://other.test"))).status,403);
  activeChat={...chat,assignee:"outro"};assert.equal((await route.POST(request(action))).status,403);

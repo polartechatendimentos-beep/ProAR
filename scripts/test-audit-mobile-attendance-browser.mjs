@@ -43,6 +43,13 @@ try{
   }
   if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("accounts"))return route.fulfill({json:{accounts:[]}});
   if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("watch"))return route.fulfill({json:{accounts:[],markers:[],inbox:{items:[],connected:0,unavailable:0,state:"ready"}}});
+  if(url.pathname==="/api/atendimento/crm"){
+   if(url.searchParams.get("report")==="pipeline"){
+    const filtered=url.searchParams.get("source")==="Site";
+    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:{total:filtered?3:43,active:filtered?2:35,sent:1,completed:1,valueCents:123456,complete:!filtered,visibleChats:41}}});
+   }
+   return route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+  }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
   // Unknown endpoints are unavailable, not a successful response with an invalid schema.
   return route.fulfill({status:503,json:{error:"Fixture: integration unavailable"}});
@@ -155,6 +162,15 @@ try{
   await mail.getByRole("button",{name:"Ocultar senha",exact:true}).click();
   assert.equal(await pwd.getAttribute("type"),"password");
   console.log("AUDIT_WEBMAIL_FORM_PASS");
+  await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
+  const metrics=page.locator('[aria-label="Indicadores filtrados do canal CRM"]');
+  await metrics.waitFor();
+  assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+43/);
+  await page.getByText(/WhatsApp final 5678/).waitFor();
+  await page.getByRole("combobox",{name:"Origem",exact:true}).selectOption("Site");
+  await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
+  assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
+  console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
  await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);

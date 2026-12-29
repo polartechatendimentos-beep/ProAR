@@ -12,6 +12,7 @@ import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-c
 import {sellerCommercialReport} from "@/lib/seller-commercial-report";
 import {agendaToday,validAgendaDate} from "@/lib/agenda-calendar";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
+import {scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 type Access=NonNullable<ReturnType<typeof chatAccess>>;
@@ -54,6 +55,17 @@ export async function GET(request:NextRequest){
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
    return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
+  }
+  if(request.nextUrl.searchParams.get("report")==="pipeline"){
+   const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";
+   if(!["Todas","WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))return reply({error:"Origem inválida."},400);
+   await assertActiveWhatsAppCompany(access.companyId);
+   const [state,connection]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId)]);
+   const live=connection?await verifiedWhatsAppOrigin(connection.config,"principal"):null,caps=capabilities(access),now=new Date();
+   const summary=await scanCrmPipeline((offset,size)=>listFullVisibleChats(access.companyId,access.actor,offset,size),
+    chat=>chat.companyId===access.companyId&&chat.channelId===undefined&&canReadChat(access.actor,chat)?crmItemsForChat(state,chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))},now):[],
+    {search,source,recoveryOnly:request.nextUrl.searchParams.get("recovery")==="1"});
+   return reply({companyId:access.companyId,checkedAt:now.toISOString(),scope:{channel:"principal",accountNumber:live?.accountNumber||null},summary});
   }
   const offset=Number(request.nextUrl.searchParams.get("offset")||0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>100_000)return reply({error:"Página inválida."},400);
