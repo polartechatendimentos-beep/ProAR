@@ -68,7 +68,7 @@ try{
   assert.ok(bounds.head.bottom<=bounds.body.top+1 && bounds.body.bottom<=bounds.foot.top+1,width+" sobreposição cabeçalho/rodapé");
   assert.ok(bounds.foot.bottom<=845&&bounds.bodyScrollable,width+" rolagem/rodapé");
   assert.ok(bounds.horizontalOverflow<=2&&bounds.modalOverflow<=2,width+" rolagem lateral "+JSON.stringify(bounds));
-  assert.ok(bounds.name.width>=width-40,width+" nome sem largura integral");
+  assert.ok(bounds.name.width>=width-40,width+" nome sem largura integral "+JSON.stringify(bounds));
   assert.equal(bounds.tabRows,"none");assert.equal(bounds.saveVisible,"none");
   assert.equal(await dialog.locator(".os-context-compact select option").count(),7);
   const area=dialog.getByRole("combobox",{name:"Área da ordem de serviço"});
