@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, MapPin, Search, X } from "lucide-react";
 import type {HierarchyRecord,HierarchySelection} from "@/lib/customer-hierarchy";
+import {quickOrderPhone} from "@/lib/order-compact-layout";
 import {searchCustomerLocations,type LocationSearchCustomer,type LocationSearchOption} from "@/lib/customer-location-search";
 type CustomerOption=LocationSearchCustomer;
 type StructureOption=HierarchyRecord&{id:string;name:string};
@@ -16,16 +17,18 @@ type Props = {
   errorId?: string;
   showCustomerName?: boolean;
   onClear?: () => void;
+  onCreateWithPhone?: (phone:string) => void;
   onSelect: (customer: CustomerOption, selection: HierarchySelection, label: string) => void;
 };
 
-export function CustomerLocationSearch({ customers, structures, value = "", disabled = false, invalid = false, errorId, showCustomerName = false, onClear, onSelect }: Props) {
+export function CustomerLocationSearch({ customers, structures, value = "", disabled = false, invalid = false, errorId, showCustomerName = false, onClear, onCreateWithPhone, onSelect }: Props) {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
 
   const editingSelection=useRef(false);
   useEffect(()=>{if(editingSelection.current&&!value){editingSelection.current=false;return;}setQuery(value);},[value]);
   const options=useMemo(()=>searchCustomerLocations(customers,structures,query),[customers,structures,query]);
+  const newPhone=onCreateWithPhone&&quickOrderPhone(query);
 
   const choose = (option: LocationOption) => {
     setQuery(showCustomerName?option.customer.name:option.name);
@@ -68,7 +71,7 @@ export function CustomerLocationSearch({ customers, structures, value = "", disa
                 {option.address && <small>{option.address}</small>}
               </span>
             </button>
-          )) : <div className="customer-search-no-results"><Search size={15}/><span>Nenhum local ou cliente encontrado</span></div>}
+          )) : <div className="customer-search-no-results"><Search size={15}/><span>Nenhum local ou cliente encontrado</span>{newPhone&&<button type="button" className="os-search-create-phone" onMouseDown={event=>event.preventDefault()} onClick={()=>{setOpen(false);onCreateWithPhone?.(newPhone);}}>Cadastrar cliente com este telefone</button>}</div>}
         </div>
       )}
     </div>

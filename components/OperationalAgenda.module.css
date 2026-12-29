@@ -797,3 +797,17 @@
   background:#ede9fe!important;color:#5b21b6!important;border-color:#a78bfa;
  }
 }
+
+/* Compact scheduling: keep television and high contrast layouts unchanged. */
+@media (min-width:701px) and (pointer:fine) and (forced-colors:none){
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event.compact{padding:6px 7px;gap:4px;margin:4px 0}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event.compact .eventTime{gap:4px;line-height:1.15}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event.compact .eventIdentity{gap:2px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event.compact .eventMeta{gap:3px}
+ :global(html:not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event .eventClient{font-weight:800!important}
+}
+@media (forced-colors:none){
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event .eventClient{color:#f0f9ff!important}
+ :global(html:not([data-proar-system-theme="light"]):not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event .eventService{color:#a5d8ff!important}
+ :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .agenda.agenda:not(.tvMode):not(:fullscreen) .event .eventService{color:#164e86!important}
+}
