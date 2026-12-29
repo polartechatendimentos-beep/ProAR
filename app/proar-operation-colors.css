@@ -105,3 +105,7 @@ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body
 html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .report-card-head>span{background:#2e2453!important;color:#e4d7ff!important;border:1px solid #8b5cf6!important}
 html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .pmoc-kpi-icon{background:#163d53!important;color:#8ddafa!important;border:1px solid #4b8da9}
 html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .public-contract-kpis>article:nth-child(4),html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .commitment-kpis>article:nth-child(2){border-top:3px solid #fbbf24!important}
+
+html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .settings-card :is(.configuration-health-summary,.configuration-health-item,.company-logo-field,.settings-status,[role="status"]){background:#102d41!important;border-color:#426278!important;color:#dfedf8!important}
+html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .settings-card :is(.configuration-health-summary,.configuration-health-item,.company-logo-field) :is(h4,b,p,strong,small,label,span){color:#d8ebfa!important}
+html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) .app-shell .settings-card .company-logo-preview{background:#fff!important;color:#132a42!important}

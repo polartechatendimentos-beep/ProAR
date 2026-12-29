@@ -1,5 +1,13 @@
 export const searchText=(value:unknown)=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
-export function hvacRelevant(value:string){return /\b(?:ar condicionado[s]?|ares condicionados?)\b|\bcondicionadores? de ar\b|climatiz|refriger|pmoc|hvac|\bsplit\b|cassete|piso teto|evaporador|condensador|chiller|\bvrf\b|fan coil|fluido refrigerante|compressor frigorifico|ventilacao mecanica|exaustao/.test(searchText(value));}
+export function hvacRelevant(value:string){
+ const text=searchText(value);
+ // Explicit climatization terms take precedence, including mixed procurement lots.
+ if(/\b(?:ar condicionado[s]?|ares condicionados?)\b|\bcondicionadores? de ar\b|climatiz|\bpmoc\b|\bhvac\b|\bsplit\b|piso teto|evaporador|condensador|chiller|\bvrf\b|fan coil|fluido refrigerante|gas refrigerante|compressor frigorifico|ventilacao mecanica|exaustao/.test(text))return true;
+ // "Refrigerantes" (beverages), refrigerated food and medical processing cassettes
+ // do not constitute evidence of an HVAC contract.
+ if(/\b(?:restaurante[s]?|refeicoes|bebidas|leite|alimento[s]?|pasteurizado|processamento de tecidos|histologia)\b/.test(text))return false;
+ return /\brefrigeracao\b|\bcamaras? frigorificas?\b|\b(?:manutencao|instalacao|reparo)\b.{0,80}\b(?:refrigerador|freezer|frigorifico)\b|\bcassete\b.{0,60}\b(?:btu|btus|climatizacao)\b|\b(?:btu|btus)\b.{0,60}\bcassete\b/.test(text);
+}
 export function tenderSearchMatches(object:string,searchable:string,query=""){
  if(!hvacRelevant(object))return false;
  const q=searchText(query);if(!q)return true;
