@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {chromium} from "@playwright/test";
 import {mkdir} from "node:fs/promises";
 
-const base="http://127.0.0.1:3000";
+const base="http://127.0.0.1:3107";
 const company={id:"layout-fixture",legalName:"Empresa fictícia de teste",tradeName:"Layout fixture",cnpj:"",city:"Exemplo",state:"SP",phone:"",email:"",address:"",status:"Ativa",createdAt:"2026-12-28"};
 const customer={id:"CLI-FIXTURE",name:"PREFEITURA MUNICIPAL DE EXEMPLO COM NOME MUITO LONGO",doc:"",contact:"",phone:"17000000000",address:"Rua de Exemplo, 189 – Centro, Município/SP",units:1,status:"Ativo",personType:"PJ",organizationType:"Prefeitura"};
 const order={id:"#OS-FIXTURE-1",client:customer.name,customerId:customer.id,unit:"UNIDADE CENTRAL DE ATENDIMENTO",service:"MANUTENÇÃO CORRETIVA",serviceType:"Manutenção corretiva",tech:"TÉCNICO DE TESTE COM NOME LONGO",date:"2027-01-05",time:"13:00",address:customer.address,whatsappPhone:customer.phone,status:"Agendada",tone:"blue",avatar:"PF",total:0,estimatedDurationMinutes:120,catalogItems:[],priority:"Normal"};
@@ -34,9 +34,21 @@ try{
   return route.fulfill({status:200,json:{}});
  });
  const page=await context.newPage();
+ const errors=[];
+ page.on("pageerror",error=>errors.push(String(error)));
+ page.on("requestfailed",request=>{if(request.url().startsWith(base))errors.push(request.method()+" "+new URL(request.url()).pathname+" "+request.failure()?.errorText);});
  const dialog=page.getByRole("dialog",{name:"Ordem "+order.id});
- await page.goto(base+"/?tab=os&registro="+encodeURIComponent(order.id));
- await dialog.waitFor({state:"visible",timeout:30000});
+ await page.goto(base+"/?tab=os");
+ try{
+  const open=page.getByRole("button",{name:new RegExp("^Abrir "+order.id+" de ")});
+  await open.waitFor({state:"visible",timeout:30000});
+  await open.click();
+  await dialog.waitFor({state:"visible",timeout:15000});
+ }catch(error){
+  console.error("OS_FIXTURE_BOOT",await page.title(),(await page.locator("body").innerText()).slice(0,3000),errors);
+  await page.screenshot({path:"/tmp/proar-layout-fixtures/os-fixture-boot-failure.png"});
+  throw error;
+ }
  await dialog.getByRole("heading",{name:customer.name,exact:true}).waitFor();
  const colors=await dialog.locator(".os-mobile-save-slot .os-status").getAttribute("data-os-accent");
  assert.equal(colors,"emerald");
