@@ -1,0 +1,95 @@
+// Real compiled app; synthetic data only. All calls outside localhost and all writes blocked.
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+import { mkdir } from "node:fs/promises";
+const base="http://127.0.0.1:3107";
+const company={id:"audit-fixture",legalName:"Empresa fictícia",tradeName:"Auditoria fictícia",cnpj:"12345678000190",city:"Exemplo",state:"SP",phone:"",email:"",address:"",status:"Ativa",createdAt:"2026-12-28"};
+const customer={id:"CLI-FISCAL",name:"CLIENTE FICTÍCIO",doc:"12.345.678/0001-90",address:"Rua de Teste, 12",status:"Ativo",personType:"PJ"};
+const orders=[
+ {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
+ {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
+];
+const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Ativo"}]};
+const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial"]};
+const browser=await chromium.launch({headless:true});
+await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
+try{
+ const context=await browser.newContext({viewport:{width:1366,height:900},locale:"pt-BR",serviceWorkers:"block"});
+ await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
+ let mutations=[];
+ await context.route("**/*",async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.origin!==base)return route.abort();
+  if(!url.pathname.startsWith("/api/"))return route.continue();
+  if(req.method()!=="GET"){mutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: persistência desativada"}});}
+  if(url.pathname==="/api/auth")return route.fulfill({json:auth});
+  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:orders,moduleRecords:modules}}});
+  if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
+  if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
+  if(url.pathname==="/api/technical-base")return route.fulfill({json:{success:true,data:[{id:"MANUAL-FIXTURE",category:"manual",title:"MANUAL FICTÍCIO HOMOLOGADO",notes:"Material sintético para teste."}]}});
+  return route.fulfill({json:{}});
+ });
+ const page=await context.newPage();
+ async function navigate(name){
+  const nav=page.getByRole("navigation",{name:"Módulos do ProAR completo"});
+  const button=nav.getByRole("button",{name,exact:true});
+  if(!await button.isVisible()){
+   const more=nav.getByRole("button",{name:/Expandir módulos|Todos os módulos|Mostrar módulos/});
+   if(await more.count()===1&&await more.isVisible())await more.click();
+  }
+  await button.waitFor({state:"visible",timeout:15000});await button.click();
+ }
+ async function readable(selector){
+  const target=page.locator(selector).first();await target.waitFor({state:"visible"});
+  const ratio=await target.evaluate(el=>{
+   const canvas=document.createElement("canvas");canvas.width=canvas.height=1;const ctx=canvas.getContext("2d");
+   const rgba=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data);};
+   let node=el,bg=null;
+   while(node){const c=rgba(getComputedStyle(node).backgroundColor);if(c[3]>240){bg=c;break;}node=node.parentElement;}
+   const fg=rgba(getComputedStyle(el).color);
+   const lum=c=>c.slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+   if(!bg)return 0;return (Math.max(lum(fg),lum(bg))+.05)/(Math.min(lum(fg),lum(bg))+.05);
+  });
+  assert.ok(ratio>=4.5,selector+" contraste "+ratio);
+ }
+ try{
+  await page.goto(base+"/?tab=fiscal");
+  await navigate("Fiscal");
+  await page.getByRole("button",{name:"NFS-e",exact:true}).click();
+  const pending=page.getByRole("row").filter({hasText:orders[0].id});
+  await pending.getByText("Valor a conferir",{exact:true}).waitFor();
+  assert.match(await pending.innerText(),/1\.349,97.*referência, não valor fiscal/s);
+  const confirmed=page.getByRole("row").filter({hasText:orders[1].id});
+  assert.match(await confirmed.innerText(),/R\$\s*200,00/);
+  await pending.getByRole("button",{name:/Validar NFS-e/}).click();
+  await page.getByText("Corrija as pendências antes de solicitar a emissão.",{exact:false}).waitFor();
+  assert.ok(await page.getByText(/Valor registrado na OS não confirmado/).last().isVisible());
+  await readable(".fiscal-amount-review");
+  console.log("AUDIT_FISCAL_AMOUNT_PASS");
+  await navigate("Base Técnica");
+  await page.getByRole("heading",{name:"MANUAL FICTÍCIO HOMOLOGADO"}).waitFor();
+  await readable(".technical-assistant-card h3");
+  await readable(".technical-assistant-card p");
+  console.log("AUDIT_TECHNICAL_LIBRARY_PASS");
+  await navigate("PMOC e conformidade");
+  await page.getByRole("button",{name:"Habilitação",exact:true}).click();
+  await page.getByText("Nenhum documento cadastrado. Confira a habilitação antes de concluir.").waitFor();
+  await readable(".pmoc-document-status");
+  await page.getByRole("button",{name:"Refrigerantes",exact:true}).click();
+  await page.getByText("Nenhum lote de refrigerante cadastrado.").waitFor();
+  console.log("AUDIT_PMOC_EMPTY_PASS");
+  await navigate("Relatórios");
+  await readable(".report-card-head>b");
+  console.log("AUDIT_REPORT_BADGE_PASS");
+  await navigate("Funcionários");
+  await page.getByRole("button",{name:"Editar ficha",exact:true}).first().click();
+  await page.getByRole("button",{name:"Assinatura padrão",exact:true}).click();
+  await readable(".employee-signature h3");await readable(".employee-signature p");
+  console.log("AUDIT_EMPLOYEE_SIGNATURE_PASS");
+  await navigate("Diagnósticos");await readable(".diag-kpis article small");await readable(".diag-kpis article strong");
+  console.log("AUDIT_DIAGNOSTICS_PASS");
+  assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
+ }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
+ await context.close();
+}finally{await browser.close();}

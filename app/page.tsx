@@ -177,7 +177,7 @@ import { WORK_STATUSES, getWorkProgress, getWorkStatusColor, normalizeWorkStatus
 import { TenderPortalLinks } from "@/components/TenderPortalLinks";
 import { TenderRadarTools, type RadarDiagnostic } from "@/components/TenderRadarTools";
 import { TenderAssistant } from "@/components/TenderAssistant";
-import { hvacCategory, type HvacCategory } from "@/lib/procurement/search-relevance";
+import { hvacCategory, hvacRelevant, type HvacCategory } from "@/lib/procurement/search-relevance";
 import { tenderIdentity } from "@/lib/tender-pipeline";
 import { prepareCustomerStructureSave, prepareCustomerStructureInactivation } from "@/lib/customer-structure";
 import { dueVisitAlerts } from "@/lib/operational-alerts";
@@ -2336,7 +2336,7 @@ function BiddingModule({ onOpen, imported, onImport, qualificationDocuments, onM
   },{}));
   const scopedTenders=(scopeMatches?tenders:[]).filter(item=>{
     const closing=item.dataEncerramentoProposta?new Date(item.dataEncerramentoProposta).getTime():Number.NaN;
-    return (typeof item.distanciaMirassol==="number"&&Number.isFinite(item.distanciaMirassol)&&item.distanciaMirassol<=radius)&&(!onlyOpen||(item.validationStatus!=="history"&&Number.isFinite(closing)&&closing>Date.now()));
+    return hvacRelevant(item.objetoCompra??"")&&(typeof item.distanciaMirassol==="number"&&Number.isFinite(item.distanciaMirassol)&&item.distanciaMirassol<=radius)&&(!onlyOpen||(item.validationStatus!=="history"&&Number.isFinite(closing)&&closing>Date.now()));
   });
   const visible=scopedTenders.filter(item=>hvacScope==="all"||hvacCategory(item.objetoCompra??"")===hvacScope);
   const queryState=radarQueryState({loading:loading||regionalBusy,filtersChanged:!scopeMatches,evidence:searchEvidence,partial,warning});

@@ -1,7 +1,7 @@
 export type DayCloseCheck={key:string;label:string;ok:boolean;count:number;amount?:number;module:string;detail?:string};
 export function evaluateDayClose(input:{openOs:number;paymentsWithoutSettlement:number;fiscalPending:number;stockDivergences:number;refundsPending:number;cashDifference?:number}){
  const checks:DayCloseCheck[]=[
- {key:"os",label:"OS do dia pendentes",ok:input.openOs===0,count:input.openOs,module:"Ordens de serviço"},
+ {key:"os",label:"OS em aberto (toda a carteira)",ok:input.openOs===0,count:input.openOs,module:"Ordens de serviço"},
  {key:"payments",label:"Pagamentos sem conciliação",ok:input.paymentsWithoutSettlement===0,count:input.paymentsWithoutSettlement,module:"Financeiro"},
  {key:"fiscal",label:"Documentos fiscais pendentes",ok:input.fiscalPending===0,count:input.fiscalPending,module:"Fiscal"},
  {key:"stock",label:"Divergências de estoque",ok:input.stockDivergences===0,count:input.stockDivergences,module:"Estoque"},

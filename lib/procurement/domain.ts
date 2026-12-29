@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {hvacRelevant} from "./search-relevance.ts";
 export type ProcurementPortal="PNCP"|"Compras.gov.br"|"BLL Compras"|"Licitações-e"|"Portal Municipal";
 export type ProcurementTender = {
   numeroControlePNCP?:string; sequencialCompra?:number; anoCompra?:number; numeroCompra?:string;
@@ -41,6 +42,6 @@ export function mergeProcurementEvidence<T extends ProcurementTender>(preferred:
 }
 export function matchesHvacDomain(text:string,query=""){
   const normalized=normalizeProcurementText(text),q=normalizeProcurementText(query);
-  return (!q||normalized.includes(q))&&/ar\s*-?\s*condicionado|condicionador(?:es)? de ar|climatiza|refrigera|\bpmoc\b|\bhvac\b|\bsplit\b|cassete|chiller|\bvrf\b|fan[ -]?coil/.test(normalized);
+  return (!q||normalized.includes(q))&&hvacRelevant(text);
 }
 export function mentionsPmoc(text:string){const t=normalizeProcurementText(text);return /\bpmoc\b|plano de manutencao[, ]+operacao e controle/.test(t)&&!/(?:nao|sem|dispensa).{0,35}(?:exig.{0,12})?\bpmoc\b/.test(t);}
