@@ -1,3 +1,4 @@
+import { normalizeBrazilDocument } from "./document-validation.ts";
 import {customerHierarchy,hierarchySelection,type HierarchyCustomer,type HierarchyRecord,type HierarchySelection} from "./customer-hierarchy.ts";
 
 export type LocationSearchCustomer=HierarchyCustomer&{legalName?:string;tradeName?:string;doc?:string;phone?:string;whatsapp?:string;contact?:string;address?:string;status?:string};
@@ -12,6 +13,8 @@ const isActive=(value:unknown)=>!/inativ|cancelad|exclu[ií]d/i.test(String(valu
 export function searchCustomerLocations<C extends LocationSearchCustomer>(customers:C[],structures:HierarchyRecord[],query:string,limit=10):LocationSearchOption<C>[]{
  const term=normalize(query),numeric=Boolean(query.trim()&&/^[+\d\s()./-]+$/.test(query)&&digits(query)),number=digits(query),phone=phoneDigits(query);
  const result:LocationSearchOption<C>[]=[];
+ const documentQuery=normalizeBrazilDocument(query);
+ const alphaDocument=/^[A-Z0-9]{12}\d{2}$/.test(documentQuery)&&/[A-Z]/.test(documentQuery);
  for(const customer of customers){
   if(!customer.id||!customer.name||!isActive(customer.status))continue;
   const nodes=customerHierarchy(customer,structures,customers);
@@ -20,9 +23,10 @@ export function searchCustomerLocations<C extends LocationSearchCustomer>(custom
    result.push({id,name,icon,customer,selection,address:selection.address||"",path:selection.path.join(" • "),score,match});
   };
   const identity=hierarchySelection(customer,nodes);
+  if(alphaDocument){if(normalizeBrazilDocument(customer.doc)===documentQuery)push(customer.name,"customer:"+customer.id,"customer",identity,160,"document");continue;}
   if(numeric){
    const numbers=[customer.phone,customer.whatsapp].map(phoneDigits).filter(Boolean);
-   const doc=digits(customer.doc);
+   const doc=normalizeBrazilDocument(customer.doc);
    const exactPhone=phone.length>=10&&phone.length<=11&&numbers.includes(phone);
    const exactDoc=(number.length===11||number.length===14)&&doc===number;
    if(exactPhone||exactDoc)push(customer.name,"customer:"+customer.id,"customer",identity,160,exactPhone?"phone":"document");

@@ -1,3 +1,4 @@
+import { normalizeBrazilDocument } from "../../../lib/document-validation";
 import { projectOperationalState, mergeOperationalView } from "../../../lib/state-access";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createSaveTiming } from "../../../lib/save-timing";
@@ -87,7 +88,7 @@ type StatePayload = Record<string, unknown> & {
 function recordIdentity(record: Record<string, unknown>, fallback: string) {
   const id = String(record.id || "").trim();
   if (id) return `id:${id}`;
-  const doc = String(record.doc || record.cnpj || record.cpf || "").replace(/\D/g, "");
+  const doc = normalizeBrazilDocument(record.doc || record.cnpj || record.cpf);
   if (doc) return `doc:${doc}`;
   const name = String(record.name || record.client || record.description || fallback).trim().toLocaleLowerCase("pt-BR");
   return `name:${name}`;

@@ -1,10 +1,17 @@
+import { normalizeBrazilDocument } from "./document-validation.ts";
 import { formatBrazilDate } from "./date-format.ts";
 
 /** Masks are for display only. Canonical identification remains the existing record ID. */
 export function formatCnpjInput(raw: unknown): string {
-  const digits = String(raw ?? "").replace(/\D/g, "").slice(0, 14);
+  const digits = normalizeBrazilDocument(raw).slice(0, 14);
   const groups = [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8), digits.slice(8, 12), digits.slice(12, 14)];
   return groups[0] + (groups[1] ? "." + groups[1] : "") + (groups[2] ? "." + groups[2] : "") + (groups[3] ? "/" + groups[3] : "") + (groups[4] ? "-" + groups[4] : "");
+}
+
+export function formatCpfCnpjInput(raw: unknown): string {
+  const doc = normalizeBrazilDocument(raw).slice(0,14);
+  if (/[A-Z]/.test(doc) || doc.length > 11) return formatCnpjInput(doc);
+  return [doc.slice(0,3),doc.slice(3,6),doc.slice(6,9)].filter(Boolean).join(".") + (doc.length>9?"-"+doc.slice(9):"");
 }
 
 /** Do not reinterpret international or incomplete telephone numbers as Brazilian. */
@@ -37,6 +44,6 @@ export function auditFieldValue(raw: unknown, field: string, references: Readonl
   if (typeof raw !== "string") return auditDisplayText(raw, references);
   if (/^(?:date|dueDate|vencimento|data)$/i.test(field)) return formatBrazilDate(raw, auditDisplayText(raw,references));
   if (/^(?:phone|whatsapp|telefone|celular)$/i.test(field)) return formatBrazilPhone(raw);
-  if (/^(?:cnpj|doc|cpf\/cnpj)$/i.test(field) && String(raw).replace(/\D/g,"").length===14 && /^[\d .\/-]+$/.test(raw)) return formatCnpjInput(raw);
+  if (/^(?:cnpj|doc|cpf\/cnpj)$/i.test(field) && /^[A-Z0-9]{12}\d{2}$/.test(normalizeBrazilDocument(raw))) return formatCnpjInput(raw);
   return auditDisplayText(raw,references);
 }

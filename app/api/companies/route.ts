@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readSession } from "../../../lib/proar-auth";
 import { supabaseConfigured, supabaseRest } from "../../../lib/supabase-rest";
-import { digitsOnly, validCnpj } from "../../../lib/document-validation";
+import { validCnpj, normalizeBrazilDocument } from "../../../lib/document-validation";
 
 const COOKIE_NAME = "proar_session";
-const cnpjDigits = (value: unknown) => digitsOnly(value).slice(0, 14);
 
 function admin(request: NextRequest) {
   const user = readSession(request.cookies.get(COOKIE_NAME)?.value);
@@ -22,7 +21,8 @@ export async function POST(request: NextRequest) {
   if (!admin(request)) return NextResponse.json({ error: "Acesso restrito ao administrador." }, { status: 403 });
   if (!supabaseConfigured()) return NextResponse.json({ error: "Supabase não configurado." }, { status: 503 });
   const body = await request.json();
-  const cnpj = cnpjDigits(body.cnpj);
+  const cnpj = normalizeBrazilDocument(body.cnpj);
+  if (/[A-Z]/.test(cnpj)) return NextResponse.json({error:"Cadastro empresarial com CNPJ alfanumérico ainda não homologado."},{status:422});
   if (!validCnpj(cnpj)) return NextResponse.json({ error: "CNPJ inválido." }, { status: 400 });
   const now = new Date().toISOString();
   const lookup = await supabaseRest(`proar_companies?select=id,slug&cnpj=eq.${encodeURIComponent(cnpj)}&limit=1`);
@@ -38,7 +38,8 @@ export async function PATCH(request: NextRequest) {
   if (!admin(request)) return NextResponse.json({ error: "Acesso restrito ao administrador." }, { status: 403 });
   if (!supabaseConfigured()) return NextResponse.json({ error: "Supabase não configurado." }, { status: 503 });
   const body = await request.json();
-  const id = cnpjDigits(body.id);
+  const id = normalizeBrazilDocument(body.id);
+  if(!/^\d{14}$/.test(id))return NextResponse.json({error:"Identificador empresarial inválido ou ainda não homologado."},{status:422});
   const response = await supabaseRest(`proar_companies?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: body.status === "Bloqueada" ? "blocked" : "active", updated_at: new Date().toISOString() }) });
   return response.ok ? NextResponse.json({ saved: true }) : NextResponse.json({ error: "Falha ao alterar bloqueio." }, { status: 502 });
 }

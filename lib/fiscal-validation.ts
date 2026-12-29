@@ -1,3 +1,4 @@
+import { normalizeBrazilDocument } from "./document-validation.ts";
 export type FiscalDocumentKind = "NFSE" | "NFCE" | "NFE";
 
 export type FiscalValidationIssue = {
@@ -18,8 +19,8 @@ type FiscalValidationPayload = {
 
 const digits = (value?: string) => String(value ?? "").replace(/\D/g, "");
 const invalidDocument = (value?: string) => {
-  const doc = digits(value);
-  return ![11,14].includes(doc.length) || /^(\d)\1+$/.test(doc);
+  const doc = normalizeBrazilDocument(value);
+  return !/^(?:\d{11}|\d{14})$/.test(doc) || /^(\d)\1+$/.test(doc);
 };
 
 export function validateFiscalPayload(payload: FiscalValidationPayload) {
@@ -28,7 +29,8 @@ export function validateFiscalPayload(payload: FiscalValidationPayload) {
   const warning = (field:string, code:string, message:string) => issues.push({ field, code, message, severity:"warning" as const });
 
   if (!payload.kind) error("kind","DOCUMENT_TYPE_REQUIRED","Informe o tipo de documento fiscal.");
-  if (invalidDocument(payload.customer?.document)) error("customer.document","CUSTOMER_DOCUMENT_INVALID","CPF/CNPJ do destinatário está ausente ou inválido.");
+  if (/[A-Z]/.test(normalizeBrazilDocument(payload.customer?.document))) error("customer.document","CUSTOMER_ALPHANUMERIC_PENDING","CNPJ alfanumérico: emissão fiscal ainda não homologada.");
+  else if (invalidDocument(payload.customer?.document)) error("customer.document","CUSTOMER_DOCUMENT_INVALID","CPF/CNPJ do destinatário está ausente ou inválido.");
   if (!payload.customer?.address?.trim()) error("customer.address","CUSTOMER_ADDRESS_REQUIRED","Endereço do destinatário não foi informado.");
 
   if (payload.kind === "NFSE") {

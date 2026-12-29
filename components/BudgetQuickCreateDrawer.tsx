@@ -1,4 +1,5 @@
 "use client";
+import { normalizeCustomerDocument } from "@/lib/customer-validation";
 
 import {CustomerAddressFields} from "./CustomerAddressFields";
 import type {CustomerAddress} from "@/lib/customer-address";
@@ -62,7 +63,8 @@ export function BudgetQuickCreateDrawer({
   }, [customerName, mode, open]);
 
   const lookupCnpj = async () => {
-    const digits = customerDraft.doc.replace(/\D/g, "");
+    const digits = normalizeCustomerDocument(customerDraft.doc);
+    if (/[A-Z]/.test(digits)) {setLookupState("error");setFeedback("CNPJ alfanumérico: preencha os dados manualmente.");return;}
     if (digits.length !== 14) { setLookupState("error"); setFeedback("Informe um CNPJ com 14 dígitos para consultar."); return; }
     setLookupState("loading"); setFeedback("");
     try {
@@ -79,7 +81,7 @@ export function BudgetQuickCreateDrawer({
     event.preventDefault();
     if (!customerDraft.name.trim()) { setFeedback("Informe a razão social ou o nome do cliente."); return; }
     if(saving)return;setSaving(true);
-    try {const created = await onCreateCustomer({ ...customerDraft, name: customerDraft.name.trim(), doc: customerDraft.doc.replace(/\D/g, "") });
+    try {const created = await onCreateCustomer({ ...customerDraft, name: customerDraft.name.trim(), doc: normalizeCustomerDocument(customerDraft.doc) });
     if (!created) { setFeedback("Não foi possível criar o cliente."); return; }
     setFeedback(`Cliente ${created.name} selecionado no orçamento.`);
     onClose();
@@ -104,7 +106,7 @@ export function BudgetQuickCreateDrawer({
     <aside className="budget-quick-drawer" role="dialog" aria-modal="true" aria-labelledby="budget-quick-title">
       <header className="budget-quick-head"><div><span className="section-kicker"><Plus size={12}/> CADASTRO RÁPIDO</span><h2 id="budget-quick-title">{mode === "customer" ? "Novo cliente" : "Nova estrutura"}</h2><p>{mode === "customer" ? "Cadastre e selecione o cliente sem sair do orçamento." : `Inclua uma estrutura dentro de ${customerName || "um cliente"}.`}</p></div><button className="budget-quick-close" onClick={onClose} aria-label="Fechar"><X size={18}/></button></header>
       {mode === "customer" ? <form className="budget-quick-form" onSubmit={submitCustomer}>
-        <label className="budget-quick-wide">CNPJ<div className="budget-quick-inline"><input value={customerDraft.doc} onChange={event => setCustomerDraft(current => ({ ...current, doc: event.target.value }))} placeholder="00.000.000/0000-00" inputMode="numeric"/><button type="button" className="outline-btn" onClick={() => void lookupCnpj()} disabled={lookupState === "loading"}>{lookupState === "loading" ? <LoaderCircle size={14} className="spin"/> : <Search size={14}/>} Buscar CNPJ</button></div></label>
+        <label className="budget-quick-wide">CNPJ<div className="budget-quick-inline"><input value={customerDraft.doc} onChange={event => setCustomerDraft(current => ({ ...current, doc: event.target.value }))} placeholder="00.000.000/0000-00" inputMode="text"/><button type="button" className="outline-btn" onClick={() => void lookupCnpj()} disabled={lookupState === "loading"}>{lookupState === "loading" ? <LoaderCircle size={14} className="spin"/> : <Search size={14}/>} Buscar CNPJ</button></div></label>
         <label>Razão social / Nome<input required value={customerDraft.name} onChange={event => setCustomerDraft(current => ({ ...current, name: event.target.value }))} autoFocus/></label>
         <label>Nome fantasia<input value={customerDraft.tradeName} onChange={event => setCustomerDraft(current => ({ ...current, tradeName: event.target.value }))}/></label>
         <label>Telefone<input value={customerDraft.phone} onChange={event => setCustomerDraft(current => ({ ...current, phone: event.target.value }))}/></label>
