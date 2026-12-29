@@ -100,3 +100,38 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .service-picker-layer>.service-picker .service-picker-grid>label b {color:#e9f6ff!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .service-picker-layer>.service-picker .service-picker-grid>label>.os-picker-price {color:#c4b5fd!important}
 }
+
+/* Second visual audit: purchase and work dialogs. */
+@media screen {
+ body .purchase-payment-title>div {display:grid!important;gap:4px;min-width:0}
+ body .purchase-payment-title small,body .purchase-item-labels>span {font-size:11px!important;line-height:1.3!important}
+ body .purchase-total {display:flex!important;justify-content:space-between!important;align-items:center;gap:10px!important;flex-wrap:wrap}
+ body .purchase-total>div {display:grid!important;gap:2px;text-align:right}
+ body .purchase-total small,body .purchase-total>span {font-size:12px!important}
+ body .house-update-modal .house-stage-progress {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px 4px!important}
+ body .house-update-modal .house-stage-progress>div {min-width:0;overflow:visible}
+ body .house-update-modal .house-stage-progress>div span {font-size:10px!important;line-height:1.3!important;text-align:center;overflow-wrap:break-word}
+ body .house-update-modal .house-modal-tabs>button {min-height:42px;font-size:13px!important}
+ body .house-update-modal .stage-photo-slots>label {min-height:104px!important;gap:5px!important}
+ body .house-update-modal .stage-photo-slots>label :is(b,small),
+ body .house-update-modal .incident-photo-upload :is(b,small),
+ body .house-update-modal .incident-register-body label,
+ body .house-update-modal .status-preview span {font-size:12px!important;line-height:1.35!important}
+ body .house-history-modal .house-timeline article>div {padding:12px!important}
+ body .house-history-modal .house-timeline :is(strong,time,p,small) {font-size:12px!important;line-height:1.4!important}
+ body .house-history-modal .house-timeline article:focus-visible{outline:2px solid #38bdf8;outline-offset:3px;border-radius:8px}
+ @media(max-width:520px){
+  body .house-update-modal .house-stage-progress{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .house-update-modal .stage-photo-slots{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ }
+}
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.purchase-xml-import,.purchase-payment .payment-type-options>label,.house-update-modal .stage-photo-slots>label,.house-update-modal .incident-photo-upload,.house-update-modal .status-preview,.house-history-modal .house-timeline article>div,.house-history-detail .house-history-photos){
+  color:#e1f0f8!important;background:#12394b!important;border-color:#49738a!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body :is(.purchase-xml-import,.purchase-payment .payment-type-options>label,.house-update-modal .stage-photo-slots>label,.house-update-modal .incident-photo-upload,.house-update-modal .status-preview,.house-history-modal .house-timeline article>div) :is(b,small,strong,p,time,span){color:#e1f0f8!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .purchase-payment .payment-type-options>label.active,
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button.active {background:#164b5e!important;border-color:#35d8e8!important;color:#f0f9ff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button:not(.active){background:#153445!important;color:#c9e4ef!important;border-color:#49738a!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-stage-progress>div :is(span,i){color:#e0f2fe!important}
+}

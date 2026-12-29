@@ -75,7 +75,10 @@ try{
   await area.selectOption("Execução");
   await dialog.locator(".os-complementary[data-area=\"Execução\"]").waitFor();
   await area.selectOption("Ordem");
-  const type=dialog.getByLabel("Tipo",{exact:true});
+  await dialog.locator(".os-workspace:not(.os-body-hidden)").waitFor({state:"visible"});
+  await dialog.getByRole("button",{name:"Resumo",exact:true}).click();
+  const type=dialog.getByRole("combobox",{name:"Tipo",exact:true});
+  await type.waitFor({state:"visible",timeout:10000}).catch(async error=>{console.error("OS_TYPE_FAILURE",width,(await dialog.innerText()).slice(0,2500));await page.screenshot({path:"/tmp/proar-layout-fixtures/os-type-failure.png"});throw error;});
   assert.ok(await type.isVisible(),width+" campo Tipo inacessível");
   assert.ok((await type.boundingBox()).width>=width-60,width+" campo Tipo cortado");
   const addr=dialog.getByLabel("Endereço do atendimento",{exact:true});
