@@ -6,7 +6,7 @@ import type {PipelineAgendaRow} from "@/lib/chatdesk-prospect-pipeline";
 import {ProspectWhatsAppImage} from "./ProspectWhatsAppImage";
 import {localProspectImage,localProspectImageKey} from "@/lib/chatdesk-prospect-image-local";
 import {ProspectCampaignReview} from "./ProspectCampaignReview";
-import type {ProspectFields,ProspectPlan} from "@/lib/chatdesk-prospect-plans";
+import {prospectEditorFingerprint,type ProspectFields,type ProspectPlan} from "@/lib/chatdesk-prospect-plans";
 import {prospectQuickSegments,prospectPortfolio,prospectPortfolioMatches,type ProspectPortfolioFilter,type ProspectQuickSegment} from "@/lib/chatdesk-prospect-workbench";
 import {normalizeProspect} from "@/lib/chatdesk-prospect";
 import {clinicCampaignName,clinicSegments,type ClinicSegment} from "@/lib/chatdesk-prospect-clinics";
@@ -34,7 +34,7 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
  const [baseline,setBaseline]=useState("");
  const reviewing=library?.plans.find(p=>p.id===reviewId);
  const pipelinePlan=library?.plans.find(p=>p.id===pipelineId);
- const dirty=Boolean(baseline&&baseline!==JSON.stringify({name,fields}));
+ const dirty=Boolean(baseline&&baseline!==prospectEditorFingerprint(name,fields));
  const visiblePlans=(library?.plans||[]).filter(plan=>normalizeProspect([plan.name,plan.segment,plan.city].join(" ")).includes(normalizeProspect(libraryQuery)));
  const portfolio=useMemo(()=>prospectPortfolio(library?.plans||[]),[library]);
  const portfolioRows=useMemo(()=>portfolio.filter(row=>prospectPortfolioMatches(row,portfolioQuery,portfolioFilter)),[portfolio,portfolioQuery,portfolioFilter]);
@@ -63,7 +63,7 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
   setLibrary(current=>current&&current.revision===previous?{...current,revision:next}:null);
   setNotice(count+" tarefa(s) internas salvas. Atualize a biblioteca se a revisão estiver desatualizada. Nenhuma mensagem foi enviada.");
  }
- function confirmReplace(){return (!dirty&&!fields.leads.length&&!fields.draft.trim()&&!name.trim())||window.confirm("Substituir o conteúdo atual? Salve ou exporte antes de continuar se necessário.");}
+ function confirmReplace(){return (!dirty&&(Boolean(id)||!fields.leads.length&&!fields.draft.trim()&&!name.trim()))||window.confirm("Substituir o conteúdo atual? Salve ou exporte antes de continuar se necessário.");}
  async function refresh(){
   if(busy)return;
   setReviewId("");setPipelineId("");
@@ -83,7 +83,7 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
   setReviewId("");setPipelineId("");
   const {id:planId,name:planName,createdAt:_created,updatedAt:_updated,updatedBy:_actor,...rest}=plan;
   void _created;void _updated;void _actor;
-  setBaseline(JSON.stringify({name:planName,fields:rest}));
+  setBaseline(prospectEditorFingerprint(planName,rest));
   setId(planId);setName(planName);onLoad(plan,focusLead);setNotice(focusLead?"Pesquisa carregada; lista filtrada pelo nome da empresa.":"Pesquisa carregada.");
  }
  function newPlan(){
@@ -116,7 +116,7 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
    if(response.status===409){setLibrary(null);setId("");setBaseline("");throw Error(result.error||"Conflito de edição. Atualize a biblioteca.");}
    if(!response.ok)throw Error(result.error||"Não foi possível salvar.");
    setLibrary(result);
-   if(operation==="save"){setId(targetId);setName(snapshot.name);setBaseline(JSON.stringify({name:snapshot.name,fields}));setNotice("Pesquisa salva no cadastro da empresa. Nenhuma mensagem enviada.");}
+   if(operation==="save"){setId(targetId);setName(snapshot.name);setBaseline(prospectEditorFingerprint(snapshot.name,fields));setNotice("Pesquisa salva no cadastro da empresa. Nenhuma mensagem enviada.");}
    else{void localProspectImage(localProspectImageKey(companyId,operator,targetId),null).catch(()=>{});if(id===targetId){setId("");setBaseline("");}setNotice("Pesquisa removida da biblioteca. O conteúdo aberto permanece até ser substituído.");}
   }catch(error){if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha ao salvar.");}
   finally{if(!controller.signal.aborted)setBusy(false);}

@@ -2990,7 +2990,7 @@ function ContextReports({ title, company, columns, rows = [] }: { title: string;
     const filename = `${title}-${option}`.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").toLowerCase();
     setNotice("");
     try {
-      if (excel) downloadCsv(`${filename}.xls`, [["Relatório", option], ["Contexto", title], ["Gerado em", new Date().toLocaleString("pt-BR")], [], ...rows]);
+      if (excel) downloadCsv(`${filename}.csv`, [["Relatório", option], ["Contexto", title], ["Gerado em", new Date().toLocaleString("pt-BR")], [], ...rows]);
       else {
         const { buildCompanySummaryPdf } = await import("@/lib/company-report-pdf");
         buildCompanySummaryPdf({company, title:`Relação de registros: ${title}`, context:[{label:"Módulo",value:title},{label:"Registros exibidos",value:String(rows.length)}], columns, rows, rowTitle:"Registros em tela"}).save(`registros-${title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").toLowerCase()}.pdf`);
@@ -2998,10 +2998,20 @@ function ContextReports({ title, company, columns, rows = [] }: { title: string;
     } catch { setNotice("Não foi possível gerar o relatório. Tente novamente."); }
     setOpen(false);
   };
-  return <div className="context-reports"><button className="outline-btn" onClick={()=>setOpen(value=>!value)}><FileChartColumn size={14}/> Relatórios <ChevronDown size={13}/></button>{notice && <small className="context-report-notice">{notice}</small>}{open && <div className="context-report-menu"><b>RELATÓRIOS DOS REGISTROS EM TELA</b><footer><button onClick={()=>void generate("Relação de registros",true)}><ArrowDownRight size={13}/> Exportar Excel</button><button onClick={()=>void generate("Relação de registros")}><FileText size={13}/> Relação em PDF</button></footer></div>}</div>;
+  return <div className="context-reports"><button className="outline-btn" onClick={()=>setOpen(value=>!value)}><FileChartColumn size={14}/> Relatórios <ChevronDown size={13}/></button>{notice && <small className="context-report-notice">{notice}</small>}{open && <div className="context-report-menu"><b>RELATÓRIOS DOS REGISTROS EM TELA</b><footer><button onClick={()=>void generate("Relação de registros",true)}><ArrowDownRight size={13}/> Exportar CSV (Excel)</button><button onClick={()=>void generate("Relação de registros")}><FileText size={13}/> Relação em PDF</button></footer></div>}</div>;
 }
 
 function Reports({ modules, customers, serviceOrders, company }: { modules: Record<string, ModuleRecord[]>; customers: Customer[]; serviceOrders: ServiceOrder[]; company: TenantCompany }) {
+  const [workCount,setWorkCount]=useState<number|null>(null);
+  const [workCountState,setWorkCountState]=useState<"loading"|"ready"|"unavailable">("loading");
+  useEffect(()=>{
+    const controller=new AbortController();
+    setWorkCount(null);setWorkCountState("loading");
+    void fetch(`/api/work-projects?company=${encodeURIComponent(company.id)}&summary=1`,{cache:"no-store",signal:controller.signal})
+      .then(async response=>{if(!response.ok)throw Error();const body=await response.json();if(!Number.isSafeInteger(body.projectCount)||body.projectCount<0)throw Error();if(!controller.signal.aborted){setWorkCount(body.projectCount);setWorkCountState("ready");}})
+      .catch(()=>{if(!controller.signal.aborted)setWorkCountState("unavailable");});
+    return ()=>controller.abort();
+  },[company.id]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [status, setStatus] = useState("Todas");
@@ -3032,7 +3042,7 @@ function Reports({ modules, customers, serviceOrders, company }: { modules: Reco
     { title: "Fornecedores", icon: Store, count: filteredModules["Fornecedores"]?.length ?? 0, items: ["Fornecedores ativos", "Histórico de preços", "Avaliação dos fornecedores", "Total comprado"] },
     { title: "Financeiro", icon: WalletCards, count: filteredModules["Financeiro"]?.length ?? 0, items: ["Contas a pagar", "Contas a receber", "Fluxo de caixa", "Resultado por centro de custo"] },
     { title: "Funcionários", icon: BriefcaseBusiness, count: filteredModules["Funcionários"]?.length ?? 0, items: ["Equipe ativa", "Funções e permissões", "Comissões", "Histórico de atividades"] },
-    { title: "Obras", icon: Building2, count: filteredModules["Obras"]?.length ?? 0, items: ["Obras em andamento", "Progresso por obra", "Perdas e ocorrências", "Resultado financeiro"] },
+    { title: "Obras", icon: Building2, count: workCount??"—", items: ["Obras em andamento", "Progresso por obra", "Perdas e ocorrências", "Resultado financeiro"] },
     { title: "Serviços", icon: Wrench, count: filteredOrders.length, items: ["Ordens abertas", "Ordens concluídas", "Serviços por cliente", "Produtividade técnica"] },
     { title: "Clientes", icon: UsersRound, count: customers.length, items: ["Clientes ativos", "Histórico de atendimento", "Faturamento por cliente", "Inadimplência"] },
     { title: "Estoque", icon: Warehouse, count: modules["Produtos"]?.length ?? 0, items: ["Estoque atual", "Produtos sem estoque", "Entradas e saídas", "Valor do estoque"] },
@@ -3046,7 +3056,7 @@ function Reports({ modules, customers, serviceOrders, company }: { modules: Reco
       const dateLabel = (date: string, fallback: string) => date ? date.split("-").reverse().join("/") : fallback;
       const moneyLabel = (value: number) => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
       const groups = groupTitle ? reportGroups.filter(group => group.title === groupTitle) : reportGroups;
-      const baseCounts = ["Clientes", "Estoque"].filter(name => groups.some(group => group.title === name));
+      const baseCounts = ["Clientes", "Estoque","Obras"].filter(name => groups.some(group => group.title === name));
       const context = [
         {label:"Período",value:`${dateLabel(startDate,"Início")} a ${dateLabel(endDate,"Sem data final")}`},
         {label:"Situação",value:status},
@@ -3057,7 +3067,7 @@ function Reports({ modules, customers, serviceOrders, company }: { modules: Reco
         ...(baseCounts.length ? [{label:"Contagem cadastral sem filtros",value:baseCounts.join(", ")}] : []),
       ];
       const metrics = groupTitle ? undefined : [
-        {label:"Total faturado",value:moneyLabel(billed)}, {label:"A receber pendente",value:moneyLabel(pending)},
+        {label:"Títulos a receber registrados",value:moneyLabel(billed)}, {label:"A receber pendente",value:moneyLabel(pending)},
         {label:"OS concluídas",value:String(filteredOrders.filter(order => order.status === "Concluída").length)},
         {label:"Registros filtrados",value:String(Object.values(filteredModules).reduce((sum, records) => sum + records.length, 0))},
       ];
@@ -3069,9 +3079,9 @@ function Reports({ modules, customers, serviceOrders, company }: { modules: Reco
   return <section className="module-page reports-page">
     <div className="management-hero"><div><span className="section-kicker"><FileChartColumn size={12}/> INTELIGÊNCIA GERENCIAL</span><h2>Resumo da operação</h2><p>Indicadores comerciais, operacionais, financeiros e administrativos com dados reais do ProAR.</p></div><div className="management-actions"><button className="outline-btn report-pdf-download" disabled={pdfBusy} onClick={() => void downloadSummaryPdf()}><FileText size={14}/> Baixar resumo em PDF</button><button className="primary-btn" onClick={exportSummary}><ArrowDownRight size={14}/> Exportar resumo</button></div></div>
     {pdfNotice && <p role="alert">{pdfNotice}</p>}
-    <div className="report-kpis"><article data-proar-tone="emerald"><small>TOTAL FATURADO</small><strong>R$ {billed.toLocaleString("pt-BR", {minimumFractionDigits:2})}</strong></article><article data-proar-tone="amber"><small>A RECEBER PENDENTE</small><strong>R$ {pending.toLocaleString("pt-BR", {minimumFractionDigits:2})}</strong></article><article data-proar-tone="cyan"><small>OS CONCLUÍDAS</small><strong>{filteredOrders.filter(order => order.status === "Concluída").length}</strong></article><article data-proar-tone="violet"><small>REGISTROS FILTRADOS</small><strong>{Object.values(filteredModules).reduce((sum, records) => sum + records.length, 0)}</strong></article></div>
+    <div className="report-kpis"><article data-proar-tone="emerald"><small>TÍTULOS A RECEBER REGISTRADOS</small><strong>R$ {billed.toLocaleString("pt-BR", {minimumFractionDigits:2})}</strong></article><article data-proar-tone="amber"><small>A RECEBER PENDENTE</small><strong>R$ {pending.toLocaleString("pt-BR", {minimumFractionDigits:2})}</strong></article><article data-proar-tone="cyan"><small>OS CONCLUÍDAS</small><strong>{filteredOrders.filter(order => order.status === "Concluída").length}</strong></article><article data-proar-tone="violet"><small>REGISTROS FILTRADOS</small><strong>{Object.values(filteredModules).reduce((sum, records) => sum + records.length, 0)}</strong></article></div>
     <div className="report-filter-bar"><label>Data inicial<input type="date" value={startDate} onChange={event => setStartDate(event.target.value)}/></label><label>Data final<input type="date" value={endDate} onChange={event => setEndDate(event.target.value)}/></label><label>Situação<select value={status} onChange={event => setStatus(event.target.value)}><option>Todas</option><option>Ativo</option><option>Pendente</option><option>Concluído</option><option>Vencida</option><option>Paga</option></select></label><label>Cliente<CustomerSearchSelect customers={customers} value={client} locationId={reportLocation?.structureId} onLocationChange={setReportLocation} emptyValue="Todos" emptyLabel="Todos os clientes" onChange={value => {setClient(value);setReportLocation(null);}} /></label><label>Técnico<select value={technician} onChange={event => setTechnician(event.target.value)}><option>Todos</option>{[...new Set(serviceOrders.map(order => order.tech).filter(Boolean))].map(name => <option key={name}>{name}</option>)}</select></label><label>Pagamento<select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}><option>Todas</option><option>Pix</option><option>Boleto</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Dinheiro</option></select></label><div className="report-active-filter"><Filter size={14}/><span>{selectedReport}</span><button onClick={() => { setStartDate(""); setEndDate(""); setStatus("Todas"); setClient("Todos");setReportLocation(null); setTechnician("Todos"); setPaymentMethod("Todas"); }}>Limpar</button></div></div>
-    <div className="report-grid">{reportGroups.map(({ title, icon: Icon, count, items }) => <article className="report-card" key={title}><div className="report-card-head"><span><Icon size={20}/></span><div><small>MÓDULO</small><h3>{title}</h3></div><b>{count}</b></div><div className="report-links">{items.map(item => <button className={selectedReport === item ? "active" : ""} onClick={() => setSelectedReport(item)} key={item}>{item}<ChevronRight size={13}/></button>)}</div><footer><button disabled={pdfBusy} onClick={() => void downloadSummaryPdf(title)}><FileText size={13}/> PDF</button><button onClick={() => downloadCsv(`relatorio-${title.toLowerCase()}.xls`, [["Relatório", selectedReport], ["Período", startDate || "Início", endDate || "Hoje"], ["Situação", status], ["Cliente", client], ["Técnico", technician], ["Pagamento", paymentMethod], ["Total", String(count)]])}><ArrowDownRight size={13}/> Excel</button><button onClick={() => downloadCsv(`relatorio-${title.toLowerCase()}.csv`, [["Relatório", selectedReport], ["Total", String(count)]])}><ArrowDownRight size={13}/> CSV</button></footer></article>)}</div>
+    <div className="report-grid">{reportGroups.map(({ title, icon: Icon, count, items }) => <article className="report-card" key={title}><div className="report-card-head"><span><Icon size={20}/></span><div><small>MÓDULO</small><h3>{title}</h3></div><b>{count}</b></div>{title==="Obras"&&<p className="report-count-note" role="status">{workCountState==="loading"?"Consultando cadastro de obras…":workCountState==="ready"?"Quantidade de obras cadastradas, sem filtros deste relatório. Consulte o módulo Obras para avanço e medições.":"Cadastro de obras não confirmado nesta consulta."}</p>}<div className="report-links">{items.map(item => <button className={selectedReport === item ? "active" : ""} onClick={() => setSelectedReport(item)} key={item}>{item}<ChevronRight size={13}/></button>)}</div><footer><button disabled={pdfBusy} onClick={() => void downloadSummaryPdf(title)}><FileText size={13}/> PDF</button><button onClick={() => downloadCsv(`relatorio-${title.toLowerCase()}-filtros.csv`, [["Relatório", selectedReport], ["Período", startDate || "Início", endDate || "Hoje"], ["Situação", status], ["Cliente", client], ["Técnico", technician], ["Pagamento", paymentMethod], ["Total", String(count)]])}><ArrowDownRight size={13}/> CSV (Excel)</button><button onClick={() => downloadCsv(`relatorio-${title.toLowerCase()}.csv`, [["Relatório", selectedReport], ["Total", String(count)]])}><ArrowDownRight size={13}/> CSV</button></footer></article>)}</div>
   </section>;
 }
 

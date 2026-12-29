@@ -8,6 +8,8 @@ import { chatQueueSummary } from "../lib/chatdesk-local.ts";
 import { chatServiceLevel,defaultServiceLevel } from "../lib/chatdesk-service-level.ts";
 import { matchesWorkFilter } from "../lib/chatdesk-work-filter.ts";
 import { inboxReceptionSignal, receptionHealth } from "../lib/chatdesk-reception-health.ts";
+import {resolveWhatsAppDefault} from "../lib/whatsapp-default-inbox.ts";
+import {confirmedInboxAccounts} from "../lib/whatsapp-inbox-navigation.ts";
 import { dailyActionableDigest,digestDayStart } from "../lib/daily-actionable-digest.ts";
 
 const now=Date.parse("2026-12-23T23:00:00Z"),at="2026-12-15T20:00:00Z";
@@ -50,15 +52,19 @@ test("reception diagnosis warns on stale/unknown/partial evidence instead of ass
 test("daily endpoint keeps current-day backlog independent of loaded general queue, tenant scoped and without message bodies",async()=>{
  const source=stripTypeScriptTypes(await readFile(new URL("../app/api/atendimento/pendencias/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const access={companyId:"a",actor:{admin:true},session:{companyId:"a"}};
- let calls=0,queueFail=false;
+ let calls=0,extraCalls=0,queueFail=false,accountMode="principal";
  const handle=runInNewContext(source+"\nGET",{
   NextResponse:{json:(body,opts)=>({body,status:opts?.status})},URLSearchParams,Date,
   chatAccess:()=>access,
+  getWhatsAppAccounts:async()=>({ok:true,json:async()=>({accounts:accountMode==="unavailable"?[]:[{channel:"principal",accountNumber:"5511912345678",label:"Comercial"},{channel:"2",accountNumber:"5511912345679",label:"Geral"}],defaultAccountNumber:accountMode==="principal"?"5511912345678":"5511912345679"})}),
+  resolveWhatsAppDefault,confirmedInboxAccounts,chatQueueSummary,
+  channelChatPrefix:(id,channel)=>"extra:"+id+":"+channel+":",
   getOperationalState:async()=>({ok:true,json:async()=>({state:{}})}),
   chatSettings:async id=>{assert.equal(id,"a");return {};},
   chatDb:async id=>{assert.equal(id,"a");return {url:"https://db.fixture",key:"fixture"};},
   chatPrefix:id=>"prefix:"+id+":",tenantHeaders:()=>({}),databaseFetch:async()=>({ok:true,json:async()=>[]}),
   digestDayStart,dailyActionableDigest,loadedChatdeskQueue,
+  listFullVisibleChats:async(id,actor,offset,limit,channel)=>{extraCalls++;assert.equal(id,"a");assert.equal(actor,access.actor);assert.equal(offset,0);assert.equal(limit,50);assert.equal(channel,"2");return {items:[row(phone(1),{channelId:"2"})],hasMore:false};},
   listChats:async(id,actor,offset,limit)=>{calls++;assert.equal(id,"a");assert.equal(actor,access.actor);assert.equal(offset,0);assert.equal(limit,100);if(queueFail)throw Error("indisponível");return {items:[chatQueueSummary(row(phone(1)))],hasMore:true};}
  });
  const valid=await handle({});
@@ -66,6 +72,8 @@ test("daily endpoint keeps current-day backlog independent of loaded general que
  assert.doesNotMatch(JSON.stringify(valid),/Solicitação fictícia|5517999990001/);
  queueFail=true;
  assert.equal((await handle({})).body.queue,null);
+ accountMode="additional";const extra=await handle({});assert.equal(extra.body.queue.waiting,1);assert.equal(extra.body.queue.complete,true);assert.equal(extra.body.queueScope.channel,"2");assert.equal(extra.body.recentConfirmed,true);assert.equal(extraCalls,1);
+ accountMode="unavailable";const missing=await handle({});assert.equal(missing.body.queue,null);assert.equal(missing.body.queueScope,null);assert.equal(missing.body.recentConfirmed,false);assert.equal(missing.body.complete,false);
  access.actor.admin=false;
  assert.equal((await handle({})).status,403);
  assert.equal(calls,2);

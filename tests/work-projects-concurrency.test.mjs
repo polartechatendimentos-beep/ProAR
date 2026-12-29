@@ -24,9 +24,9 @@ function fixture(initial=seed){
   assert.match(init.headers.Prefer,/ignore-duplicates/);
   stored=structuredClone(body.payload);return Response.json([{payload:stored}]);
  };
- const api=runInNewContext(source+"\n({PUT,PATCH,POST})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,workCompositionErrors,workCompositionHouseIds,materialPlanningHistory,mutateWorkRequisition,mutateWorkExternalAccess,commitJsonState,databaseFetch});
+ const api=runInNewContext(source+"\n({GET,PUT,PATCH,POST})",{NextResponse:Response,requirePermission:()=>({ok:true,session:{username:"fixture-admin"}}),sessionCompany:(_session,company)=>company==="test-company"?{ok:true,companyId:company}:{ok:false,status:403,error:"Empresa inválida"},resolveTenantDb:async()=>({url:"https://fixture.invalid",key:"fixture",dedicated:true}),tenantHeaders:()=>({}),estimateWorkMaterials,workCompositionErrors,workCompositionHouseIds,materialPlanningHistory,mutateWorkRequisition,mutateWorkExternalAccess,commitJsonState,databaseFetch});
  const request=body=>({json:async()=>body});
- return {put:body=>api.PUT(request(body)),patch:body=>api.PATCH(request(body)),post:body=>api.POST(request(body)),state:()=>stored,writes:()=>writes};
+ return {summary:()=>api.GET({nextUrl:{searchParams:new URLSearchParams({company:"test-company",summary:"1"})}}),put:body=>api.PUT(request(body)),patch:body=>api.PATCH(request(body)),post:body=>api.POST(request(body)),state:()=>stored,writes:()=>writes};
 }
 test("two simultaneous work updates cannot overwrite the winning revision",async()=>{
  const f=fixture(),body={companyId:"test-company",baseRevision:3};
@@ -115,4 +115,11 @@ test("work requisition must use POST with revision protection and cannot be forg
  assert.equal((await f.put({companyId:"test-company",baseRevision:5,projects:[]})).status,422);
  const rename=await f.put({companyId:"test-company",baseRevision:5,projects:[{...work,name:"Renomeada",materialRequisitions:[]}]});
  assert.equal(rename.status,200);assert.equal(f.state().projects[0].materialRequisitions.length,1);
+});
+
+test("work report projects count comes from actual work state and never exposes external access",async()=>{
+ const f=fixture();const response=await f.summary();assert.equal(response.status,200);assert.deepEqual(await response.json(),{projectCount:1});assert.equal(f.writes(),0);
+ assert.deepEqual(await (await fixture(null).summary()).json(),{projectCount:null});
+ assert.deepEqual(await (await fixture({...seed,projects:[]}).summary()).json(),{projectCount:0});
+ assert.deepEqual(await (await fixture({...seed,projects:[seed.projects[0],seed.projects[0]]}).summary()).json(),{projectCount:null});
 });

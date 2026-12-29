@@ -62,3 +62,9 @@ export function prospectPriority(lead:ProspectLead):{score:number;label:string}{
  const score=(lead.status==="qualificado"?60:20)+(lead.distance<=25?30:lead.distance<=60?20:lead.distance<=120?10:0)+(lead.city!=="Município a conferir"?10:0);
  return {score,label:score>=80?"Alta":score>=50?"Média":"Revisão"};
 }
+
+/** UI equality only. Ignore property insertion order, never omit meaningful lead fields. */
+export function prospectEditorFingerprint(name:string,fields:Omit<ProspectFields,"name">):string {
+ const canonical=(value:unknown):unknown=>Array.isArray(value)?value.map(canonical):value&&typeof value==="object"?Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,canonical(item)])):value;
+ return JSON.stringify(canonical({name,fields}));
+}

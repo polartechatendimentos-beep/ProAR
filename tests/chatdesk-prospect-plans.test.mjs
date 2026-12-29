@@ -1,5 +1,6 @@
+import test from "node:test";
 import assert from "node:assert/strict";
-import {parseProspectFields,parseProspectCommand,applyProspectCommand,prospectPriority,PLAN_LIMIT} from "../lib/chatdesk-prospect-plans.ts";
+import {prospectEditorFingerprint,parseProspectFields,parseProspectCommand,applyProspectCommand,prospectPriority,PLAN_LIMIT} from "../lib/chatdesk-prospect-plans.ts";
 const id="a0000000-0000-4000-8000-000000000001";
 const lead={id:"osm:node:42",name:"Clínica A",city:"Mirassol",distance:12,source:"https://www.openstreetmap.org/node/42",status:"qualificado"};
 const fields={name:"Odontologia",segment:"Clínicas odontológicas",city:"Mirassol - SP",radius:60,service:"PMOC",limit:25,email:true,whatsapp:false,draft:"",leads:[lead]};
@@ -27,3 +28,11 @@ assert.equal(prospectPriority(lead).score,100);
 assert.equal(prospectPriority({...lead,status:"descartado"}).score,0);
 assert.equal(prospectPriority({...lead,status:"revisar",city:"Município a conferir",distance:100}).score,30);
 console.log("Biblioteca de prospecção: validações, edição, exclusão e classificação concluídas.");
+
+test("opening a saved research does not mark it modified due to field insertion order",()=>{
+ const left={segment:"Clínicas",city:"Mirassol - SP",radius:60,service:"PMOC",limit:25,email:true,whatsapp:false,draft:"Teste",leads:[{id:"L1",name:"Empresa fictícia",contact:{email:"x@example.test",status:"review"}}]};
+ const right={...Object.fromEntries(Object.entries(left).reverse()),leads:[{contact:{status:"review",email:"x@example.test"},name:"Empresa fictícia",id:"L1"}]};
+ assert.equal(prospectEditorFingerprint("Pesquisa",left),prospectEditorFingerprint("Pesquisa",right));
+ assert.notEqual(prospectEditorFingerprint("Pesquisa",left),prospectEditorFingerprint("Pesquisa",{...right,draft:"Alterado"}));
+ assert.notEqual(prospectEditorFingerprint("Pesquisa",left),prospectEditorFingerprint("Pesquisa",{...right,leads:[{...right.leads[0],name:"Outra empresa"}]}));
+});

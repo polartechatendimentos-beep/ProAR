@@ -7,6 +7,7 @@ import {ProarModuleTitle} from "@/components/ProarModuleTitle";
 import type { ConversationBottlenecks, DailyActionableDigest } from "../../../lib/daily-actionable-digest";
 import styles from "../workspace.module.css";
 import type { ChatdeskQueueSnapshot } from "@/lib/chatdesk-summary";
+import {formatWhatsAppNumber} from "../useWhatsAppAccounts";
 import { useAttendancePalette } from "../useAttendancePalette";
 
 const dayLabel = (day: string) => day.split("-").reverse().join("/");
@@ -29,7 +30,7 @@ function BottleneckCounts({ heading, counts }: { heading: string; counts: Conver
 export default function DailyPendingDigestPage() {
   const { darkMode } = useAttendancePalette();
   const [refresh, setRefresh] = useState(0);
-  const [data, setData] = useState<(DailyActionableDigest & {queue?:ChatdeskQueueSnapshot|null}) | null>(null);
+  const [data, setData] = useState<(DailyActionableDigest & {queue?:ChatdeskQueueSnapshot|null;queueScope?:{label:string;accountNumber:string;channel:string}|null;recentConfirmed?:boolean}) | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
@@ -44,7 +45,7 @@ export default function DailyPendingDigestPage() {
   }, [refresh]);
 
   const sections = data ? [
-    { heading: "Mensagens novas sem resposta registrada", ...data.conversations, href: "/atendimento", link: "Abrir atendimentos" },
+    ...(data.recentConfirmed?[{ heading: "Mensagens novas sem resposta registrada", ...data.conversations, href: "/atendimento", link: "Abrir atendimentos" }]:[]),
     { heading: "Orçamentos enviados com validade vencida", ...data.quotes, href: "/?tab=orcamento", link: "Abrir orçamentos" },
     { heading: `Visitas de ${dayLabel(data.tomorrow)} sem presença confirmada`, ...data.visits, href: "/?tab=agenda", link: "Abrir agenda" },
   ] : [];
@@ -61,12 +62,14 @@ export default function DailyPendingDigestPage() {
         <p>Dados de {dayLabel(data.today)}, consultados às {timeLabel(data.generatedAt)} (Brasília).</p>
         <section className={styles.digestQueueStatus} aria-label="Fila do WhatsApp — todas as datas">
           <h2>Fila do WhatsApp (todas as datas)</h2>
-          {data.queue ? <><div className={styles.contextStats}><span><b>{data.queue.waiting}</b> aguardando resposta humana</span><span><b>{data.queue.unassigned}</b> sem responsável</span><span><b>{data.queue.total}</b> conversas consultadas</span></div><p>{data.queue.complete?"Contagem equivalente à fila principal de Atendimento.":"Contagem parcial da fila carregada. Há mais conversas a consultar."}</p></>:<p role="status">Não foi possível confirmar a fila geral. Abra o Atendimento para conferir.</p>}
+          {data.queueScope&&<p><strong>{data.queueScope.label}</strong> · {formatWhatsAppNumber(data.queueScope.accountNumber)} · número principal selecionado</p>}
+          {data.queue ? <><div className={styles.contextStats}><span><b>{data.queue.waiting}</b> aguardando resposta humana</span><span><b>{data.queue.unassigned}</b> sem responsável</span><span><b>{data.queue.total}</b> conversas consultadas</span></div><p>{data.queue.complete?"Contagem dos registros autorizados no número principal selecionado.":"Contagem parcial da fila carregada. Há mais conversas a consultar."}</p></>:<p role="status">Não foi possível confirmar os números ou a fila. Abra o Atendimento para conferir.</p>}
           <Link href="/atendimento?canal=whatsapp&fila=aguardando">Abrir fila de espera</Link>
           <p>As pendências abaixo consideram a janela do dia de hoje, não as conversas antigas.</p>
         </section>
-        {!data.complete && <p role="alert">Consulta parcial: o limite de conversas da busca foi atingido. Confira a fila antes de concluir que não há pendências.</p>}
-        {data.bottlenecks && <section aria-label="Gargalos do WhatsApp">
+        {!data.recentConfirmed&&<p role="alert">Não foi possível confirmar a consulta das conversas do dia. Orçamentos e visitas continuam disponíveis.</p>}
+        {data.recentConfirmed&&!data.complete && <p role="alert">Consulta parcial: o limite de conversas da busca foi atingido. Confira a fila antes de concluir que não há pendências.</p>}
+        {data.recentConfirmed&&data.bottlenecks && <section aria-label="Gargalos do WhatsApp">
           <h2>Gargalos do WhatsApp</h2>
           <p>Contagem por conversa na janela de hoje. Uma conversa pode aparecer em mais de uma categoria.</p>
           <BottleneckCounts heading="Clientes" counts={data.bottlenecks.customers} />

@@ -24,6 +24,7 @@ try{
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
   if(url.pathname==="/api/atendimento")return route.fulfill({json:queue});
+  if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"}],defaultAccountNumber:"5511912345678"}});
   // Unknown endpoints are unavailable, not a successful response with an invalid schema.
   return route.fulfill({status:503,json:{error:"Fixture: integration unavailable"}});
@@ -64,6 +65,15 @@ try{
   await page.getByRole("heading",{name:"Ações no sistema",level:1}).waitFor();
   await readable(page.getByText("AÇÕES REAIS NO PROAR",{exact:true}));await readable(page.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
   console.log("AUDIT_ATTENDANCE_CONTRAST_PASS");
+  await page.getByRole("button",{name:"Prospecção IA",exact:true}).click();
+  await page.getByRole("button",{name:"Campanhas",exact:true}).click();
+  await page.getByRole("button",{name:"Transmissões",exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Transmissões",exact:true}).getAttribute("aria-pressed"),"true");
+  console.log("AUDIT_CAMPAIGN_NAV_PASS");
+  await page.goto(base+"/atendimento/pendencias");
+  await page.getByText("Geral fictício",{exact:true}).waitFor();
+  assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);
+  console.log("AUDIT_PENDING_SCOPE_PASS");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-mobile-attendance-failure.png"});console.error("AUDIT_MOBILE_ATTENDANCE_FAILURE",(await page.locator("body").innerText()).slice(0,2300));throw error;}
  await context.close();
 }finally{await browser.close();}

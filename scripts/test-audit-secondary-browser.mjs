@@ -27,6 +27,7 @@ try{
   if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:orders,moduleRecords:modules}}});
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
+  if(url.pathname==="/api/work-projects"&&url.searchParams.get("summary")==="1")return route.fulfill({json:{projectCount:1}});
   if(url.pathname==="/api/technical-base")return route.fulfill({json:{success:true,data:[{id:"MANUAL-FIXTURE",category:"manual",title:"MANUAL FICTÍCIO HOMOLOGADO",notes:"Material sintético para teste."}]}});
   return route.fulfill({json:{}});
  });
@@ -81,6 +82,10 @@ try{
   console.log("AUDIT_PMOC_EMPTY_PASS");
   await navigate("Relatórios");
   await readable(".report-card-head>b");
+  const workCard=page.locator(".report-card").filter({has:page.getByRole("heading",{name:"Obras",exact:true})});
+  await workCard.getByText("Quantidade de obras cadastradas, sem filtros deste relatório.",{exact:false}).waitFor();
+  assert.equal(await workCard.locator(".report-card-head>b").innerText(),"1");
+  console.log("AUDIT_WORK_REPORT_COUNT_PASS");
   console.log("AUDIT_REPORT_BADGE_PASS");
   await navigate("Funcionários");
   await page.getByRole("button",{name:"Editar ficha",exact:true}).first().click();
