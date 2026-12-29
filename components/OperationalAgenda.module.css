@@ -829,3 +829,25 @@
  :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .technicianMetrics [data-proar-tone="rose"]{color:#9f1239;background:#ffe4e6}
  :global(html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"])) .technicianAvailability [data-proar-tone="emerald"]{color:#166534;background:#dcfce7}
 }
+
+/* Audit of daily/list cards: header was being auto-placed in the narrow time
+   column. Explicit grid areas prevent the name from splitting mid-word. */
+@media(min-width:701px){
+ .agenda.agenda .list .event:not(.compact){
+  display:grid!important;grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr)!important;
+  grid-template-areas:"customer time" "identity identity" "meta meta";align-items:start!important;
+  gap:8px 12px!important;
+ }
+ .agenda.agenda .list .event:not(.compact) .customerHeader{grid-area:customer;min-width:0;max-width:none!important}
+ .agenda.agenda .list .event:not(.compact) .eventTime{grid-area:time;justify-content:flex-end}
+ .agenda.agenda .list .event:not(.compact) .eventIdentity{grid-area:identity}
+ .agenda.agenda .list .event:not(.compact) .eventMeta{grid-area:meta;display:flex!important;flex-wrap:wrap;justify-content:flex-start;gap:8px}
+ .agenda.agenda .list .event:not(.compact) .customerHeading{flex:1;min-width:0}
+ .agenda.agenda .list .event:not(.compact) .customerHeading .eventClient{overflow-wrap:break-word;word-break:normal}
+}
+.agenda.agenda .tvCard .tvLocation{font-size:clamp(12px,1.05vw,17px)!important;line-height:1.25;font-weight:650;white-space:normal;overflow-wrap:break-word}
+@media screen and (forced-colors:none){
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .dateBadge{background:#17485c!important;color:#e1f5ff!important;border:1px solid #3684a3}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .dateBadge :is(b,span){color:#e1f5ff!important}
+ :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvLocation{color:#bde6f3!important}
+}

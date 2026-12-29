@@ -21,6 +21,7 @@ import "./proar-operation-colors.css";
 import "./proar-client-names.css";
 import "./proar-quick-guide.css";
 import "./operational-layout-standard.css";
+import "./audit-detail-corrections.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 import { GlobalProarAssistant } from "@/components/GlobalProarAssistant";
