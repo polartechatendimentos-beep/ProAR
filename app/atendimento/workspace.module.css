@@ -2127,3 +2127,8 @@
 .workspace .composer .composeUtility :global(.chat-reply-ai) section,.workspace .composer .composeUtility :global(.chat-reply-ai)>p{flex:1 1 100%;margin:3px 0}
 .workspace .composer .composeUtility :global(.chat-reply-ai-controls)>:global(.chat-reply-ai-toolbar){padding:6px 0}
 @media(max-width:760px){.workspace .composer .composeUtility>details>summary,.workspace .composer .composeUtility .composerTools>details>summary,.workspace .composer .composeUtility :global(.chat-reply-ai-controls)>summary{min-height:44px}}
+
+/* Keep Administration accessible on short screens, disambiguate long labels. */
+.workspace .inboxRailMenuPanel{position:fixed;inset-block-start:auto;inset-block-end:max(10px,env(safe-area-inset-bottom));inset-inline-start:calc(var(--inbox-rail-width) + 5px);box-sizing:border-box;inline-size:min(248px,calc(100vw - var(--inbox-rail-width) - 15px));min-inline-size:0;max-inline-size:none;max-block-size:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain}
+.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand]{min-width:0;white-space:normal;overflow-wrap:normal;line-height:1.35}
+@media(max-width:760px){.workspace .inboxRailMenuPanel :is(a,button)[data-proar-brand]{min-height:44px}}

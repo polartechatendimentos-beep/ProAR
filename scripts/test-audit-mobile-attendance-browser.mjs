@@ -226,6 +226,29 @@ try{
     assert.ok(await send.isDisabled(),"Nenhuma mensagem fictícia deve ser enviada");
   }
   console.log("AUDIT_PRIMARY_COMPOSER_PASS");
+  const adminMenu=page.locator('summary[aria-label="Administração"]');
+  await adminMenu.click();
+  const nav=page.getByRole("navigation",{name:"Ferramentas administrativas",exact:true});
+  await nav.waitFor();
+  const adminBounds=await nav.boundingBox();
+  assert.ok(adminBounds.width>=230&&adminBounds.x+adminBounds.width<=1366&&adminBounds.y>=0&&adminBounds.y+adminBounds.height<=900);
+  const connectionButton=nav.getByRole("button",{name:"Conexão WhatsApp",exact:true});
+  const accountsButton=nav.getByRole("button",{name:"Contas de WhatsApp",exact:true});
+  assert.notEqual(await connectionButton.locator("svg").getAttribute("class"),await accountsButton.locator("svg").getAttribute("class"));
+  await adminMenu.press("Escape");
+  await nav.waitFor({state:"hidden"});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base+"/atendimento");
+  await adminMenu.waitFor();
+  await adminMenu.click();
+  await nav.waitFor();
+  const mobileAdminBounds=await nav.boundingBox();
+  assert.ok(mobileAdminBounds.x>=0&&mobileAdminBounds.y>=0&&mobileAdminBounds.x+mobileAdminBounds.width<=390&&mobileAdminBounds.y+mobileAdminBounds.height<=844);
+  await adminMenu.press("Escape");
+  await nav.waitFor({state:"hidden"});
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_ADMIN_MENU_PASS");
+
 
  await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
