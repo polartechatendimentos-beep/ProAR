@@ -8,7 +8,7 @@ const example={client:"Prefeitura fictícia",unit:"UBS FICTÍCIA",customerHistor
 const orders=[{...example,id:"#OS-TESTE-1"},{...example,id:"#OS-TESTE-2",unit:"GABINETE FICTÍCIO",time:"09:00"},{...example,id:"#OS-TESTE-3",customerHistoryGroup:"2",unit:"UNIDADE NÃO VINCULADA",time:"10:00"}];
 const auth={authenticated:true,companyId,username:"fixture",displayName:"Operador fictício",role:"Administrador",permissions:["*"]};
 const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[]}};
-const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),offlineAccessUntil:new Date(Date.now()+3600000).toISOString()};
+const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),notice:"Fixture local",offlineAccessUntil:Date.now()+3600000};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -20,12 +20,16 @@ try{
   if(!url.pathname.startsWith("/api/"))return route.continue();
   if(req.method()!=="GET")return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
+  // An invalid successful response from an auxiliary service must not crash the whole Mobile.
+  if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
   if(url.pathname==="/api/atendimento")return route.fulfill({json:queue});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"}],defaultAccountNumber:"5511912345678"}});
-  return route.fulfill({json:{}});
+  // Unknown endpoints are unavailable, not a successful response with an invalid schema.
+  return route.fulfill({status:503,json:{error:"Fixture: integration unavailable"}});
  });
  const page=await context.newPage();
+ page.on("pageerror",error=>console.error("AUDIT_BROWSER_PAGE_ERROR",error.stack||error.message));
  async function readable(loc){
   const ratio=await loc.evaluate(el=>{
    const cvs=document.createElement("canvas");cvs.width=cvs.height=1;const ctx=cvs.getContext("2d");
