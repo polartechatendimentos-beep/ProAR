@@ -7,6 +7,8 @@ import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
 import {additionalWhatsAppChannels} from "@/lib/whatsapp-channel-identity";
 import {databaseFetch} from "@/lib/supabase-rest";
 import {tenantHeaders} from "@/lib/tenant-rest";
+import {readChannelProfile} from "@/lib/whatsapp-channel-profile-store";
+import {additionalPilotStatus,type AdditionalPilotStatus} from "@/lib/proar-ia-channel-readiness";
 import {commitJsonState} from "@/lib/state-commit";
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -21,22 +23,29 @@ async function labels(companyId:string){
  if(previous&&(previous.companyId!==companyId||!Number.isSafeInteger(previous.revision)||!previous.names||typeof previous.names!=="object"))throw Error("Rótulos inválidos.");
  return {db,id,previous};
 }
-async function realAccounts(companyId:string){
+async function realAccounts(companyId:string,includePilot=false){
  await assertActiveWhatsAppCompany(companyId);
  const principal=(await evolutionConnection(companyId))?.config;
  const channels=["principal",...additionalWhatsAppChannels] as const;
  const accounts=await Promise.all(channels.map(async channel=>{
    const config=channel==="principal"?principal:extraEvolutionConfig(companyId,channel);
    const origin=config?await verifiedWhatsAppOrigin(config,channel):undefined;
-   return {channel,accountNumber:origin?.accountNumber};
+   let pilotStatus:AdditionalPilotStatus|undefined;
+   if(includePilot&&channel!=="principal"&&origin?.accountNumber){
+    const enabled=process.env.PROAR_EVOLUTION_ADDITIONAL_AUTOMATION_ENABLED==="true";
+    if(!enabled)pilotStatus="server_disabled";
+    else try{pilotStatus=additionalPilotStatus(enabled,origin,await readChannelProfile(companyId,channel));}
+    catch{pilotStatus="unknown";}
+   }
+   return {channel,accountNumber:origin?.accountNumber,pilotStatus};
  }));
  const duplicates=new Set(accounts.filter(a=>a.accountNumber&&accounts.filter(b=>b.accountNumber===a.accountNumber).length>1).map(a=>a.accountNumber));
- return accounts.map(a=>({channel:a.channel,accountNumber:duplicates.has(a.accountNumber)?undefined:a.accountNumber,conflict:duplicates.has(a.accountNumber)}));
+ return accounts.map(a=>({channel:a.channel,accountNumber:duplicates.has(a.accountNumber)?undefined:a.accountNumber,conflict:duplicates.has(a.accountNumber),pilotStatus:duplicates.has(a.accountNumber)?undefined:a.pilotStatus}));
 }
 export async function GET(request:NextRequest){
  const access=chatAccess(request);if(!access)return reply({error:"Acesso negado."},403);
  try{
-  const [accounts,stored]=await Promise.all([realAccounts(access.companyId),labels(access.companyId)]);
+  const [accounts,stored]=await Promise.all([realAccounts(access.companyId,access.actor.admin),labels(access.companyId)]);
   return reply({accounts:accounts.map(a=>({...a,label:a.accountNumber?stored.previous?.names[a.accountNumber]:undefined})),defaultAccountNumber:stored.previous?.defaultAccountNumber});
  }catch{return reply({error:"Não foi possível confirmar os números."},503);}
 }

@@ -25,7 +25,8 @@ try{
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
   if(url.pathname==="/api/atendimento")return route.fulfill({json:queue});
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
-  if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"}],defaultAccountNumber:"5511912345678"}});
+  if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
+  if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
   // Unknown endpoints are unavailable, not a successful response with an invalid schema.
   return route.fulfill({status:503,json:{error:"Fixture: integration unavailable"}});
  });
@@ -70,6 +71,14 @@ try{
   await page.getByRole("button",{name:"Transmissões",exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Transmissões",exact:true}).getAttribute("aria-pressed"),"true");
   console.log("AUDIT_CAMPAIGN_NAV_PASS");
+  await page.getByRole("button",{name:"Automações",exact:true}).click();
+  await page.getByRole("button",{name:"Assistente da empresa",exact:true}).click();
+  const readiness=page.getByRole("region",{name:"ProAR IA por número"});
+  const secondary=readiness.locator("article").filter({hasText:"Geral secundário fictício"});
+  await secondary.waitFor();
+  assert.match(await secondary.innerText(),/piloto deste canal ainda não está liberado/i);
+  await page.getByRole("region",{name:"Serviços permitidos à IA"}).getByText(/1 serviço\(s\) disponíveis no catálogo com preço elegível; 0 selecionado\(s\) para a IA/).waitFor();
+  console.log("AUDIT_IA_READINESS_PASS");
   await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);

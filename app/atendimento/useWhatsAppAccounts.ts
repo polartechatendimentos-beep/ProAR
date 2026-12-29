@@ -1,7 +1,8 @@
 "use client";
 import {useEffect,useState} from "react";
 import type {InboxWhatsAppChannel} from "@/lib/whatsapp-multi-inbox";
-type Account={channel:InboxWhatsAppChannel;accountNumber?:string;conflict?:boolean;label?:string};
+import type {AdditionalPilotStatus} from "@/lib/proar-ia-channel-readiness";
+type Account={channel:InboxWhatsAppChannel;accountNumber?:string;conflict?:boolean;label?:string;pilotStatus?:AdditionalPilotStatus};
 export function useWhatsAppAccounts(companyId:string){
  const [version,bump]=useState(0);
  const [state,setState]=useState<{companyId:string;accounts:Account[];defaultAccountNumber?:string;available?:boolean}>({companyId:"",accounts:[]});

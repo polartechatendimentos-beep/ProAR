@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {attendanceSupervision} from "../lib/proar-attendance-supervision.ts";
-import {iaChannelReadiness} from "../lib/proar-ia-channel-readiness.ts";
+import {iaChannelReadiness,additionalPilotStatus} from "../lib/proar-ia-channel-readiness.ts";
 const companyId="SIM",account="5517999990000",origin={channel:"principal",instance:"fixture",accountNumber:account},at="2026-12-26T20:00:00Z";
 const inbound={id:"in",direction:"in",text:"Meu ar não gela",at,origin};
 const reply={id:"local:in",direction:"out",actor:"local-assistant",status:"accepted",text:"Entendi. Está saindo ar normalmente?",at,origin};
@@ -67,4 +67,23 @@ test("duplicated account numbers or connection conflicts never appear ready for 
  const rows=iaChannelReadiness(companyId,accounts,true,config);
  assert.deepEqual(rows.map(r=>r.state),["conflict","conflict","conflict","unverified"]);
  assert.ok(rows.every(r=>!r.number&&!r.prices&&!r.booking));
+});
+
+test("status do piloto de outro número é consultivo e vinculado à origem real",()=>{
+ const origin={channel:"2",accountNumber:"551721222806",instance:"fixture-extra"};
+ const profile={channelId:"2",name:"Geral",department:"Geral",revision:4,assistantPilot:{accountNumber:origin.accountNumber,instance:origin.instance,activatedAt:at}};
+ assert.equal(additionalPilotStatus(false,origin,profile),"server_disabled");
+ assert.equal(additionalPilotStatus(true,origin,undefined),"unknown");
+ assert.equal(additionalPilotStatus(true,origin,{...profile,assistantPilot:undefined}),"not_configured");
+ assert.equal(additionalPilotStatus(true,{...origin,instance:"different"},profile),"account_changed");
+ assert.equal(additionalPilotStatus(true,origin,profile),"configured");
+ const config={companyId,botEnabled:true,botActivatedAt:at,botTestPhone:"5517999994444",autonomous:{enabled:true,bookingEnabled:true,serviceIds:["S1"]}};
+ const accounts=[{channel:"2",accountNumber:origin.accountNumber,label:"Geral",pilotStatus:"configured"}];
+ const pilot=iaChannelReadiness(companyId,accounts,true,config)[1];
+ assert.equal(pilot.state,"pilot");assert.equal(pilot.booking,true);assert.match(pilot.description,/limitado ao contato de teste/);
+ assert.equal(iaChannelReadiness(companyId,accounts,true,{...config,botTestPhone:""})[1].state,"assisted");
+ for(const pilotStatus of ["server_disabled","unknown","not_configured","account_changed"]){
+  assert.equal(iaChannelReadiness(companyId,[{...accounts[0],pilotStatus}],true,config)[1].state,"assisted");
+ }
+ assert.equal(iaChannelReadiness(companyId,[...accounts,{channel:"principal",accountNumber:origin.accountNumber}],true,config)[1].state,"conflict");
 });
