@@ -116,3 +116,6 @@
  .app-shell.proar-full-system .employee-table :is(th,td):last-child{width:110px!important}
  .app-shell.proar-full-system .employee-table .record-actions{display:flex!important;flex-wrap:wrap;gap:3px!important}
 }
+
+html body .modal-layer .employee-create-password-error{display:block!important;color:#9f1239!important;background:#fff1f2!important;padding:6px 8px!important;border-radius:6px;font-size:12px!important;line-height:1.4}
+html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .modal-layer .employee-create-password-error{color:#fecdd3!important;background:#4c0519!important}
