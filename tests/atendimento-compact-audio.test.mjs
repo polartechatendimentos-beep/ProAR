@@ -18,7 +18,12 @@ test("compact conversation keeps customer review and system actions accessible",
  assert.match(view,/<InboundCustomerBadge compact/);
  assert.match(badge,/<details/);
  assert.match(view,/nestedTools/);
- assert.match(view,/outer\.open=true;panel\.open=true/);
+ // The action now opens the dedicated drawer, rather than expanding
+ // the old inline parent details and pushing the composer away.
+ assert.match(view,/setShowCustomer\(false\);setShowActions\(true\);const panel=document\.getElementById\("proar-ia-erp-"\+channel\)/);
+ assert.match(view,/if\(panel\)\{panel\.open=true;\}/);
+ assert.match(view,/hidden=\{!showCustomer&&!showActions\}/);
+ assert.match(view,/Fechar contexto da conversa/);
  assert.match(view,/Ações no ERP/);
  assert.match(view,/Marcar respondida/);
 });
