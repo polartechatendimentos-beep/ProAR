@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCheck2, FileClock, FileText, Landmark, ReceiptText, RefreshCw, Settings, ShieldCheck } from "lucide-react";
 import { fiscalReviewState } from "@/lib/operational-review-queue";
-import { fiscalCorrection, fiscalPreflight } from "@/lib/fiscal-preflight";
+import { fiscalCorrection, fiscalOrderAmount, fiscalPreflight } from "@/lib/fiscal-preflight";
+import { orderBillingReconciliation } from "@/lib/order-billing-reconciliation";
 import type { FiscalValidationIssue } from "@/lib/fiscal-validation";
 import { notifyError, notifySuccess } from "@/lib/ui-feedback";
 
@@ -47,7 +48,19 @@ export function FiscalWorkspace({
       if(!response.ok)throw new Error();
       const data=await response.json();
       if(!Array.isArray(data?.state?.customers))throw new Error();
-      const result=fiscalPreflight(kind==="NFS-e"?"NFSE":kind==="NFC-e"?"NFCE":"NFE",item,data.state.customers,modules.Produtos??[],config);
+      const source=kind==="NFS-e"?data.state.serviceOrders:data.state.moduleRecords?.Vendas;
+      if(!Array.isArray(source))throw new Error();
+      const matches=source.filter((row:FiscalRecord)=>String(row.id)===id);
+      if(matches.length!==1)throw new Error();
+      const fresh=matches[0];
+      const result=fiscalPreflight(kind==="NFS-e"?"NFSE":kind==="NFC-e"?"NFCE":"NFE",fresh,data.state.customers,data.state.moduleRecords?.Produtos??[],config);
+      if(kind==="NFS-e"){
+        const billing=orderBillingReconciliation([fresh],data.state.moduleRecords??{}).rows[0];
+        if(billing?.state==="review"&&billing.reasons.length){
+          result.issues.push({field:"service.billing",code:"NFSE_BILLING_REVIEW",message:billing.reasons.join(" "),severity:"error"});
+          result.errors++;result.valid=false;
+        }
+      }
       setReview({kind,id,issues:result.issues});
     }catch{
       setReview({kind,id,error:"Não foi possível verificar os cadastros. Confira sua sessão e tente novamente. Nada foi transmitido."});
@@ -86,6 +99,7 @@ export function FiscalWorkspace({
   const certificateOk=config?.certificate?.status==="Válido";
 
   const nfseReview=serviceOrders.map(item=>({item,state:fiscalReviewState(item,fiscalRecords)}));
+  const billingByOrder=useMemo(()=>new Map(orderBillingReconciliation(serviceOrders,modules).rows.map(row=>[row.id,row])),[serviceOrders,modules]);
   const nfseCandidates=nfseReview.filter(({state})=>state==="pending").map(({item})=>item);
   const nfseBlocked=nfseReview.filter(({state})=>state==="review"||state==="processing");
   const pending=nfseCandidates.length+nfseBlocked.length;
@@ -146,7 +160,7 @@ export function FiscalWorkspace({
           </>}
         </div>
       </section>}
-      {candidateRows.length?<div className="table-wrap"><table><thead><tr><th>ORIGEM</th><th>CLIENTE</th><th>DESCRIÇÃO</th><th>VALOR</th><th>SITUAÇÃO</th></tr></thead><tbody>{candidateRows.map(item=><tr key={item.id}><td><b>{item.id}</b></td><td>{item.client||"—"}</td><td>{item.service||item.name||item.description||"—"}</td><td>{Number(item.total??item.value??0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</td><td><button type="button" className="outline-btn" disabled={!config||loading||reviewing} aria-label={`Validar ${tab} de ${item.id}`} onClick={()=>void reviewCandidate(tab,item)}><FileCheck2 size={14}/> Validar {tab}</button></td></tr>)}</tbody></table></div>:<div className="fiscal-empty"><CheckCircle2 size={24}/><b>Nenhum documento elegível nesta fila.</b><span>Novas operações elegíveis aparecerão automaticamente aqui. Registros com situação incerta devem ser revisados separadamente.</span></div>}
+      {candidateRows.length?<div className="table-wrap"><table><thead><tr><th>ORIGEM</th><th>CLIENTE</th><th>DESCRIÇÃO</th><th>VALOR</th><th>SITUAÇÃO</th></tr></thead><tbody>{candidateRows.map(item=>{const amount=tab==="NFS-e"?fiscalOrderAmount(item):null;const billing=tab==="NFS-e"?billingByOrder.get(String(item.id)):undefined;const format=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});return <tr key={item.id}><td><b>{item.id}</b></td><td>{item.client||"—"}</td><td>{item.service||item.name||item.description||"—"}</td><td>{amount?amount.value===null?<><strong className="fiscal-amount-review">Valor a conferir</strong><small className="fiscal-amount-reason">{amount.issue}</small>{billing?.finValue!=null&&billing.financeIds.length>0&&<small className="fiscal-amount-reason">Título vinculado: {format(billing.finValue/100)} (referência, não valor fiscal)</small>}</>:<>{format(amount.value)}{billing?.state==="review"&&<small className="fiscal-amount-reason">Conciliação pendente</small>}</>:format(Number(item.total??item.value??0))}</td><td><button type="button" className="outline-btn" disabled={!config||loading||reviewing} aria-label={`Validar ${tab} de ${item.id}`} onClick={()=>void reviewCandidate(tab,item)}><FileCheck2 size={14}/> Validar {tab}</button></td></tr>;})}</tbody></table></div>:<div className="fiscal-empty"><CheckCircle2 size={24}/><b>Nenhum documento elegível nesta fila.</b><span>Novas operações elegíveis aparecerão automaticamente aqui. Registros com situação incerta devem ser revisados separadamente.</span></div>}
       {tab==="NFS-e"&&nfseBlocked.length>0&&<section className="fiscal-flow-note" aria-label="OS com situação fiscal a conferir"><AlertTriangle size={19}/><div><h4>{nfseBlocked.length} OS precisam de conferência do estado fiscal</h4><p>Não repetir emissão sem confirmar o documento anterior, ou o motivo de ausência de cobrança.</p><ul>{nfseBlocked.map(({item,state})=><li key={item.id}><b>{item.id}</b> · {state==="processing"?"Aguardando processamento/contingência":"Revisar documento, situação ou motivo de ausência de cobrança"}</li>)}</ul></div></section>}
       <div className="fiscal-flow-note"><ShieldCheck size={17}/><span><b>Fluxo protegido</b><small>Pré-validar → Transmitir → Processando/Autorizada/Rejeitada → armazenar XML, protocolo e representação fiscal.</small></span></div>
     </div>}
