@@ -103,3 +103,19 @@
  .app-shell.proar-full-system .catalog-directory .catalog-directory-table .record-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;min-width:0}
  .app-shell.proar-full-system .catalog-directory .catalog-directory-table .record-actions button{width:100%!important;min-width:0!important;height:30px!important;min-height:30px!important;padding:3px!important}
 }
+
+/* Employee tabs remain fully discoverable; activity cards occupy only their content. */
+.app-shell.proar-full-system .employee-tabs{flex-wrap:wrap!important;overflow:visible!important}
+.app-shell.proar-full-system .employee-tabs button{min-height:34px!important;font-size:12px!important;white-space:normal!important}
+.app-shell.proar-full-system .activity-center .activity-entry{min-height:0!important;height:auto!important;align-items:start!important;padding:9px 11px!important}
+.app-shell.proar-full-system .activity-center .activity-main{min-height:0!important;gap:3px!important}
+.app-shell.proar-full-system .activity-center .activity-main footer{min-height:0!important;margin:3px 0 0!important;padding:0!important}
+@media(min-width:1000px){
+ .app-shell.proar-full-system .employee-table .table-wrap table{min-width:0!important;width:100%!important;table-layout:fixed}
+ .app-shell.proar-full-system .employee-table :is(th,td){white-space:normal!important;overflow-wrap:anywhere;min-width:0!important;padding:6px!important}
+ .app-shell.proar-full-system .employee-table :is(th,td):last-child{width:110px!important}
+ .app-shell.proar-full-system .employee-table .record-actions{display:flex!important;flex-wrap:wrap;gap:3px!important}
+}
+
+html body .modal-layer .employee-create-password-error{display:block!important;color:#9f1239!important;background:#fff1f2!important;padding:6px 8px!important;border-radius:6px;font-size:12px!important;line-height:1.4}
+html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .modal-layer .employee-create-password-error{color:#fecdd3!important;background:#4c0519!important}

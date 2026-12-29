@@ -9,7 +9,7 @@ const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Ativo"}]};
+const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
 const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial"]};
 const browser=await chromium.launch({headless:true});
@@ -32,6 +32,7 @@ try{
   return route.fulfill({json:{}});
  });
  const page=await context.newPage();
+ page.on("dialog",d=>d.accept());
  async function navigate(name){
   const nav=page.getByRole("navigation",{name:"Módulos do ProAR completo"});
   const button=nav.getByRole("button",{name,exact:true});
@@ -88,10 +89,51 @@ try{
   console.log("AUDIT_WORK_REPORT_COUNT_PASS");
   console.log("AUDIT_REPORT_BADGE_PASS");
   await navigate("Funcionários");
-  await page.getByRole("button",{name:"Editar ficha",exact:true}).first().click();
+  const staff=page.getByRole("row").filter({hasText:"TÉCNICO FICTÍCIO"});
+  assert.equal(await staff.locator(".workflow-status").getAttribute("data-proar-tone"),"amber");
+  await staff.getByRole("button",{name:"Editar ficha",exact:true}).click();
   await page.getByRole("button",{name:"Assinatura padrão",exact:true}).click();
   await readable(".employee-signature h3");await readable(".employee-signature p");
   console.log("AUDIT_EMPLOYEE_SIGNATURE_PASS");
+  await page.getByRole("button",{name:"Comissões & Histórico",exact:true}).click();
+  await page.getByText("OS VINCULADAS",{exact:true}).waitFor();
+  const tabs=page.locator(".employee-tabs");
+  assert.ok(await tabs.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"Abas da ficha extrapolam a largura");
+  await page.getByRole("button",{name:"Equipe",exact:true}).click();
+  await page.getByRole("button",{name:"Novo funcionário",exact:true}).click();
+  await page.getByText("Cadastro integrado de funcionários",{exact:true}).waitFor();
+  const password=page.getByPlaceholder("Crie uma senha segura",{exact:true});
+  const employeeName=page.getByLabel("Nome completo do funcionário",{exact:true});
+  const employeeUser=page.getByLabel("Nome de utilizador",{exact:true});
+  // Exercise the same native keyboard events used by the operator.
+  await employeeName.click();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute("placeholder")==="Nome completo");
+  await employeeName.pressSequentially("Pessoa Ficticia",{delay:45});
+  await employeeUser.click();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute("placeholder")==="Ex.: tiago.viana");
+  await employeeUser.pressSequentially("pessoa.ficticia",{delay:45});
+  assert.equal(await employeeName.inputValue(),"Pessoa Ficticia");
+  assert.equal(await employeeUser.inputValue(),"pessoa.ficticia");
+  const saveEmployee=page.getByRole("button",{name:"Salvar registro",exact:true});
+  await password.click();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute("placeholder")==="Crie uma senha segura");
+  await password.pressSequentially("abc123",{delay:45});
+  assert.equal(await password.inputValue(),"abc123");
+  await page.waitForFunction(()=>document.querySelector('input[placeholder="Crie uma senha segura"]')?.getAttribute("aria-invalid")==="true");
+  assert.ok(await saveEmployee.isDisabled(),"Senha fraca deve impedir gravação");
+  await page.getByRole("alert").filter({hasText:/A nova senha precisa conter/}).waitFor();
+  await password.click();
+  await password.press("Control+A");
+  await password.press("Backspace");
+  await password.pressSequentially("Tecnico12345",{delay:45});
+  assert.equal(await password.inputValue(),"Tecnico12345");
+  await page.waitForFunction(()=>document.querySelector('input[placeholder="Crie uma senha segura"]')?.getAttribute("aria-invalid")==="false");
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll(".modal-actions button")).some(button=>button.textContent.includes("Salvar registro")&&!button.disabled));
+  assert.equal(await employeeName.inputValue(),"Pessoa Ficticia");
+  assert.equal(await employeeUser.inputValue(),"pessoa.ficticia");
+  assert.ok(await saveEmployee.isEnabled(),"Senha válida e campos preenchidos devem permitir gravação");
+  await page.getByRole("button",{name:"Cancelar",exact:true}).click();
+  console.log("AUDIT_EMPLOYEE_FORM_PASS");
   await navigate("Diagnósticos");await readable(".diag-kpis article small");await readable(".diag-kpis article strong");
   console.log("AUDIT_DIAGNOSTICS_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");

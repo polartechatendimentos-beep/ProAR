@@ -9,3 +9,8 @@ test('atalhos não concedem permissão nem ultrapassam o plano contratado',()=>{
  const analyst={role:'Consulta',permissions:['Licitações']};assert.equal(canNavigateModule(moduleFromSearch('?tab=contratos'),analyst,['Licitações']),true);assert.equal(canNavigateModule(moduleFromSearch('?tab=financeiro'),analyst,['Financeiro']),false);assert.equal(canNavigateModule('Licitações',analyst,['Clientes']),false);
  assert.equal(canNavigateModule('Fiscal',{role:'Financeiro',permissions:['fiscal.consultar']},['Fiscal']),true);
 });
+
+test('um atalho interno de obras não vaza para outro módulo',()=>{
+ assert.equal(moduleNavigationUrl('https://polartech.proar.online/?tab=obras#obra-materiais','Funcionários'),'/?tab=funcionarios');
+ assert.equal(moduleNavigationUrl('https://polartech.proar.online/?tab=obras#obra-materiais','Obras'),'/?tab=obras#obra-materiais');
+});
