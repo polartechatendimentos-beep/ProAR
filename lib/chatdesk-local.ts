@@ -734,6 +734,8 @@ export function localOrderDraft(chat: ChatConversation) {
   return { client: chat.name, phone: chat.phone, sector: chat.sector, symptoms: chat.messages.filter(message => message.direction === "in").slice(-5).map(message => message.text).join("\n").slice(0, 2500), notes: "Rascunho de solicitação. Confirmar cliente, equipamento, local e agenda antes de abrir a OS. Nenhum diagnóstico ou peça foi confirmado." };
 }
 export function canReadChat(actor: ChatActor, chat: ChatConversation) { return actor.admin || actor.sectors.includes(chat.sector); }
+/** Queue choices follow the same read scope as the server, never a transfer destination. */
+export function visibleChatSectors(actor: Pick<ChatActor,"admin"|"sectors">): ChatSector[] { return chatSectors.filter(sector=>actor.admin||actor.sectors.includes(sector)); }
 export class ChatPendingChanged extends Error {}
 export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, nowMs: number) {
   return (actor.admin || (actor.sectors.includes(chat.sector) && actor.writeSectors.includes(chat.sector)))

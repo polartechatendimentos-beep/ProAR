@@ -33,7 +33,7 @@ try{
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
    if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
    if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
-   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -144,6 +144,13 @@ try{
   const todayDay=new Date().toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"});
   await log.getByText(oldDay,{exact:true}).waitFor();
   await log.getByText(todayDay,{exact:true}).waitFor();
+  const department=page.getByRole("combobox",{name:"Filtrar setor deste número",exact:true});
+  await department.selectOption("Financeiro");
+  await page.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
+  await department.selectOption("Geral");
+  await page.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  assert.equal(await department.getByRole("option",{name:"Comercial",exact:true}).count(),0);
+  console.log("AUDIT_ATTENDANCE_SECTOR_PASS");
   console.log("AUDIT_ATTENDANCE_PARITY_PASS");
   await page.getByRole("button",{name:"Grupos",exact:true}).click();
   const groupPanel=page.getByRole("region",{name:"Grupos de WhatsApp",exact:true});

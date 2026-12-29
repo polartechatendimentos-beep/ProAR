@@ -5,7 +5,7 @@ import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
 import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats,chatSettings} from "@/lib/chatdesk-store";
-import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered} from "@/lib/chatdesk-local";
+import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered,visibleChatSectors} from "@/lib/chatdesk-local";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig,extraConnectionState,provisionExtraConnection} from "@/lib/evolution-extra-channel";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
@@ -63,7 +63,7 @@ export async function GET(request:NextRequest,context:Context){
     const offset=Number(request.nextUrl.searchParams.get("offset")||0);
     if(!Number.isSafeInteger(offset)||offset<0||offset>100000)return reply({error:"Página inválida."},400);
     const queue=await listFullVisibleChats(access.companyId,access.actor,offset,50,channel);
-    return reply({...queue,items:await directoryNamesForVisibleChats(access,queue.items.map(chatQueueSummary))});
+    return reply({...queue,visibleSectors:visibleChatSectors(access.actor),items:await directoryNamesForVisibleChats(access,queue.items.map(chatQueueSummary))});
   }catch{return reply({error:"Não foi possível consultar este canal de WhatsApp."},503);}
 }
 export async function POST(request:NextRequest,context:Context){
