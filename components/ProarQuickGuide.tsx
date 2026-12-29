@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import {createPortal} from "react-dom";
+import {useHeaderToolDock} from "./useHeaderToolDock";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ArrowRight, CircleHelp, X } from "lucide-react";
 
@@ -79,12 +81,14 @@ export function ProarQuickGuide() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
+  const headerDock=useHeaderToolDock("proar-header-guide-dock");
   const guide = getGuide(pathname, searchParams.get("tab") ?? "dashboard");
 
   if (!guide) return null;
 
+  const trigger=<button type="button" className={headerDock?"header-tool-button proar-context-tool":"proar-quick-guide__trigger"} onClick={()=>setOpen(value=>!value)} aria-label={open?"Fechar guia":"Como fazer?"} title={open?"Fechar guia":"Como fazer?"} aria-expanded={open} aria-controls="proar-quick-guide-panel">{open?<X size={18}/>:<CircleHelp size={19}/>} {!headerDock&&<><span>{open?"Fechar guia":"Como fazer?"}</span>{!open&&<ArrowRight size={15} aria-hidden="true"/>}</>}</button>;
   return (
-    <aside className="proar-quick-guide" aria-label="Ajuda rápida desta tela">
+    <>{headerDock?createPortal(trigger,headerDock):null}<aside className={`proar-quick-guide${headerDock?" proar-quick-guide--docked":""}`} aria-label="Ajuda rápida desta tela">
       {open && (
         <section id="proar-quick-guide-panel" className="proar-quick-guide__panel" aria-labelledby="proar-quick-guide-title">
           <header className="proar-quick-guide__header">
@@ -111,17 +115,7 @@ export function ProarQuickGuide() {
           <footer>Você pode fechar este guia a qualquer momento.</footer>
         </section>
       )}
-      <button
-        type="button"
-        className="proar-quick-guide__trigger"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-controls="proar-quick-guide-panel"
-      >
-        {open ? <X size={18} aria-hidden="true" /> : <CircleHelp size={19} aria-hidden="true" />}
-        <span>{open ? "Fechar guia" : "Como fazer?"}</span>
-        {!open && <ArrowRight size={15} aria-hidden="true" />}
-      </button>
-    </aside>
+      {!headerDock&&trigger}
+    </aside></>
   );
 }

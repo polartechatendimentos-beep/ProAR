@@ -492,3 +492,27 @@ html .app-shell .pdv-polartech.pdv-counter #polartech-carrinho .pdv-summary>butt
 @media(forced-colors:active){
  .pdv-polartech.pdv-counter .pdv-catalog>button:hover{outline-color:Highlight}
 }
+
+/* Preserve the distinct product/service accents without a bright tile in dark mode.
+ * The grid is at most 3 columns on desktop, 1 to 2 in constrained panes. */
+html[data-proar-system-theme="dark"] .app-shell .pdv-polartech.pdv-counter .pdv-catalog>button{
+ --pdv-display-card:#152a3d;--pdv-display-image:#102236;--pdv-display-edge:#3e7295;
+ --pdv-display-add:#1b4462;--pdv-display-meta:#b9d5e9;--pdv-display-title:#f1f9fc;--pdv-display-price:#a3e6ff;
+}
+html[data-proar-system-theme="dark"] .app-shell .pdv-polartech.pdv-counter .pdv-catalog>button:has(.pdv-catalog-thumb.service){
+ --pdv-display-card:#28243e;--pdv-display-image:#201e32;--pdv-display-edge:#7454a1;
+ --pdv-display-add:#453760;--pdv-display-meta:#d7c9ef;--pdv-display-title:#f6f0ff;--pdv-display-price:#e3c7ff;
+}
+html .app-shell .pdv-polartech.pdv-counter .pdv-catalog{
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+}
+@media(max-width:1024px){html .app-shell .pdv-polartech.pdv-counter .pdv-catalog{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:400px){html .app-shell .pdv-polartech.pdv-counter .pdv-catalog{grid-template-columns:minmax(0,1fr)!important}}
+html .app-shell .pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>strong{
+ color:var(--pdv-display-title)!important;overflow-wrap:break-word;word-break:normal;line-height:1.3;
+}
+html .app-shell .pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>small{
+ color:var(--pdv-display-meta)!important;
+}
+html .app-shell .pdv-polartech.pdv-counter .pdv-catalog .pdv-catalog-meta>b{white-space:nowrap}
+html[data-proar-system-theme="dark"] .app-shell .pdv-polartech.pdv-counter .pdv-catalog>button>.pdv-catalog-thumb{border-color:var(--pdv-display-edge)!important}

@@ -9,6 +9,7 @@ export function OnDemandActivityCenter({ fallback }: { fallback?: Row[] }) {
   return <>
     {loading && <p className="sync-note" role="status">Carregando o histórico de atividades…</p>}
     {error && <p className="sync-note" role="alert">Não foi possível carregar o histórico completo ({error}). Mostrando o que está neste aparelho.</p>}
-    <ActivityCenter records={records as never}/>
+    {!loading&&(!error||records.length>0)&&<ActivityCenter records={records as never}/>}
+    {!loading&&error&&records.length===0&&<p role="status">Não há histórico local disponível para consulta.</p>}
   </>;
 }

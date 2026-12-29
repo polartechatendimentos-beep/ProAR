@@ -907,6 +907,7 @@ function Header({ primaryAction, title, subtitle, currentModule, onMenu, searchI
     </div>
     <div className="top-actions top-actions-user-only">
       <div className="header-action-group" role="group" aria-label="Ferramentas do cabeçalho">{primaryAction&&<OperationalPrimaryAction {...primaryAction}/>}
+      <span id="proar-header-assistant-dock" className="proar-header-context-dock"/><span id="proar-header-guide-dock" className="proar-header-context-dock"/>
       <a href="/mobile" className="header-tool-button header-field-link" aria-label="Abrir ProAR Mobile no celular" title="ProAR Mobile — versão mobile"><Smartphone size={16}/></a>
       <div className="header-global-search">
         <button className="header-tool-button" aria-label="Busca global" title="Busca global (Ctrl+K)" aria-expanded={searchOpen} aria-controls="proar-global-search-popover" onClick={()=>{setSearchOpen(value=>!value);setPendingOpen(false)}}><Search size={16}/></button>

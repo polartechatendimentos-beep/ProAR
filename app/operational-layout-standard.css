@@ -220,3 +220,18 @@ html:not([data-proar-high-contrast="true"]) body .order-detail-modal[data-proar-
 
 html:not([data-proar-high-contrast="true"]) body .order-detail-modal[data-proar-detail-compact="true"] .os-operation-card label[data-os-accent="violet"]{color:var(--os-section-ink)!important}
 html:not([data-proar-high-contrast="true"]) body .order-detail-modal[data-proar-detail-compact="true"] .os-operation-card label[data-os-accent="violet"] input{border-color:var(--os-section-ink)!important}
+
+/* Contextual tools occupy real header space, not the hit area of tables. */
+.app-shell .header-action-group .proar-header-context-dock{display:flex;flex:0 0 auto;align-items:center}
+.app-shell .header-action-group .proar-header-context-dock:empty{display:none}
+.app-shell .header-action-group .proar-context-tool{flex:none}
+.app-shell .header-action-group .proar-context-tool[aria-label="Abrir ProAR IA"]{color:#c9aaff!important}
+html[data-proar-system-theme="light"] .app-shell .header-action-group .proar-context-tool[aria-label="Abrir ProAR IA"]{color:#602d9e!important}
+.app-shell.proar-full-system .proar-standard-topbar .top-actions{min-width:0;max-width:100%;flex-wrap:wrap!important}
+.app-shell.proar-full-system .proar-standard-topbar .header-action-group{flex-wrap:wrap!important;min-width:0;max-width:100%}
+.app-shell.proar-full-system .proar-standard-topbar .header-action-group>*{flex-shrink:0}
+.app-shell .header-action-group .proar-header-context-dock .proar-context-tool:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* Use a visible semantic warning for a negative amount; keep the literal minus sign. */
+html[data-proar-system-theme="dark"] body .app-shell.proar-full-system .finance-kpis .finance-kpi[data-negative="true"] strong{color:#ffb3bf!important}
+html[data-proar-system-theme="light"] body .app-shell.proar-full-system .finance-kpis .finance-kpi[data-negative="true"] strong{color:#a51b3b!important}
