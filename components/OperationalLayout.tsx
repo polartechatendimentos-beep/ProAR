@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,type ReactNode} from "react";
-import {ClipboardList,FileText,MapPin,MoreHorizontal,Phone,Plus,UserRound,Wrench,X} from "lucide-react";
+import {ClipboardList,FileText,History,MapPin,MoreHorizontal,Phone,Plus,UserRound,Wrench,X} from "lucide-react";
+import {quickCustomerTimeline} from "@/lib/operational-ux";
 import {confirmedCustomerRecords} from "@/lib/operational-layout";
 import {orderVisualTone} from "@/lib/proar-visual-status";
 
@@ -15,7 +16,8 @@ type RelatedRecord={id?:string;customerId?:string;name?:string;service?:string;d
 type RelatedProps={customerId:string;orders?:readonly RelatedRecord[];equipment?:readonly RelatedRecord[];budgets?:readonly RelatedRecord[]};
 export function CustomerQuickRelated({customerId,orders,equipment,budgets}:RelatedProps){
  const groups=[{label:"Ordens de serviço",icon:ClipboardList,tone:"cyan",rows:orders},{label:"Equipamentos",icon:Wrench,tone:"violet",rows:equipment},{label:"Orçamentos",icon:FileText,tone:"emerald",rows:budgets}];
- return <div className="proar-customer-quick-related">{groups.map(({label,icon:Icon,tone,rows})=>{
+ const timeline=quickCustomerTimeline(groups,customerId);
+ return <div className="proar-customer-quick-related">{timeline.length>0&&<details className="proar-quick-timeline"><summary><History size={16}/> Registros recentes por data <b>{timeline.length}</b></summary><ol>{timeline.map(event=><li key={event.key} data-proar-tone={event.tone}><time dateTime={event.date}>{event.date.split("-").reverse().join("/")}</time><span><b>{event.title}</b><small>{event.label}{event.status?" • "+event.status:""}</small></span></li>)}</ol><small>Data cadastrada no registro; não representa necessariamente a data de execução.</small></details>}{groups.map(({label,icon:Icon,tone,rows})=>{
   const group=confirmedCustomerRecords(rows,customerId);if(!group)return null;
   return <section key={label} data-proar-tone={tone}><header><span><Icon size={16}/> {label}</span><b>{group.count}</b></header>{group.latest.length?<ul>{group.latest.map(row=><li key={row.id}><b>{row.name||row.service||row.id}</b><small>{[row.id,row.date||row.createdAt,row.status].filter(Boolean).join(" • ")}</small>{row.status&&<span data-proar-tone={orderVisualTone(row.status)}>{row.status}</span>}</li>)}</ul>:<small>Nenhum vínculo confirmado na base carregada.</small>}</section>;
  })}<small>Somente registros vinculados ao ID do cliente; cadastros sem vínculo não são presumidos.</small></div>;
@@ -29,4 +31,9 @@ export function CustomerQuickDrawer({customer,onClose,...related}:{customer:Quic
 }
 export function OperationalPrimaryAction({label,onClick,testId}:{label:string;onClick:()=>void;testId?:string}){
  return <button type="button" className="primary-btn proar-header-primary" data-testid={testId} aria-label={label} aria-haspopup="dialog" title={label} onClick={onClick}><Plus size={16} aria-hidden="true"/><span>{label}</span></button>;
+}
+
+export function OperationalFilterChips({count,chips}:{count:number;chips:readonly {label:string;value:string;clear:()=>void}[]}){
+ const active=chips.filter(chip=>chip.value);
+ return <div className="proar-filter-summary"><strong role="status" aria-live="polite">{count} registro(s) nesta busca</strong>{active.length>0&&<ul className="management-filter-chips proar-active-filter-chips" aria-label="Filtros aplicados">{active.map(chip=><li key={chip.label}><button type="button" data-proar-tone={chip.label==="Técnico"||chip.label==="Responsável"?"violet":chip.label==="Prioridade"?"amber":"cyan"} onClick={chip.clear} aria-label={`Remover filtro ${chip.label}: ${chip.value}`}><b>{chip.label}</b> {chip.value}<X size={13} aria-hidden="true"/></button></li>)}</ul>}</div>;
 }
