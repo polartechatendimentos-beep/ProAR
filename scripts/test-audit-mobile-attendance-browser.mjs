@@ -72,7 +72,7 @@ try{
   console.log("AUDIT_CAMPAIGN_NAV_PASS");
   await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
-  assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9 aguardando resposta humana.*23 conversas consultadas/s);
+  assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);
   console.log("AUDIT_PENDING_SCOPE_PASS");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-mobile-attendance-failure.png"});console.error("AUDIT_MOBILE_ATTENDANCE_FAILURE",(await page.locator("body").innerText()).slice(0,2300));throw error;}
  await context.close();
