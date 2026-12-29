@@ -8,6 +8,7 @@ const base="http://127.0.0.1:3107";
 const company={id:"layout-fixture",legalName:"Empresa fictícia de teste",tradeName:"Layout fixture",cnpj:"",city:"Exemplo",state:"SP",phone:"",email:"",address:"",status:"Ativa",createdAt:"2026-12-28"};
 const customer={id:"CLI-FIXTURE",name:"PREFEITURA MUNICIPAL DE EXEMPLO COM NOME MUITO LONGO",doc:"",contact:"",phone:"17000000000",address:"Rua de Exemplo, 189 – Centro, Município/SP",units:1,status:"Ativo",personType:"PJ",organizationType:"Prefeitura"};
 const order={id:"#OS-FIXTURE-1",client:customer.name,customerId:customer.id,unit:"UNIDADE CENTRAL DE ATENDIMENTO",service:"MANUTENÇÃO CORRETIVA",serviceType:"Manutenção corretiva",tech:"TÉCNICO DE TESTE COM NOME LONGO",date:"2027-01-05",time:"13:00",address:customer.address,whatsappPhone:customer.phone,status:"Agendada",tone:"blue",avatar:"PF",total:0,estimatedDurationMinutes:120,catalogItems:[],priority:"Normal"};
+const syntheticService={id:"SER-FIXTURE-LONG",name:"RETIRADA E INSTALAÇÃO DE AR-CONDICIONADO (DESCRIÇÃO COMPLETA DE EXEMPLO)",category:"Instalação",status:"Ativo",value:750,kind:"Serviço",description:"Serviço fictício para verificar legibilidade"};
 const auth={authenticated:true,username:"layout-fixture-user",displayName:"Operador de teste",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"layout-fixture",entitledModules:["Ordens de serviço","Agenda","Clientes"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
@@ -28,7 +29,7 @@ try{
    return route.fulfill({status:403,json:{error:"Operações persistentes desativadas no teste visual"}});
   }
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
-  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:[order],moduleRecords:{"Funcionários":[{id:"FUN-FIXTURE",name:order.tech,employeeRole:"Técnico de Campo",status:"Ativo"}]}}}});
+  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:[order],moduleRecords:{"Serviços":[syntheticService],"Funcionários":[{id:"FUN-FIXTURE",name:order.tech,employeeRole:"Técnico de Campo",status:"Ativo"}]}}}});
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
   if(url.pathname==="/api/catalog/default-services")return route.fulfill({json:{services:[]}});
   return route.fulfill({status:200,json:{}});
@@ -41,6 +42,10 @@ try{
  await page.goto(base+"/?tab=os");
  try{
   const open=page.getByRole("button",{name:new RegExp("^Abrir "+order.id+" de ")});
+  // The compact app defaults to Agenda on initial authentication. Open OS via its actual mobile navigation.
+  const mobileNav=page.getByRole("navigation",{name:"Navegação rápida"});
+  await mobileNav.getByRole("button",{name:"OS",exact:true}).waitFor({state:"visible",timeout:15000});
+  await mobileNav.getByRole("button",{name:"OS",exact:true}).click();
   await open.waitFor({state:"visible",timeout:30000});
   await open.click();
   await dialog.waitFor({state:"visible",timeout:15000});
@@ -96,5 +101,24 @@ try{
  assert.ok(await dialog.locator(".os-workspace-header").isVisible());
  assert.ok(!unexpectedMutations.includes("/api/state"),"Fixture requested unexpected state mutation");
  console.log("OS_DESKTOP_LAYOUT_PASS=1366px");
+ await dialog.getByRole("button",{name:"Fechar",exact:true}).click();
+ await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).waitFor({state:"visible"});
+ await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).click();
+ const create=page.getByRole("dialog",{name:"Cadastrar nova ordem de serviço"});
+ await create.getByRole("button",{name:"Serviços e produtos",exact:true}).click();
+ await create.getByRole("button",{name:"Selecionar serviços",exact:true}).click();
+ const picker=page.getByRole("dialog",{name:"Selecionar serviços"});
+ await picker.getByText(syntheticService.name,{exact:true}).waitFor();
+ for(const width of [360,700,1366]){
+  await page.setViewportSize({width,height:844});
+  const geometry=await picker.getByText(syntheticService.name,{exact:true}).evaluate(el=>{
+   const item=el.closest("label"),name=el.getBoundingClientRect(),card=item.getBoundingClientRect(),price=item.querySelector(".os-picker-price")?.getBoundingClientRect(),check=item.querySelector("input").getBoundingClientRect();
+   return {nameWidth:name.width,nameHeight:name.height,cardWidth:card.width,cardHeight:card.height,priceVisible:!!price&&price.width>45&&price.bottom<=card.bottom+2&&price.right<=card.right+2,contained:name.left>=card.left&&name.right<=card.right+2&&name.bottom<=card.bottom+2,checkbox:check.width, font:parseFloat(getComputedStyle(el).fontSize)};
+  });
+  assert.ok(geometry.nameWidth>=140&&geometry.nameWidth>=geometry.cardWidth*.55&&geometry.nameHeight<geometry.cardHeight&&geometry.contained&&geometry.priceVisible&&geometry.font>=12&&geometry.checkbox>=16,width+" catálogo legível "+JSON.stringify(geometry));
+  console.log("OS_SERVICE_PICKER_PASS="+width+"px");
+ }
+ await picker.getByRole("button",{name:"Cancelar",exact:true}).click();
+ await create.getByRole("button",{name:"Cancelar",exact:true}).click();
  await context.close();
 }finally{await browser.close();}
