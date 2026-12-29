@@ -69,8 +69,10 @@
   width:100%;
 }
 .app-shell.proar-full-system .reports-page .report-filter-bar .report-payment-filter {
-  max-width:240px;
+  max-width:240px!important;
   width:100%;
+  box-sizing:border-box;
+  justify-self:start;
   flex:none!important;
 }
 .app-shell.proar-full-system .reports-page .report-filter-bar .report-active-filter {
@@ -101,7 +103,7 @@
 }
 @media (max-width:520px) {
   .app-shell.proar-full-system .reports-page .report-filter-bar{grid-template-columns:minmax(0,1fr)}
-  .app-shell.proar-full-system .reports-page .report-filter-bar .report-payment-filter{max-width:none}
+  .app-shell.proar-full-system .reports-page .report-filter-bar .report-payment-filter{max-width:none!important}
 }
 .app-shell.proar-full-system .company-logo-field .logo-remove {
   display:inline-flex!important;
