@@ -2097,3 +2097,17 @@
  .workspace.workspace[data-proar-appearance="light"] .systemActions .badge{background:#e8f4ff!important;border-color:#a6c8de!important;color:#214d6d!important}
  .workspace.workspace[data-proar-appearance="dark"] .automationStatusCompact>button{background:#174a62!important;border:1px solid #63b2d0!important;color:#eefbff!important;font-weight:700}
 }
+
+/* Assistência no cabeçalho: sem sobrepor Enviar, Salvar ou os filtros. */
+.workspace .headerContextDock{display:inline-flex;align-items:center;flex:0 0 auto}
+.workspace .headerContextDock:empty{display:none}
+.workspace .headerContextDock :global(.proar-context-tool){display:grid;place-items:center;min-height:34px;height:34px;width:34px;padding:0!important;border:1px solid var(--border,#477085)!important;border-radius:8px;background:#173c52!important;color:#eff8ff!important}
+.workspace .headerContextDock :global(.proar-context-tool[aria-label="Abrir ProAR IA"]){color:#e4d2ff!important;background:#393456!important}
+.workspace .headerContextDock :global(.proar-context-tool:focus-visible){outline:2px solid currentColor;outline-offset:2px}
+@media(max-width:760px){.workspace .headerContextDock :global(.proar-context-tool){min-height:44px;height:44px;width:44px}}
+/* For the legacy principal inbox, an opened menu remains a bounded overlay
+   above the history, never a tall row pushing the composer off screen. */
+@media(min-width:961px){
+ .workspace .conversation{position:relative}
+ .workspace .conversation .threadTools[open]{position:absolute;right:5px;top:5px;width:min(350px,calc(100% - 10px));max-height:min(55%,400px);overflow:auto;z-index:5;background:var(--panel,#132a3c);box-shadow:0 8px 22px #0006}
+}
