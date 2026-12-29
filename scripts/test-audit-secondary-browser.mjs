@@ -9,9 +9,9 @@ const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
+const modules={"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -93,6 +93,17 @@ try{
   const workCard=page.locator(".report-card").filter({has:page.getByRole("heading",{name:"Obras",exact:true})});
   await workCard.getByText("Quantidade de obras cadastradas, sem filtros deste relatório.",{exact:false}).waitFor();
   assert.equal(await workCard.locator(".report-card-head>b").innerText(),"1");
+  await navigate("Orçamentos");
+  await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
+  const budgetTabs=page.getByRole("navigation",{name:"Áreas do orçamento"});
+  assert.equal(await budgetTabs.getByRole("button",{name:/^Orçamentos/}).getAttribute("aria-pressed"),"true");
+  const savedBudget=page.locator("#budget-record-ORC-FICTICIO");
+  await savedBudget.getByRole("button",{name:"Alterar",exact:true}).click();
+  await page.getByRole("heading",{name:"Editar orçamento",exact:true}).waitFor();
+  assert.equal(await budgetTabs.getByRole("button",{name:"Novo orçamento",exact:true}).getAttribute("aria-pressed"),"true");
+  await budgetTabs.getByRole("button",{name:/^Orçamentos/}).click();
+  await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
+  console.log("AUDIT_BUDGET_LIST_FIRST_PASS");
   console.log("AUDIT_WORK_REPORT_COUNT_PASS");
   console.log("AUDIT_REPORT_BADGE_PASS");
   await navigate("Funcionários");
