@@ -36,6 +36,7 @@ const MENU_ALIASES:Record<string,readonly string[]>={
  "Painel inicial":["inicio","dashboard"],
  "Ordens de serviço":["os","ordem","ordens"],
  "Vendas":["pdv","caixa"],
+ "Atendimento":["whatsapp","email","e-mail","crm","central de atendimento"],
  "Base Técnica":["acervo","manual"],
  "PMOC e conformidade":["preventiva","pmoc"],
  "Automação Inteligente":["automacao","fluxos"],

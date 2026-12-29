@@ -153,7 +153,7 @@ import { agendaToday } from "@/lib/agenda-calendar";
 import { CustomerHierarchyProvider } from "@/components/CustomerHierarchyContext";
 import { customerHierarchy, hierarchySelection, isMunicipalCustomer, matchesHierarchyLocation, type HierarchySelection } from "@/lib/customer-hierarchy";
 import { TechnicalBasePanel } from "@/components/TechnicalBasePanel";
-import { moduleFromSearch, moduleNavigationUrl, canNavigateModule } from "@/lib/module-navigation";
+import { moduleFromSearch, moduleNavigationUrl, canNavigateModule, canNavigateAttendance } from "@/lib/module-navigation";
 import { isMobileInterfacePath } from "@/lib/interface-experience";
 import { TenderPipelinePanel } from "@/components/TenderPipelinePanel";
 import type { TenderTracking } from "@/lib/tender-pipeline";
@@ -230,17 +230,19 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     { icon: Bell, name: "Central de pendências" },
     { icon: CalendarDays, name: "Agenda" },
     { icon: ClipboardList, name: "Ordens de serviço" },
-    { icon: UsersRound, name: "Clientes" },
     { icon: Boxes, name: "Equipamentos" },
     { icon: ShieldCheck, name: "PMOC e conformidade" },
     { icon: Building2, name: "Obras" },
-    { icon: Warehouse, name: "Estoque" },
     { icon: FileText, name: "Base Técnica" },
   ]},
-  { label: "COMERCIAL & CONTRATOS", items: [
+  { label: "COMERCIAL & RELACIONAMENTO", items: [
+    { icon: UsersRound, name: "Clientes" },
     { icon: FileText, name: "Orçamentos" },
     { icon: ShoppingBag, name: "Vendas" },
     { icon: Landmark, name: "Licitações" },
+  ]},
+  { label: "ESTOQUE & SUPRIMENTOS", items: [
+    { icon: Warehouse, name: "Estoque" },
     { icon: Wrench, name: "Serviços" },
     { icon: Package, name: "Produtos" },
     { icon: ShoppingCart, name: "Compras" },
@@ -250,8 +252,10 @@ const navGroups: { label: string; items: NavItem[] }[] = [
     { icon: WalletCards, name: "Financeiro" },
     { icon: ReceiptText, name: "Fiscal" },
     { icon: ShieldCheck, name: "Aprovações" },
-    { icon: BriefcaseBusiness, name: "Funcionários" },
     { icon: FileChartColumn, name: "Relatórios" },
+  ]},
+  { label: "ADMINISTRAÇÃO & SISTEMA", items: [
+    { icon: BriefcaseBusiness, name: "Funcionários" },
     { icon: Stethoscope, name: "Diagnósticos" },
     { icon: Database, name: "Integridade do Sistema" },
     { icon: Settings, name: "Configurações" },
@@ -974,6 +978,8 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
   const toggleShowAll=()=>{const next=!showAll;setShowAllStored(next);try{window.localStorage.setItem("proar:nav:show-all",next?"1":"0");}catch{/* armazenamento indisponível */}};
   const searching=open&&Boolean(navQuery.trim());
   const searchResults=searching?sidebarSearch(navGroups.flatMap(group=>group.items),navQuery,allowed):[];
+  const showAttendance=canNavigateAttendance({role,permissions},entitledModules)&&(!searching||sidebarSearchMatches("Atendimento",navQuery));
+  const attendanceLink=<a className="proar-sidebar-attendance-link" href="/atendimento" aria-label="Atendimento" title="Central de Atendimento (WhatsApp, E-mail e CRM)"><span className="nav-icon"><MessageCircle size={17} strokeWidth={1.9}/></span><span className="nav-label">Atendimento</span></a>;
   const showAutomation=role==="Administrador"&&(!searching||sidebarSearchMatches("Automação Inteligente",navQuery));
   const showTasks=!searching||sidebarSearchMatches("Minhas tarefas automáticas",navQuery);
   const renderNavItem=({icon: Icon, name, badge}: NavItem) => <button key={name} aria-label={name} title={name} data-proar-tone={moduleVisualTone(name)} data-proar-brand={moduleBrandTone(name)} aria-current={current===name?"page":undefined} className={current === name ? "active" : ""} onClick={() => { setCurrent(name); closeDrawer(); }}>
@@ -994,9 +1000,10 @@ function Sidebar({ current, setCurrent, open, toggle, close, permissions, role, 
       <SystemSidebarSlot/>
       <nav aria-label="Módulos do ProAR completo">
         {open&&<div className="proar-mobile-module-search"><label><Search size={17} aria-hidden="true"/><input type="search" value={navQuery} onChange={event=>setNavQuery(event.target.value)} placeholder="Buscar módulo..." aria-label="Buscar módulo do menu"/></label>{navQuery&&<button type="button" aria-label="Limpar busca de módulos" onClick={()=>setNavQuery("")}><X size={16}/></button>}</div>}
-        {searching?<div className="nav-group proar-nav-search-results"><p role="status">{searchResults.length+Number(showAutomation)+Number(showTasks)} resultado(s)</p>{searchResults.map(renderNavItem)}{!searchResults.length&&!showAutomation&&!showTasks&&<span className="proar-nav-search-empty">Nenhum módulo encontrado.</span>}</div>:<>
+        {searching?<div className="nav-group proar-nav-search-results"><p role="status">{searchResults.length+Number(showAttendance)+Number(showAutomation)+Number(showTasks)} resultado(s)</p>{searchResults.map(renderNavItem)}{showAttendance&&attendanceLink}{!searchResults.length&&!showAttendance&&!showAutomation&&!showTasks&&<span className="proar-nav-search-empty">Nenhum módulo encontrado.</span>}</div>:<>
         {favoritesKey&&<div className="nav-group proar-personal-favorites"><p>FAVORITOS</p><button type="button" className="proar-favorite-toggle" title={activeFavorite?"Remover módulo dos favoritos":favoriteNames.length>=6?"Remova um favorito para adicionar outro":"Favoritar módulo atual"} aria-label={activeFavorite?"Remover módulo dos favoritos":"Favoritar módulo atual"} aria-pressed={activeFavorite} disabled={!canFavorite} onClick={saveFavorite}><span className="nav-icon"><Star size={17} fill={activeFavorite?"currentColor":"none"}/></span><span className="nav-label">{activeFavorite?"Remover favorito":"Favoritar módulo atual"}</span></button>{pinnedItems.filter(item=>favoriteNames.includes(item.name)).map(renderNavItem)}</div>}
         {pinnedItems.some(item=>!favoriteNames.includes(item.name))&&<div className="nav-group nav-pinned"><p>PRINCIPAIS</p>{pinnedItems.filter(item=>!favoriteNames.includes(item.name)).map(renderNavItem)}</div>}
+        {showAttendance&&<div className="nav-group nav-attendance"><p>RELACIONAMENTO</p>{attendanceLink}</div>}
         {otherCount>0&&<div className="nav-group nav-show-all-group"><button type="button" className="nav-show-all" title={showAll?"Recolher módulos":"Todos os módulos"} aria-label={showAll?"Recolher módulos":`Todos os módulos (${otherCount})`} aria-expanded={showAll} aria-controls="proar-nav-all" onClick={toggleShowAll}><span className="nav-icon">{showAll?<ChevronDown size={17}/>:<ChevronRight size={17}/>}</span><span>{showAll?"Recolher módulos":`Todos os módulos (${otherCount})`}</span></button></div>}
         <div id="proar-nav-all" hidden={!showAll}>{navGroups.map(group => { const visibleItems = group.items.filter(item => allowed(item.name)&&!pinnedNames.includes(item.name)); return visibleItems.length ? <div className="nav-group" key={group.label}>
         <p>{group.label}</p>

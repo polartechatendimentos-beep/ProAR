@@ -6,3 +6,17 @@ export function canNavigateModule(name:string,user:{role?:string;permissions?:st
  const permitted=user.role==='Administrador'||permissions.includes('*')||permissions.includes(name)||(name==='Atividades'&&permissions.some(p=>/auditoria|atividade|integridade|admin/i.test(p)))||(name==='Fiscal'&&permissions.some(p=>/^fiscal\./i.test(p)))||(name==='Integridade do Sistema'&&permissions.includes('integridade.visualizar'))||(name==='Aprovações'&&(permissions.includes('aprovacoes.visualizar')||permissions.includes('aprovacoes.aprovar')));
  return licensed&&permitted;
 }
+
+// The link only appears for a role which can read at least one licensed
+// service area used by chatAccess. The Atendimento API remains authoritative.
+export function canNavigateAttendance(user:{role?:string;permissions?:string[]},entitledModules?:string[]){
+ const permissions=user.permissions||[],admin=user.role==="Administrador"||permissions.includes("*");
+ const licensed=(module:string)=>!Array.isArray(entitledModules)||entitledModules.includes(module);
+ const candidates:[string,string[]][]=[
+  ["Clientes",["clientes.visualizar","Clientes"]],
+  ["Ordens de serviço",["os.visualizar","Ordens de Serviço","Ordens de serviço","OS"]],
+  ["Financeiro",["financeiro.visualizar","Financeiro"]]
+ ];
+ return candidates.some(([module,grants])=>licensed(module)&&(admin||grants.some(grant=>permissions.includes(grant))||
+  (module==="Ordens de serviço"&&permissions.some(grant=>grant.trim().toLocaleLowerCase("pt-BR")==="ordens de serviço:visualizar"))));
+}

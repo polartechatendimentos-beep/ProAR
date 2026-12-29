@@ -65,6 +65,11 @@ try{
  try{
   await page.goto(base+"/?tab=fiscal");
   await page.getByRole("heading",{name:"Central Fiscal",exact:true}).waitFor({timeout:15000});
+  const centralLink=page.getByRole("navigation",{name:"Módulos do ProAR completo"}).getByRole("link",{name:"Atendimento",exact:true});
+  await centralLink.waitFor({state:"visible"});
+  assert.equal(await centralLink.getAttribute("href"),"/atendimento");
+  console.log("AUDIT_NAV_ATTENDANCE_PASS");
+
   await page.getByRole("button",{name:"NFS-e",exact:true}).click();
   const pending=page.getByRole("row").filter({hasText:orders[0].id});
   await pending.getByText("Valor a conferir",{exact:true}).waitFor();

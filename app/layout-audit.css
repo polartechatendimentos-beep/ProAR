@@ -415,3 +415,12 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .os-create-resume>p{color:var(--premium-dialog-muted)!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .os-create-resume>.os-create-inline-error{color:#ffb9c3!important}
 }
+
+/* Link direto para a Central; mantém contraste e reflow do menu compacto. */
+.app-shell .sidebar .nav-group .proar-sidebar-attendance-link{display:flex;align-items:center;gap:10px;min-width:0;width:100%;min-height:38px;padding:6px 12px;border-radius:8px;text-decoration:none;color:var(--app-text,#e2e8f0);font-weight:650;font-size:12px;box-sizing:border-box}
+.app-shell .sidebar .nav-group .proar-sidebar-attendance-link .nav-icon{display:grid;place-items:center;flex:0 0 24px;color:#0ea5e9}
+.app-shell .sidebar .nav-group .proar-sidebar-attendance-link:hover,.app-shell .sidebar .nav-group .proar-sidebar-attendance-link:focus-visible{background:var(--app-hover,#122036);outline:2px solid #0ea5e9;outline-offset:-2px}
+html[data-proar-system-theme="light"] .app-shell .sidebar .nav-group .proar-sidebar-attendance-link{color:#203952}
+html[data-proar-system-theme="light"] .app-shell .sidebar .nav-group .proar-sidebar-attendance-link:hover{background:#dcecf7}
+@media(min-width:1025px){html[data-proar-sidebar-compact="true"] .app-shell .sidebar .nav-group .proar-sidebar-attendance-link{justify-content:center;padding:6px 0}html[data-proar-sidebar-compact="true"] .proar-sidebar-attendance-link .nav-label{display:none}}
+@media(max-width:800px){.app-shell .sidebar .nav-group .proar-sidebar-attendance-link{min-height:44px}}
