@@ -80,6 +80,17 @@ jobs:
             sleep 1
           done
           node scripts/test-document-reader-browser.mjs
+      - name: OS responsive browser fixtures
+        timeout-minutes: 4
+        run: |
+          npm start > /tmp/proar-order-browser.log 2>&1 &
+          ORDER_APP_PID=$!
+          trap 'kill $ORDER_APP_PID || true' EXIT
+          for i in {1..45}; do
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/test-order-responsive-browser.mjs
       - name: Public procurement source probe
         continue-on-error: true
         timeout-minutes: 2

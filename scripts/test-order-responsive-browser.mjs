@@ -1,0 +1,88 @@
+// Browser regression on the actual built OS and synthetic browser-only API data.
+// All requests outside the local test server are rejected, all API mutations mocked.
+import assert from "node:assert/strict";
+import {chromium} from "@playwright/test";
+import {mkdir} from "node:fs/promises";
+
+const base="http://127.0.0.1:3000";
+const company={id:"layout-fixture",legalName:"Empresa fictícia de teste",tradeName:"Layout fixture",cnpj:"",city:"Exemplo",state:"SP",phone:"",email:"",address:"",status:"Ativa",createdAt:"2026-12-28"};
+const customer={id:"CLI-FIXTURE",name:"PREFEITURA MUNICIPAL DE EXEMPLO COM NOME MUITO LONGO",doc:"",contact:"",phone:"17000000000",address:"Rua de Exemplo, 189 – Centro, Município/SP",units:1,status:"Ativo",personType:"PJ",organizationType:"Prefeitura"};
+const order={id:"#OS-FIXTURE-1",client:customer.name,customerId:customer.id,unit:"UNIDADE CENTRAL DE ATENDIMENTO",service:"MANUTENÇÃO CORRETIVA",serviceType:"Manutenção corretiva",tech:"TÉCNICO DE TESTE COM NOME LONGO",date:"2027-01-05",time:"13:00",address:customer.address,whatsappPhone:customer.phone,status:"Agendada",tone:"blue",avatar:"PF",total:0,estimatedDurationMinutes:120,catalogItems:[],priority:"Normal"};
+const auth={authenticated:true,username:"layout-fixture-user",displayName:"Operador de teste",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"layout-fixture",entitledModules:["Ordens de serviço","Agenda","Clientes"]};
+const browser=await chromium.launch({headless:true});
+await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
+try{
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block",locale:"pt-BR"});
+ let unexpectedMutations=[];
+ await context.addInitScript(({company})=>{
+  localStorage.setItem("proar-v4-companies",JSON.stringify([company]));
+  localStorage.setItem("proar-v4-active-company",company.id);
+  localStorage.setItem("proar-system-theme","dark");
+ },{company});
+ await context.route("**/*",async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.origin!==base)return route.abort();
+  if(!url.pathname.startsWith("/api/"))return route.continue();
+  if(req.method()!=="GET"){
+   unexpectedMutations.push(url.pathname);
+   return route.fulfill({status:403,json:{error:"Operações persistentes desativadas no teste visual"}});
+  }
+  if(url.pathname==="/api/auth")return route.fulfill({json:auth});
+  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:[order],moduleRecords:{"Funcionários":[{id:"FUN-FIXTURE",name:order.tech,employeeRole:"Técnico de Campo",status:"Ativo"}]}}}});
+  if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
+  if(url.pathname==="/api/catalog/default-services")return route.fulfill({json:{services:[]}});
+  return route.fulfill({status:200,json:{}});
+ });
+ const page=await context.newPage();
+ const dialog=page.getByRole("dialog",{name:"Ordem "+order.id});
+ await page.goto(base+"/?tab=os&registro="+encodeURIComponent(order.id));
+ await dialog.waitFor({state:"visible",timeout:30000});
+ await dialog.getByRole("heading",{name:customer.name,exact:true}).waitFor();
+ const colors=await dialog.locator(".os-mobile-save-slot .os-status").getAttribute("data-os-accent");
+ assert.equal(colors,"emerald");
+ for(const width of [320,360,390,430,560,700]){
+  await page.setViewportSize({width,height:844});
+  const bounds=await dialog.evaluate(el=>{
+   const rect=selector=>el.querySelector(selector).getBoundingClientRect().toJSON();
+   const b=el.querySelector(".os-detail-scroll"),head=rect(".order-detail-head"),body=rect(".os-detail-scroll"),foot=rect(".os-mobile-save-slot"),name=rect(".order-detail-identity h2");
+   return {head,body,foot,name,viewport:innerWidth,horizontalOverflow:b.scrollWidth-b.clientWidth,modalOverflow:el.scrollWidth-el.clientWidth,bodyScrollable:b.scrollHeight>b.clientHeight,tabRows:getComputedStyle(el.querySelector(".os-context-tabs")).display,saveVisible:getComputedStyle(el.querySelector(".os-workspace-header")).display};
+  });
+  assert.ok(bounds.head.height<155, width+" cabeçalho alto "+JSON.stringify(bounds.head));
+  assert.ok(bounds.head.bottom<=bounds.body.top+1 && bounds.body.bottom<=bounds.foot.top+1,width+" sobreposição cabeçalho/rodapé");
+  assert.ok(bounds.foot.bottom<=845&&bounds.bodyScrollable,width+" rolagem/rodapé");
+  assert.ok(bounds.horizontalOverflow<=2&&bounds.modalOverflow<=2,width+" rolagem lateral "+JSON.stringify(bounds));
+  assert.ok(bounds.name.width>=width-40,width+" nome sem largura integral");
+  assert.equal(bounds.tabRows,"none");assert.equal(bounds.saveVisible,"none");
+  assert.equal(await dialog.locator(".os-context-compact select option").count(),7);
+  const area=dialog.getByRole("combobox",{name:"Área da ordem de serviço"});
+  await area.selectOption("Execução");
+  await dialog.locator(".os-complementary[data-area=\"Execução\"]").waitFor();
+  await area.selectOption("Ordem");
+  const type=dialog.getByLabel("Tipo",{exact:true});
+  assert.ok(await type.isVisible(),width+" campo Tipo inacessível");
+  assert.ok((await type.boundingBox()).width>=width-60,width+" campo Tipo cortado");
+  const addr=dialog.getByLabel("Endereço do atendimento",{exact:true});
+  assert.equal(await addr.inputValue(),customer.address);
+  await dialog.locator(".os-close-check").scrollIntoViewIfNeeded();
+  assert.ok(await dialog.locator(".os-mobile-save-slot").isVisible(),width+" salvar sumiu na rolagem");
+  assert.ok(await dialog.locator(".os-close-list button.pending").first().isVisible(),width+" pendências ocultas");
+  if(width===390){
+   await page.screenshot({path:"/tmp/proar-layout-fixtures/os-mobile-checklist.png"});
+   await dialog.locator(".os-conferred-checks summary").click();
+   assert.ok(await dialog.locator(".os-conferred-checks button.ok").first().isVisible());
+   await dialog.locator(".os-conferred-checks summary").click();
+   await dialog.locator(".os-detail-scroll").evaluate(el=>el.scrollTop=0);
+   await page.screenshot({path:"/tmp/proar-layout-fixtures/os-mobile-header.png"});
+  }
+  await dialog.locator(".os-detail-scroll").evaluate(el=>el.scrollTop=0);
+  console.log("OS_RESPONSIVE_PASS="+width+"px header="+Math.round(bounds.head.height)+"px");
+ }
+ await page.setViewportSize({width:1366,height:900});
+ assert.ok(await dialog.locator(".os-context-tabs").isVisible());
+ assert.equal(await dialog.locator(".os-context-compact").isVisible(),false);
+ assert.equal(await dialog.locator(".os-mobile-save-slot").isVisible(),false);
+ assert.ok(await dialog.locator(".os-workspace-header").isVisible());
+ assert.ok(!unexpectedMutations.includes("/api/state"),"Fixture requested unexpected state mutation");
+ console.log("OS_DESKTOP_LAYOUT_PASS=1366px");
+ await context.close();
+}finally{await browser.close();}
