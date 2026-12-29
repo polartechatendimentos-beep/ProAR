@@ -1,3 +1,4 @@
+import { moneyToCents } from "./money-input.ts";
 import { agendaToday, validAgendaDate } from "./agenda-calendar.ts";
 import { matchesServiceOrderFilter } from "./dashboard-order-filters.ts";
 
@@ -33,6 +34,22 @@ export function titleBalance(record: GenericRecord) {
 
 export function isPayableTitle(record: GenericRecord) {
   return record.transactionType === "Pagar" || (record.transactionType !== "Receber" && /pagar|compra|fornecedor/i.test(`${record.name ?? ""} ${record.category ?? ""}`));
+}
+
+/** Whole-portfolio balance used by both the dashboard and Financeiro.
+ * It is not cash in the bank and ignores the dashboard's OS date filter.
+ * Legacy titles with a residual are included as in Financeiro, without
+ * inferring any payment or changing the underlying ledger. */
+export function financialPortfolioTotals(records:readonly GenericRecord[]){
+ let receivable=0,payable=0,count=0;
+ for(const row of records){
+  if(/cancelad/i.test(String(row.status??"")))continue;
+  const remainder=Math.max(0,moneyToCents(row.value)-moneyToCents(row.settledValue));
+  if(!remainder)continue;
+  count++;
+  if(isPayableTitle(row))payable+=remainder;else receivable+=remainder;
+ }
+ return {receivable:receivable/100,payable:payable/100,predicted:(receivable-payable)/100,count};
 }
 
 /** A title partially paid/received still has a balance. Only final states are excluded. */

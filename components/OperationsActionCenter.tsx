@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AlertTriangle, Bell, CheckCircle2, ChevronRight, Filter, Search, ShieldAlert, TimerReset } from "lucide-react";
-import { deriveOperationalActions, summarizeOperationalActions, type OperationalAction } from "@/lib/action-center";
+import { accessibleOperationalActions, summarizeOperationalActions, type OperationalAction } from "@/lib/action-center";
 import { resolutionPlan } from "@/lib/action-resolution";
 import { buildCommandCenter } from "@/lib/command-center";
 import { deriveExceptionCenter } from "@/lib/exception-derivation";
@@ -26,7 +26,7 @@ export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onP
   const [priority,setPriority]=useState("Todas");
   const [query,setQuery]=useState("");
   const [groupByModule,setGroupByModule]=useState(false);
-  const actions=useMemo(()=>[...(extraActions||[]),...deriveOperationalActions(serviceOrders,modules)],[serviceOrders,modules,extraActions]);
+  const actions=useMemo(()=>accessibleOperationalActions(serviceOrders,modules,extraActions,canNavigate),[serviceOrders,modules,extraActions,canNavigate]);
   const summary=useMemo(()=>summarizeOperationalActions(actions),[actions]);
   const command=useMemo(()=>buildCommandCenter(serviceOrders,modules),[serviceOrders,modules]);
   const exceptions=useMemo(()=>deriveExceptionCenter(serviceOrders,modules),[serviceOrders,modules]);

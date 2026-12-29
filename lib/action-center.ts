@@ -416,6 +416,15 @@ export function deriveOperationalActions(
   });
 }
 
+/** Shared operational queue for both dashboard and pending center. */
+export function accessibleOperationalActions(orders:Record<string,unknown>[],modules:Record<string,Record<string,unknown>[]>,extra:readonly OperationalAction[]=[],canNavigate?:(module:string)=>boolean,now=new Date()){
+ const seen=new Set<string>();
+ return [...extra,...deriveOperationalActions(orders,modules,now)].filter(item=>{
+  if(seen.has(item.id)||canNavigate&&!canNavigate(item.module))return false;
+  seen.add(item.id);return true;
+ });
+}
+
 export function summarizeOperationalActions(actions: OperationalAction[]) {
   return actions.reduce((summary, item) => {
     summary.total += 1;

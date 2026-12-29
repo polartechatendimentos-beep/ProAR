@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveOperationalActions, summarizeOperationalActions } from "../lib/action-center.ts";
+import { deriveOperationalActions, accessibleOperationalActions, summarizeOperationalActions } from "../lib/action-center.ts";
 
 const actions = deriveOperationalActions(
   [
@@ -63,4 +63,10 @@ test("compra parada há mais de 7 dias vira ação crítica com a idade", async 
   const purchase = actions.find(action => action.id === "purchase-COM-1");
   assert.equal(purchase.priority, 1);
   assert.match(purchase.detail, /parada há \d+ dias/);
+});
+
+test("both operational views apply identical permissions and include additional alerts once",()=>{
+ const extra={id:"cert",title:"Certificado próximo",detail:"Conferir",module:"Configurações",tone:"amber",priority:2,category:"Fiscal"};
+ const restricted={...extra,id:"restriction",module:"Fiscal"};
+ assert.deepEqual(accessibleOperationalActions([],{},[extra,extra,restricted],m=>m!=="Fiscal"),[extra]);
 });
