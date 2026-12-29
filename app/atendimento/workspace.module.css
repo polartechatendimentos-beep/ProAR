@@ -2086,3 +2086,14 @@
  .workspace[data-proar-inbox-focus=true] .conversation .threadTools>summary,.workspace[data-proar-inbox-focus=true] .conversation .messages [data-message-menu]>summary{min-height:44px}
  .workspace[data-proar-inbox-focus=true] .conversation .composer textarea{font-size:16px}
 }
+
+/* Audit: keep the compact operational actions legible in both appearances. */
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance="dark"] .queueEmpty b{color:#c9e3ee!important}
+ .workspace.workspace[data-proar-appearance="dark"] .queueEmpty button{background:#123a4b!important;border-color:#42849c!important;color:#e0f7ff!important;font-size:12px;font-weight:700}
+ .workspace.workspace[data-proar-appearance="light"] .queueEmpty button{background:#edf7ff!important;border-color:#92bbd4!important;color:#174e77!important;font-size:12px;font-weight:700}
+ .workspace.workspace .systemActions .badge{display:inline-flex;align-items:center;gap:5px;width:fit-content;max-width:100%;font-size:10px;line-height:1.4;letter-spacing:.05em}
+ .workspace.workspace[data-proar-appearance="dark"] .systemActions .badge{background:#163a4c!important;border-color:#41778d!important;color:#c2ecff!important}
+ .workspace.workspace[data-proar-appearance="light"] .systemActions .badge{background:#e8f4ff!important;border-color:#a6c8de!important;color:#214d6d!important}
+ .workspace.workspace[data-proar-appearance="dark"] .automationStatusCompact>button{background:#174a62!important;border:1px solid #63b2d0!important;color:#eefbff!important;font-weight:700}
+}

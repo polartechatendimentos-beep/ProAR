@@ -26,7 +26,7 @@ export function filterFieldOrders(orders:MobileFieldOrder[],query:string,filter:
     if(filter==="unassigned" && (order.technicianAssigned===true || (order.technicianAssigned===undefined && Boolean(order.tech.trim()) && !/^(a definir|nao definido|sem tecnico)$/.test(normalize(order.tech)))))return false;
     if(filter==="today"&&order.date!==today)return false;
     if(filter==="overdue"&&(!isOpenMobileOrder(order.status)||isWaitingOnThirdParty(order.status)||!validAgendaDate(order.date)||order.date>=today))return false;
-    if(filter==="upcoming"&&(!validDate||order.date<=today))return false;
+    if(filter==="upcoming"&&(!validDate||order.date<=today||!isOpenMobileOrder(order.status)||/rascunho/.test(status)))return false;
     return !term||matchesFieldSearch([order.id,order.client,order.address,order.service,order.unit,order.status,...order.equipmentIds].join(" "),term);
   });
 }

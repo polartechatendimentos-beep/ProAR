@@ -6,6 +6,8 @@
 export type MobileFieldOrder = {
   id: string;
   client: string;
+  /** Group identifier local to this authorized snapshot, never a customer ID. */
+  customerHistoryGroup?: string;
   unit: string;
   service: string;
   tech: string;

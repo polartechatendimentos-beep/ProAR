@@ -3,15 +3,17 @@ import assert from "node:assert/strict";
 import { customerHistory, dayClosingSummary } from "../lib/field-day-summary.ts";
 
 test("últimos atendimentos do cliente priorizam o mesmo endereço e excluem cancelada e futura", () => {
-  const current = { id: "OS-9", client: "José Silva", address: "Rua A, 1", date: "2026-12-16" };
+  const current = { id: "OS-9", customerHistoryGroup:"C-1", client: "José Silva", address: "Rua A, 1", date: "2026-12-16" };
   const orders = [current,
-    { id: "OS-1", client: "JOSÉ SILVA", address: "Rua B, 2", date: "2026-11-01", status: "Concluída" },
-    { id: "OS-2", client: "José Silva", address: "Rua A, 1", date: "2026-03-01", status: "Concluída" },
-    { id: "OS-3", client: "José Silva", address: "Rua A, 1", date: "2026-10-01", status: "Cancelada" },
-    { id: "OS-4", client: "José Silva", address: "Rua A, 1", date: "2027-01-10", status: "Agendada" },
-    { id: "OS-5", client: "Outro", date: "2026-12-01", status: "Concluída" }];
+    { id: "OS-1", customerHistoryGroup:"C-1", client: "JOSÉ SILVA", address: "Rua B, 2", date: "2026-11-01", status: "Concluída" },
+    { id: "OS-2", customerHistoryGroup:"C-1", client: "José Silva", address: "Rua A, 1", date: "2026-03-01", status: "Concluída" },
+    { id: "OS-3", customerHistoryGroup:"C-1", client: "José Silva", address: "Rua A, 1", date: "2026-10-01", status: "Cancelada" },
+    { id: "OS-4", customerHistoryGroup:"C-1", client: "José Silva", address: "Rua A, 1", date: "2027-01-10", status: "Agendada" },
+    { id: "OS-5", customerHistoryGroup:"C-2", client: "José Silva", date: "2026-12-01", status: "Concluída" }];
   assert.deepEqual(customerHistory(orders, current).map(o => o.id), ["OS-2", "OS-1"]);
   assert.deepEqual(customerHistory(orders, { id: "x", client: "" }), []);
+  assert.deepEqual(customerHistory(orders, { ...current, customerHistoryGroup:undefined }), []);
+  assert.deepEqual(customerHistory([...orders,{id:"legacy",client:"José Silva",date:"2026-12-15",address:"Rua A, 1"}],current).map(o=>o.id),["OS-2","OS-1"]);
 });
 
 test("resumo do dia soma materiais e serviços só das concluídas de hoje", () => {
