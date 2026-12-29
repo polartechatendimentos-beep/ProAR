@@ -103,8 +103,13 @@ try{
   await page.getByRole("button",{name:"Novo funcionário",exact:true}).click();
   await page.getByText("Cadastro integrado de funcionários",{exact:true}).waitFor();
   const password=page.getByPlaceholder("Crie uma senha segura",{exact:true});
-  await page.getByLabel("Nome completo do funcionário",{exact:true}).fill("Pessoa fictícia");
-  await page.getByLabel("Nome de utilizador",{exact:true}).fill("pessoa.ficticia");
+  const employeeName=page.getByLabel("Nome completo do funcionário",{exact:true});
+  const employeeUser=page.getByLabel("Nome de utilizador",{exact:true});
+  // Exercise the same native keyboard events used by the operator.
+  await employeeName.pressSequentially("Pessoa Ficticia");
+  await employeeUser.pressSequentially("pessoa.ficticia");
+  assert.equal(await employeeName.inputValue(),"Pessoa Ficticia");
+  assert.equal(await employeeUser.inputValue(),"pessoa.ficticia");
   const saveEmployee=page.getByRole("button",{name:"Salvar registro",exact:true});
   await password.pressSequentially("abc123");
   assert.equal(await password.inputValue(),"abc123");
@@ -115,6 +120,9 @@ try{
   await password.pressSequentially("Tecnico12345");
   assert.equal(await password.inputValue(),"Tecnico12345");
   await page.waitForFunction(()=>document.querySelector('input[placeholder="Crie uma senha segura"]')?.getAttribute("aria-invalid")==="false");
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll(".modal-actions button")).some(button=>button.textContent.includes("Salvar registro")&&!button.disabled));
+  assert.equal(await employeeName.inputValue(),"Pessoa Ficticia");
+  assert.equal(await employeeUser.inputValue(),"pessoa.ficticia");
   assert.ok(await saveEmployee.isEnabled(),"Senha válida e campos preenchidos devem permitir gravação");
   await page.getByRole("button",{name:"Cancelar",exact:true}).click();
   console.log("AUDIT_EMPLOYEE_FORM_PASS");
