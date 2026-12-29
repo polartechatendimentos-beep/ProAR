@@ -15,7 +15,15 @@ export async function GET(request: NextRequest) {
   const scope=sessionCompany(auth.session,request.nextUrl.searchParams.get("company")); if(!scope.ok)return NextResponse.json({error:scope.error},{status:scope.status});
   const company=scope.companyId; const db=await resolveTenantDb(company); if(!db.url||!db.key)return NextResponse.json({error:"Base de dados indisponível."},{status:503});
   const response=await databaseFetch(`${db.url}/rest/v1/proar_state?id=eq.${encodeURIComponent(stateId(company,db.dedicated))}&select=payload`,{headers:tenantHeaders(db.key),cache:"no-store"}); if(!response.ok)return NextResponse.json({error:"Não foi possível carregar as obras."},{status:502});
-  const rows=await response.json() as {payload?:Record<string,unknown>}[]; return NextResponse.json({state:rows[0]?.payload??null,dedicatedDatabase:db.dedicated});
+  const rows=await response.json() as {payload?:Record<string,unknown>}[];
+  const state=rows[0]?.payload??null;
+  if(request.nextUrl.searchParams.get("summary")==="1"){
+    // Reports need only an authorized count, never the external access credentials or material records.
+    const projects=state?.projects;
+    const valid=Array.isArray(projects)&&projects.every(project=>project&&typeof project==="object"&&typeof project.id==="string"&&project.id.trim())&&new Set(projects.map(project=>project.id)).size===projects.length;
+    return NextResponse.json({projectCount:valid?projects.length:null},{headers:{"Cache-Control":"private, no-store"}});
+  }
+  return NextResponse.json({state,dedicatedDatabase:db.dedicated});
 }
 export async function PUT(request: NextRequest) {
   const auth=requirePermission(request,"obras.editar"); if(!auth.ok)return NextResponse.json({error:auth.error},{status:auth.status}); const body=await request.json(); const scope=sessionCompany(auth.session,body.companyId); if(!scope.ok)return NextResponse.json({error:scope.error},{status:scope.status}); const company=scope.companyId; const db=await resolveTenantDb(company); if(!db.url||!db.key)return NextResponse.json({error:"Base de dados indisponível."},{status:503});
