@@ -9,9 +9,9 @@ const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Ativo"}]};
+const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -28,10 +28,13 @@ try{
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
   if(url.pathname==="/api/work-projects"&&url.searchParams.get("summary")==="1")return route.fulfill({json:{projectCount:1}});
+  if(url.pathname==="/api/work-projects")return route.fulfill({json:{state:{revision:1,projects:[{id:"reserva-imperial",name:"Obra fictícia",blocks:[{block:"A",houses:1}],commonAreas:[],createdAt:"2026-12-28"}]}}});
+  if(url.pathname==="/api/public-work-map")return route.fulfill({json:{map:{revision:1,houses:[{id:"A-01",block:"A",lot:1,kind:"house",status:"INÍCIO DE OBRA",history:[]}]}}});
   if(url.pathname==="/api/technical-base")return route.fulfill({json:{success:true,data:[{id:"MANUAL-FIXTURE",category:"manual",title:"MANUAL FICTÍCIO HOMOLOGADO",notes:"Material sintético para teste."}]}});
   return route.fulfill({json:{}});
  });
  const page=await context.newPage();
+ page.on("dialog",d=>d.accept());
  async function navigate(name){
   const nav=page.getByRole("navigation",{name:"Módulos do ProAR completo"});
   const button=nav.getByRole("button",{name,exact:true});
@@ -88,10 +91,31 @@ try{
   console.log("AUDIT_WORK_REPORT_COUNT_PASS");
   console.log("AUDIT_REPORT_BADGE_PASS");
   await navigate("Funcionários");
-  await page.getByRole("button",{name:"Editar ficha",exact:true}).first().click();
+  const staff=page.getByRole("row").filter({hasText:"TÉCNICO FICTÍCIO"});
+  assert.equal(await staff.locator(".workflow-status").getAttribute("data-proar-tone"),"amber");
+  await staff.getByRole("button",{name:"Editar ficha",exact:true}).click();
   await page.getByRole("button",{name:"Assinatura padrão",exact:true}).click();
   await readable(".employee-signature h3");await readable(".employee-signature p");
   console.log("AUDIT_EMPLOYEE_SIGNATURE_PASS");
+  await page.getByRole("button",{name:"Comissões & Histórico",exact:true}).click();
+  await page.getByText("OS VINCULADAS",{exact:true}).waitFor();
+  const tabs=page.locator(".employee-tabs");
+  assert.ok(await tabs.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"Abas da ficha extrapolam a largura");
+  await page.getByRole("button",{name:"Equipe",exact:true}).click();
+  await page.getByRole("button",{name:"Novo funcionário",exact:true}).click();
+  await page.getByText("Cadastro integrado de funcionários",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Cancelar",exact:true}).click();
+  console.log("AUDIT_EMPLOYEE_LAYOUT_PASS");
+  await navigate("Obras");
+  await page.getByRole("button",{name:"Alterar obra",exact:true}).click();
+  const renameDialog=page.getByRole("dialog",{name:"Alterar nome da obra",exact:true});
+  await renameDialog.waitFor();
+  assert.equal(await renameDialog.getByLabel("Nome da obra",{exact:true}).inputValue(),"Obra fictícia");
+  assert.ok(await renameDialog.getByRole("button",{name:"Salvar nome",exact:true}).isDisabled());
+  await renameDialog.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await renameDialog.waitFor({state:"hidden"});
+  assert.ok(!mutations.includes("/api/work-projects"),"Abertura ou cancelamento não deve alterar a obra");
+  console.log("AUDIT_WORK_RENAME_LAYOUT_PASS");
   await navigate("Diagnósticos");await readable(".diag-kpis article small");await readable(".diag-kpis article strong");
   console.log("AUDIT_DIAGNOSTICS_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
