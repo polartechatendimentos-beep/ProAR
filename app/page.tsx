@@ -1769,7 +1769,7 @@ function BudgetPricingPanel({cart,catalog,discount,surcharge,total,customer,onAd
 }
 
 function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budgets, onSave, onConvert, onDelete, onCreateCustomer, onCreateStructure, focusedId, offlineScope, offline, canCreateOffline, companyName = "", companyPhone = "" }: { initialAssistantSeed?:BudgetAssistantSeed; companyName?: string; companyPhone?: string; focusedId?:string; offlineScope:string; offline:boolean; canCreateOffline:boolean; customers: Customer[]; structures: ModuleRecord[]; catalog: ModuleRecord[]; budgets: ModuleRecord[]; onSave: (record: ModuleRecord) => Promise<boolean>; onConvert: (record: ModuleRecord, target: "Pedido" | "Ordem de serviço") => void; onDelete: (record: ModuleRecord) => void; onCreateCustomer: (draft: CustomerDraft) => Promise<Customer|null>; onCreateStructure: (draft: StructureDraft & { client: string }) => Promise<ModuleRecord|null> }) {
-  const [tab,setTab]=useState<"novo"|"lista">(focusedId?"lista":"novo");
+  const [tab,setTab]=useState<"novo"|"lista">(focusedId?"lista":initialAssistantSeed?"novo":"lista");
   useEffect(()=>{
     if(!focusedId)return;
     const item=document.getElementById(`budget-record-${focusedId}`);
@@ -2041,9 +2041,21 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
 
   return <section className="budget-pdv budget-workspace">
     <nav className="budget-workspace-tabs" aria-label="Áreas do orçamento">
-      <button className={tab==="novo"?"active":""} onClick={()=>setTab("novo")}><Plus size={15}/> Novo orçamento</button>
-      <button className={tab==="lista"?"active":""} onClick={()=>setTab("lista")}><FileText size={15}/> Orçamentos <span>{budgets.length}</span></button>
+      <button type="button" className={tab==="lista"?"active":""} aria-pressed={tab==="lista"} onClick={()=>setTab("lista")}><FileText size={15}/> Orçamentos <span>{budgets.length}</span></button>
+      <button type="button" className={tab==="novo"?"active":""} aria-pressed={tab==="novo"} onClick={()=>setTab("novo")}><Plus size={15}/> Novo orçamento</button>
     </nav>
+
+      {(localBudgetDrafts.length>0||localBudgetError)&&<section className="panel" aria-label="Orçamentos guardados neste aparelho">
+        <h3>Orçamentos guardados neste aparelho</h3>
+        {localBudgetError&&<p role="alert">{localBudgetError}</p>}
+        {localBudgetDrafts.map(row=><p key={row.id}>{row.client} • {row.id} • Não sincronizado{" "}
+          <button type="button" className="outline-btn" disabled={budgetSaving} onClick={()=>editBudget(row,true)}>Reabrir rascunho</button>{" "}
+          <button type="button" className="outline-btn" disabled={budgetSaving} onClick={()=>{
+            if(!window.confirm("Descartar apenas esta cópia do aparelho?"))return;
+            try{localStorage.removeItem(localBudgetPrefix+row.id);readLocalBudgets();}catch{setLocalBudgetError("Não foi possível remover a cópia.");}
+          }}>Descartar cópia</button>
+        </p>)}
+      </section>}
 
     {tab==="novo" ? <>
       <section className="budget-order-head panel">
@@ -2060,17 +2072,6 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
       </section>
 
       {budgetError && <div role="alert" className="pdv-notice"><AlertTriangle size={16}/>{budgetError}</div>}
-      {(localBudgetDrafts.length>0||localBudgetError)&&<section className="panel" aria-label="Orçamentos guardados neste aparelho">
-        <h3>Orçamentos guardados neste aparelho</h3>
-        {localBudgetError&&<p role="alert">{localBudgetError}</p>}
-        {localBudgetDrafts.map(row=><p key={row.id}>{row.client} • {row.id} • Não sincronizado{" "}
-          <button type="button" className="outline-btn" disabled={budgetSaving} onClick={()=>editBudget(row,true)}>Reabrir rascunho</button>{" "}
-          <button type="button" className="outline-btn" disabled={budgetSaving} onClick={()=>{
-            if(!window.confirm("Descartar apenas esta cópia do aparelho?"))return;
-            try{localStorage.removeItem(localBudgetPrefix+row.id);readLocalBudgets();}catch{setLocalBudgetError("Não foi possível remover a cópia.");}
-          }}>Descartar cópia</button>
-        </p>)}
-      </section>}
       {notice && <div className="pdv-notice" role="status"><CheckCircle2 size={15}/>{notice}<button onClick={() => setNotice("")}><X size={13}/></button></div>}
 
       <section className="budget-item-entry panel" ref={budgetItemsField} inert={budgetSaving}>
