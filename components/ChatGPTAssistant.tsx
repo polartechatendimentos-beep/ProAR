@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {createPortal} from "react-dom";
+import {useHeaderToolDock} from "./useHeaderToolDock";
 import { Bot, Eraser, ImagePlus, LoaderCircle, MessageCircle, Pencil, Send, Sparkles, Trash2, X } from "lucide-react";
 import styles from "./ChatGPTAssistant.module.css";
 import {InternalAssistant} from "./InternalAssistant";
@@ -30,6 +32,7 @@ export function ChatGPTAssistant({companyId,schedule,budget}:{companyId?:string;
   const openBudget=(text="")=>{setBudgetText(text.slice(0,3000));setMode("budget");};
   const openSchedule=(text="")=>{setScheduleText(text.slice(0,3000));setMode("schedule");};
   const [open, setOpen] = useState(false);
+  const headerDock=useHeaderToolDock("proar-header-assistant-dock");
   const [topic, setTopic] = useState("ProAR");
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -300,7 +303,8 @@ export function ChatGPTAssistant({companyId,schedule,budget}:{companyId?:string;
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); }
   };
 
-  return <div className={`${styles.root} proar-assistant-float`}>
+  const launcher=(available||companyId)?<button type="button" className={headerDock?"header-tool-button proar-context-tool":styles.launcher} onClick={() => { setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0); }} aria-label="Abrir ProAR IA" title="Abrir ProAR IA"><Bot size={18}/>{!headerDock&&<><span>ProAR IA</span><MessageCircle size={15}/></>}</button>:null;
+  return <>{headerDock&&!open&&launcher?createPortal(launcher,headerDock):null}<div className={`${styles.root} proar-assistant-float`}>
     {open ? <section className={styles.panel} role="dialog" aria-label="ProAR IA" aria-modal="false">
       <header className={styles.header}>
         <div className={styles.identity}><span className={styles.mark}><Sparkles size={17}/></span><div><h2>ProAR IA</h2><p>Assistente da sua operação</p></div></div>
@@ -363,6 +367,6 @@ export function ChatGPTAssistant({companyId,schedule,budget}:{companyId?:string;
         <button type="submit" className={styles.send} disabled={!configured || busy || photoBusy || (!draft.trim() && !photos.length)} aria-label="Enviar pergunta ou fotos"><Send size={17}/></button>
       </form>}
       </>}
-    </section> : (available||companyId) ? <button type="button" className={styles.launcher} onClick={() => { setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0); }} aria-label="Abrir ProAR IA"><Bot size={18}/><span>ProAR IA</span><MessageCircle size={15}/></button> : null}
-  </div>;
+    </section> : headerDock ? null : launcher}
+  </div></>;
 }

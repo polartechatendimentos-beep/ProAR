@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
  */
 export function useOnDemandAudit(enabled: boolean, fallback: Row[] = []) {
   const [records, setRecords] = useState<Row[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!enabled) return;

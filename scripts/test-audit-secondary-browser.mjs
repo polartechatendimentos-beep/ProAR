@@ -11,7 +11,7 @@ const orders=[
 ];
 const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -24,6 +24,7 @@ try{
   if(!url.pathname.startsWith("/api/"))return route.continue();
   if(req.method()!=="GET"){mutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: persistência desativada"}});}
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
+  if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":[]}}}});}
   if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:orders,moduleRecords:modules}}});
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
@@ -148,6 +149,34 @@ try{
   console.log("AUDIT_WORK_RENAME_LAYOUT_PASS");
   await navigate("Diagnósticos");await readable(".diag-kpis article small");await readable(".diag-kpis article strong");
   console.log("AUDIT_DIAGNOSTICS_PASS");
+  await navigate("Ordens de serviço");
+  const toolbar=page.getByRole("group",{name:"Ferramentas do cabeçalho"});
+  const ia=toolbar.getByRole("button",{name:"Abrir ProAR IA",exact:true});
+  const help=toolbar.getByRole("button",{name:"Como fazer?",exact:true});
+  await ia.waitFor({state:"visible"});await help.waitFor({state:"visible"});
+  const iaBox=await ia.boundingBox(),helpBox=await help.boundingBox();
+  assert.ok(iaBox.y<130&&helpBox.y<130,"Launchers must stay in header, not above table");
+  await help.click();
+  await page.getByRole("heading",{name:"Ordens de serviço",exact:true}).first().waitFor();
+  assert.equal(await toolbar.getByRole("button",{name:"Fechar guia",exact:true}).count(),1);
+  await toolbar.getByRole("button",{name:"Fechar guia",exact:true}).click();
+  await ia.click();await page.getByRole("dialog",{name:"ProAR IA",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Fechar assistente",exact:true}).click();
+  console.log("AUDIT_GLOBAL_DOCK_PASS");
+  await navigate("Vendas");
+  const tile=page.locator(".pdv-catalog>button").filter({hasText:"SERVIÇO FICTÍCIO"}).first();
+  await tile.waitFor({state:"visible"});
+  await readable(".pdv-catalog .pdv-catalog-meta>strong");
+  const grid=page.locator(".pdv-catalog");
+  assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),3);
+  const color=await tile.evaluate(el=>getComputedStyle(el).backgroundColor);
+  assert.match(color,/rgb\(40, 36, 62\)/);
+  console.log("AUDIT_PDV_DARK_PASS");
+  await navigate("Atividades");
+  await page.getByText("Carregando o histórico de atividades…",{exact:true}).waitFor();
+  assert.equal(await page.getByText("Nenhuma atividade encontrada.",{exact:true}).count(),0);
+  await page.getByText("Nenhuma atividade encontrada.",{exact:true}).waitFor();
+  console.log("AUDIT_ACTIVITY_LOADING_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();
