@@ -25,6 +25,7 @@ import {createDayPackage,readOfflineLease,rememberOfflineLease,clearOfflineLease
 import {loadDayPackage,saveDayPackage,loadOfflineSnapshot,saveOfflineSnapshot,clearOtherOfflineSnapshots,clearOfflineSnapshot,removeDayOrder} from "@/lib/mobile-day-cache";
 import { listPendingOrderDrafts } from "@/lib/mobile-order-drafts";
 import { MOBILE_RELEASE } from "@/lib/mobile-release";
+import {mobileOrderFilterTone} from "@/lib/operational-ux";
 import { filterFieldOrders, fieldOrderTone, openFieldWorkQueue, type OrderFilter } from "@/lib/mobile-order-display";
 import { FieldOrderEditor } from "./FieldOrderEditor";
 import {fieldDateTime,allowedMobileOrder} from "@/lib/mobile-field-presentation";
@@ -303,7 +304,7 @@ export function ProARFieldMobile() {
       : [{label:"Agenda",caption:"Horários e visitas",tab:"agenda" as Tab,icon:CalendarDays,tone:"cyan"},{label:"Ordens de serviço",caption:"Abrir e acompanhar",tab:"ordens" as Tab,icon:ClipboardList,tone:"violet"},{label:"Acervo técnico",caption:"Consultar orientações",tab:"acervo" as Tab,icon:BookOpen,tone:"emerald"}];
   return <div data-mobile-text={preferences.value.textScale} data-mobile-theme={appearance.resolved} data-proar-appearance={appearance.resolved} data-proar-accessible={sunlightMode?"true":undefined} className={`proar-ui-surface proar-ui-field ${styles.app} ${sunlightMode ? styles.sunlightMode : ""}`}>
     <div className={styles.shell}>
-      <header className={styles.header}>
+      <header className={styles.header} data-proar-section-header="true">
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
         <div className={styles.headerRight}>
           <button type="button" className={styles.iconButton} aria-label={sunlightMode ? "Desativar modo sol forte" : "Ativar modo sol forte"} aria-pressed={sunlightMode} title="Modo sol forte" onClick={()=>setSunlightMode(value=>!value)}><span aria-hidden="true">☀</span></button>
@@ -402,7 +403,7 @@ export function ProARFieldMobile() {
               </div>
               <label className={styles.search}><Search size={18}/><input type="search" value={query} onChange={event=>{setQuery(event.target.value);setVisibleLimit(orderPageSize);}} placeholder="Buscar OS, cliente ou equipamento" aria-label="Buscar atendimento"/></label>
               <div className={styles.filterChips} role="group" aria-label="Filtrar ordens">
-                {([["today","Hoje"],["upcoming","Próximas"],["overdue","Atrasadas"],["active","Em andamento"],["open","Abertas"],...(showMoreOrderFilters?[["all","Todas"],...(data.user.manager?[["completed","Concluídas"],["cancelled","Canceladas"],["unassigned","Sem técnico"]]:[])]:[])] as [OrderFilter,string][]).map(([key,label])=><button key={key} type="button" aria-pressed={orderFilter===key} onClick={()=>{setOrderFilter(key);setVisibleLimit(orderPageSize);}}>{label}</button>)}
+                {([["today","Hoje"],["upcoming","Próximas"],["overdue","Atrasadas"],["active","Em andamento"],["open","Abertas"],...(showMoreOrderFilters?[["all","Todas"],...(data.user.manager?[["completed","Concluídas"],["cancelled","Canceladas"],["unassigned","Sem técnico"]]:[])]:[])] as [OrderFilter,string][]).map(([key,label])=><button key={key} type="button" aria-pressed={orderFilter===key} data-proar-tone={mobileOrderFilterTone[key]} onClick={()=>{setOrderFilter(key);setVisibleLimit(orderPageSize);}}>{label}<span className={styles.filterCount}>{filterFieldOrders(orders,query,key,todayISO()).length}</span></button>)}
                 <button type="button" aria-expanded={showMoreOrderFilters} onClick={()=>setShowMoreOrderFilters(v=>!v)}>{showMoreOrderFilters?"Menos filtros":"Mais filtros"}</button>
               </div>
               <div className={styles.orderToolbar}><strong aria-live="polite">{Math.min(filtered.length,visibleLimit)} de {filtered.length} OS</strong><button type="button" onClick={()=>setFavoriteFilter(orderFilter)} title="Salvar filtro favorito">★ {favoriteFilter===orderFilter?"Favorito":"Salvar filtro"}</button>{favoriteFilter&&<button type="button" onClick={()=>{setOrderFilter(favoriteFilter);setVisibleLimit(orderPageSize);}}>Meu filtro</button>}<button type="button" aria-pressed={groupOrders} onClick={()=>setGroupOrders(!groupOrders)}>{groupOrders?"Lista":"Agrupar"}</button><label>Ordenar <select value={orderSort} onChange={e=>{setOrderSort(e.target.value as typeof orderSort);setVisibleLimit(orderPageSize);}}><option value="date">Mais antigas</option><option value="recent">Mais recentes</option><option value="client">Cliente</option></select></label><button type="button" aria-pressed={compactOrders} onClick={()=>setCompactOrders(!compactOrders)}>{compactOrders?"Detalhado":"Compacto"}</button></div>
