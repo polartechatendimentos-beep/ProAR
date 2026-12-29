@@ -36,6 +36,7 @@ const modules={
  '../lib/agenda-team-planning':teamPlanning,
  '../lib/field-service-competencies':competencies,
  './FieldManagementPanel':{FieldManagementPanel:()=>null},
+ '@/components/BrazilianScheduleInput':{BrazilianScheduleInput:()=>null},
  '../lib/proar-visual-status':visualStatus,
  '../lib/commercial-opportunities':commercial,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
