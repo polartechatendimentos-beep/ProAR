@@ -1,4 +1,5 @@
 "use client";
+import {financialPortfolioTotals} from "@/lib/overdue-panel";
 import FinanceIndicators from "./FinanceIndicators";
 import MercadoPagoPanel from "./MercadoPagoPanel";
 import { CollectionCadencePanel, RecurringContractPanel } from "./FinanceCollectionAndRecurring";
@@ -65,7 +66,8 @@ export function OperationalFinance({ billingDataStatus,customers = [], company, 
   const outstanding = (record: ErpRecord) => /cancelad/i.test(record.status || "") ? 0 : centsToMoney(Math.max(0, moneyToCents(record.value) - moneyToCents(record.settledValue)));
   const visible = useMemo(() => records.filter(record => (filter === "Todos" || (filter === "Pagamentos" ? payable(record) : !payable(record))) && `${record.name ?? ""} ${record.client ?? ""} ${record.invoiceNumber ?? ""} ${record.originKey ?? ""}`.toLowerCase().includes(query.toLowerCase().trim())), [records, filter, query]);
   const legacyReview=records.filter(legacySettlementNeedsReview);
-  const openTotal = (pay: boolean) => records.filter(record => payable(record) === pay).reduce((sum, record) => sum + outstanding(record), 0);
+  const portfolio=financialPortfolioTotals(records);
+  const openTotal = (pay:boolean)=>pay?portfolio.payable:portfolio.receivable;
   const incoming = centsToMoney(ledger.filter(item => moneyToCents(item.signedValue) > 0).reduce((sum, item) => sum + moneyToCents(item.signedValue), 0));
   const outgoing = centsToMoney(ledger.filter(item => moneyToCents(item.signedValue) < 0).reduce((sum, item) => sum - moneyToCents(item.signedValue), 0));
   const balance = accounts.reduce((sum, account) => sum + financialAccountBalance(account.id, ledger), 0);

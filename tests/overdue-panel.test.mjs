@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildOverduePanel, financialDueCounts, isPayableTitle, rescheduleError } from "../lib/overdue-panel.ts";
+import { buildOverduePanel, financialDueCounts, financialPortfolioTotals, isPayableTitle, rescheduleError } from "../lib/overdue-panel.ts";
 
 const now = new Date("2026-12-17T15:00:00Z");
 const orders = [
@@ -53,4 +53,10 @@ test("dashboard counts and overdue panel share the same partial-settlement logic
  assert.equal(counts.overdue,panel.totals.titles);
  assert.equal(counts.overdue,5);assert.equal(counts.today,2);
  assert.equal(isPayableTitle(extra[0]),false);
+});
+
+test("dashboard and finance share whole portfolio including old and future partially settled titles",()=>{
+ const records=[{id:"old",transactionType:"Receber",date:"2026-10-15",value:1349.97},{id:"p1",transactionType:"Pagar",date:"2026-06-01",value:984.70,settledValue:500},{id:"p2",transactionType:"Pagar",date:"2026-06-29",value:984.40},{id:"p3",transactionType:"Pagar",date:"2026-07-27",value:984.40},{id:"cancel",transactionType:"Receber",status:"Cancelado",value:1000}];
+ assert.deepEqual(financialPortfolioTotals(records),{receivable:1349.97,payable:2453.50,predicted:-1103.53,count:4});
+ assert.deepEqual(financialPortfolioTotals([]),{receivable:0,payable:0,predicted:0,count:0});
 });

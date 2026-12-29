@@ -9,7 +9,7 @@ const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
+const modules={"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
 const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro"]};
 const browser=await chromium.launch({headless:true});
@@ -36,6 +36,7 @@ try{
  });
  const page=await context.newPage();
  page.on("dialog",d=>d.accept());
+ page.on("pageerror",error=>console.error("AUDIT_SECONDARY_PAGE_ERROR",error.stack||error.message));
  async function navigate(name){
   const nav=page.getByRole("navigation",{name:"Módulos do ProAR completo"});
   const button=nav.getByRole("button",{name,exact:true});
@@ -180,6 +181,21 @@ try{
   assert.equal(await page.getByText("Nenhuma atividade encontrada.",{exact:true}).count(),0);
   await page.getByText("Nenhuma atividade encontrada.",{exact:true}).waitFor();
   console.log("AUDIT_ACTIVITY_LOADING_PASS");
+  await navigate("Painel inicial");
+  const dashboardFinance=page.locator(".panel.financial");
+  await dashboardFinance.getByText("RESULTADO PREVISTO DA CARTEIRA",{exact:true}).waitFor();
+  assert.match(await dashboardFinance.innerText(),/A receber[\s\S]*1\.349,97/);
+  assert.match(await dashboardFinance.innerText(),/toda a carteira/);
+  const dashboardTotal=await page.getByRole("group",{name:"Prioridades das ações"}).getByRole("button",{name:/^Todas/}).innerText();
+  await navigate("Central de pendências");
+  const centralTotal=await page.locator(".operations-summary article").filter({hasText:"TOTAL"}).locator("strong").innerText();
+  assert.equal(Number(dashboardTotal.match(/\d+/)?.[0]),Number(centralTotal));
+  await navigate("Financeiro");
+  // A successful but malformed auxiliary response must not crash Financeiro.
+  await page.getByText("Consulta indisponível",{exact:true}).waitFor({state:"visible"});
+  assert.match(await page.locator(".finance-kpi.receivable").innerText(),/1\.349,97/);
+  console.log("AUDIT_FINANCE_AUXILIARY_FAILURE_PASS");
+  console.log("AUDIT_DASHBOARD_RECONCILIATION_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();

@@ -8,14 +8,14 @@ import { orderVisualTone } from "@/lib/proar-visual-status";
 import { agendaToday } from "@/lib/agenda-calendar";
 import type { DailyActionableDigest } from "@/lib/daily-actionable-digest";
 import {readDashboardAttendanceQueue,dashboardAttendanceQueueLabel,type DashboardAttendanceQueue} from "@/lib/dashboard-attendance-queue";
-import { deriveOperationalActions, summarizeOperationalActions,type OperationalAction } from "@/lib/action-center";
+import { accessibleOperationalActions, summarizeOperationalActions,type OperationalAction } from "@/lib/action-center";
 import { OverduePanel } from "./OverduePanel";
-import { financialDueCounts, isPayableTitle, titleBalance, titleDateOnly, openFinancialTitle } from "@/lib/overdue-panel";
+import { financialDueCounts, financialPortfolioTotals } from "@/lib/overdue-panel";
 
 type DashboardOrder = { id:string; client:string; unit:string; service:string; tech:string; date:string; time:string; status:string; tone:string; avatar:string };
 type DashboardRecord = { id:string; name:string; category?:string; transactionType?:"Pagar"|"Receber"; value?:number; settledValue?:number; status?:string; date?:string; firstDueDate?:string; [key:string]:unknown };
 
-export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate, onRescheduleOrder }: { onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void; onRescheduleOrder?: (order:Record<string,unknown>,date:string)=>Promise<unknown> }) {
+export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, isAdmin, onPendingSelect, onOrderFilter, dataStatus, canNavigate, onRescheduleOrder, extraActions }: { extraActions?:OperationalAction[]; onNavigate: (s: string) => void; canNavigate: (s: string) => boolean; dataStatus: "synced" | "syncing" | "offline" | "pending"; serviceOrders: DashboardOrder[]; modules: Record<string, DashboardRecord[]>; role?: string; isAdmin:boolean; onPendingSelect:(item:OperationalAction)=>void; onOrderFilter?: (scope:DashboardOrderScope)=>void; onRescheduleOrder?: (order:Record<string,unknown>,date:string)=>Promise<unknown> }) {
   const [period, setPeriod] = useState("Este mês");
   const [periodRestored, setPeriodRestored] = useState(false);
   useEffect(() => {
@@ -78,18 +78,13 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
   });
   const overdueCount=countFor("Atrasadas");
   const [priorityFilter,setPriorityFilter]=useState<"all"|1|2|3>("all");
-  const allWorkItems = deriveOperationalActions(serviceOrders, modules).filter(item=>canNavigate(item.module));
+  const allWorkItems = accessibleOperationalActions(serviceOrders,modules,extraActions,canNavigate,today);
   const prioritySummary=summarizeOperationalActions(allWorkItems);
   const workItems = allWorkItems.filter(item=>priorityFilter==="all"||item.priority===priorityFilter).slice(0,8);
-  const financialRecords = (modules.Financeiro ?? []).filter(record => {
-    const date = titleDateOnly(record.date || record.firstDueDate);
-    return !date || (date >= startOfPeriod && date <= todayIso);
-  });
-  const receivableOpen = financialRecords.filter(record => !isPayableTitle(record) && openFinancialTitle(record)).reduce((sum,record)=>sum+titleBalance(record),0);
-  const payableOpen = financialRecords.filter(record => isPayableTitle(record) && openFinancialTitle(record)).reduce((sum,record)=>sum+titleBalance(record),0);
-  const predictedResult = receivableOpen - payableOpen;
+  const portfolio=financialPortfolioTotals(modules.Financeiro??[]);
+  const receivableOpen=portfolio.receivable,payableOpen=portfolio.payable,predictedResult=portfolio.predicted;
   const moneyDashboard = (value:number) => value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-  // Vencimentos abrangem toda a carteira, independentemente do recorte mensal acima.
+  // O recorte de agenda não altera a carteira financeira.
   const dueCounts = financialDueCounts(modules.Financeiro ?? [], todayIso);
   const overdueFinancialCount = dueCounts.overdue;
   const dueTodayFinancialCount = dueCounts.today;
@@ -179,8 +174,8 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
       </div>
       <aside className="side-stack">
         <div className="panel financial" data-dashboard-accent="emerald">
-          <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{!metricsReady?"Aguardando leitura":financialRecords.length ? `${financialRecords.length} título(s) no período` : "Sem lançamentos no período"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
-          <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO</small><strong>{metricsReady?moneyDashboard(predictedResult):"—"}</strong><span><TrendingUp size={12}/> {period}</span></div>
+          <div className="panel-head"><div><span className="section-kicker"><ChartNoAxesCombined size={12}/> PERFORMANCE</span><h2>Resumo financeiro</h2><p>{!metricsReady?"Aguardando leitura":portfolio.count ? `${portfolio.count} títulos com saldo em aberto • toda a carteira` : "Sem saldos em aberto na carteira"}</p></div><button aria-label="Abrir financeiro" onClick={()=>onNavigate("Financeiro")}><MoreHorizontal size={17}/></button></div>
+          <div className="finance-total" data-dashboard-accent={predictedResult<0?"rose":predictedResult>0?"emerald":"neutral"}><small>RESULTADO PREVISTO DA CARTEIRA</small><strong>{metricsReady?moneyDashboard(predictedResult):"—"}</strong><span><TrendingUp size={12}/> A receber menos a pagar • não é saldo em caixa</span></div>
           <div className="finance-split"><div><span className="money-icon green" data-dashboard-accent="emerald"><ArrowUpRight size={17}/></span><small>A receber</small><strong>{metricsReady?moneyDashboard(receivableOpen):"—"}</strong></div><div><span className="money-icon red" data-dashboard-accent="rose"><ArrowDownRight size={17}/></span><small>A pagar</small><strong>{metricsReady?moneyDashboard(payableOpen):"—"}</strong></div></div>
           <div className="finance-split" aria-label="Situação dos vencimentos de toda a carteira">
             <div><span className="money-icon red" data-dashboard-accent="rose"><Clock3 size={16}/></span><small>Vencidos (todos)</small><strong>{metricsReady?overdueFinancialCount:"—"}</strong></div>
@@ -188,7 +183,7 @@ export function DashboardWorkspace({ onNavigate, serviceOrders, modules, role, i
           </div>
         </div>
         <div className="panel alerts" data-dashboard-accent="amber">
-          <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Somente o que precisa de atenção agora.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{metricsReady?prioritySummary.total:"—"} ação(ões)</button></div>
+          <div className="panel-head"><div><span className="section-kicker"><AlertTriangle size={12}/> CENTRAL DE TRABALHO DO DIA</span><h2>Próximas ações</h2><p>Mesma fila da Central de pendências, respeitando os módulos acessíveis.</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Central de pendências")}>{metricsReady?prioritySummary.total:"—"} ação(ões)</button></div>
           <div className="manager-priority-filters" role="group" aria-label="Prioridades das ações" style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}>{([["all","Todas",prioritySummary.total,"neutral"],[1,"Críticas",prioritySummary.critical,"rose"],[2,"Atenção",prioritySummary.attention,"amber"],[3,"Acompanhar",prioritySummary.followUp,"cyan"]] as const).map(([key,label,count,tone])=><button key={key} type="button" className="outline-btn compact" aria-pressed={priorityFilter===key} data-proar-tone={tone} onClick={()=>setPriorityFilter(key)}>{label} <b>{metricsReady?count:"—"}</b></button>)}</div>
           {isAdmin&&<a className="outline-btn compact" href="/automacoes#monitoramento-fluxos">Monitoramento de automações</a>}
           {isAdmin&&<a className="outline-btn compact" href="/atendimento/pendencias">
