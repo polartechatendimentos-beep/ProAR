@@ -108,6 +108,19 @@ try{
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).waitFor({state:"visible"});
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).click();
  const create=page.getByRole("dialog",{name:"Cadastrar nova ordem de serviço"});
+ const dateField=create.locator("#os-create-date");
+ const timeField=create.locator("#os-create-time");
+ await dateField.waitFor({state:"visible"});
+ await dateField.fill("31/02/2027");
+ assert.equal(await dateField.getAttribute("aria-invalid"),"true");
+ await dateField.fill("29022028");
+ assert.equal(await dateField.inputValue(),"29/02/2028");
+ assert.equal(await dateField.getAttribute("aria-invalid"),null);
+ await timeField.fill("24:00");assert.equal(await timeField.getAttribute("aria-invalid"),"true");
+ await timeField.fill("1730");assert.equal(await timeField.inputValue(),"17:30");
+ assert.equal(await timeField.getAttribute("aria-invalid"),null);
+ console.log("AUDIT_OS_SCHEDULE_FORMAT_PASS");
+
  await create.getByRole("button",{name:"Serviços e produtos",exact:true}).click();
  await create.getByRole("button",{name:"Selecionar serviços",exact:true}).click();
  const picker=page.getByRole("dialog",{name:"Selecionar serviços"});
@@ -122,6 +135,20 @@ try{
   console.log("OS_SERVICE_PICKER_PASS="+width+"px");
  }
  await picker.getByRole("button",{name:"Cancelar",exact:true}).click();
- await create.getByRole("button",{name:"Cancelar",exact:true}).click();
+ // Editing dates generates a local draft; the footer intentionally becomes Fechar.
+ await create.getByText("Rascunho neste aparelho • OS ainda não confirmada",{exact:true}).waitFor();
+ assert.equal((await create.locator("button.os-create-cancel").innerText()).trim(),"Fechar");
+ await create.locator("button.os-create-cancel").click();
+ await create.waitFor({state:"hidden"});
+ await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).click();
+ await page.getByRole("button",{name:"Continuar rascunho",exact:true}).click();
+ await dateField.waitFor({state:"visible"});
+ assert.equal(await dateField.inputValue(),"29/02/2028");
+ assert.equal(await timeField.inputValue(),"17:30");
+ assert.equal((await create.locator("button.os-create-cancel").innerText()).trim(),"Fechar");
+ await create.locator("button.os-create-cancel").click();
+ await create.waitFor({state:"hidden"});
+ assert.ok(!unexpectedMutations.includes("/api/state"),"Editar ou recuperar rascunho não pode gravar uma OS");
+ console.log("AUDIT_OS_SCHEDULE_DRAFT_PASS");
  await context.close();
 }finally{await browser.close();}
