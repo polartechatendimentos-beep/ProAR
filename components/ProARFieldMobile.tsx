@@ -303,7 +303,7 @@ export function ProARFieldMobile() {
       : [{label:"Agenda",caption:"Horários e visitas",tab:"agenda" as Tab,icon:CalendarDays,tone:"cyan"},{label:"Ordens de serviço",caption:"Abrir e acompanhar",tab:"ordens" as Tab,icon:ClipboardList,tone:"violet"},{label:"Acervo técnico",caption:"Consultar orientações",tab:"acervo" as Tab,icon:BookOpen,tone:"emerald"}];
   return <div data-mobile-text={preferences.value.textScale} data-mobile-theme={appearance.resolved} data-proar-appearance={appearance.resolved} data-proar-accessible={sunlightMode?"true":undefined} className={`proar-ui-surface proar-ui-field ${styles.app} ${sunlightMode ? styles.sunlightMode : ""}`}>
     <div className={styles.shell}>
-      <header className={styles.header}>
+      <header className={styles.header} data-proar-section-header="true">
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
         <div className={styles.headerRight}>
           <button type="button" className={styles.iconButton} aria-label={sunlightMode ? "Desativar modo sol forte" : "Ativar modo sol forte"} aria-pressed={sunlightMode} title="Modo sol forte" onClick={()=>setSunlightMode(value=>!value)}><span aria-hidden="true">☀</span></button>

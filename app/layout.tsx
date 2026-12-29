@@ -20,6 +20,7 @@ import "./proar-density.css";
 import "./proar-operation-colors.css";
 import "./proar-client-names.css";
 import "./proar-quick-guide.css";
+import "./operational-layout-standard.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 import { GlobalProarAssistant } from "@/components/GlobalProarAssistant";

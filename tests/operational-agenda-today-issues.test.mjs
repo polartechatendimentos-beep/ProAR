@@ -15,6 +15,7 @@ import * as competencies from '../lib/field-service-competencies.ts';
 import * as visualStatus from '../lib/proar-visual-status.ts';
 import * as commercial from '../lib/commercial-opportunities.ts';
 import * as editHistory from '../lib/agenda-edit-history.ts';
+import * as operationalLayout from '../lib/operational-layout.ts';
 
 const require=createRequire(import.meta.url);
 const ts=require('typescript');
@@ -24,6 +25,7 @@ const src=readFileSync(new URL('../components/OperationalAgenda.tsx',import.meta
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
 const today='2026-11-27';
 const modules={
+ '../lib/operational-layout':operationalLayout,
  '../lib/agenda-mobile-actions':mobileActions,
  '../lib/agenda-calendar':{...calendar,agendaToday:()=>today},
  '../lib/agenda-tv':agendaTv,

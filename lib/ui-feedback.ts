@@ -37,6 +37,7 @@ const defaultTitle: Record<FeedbackTone,string> = {
 
 export function inferFeedbackTone(message: string): FeedbackTone {
   const value=message.toLocaleLowerCase("pt-BR");
+  if (/\b(salvando|gravando|carregando|processando|sincronizando|enviando)\b/.test(value)&&!/erro|falha|não foi possível|sem confirmação/.test(value)) return "info";
   if (/sem confirmação|não (?:foi |está )?confirmad|ainda não confirm|guardad[oa] neste aparelho|salv[oa] (?:neste aparelho|só no dispositivo|localmente)|conflito|aguardando sincroniza/.test(value)) return "warning";
   if (/falha|erro|não foi possível|não (?:foi |foram )?(?:salv|grav|alter|cancel|envi)|inv[aá]l|bloquead|indisponível|não localizado/.test(value)) return "error";
   if (/atenção|sem internet|pendente|aguard|alerta/.test(value)) return "warning";
@@ -46,12 +47,33 @@ export function inferFeedbackTone(message: string): FeedbackTone {
   return "info";
 }
 
+
+/** Preserve the explicit tone unless a saving operation is still local, unconfirmed or failed. */
+export function operationalFeedbackPresentation(input:FeedbackMessage){
+ const value=input.message.toLocaleLowerCase("pt-BR");
+ const pending=/sem confirmação|não (?:foi |está )?confirmad|ainda não confirm|guardad[oa] neste aparelho|salv[oa] (?:neste aparelho|só no dispositivo|localmente)|aguardando sincroniza|sincronização pendente/.test(value);
+ const failed=/\b(?:falha|erro) ao (?:salvar|gravar|alterar|cancelar|enviar|sincronizar)|não foi possível|não (?:foi |foram )?(?:salv|grav|alter|cancel|envi)/.test(value);
+ const processing=/\b(salvando|gravando|carregando|processando|sincronizando|enviando)\b/.test(value)&&!failed&&!pending;
+ const inferred=inferFeedbackTone(input.message);
+ const tone:FeedbackTone=pending?"warning":failed?"error":processing?"info":input.tone??inferred;
+ let title=input.title??defaultTitle[tone];
+ if(pending)title=/sincroniza|neste aparelho|localmente/.test(value)?"Aguardando sincronização":"Confirmação pendente";
+ else if(failed)title="Operação não concluída";
+ else if(processing)title="Em andamento";
+ else if((!input.title||input.title===defaultTitle.success)&&tone==="success"&&/salv[oa]|grav[oa]|cadastrad[oa]|criad[oa]/.test(value))title="Salvo com sucesso";
+ else if((!input.title||input.title===defaultTitle.success)&&tone==="success"&&/cancelad[oa]/.test(value))title="Cancelado com sucesso";
+ // Never offer a blind retry where the status of the previous write is unknown.
+ const detail=input.detail??(pending?"Confira a confirmação antes de repetir a operação.":failed?"Revise os dados e confira se o registro foi criado antes de tentar novamente.":undefined);
+ return {tone,title,detail};
+}
+
 export function notifyFeedback(input: FeedbackMessage | string) {
   if (typeof window === "undefined") return;
   const payload: FeedbackMessage = typeof input === "string" ? { message: input } : input;
-  const safeMessage = payload.tone === "error" || inferFeedbackTone(payload.message) === "error" ? safeFeedbackError(payload.message) : payload.message;
-  const safeDetail = payload.detail ? safeFeedbackError(payload.detail, "Detalhes técnicos registrados para suporte.") : payload.detail;
-  const tone=payload.tone ?? inferFeedbackTone(safeMessage);
+  const presentation=operationalFeedbackPresentation(payload);
+  const tone=presentation.tone;
+  const safeMessage=tone==="error"?safeFeedbackError(payload.message):payload.message;
+  const safeDetail=presentation.detail?safeFeedbackError(presentation.detail,"Detalhes técnicos registrados para suporte."):undefined;
   window.dispatchEvent(new CustomEvent<FeedbackMessage>(feedbackEventName,{
     detail:{
       ...payload,
@@ -59,7 +81,7 @@ export function notifyFeedback(input: FeedbackMessage | string) {
       detail:safeDetail,
       id:payload.id ?? (/sistema bloqueado/i.test(safeMessage) ? "system-blocked" : /obras online indisponíveis|lista de obras online indisponível|banco online indisponível/i.test(safeMessage) ? "works-online-unavailable" : `feedback-${Date.now()}-${Math.random().toString(36).slice(2,8)}`),
       tone,
-      title:payload.title ?? defaultTitle[tone],
+      title:presentation.title,
       duration:payload.duration ?? (tone==="error" ? 6500 : tone==="warning" ? 5200 : 3600),
     }
   }));
