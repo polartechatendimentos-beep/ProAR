@@ -264,6 +264,7 @@ try{
   await activityStart.fill("28/12/2026");
   await history.getByText("Cliente atualizado",{exact:true}).waitFor();
   await history.locator("summary").click();
+  await history.locator(".activity-changes").waitFor({state:"visible"});
   assert.match(await history.innerText(),/28\/12\/2026/);
   assert.match(await history.innerText(),/\(17\) 2122-2806/);
   assert.doesNotMatch(await history.innerText(),/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
