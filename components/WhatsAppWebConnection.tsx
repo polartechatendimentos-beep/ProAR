@@ -78,14 +78,14 @@ export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
   return <div className="settings-form whatsapp-settings-form">
     <div className="wide">
       <div className="connection-actions">
-      <h4>NexoCloud • WhatsApp Web por QR Code</h4>
-      <p>O servidor Evolution API da NexoCloud mantém uma instância separada para esta empresa. Leia o QR Code com o número que ela usará; outras empresas não compartilham a conexão.</p>
+      <h4>Conexão do WhatsApp por QR Code</h4>
+      <p>Conecte o número usado pela sua empresa pelo QR Code. Cada empresa mantém sua própria conexão.</p>
       <p role="status" className={connection?.state === "open" ? "connection-status is-connected" : "connection-status"}>{connection?.state === "open" && <span className="connection-badge">Conectado</span>}{connection?.error || (connection?.state === "open" ? "WhatsApp conectado" :
         connection?.state === "connecting" ? "Aguardando pareamento" :
         connection?.needsProvisioning ? "Pronto para conectar o WhatsApp da empresa." :
         connection?.state === "close" ? "WhatsApp desconectado" :
-        connection?.configured === false ? "A conexão aguarda a configuração segura do servidor Evolution API da NexoCloud pela gestão do ProAR." : "Consultando a conexão desta empresa…")}</p>
-      {connection?.state==="open"&&<p>WhatsApp principal: {connection.accountNumber? "+"+connection.accountNumber:"Número não confirmado pelo servidor"}</p>}
+        connection?.configured === false ? "A configuração do serviço precisa ser concluída pela gestão do ProAR." : "Consultando a conexão desta empresa…")}</p>
+      {connection?.state==="open"&&<p>Número desta conexão: {connection.accountNumber? "+"+connection.accountNumber:"Número não confirmado pelo servidor"}</p>}
       {connection?.qr && <div>
         <p>No celular, abra Aparelhos conectados e escolha Conectar um aparelho.</p>
         {/* The QR comes from the paired server and expires shortly. */}
