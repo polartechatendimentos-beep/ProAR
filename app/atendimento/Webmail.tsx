@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from "react";
-import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Link2, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles} from "lucide-react";
+import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Link2, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles, Eye, EyeOff} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
@@ -94,6 +94,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [newFor,setNewFor]=useState<string[]>([]);
  const [busy,setBusy]=useState(true);
  const [adding,setAdding]=useState(false);
+ const [showPassword,setShowPassword]=useState(false);
  const [connectIssue,setConnectIssue]=useState<{text:string;field?:"user"|"pass"}|null>(null);
  const connectErrorId=useId();
  const [pages,setPages]=useState<number[]>([]);
@@ -315,7 +316,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    <header className={styles.liveHeader}>
      <span className={styles.mailIcon}><Mail size={20} aria-hidden="true"/></span>
      <div><h2>E-mail</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Webmail da hospedagem"}</p></div>
-     {expanded?<button type="button" className={styles.primary} disabled={busy||accounts.length>=4} onClick={()=>{setConnectIssue(null);setAdding(v=>!v);}}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>
+     {expanded?(accounts.length>0&&<button type="button" className={styles.primary} disabled={busy||(!adding&&accounts.length>=4)} onClick={()=>{setConnectIssue(null);setShowPassword(false);setAdding(v=>!v);}}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>)
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
@@ -366,14 +367,14 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
            if(field)requestAnimationFrame(()=>(field==="user"?email:pass).focus());
            return;
          }
-         form.reset();setAdding(false);setAccounts(result.accounts);
+         form.reset();setShowPassword(false);setAdding(false);setAccounts(result.accounts);
          try{if(await openAccount(result.accountId))setStatus(result.persistence==="saved"?"Conta de e-mail conectada e salva com sucesso neste usuário.":"Conta de e-mail conectada com sucesso. Sessão temporária de até 8 horas.","success");}
          catch{setActive(result.accountId);setFolder("inbox");setList(empty);clearLetter();setStatus("Conta conectada, mas a caixa não carregou. Use Atualizar.","warning");}
        });
      }}><h3>Conectar conta da hospedagem</h3><small>Sem salvar, a sessão desta conta expira após 8 horas. Se optar por salvar, as credenciais ficam criptografadas no servidor, vinculadas ao seu usuário e empresa até desconectar.</small>
-       <label>E-mail<input name="user" type="email" autoComplete="username" required maxLength={254} aria-invalid={connectIssue?.field==="user"||undefined} aria-describedby={connectIssue?.field==="user"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
-       <label>Senha do e-mail<input name="pass" type="password" autoComplete="current-password" required maxLength={512} aria-invalid={connectIssue?.field==="pass"||undefined} aria-describedby={connectIssue?.field==="pass"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
-       <label><input name="remember" type="checkbox"/> Manter conta conectada neste usuário (salvar com criptografia)</label>
+       <label>E-mail<input name="user" type="email" placeholder="nome@empresa.com.br" autoComplete="username" required maxLength={254} aria-invalid={connectIssue?.field==="user"||undefined} aria-describedby={connectIssue?.field==="user"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
+       <div className={styles.passwordField}><label>Senha do e-mail<input name="pass" type={showPassword?"text":"password"} placeholder="Digite a senha da conta" autoComplete="current-password" required maxLength={512} aria-invalid={connectIssue?.field==="pass"||undefined} aria-describedby={connectIssue?.field==="pass"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label><button type="button" aria-label={showPassword?"Ocultar senha":"Mostrar senha"} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
+       <label className={styles.rememberAccount}><input name="remember" type="checkbox"/> Manter conta conectada neste usuário (salvar com criptografia)</label>
        {connectIssue&&<p id={connectErrorId} className={styles.notice} data-status-tone="error" role="alert"><CircleAlert size={15} aria-hidden="true"/>{connectIssue.text}</p>}
        <button className={styles.primary} disabled={busy}>{busy?"Conectando…":"Conectar caixa de entrada"}</button>
      </form>}

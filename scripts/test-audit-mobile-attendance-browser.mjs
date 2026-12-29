@@ -15,6 +15,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
+ let groupAsk=0;
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -35,6 +36,13 @@ try{
    return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
+  if(url.pathname==="/api/atendimento/grupos"){
+   groupAsk++;
+   if(groupAsk===1){await new Promise(resolve=>setTimeout(resolve,13500));try{await route.fulfill({json:{groups:[]}});}catch{};return;}
+   return route.fulfill({json:{groups:[{id:"fixture-group",name:"GRUPO FICTÍCIO"}]}});
+  }
+  if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("accounts"))return route.fulfill({json:{accounts:[]}});
+  if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("watch"))return route.fulfill({json:{accounts:[],markers:[],inbox:{items:[],connected:0,unavailable:0,state:"ready"}}});
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
   // Unknown endpoints are unavailable, not a successful response with an invalid schema.
   return route.fulfill({status:503,json:{error:"Fixture: integration unavailable"}});
@@ -113,6 +121,23 @@ try{
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
   await composer.fill("");
   console.log("AUDIT_ATTENDANCE_DRAWER_PASS");
+  await page.getByRole("button",{name:"Grupos",exact:true}).click();
+  const groupPanel=page.getByRole("region",{name:"Grupos de WhatsApp",exact:true});
+  await groupPanel.getByText("A consulta dos grupos demorou mais que o esperado.",{exact:true}).waitFor({timeout:17000});
+  await groupPanel.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await groupPanel.getByRole("button",{name:"GRUPO FICTÍCIO",exact:true}).waitFor();
+  console.log("AUDIT_GROUP_RETRY_PASS");
+  await page.getByRole("button",{name:"E-mail",exact:true}).click();
+  const mail=page.getByRole("region",{name:"Webmail Locaweb",exact:true});
+  await mail.getByRole("heading",{name:"Conectar conta da hospedagem",exact:true}).waitFor();
+  assert.equal(await mail.getByRole("button",{name:"Adicionar conta",exact:true}).count(),0);
+  const pwd=mail.getByPlaceholder("Digite a senha da conta",{exact:true});
+  assert.equal(await pwd.getAttribute("type"),"password");
+  await mail.getByRole("button",{name:"Mostrar senha",exact:true}).click();
+  assert.equal(await pwd.getAttribute("type"),"text");
+  await mail.getByRole("button",{name:"Ocultar senha",exact:true}).click();
+  assert.equal(await pwd.getAttribute("type"),"password");
+  console.log("AUDIT_WEBMAIL_FORM_PASS");
   await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);

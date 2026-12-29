@@ -51,7 +51,7 @@ function IntegrationReceptionMonitorInner({companyId}:{companyId:string}){
    {result.whatsapp.rows===null?null:result.whatsapp.rows.length===0?<p>Nenhum canal disponível ao perfil.</p>:result.whatsapp.rows.map(row=>{
     const health=row.conflict?{tone:"warning",title:"Número duplicado nos canais",detail:"Não é possível atribuir as entradas com segurança."}:row.connection==="not_configured"?{tone:"info",title:"Canal não configurado",detail:"Não representa falha de uma conexão existente."}:receptionHealth(row);
     return <div key={row.channel} className={styles.receptionHealth} data-status-tone={health.tone}>
-     <strong>{row.channel==="principal"?"Instância principal":"Canal "+row.channel} · {row.accountNumber?formatWhatsAppNumber(row.accountNumber):"Número não confirmado"}</strong><p>{health.title} — {health.detail}</p>
+     <strong>{row.channel==="principal"?"Conexão principal":"Canal "+row.channel} · {row.accountNumber?formatWhatsAppNumber(row.accountNumber):"Número não confirmado"}</strong><p>{health.title} — {health.detail}</p>
      <small>Última entrada de origem comprovada: {date(row.lastInbound)}{row.partial?" (amostra parcial)":""}; {row.unverifiedCount>0?row.unverifiedCount+" entradas sem origem compatível na amostra; ":""}consulta: {date(row.checkedAt)}.</small>
     </div>;
    })}
