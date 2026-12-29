@@ -8,6 +8,7 @@ const example={client:"Prefeitura fictícia",unit:"UBS FICTÍCIA",customerHistor
 const orders=[{...example,id:"#OS-TESTE-1"},{...example,id:"#OS-TESTE-2",unit:"GABINETE FICTÍCIO",time:"09:00"},{...example,id:"#OS-TESTE-3",customerHistoryGroup:"2",unit:"UNIDADE NÃO VINCULADA",time:"10:00"}];
 const auth={authenticated:true,companyId,username:"fixture",displayName:"Operador fictício",role:"Administrador",permissions:["*"]};
 const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[]}};
+const fixtureChat={companyId,channelId:"2",phone:"5511999990001",name:"CLIENTE FICTÍCIO",sector:"Geral",stage:"Em atendimento",assignee:"",revision:1,botPaused:true,optOut:false,requests:[],messages:[{id:"in-fictitious",direction:"in",text:"Mensagem fictícia sem envio",at:new Date().toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}}],updatedAt:new Date().toISOString()};
 const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),notice:"Fixture local",offlineAccessUntil:Date.now()+3600000};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
@@ -26,6 +27,14 @@ try{
   if(url.pathname==="/api/atendimento")return route.fulfill({json:queue});
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
+  if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
+  if(url.pathname==="/api/whatsapp/channels/2"){
+   if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
+   if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
+   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
+   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0}});
+  }
+  if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
   // Unknown endpoints are unavailable, not a successful response with an invalid schema.
   return route.fulfill({status:503,json:{error:"Fixture: integration unavailable"}});
@@ -79,6 +88,31 @@ try{
   assert.match(await secondary.innerText(),/piloto deste canal ainda não está liberado/i);
   await page.getByRole("region",{name:"Serviços permitidos à IA"}).getByText(/1 serviço\(s\) disponíveis no catálogo com preço elegível; 0 selecionado\(s\) para a IA/).waitFor();
   console.log("AUDIT_IA_READINESS_PASS");
+  await page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true}).waitFor({state:"visible"});
+  await page.locator("#proar-header-guide-dock").getByRole("button",{name:"Como fazer?",exact:true}).waitFor({state:"visible"});
+  await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
+  await page.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().click();
+  const composer=page.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true});
+  await composer.waitFor({state:"visible"});
+  await composer.fill("Rascunho fictício, não enviar");
+  const send=page.getByRole("button",{name:"Enviar",exact:true});
+  await send.waitFor({state:"visible"});
+  await page.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
+  const drawer=page.getByRole("complementary",{name:"Contexto da conversa",exact:true});
+  await drawer.waitFor({state:"visible"});
+  await drawer.getByText("CLIENTE FICTÍCIO",{exact:true}).waitFor({state:"visible"});
+  assert.equal(await drawer.getByText("CLI-UUID-FICTICIO",{exact:true}).count(),0);
+  const box=await send.boundingBox(),side=await drawer.boundingBox();
+  assert.ok(box.y+box.height<=900&&box.x+box.width<=side.x+1,"Enviar precisa permanecer visível e livre da ficha");
+  await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
+  await page.getByRole("button",{name:"Mais ações",exact:true}).click();
+  assert.ok(await drawer.isVisible());
+  assert.equal(await composer.inputValue(),"Rascunho fictício, não enviar");
+  const actionBox=await send.boundingBox(), actionDrawer=await drawer.boundingBox();
+  assert.ok(actionBox.x+actionBox.width<=actionDrawer.x+1,"Mais ações não pode cobrir Enviar");
+  await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
+  await composer.fill("");
+  console.log("AUDIT_ATTENDANCE_DRAWER_PASS");
   await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);

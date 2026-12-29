@@ -309,3 +309,28 @@
  .root .composer:has(details[open]){position:relative}
 }
 @media(forced-colors:active){.channelCommands>summary,.root .messages [data-message-menu]>summary{border:1px solid ButtonText}}
+
+/* The chat and composer remain mounted. Customer and actions have their own
+   scroll area, instead of growing the conversation header. */
+.root .contextDrawer{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;display:block;background:var(--surface);color:var(--ink);border-inline-start:1px solid var(--line);padding:8px}
+.root .contextDrawer[hidden],.root .contextDrawer .drawerActions[hidden]{display:none!important}
+.root .contextDrawer>header{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-8px;background:var(--surface);border-bottom:1px solid var(--line);padding:8px;margin:-8px -8px 8px;z-index:3}
+.root .contextDrawer>header button{display:grid;place-items:center;flex:none;min-width:38px!important;padding:4px!important}
+.root .contextDrawer .customerPanel{min-width:0;max-width:100%;padding:0!important}
+.root .contextDrawer .drawerActions{min-width:0;display:grid;gap:7px}
+.root .contextDrawer .nestedTools{display:grid;gap:5px;min-width:0}
+.root .contextDrawer .nestedTools>*{min-width:0;max-width:100%}
+.root .thread .composer{flex:none}
+@media(min-width:1150px){
+ .root[data-compact=true] .channel .workspace[data-context-open=true],.root .workspace[data-context-open=true]{grid-template-columns:minmax(190px,24%) minmax(260px,1fr) minmax(260px,30%)!important}
+}
+@media(min-width:761px) and (max-width:1149px){
+ .root .workspace[data-context-open=true]{grid-template-columns:minmax(170px,30%) minmax(0,1fr)!important;position:relative}
+ .root .contextDrawer:not([hidden]){position:absolute;inset:0 0 auto auto;max-height:55%;width:min(340px,calc(100% - 10px));z-index:5;border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px #0007}
+}
+@media(max-width:760px){
+ .root .contextDrawer:not([hidden]){position:fixed;inset:auto 0 0;max-height:min(55dvh,520px);z-index:90;border:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -8px 30px #0007;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ .root .contextDrawer>header button{min-width:44px!important;min-height:44px!important}
+}
+.root .queue .search{display:flex!important;align-items:center;gap:6px}
+.root .queue .search input{flex:1;min-width:0}
