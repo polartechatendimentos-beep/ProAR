@@ -20,7 +20,7 @@ import {ServiceOrderReportPreview} from "../components/ServiceOrderReportPreview
 import {prepareOrderWorkspaceSave,orderStatusTone,workspaceDraftKey,makeWorkspaceDraft,type OrderScheduleSeed} from "../lib/order-workspace-state";
 import {prepareBatchVisits,type BatchVisit} from "@/lib/agenda-batch";
 import {BrazilianScheduleInput} from "@/components/BrazilianScheduleInput";
-import {formatCnpjInput,formatBrazilPhone} from "@/lib/erp-presentation";
+import {formatCnpjInput,formatCpfCnpjInput,formatBrazilPhone} from "@/lib/erp-presentation";
 import {OperationalAgenda} from "../components/OperationalAgenda";
 import {radarEvidence,radarQueryState,radarQueryCopy,type RadarEvidence} from "@/lib/procurement/radar-query-state";
 import {BiddingDocumentsWorkspace} from "@/components/BiddingDocumentsWorkspace";
@@ -147,7 +147,7 @@ import { CustomerSearchSelect } from "@/components/CustomerSearchSelect";
 import { CustomerLocationSearch } from "@/components/CustomerLocationSearch";
 import { CurrencyInput } from "@/components/CurrencyInput";
 import { centsToMoney, moneyToCents } from "@/lib/money-input";
-import { validateCpf, validateCnpj, findDuplicateCustomers } from "@/lib/customer-validation";
+import { validateCpf, validateCnpj, findDuplicateCustomers, normalizeCustomerDocument } from "@/lib/customer-validation";
 import {inlineCustomerProblem,inlineOrderCustomerMatches,inlineOrderCustomerAddress,prepareInlineOrderCustomer,type InlineOrderCustomerDraft} from "@/lib/order-inline-customer";
 import { contactReviewRequired } from "@/lib/customer-contact-review";
 import { pmocPlanReadiness } from "@/lib/pmoc-plan-readiness";
@@ -524,15 +524,15 @@ const DEFAULT_COMPANY: TenantCompany = {
 };
 
 const companyStorageKey = (companyId: string, resource: string) => `proar-v4:${companyId}:${resource}`;
-const normalizeCnpj = (value: string) => value.replace(/\D/g, "").slice(0, 14);
+const normalizeCnpj = (value: string) => normalizeCustomerDocument(value);
 const customerDocumentError = (value?: string) => {
-  const digits = String(value ?? "").replace(/\D/g, "");
+  const digits = normalizeCustomerDocument(value);
   if (!digits) return "";
   if (digits.length === 11) return validateCpf(digits) ? "" : "CPF inválido. Confira os dígitos verificadores.";
   if (digits.length === 14) return validateCnpj(digits) ? "" : "CNPJ inválido. Confira os dígitos verificadores.";
-  return "CPF deve ter 11 dígitos ou CNPJ deve ter 14 dígitos.";
+  return "CPF deve ter 11 números ou CNPJ deve ter 14 caracteres.";
 };
-const formatCnpj = (value: string) => value.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2}).*/, "$1.$2.$3/$4-$5");
+const formatCnpj = formatCnpjInput;
 async function prepareCatalogImage(file: File): Promise<{dataUrl:string;name:string}> {
   if (!file.type.startsWith("image/")) throw new Error("Selecione uma imagem válida.");
   if (file.size > 8 * 1024 * 1024) throw new Error("A imagem original deve ter no máximo 8 MB.");
@@ -1078,8 +1078,10 @@ function Customers({ headerPrimary=false, relatedAccess, relatedModules, onMerge
     const q=normalize(query),digits=query.replace(/\D/g,"");
     const result=customers.filter(c=>{
       const haystack=normalize([c.name,c.legalName,c.tradeName,c.doc,c.contact,c.phone,c.whatsapp,c.email,c.city,c.state,c.address].filter(Boolean).join(" "));
-      const numberMatch=digits.length>=3&&/^[\d\s.()/+-]+$/.test(query)&&[c.doc,c.phone,c.whatsapp].some(v=>v?.replace(/\D/g,"").includes(digits));
-      return (!q||haystack.includes(q)||numberMatch)&&(filter==="all"||(filter==="active"&&c.status==="Ativo")||(filter==="inactive"&&c.status==="Inativo")||(filter==="missingPhone"&&phoneMissing(c)))&&(!typeFilter||c.personType===typeFilter||(!c.personType&&c.doc.replace(/\D/g,"").length===(typeFilter==="PF"?11:14)))&&(!cityFilter||c.city?.trim()===cityFilter);
+      const numberMatch=digits.length>=3&&/^[\d\s.()/+-]+$/.test(query)&&[c.phone,c.whatsapp].some(v=>v?.replace(/\D/g,"").includes(digits));
+      const docQuery=normalizeCustomerDocument(query);
+      const docMatch=docQuery.length>=3&&/^[A-Z0-9]+$/.test(docQuery)&&normalizeCustomerDocument(c.doc).includes(docQuery);
+      return (!q||haystack.includes(q)||numberMatch||docMatch)&&(filter==="all"||(filter==="active"&&c.status==="Ativo")||(filter==="inactive"&&c.status==="Inativo")||(filter==="missingPhone"&&phoneMissing(c)))&&(!typeFilter||c.personType===typeFilter||(!c.personType&&normalizeCustomerDocument(c.doc).length===(typeFilter==="PF"?11:14)))&&(!cityFilter||c.city?.trim()===cityFilter);
     });
     return sort==="original"?result:[...result].sort((a,b)=>(sort==="az"?1:-1)*a.name.localeCompare(b.name,"pt-BR"));
   },[customers,query,filter,typeFilter,cityFilter,sort]);
@@ -3350,6 +3352,7 @@ function SettingsModule({ companies, activeCompany, onCompaniesChange, onSelectC
     finally{setLogoSaving(false);}
   };
   const save = async () => {
+    if(/[A-Z]/.test(normalizeCnpj(companyDoc))){setSaved("CNPJ alfanumérico preservado. O cadastro de empresas ainda depende de homologação das integrações.");return;}
     if(logoDirty&&!companyProfileDirty){await saveReportLogo();return;}
     if (companySaving) return;
     setCompanySaving(true);
@@ -3379,7 +3382,8 @@ function SettingsModule({ companies, activeCompany, onCompaniesChange, onSelectC
   };
   const createCompany = () => {
     const cnpj = normalizeCnpj(companyDoc);
-    if (cnpj.length !== 14) { setSaved("Informe um CNPJ válido com 14 números."); return; }
+    if (/[A-Z]/.test(cnpj)) { setSaved("CNPJ alfanumérico preservado. O cadastro de empresas ainda depende de homologação das integrações."); return; }
+    if (!validateCnpj(cnpj)) { setSaved("Informe um CNPJ válido."); return; }
     if (companies.some(company => normalizeCnpj(company.cnpj) === cnpj && company.id !== activeCompany.id)) { setSaved("Este CNPJ já possui uma empresa cadastrada."); return; }
     const company: TenantCompany = { id: companyIdFromCnpj(cnpj), legalName: companyName.trim() || "Nova empresa", tradeName: tradeName.trim() || companyName.trim() || "Nova empresa", cnpj: formatCnpj(cnpj), city: city.trim(), state, phone: businessPhone, email: email.trim(), address: address.trim(), logo, status: "Ativa", createdAt: new Date().toISOString() };
     onCompaniesChange([...companies, company]);
@@ -3410,7 +3414,7 @@ function SettingsModule({ companies, activeCompany, onCompaniesChange, onSelectC
     <div className="management-hero settings-hero"><div><span className="section-kicker"><Settings size={12}/> CENTRAL DE CONFIGURAÇÕES</span><p>Dados empresariais, integrações, emissão fiscal e segurança em uma área centralizada.</p></div><div className="settings-health"><ShieldCheck size={19}/><span><b>Ambiente protegido</b><small>Credenciais sensíveis permanecem mascaradas</small></span></div></div>
     <div className="settings-layout"><nav className="settings-nav">{[{name:"Empresa",icon:Building2,text:"Dados e logomarca"},{name:"Diagnóstico",icon:Stethoscope,text:"Saúde da configuração"},{name:"WhatsApp",icon:MessageCircle,text:"API oficial e NexoCloud"},{name:"Google Agenda",icon:CalendarDays,text:"Sincronização de OS e agenda"},{name:"Fiscal",icon:FileText,text:"NF-e, NFC-e e NFS-e"},...(isAdministrator?[{name:"Inteligência Artificial",icon:Sparkles,text:"Credencial OpenAI protegida"}]:[]),{name:"Segurança",icon:ShieldCheck,text:"Acessos e proteção"}].map(item => <button key={item.name} className={tab === item.name ? "active" : ""} onClick={() => setTab(item.name as typeof tab)}><item.icon size={17}/><span><b>{item.name}</b><small>{item.text}</small></span></button>)}</nav>
       <div className="settings-card"><header><div><small>CONFIGURAÇÃO • {tab.toUpperCase()}</small><h3>{tab === "WhatsApp" ? "WhatsApp Business Platform" : tab === "Google Agenda" ? "Integração com Google Agenda" : tab === "Empresa" ? "Cadastro da empresa" : tab === "Fiscal" ? "Configuração fiscal" : tab === "Diagnóstico" ? "Saúde da configuração" : tab === "Inteligência Artificial" ? "Credencial segura da OpenAI" : "Segurança do sistema"}</h3></div><span className="settings-status"><i/> {tab === "Google Agenda" ? googleCalendarStatus.connected ? `Conectado${googleCalendarStatus.email ? ` • ${googleCalendarStatus.email}` : ""}` : "Não conectado" : tab === "Inteligência Artificial" ? aiStatus.validationStatus==="valid" ? `Conexão validada • final ${aiStatus.last4||"servidor"}` : aiStatus.validationStatus==="failed" ? "Teste de conexão falhou" : aiStatus.configured ? `Salva • não testada • final ${aiStatus.last4}` : aiStatus.source === "environment" ? "Fallback do servidor • não testado" : "Não configurada" : "Configuração disponível"}</span></header>
-        {tab === "Empresa" && <div className="settings-form company-settings-form"><label>Razão social / Nome empresarial<input value={companyName} onChange={event => setCompanyName(event.target.value)}/></label><label>Nome fantasia<input value={tradeName} onChange={event => setTradeName(event.target.value)}/></label><label>CNPJ<input value={companyDoc} onChange={event => setCompanyDoc(formatCnpjInput(event.target.value))} placeholder="00.000.000/0000-00" inputMode="numeric" autoComplete="off"/></label><label>Telefone<input type="tel" inputMode="tel" value={formatBrazilPhone(businessPhone)} onChange={event => setBusinessPhone(event.target.value)}/></label><label>E-mail<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="contato@empresa.com.br"/></label><label>Cidade<input list="proar-cities" value={city} onChange={event => setCity(event.target.value)} placeholder="Selecione ou digite a cidade"/><datalist id="proar-cities">{cities.map(item => <option key={item}>{item}</option>)}</datalist></label><label>Estado<select value={state} onChange={event => setState(event.target.value)}>{["SP","MG","PR","RJ","MS","GO","SC","RS"].map(item => <option key={item}>{item}</option>)}</select></label><label className="wide">Endereço completo<input value={address} onChange={event => setAddress(event.target.value)} placeholder="Rua, número e bairro"/></label><div className="wide company-logo-field"><div className="company-logo-preview">{logo ? <img src={logo} alt="Logomarca da empresa"/> : <Building2 size={30}/>}</div><div><b>Logomarca dos relatórios</b><p>Será utilizada nos cabeçalhos de PDF, impressão, orçamentos e ordens de serviço.</p><label className="logo-upload"><ImagePlus size={15}/> Selecionar logomarca<input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoSaving} onChange={event => {readLogo(event.target.files?.[0]);event.currentTarget.value="";}}/></label>{logo && <button className="logo-remove" type="button" disabled={logoSaving} onClick={() => setLogo("")}><Trash2 size={13}/> Remover</button>}{logoDirty&&<button type="button" className="outline-btn" disabled={logoSaving} onClick={()=>void saveReportLogo()}><CheckCircle2 size={14}/> {logoSaving?"Salvando logomarca…":"Salvar logomarca"}</button>}</div></div></div>}
+        {tab === "Empresa" && <div className="settings-form company-settings-form"><label>Razão social / Nome empresarial<input value={companyName} onChange={event => setCompanyName(event.target.value)}/></label><label>Nome fantasia<input value={tradeName} onChange={event => setTradeName(event.target.value)}/></label><label>CNPJ<input value={companyDoc} onChange={event => setCompanyDoc(formatCnpjInput(event.target.value))} placeholder="00.000.000/0000-00" inputMode="text" autoComplete="off"/></label><label>Telefone<input type="tel" inputMode="tel" value={formatBrazilPhone(businessPhone)} onChange={event => setBusinessPhone(event.target.value)}/></label><label>E-mail<input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="contato@empresa.com.br"/></label><label>Cidade<input list="proar-cities" value={city} onChange={event => setCity(event.target.value)} placeholder="Selecione ou digite a cidade"/><datalist id="proar-cities">{cities.map(item => <option key={item}>{item}</option>)}</datalist></label><label>Estado<select value={state} onChange={event => setState(event.target.value)}>{["SP","MG","PR","RJ","MS","GO","SC","RS"].map(item => <option key={item}>{item}</option>)}</select></label><label className="wide">Endereço completo<input value={address} onChange={event => setAddress(event.target.value)} placeholder="Rua, número e bairro"/></label><div className="wide company-logo-field"><div className="company-logo-preview">{logo ? <img src={logo} alt="Logomarca da empresa"/> : <Building2 size={30}/>}</div><div><b>Logomarca dos relatórios</b><p>Será utilizada nos cabeçalhos de PDF, impressão, orçamentos e ordens de serviço.</p><label className="logo-upload"><ImagePlus size={15}/> Selecionar logomarca<input type="file" accept="image/png,image/jpeg,image/webp" disabled={logoSaving} onChange={event => {readLogo(event.target.files?.[0]);event.currentTarget.value="";}}/></label>{logo && <button className="logo-remove" type="button" disabled={logoSaving} onClick={() => setLogo("")}><Trash2 size={13}/> Remover</button>}{logoDirty&&<button type="button" className="outline-btn" disabled={logoSaving} onClick={()=>void saveReportLogo()}><CheckCircle2 size={14}/> {logoSaving?"Salvando logomarca…":"Salvar logomarca"}</button>}</div></div></div>}
         {tab === "WhatsApp" && <div className="settings-form whatsapp-settings-form"><div className="wide whatsapp-account-status"><MessageCircle size={20}/><div><small>WHATSAPP BUSINESS PLATFORM</small><b>{whatsAppStatus.connected?(whatsAppStatus.verifiedName||"Conta conectada"):whatsAppStatus.configured?"Credencial salva • conexão ainda não testada":"Integração não configurada"}</b><span>{whatsAppStatus.connected?(whatsAppStatus.displayPhone||businessPhone):whatsAppStatus.tokenPreview?`Token ${whatsAppStatus.tokenPreview}`:"Configure os IDs e o token permanente."}</span></div>{whatsAppStatus.connected?<CheckCircle2 size={19}/>:<AlertTriangle size={19}/>}</div><label>Phone Number ID<input value={phoneNumberId} onChange={event => setPhoneNumberId(event.target.value)} inputMode="numeric"/><small>ID do número, diferente do telefone.</small></label><label>WABA ID<input value={wabaId} onChange={event => setWabaId(event.target.value)} inputMode="numeric"/><small>ID da conta WhatsApp Business.</small></label><label className="wide">Token permanente<input type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="new-password" placeholder="Cole o token gerado pelo Utilizador do Sistema"/><small>Por segurança, o token nunca será mostrado depois de salvo.</small></label><div className="wide settings-security-note"><ShieldCheck size={17}/><span><b>Permissões necessárias</b><small>whatsapp_business_management e whatsapp_business_messaging</small></span></div><div className="wide settings-footer-actions"><button className="primary-btn" disabled={whatsAppBusy||!phoneNumberId.trim()||!wabaId.trim()||(!token.trim()&&!whatsAppStatus.configured)} onClick={()=>void saveWhatsAppConfiguration()}><Save size={14}/>{whatsAppBusy?"Salvando...":"Salvar API WhatsApp"}</button><button className="outline-btn" disabled={whatsAppBusy||!whatsAppStatus.configured} onClick={()=>void testWhatsAppConfiguration()}><Zap size={14}/> Testar conexão</button></div></div>}
         {tab === "WhatsApp" && <><p><a href="/atendimento">Abrir central de atendimento, CRM e assistente local</a></p><WhatsAppWebConnection key={activeCompany.id} companyId={activeCompany.id}/></>}
         {tab === "Diagnóstico" && <div className="settings-form configuration-health-panel"><div className="wide configuration-health-summary"><div><span className="section-kicker"><Stethoscope size={13}/> REVISÃO DA EMPRESA ATIVA</span><h4>{healthBusy?"Verificando configurações…":`${healthReady} de ${healthChecks.length} itens prontos`}</h4><p>Empresa: <b>{activeCompany.tradeName}</b> • identificador {activeCompany.id}</p></div><strong>{healthBusy?"…":`${Math.round(healthReady/healthChecks.length*100)}%`}</strong></div>{healthError&&<p className="wide configuration-health-error" role="alert">{healthError}</p>}{healthChecks.map(item=><article className={`wide configuration-health-item ${item.ok?"ready":"pending"}`} key={item.label}><span>{item.ok?<CheckCircle2 size={18}/>:<AlertTriangle size={18}/>}</span><div><b>{item.label}</b><small>{item.detail}</small></div><button type="button" onClick={()=>setTab(item.tab)}>Revisar <ArrowRight size={13}/></button></article>)}<p className="wide configuration-health-note">Este diagnóstico consulta os dados disponíveis para a empresa ativa. Itens fiscais e conexões externas precisam de conferência no ambiente de homologação antes de emissão ou envio real.</p></div>}
@@ -4902,24 +4906,24 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       setXmlImportStatus(error instanceof Error ? `Não foi possível importar: ${error.message}.` : "Não foi possível importar este XML.");
     }
   };
-  const formatCpfCnpj = (value: string) => {
-    const digits = value.replace(/\D/g, "").slice(0, 14);
-    if (digits.length <= 11) return digits.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
-    return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{0,2}).*/, "$1.$2.$3/$4-$5");
-  };
+  const formatCpfCnpj = formatCpfCnpjInput;
   const composeCustomerAddress = (parts?: Partial<{street:string;addressNumber:string;complement:string;neighborhood:string;city:string;state:string;zipCode:string}>) => {
     const p = {street,addressNumber,complement,neighborhood,city:customerCity,state:customerState,zipCode,...parts};
     return [p.street, p.addressNumber, p.complement, p.neighborhood, p.city && p.state ? `${p.city}/${p.state}` : p.city || p.state, p.zipCode ? `CEP ${p.zipCode}` : ""].filter(Boolean).join(", ");
   };
+  const customerDocumentRequest = useRef(0);
   const lookupCustomerDocument = async (raw: string) => {
-    const digits = raw.replace(/\D/g, "");
-    setPersonType(digits.length > 11 ? "PJ" : "PF");
+    const request=++customerDocumentRequest.current;
+    const digits = normalizeCustomerDocument(raw);
+    setPersonType(/[A-Z]/.test(digits)||digits.length > 11 ? "PJ" : "PF");
     setDoc(formatCpfCnpj(raw));
+    if (/[A-Z]/.test(digits)) {setDocumentLookup({loading:false,message:digits.length===14?"CNPJ alfanumérico: preencha os dados manualmente.":"",kind:""});return;}
     if (digits.length !== 14) { setDocumentLookup({loading:false,message:digits.length===11?"CPF reconhecido. Preencha os dados do cliente.":"",kind:""}); return; }
     setDocumentLookup({loading:true,message:"Consultando CNPJ...",kind:""});
     try {
       const response = await fetch(`/api/cnpj/${digits}`, {cache:"no-store"});
       const result = await response.json();
+      if(request!==customerDocumentRequest.current)return;
       if (!response.ok) throw new Error(result.error || "CNPJ não encontrado");
       setPersonType("PJ");
       setLegalName(result.legalName || "");
@@ -4933,7 +4937,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       const fullAddress=composeCustomerAddress({street:result.street||"",addressNumber:"",complement:result.complement||"",neighborhood:result.neighborhood||"",city:result.city||"",state:result.state||"",zipCode:result.zipCode||""});
       setAddress(fullAddress); setAddressValidated(false); setShowAddressMap(false);
       setDocumentLookup({loading:false,message:"CNPJ localizado. Confira e altere qualquer dado antes de salvar.",kind:"ok"});
-    } catch (error) { setDocumentLookup({loading:false,message:error instanceof Error ? error.message : "Não foi possível consultar o CNPJ.",kind:"error"}); }
+    } catch (error) { if(request===customerDocumentRequest.current)setDocumentLookup({loading:false,message:error instanceof Error ? error.message : "Não foi possível consultar o CNPJ.",kind:"error"}); }
   };
   const parentCustomer = isLinkedStructure ? title.split("•")[1]?.trim() : "";
   const parentStructures = isLinkedStructure ? customerStructures(parentCustomer, customers, structures) : [];
@@ -5351,7 +5355,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
                   <fieldset disabled={quickCustomerBusy}><div className="os-create-location-grid">
                     <label>Nome / Razão social • obrigatório<input autoComplete="name" value={quickCustomerDraft.name} placeholder="Nome completo ou razão social" onChange={event=>{const name=event.target.value;setQuickCustomerError("");setQuickCustomerDraft(current=>({...current,name,legalName:name,tradeName:name}));}}/></label>
                     <label>Tipo de cliente<select value={quickCustomerDraft.organizationType} onChange={event=>setQuickCustomerDraft(current=>({...current,organizationType:event.target.value as Customer["organizationType"]}))}><option>Empresa</option><option>Pessoa Física</option><option>Prefeitura</option><option>Órgão Público</option><option>Outro</option></select></label>
-                    <label>CPF / CNPJ • opcional<input inputMode="numeric" value={quickCustomerDraft.doc} onChange={event=>setQuickCustomerDraft(current=>({...current,doc:event.target.value}))} placeholder="Somente números"/></label>
+                    <label>CPF / CNPJ • opcional<input inputMode="text" value={quickCustomerDraft.doc} onChange={event=>setQuickCustomerDraft(current=>({...current,doc:event.target.value}))} placeholder="CPF ou CNPJ"/></label>
                     <label>Telefone<input type="tel" value={quickCustomerDraft.phone} onChange={event=>setQuickCustomerDraft(current=>({...current,phone:event.target.value}))}/></label>
                     <label>E-mail<input type="email" value={quickCustomerDraft.email} onChange={event=>setQuickCustomerDraft(current=>({...current,email:event.target.value}))}/></label>
                     <CustomerAddressFields value={quickCustomerDraft} onChange={patch=>{setQuickCustomerDraft(current=>({...current,...patch}));if(pendingNewCustomer)setOrderAddressOverride(null);}}/>
@@ -5495,7 +5499,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       <label>Tipo de vínculo<select value={recordCategory} onChange={event => setRecordCategory(event.target.value)}><option>Unidade</option><option>Filial</option><option>Secretaria</option><option>Setor</option><option>Sala</option><option>Ambiente</option><option>Departamento</option><option>Empresa vinculada</option></select></label>
       <label className="wide">Vincular dentro de<select value={parentStructureId} onChange={event => setParentStructureId(event.target.value)}><option value="">Cliente principal (nível raiz)</option>{parentCandidates.map(item => <option key={item.id} value={item.id}>{item.name} • {item.category || "estrutura"}</option>)}</select><small>Use a estrutura imediatamente superior: Matriz → Filial/Unidade → Setor → Ambiente.</small></label>
       <div className="wide customer-auto-document"><div><span>IDENTIFICAÇÃO AUTOMÁTICA DA FILIAL</span><h3>Consultar CNPJ</h3><p>Digite o CNPJ da filial/unidade. O ProAR busca os dados cadastrais e mantém todos os campos liberados para alteração antes de salvar.</p></div></div>
-      <label>CNPJ<input value={doc} onChange={event => void lookupCustomerDocument(event.target.value)} placeholder="00.000.000/0000-00" inputMode="numeric"/></label>
+      <label>CNPJ<input value={doc} onChange={event => void lookupCustomerDocument(event.target.value)} placeholder="00.000.000/0000-00" inputMode="text"/></label>
       {documentLookup.message && <div className={`wide document-lookup-status ${documentLookup.kind}`} role={documentLookup.kind === "error" ? "alert" : "status"} aria-live="polite" aria-busy={documentLookup.loading}>{documentLookup.loading ? "Consultando CNPJ..." : documentLookup.message}</div>}
       <label>Nome da unidade ou setor<input value={recordName} onChange={event => setRecordName(event.target.value)} placeholder="Ex.: Filial Olímpia ou Secretaria de Saúde"/></label>
       <label>Razão social<input value={legalName} onChange={event => setLegalName(event.target.value)} placeholder="Razão social vinculada"/></label>
@@ -5551,7 +5555,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
           <header><span>01</span><div><b>Identificação do cliente</b><small>Documento e dados principais</small></div></header>
           <RegistrationAIAssistant kind="cliente" current={{name:recordName,doc,legalName,tradeName,organizationType:organizationType||"",contact,phone,email:customerEmail,zipCode,street,addressNumber,complement,neighborhood,city:customerCity,state:customerState,description}} onApply={fields=>{if(fields.doc)void lookupCustomerDocument(fields.doc);if(fields.name||fields.legalName||fields.tradeName)setRecordName(fields.name||fields.legalName||fields.tradeName||recordName);if(fields.legalName)setLegalName(fields.legalName);if(fields.tradeName)setTradeName(fields.tradeName);if(fields.organizationType&&["Empresa","Pessoa Física","Prefeitura","Órgão Público","Autarquia","Fundação","Entidade Pública","Outro"].includes(fields.organizationType))setOrganizationType(fields.organizationType as Customer["organizationType"]);if(fields.contact)setContact(fields.contact);if(fields.phone)setPhone(fields.phone);if(fields.email)setCustomerEmail(fields.email);if(fields.zipCode)setZipCode(fields.zipCode);if(fields.street)setStreet(fields.street);if(fields.addressNumber)setAddressNumber(fields.addressNumber);if(fields.complement)setComplement(fields.complement);if(fields.neighborhood)setNeighborhood(fields.neighborhood);if(fields.city)setCustomerCity(fields.city);if(fields.state)setCustomerState(fields.state.toUpperCase().slice(0,2));if(fields.description)setDescription(fields.description);const next={zipCode:fields.zipCode||zipCode,street:fields.street||street,addressNumber:fields.addressNumber||addressNumber,complement:fields.complement||complement,neighborhood:fields.neighborhood||neighborhood,city:fields.city||customerCity,state:(fields.state||customerState).toUpperCase()};if(Object.values(fields).some(Boolean))setAddress(composeCustomerAddress(next));}}/>
           <div className="customer-create-grid identity">
-            <label className="text-slate-200 font-semibold text-xs doc-field">CPF ou CNPJ<input value={doc} onChange={event => void lookupCustomerDocument(event.target.value)} placeholder="CPF ou CNPJ" inputMode="numeric"/></label>
+            <label className="text-slate-200 font-semibold text-xs doc-field">CPF ou CNPJ<input value={doc} onChange={event => void lookupCustomerDocument(event.target.value)} placeholder="CPF ou CNPJ" inputMode="text"/></label>
             <label className="text-slate-200 font-semibold text-xs">Tipo de pessoa<input value={personType === "PJ" ? "Pessoa Jurídica" : "Pessoa Física"} readOnly/></label>
             <label className="text-slate-200 font-semibold text-xs">Tipo de organização<select value={organizationType} onChange={event=>setOrganizationType(event.target.value as Customer["organizationType"])}><option>Empresa</option><option>Pessoa Física</option><option>Prefeitura</option><option>Órgão Público</option><option>Autarquia</option><option>Fundação</option><option>Entidade Pública</option><option>Outro</option></select></label>
             {documentLookup.message && <div className={`full document-lookup-status ${documentLookup.kind}`} role={documentLookup.kind === "error" ? "alert" : "status"} aria-live="polite" aria-busy={documentLookup.loading}>{documentLookup.loading ? "Consultando..." : documentLookup.message}</div>}
@@ -6854,14 +6858,14 @@ export default function Home() {
     draft = normalizeRegistration(draft, CUSTOMER_NAME_FIELDS);
     const documentError = customerDocumentError(draft.doc);
     if (documentError) { showFeedback(documentError, "error"); return null; }
-    const existing = customerRecords.find(item => normalizeRelation(item.doc) === normalizeRelation(draft.doc) && draft.doc.replace(/\D/g, "").length >= 11);
+    const existing = customerRecords.find(item => normalizeCustomerDocument(item.doc) === normalizeCustomerDocument(draft.doc) && normalizeCustomerDocument(draft.doc).length >= 11);
     if (existing) return existing;
     const created: Customer = {
       id: `CLI-${Date.now().toString().slice(-7)}`,
       name: draft.name,
       legalName: draft.legalName || draft.name,
       tradeName: draft.tradeName || draft.name,
-      doc: formatCnpj(draft.doc),
+      doc: formatCpfCnpjInput(draft.doc),
       contact: "",
       phone: draft.phone,
       email: draft.email,

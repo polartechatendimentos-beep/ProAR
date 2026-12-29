@@ -306,6 +306,13 @@ try{
    assert.ok(horizontal,"Ícone de remover logomarca desalinhado");
   }
   console.log("AUDIT_ERP_SETTINGS_MASKS_PASS");
+  // Official synthetic CNPJ. Never make a real company mutation.
+  await cnpj.fill("12abc34501de35");
+  assert.equal(await cnpj.inputValue(),"12.ABC.345/01DE-35");
+  assert.equal(await cnpj.getAttribute("inputmode"),"text");
+  await cnpj.fill(company.cnpj);
+  assert.equal(await cnpj.inputValue(),"12.345.678/0001-90");
+  console.log("AUDIT_CNPJ_ALPHANUMERIC_INPUT_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();

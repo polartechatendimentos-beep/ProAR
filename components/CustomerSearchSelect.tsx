@@ -1,4 +1,5 @@
 "use client";
+import { normalizeBrazilDocument } from "@/lib/document-validation";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Search, X } from "lucide-react";
@@ -74,20 +75,23 @@ export function CustomerSearchSelect({
   const matches = useMemo(() => {
     const term = normalize(query);
     const digits = query.replace(/\D/g, "");
+    const docQuery=normalizeBrazilDocument(query);
+    const alphaDoc=/^[A-Z0-9]{12}\d{2}$/.test(docQuery)&&/[A-Z]/.test(docQuery);
     return customers
       .map(item => {
         const name = normalize(item.name);
         const legalName = normalize(item.legalName ?? "");
         const tradeName = normalize(item.tradeName ?? "");
         const contact = normalize(item.contact ?? "");
-        const document = String(item.doc ?? "").replace(/\D/g, "");
+        const document = normalizeBrazilDocument(item.doc);
         const phone = String(item.phone ?? "").replace(/\D/g, "");
         let score = term ? 0 : 1;
-        if (term && name === term) score = 120;
+        if (alphaDoc) score = document===docQuery?160:0;
+        else if (term && name === term) score = 120;
         else if (term && name.startsWith(term)) score = 100;
         else if (term && (tradeName.startsWith(term) || legalName.startsWith(term))) score = 90;
         else if (term && (name.includes(term) || tradeName.includes(term) || legalName.includes(term))) score = 75;
-        else if (digits && document.includes(digits)) score = 85;
+        else if (digits && /^[\d .\/-]+$/.test(query) && document.includes(digits)) score = 85;
         else if (digits && phone.includes(digits)) score = 65;
         else if (term && contact.includes(term)) score = 55;
         return { item, score };

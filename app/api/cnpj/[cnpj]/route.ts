@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { validCnpj } from "../../../../lib/document-validation";
+import { validCnpj, normalizeBrazilDocument } from "../../../../lib/document-validation";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +57,8 @@ async function openCnpj(cnpj: string): Promise<NormalizedCnpj | null> {
 
 export async function GET(_: Request, context: { params: Promise<{ cnpj: string }> }) {
   const { cnpj: raw } = await context.params;
-  const cnpj = raw.replace(/\D/g, "");
+  const cnpj = normalizeBrazilDocument(raw);
+  if (/[A-Z]/.test(cnpj)) return NextResponse.json({error:"Consulta automática de CNPJ alfanumérico ainda não homologada. Preencha os dados manualmente."},{status:422});
   if (!validCnpj(cnpj)) return NextResponse.json({ error: "CNPJ inválido. Verifique os dígitos informados." }, { status: 400 });
   const result = await brasilApi(cnpj) || await openCnpj(cnpj);
   if (!result) return NextResponse.json({ error: "Consulta automática indisponível no momento. O cadastro continua liberado para preenchimento manual." }, { status: 503 });

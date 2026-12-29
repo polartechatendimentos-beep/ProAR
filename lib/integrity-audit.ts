@@ -1,3 +1,4 @@
+import { normalizeBrazilDocument } from "./document-validation.ts";
 export type IntegritySeverity = "Crítico" | "Atenção";
 export type IntegrityFinding = { check: string; severity: IntegritySeverity; recordId: string; title: string; detail: string };
 export type IntegrityResult = {
@@ -145,7 +146,7 @@ export function auditOperationalIntegrity(state: StateData, checkedAt = new Date
   for (const [label, records] of [["Cliente", customers], ["Fornecedor", rows(modules.Fornecedores)]] as const) {
     const documentOwners = new Map<string, RecordData[]>();
     for (const record of records) {
-      const doc = digits(record.doc || record.cnpj || record.cpf);
+      const doc = normalizeBrazilDocument(record.doc || record.cnpj || record.cpf);
       if (doc) documentOwners.set(doc, [...(documentOwners.get(doc) || []), record]);
     }
     for (const duplicates of documentOwners.values()) if (duplicates.length > 1) for (const record of duplicates) push(findings, "CPF/CNPJ duplicados", "Crítico", record, text(record.name) || "Cadastro duplicado", `${label}: documento repetido entre ${duplicates.map(item => text(item.name) || text(item.id)).join("; ")}.`);

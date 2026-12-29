@@ -2,14 +2,15 @@
 
 import CustomerServiceNotesCard from "./CustomerServiceNotesCard";
 import { CUSTOMER_NAME_FIELDS, normalizeRegistration, registrationNameKey } from "@/lib/registration-uppercase";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Building2, CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Edit3, FileText, Filter, History, MapPin, MessageCircle, Plus, Save, Search, ShieldCheck, ShoppingCart, UserRound, Wrench, X } from "lucide-react";
 import "./customer-profile.css";
 import { CustomerStructureLayout } from "./CustomerStructureLayout";
 import { normalizeWhatsAppPhone } from "@/lib/chatdesk-phone";
 import { customerHealth } from "@/lib/customer-health";
 import { buildUniversalTimeline, type TimelineEntry } from "@/lib/universal-timeline";
-import { validateCustomer } from "@/lib/customer-validation";
+import { formatCpfCnpjInput } from "@/lib/erp-presentation";
+import { validateCustomer, normalizeCustomerDocument } from "@/lib/customer-validation";
 import { customerCompleteness } from "@/lib/customer-master";
 import { CustomerContacts, type CustomerContact } from "@/components/CustomerContacts";
 
@@ -36,7 +37,7 @@ export function CustomerProfileWorkspace({ customer, customers, structures, serv
   const digitsOf = (value: unknown) => String(value || "").replace(/\D/g, "");
   const duplicateCandidates = customers.filter(other => other.id !== customer.id && !/inativ/i.test(String(other.status || "")) && (
     (mergeKey(other.name) && mergeKey(other.name) === mergeKey(customer.name)) ||
-    (digitsOf(other.doc).length >= 11 && digitsOf(other.doc) === digitsOf(customer.doc)) ||
+    (normalizeCustomerDocument(other.doc).length >= 11 && normalizeCustomerDocument(other.doc) === normalizeCustomerDocument(customer.doc)) ||
     (digitsOf(other.phone).length >= 10 && digitsOf(other.phone) === digitsOf(customer.phone))));
   const [mergeTarget, setMergeTarget] = useState("");
   const [mergeBusy, setMergeBusy] = useState(false);
@@ -69,8 +70,11 @@ export function CustomerProfileWorkspace({ customer, customers, structures, serv
   const filteredHistory = allHistory.filter(item => historyFilter === "Todos" || item.type.toLowerCase().includes(historyFilter.toLowerCase()) || (historyFilter === "Alterações cadastrais" && item.type === "Cadastro"));
   const updateDraft = (key: string, next: unknown) => setDraft(current => ({ ...current, [key]: next }));
   const inputValue = (key: string) => draft[key] == null || draft[key] === "—" ? "" : String(draft[key]);
+  const documentRequest = useRef(0);
   const lookupCnpj = async (raw: string) => {
-    const digits = raw.replace(/\D/g, "");
+    const request = ++documentRequest.current;
+    const digits = normalizeCustomerDocument(raw);
+    if (/[A-Z]/.test(digits)) {setDocumentLookup({loading:false,message:digits.length===14?"CNPJ alfanumérico: preencha os dados manualmente.":"",kind:"idle"});return;}
     if (digits.length !== 14) {
       setDocumentLookup({ loading: false, message: "", kind: "idle" });
       return;
@@ -79,6 +83,7 @@ export function CustomerProfileWorkspace({ customer, customers, structures, serv
     try {
       const response = await fetch(`/api/cnpj/${digits}`, { cache: "no-store" });
       const result = await response.json() as Record<string, unknown> & { error?: string };
+      if (request!==documentRequest.current)return;
       if (!response.ok) throw new Error(result.error || "CNPJ não encontrado.");
       setDraft(current => ({
         ...current,
@@ -101,15 +106,17 @@ export function CustomerProfileWorkspace({ customer, customers, structures, serv
       }));
       setDocumentLookup({ loading: false, message: "Dados preenchidos automaticamente. Revise e salve as alterações.", kind: "success" });
     } catch (error) {
+      if (request!==documentRequest.current)return;
       setDocumentLookup({ loading: false, message: error instanceof Error ? error.message : "Não foi possível consultar o CNPJ.", kind: "error" });
     }
   };
   const lookupCep=async(raw:string)=>{const digits=raw.replace(/\D/g,"");if(digits.length!==8)return;setCepLookup({loading:true,message:"Consultando CEP..."});try{const response=await fetch(`/api/cep/${digits}`,{cache:"no-store"});const result=await response.json() as Record<string,unknown>&{error?:string};if(!response.ok)throw new Error(result.error||"CEP não encontrado.");setDraft(current=>({...current,zipCode:String(result.zipCode||digits),street:String(result.street||current.street||""),complement:String(result.complement||current.complement||""),neighborhood:String(result.neighborhood||current.neighborhood||""),city:String(result.city||current.city||""),state:String(result.state||current.state||"")}));setCepLookup({loading:false,message:"Endereço preenchido pelo CEP. Revise o número e complemento."})}catch(error){setCepLookup({loading:false,message:error instanceof Error?error.message:"Falha ao consultar CEP."})}};
   const handleDocumentChange = (raw: string) => {
-    const digits = raw.replace(/\D/g, "").slice(0, 14);
-    const formatted = digits.length <= 2 ? digits : digits.length <= 5 ? `${digits.slice(0, 2)}.${digits.slice(2)}` : digits.length <= 8 ? `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}` : digits.length <= 12 ? `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}` : `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
-    updateDraft("doc", formatted);
-    if (digits.length === 14) void lookupCnpj(digits);
+    ++documentRequest.current;
+    const document = normalizeCustomerDocument(raw);
+    updateDraft("doc", formatCpfCnpjInput(raw));
+    if (/[A-Z]/.test(document)) {setDocumentLookup({loading:false,message:document.length===14?"CNPJ alfanumérico: preencha os dados manualmente.":"",kind:"idle"});return;}
+    if (document.length === 14) void lookupCnpj(document);
     else setDocumentLookup({ loading: false, message: "", kind: "idle" });
   };
   const validation=validateCustomer(draft);
@@ -136,7 +143,7 @@ export function CustomerProfileWorkspace({ customer, customers, structures, serv
   const health=customerHealth({overdueAmount,openCriticalIssues:allHistory.filter(item=>/crític|rejeitad|erro/i.test(String(item.detail))).length,pmocOverdue:allHistory.some(item=>/PMOC/i.test(item.type)&&/vencid/i.test(String(item.detail)))?1:0,contractDaysToExpire:undefined,recentRework:serviceOrders.some(order=>order.client===customer.name&&/retrabalho|garantia/i.test(String(order.service)))?1:0});
   const openOrders=serviceOrders.filter(order=>related(order,customer,legacyKeys)&&!/conclu|cancel/i.test(order.status));
   const customerAlerts=[
-    ...((String(draft.doc||"").replace(/\D/g,"").length===14||/empresa|prefeitura|jurídica|pública/i.test(String(draft.organizationType||"")))&&!draft.cnpjLoadedAt?["CNPJ ainda não consultado"]:[]),
+    ...((normalizeCustomerDocument(draft.doc).length===14||/empresa|prefeitura|jurídica|pública/i.test(String(draft.organizationType||"")))&&!draft.cnpjLoadedAt?["CNPJ ainda não consultado"]:[]),
     ...(draft.billingBlocked?["Faturamento bloqueado"]:[]),
     ...(Number(draft.creditCommitted||0)>Number(draft.creditLimit||0)&&Number(draft.creditLimit||0)>0?["Limite de crédito excedido"]:[]),
     ...(openOrders.length?[openOrders.length+" OS aberta(s)"]:[]),
@@ -159,7 +166,7 @@ export function CustomerProfileWorkspace({ customer, customers, structures, serv
     {tab === "Dados do Cliente" && <CustomerServiceNotesCard key={customer.id} notes={customer as never} canEdit={canEdit} onSave={notes => onUpdateCustomer({ ...customer, ...notes } as never)}/>}
     {tab === "Dados do Cliente" && <CustomerContacts contacts={Array.isArray(customer.contacts) ? customer.contacts as CustomerContact[] : []} canEdit={canEdit} onSave={contacts => onUpdateCustomer({ ...customer, contacts } as never)}/>}
     {tab === "Dados do Cliente" && <div className="profile-pane customer-data-pane"><div className="profile-pane-head compact-pane-head"><div><span className="section-kicker"><UserRound size={12}/> DADOS DO CLIENTE</span><h3>Cadastro mestre</h3></div></div><div className="customer-section-nav">{(["Cadastro","Contato","Endereço","Financeiro"] as const).map(section=><button key={section} className={dataSection===section?"active":""} onClick={()=>setDataSection(section)}>{section}</button>)}</div><div className="profile-section-grid">
-      <article className={`profile-card customer-identification-card ${dataSection!=="Cadastro"?"section-collapsed":""}`}><div className="customer-card-title"><div><span className="section-kicker">IDENTIFICAÇÃO PRINCIPAL</span><h4>Dados cadastrais</h4></div><ShieldCheck size={19}/></div><div className="document-first-field"><label>CNPJ / CPF<input value={inputValue("doc")} onChange={event => handleDocumentChange(event.target.value)} onBlur={event => void lookupCnpj(event.target.value)} placeholder="Digite o CNPJ para consultar automaticamente" inputMode="numeric" autoComplete="off" /></label><button type="button" className="document-search-button" onClick={() => void lookupCnpj(inputValue("doc"))} disabled={documentLookup.loading}><Search size={14}/>{documentLookup.loading ? "Consultando..." : "Consultar CNPJ"}</button></div>{documentLookup.message && <div className={`document-lookup-banner ${documentLookup.kind}`} role={documentLookup.kind === "error" ? "alert" : "status"}>{documentLookup.message}</div>}<div className="customer-master-status"><b>Cadastro {completeness.percent}% completo</b><span>{draft.cnpjLoadedAt?`CNPJ consultado em ${dateLabel(draft.cnpjLoadedAt)}${draft.cnpjStatus?` • ${draft.cnpjStatus}`:""}`:"Dados do CNPJ ainda não confirmados"}</span></div><div className="customer-validation-summary">{validation.issues.slice(0,3).map(i=><span key={i.code} className={i.severity}>{i.message}</span>)}</div><div className="profile-form-grid">{[["legalName", "Razão Social"], ["tradeName", "Nome Fantasia"], ["stateRegistration", "Inscrição Estadual"], ["municipalRegistration", "Inscrição Municipal"], ["createdAt", "Data de cadastro"], ["segment", "Segmento"], ["size", "Porte"], ["website", "Site"]].map(([key, label]) => <label key={key}>{label}<input value={inputValue(key)} onChange={event => key === "doc" ? handleDocumentChange(event.target.value) : updateDraft(key, event.target.value)} onBlur={event => key === "doc" && void lookupCnpj(event.target.value)} placeholder={key === "doc" ? "00.000.000/0000-00" : undefined} inputMode={key === "doc" ? "numeric" : undefined} autoComplete={key === "doc" ? "off" : undefined} /></label>)}</div></article>
+      <article className={`profile-card customer-identification-card ${dataSection!=="Cadastro"?"section-collapsed":""}`}><div className="customer-card-title"><div><span className="section-kicker">IDENTIFICAÇÃO PRINCIPAL</span><h4>Dados cadastrais</h4></div><ShieldCheck size={19}/></div><div className="document-first-field"><label>CNPJ / CPF<input value={inputValue("doc")} onChange={event => handleDocumentChange(event.target.value)} onBlur={event => void lookupCnpj(event.target.value)} placeholder="Digite o CNPJ para consultar automaticamente" inputMode="text" autoComplete="off" /></label><button type="button" className="document-search-button" onClick={() => void lookupCnpj(inputValue("doc"))} disabled={documentLookup.loading}><Search size={14}/>{documentLookup.loading ? "Consultando..." : "Consultar CNPJ"}</button></div>{documentLookup.message && <div className={`document-lookup-banner ${documentLookup.kind}`} role={documentLookup.kind === "error" ? "alert" : "status"}>{documentLookup.message}</div>}<div className="customer-master-status"><b>Cadastro {completeness.percent}% completo</b><span>{draft.cnpjLoadedAt?`CNPJ consultado em ${dateLabel(draft.cnpjLoadedAt)}${draft.cnpjStatus?` • ${draft.cnpjStatus}`:""}`:"Dados do CNPJ ainda não confirmados"}</span></div><div className="customer-validation-summary">{validation.issues.slice(0,3).map(i=><span key={i.code} className={i.severity}>{i.message}</span>)}</div><div className="profile-form-grid">{[["legalName", "Razão Social"], ["tradeName", "Nome Fantasia"], ["stateRegistration", "Inscrição Estadual"], ["municipalRegistration", "Inscrição Municipal"], ["createdAt", "Data de cadastro"], ["segment", "Segmento"], ["size", "Porte"], ["website", "Site"]].map(([key, label]) => <label key={key}>{label}<input value={inputValue(key)} onChange={event => key === "doc" ? handleDocumentChange(event.target.value) : updateDraft(key, event.target.value)} onBlur={event => key === "doc" && void lookupCnpj(event.target.value)} placeholder={key === "doc" ? "00.000.000/0000-00" : undefined} inputMode={key === "doc" ? "numeric" : undefined} autoComplete={key === "doc" ? "off" : undefined} /></label>)}</div></article>
       <article className={`profile-card ${dataSection!=="Contato"?"section-collapsed":""}`}><h4>Contato</h4><div className="profile-form-grid">{[["phone", "Telefone"], ["whatsapp", "WhatsApp"], ["email", "E-mail"], ["contact", "Contato principal"], ["contactRole", "Cargo"], ["additionalContacts", "Contatos adicionais"]].map(([key, label]) => <label key={key}>{label}<input value={inputValue(key)} onChange={event => updateDraft(key, event.target.value)} /></label>)}</div></article>
       <article className={`profile-card wide address-card ${dataSection!=="Endereço"?"section-collapsed":""}`}><h4>Endereço</h4><div className="address-smart-grid">{[["zipCode","CEP","cep"],["street","Logradouro","street"],["addressNumber","Número","number"],["neighborhood","Bairro","neighborhood"],["complement","Complemento","complement"],["city","Cidade","city"],["state","UF","state"],["reference","Ponto de Referência","reference"]].map(([key,label,slot]) => <label key={key} className={`field-${slot}`}>{label}<input value={inputValue(key)} onChange={event => {updateDraft(key,event.target.value);if(key==="zipCode"&&event.target.value.replace(/\\D/g,"").length===8)void lookupCep(event.target.value)}} onBlur={event=>key==="zipCode"&&void lookupCep(event.target.value)} /></label>)}{cepLookup.message&&<small className="cep-lookup-status">{cepLookup.message}</small>}</div></article>
       <article className={`profile-card wide finance-card ${dataSection!=="Financeiro"?"section-collapsed":""}`}><h4>Financeiro / Comercial</h4><div className="finance-smart-grid">{[["paymentCondition","Condição de Pagamento","condition"],["preferredPaymentMethod","Forma de Pagamento","method"],["dueDay","Dia de Vencimento","due"],["priceTable","Tabela de Preço","price"],["creditLimit","Limite de Crédito","credit"],["creditCommitted","Crédito Comprometido","committed"],["maxDiscountPercent","Desconto Máximo (%)","discount"],["financialNote","Observação Financeira","note"]].map(([key,label,slot]) => <label key={key} className={`field-${slot}`}>{label}<input value={inputValue(key)} inputMode={["creditLimit","creditCommitted","maxDiscountPercent"].includes(key)?"decimal":undefined} onChange={event => updateDraft(key,["creditLimit","creditCommitted","maxDiscountPercent"].includes(key)?Number(event.target.value):event.target.value)} /></label>)}</div><div className="customer-commercial-switches"><label><input type="checkbox" checked={Boolean(draft.allowCredit)} onChange={e=>updateDraft("allowCredit",e.target.checked)}/> Permitir faturamento a prazo</label><label><input type="checkbox" checked={Boolean(draft.billingBlocked)} onChange={e=>updateDraft("billingBlocked",e.target.checked)}/> Bloquear novas vendas/faturamento</label><span>Crédito disponível: <b>{Math.max(0,Number(draft.creditLimit||0)-Number(draft.creditCommitted||0)).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></span></div><div className="customer-fiscal-preferences"><label>Indicador fiscal<select value={inputValue("taxpayerIndicator")} onChange={e=>updateDraft("taxpayerIndicator",e.target.value)}><option value="">Selecionar</option><option>Contribuinte ICMS</option><option>Contribuinte isento</option><option>Não contribuinte</option></select></label><label><input type="checkbox" checked={Boolean(draft.finalConsumer)} onChange={e=>updateDraft("finalConsumer",e.target.checked)}/> Consumidor final</label><label>Responsável financeiro<input value={inputValue("billingContact")} onChange={e=>updateDraft("billingContact",e.target.value)}/></label><label>E-mail financeiro/NF<input value={inputValue("billingEmail")} onChange={e=>updateDraft("billingEmail",e.target.value)}/></label><label>Responsável por compras<input value={inputValue("purchaseContact")} onChange={e=>updateDraft("purchaseContact",e.target.value)}/></label></div></article>
