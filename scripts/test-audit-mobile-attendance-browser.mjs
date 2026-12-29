@@ -7,7 +7,7 @@ const companyId="audit-3-fixture",date=new Date().toLocaleDateString("en-CA",{ti
 const example={client:"Prefeitura fictícia",unit:"UBS FICTÍCIA",customerHistoryGroup:"1",service:"Manutenção fictícia",tech:"Técnico fictício",date,time:"13:00",address:"Rua Fictícia 50",status:"Agendada",equipmentIds:[],checkInAt:"",fieldVersion:0,diagnosis:"",executedService:"",mobileChecklist:{},evidence:{before:false,after:false,signature:false}};
 const orders=[{...example,id:"#OS-TESTE-1"},{...example,id:"#OS-TESTE-2",unit:"GABINETE FICTÍCIO",time:"09:00"},{...example,id:"#OS-TESTE-3",customerHistoryGroup:"2",unit:"UNIDADE NÃO VINCULADA",time:"10:00"}];
 const auth={authenticated:true,companyId,username:"fixture",displayName:"Operador fictício",role:"Administrador",permissions:["*"]};
-const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[]}};
+const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
 const fixtureChat={companyId,channelId:"2",phone:"5511999990001",name:"CLIENTE FICTÍCIO",sector:"Geral",stage:"Em atendimento",assignee:"",revision:1,botPaused:true,optOut:false,requests:[],messages:[{id:"in-previous",direction:"in",text:"Dia anterior fictício",at:new Date(Date.now()-86400000).toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}},{id:"in-fictitious",direction:"in",text:"Mensagem fictícia sem envio",at:new Date().toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}}],updatedAt:new Date().toISOString()};
 const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),notice:"Fixture local",offlineAccessUntil:Date.now()+3600000};
 const browser=await chromium.launch({headless:true});
@@ -96,6 +96,23 @@ try{
   assert.equal(await page.getByRole("button",{name:"Transmissões",exact:true}).getAttribute("aria-pressed"),"true");
   console.log("AUDIT_CAMPAIGN_NAV_PASS");
   await page.getByRole("button",{name:"Automações",exact:true}).click();
+  await page.getByRole("button",{name:"Fluxos de conversa",exact:true}).click();
+  const saveFlows=page.getByRole("button",{name:"Salvar automações",exact:true});
+  await saveFlows.waitFor({state:"visible"});
+  assert.equal(await saveFlows.count(),1);
+  assert.ok(await saveFlows.isEnabled());
+  const active=page.getByRole("checkbox",{name:"Ativo",exact:true});
+  await active.waitFor({state:"visible"});
+  const aligned=await active.evaluate(input=>{
+   const label=input.closest("label"),text=label.querySelector("b"),a=input.getBoundingClientRect(),b=text.getBoundingClientRect();
+   return b.left>=a.right+6&&Math.abs(a.top+a.height/2-b.top-b.height/2)<4;
+  });
+  assert.ok(aligned,"Estado do fluxo precisa ter rótulo e checkbox alinhados");
+  const statusHeading=page.getByRole("heading",{name:"Estado do assistente",exact:true});
+  assert.ok(await statusHeading.evaluate(el=>getComputedStyle(el).display.includes("flex")));
+  assert.ok(await saveFlows.evaluate(el=>el.closest("header")!==null),"Salvar precisa estar no cabeçalho");
+  await saveFlows.click({trial:true});
+  console.log("AUDIT_AUTOMATION_CONTROLS_PASS");
   await page.getByRole("button",{name:"Assistente da empresa",exact:true}).click();
   const readiness=page.getByRole("region",{name:"ProAR IA por número"});
   const secondary=readiness.locator("article").filter({hasText:"Geral secundário fictício"});
