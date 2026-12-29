@@ -21,3 +21,11 @@ export function orderVisualTone(raw:string):ProarVisualTone {
  if(/agendad|programad|confirmad|abert/.test(status))return "cyan";
  return "neutral";
 }
+
+// Employment status is not an OS status: inactive and vacation never imply availability.
+export function employeeStatusTone(raw:string):ProarVisualTone {
+ const status=String(raw||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
+ if(status==="ativo"||status==="ativa")return "emerald";
+ if(/ferias|afastad/.test(status))return "amber";
+ return "neutral";
+}
