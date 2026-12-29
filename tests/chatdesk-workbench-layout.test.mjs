@@ -42,12 +42,13 @@ test("one lateral navigation keeps CRM and admin tools without a duplicated top 
 });
 
 test("the simplified inbox exposes quick triage before advanced filters and stays scoped to WhatsApp",()=>{
- const quick=page.indexOf('aria-label="Filtros rápidos da caixa de entrada"');
+ const quick=page.indexOf('ariaLabel="Filtros rápidos da caixa de entrada"');
  const advanced=page.indexOf("<details className={styles.whatsAppFilters}>");
  const cards=page.indexOf("unifiedRows.map(entry");
  assert.ok(quick>0&&advanced>quick&&cards>advanced);
- assert.match(page,/inboxChannel!=="email"&&<>[\s\S]*<div className=\{styles.quickQueuePills\}/);
- for (const mode of ["all","mine","waiting","unread","pinned"]) assert.ok(page.includes('chooseQuickQueue("'+mode+'")'));
+ assert.match(page,/inboxChannel!=="email"&&<>[\s\S]*<InboxQuickFilters className=\{styles.quickQueuePills\}/);
+ assert.match(page,/onSelect=\{chooseQuickQueue\}/);
+ for (const mode of ["all","mine","waiting","unread","pinned"]) assert.ok(page.includes('key:"'+mode+'"'));
  const choose=page.slice(page.indexOf("function chooseQuickQueue"),page.indexOf("const unifiedRows"));
  assert.match(choose,/clearAdvancedQueueFilters\(\);setMine\(mode==="mine"\);setWaitingOnly\(mode==="waiting"\)/);
  assert.match(choose,/if\(mode!=="all"\)setInboxChannel\("whatsapp"\)/);

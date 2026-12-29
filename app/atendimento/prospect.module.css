@@ -160,3 +160,11 @@
 .root .taskCheckbox{display:flex!important;align-items:center;gap:5px;min-width:0;white-space:normal;font-size:11px;color:var(--muted)}
 .root .taskCheckbox input{width:18px!important;height:18px!important;min-height:0!important;flex:none}
 @media(max-width:760px){.root .taskCheckbox{min-height:44px}}
+
+/* Um único painel ativo; Campanhas navega para Transmissões, não é uma aba local. */
+.root [role=tabpanel][hidden]{display:none!important}
+.root .workbenchNav [role=tablist]{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.root .workbenchNav [role=tab]{background:var(--surface-soft)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.root .workbenchNav [role=tab][aria-selected=true]{background:color-mix(in srgb,#38bdf8 14%,var(--surface))!important;color:var(--ink)!important;border-color:#38bdf8!important;border-bottom:2px solid #38bdf8!important;font-weight:700}
+.root .workbenchNav .campaignShortcut{background:var(--surface-soft)!important;color:var(--ink)!important;border-color:var(--line)!important;margin-inline-start:auto}
+@media(max-width:760px){.root .workbenchNav [role=tablist]{flex-wrap:nowrap;overflow-x:auto;width:100%}.root .workbenchNav [role=tab]{flex:none}.root .workbenchNav .campaignShortcut{margin-inline-start:0}}

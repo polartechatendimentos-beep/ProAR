@@ -29,8 +29,8 @@ export function CustomerQuickDrawer({customer,onClose,...related}:{customer:Quic
  const close=()=>dialog.current?.close();
  return <dialog ref={dialog} className="proar-quick-customer-drawer" aria-label="Ficha rápida do cliente" onClose={onClose} onClick={event=>{if(event.target===event.currentTarget)close();}}><header><div><span><UserRound size={16}/> FICHA RÁPIDA</span><h2>{customer.name.toLocaleUpperCase("pt-BR")}</h2><small>{customer.status||"Situação não informada"}</small></div><button type="button" aria-label="Fechar ficha rápida" onClick={close}><X size={20}/></button></header><div className="proar-quick-customer-body"><section className="proar-quick-contact"><h3><Phone size={16}/> Contato e endereço</h3><dl>{[["CPF / CNPJ",customer.doc],["Responsável",customer.contact],["Telefone",customer.phone],["WhatsApp",customer.whatsapp],["E-mail",customer.email],["Endereço",customer.address]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||"Não informado"}</dd></div>)}</dl><small><MapPin size={12}/> Dados do cadastro carregado.</small></section><CustomerQuickRelated customerId={customer.id} {...related}/></div><footer><button type="button" className="outline-btn" onClick={close}>Voltar para a operação</button></footer></dialog>;
 }
-export function OperationalPrimaryAction({label,onClick,testId}:{label:string;onClick:()=>void;testId?:string}){
- return <button type="button" className="primary-btn proar-header-primary" data-testid={testId} aria-label={label} aria-haspopup="dialog" title={label} onClick={onClick}><Plus size={16} aria-hidden="true"/><span>{label}</span></button>;
+export function OperationalPrimaryAction({label,compactLabel,onClick,testId}:{label:string;compactLabel?:string;onClick:()=>void;testId?:string}){
+ return <button type="button" className="primary-btn proar-header-primary" data-testid={testId} aria-label={label} aria-haspopup="dialog" title={label} onClick={onClick}><Plus size={16} aria-hidden="true"/><span>{compactLabel||label}</span></button>;
 }
 
 export function OperationalFilterChips({count,chips}:{count:number;chips:readonly {label:string;value:string;clear:()=>void}[]}){

@@ -28,7 +28,7 @@ test("financeiro usa uma linha de revisão específica e navegação que quebra 
 test("atendimento distingue número real da caixa, setor e origem legada nas duas filas",async()=>{
  const main=await source("app/atendimento/page.tsx");
  const extra=await source("app/atendimento/AdditionalWhatsAppInbox.tsx");
- assert.match(main,/className=\{styles\.accountScope\}/);
+ assert.match(main,/<InboxQueueTitle className=\{styles\.queueTitle\} count=\{unifiedRows.length\} scope=/);
  assert.match(main,/formatWhatsAppNumber\(principalNumber\)/);
  assert.match(main,/Setor: \{item\.sector\}/);
  assert.match(main,/hasLegacyWhatsAppHistory\(item\)&&<small className=\{styles\.originReview\}/);

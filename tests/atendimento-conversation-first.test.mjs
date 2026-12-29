@@ -6,10 +6,10 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("account details and quick filters do not occupy the conversation viewport",()=>{
  const extra=read("app/atendimento/AdditionalWhatsAppInbox.tsx"),css=read("app/atendimento/additional-whatsapp.module.css");
  assert.match(extra,/<details className=\{styles.channelCommands\}><summary>.*?Conta e conexão/);
- assert.match(extra,/className=\{styles.queue\}[^\n]*className=\{styles.metrics\}/);
+ assert.match(extra,/className=\{styles.queue\}[\s\S]*<InboxQuickFilters ariaLabel="Filtros rápidos deste número"/);
  assert.match(extra,/Verificar recebimento/);
  assert.match(extra,/Configurar piloto restrito/);
- assert.match(css,/\.queue \.metrics\[role=group\]/);
+ assert.match(read("app/atendimento/channel-inbox-controls.module.css"),/\.strip\[data-channel-inbox-filters\]\{[^}]*flex-wrap:nowrap!important[^}]*overflow-x:auto/);
  assert.match(css,/100dvh - 148px/);
 });
 test("conversation tools remain available without crowding the message stream",()=>{

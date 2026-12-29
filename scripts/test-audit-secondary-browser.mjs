@@ -3,19 +3,23 @@ import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 const base="http://127.0.0.1:3107";
-const company={id:"audit-fixture",legalName:"Empresa fictícia",tradeName:"Auditoria fictícia",cnpj:"12345678000190",city:"Exemplo",state:"SP",phone:"",email:"",address:"",status:"Ativa",createdAt:"2026-12-28"};
+const company={id:"audit-fixture",legalName:"Empresa fictícia",tradeName:"Auditoria fictícia",cnpj:"12345678000190",city:"Exemplo",state:"SP",phone:"1721222806",email:"",address:"",logo:"/proar-logo.png",status:"Ativa",createdAt:"2026-12-28"};
 const customer={id:"CLI-FISCAL",name:"CLIENTE FICTÍCIO",doc:"12.345.678/0001-90",address:"Rua de Teste, 12",status:"Ativo",personType:"PJ"};
+const opaqueCustomerId="CLI-OS-8a272f4a-e121-4d20-af42-f31bb58714bb";
+const unlinkedId="e035f924-7758-4c3b-a21a-337a60784493";
+const activityCustomer={id:opaqueCustomerId,name:"CLIENTE DA AUDITORIA",status:"Ativo"};
+const auditRows=[{id:"AUD-FIXTURE",module:"Clientes",recordId:opaqueCustomerId,action:"Cliente atualizado",reason:`Registro vinculado ${opaqueCustomerId}; revisão ${unlinkedId}`,user:"audit-fixture-user",createdAt:"2026-12-28T12:00:00Z",changes:{customerId:{before:unlinkedId,after:opaqueCustomerId},date:{before:"2026-12-27",after:"2026-12-28"},phone:{before:"",after:"1721222806"}}}];
 const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
+const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
 const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
- const context=await browser.newContext({viewport:{width:1366,height:900},locale:"pt-BR",serviceWorkers:"block"});
+ const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
  let mutations=[];
  await context.route("**/*",async route=>{
@@ -24,9 +28,9 @@ try{
   if(!url.pathname.startsWith("/api/"))return route.continue();
   if(req.method()!=="GET"){mutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: persistência desativada"}});}
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
-  if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":[]}}}});}
-  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer],serviceOrders:orders,moduleRecords:modules}}});
-  if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,city:company.city,state:company.state,status:"active"}}});
+  if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":auditRows}}}});}
+  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+  if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,cnpj:company.cnpj,phone:company.phone,logo_path:company.logo,city:company.city,state:company.state,status:"active"}}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
   if(url.pathname==="/api/work-projects"&&url.searchParams.get("summary")==="1")return route.fulfill({json:{projectCount:1}});
   if(url.pathname==="/api/work-projects")return route.fulfill({json:{state:{revision:1,projects:[{id:"reserva-imperial",name:"Obra fictícia",blocks:[{block:"A",houses:1}],commonAreas:[],createdAt:"2026-12-28"}]}}});
@@ -98,6 +102,19 @@ try{
   const workCard=page.locator(".report-card").filter({has:page.getByRole("heading",{name:"Obras",exact:true})});
   await workCard.getByText("Quantidade de obras cadastradas, sem filtros deste relatório.",{exact:false}).waitFor();
   assert.equal(await workCard.locator(".report-card-head>b").innerText(),"1");
+  const reportStart=page.getByLabel("Data inicial",{exact:true});
+  await reportStart.fill("28/12/2026");
+  assert.equal(await reportStart.inputValue(),"28/12/2026");
+  await page.getByLabel("Data final",{exact:true}).fill("27/12/2026");
+  await page.getByRole("alert").filter({hasText:/data inicial não pode ser posterior/}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Exportar resumo",exact:true}).isDisabled(),true);
+  await page.getByLabel("Data final",{exact:true}).fill("");
+  await reportStart.fill("");
+  const reportSearch=page.locator(".report-filter-bar .customer-search-control");
+  const searchGap=await reportSearch.evaluate(el=>el.querySelector("input").getBoundingClientRect().left-el.querySelector("svg").getBoundingClientRect().right);
+  assert.ok(searchGap>=10,"Lupa encosta no texto do cliente");
+  assert.ok((await page.locator(".report-payment-filter").boundingBox()).width<=240,"Pagamento ocupa espaço excessivo");
+  console.log("AUDIT_ERP_REPORT_FILTERS_PASS");
   await navigate("Orçamentos");
   await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
   const budgetTabs=page.getByRole("navigation",{name:"Áreas do orçamento"});
@@ -147,7 +164,7 @@ try{
   await page.getByText("Cadastro integrado de funcionários",{exact:true}).waitFor();
   const password=page.getByPlaceholder("Crie uma senha segura",{exact:true});
   const employeeName=page.getByLabel("Nome completo do funcionário",{exact:true});
-  const employeeUser=page.getByLabel("Nome de utilizador",{exact:true});
+  const employeeUser=page.getByLabel("Nome de usuário",{exact:true});
   // Exercise the same native keyboard events used by the operator.
   await employeeName.click();
   await page.waitForFunction(()=>document.activeElement?.getAttribute("placeholder")==="Nome completo");
@@ -178,6 +195,7 @@ try{
   await page.getByRole("button",{name:"Cancelar",exact:true}).click();
   console.log("AUDIT_EMPLOYEE_FORM_PASS");
   await navigate("Obras");
+  assert.equal(await page.getByText(/A carregar|A consultar a base principal/).count(),0);
   await page.getByRole("button",{name:"Alterar obra",exact:true}).click();
   const renameDialog=page.getByRole("dialog",{name:"Alterar nome da obra",exact:true});
   await renameDialog.waitFor();
@@ -203,6 +221,24 @@ try{
   await ia.click();await page.getByRole("dialog",{name:"ProAR IA",exact:true}).waitFor();
   await page.getByRole("button",{name:"Fechar assistente",exact:true}).click();
   console.log("AUDIT_GLOBAL_DOCK_PASS");
+  async function checkHeader(expectedLabel){
+   const header=page.locator(".topbar[data-compact-actions=true]");
+   await header.waitFor();
+   const bounds=await header.evaluate(el=>{const rect=el.getBoundingClientRect();const actions=el.querySelector(".top-actions").getBoundingClientRect();const children=[...el.querySelector(".top-actions").children].map(node=>node.getBoundingClientRect());return {header:[rect.left,rect.right],actions:[actions.left,actions.right],centers:children.map(r=>r.top+r.height/2),cta:el.querySelector(".proar-header-primary")?.innerText,wrap:getComputedStyle(el.querySelector(".top-actions")).flexWrap,toolWrap:getComputedStyle(el.querySelector(".header-action-group")).flexWrap};});
+   assert.equal(bounds.cta,expectedLabel);
+   assert.equal(bounds.wrap,"nowrap");assert.equal(bounds.toolWrap,"nowrap");
+   assert.ok(Math.max(...bounds.centers)-Math.min(...bounds.centers)<3,"Ações do cabeçalho quebraram a linha "+JSON.stringify(bounds));
+   assert.ok(bounds.actions[0]>=bounds.header[0]-1&&bounds.actions[1]<=bounds.header[1]+1,"Ações escaparam do cabeçalho "+JSON.stringify(bounds));
+  }
+  for(const width of [1280,1366]){
+   await page.setViewportSize({width,height:768});
+   await navigate("Ordens de serviço");
+   await checkHeader("Nova OS");
+   await navigate("Clientes");
+   await checkHeader("Novo cliente");
+   console.log("AUDIT_ERP_SINGLE_HEADER_PASS="+width);
+  }
+  await page.setViewportSize({width:1366,height:900});
   await navigate("Vendas");
   const tile=page.locator(".pdv-catalog>button").filter({hasText:"SERVIÇO FICTÍCIO"}).first();
   await tile.waitFor({state:"visible"});
@@ -214,14 +250,39 @@ try{
   console.log("AUDIT_PDV_DARK_PASS");
   await navigate("Atividades");
   await page.getByText("Carregando o histórico de atividades…",{exact:true}).waitFor();
+  assert.equal(await page.locator(".activity-loading-skeleton article").count(),5);
   assert.equal(await page.getByText("Nenhuma atividade encontrada.",{exact:true}).count(),0);
+  const history=page.getByLabel("Histórico de atividades");
+  await history.waitFor();
+  assert.equal(await page.locator(".activity-loading-skeleton").count(),0);
+  assert.match(await history.innerText(),/CLIENTE DA AUDITORIA/);
+  const activityStart=page.getByLabel("Data inicial",{exact:true});
+  await activityStart.fill("29/12/2026");
   await page.getByText("Nenhuma atividade encontrada.",{exact:true}).waitFor();
+  await page.getByLabel("Data final",{exact:true}).fill("28/12/2026");
+  await page.getByRole("alert").filter({hasText:/data inicial não pode ser posterior/}).waitFor();
+  await activityStart.fill("28/12/2026");
+  await history.getByText("Cliente atualizado",{exact:true}).waitFor();
+  await history.locator("summary").click();
+  assert.match(await history.innerText(),/28\/12\/2026/);
+  assert.match(await history.innerText(),/\(17\) 2122-2806/);
+  assert.doesNotMatch(await history.innerText(),/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+  console.log("AUDIT_ERP_ACTIVITY_LOCALE_PASS");
   console.log("AUDIT_ACTIVITY_LOADING_PASS");
   await navigate("Painel inicial");
   const dashboardFinance=page.locator(".panel.financial");
   await dashboardFinance.getByText("RESULTADO PREVISTO DA CARTEIRA",{exact:true}).waitFor();
   assert.match(await dashboardFinance.innerText(),/A receber[\s\S]*1\.349,97/);
   assert.match(await dashboardFinance.innerText(),/toda a carteira/);
+  for(const width of [1280,1366]){
+    await page.setViewportSize({width,height:768});
+    const total=dashboardFinance.locator(".finance-total");
+    assert.match(await total.locator("strong").innerText(),/-R\$\s*1\.103,53/);
+    const gap=await total.evaluate(el=>el.querySelector("span").getBoundingClientRect().top-el.querySelector("strong").getBoundingClientRect().bottom);
+    assert.ok(gap>=6,"Resultado previsto sobrepõe a pílula: "+gap);
+    console.log("AUDIT_ERP_FINANCE_CARD_PASS="+width);
+  }
+  await page.setViewportSize({width:1366,height:900});
   const dashboardTotal=await page.getByRole("group",{name:"Prioridades das ações"}).getByRole("button",{name:/^Todas/}).innerText();
   await navigate("Central de pendências");
   const centralTotal=await page.locator(".operations-summary article").filter({hasText:"TOTAL"}).locator("strong").innerText();
@@ -232,6 +293,18 @@ try{
   assert.match(await page.locator(".finance-kpi.receivable").innerText(),/1\.349,97/);
   console.log("AUDIT_FINANCE_AUXILIARY_FAILURE_PASS");
   console.log("AUDIT_DASHBOARD_RECONCILIATION_PASS");
+  await navigate("Configurações");
+  const cnpj=page.getByLabel("CNPJ",{exact:true});
+  await cnpj.waitFor();
+  assert.equal(await cnpj.inputValue(),"12.345.678/0001-90");
+  const phone=page.getByLabel("Telefone",{exact:true});
+  assert.equal(await phone.inputValue(),"(17) 2122-2806");
+  const removeLogo=page.locator(".logo-remove");
+  if(await removeLogo.isVisible()){
+   const horizontal=await removeLogo.evaluate(el=>{const r=el.querySelector("svg").getBoundingClientRect();const t=document.createRange();t.selectNodeContents(el);const p=t.getBoundingClientRect();return getComputedStyle(el).display==="inline-flex"&&getComputedStyle(el).alignItems==="center"&&r.left>=p.left-2;});
+   assert.ok(horizontal,"Ícone de remover logomarca desalinhado");
+  }
+  console.log("AUDIT_ERP_SETTINGS_MASKS_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();

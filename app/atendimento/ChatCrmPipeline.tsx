@@ -54,7 +54,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   const query=new URLSearchParams({report:"pipeline",search,source:sourceFilter,recovery:recoveryOnly?"1":"0"});
   async function load(){
    if(controller)return;controller=new AbortController();
-   const timeout=window.setTimeout(()=>controller?.abort(),15000);
+   const timeout=window.setTimeout(()=>controller?.abort(),8000);
    try{
     const response=await fetch("/api/atendimento/crm?"+query.toString(),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal});
     const data=await response.json();
@@ -84,6 +84,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   async function read(){
    if(readRequest.current)return;
    const abort=new AbortController();readRequest.current=abort;
+   let timedOut=false;
+   const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},8000);
    try{
     const response=await fetch("/api/atendimento/crm?offset="+String(offset),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:abort.signal});
     const data=await response.json();
@@ -94,8 +96,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     }
     if(data.companyId&&data.companyId!==companyId){setDenied(true);setBoard(null);setConfirmation(null);throw new Error("A empresa mudou. Atualize o Atendimento.");}
     setDenied(false);setBoard(data);setError("");
-   }catch(err){if(active&&!abort.signal.aborted)setError(err instanceof Error?err.message:"O funil está indisponível.");}
-   finally{if(readRequest.current===abort)readRequest.current=null;}
+   }catch(err){if(active&&(timedOut||!abort.signal.aborted))setError(timedOut?"A consulta do funil demorou mais que o esperado. Tente novamente.":err instanceof Error?err.message:"O funil está indisponível.");}
+   finally{window.clearTimeout(timeout);if(readRequest.current===abort)readRequest.current=null;}
   }
   void read();
   const timer=window.setInterval(()=>{if(!document.hidden)void read();},20000);
@@ -162,13 +164,13 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const money=(value:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);
  return <section className={styles.crmPanel}>
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
-   <button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Atualizar funil</button></header>
-  {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
+   <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Atualizar funil</button></header>
+  {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{status&&<p role="status">{status}</p>}
   {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&!denied&&<>
-  <p role="status">{summaryState==="loading"?"Consultando indicadores além da página atual…":summaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página.":pipelineSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {pipelineSummary?.scope.accountNumber? "WhatsApp final "+pipelineSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
+  <p role="status">{summaryState==="loading"?"Consultando indicadores além da página atual…":summaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página; use Atualizar funil para tentar novamente.":pipelineSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {pipelineSummary?.scope.accountNumber? "WhatsApp final "+pipelineSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
   <div className={styles.crmInsights} aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
    <article><small>REGISTROS DO FUNIL</small><strong>{pipelineSummary?.summary.total??visibleItems.length}</strong><span>{pipelineSummary?.summary.active??activeCount} em andamento</span></article>
    <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{pipelineSummary?.summary.sent??sentCount}</strong><span>enviados ou aprovados</span></article>

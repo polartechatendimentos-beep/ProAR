@@ -42,9 +42,9 @@ async function authenticateLegacyEmployee(username: string, password: string, re
     const employee=tenantEmployeeCandidate(rows[0]?.payload,companyId,normalized);
     if(!employee)continue;
     // A matching current employee must never fall through to an older password.
-    if(String(employee.status||"").trim().toLowerCase()==="inativo")return {denied:true as const,reason:"Utilizador ou senha inválidos.",status:401};
+    if(String(employee.status||"").trim().toLowerCase()==="inativo")return {denied:true as const,reason:"Usuário ou senha inválidos.",status:401};
     const storedHash=String(employee.employeePasswordHash||"");
-    if(!storedHash||!verifyPassword(password,storedHash))return {denied:true as const,reason:"Utilizador ou senha inválidos.",status:401};
+    if(!storedHash||!verifyPassword(password,storedHash))return {denied:true as const,reason:"Usuário ou senha inválidos.",status:401};
     if (employee.restrictLoginToWorkHours === true) {
       const start = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(employee.workdayStart || "")) ? String(employee.workdayStart) : "07:00";
       const end = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(employee.workdayEnd || "")) ? String(employee.workdayEnd) : "18:00";
@@ -203,7 +203,7 @@ async function handlePostAuth(request: NextRequest) {
       }
     }
   }
-  return NextResponse.json({ error: "Utilizador ou senha inválidos." }, { status: 401 });
+  return NextResponse.json({ error: "Usuário ou senha inválidos." }, { status: 401 });
 }
 
 async function postAuthResponse(request: NextRequest) {

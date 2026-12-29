@@ -13,7 +13,7 @@ test("secondary channels retain independent navigation, connection, and safe rep
  assert.match(page,/key=\{companyId\+":"\+channel\+":"\+initialPhone\}/);
  assert.match(page,/styles\.contactCard/);
  assert.match(page,/data-pending=\{pending\}/);
- assert.match(page,/styles\.metrics/);
+ assert.match(page,/<InboxQuickFilters ariaLabel="Filtros rápidos deste número" onSelect=\{setQueueView\}/);
  assert.match(page,/styles\.channelNav/);
  assert.match(page,/aria-label="Voltar à lista"/);
  assert.match(css,/\.workspace\[data-selected=false\] \.thread\{display:none\}/);
