@@ -15,7 +15,8 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false;
+ let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraThreadFails=false;
+ const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -35,9 +36,11 @@ try{
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
-   if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
-   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
-   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   if(url.searchParams.has("connection"))return extraConnectionFails?route.fulfill({status:503,json:{error:"Fixture: conexão indisponível"}}):route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
+   if(url.searchParams.has("phone"))return extraThreadFails?route.fulfill({status:503,json:{error:"Fixture: conversa indisponível"}}):route.fulfill({json:{chat:url.searchParams.get("phone")===olderChat.phone?olderChat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
+   if(extraQueueFails)return route.fulfill({status:503,json:{error:"Fixture: fila indisponível"}});
+   const offset=Number(url.searchParams.get("offset")||0);
+   return route.fulfill({json:{items:offset===0?[fixtureChat]:[olderChat],hasMore:offset===0,nextOffset:offset===0?50:51,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -54,11 +57,22 @@ try{
   if(url.pathname==="/api/atendimento/crm"){
    if(url.searchParams.get("report")==="pipeline"){
     const filtered=url.searchParams.get("source")==="Site";
-    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:{total:filtered?3:43,active:filtered?2:35,sent:1,completed:1,valueCents:123456,complete:!filtered,visibleChats:41}}});
+    const searched=url.searchParams.get("search")||"";
+    const match=searched==="cliente crm ficticio"||searched==="(11) 99999-0088";
+    const recovery=url.searchParams.get("recovery")==="1";
+    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:recovery?{total:1,active:1,sent:1,completed:0,valueCents:45000,complete:true,visibleChats:4}:{total:searched?(match?1:0):filtered?3:43,active:searched?(match?1:0):filtered?2:35,sent:searched?0:1,completed:searched?0:1,valueCents:searched?0:123456,complete:!filtered,visibleChats:41}}});
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   if(crmMode==="unavailable")return route.fulfill({status:503,json:{error:"Fila comercial indisponível."}});
+   if(crmMode==="denied")return route.fulfill({status:403,contentType:"text/html",body:"Sessão expirada"});
+   if(crmMode==="invalid")return route.fulfill({json:{companyId,items:null,capabilities:{draft:true,convert:true,source:true},hasMore:false,nextOffset:0}});
+   const lead={key:"fixture-crm",phone:"5511999990088",customerName:"CLIENTE CRM FICTÍCIO",service:"Instalação",stage:"qualified",source:"Site",originVerified:true,canDraft:true};
+   const layoutRecords=[{...lead,customerName:"Cliente de exemplo com nome comprido",leadScore:65,accountLabel:"Geral"},
+    {...lead,key:"fixture-crm-4",phone:"5511999990085",customerName:"Cliente sem retorno habilitado",stage:"sent",value:900,leadScore:99,followUpOverdue:true,canDraft:false},
+    {...lead,key:"fixture-crm-2",phone:"5511999990087",customerName:"Segundo cliente exemplo",stage:"sent",budgetId:"ORC-TESTE",value:450,leadScore:20,followUpOverdue:true,followUpHours:24,canDraft:false},
+    {...lead,key:"fixture-crm-3",phone:"5511999990086",customerName:"Terceiro cliente exemplo",stage:"converted",evidenceStage:"completed",orderId:"OS-TESTE",canDraft:false}];
+   return route.fulfill({json:{companyId,reportAllowed:false,items:crmMode==="record"?[lead]:crmMode==="layout"?layoutRecords:[],capabilities:{draft:crmMode==="record"||crmMode==="layout",convert:false,source:crmMode==="record"||crmMode==="layout"},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -187,6 +201,11 @@ try{
   await quick.getByRole("button",{name:/^Todas/}).click();
   const sort=page.getByRole("combobox",{name:"Ordenar conversas deste número",exact:true});
   await sort.selectOption("recent");assert.equal(await sort.inputValue(),"recent");
+  const extraSearch=extraQueue.getByRole("textbox",{name:"Buscar conversa neste número"});
+  await extraSearch.fill("cliente ficticio");await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  await extraSearch.fill("(11) 99999-0001");await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  await extraSearch.fill("outro inexistente");await extraQueue.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
+  await extraSearch.fill("");
   await page.getByRole("button",{name:"Abrir por número",exact:true}).click();
   await page.getByPlaceholder("(17) 99999-9999",{exact:true}).fill("(11) 99999-0001");
   await page.getByRole("button",{name:"Localizar conversa",exact:true}).click();
@@ -196,6 +215,8 @@ try{
   const todayDay=new Date().toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"});
   await log.getByText(oldDay,{exact:true}).waitFor();
   await log.getByText(todayDay,{exact:true}).waitFor();
+  assert.equal(await log.getByText(/• Recebida/).count(),2);
+  assert.ok(await log.locator("time[datetime]").first().getAttribute("title"));
   const department=page.getByRole("combobox",{name:"Filtrar setor deste número",exact:true});
   await department.selectOption("Financeiro");
   await page.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
@@ -204,6 +225,29 @@ try{
   assert.equal(await department.getByRole("option",{name:"Comercial",exact:true}).count(),0);
   console.log("AUDIT_ATTENDANCE_SECTOR_PASS");
   console.log("AUDIT_ATTENDANCE_PARITY_PASS");
+  await extraQueue.getByRole("button",{name:"Carregar mais",exact:true}).click();
+  const older=extraQueue.getByRole("button",{name:/CONTATO ANTIGO FICTÍCIO/});
+  await older.waitFor({state:"visible"});
+  const extraRegion=page.getByRole("region",{name:"WhatsApp 2",exact:true});
+  await extraRegion.getByText("Conta e conexão",{exact:true}).click();
+  const refreshExtra=extraRegion.getByRole("button",{name:"Atualizar",exact:true});
+  await composer.fill("Rascunho para recuperação fictícia");assert.ok(await send.isEnabled());
+  extraConnectionFails=true;await refreshExtra.click();
+  await extraRegion.getByText("Não foi possível confirmar a conexão. Envio desabilitado.",{exact:true}).waitFor();
+  assert.ok(await older.isVisible());assert.ok(await send.isDisabled());
+  extraConnectionFails=false;extraQueueFails=true;await refreshExtra.click();
+  const queueAlert=extraQueue.getByRole("alert").filter({hasText:"Não foi possível consultar esta fila."});
+  await queueAlert.waitFor();
+  assert.equal(await older.count(),0);
+  extraQueueFails=false;await queueAlert.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await older.waitFor({state:"visible"});
+  await composer.waitFor({state:"visible"});assert.equal(await composer.inputValue(),"Rascunho para recuperação fictícia");
+  extraThreadFails=true;await older.click();
+  const threadAlert=extraRegion.getByRole("alert").filter({hasText:"Conversa indisponível"});
+  await threadAlert.waitFor();
+  extraThreadFails=false;await threadAlert.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await composer.waitFor({state:"visible"});
+  console.log("AUDIT_ADDITIONAL_INBOX_RECOVERY_PASS");
   await page.getByRole("button",{name:"Grupos",exact:true}).click();
   const groupPanel=page.getByRole("region",{name:"Grupos de WhatsApp",exact:true});
   await groupPanel.getByText("A consulta dos grupos demorou mais que o esperado.",{exact:true}).waitFor({timeout:17000});
@@ -237,6 +281,82 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
+  crmMode="record";
+  const refreshCrm=page.getByRole("button",{name:"Atualizar funil",exact:true});
+  await refreshCrm.click();
+  const crmCard=page.getByRole("article").filter({hasText:"CLIENTE CRM FICTÍCIO"});
+  const draftCrm=crmCard.getByRole("button",{name:"Criar rascunho",exact:true});
+  await draftCrm.waitFor();assert.equal(await draftCrm.isEnabled(),true);
+  await draftCrm.click();await page.getByRole("region",{name:"Conferir ação do CRM"}).waitFor();
+  crmMode="unavailable";await refreshCrm.click();
+  await page.getByText(/Exibindo a última consulta confirmada/).waitFor();
+  assert.equal(await draftCrm.isDisabled(),true);
+  assert.equal(await crmCard.getByRole("combobox",{name:"Origem"}).isDisabled(),true);
+  assert.equal(await page.getByRole("region",{name:"Conferir ação do CRM"}).count(),0);
+  crmMode="invalid";await refreshCrm.click();
+  await page.getByText("A resposta do funil está incompleta. Tente novamente.",{exact:true}).waitFor();
+  assert.equal(await draftCrm.isDisabled(),true);
+  crmMode="record";await refreshCrm.click();
+  await page.getByText(/Exibindo a última consulta confirmada/).waitFor({state:"hidden"});
+  assert.equal(await draftCrm.isEnabled(),true);
+  crmMode="denied";await refreshCrm.click();
+  await page.getByText(/Seu acesso ao funil não pôde ser confirmado/).waitFor();
+  assert.equal(await crmCard.count(),0);
+  crmMode="record";await refreshCrm.click();await crmCard.waitFor();
+  assert.equal(await draftCrm.isEnabled(),true);
+  console.log("AUDIT_CRM_STALE_ACCESS_RECOVERY_PASS");
+  const searchCrm=page.getByRole("textbox",{name:"Buscar nesta página"});
+  for(const term of ["cliente crm ficticio","(11) 99999-0088"]){
+   await searchCrm.fill(term);await crmCard.waitFor();
+   await page.getByText(/1 de 1 oportunidades nesta página/).waitFor();
+   await metrics.waitFor();assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+1/);
+  }
+  await searchCrm.fill("outro cliente");
+  await page.getByText(/Nenhuma oportunidade corresponde aos filtros/).waitFor();
+  await metrics.waitFor();assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+0/);
+  await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+  await crmCard.waitFor();assert.equal(await searchCrm.inputValue(),"");
+  console.log("AUDIT_CRM_SEARCH_PARITY_PASS");
+  crmMode="layout";await refreshCrm.click();
+  const board=page.locator('[data-crm-layout]');
+  const layoutClient=board.getByText("CLIENTE DE EXEMPLO COM NOME COMPRIDO",{exact:true});await layoutClient.waitFor();
+  const stageQual=board.getByRole("region",{name:"Qualificação",exact:true});
+  const stageSent=board.getByRole("region",{name:"Orçamento enviado",exact:true});
+  const stageDone=board.getByRole("region",{name:"OS concluída",exact:true});
+  assert.equal(await stageQual.getAttribute("data-crm-tone"),"blue");
+  assert.equal(await stageSent.getAttribute("data-crm-tone"),"amber");
+  assert.equal(await stageDone.getAttribute("data-crm-tone"),"green");
+  await readable(stageQual.getByRole("heading",{name:/Qualificação/}));
+  await readable(stageSent.getByText(/Retorno elegível/));
+  const views=page.getByRole("group",{name:"Visualização do funil"});
+  await views.getByRole("button",{name:"Lista",exact:true}).click();
+  assert.equal(await board.getAttribute("data-crm-layout"),"list");
+  assert.equal(await views.getByRole("button",{name:"Lista",exact:true}).getAttribute("aria-pressed"),"true");
+  const desktopColumns=await board.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);assert.equal(desktopColumns,1);
+  await views.getByRole("button",{name:"Quadro",exact:true}).click();
+  assert.equal(await board.getAttribute("data-crm-layout"),"board");
+  await page.setViewportSize({width:390,height:844});
+  const boxesCrm=await board.locator(":scope > section").evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().left,y:el.getBoundingClientRect().top,right:el.getBoundingClientRect().right})));
+  assert.ok(boxesCrm.every(b=>Math.abs(b.x-boxesCrm[0].x)<2&&b.right<=390),"Etapas devem empilhar sem sair da tela no celular");
+  assert.ok(boxesCrm[1].y>boxesCrm[0].y&&boxesCrm[2].y>boxesCrm[1].y);
+  assert.ok(await board.getByRole("button",{name:"Abrir conversa",exact:true}).first().evaluate(el=>el.getBoundingClientRect().height>=44));
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_CRM_STAGE_LAYOUT_PASS");
+  const sentCards=stageSent.getByRole("article");
+  assert.match(await sentCards.first().innerText(),/SEGUNDO CLIENTE EXEMPLO/);
+  const sortCrm=page.getByRole("combobox",{name:"Ordenar oportunidades",exact:true});
+  await sortCrm.selectOption("value");assert.match(await sentCards.first().innerText(),/CLIENTE SEM RETORNO HABILITADO/);
+  assert.equal(await sentCards.first().getByText(/Retorno elegível/).count(),0);
+  await sortCrm.selectOption("returns");assert.match(await sentCards.first().innerText(),/SEGUNDO CLIENTE EXEMPLO/);
+  const returnsCrm=page.getByRole("button",{name:"Retornos elegíveis (1)",exact:true});
+  await returnsCrm.click();assert.equal(await returnsCrm.getAttribute("aria-pressed"),"true");
+  await page.getByText(/1 de 4 oportunidades nesta página/).waitFor();
+  assert.equal(await board.getByRole("article").count(),1);
+  await metrics.waitFor();assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+1/);
+  await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+  await page.getByText(/4 de 4 oportunidades nesta página/).waitFor();
+  assert.equal(await returnsCrm.getAttribute("aria-pressed"),"false");
+  console.log("AUDIT_CRM_RETURN_PRIORITY_PASS");
   principalFixture=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
@@ -292,6 +412,19 @@ try{
   assert.equal(await primaryButtons.count(),3);
   for(const button of await primaryButtons.all()){await button.waitFor();await readable(button,7);}
   console.log("AUDIT_WHATSAPP_CONNECTION_CONTRAST_PASS");
+  await adminMenu.click();await accountsButton.click();
+  const unified=page.getByRole("region",{name:"Fila unificada de WhatsApps",exact:true});
+  const unifiedExtra=unified.getByRole("button",{name:/CLIENTE FICTÍCIO/});
+  const unifiedPrincipal=unified.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/});
+  await unifiedExtra.waitFor();await unifiedPrincipal.waitFor();
+  const unifiedSearch=unified.getByRole("textbox",{name:"Buscar em todos os WhatsApps"});
+  await unifiedSearch.fill("(11) 99999-0001");await unifiedExtra.waitFor();assert.equal(await unifiedPrincipal.count(),0);
+  await unifiedSearch.fill("");await unifiedPrincipal.waitFor();
+  const unifiedRefresh=unified.getByRole("button",{name:"Atualizar",exact:true});
+  extraQueueFails=true;await unifiedRefresh.click();await unifiedExtra.waitFor({state:"detached"});assert.ok(await unifiedPrincipal.isVisible());
+  await unified.getByText(/Os totais são parciais/).waitFor();
+  extraQueueFails=false;await unifiedRefresh.click();await unifiedExtra.waitFor();
+  console.log("AUDIT_UNIFIED_INBOX_PARITY_PASS");
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+"/atendimento");
   await adminMenu.waitFor();
