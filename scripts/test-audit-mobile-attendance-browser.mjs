@@ -66,7 +66,11 @@ try{
    if(crmMode==="unavailable")return route.fulfill({status:503,json:{error:"Fila comercial indisponível."}});
    if(crmMode==="denied")return route.fulfill({status:403,contentType:"text/html",body:"Sessão expirada"});
    if(crmMode==="invalid")return route.fulfill({json:{companyId,items:null,capabilities:{draft:true,convert:true,source:true},hasMore:false,nextOffset:0}});
-   return route.fulfill({json:{companyId,reportAllowed:false,items:crmMode==="record"?[{key:"fixture-crm",phone:"5511999990088",customerName:"CLIENTE CRM FICTÍCIO",service:"Instalação",stage:"qualified",source:"Site",originVerified:true,canDraft:true}]:[],capabilities:{draft:crmMode==="record",convert:false,source:crmMode==="record"},hasMore:false,nextOffset:0}});
+   const lead={key:"fixture-crm",phone:"5511999990088",customerName:"CLIENTE CRM FICTÍCIO",service:"Instalação",stage:"qualified",source:"Site",originVerified:true,canDraft:true};
+   const layoutRecords=[{...lead,customerName:"Cliente de exemplo com nome comprido",leadScore:65,accountLabel:"Geral"},
+    {...lead,key:"fixture-crm-2",phone:"5511999990087",customerName:"Segundo cliente exemplo",stage:"sent",budgetId:"ORC-TESTE",value:450,followUpOverdue:true,followUpHours:24,canDraft:false},
+    {...lead,key:"fixture-crm-3",phone:"5511999990086",customerName:"Terceiro cliente exemplo",stage:"converted",evidenceStage:"completed",orderId:"OS-TESTE",canDraft:false}];
+   return route.fulfill({json:{companyId,reportAllowed:false,items:crmMode==="record"?[lead]:crmMode==="layout"?layoutRecords:[],capabilities:{draft:crmMode==="record"||crmMode==="layout",convert:false,source:crmMode==="record"||crmMode==="layout"},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -304,6 +308,31 @@ try{
   await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
   await crmCard.waitFor();assert.equal(await searchCrm.inputValue(),"");
   console.log("AUDIT_CRM_SEARCH_PARITY_PASS");
+  crmMode="layout";await refreshCrm.click();
+  const board=page.locator('[data-crm-layout]');
+  const layoutClient=board.getByText("CLIENTE DE EXEMPLO COM NOME COMPRIDO",{exact:true});await layoutClient.waitFor();
+  const stageQual=board.getByRole("region",{name:"Qualificação",exact:true});
+  const stageSent=board.getByRole("region",{name:"Orçamento enviado",exact:true});
+  const stageDone=board.getByRole("region",{name:"OS concluída",exact:true});
+  assert.equal(await stageQual.getAttribute("data-crm-tone"),"blue");
+  assert.equal(await stageSent.getAttribute("data-crm-tone"),"amber");
+  assert.equal(await stageDone.getAttribute("data-crm-tone"),"green");
+  await readable(stageQual.getByRole("heading",{name:/Qualificação/}));
+  await readable(stageSent.getByText(/Retorno elegível/));
+  const views=page.getByRole("group",{name:"Visualização do funil"});
+  await views.getByRole("button",{name:"Lista",exact:true}).click();
+  assert.equal(await board.getAttribute("data-crm-layout"),"list");
+  assert.equal(await views.getByRole("button",{name:"Lista",exact:true}).getAttribute("aria-pressed"),"true");
+  const desktopColumns=await board.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);assert.equal(desktopColumns,1);
+  await views.getByRole("button",{name:"Quadro",exact:true}).click();
+  assert.equal(await board.getAttribute("data-crm-layout"),"board");
+  await page.setViewportSize({width:390,height:844});
+  const boxesCrm=await board.locator(":scope > section").evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().left,y:el.getBoundingClientRect().top,right:el.getBoundingClientRect().right})));
+  assert.ok(boxesCrm.every(b=>Math.abs(b.x-boxesCrm[0].x)<2&&b.right<=390),"Etapas devem empilhar sem sair da tela no celular");
+  assert.ok(boxesCrm[1].y>boxesCrm[0].y&&boxesCrm[2].y>boxesCrm[1].y);
+  assert.ok(await board.getByRole("button",{name:"Abrir conversa",exact:true}).first().evaluate(el=>el.getBoundingClientRect().height>=44));
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_CRM_STAGE_LAYOUT_PASS");
   principalFixture=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});

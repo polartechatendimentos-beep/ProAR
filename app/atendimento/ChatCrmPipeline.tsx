@@ -22,10 +22,19 @@ const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Quali
 const knownStages=Object.keys(stageLabels);
 const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
 function displayStage(item:Item){return item.evidenceStage||item.stage;}
+function stageTone(stage:string){
+ if(["approved","completed","invoiced","paid"].includes(stage))return "green";
+ if(["draft","converted","scheduled"].includes(stage))return "purple";
+ if(stage==="sent")return "amber";
+ if(stage==="executing")return "cyan";
+ if(stage==="contact"||stage==="qualified")return "blue";
+ return "slate";
+}
 
 
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
+ const [boardLayout,setBoardLayout]=useState<"board"|"list">("board");
  const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
  const [error,setError]=useState("");
  const [operationError,setOperationError]=useState("");
@@ -289,18 +298,20 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     <span>Página {offsets.length}</span>
     <button type="button" disabled={busy||Boolean(confirmation)||!board?.hasMore||typeof board.nextOffset!=="number"||board.nextOffset<=offset} onClick={()=>{const next=board?.nextOffset;if(typeof next==="number"&&next>offset){setBoard(null);setOffsets(previous=>[...previous,next]);}}}>Próxima página</button>
   </nav>}
-  {board&&visibleItems.length>0&&<div className={styles.crmPipeline} aria-label="Oportunidades por etapa">
-   {stages.map(stage=><section key={stage} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
-    {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
-     <strong>{item.customerName||"Contato do WhatsApp"}</strong><small>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&<small title={item.leadReasons?.join(" • ")}>Prioridade comercial: {item.leadScore}/100</small>}{item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
-     {item.service&&<small>{item.service}</small>}
-     {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
+  {board&&visibleItems.length>0&&<>
+   <div className={styles.crmLayoutToolbar}><strong>Oportunidades por etapa</strong><div className={styles.crmLayoutOptions} role="group" aria-label="Visualização do funil"><button type="button" aria-pressed={boardLayout==="board"} onClick={()=>setBoardLayout("board")}>Quadro</button><button type="button" aria-pressed={boardLayout==="list"} onClick={()=>setBoardLayout("list")}>Lista</button></div></div>
+   <div className={styles.crmPipeline} data-crm-layout={boardLayout} aria-label="Oportunidades por etapa">
+   {stages.map(stage=><section key={stage} data-crm-tone={stageTone(stage)} aria-label={stageLabels[stage]||stage}><h3 className={styles.crmStageHeader}><span>{stageLabels[stage]||stage}</span><small aria-label={visibleItems.filter(entry=>displayStage(entry)===stage).length+" oportunidades"}>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
+    <div className={styles.crmStageCards}>{visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
+     <div className={styles.crmCardHeadline}><strong className={styles.crmClientName}>{item.customerName?item.customerName.toLocaleUpperCase("pt-BR"):"Contato do WhatsApp"}</strong>{item.service&&<span>{item.service}</span>}</div>
+     <div className={styles.crmCardBadges}><small className={styles.crmChannelBadge}>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&Number.isFinite(item.leadScore)&&<small className={styles.crmPriorityBadge} title={item.leadReasons?.join(" • ")}>Prioridade: {item.leadScore}/100</small>}{item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível{typeof item.followUpHours==="number"?" · "+item.followUpHours+" h":""}</small>}</div>
+     {typeof item.value==="number"&&Number.isFinite(item.value)&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
+     {item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
      {board.capabilities.source&&<label className={styles.crmSource}>Origem
       <select value={item.source||"WhatsApp"} disabled={writeBlocked||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
        {leadSources.map(source=><option key={source}>{source}</option>)}
       </select>
      </label>}
-     {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>
       <ul>{item.history.map(event=><li key={event.id}><strong>{event.id}</strong>{event.date&&<span>{event.date}</span>}{event.service&&<span>{event.service}</span>}{event.equipment&&<span>{event.equipment}</span>}{event.unit&&<span>{event.unit}</span>}{event.status&&<span>{event.status}</span>}{event.pmocDue&&<span>Próximo PMOC: {event.pmocDue.split("-").reverse().join("/")}</span>}</li>)}</ul>
@@ -308,14 +319,14 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
      <div className={styles.crmCardActions}>
-      <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
+      <button className={styles.crmOpenConversation} type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
       {recoveryKeys.has(item.key)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
       {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" disabled={writeBlocked} onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
       {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" disabled={writeBlocked} onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
      </div>
-    </article>)}
+    </article>)}</div>
    </section>)}
-  </div>}
+  </div></>}
   </div>
   {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
    <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
