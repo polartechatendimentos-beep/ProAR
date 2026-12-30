@@ -141,6 +141,19 @@
  }
 }
 
+/* Operação em primeiro plano: as áreas mantêm rascunhos e resultados ao alternar. */
+.areaNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.areaNav button{min-width:0;min-height:38px;background:var(--auto-card);border:1px solid var(--auto-line);border-radius:8px;color:var(--auto-text);font:inherit;font-weight:600;padding:6px 10px;white-space:normal;cursor:pointer}
+.areaNav button[aria-pressed=true]{background:var(--auto-surface);border:2px solid var(--auto-accent);color:var(--auto-text);box-shadow:inset 0 -2px var(--auto-accent)}
+.areaNav button[data-area=flows]{border-bottom-color:var(--auto-purple)}
+.areaNav button[data-area=governance]{border-bottom-color:var(--auto-warn)}
+.areaNav button[data-area=reports]{border-bottom-color:var(--auto-good)}
+.areaNav button:focus-visible{outline:2px solid var(--auto-accent);outline-offset:2px}
+.areaContent{display:grid;gap:12px;min-width:0}
+.areaContent[hidden]{display:none!important}
+@media(max-width:700px){.areaNav{grid-template-columns:repeat(2,minmax(0,1fr))}.areaNav button{min-height:44px}.areaContent{gap:8px}}
+@media(pointer:coarse){.areaNav button{min-height:44px}}
+
 /* Same administrative cadence in Automation 360, excluding touch and high-contrast. */
 @media screen and (min-width:701px) and (pointer:fine) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .shell{
@@ -178,5 +191,3 @@
 @media screen and (pointer:coarse) and (forced-colors:none){
  :global(html:not([data-proar-high-contrast="true"])) .themeRoot:not([data-proar-accessible="true"]) .panel form :is(input:not([type=checkbox]):not([type=radio]),select,button){min-height:var(--proar-density-touch,44px)!important}
 }
-
-

@@ -116,3 +116,15 @@
 .procurement-results-table td>b{display:block;color:#17324f}
 .procurement-results-table td>small{display:block;margin-top:4px;color:#718399;font-size:11px;line-height:1.4}
 @media(max-width:600px){.procurement-results-head{align-items:flex-start;flex-direction:column}}
+
+/* Ferramentas avançadas recolhidas, com o radar e a lista como operação principal. */
+.procurement-optional-tools{min-width:0;border:1px solid var(--kbd-line,#365569);border-radius:9px;background:var(--kbd-card,#122d3c)}
+.procurement-optional-tools>summary{display:flex;align-items:center;gap:8px;min-height:38px;padding:8px 12px;cursor:pointer;list-style:none;color:var(--kbd-text,#e8f3fa);font-weight:600;flex-wrap:wrap}
+.procurement-optional-tools>summary::-webkit-details-marker{display:none}
+.procurement-optional-tools>summary>span{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.procurement-optional-tools>summary>small{color:var(--kbd-muted,#a9c4d5);font-size:12px}
+.procurement-optional-tools>summary>svg{color:var(--kbd-accent,#38bdf8);flex:none}
+.procurement-optional-tools[open]>summary>svg{transform:rotate(180deg)}
+.procurement-optional-tools>summary:focus-visible{outline:2px solid var(--kbd-accent,#38bdf8);outline-offset:2px}
+.procurement-optional-tools>div{min-width:0;padding:8px;display:grid;gap:8px}
+@media(max-width:700px),(pointer:coarse){.procurement-optional-tools>summary{min-height:44px}}
