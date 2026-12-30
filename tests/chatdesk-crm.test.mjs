@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
-import {parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
+import {parseCrmAction,prepareCrmAction,crmItemsForChat,createCrmProjection,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
 import {grantMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
-import {scanCrmPipeline} from "../lib/chatdesk-crm-pipeline-summary.ts";
+import {boundedCrmSearch,scanCrmPipeline} from "../lib/chatdesk-crm-pipeline-summary.ts";
 import {crmConversationOrigin} from "../lib/proar-crm-evidence.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
@@ -63,9 +63,9 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const source=stripTypeScriptTypes(await readFile(file,"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  const actor={username:"qa",admin:false,canWrite:true,sectors:["Comercial"],writeSectors:["Comercial"]};
  let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0;
- let pending=0,release;const barrier=new Promise(resolve=>{release=resolve;});
- const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,scanCrmPipeline,
-  hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},crmConversationOrigin,evolutionConnection:async()=>({config:{instance:"fixture"}}),verifiedWhatsAppOrigin:async()=>origin,readChat:async()=>activeChat,listFullVisibleChats:async()=>({items:[chat],hasMore:true,nextOffset:20}),
+ let pending=0,release,queueReads=[];const barrier=new Promise(resolve=>{release=resolve;});
+ const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,createCrmProjection,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,scanCrmPipeline,boundedCrmSearch,
+  hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},crmConversationOrigin,evolutionConnection:async()=>({config:{instance:"fixture"}}),verifiedWhatsAppOrigin:async()=>origin,readChat:async()=>activeChat,listFullVisibleChats:async(_company,_actor,offset,size)=>{queueReads.push([offset,size]);return {items:[chat],hasMore:true,nextOffset:size}},
   getState:async()=>Response.json({state,canonicalCompanyId:chat.companyId}),
   putState:async request=>{
     const input=await request.json();writes++;
@@ -81,7 +81,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const reportRequest=request(null);reportRequest.nextUrl.searchParams.set("report","pipeline");
  const reportResponse=await route.GET(reportRequest);assert.equal(reportResponse.status,200);const report=await reportResponse.json();
  assert.equal(report.scope.accountNumber,origin.accountNumber);assert.equal(report.summary.total,1);assert.equal(report.summary.complete,false);
- assert.equal(report.items,undefined);
+ assert.equal(report.items,undefined);assert.deepEqual(queueReads,[[0,20],[0,100]],"CRM usa uma consulta limitada aos 100 primeiros registros para indicadores");
  const forged=request(null);forged.nextUrl.searchParams.set("report","pipeline");forged.headers.set("X-Proar-Company-ID","outra-empresa");
  assert.equal((await route.GET(forged)).status,403);
  const action={action:"draft",phone,key:listing.items[0].key};
@@ -110,4 +110,34 @@ test("unverified or mixed WhatsApp origin never creates or converts a CRM opport
  const created=draft(),s=approve(created);
  const other={...chat,messages:chat.messages.map(m=>({...m,origin:{...origin,accountNumber:"5517999990000"}}))};
  assert.throws(()=>prepareCrmAction(s,other,{action:"convert",phone,budgetId:created.budgetId},stamp),/não vinculado/);
+});
+
+test("request-local CRM indexes preserve duplicate handling, source evidence, permissions and exact projection",()=>{
+ const created=draft(),eligible=approve(created),converted=convert(eligible,created).next;
+ const base={...converted,serviceOrders:[{id:"OS-PMOC-FIXTURE",customerId:customer.id,date:"2026-11-30",service:"PMOC",status:"Concluída",pmoc:{reviewDate:"2027-01-05"}},...converted.serviceOrders]};
+ const quote=base.moduleRecords.Orçamentos[0],order=base.serviceOrders[1];
+ const states=[clean(),eligible,base,{...base,customers:[customer,{...customer,id:"CLI-2",phone:customer.phone}]},{...base,customers:[customer,{...customer,phone:"5517999997777"}]},
+  {...base,moduleRecords:{...base.moduleRecords,Orçamentos:[quote,{...quote}]}},{...base,serviceOrders:[...base.serviceOrders,{...order,id:"OS-OTHER"}]},
+  {...base,serviceOrders:[...base.serviceOrders,{...base.serviceOrders[0],customerId:"CLI-OTHER"}]},
+  {...base,moduleRecords:{...base.moduleRecords,Vendas:[{sourceBudgetId:quote.id}]}}];
+ const conversations=[chat,{...chat,orderId:"OS-PMOC-FIXTURE"},{...chat,optOut:true},{...chat,messages:[]},{...chat,phone:"5517999997777"},{...chat,messages:[...chat.messages,incoming("new","Novo orçamento de higienização","2026-12-01T17:00Z")]}];
+ const permissions=[{...caps,financeEvidence:true,fiscalEvidence:true},{draft:false,convert:false,source:false},{...caps,originVerified:false}];
+ for(const state of states){
+  const snapshot=JSON.stringify(state),project=createCrmProjection(state,stamp);
+  for(const conversation of conversations)for(const permission of permissions)assert.deepEqual(project(conversation,permission),crmItemsForChat(state,conversation,permission,stamp));
+  assert.equal(JSON.stringify(state),snapshot,"projection must not mutate the ERP");
+ }
+});
+
+test("indexed CRM reads scan the customer collection once rather than once per conversation",()=>{
+ let idReads=0;
+ const customers=Array.from({length:300},(_,i)=>({get id(){idReads++;return "CLI-QA-"+i},status:"Ativo",name:"Cliente "+i,phone:"5517999"+String(i).padStart(6,"0")}));
+ const state={customers,serviceOrders:[],moduleRecords:{}};
+ const conversations=customers.slice(0,50).map(c=>({...chat,phone:c.phone}));
+ const projection=createCrmProjection(state,stamp);idReads=0;
+ const indexed=conversations.map(c=>projection(c,caps));const indexedReads=idReads;
+ idReads=0;
+ const regular=conversations.map(c=>crmItemsForChat(state,c,caps,stamp));const regularReads=idReads;
+ assert.deepEqual(indexed,regular);
+ assert.ok(regularReads>indexedReads*10,"full scans must be eliminated after building the request-local index");
 });

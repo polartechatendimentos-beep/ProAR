@@ -69,7 +69,7 @@
   width:100%;
 }
 .app-shell.proar-full-system .reports-page .report-filter-bar .report-payment-filter {
-  max-width:240px!important;
+  max-width:none!important;
   width:100%;
   box-sizing:border-box;
   justify-self:start;

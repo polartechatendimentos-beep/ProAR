@@ -134,6 +134,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         agendaFailed = true;
       }
       const recentBot = chat?.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000);
+      const greetingOnly=/^(?:oi+|ol[aá]+|opa|bom dia|boa tarde|boa noite)(?:[, ]+(?:tudo (?:bem|bom)|como vai))?[.!?\s]*$/i.test(event.text.trim());
+      if(greetingOnly&&!event.mediaKind&&events.some(other=>other.phone===event.phone&&other.id!==event.id&&events.indexOf(other)>events.indexOf(event)&&Date.parse(other.at)>=Date.parse(event.at)&&Date.parse(other.at)-Date.parse(event.at)<=15000)){
+        continue;
+      }
       if ((appointmentHandled && !freshContext) || !mayReply || !chat || !settings.botEnabled || chat.optOut || (chat.botPaused && (!freshContext || !chat.assistantHandoffAt)) || chat.assignee) continue;
       if (settings.botActivatedAt) {
         if (process.env.PROAR_EVOLUTION_AUTOMATION_ENABLED !== "true" || !canReplyToNewInbound({
@@ -186,9 +190,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             : eventReplyPlan(current.messages, event.id, settings.botActivatedAt)
           : current.messages.some(message => message.direction === "out" && message.actor === "local-assistant" && Date.now() - Date.parse(message.at) < 300000)
             ? null : {key: "", reply: triage.reply, first: true, handoff: false};
-        if(basePlan?.key.startsWith("tecnico:dialogo:"))flow=undefined;
+        if(basePlan?.key.startsWith("tecnico:dialogo:")||basePlan?.key.startsWith("compra:")||basePlan?.key.startsWith("prioridade:"))flow=undefined;
         const faq = !dynamicPlan && !menu && !current.botPaused && !flow && !triage.urgent && !triage.complaint && !appointmentHandled && !agendaFailed && (!basePlan?.handoff || basePlan.key==="handoff")
-          ? companyProfileFaq(settings.profile,event.text) : null;
+          ? companyProfileFaq(settings.profile,event.text,settings.businessHours) : null;
         // The FAQ only replaces a valid response for a new message; it does not bypass freshness or ownership.
         if (!basePlan && !menu) return null;
         const plan = menu ?? (basePlan && faq ? {...basePlan,...faq,handoff:false} : basePlan);
@@ -237,7 +241,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
             if(bookedOffer){const latest=await loadAutonomousState(companyId);if(persistedAutonomousBooking(latest.state.serviceOrders,bookedOffer)?.id!==dynamicOrder)return false;}
             if(dynamicRevision!==undefined&&(await loadAutonomousState(companyId)).state._revision!==dynamicRevision)return false;
           }
-          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:")||current?.messages.findLast(m=>m.direction==="in")?.id===event.id)&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")||current?.revision===reserved.chat?.revision)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
+          return (await changeChat(companyId,event.phone,current=>originMatchesChat(current,activeOrigin)&&current?.messages.findLast(m=>m.direction==="in")?.id===event.id&&!current.messages.slice(current.messages.findIndex(m=>m.id===botId)+1).some(m=>m.direction==="out")&&(!reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")||current?.revision===reserved.chat?.revision)?authorizeAutomaticDelivery(current,botId,expectedHandoffAt):null)).changed;
         };
         const sourceId=`chatbot:${event.phone}:${event.id}`;
         const sent=reservedMessage.assistantReplyKey?.startsWith("proar-ia:self-")?await dispatchVerifiedEvolutionJob(companyId,sourceId,origin,event.phone,reservedMessage.text,preflight):await dispatchEvolutionJob(companyId,sourceId,event.phone,reservedMessage.text,preflight);

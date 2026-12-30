@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatCnpjInput, formatBrazilPhone, auditDisplayText, auditReferenceMap, auditRecordLabel, auditFieldValue } from "../lib/erp-presentation.ts";
+import { formatCnpjInput, formatBrazilPhone, formatBrazilDocument, formatErpQuantity, formatErpDate, erpDateKey, auditDisplayText, auditReferenceMap, auditRecordLabel, auditFieldValue } from "../lib/erp-presentation.ts";
 import { moduleFromSearch,moduleNavigationUrl } from "../lib/module-navigation.ts";
 
 test("CNPJ mask is progressive and idempotent without changing canonical identification",()=>{
@@ -35,4 +35,24 @@ test("Licitações accepts the intuitive alias while legacy route and navigation
  assert.equal(moduleFromSearch("?tab=licitacoes"),"Licitações");
  assert.equal(moduleFromSearch("?tab=contratos"),"Licitações");
  assert.equal(moduleNavigationUrl("https://polartech.proar.online/","Licitações"),"/?tab=contratos");
+});
+
+test("document and numeric presentation preserves original identities, zero and incomplete data",()=>{
+ assert.equal(formatBrazilDocument("12345678900"),"123.456.789-00");
+ assert.equal(formatBrazilDocument("45823828000188"),"45.823.828/0001-88");
+ assert.equal(formatBrazilDocument("12.ABC.345/01DE-22"),"12.ABC.345/01DE-22");
+ assert.equal(formatBrazilDocument("123456789012345"),"123456789012345");
+ assert.equal(formatBrazilDocument("1234"),"1234");
+ assert.equal(formatErpQuantity(23.7),"23,7");
+ assert.equal(formatErpQuantity(0),"0");
+ assert.equal(formatErpQuantity(undefined),"—");
+ assert.equal(formatErpQuantity(Infinity),"—");
+ assert.equal(formatErpQuantity(1.234567),"1,234567");
+ assert.equal(formatErpDate("2027-01-05"),"05/01/2027");
+ assert.equal(formatErpDate("05/01/2027"),"05/01/2027");
+ assert.equal(formatErpDate("31/02/2027"),"—");
+ assert.equal(erpDateKey("2027-01-05T01:00:00Z"),"2027-01-04");
+ assert.equal(erpDateKey("2027-01-05"),"2027-01-05");
+ assert.equal(erpDateKey("05/01/2027"),"2027-01-05");
+ assert.equal(auditFieldValue("e035f924-7758-4c3b-a21a-337a60784493","doc",new Map()),"Registro vinculado");
 });

@@ -1,3 +1,4 @@
+import {customerNeedsPromptAttention,equipmentPurchaseRequest,productPurchasePlan} from "./chatdesk-conversation-quality.ts";
 import {attendanceTone} from "./proar-attendance-tone.ts";
 import {normalizeAttendanceIntent} from "./proar-attendance-intent-normalization.ts";
 import {complaintIntent,complaintReply} from "./proar-attendance-complaint.ts";
@@ -140,7 +141,7 @@ export function localTriage(text: string) {
   const optOut = /(?:nao (?:quero|desejo) (?:mais )?receber|nao (?:me )?(?:mande|envie) mais mensagens|pare de (?:me )?enviar|pare de mandar mensagens|retire meu (?:numero|contato)|cancelar (?:as )?mensagens|remover meu (?:numero|contato))/.test(value) || /^(?:sair|parar|stop|cancelar)[.!\s]*$/.test(value.trim());
   const matches: [ChatSector, RegExp][] = [["Financeiro", /boleto|\bpix\b|nota fiscal|cobranca|pagamento|financeiro/], ["PMOC", /\bpmoc\b|contrato|laudo|preventiva|certificado/], ["Comercial", /orcamento|preco|comprar|venda|instalacao|\bquanto (?:custa|fica|sai)\b|\bqual (?:e )?o? ?valor\b/], ["Técnico", /nao (?:gela|(?:esta|ta) gelando)|pingando|pinga\b|gotejando|goteja\b|caindo agua|escorrendo agua|vazando|vazamento|erro|defeito|barulho|mau cheiro|cheiro ruim|cheiro forte|cheiro desagradavel|cheiro de (?:mofo|umidade)|odor (?:ruim|forte|desagradavel)|fedendo|fedor|cheirando (?:mal|mofo)|manutencao|higienizacao|limpeza do ar|parou de gelar/]];
   const found = matches.filter(([, expression]) => expression.test(value)).map(([sector]) => sector);
-  const sector: ChatSector = urgent || leakIntent.test(value) ? "Técnico" : found[0] || "Geral";
+  const sector: ChatSector = urgent || leakIntent.test(value) ? "Técnico" : found[0] || (equipmentPurchaseRequest(text)?"Comercial":"Geral");
   const suggestions: Record<ChatSector, string> = {
     Geral: "Olá! Para encaminhar seu atendimento, informe como podemos ajudar e o local do serviço.",
     Técnico: "Olá! Informe a marca, o modelo, o sintoma observado e o local do equipamento. Se possível, envie uma foto da etiqueta e do código exibido. Nossa equipe fará a avaliação técnica.",
@@ -545,6 +546,17 @@ function basePilotReplyPlan(messages: ChatMessage[], eventId: string, activatedA
   if (triage.complaint) return handoff("complaint",complaintReply);
   if (appointmentHandled) return {key:"agenda:recorded",reply:"Registrei sua resposta sobre o agendamento. Se precisar ajustar algum detalhe, me avise por aqui.",first,handoff:false};
   if (agendaFailed) return handoff("agenda:failure", "Não consegui concluir a confirmação na agenda. Deixei a conversa para nossa equipe verificar. Seguimos por aqui.");
+  if (customerNeedsPromptAttention(event.text)) return handoff("prioridade:equipe", "Entendo a urgência. Deixei seu pedido para a equipe priorizar a conferência. Ainda não tenho um horário confirmado; vamos continuar por aqui.");
+  if (!event.mediaKind) {
+    const purchase=productPurchasePlan(event.text,first);if(purchase)return purchase;
+    // A short detail answers our previous, accepted purchase question only
+    // within the same verified WhatsApp account and a bounded interval.
+    const visible=earlier.filter(m=>m.direction==="in"||m.direction==="out"),asked=visible.at(-1),request=visible.at(-2);
+    const sameOrigin=(m:ChatMessage|undefined)=>Boolean(m&&event.origin?.accountNumber&&event.origin.instance&&m.origin?.accountNumber===event.origin.accountNumber&&m.origin.channel===event.origin.channel&&m.origin.instance===event.origin.instance&&!m.hiddenLocally&&!m.editedAt&&!m.mediaKind);
+    if(asked?.direction==="out"&&asked.actor==="local-assistant"&&asked.assistantReplyKey==="compra:capacidade"&&asked.status==="accepted"&&asked.providerMessageId&&asked.deliveryStatus!=="failed"&&request?.direction==="in"&&asked.id==="local:"+request.id&&sameOrigin(asked)&&sameOrigin(request)&&sameOrigin(event)&&(!event.replyToId||event.replyToId===asked.id||event.replyToId===asked.providerMessageId)&&Date.parse(request.at)<=Date.parse(asked.at)&&Date.parse(asked.at)<=Date.parse(event.at)&&Date.parse(event.at)-Date.parse(asked.at)<=20*60000&&/^(?:quero (?:de )?)?(?:9|12|18|22|24|30|36|48|60)\s*(?:mil|k|[. ]?000)(?:\s*btus?)?[.!?\s]*$/.test(value)){
+      const follow=productPurchasePlan(request.text+" "+event.text,false);if(follow?.handoff)return follow;
+    }
+  }
   const intents = detectChatIntents(value);
   if (intents.includes("Licitação") || (intents.includes("Manutenção") && (intents.includes("Instalação") || intents.includes("Agendamento") || intents.includes("Orçamento")) && !serviceAside(value))) {
     const lines = intents.map(intent=>({
@@ -703,6 +715,7 @@ export function handoffSupplementPlan(chat: ChatConversation, eventId: string, n
   const value = normalized(event.text).trim().replace(/[.!?,…]+$/u,"").trim();
   const quoted = quotedQuestion(previous,event);
   const kind = agendaFailed ? "agenda-falha" : appointmentHandled ? "agenda-confirmacao"
+    : customerNeedsPromptAttention(event.text) ? "prioridade" : customerFollowUp.test(value) ? "retorno"
     : event.mediaKind ? "anexo" : siteNameKnown.test(value) || (schoolQuestion(quoted?.assistantReplyKey) && /^[\p{L}][\p{L} '-]{2,60}$/u.test(value)
       && !genericSite(value) && !/^(?:sim|nao|obrigad[oa]|valeu|certo|beleza|entendi|isso|nao sei|nao lembro|centro)$/.test(value)) && !serviceRoom.test(value) ? "unidade"
     : serviceRoom.test(value) ? "sala"
@@ -714,6 +727,8 @@ export function handoffSupplementPlan(chat: ChatConversation, eventId: string, n
     && message.assistantReplyKey?.startsWith("suplemento:"));
   if (supplements.length >= 5 || supplements.some(message => message.assistantReplyKey === "suplemento:" + kind)) return null;
   const replies: Record<string,string> = {
+    prioridade:"Entendo a urgência. Seu atendimento continua na fila da equipe; ainda não há horário confirmado.",
+    retorno:"Seu pedido segue para conferência da equipe. Ainda não tenho um novo retorno confirmado.",
     unidade:"Anotei o nome da escola ou o endereço na ficha. A equipe vai ver esse complemento por aqui.",
     sala:"Anotei a sala na ficha para a equipe.",
     equipamento:"Anotei os dados do aparelho na ficha para a equipe.",
@@ -867,10 +882,15 @@ export function validateChatQuickReplies(value: unknown): ChatQuickReply[] {
     return {shortcut,text,sector:sector as ChatQuickReply["sector"]};
   });
 }
-const customerFollowUp = /\b(?:no aguardo|aguardando (?:um |o )?(?:retorno|resposta)|(?:sem|nenhum) retorno|(?:nao|ainda nao) (?:respondeu|responderam|retornou|retornaram)|nao esqueca (?:de mim|do meu)|algum(?:a)? (?:retorno|novidade|posicao)|(?:ninguem|nada) (?:ainda|apareceu|retornou)|(?:faz|tem) .{1,24}que (?:estou esperando|estou aguardando))\b/;
-const lastHumanReplyAt = (chat: ChatConversation) => chat.messages.findLast(message =>
-  message.direction === "out" && message.actor !== "local-assistant" && message.deliveryStatus !== "failed" && (!message.status || message.status === "accepted")
-)?.at;
+const customerFollowUp = /\b(?:no aguardo|aguardando (?:um |o )?(?:retorno|resposta)|aguardando (?:a |o )?(?:equipe|tecnico).{0,35}(?:contato|retorno|resposta)|(?:sem|nenhum) retorno|(?:nao|ainda nao) (?:respondeu|responderam|retornou|retornaram)|nao esqueca (?:de mim|do meu)|algum(?:a)? (?:retorno|novidade|posicao)|(?:ninguem|nada) (?:ainda|apareceu|retornou)|(?:faz|tem) .{1,24}que (?:estou esperando|estou aguardando))\b/;
+const lastHumanReplyAt = (chat: ChatConversation) => {
+  const inbound=chat.messages.findLast(m=>m.direction==="in"),triage=inbound&&localTriage(inbound.text);
+  const escalated=Boolean(chat.assistantHandoffAt||chat.messages.some(m=>m.assistantDisposition==="handoff"&&m.direction==="out"&&inbound&&Date.parse(m.at)>=Date.parse(inbound.at))||triage?.urgent||triage?.complaint||inbound&&(customerNeedsPromptAttention(inbound.text)||customerFollowUp.test(normalized(inbound.text))));
+  // Provider echoes do not prove whether a person or another AI replied.
+  // Never let such an echo close an escalated case; a verified operator or
+  // explicit team mark-as-answered can confirm it instead.
+  return chat.messages.findLast(message=>message.direction==="out"&&message.actor!=="local-assistant"&&(!escalated||!['WhatsApp Web','WhatsApp'].includes(message.actor||""))&&message.deliveryStatus!=="failed"&&(!message.status||message.status==="accepted"))?.at;
+};
 const recentDay = (at: number, now: number) => Number.isFinite(at) && Number.isFinite(now) && now >= at && now - at < 24 * 60 * 60_000;
 
 export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
@@ -883,7 +903,7 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
   const elapsed = waiting && Number.isFinite(nowMs) ? Math.max(0, nowMs - customerAt) : 0;
   const urgent = Boolean(waiting && (chat.intake?.urgent || chat.queueActivity?.urgent || (lastCustomer && localTriage(lastCustomer.text).urgent)));
   const complaint=Boolean(waiting&&lastCustomer&&localTriage(lastCustomer.text).complaint);
-  const followUp = Boolean(waiting && lastCustomer && recentDay(customerAt, nowMs) && customerFollowUp.test(normalized(lastCustomer.text)));
+  const followUp = Boolean(waiting && lastCustomer && recentDay(customerAt, nowMs) && (customerFollowUp.test(normalized(lastCustomer.text))||customerNeedsPromptAttention(lastCustomer.text)));
   const handoff = Boolean(waiting && !chat.assignee && !activeTechnicalChatOwner(chat,nowMs) && chat.assistantHandoffAt && !chat.optOut);
   const outboundAt = Date.parse(lastOutbound?.at || "");
   const deliveryIssue = open && recentDay(outboundAt, nowMs) && lastOutbound

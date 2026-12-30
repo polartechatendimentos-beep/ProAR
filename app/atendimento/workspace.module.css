@@ -47,6 +47,7 @@
 .privateBadge {margin-left:auto;display:flex;gap:5px;align-items:center;white-space:nowrap;font-size:10px;color:var(--muted);padding-right:3px}
 .feedback,.loadError {display:flex;align-items:center;border-radius:9px;padding:11px 15px;margin:0 0 14px;font-size:12px!important;background:#e9f3fe;color:#23517f!important;border:1px solid #ccdef3}
 .loadError {background:#fff1ef;color:#9c4038!important;border-color:#f1d2cc}
+.loadError{gap:8px;flex-wrap:wrap}.loadError span{flex:1;min-width:0}.loadError button{flex-shrink:0;white-space:nowrap;border:1px solid currentColor;border-radius:7px;padding:5px 9px;background:transparent;color:inherit;font-weight:600}
 .desk {display:grid;grid-template-columns:270px minmax(300px,1fr) 282px;gap:15px;height:calc(100dvh - 195px);min-height:410px;max-height:960px;align-items:stretch}
 .queue,.conversation,.assistant,.panel {border:1px solid var(--line);border-radius:13px;background:var(--surface);box-shadow:var(--shadow);min-width:0}
 .queue {display:flex;flex-direction:column;padding:17px 14px;overflow:auto}
@@ -2136,8 +2137,8 @@
 /* Filas estáveis: abrir a ficha não muda a largura da lista nem quebra as pílulas. */
 .workspace .queue [data-channel-inbox-title]>div>small{color:var(--muted);font-size:11px}
 .workspace .queue [data-channel-inbox-search] input{padding-inline-start:36px!important}
-.workspace .queue [data-channel-inbox-filters]{flex-wrap:nowrap!important;overflow-x:auto}
-.workspace .queue [data-channel-inbox-filters]>button{flex:0 0 auto!important}
+.workspace .queue [data-channel-inbox-filters]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;overflow:visible;gap:3px;padding:4px 2px!important}
+.workspace .queue [data-channel-inbox-filters]>button{display:grid!important;grid-template-rows:minmax(24px,auto) auto;align-items:center;justify-items:center;justify-content:stretch!important;white-space:normal!important;padding:3px 2px!important;gap:1px!important;min-height:44px!important;min-width:0!important;}
 @media(min-width:1101px) and (max-width:1440px){
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr) 45px!important;gap:8px}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
@@ -2153,3 +2154,89 @@
  .workspace.workspace[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-primary]:not(:disabled):hover{background:#7dd3fc!important;color:#0b131e!important}
 }
 .crmReadError{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-inline-start:3px solid #f59e0b;border-radius:8px;color:var(--ink);background:var(--surface-soft)}
+
+/* Funil comercial: leitura compacta, tons semânticos e organização em lista no celular. */
+.crmLayoutToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.crmLayoutToolbar>strong{font-size:.9rem;color:var(--ink)}
+.crmLayoutOptions{display:flex;gap:4px;align-items:center}
+.crmLayoutOptions button{min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:.78rem;font-weight:650}
+.crmLayoutOptions button[aria-pressed="true"]{background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8}
+.crmPipeline{grid-auto-columns:minmax(220px,1fr);gap:8px;margin:4px 0 8px;min-width:0;max-width:100%;align-items:start}
+.crmPipeline>section{--crm-stage:#94a3b8;border-block-start:3px solid var(--crm-stage);padding:8px;border-radius:10px}
+.crmPipeline>section[data-crm-tone="blue"]{--crm-stage:#60a5fa}
+.crmPipeline>section[data-crm-tone="cyan"]{--crm-stage:#22d3ee}
+.crmPipeline>section[data-crm-tone="purple"]{--crm-stage:#a78bfa}
+.crmPipeline>section[data-crm-tone="amber"]{--crm-stage:#fbbf24}
+.crmPipeline>section[data-crm-tone="green"]{--crm-stage:#34d399}
+.crmPipeline .crmStageHeader{display:flex;align-items:center;gap:8px;justify-content:space-between;background:#102c40;color:#f8fafc!important;border-radius:7px;padding:8px;margin:0 0 8px;min-width:0;font-size:.82rem}
+.crmStageHeader>span{min-width:0;overflow-wrap:anywhere}
+.crmStageHeader small{border:1px solid var(--crm-stage);border-radius:7px;background:#0b1a29;color:#f8fafc!important;font-weight:750;line-height:1.25;padding:3px 6px;flex-shrink:0}
+.crmStageCards{display:grid;min-width:0;gap:7px}
+.crmPipeline .crmStageCards article{background:var(--surface-soft);padding:9px;gap:5px;margin:0;border-inline-start:2px solid var(--crm-stage);min-width:0}
+.crmCardHeadline{display:grid;gap:3px;min-width:0}
+.crmClientName{font-size:.88rem;line-height:1.3;color:var(--ink);font-weight:750;overflow-wrap:anywhere}
+.crmCardHeadline>span{font-size:.79rem;color:var(--ink)}
+.crmCardBadges{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.crmCardBadges small{font-size:.70rem;font-weight:700;padding:3px 6px;border-radius:6px;line-height:1.3;max-width:100%;overflow-wrap:anywhere}
+.crmChannelBadge{background:#153b60;color:#dbeafe!important;border:1px solid #4a80c2}
+.crmPriorityBadge{background:#32215d;color:#ede9fe!important;border:1px solid #8b5cf6}
+.crmCardBadges .crmFollowUpAlert{margin:0;background:#503516;color:#fff1c2!important;border-color:#bb841d}
+.crmPipeline .crmSource{margin:3px 0}
+.crmPipeline .crmSource select{max-width:100%;width:100%;min-height:36px;padding:5px 8px}
+.crmPipeline .crmHistory{margin:2px 0}
+.crmPipeline .crmCardActions{gap:4px}
+.crmPipeline .crmCardActions button{min-height:36px;padding:5px 8px;font-size:.75rem;flex:1 1 auto}
+.crmPipeline .crmCardActions .crmOpenConversation{background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8;font-weight:750}
+.crmPipeline[data-crm-layout="list"]{grid-auto-flow:row;grid-auto-columns:unset;grid-template-columns:minmax(0,1fr)}
+.crmPipeline[data-crm-layout="list"] .crmStageCards{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr))}
+@media(max-width:760px){
+ .crmLayoutOptions{display:none}
+ .crmPipeline{grid-auto-flow:row;grid-auto-columns:unset;grid-template-columns:minmax(0,1fr);overflow-x:visible}
+ .crmPipeline .crmStageCards{grid-template-columns:minmax(0,1fr)}
+ .crmPipeline .crmCardActions button,.crmPipeline .crmSource select{min-height:44px}
+}
+
+.crmQuickFilters{grid-column:1/-1;display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
+.crmQuickFilters label{flex:1 1 180px;min-width:0}
+.crmQuickFilters select{width:100%;min-height:36px}
+.crmQuickFilters button{min-height:36px;padding:6px 10px;font-size:.78rem;font-weight:700;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface)}
+.crmQuickFilters .crmReturnFilter{background:#503516;color:#fff1c2!important;border-color:#bb841d}
+.crmQuickFilters .crmReturnFilter[aria-pressed="true"]{background:#fbbf24!important;color:#1b1605!important;border-color:#fbbf24}
+@media(max-width:760px){.crmQuickFilters{grid-column:auto}.crmQuickFilters label{flex-basis:100%}.crmQuickFilters button,.crmQuickFilters select{min-height:44px}}
+
+/* Histórico de lembretes: ações sem sobreposição e leitura no tema escuro. */
+.workspace .reminderActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.workspace .reminderActions>button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 13px;border:1px solid #0369a1;border-radius:8px;background:#0369a1;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+.workspaceDark .reminderActions>button{background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important}
+.workspace .reminderActions>button:focus-visible{outline:2px solid #38bdf8;outline-offset:3px}
+.workspace .historyFilters{gap:10px}
+.workspace .historyFilters label{flex:1 1 190px;min-width:0;max-width:300px}
+.workspace .historyFilters input[aria-invalid=true]{border-color:#ef4444!important}
+@media(max-width:600px){
+ .workspace .reminderActions>button{flex:1 1 180px;min-height:44px}
+ .workspace .historyFilters label{flex:1 1 140px;max-width:none}
+ .workspace .historyFilters button{min-height:44px}
+}
+
+/* Cabeçalho do digest: ajuda e assistente não ficam sobre o rodapé da fila. */
+.workspace .pendingHeader{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0}
+.workspace .pendingHeader>div:first-child{min-width:0;overflow-wrap:anywhere}
+.workspace .pendingHeader .pendingActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
+.workspace .pendingHeader .pendingActions>button{min-height:38px;white-space:normal}
+@media(max-width:700px){
+ .workspace .pendingHeader{grid-template-columns:minmax(0,1fr);gap:8px}
+ .workspace .pendingHeader .pendingActions{width:100%;justify-content:flex-start}
+ .workspace .pendingHeader .pendingActions>button{min-height:44px}
+}
+
+/* Os quatro indicadores ocupam duas linhas completas quando o chat é estreito. */
+.workspace .conversation .chatEmpty{container-name:inbox-landing;container-type:inline-size}
+.workspace .conversation .chatEmpty .queueSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container inbox-landing (min-width:640px){
+ .workspace .conversation .chatEmpty .queueSummary{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-consult]:disabled{opacity:1!important;background:#e0e8f0!important;color:#475569!important;border-color:#94a3b8!important}
+ .workspace.workspaceDark[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-consult]:disabled{opacity:1!important;background:#26394b!important;color:#dbe7f0!important;border-color:#64748b!important}
+}

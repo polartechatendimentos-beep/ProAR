@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect,useId,useRef,useState} from "react";
+import {chatdeskJson,ChatdeskRequestTimeout} from "@/lib/chatdesk-request-deadline";
 import {ArrowDown,ArrowUp,Clock3,Mail,MessageSquare,Plus,ShieldCheck,Workflow} from "lucide-react";
 import {MAX_CADENCES,MAX_STEPS,parseCadenceCommand,type Cadence,type CadenceChannel,type CadenceStep} from "@/lib/chatdesk-prospect-cadence";
 import styles from "./workspace.module.css";
@@ -38,11 +39,10 @@ export function ProspectCadences({companyId}:{companyId:string}){
   async function load(){
    setPending(true);
    try{
-    const res=await fetch(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal});
-    const json=await res.json();
+    const {response:res,data:json}=await chatdeskJson(endpoint,{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal},15000);
     if(!res.ok)throw Error(json.error||"Cadências indisponíveis.");
     if(!controller.signal.aborted)setSaved(parseSnapshot(json));
-   }catch(e){if(!controller.signal.aborted){setSaved(null);setMessage(e instanceof Error?e.message:"Cadências indisponíveis.");}}
+   }catch(e){if(!controller.signal.aborted){setSaved(null);setMessage(e instanceof ChatdeskRequestTimeout?"Cadências sem resposta em 15 segundos. Atualize a lista para tentar novamente.":e instanceof Error?e.message:"Cadências indisponíveis.");}}
    finally{if(!controller.signal.aborted)setPending(false);}
   }
   void load();
@@ -52,20 +52,22 @@ export function ProspectCadences({companyId}:{companyId:string}){
  async function save(status:Cadence["status"]){
   if(!saved||!draft||pending||conflict||!alive.current)return;
   const controller=alive.current;
-  setMessage("");
+  setMessage("");let dispatched=false;
   try{
    const request=parseCadenceCommand({revision:saved.revision,id:draft.id,name:draft.name,status,steps:draft.steps});
    setPending(true);
-   const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify(request),signal:controller.signal});
-   const json=await res.json();
+   dispatched=true;
+   const {response:res,data:json}=await chatdeskJson(endpoint,{method:"POST",headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify(request),signal:controller.signal},20000);
    if(controller.signal.aborted)return;
    if(res.status===409){setSaved(null);setConflict(true);}
-   if(!res.ok)throw Error(json.error||"Não foi possível salvar.");
+   if(!res.ok){if(res.status<500)dispatched=false;throw Error(json.error||"Não foi possível salvar.");}
    const next=parseSnapshot(json);
+   if(next.revision!==saved.revision+1||!next.cadences.some(c=>c.id===draft.id&&c.status===status))throw Error("Gravação não confirmada.");
+   dispatched=false;
    setSaved(next);
    setDraft(next.cadences.find(c=>c.id===draft.id)??null);
    setMessage(status==="revisao"?"Cadência em revisão. Nenhum disparo foi ativado.":status==="pausada"?"Cadência pausada.":"Rascunho salvo.");
-  }catch(e){if(!controller.signal.aborted)setMessage(e instanceof Error?e.message:"Não foi possível salvar.");}
+  }catch(e){if(!controller.signal.aborted){if(dispatched){setSaved(null);setConflict(true);setMessage("Gravação não confirmada. O rascunho foi preservado; atualize a lista e confira a versão salva antes de repetir.");}else setMessage(e instanceof Error?e.message:"Não foi possível salvar.");}}
   finally{if(!controller.signal.aborted)setPending(false);}
  }
  function choose(item:Cadence){
