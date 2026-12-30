@@ -11,9 +11,18 @@ test("webmail discovers accounts even after initial load fails",()=>{
 });
 test("webmail retries an initially unavailable active mailbox",()=>{
  assert.ok(poll.includes("entry.id===active&&!list.connected"));
- assert.ok(poll.includes("next.connected)setList(next)"));
+ assert.ok(poll.includes("next.connected){setList(next)"));
 });
 test("webmail informs users of session expiry without changing credential lifetime",()=>{
  assert.match(source,/sessão desta conta expira após 8 horas/);
  assert.ok(source.includes('remember:data.get("remember")==="on"'));
+});
+
+test("composer remains associated with its original account across expired mailbox and collapsed view",()=>{
+ assert.match(poll,/if\(compose\)\{setList\(empty\);setSignatureReady\(false\);\}/);
+ assert.match(source,/compose&&composeAccount&&<WebmailComposer/);
+ assert.match(source,/hidden=\{!expanded\} className=\{styles.expandedBody\}/);
+ assert.match(source,/connectionReady=\{composeReady\}/);
+ assert.match(source,/if\(!composeReadyRef.current/);
+ assert.match(source,/account:composeAccount.id/);
 });
