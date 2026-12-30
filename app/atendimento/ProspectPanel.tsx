@@ -194,7 +194,7 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
       </section>
       <section id="prospect-abordagem-panel" role="tabpanel" aria-labelledby="prospect-tab-abordagem" hidden={activeSubTab!=="abordagem"} className={styles.panel}>
         <h2><Mail size={20}/> Abordagem comercial</h2><p>Modelo editável, sem disparo automático.</p>
-        <label>Mensagem<textarea rows={7} value={draft} maxLength={3000} onChange={e=>setDraft(e.target.value)} placeholder="Crie ou escreva uma apresentação comercial…"/></label>
+        <label>Mensagem<textarea rows={7} aria-label="Mensagem" value={draft} maxLength={3000} onChange={e=>setDraft(e.target.value)} placeholder="Crie ou escreva uma apresentação comercial…"/></label>
         <div className={prospect.actions}><button type="button" disabled={!draft.trim()} onClick={()=>void copyDraft()}><Clipboard size={16}/> Copiar texto</button><button type="button" onClick={onCampaigns}><ArrowRight size={16}/> Abrir campanhas existentes</button></div>
         <div className={prospect.notice}><ShieldCheck size={19}/> WhatsApp exige autorização registrada. No e-mail, avalie a base legal, a pertinência e o direito de recusa. Nenhuma mensagem é enviada por esta aba.</div>
       </section>
