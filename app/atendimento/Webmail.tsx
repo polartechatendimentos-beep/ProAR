@@ -73,6 +73,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [useReplySignature,setUseReplySignature]=useState(true);
  const [replyUncertain,setReplyUncertain]=useState(false);
  const [compose,setCompose]=useState<"new"|"forward"|"resume"|null>(null);
+ const [composeAccount,setComposeAccount]=useState<Account|null>(null);
  const [composeSendState,setComposeSendState]=useState<"idle"|"uncertain">("idle");
  const [outboxByAccount,setOutboxByAccount]=useState<Record<string,{subject:string;state:"sending"|"uncertain"|"failed"}>>({});
  const outbox=outboxByAccount[active];
@@ -124,7 +125,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const backToInbox=useRef(false);
  const filter=useRef({q:"",unread:false});
  const api=useCallback(async <T,>(suffix:string,data?:object,signal?:AbortSignal):Promise<T>=>{
-   const response=await fetch(path+suffix,{method:data?"POST":"GET",cache:"no-store",signal,headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},...(data?{body:JSON.stringify(data)}:{})});
+   const response=await fetch(path+suffix,{method:data?"POST":"GET",cache:"no-store",signal:data?signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},...(data?{body:JSON.stringify(data)}:{})});
    const result=await response.json().catch(()=>null);
    if(!response.ok||!result)throw Object.assign(new Error(result?.error || "Não foi possível obter uma resposta da Central. Tente novamente."),{field:result?.field,uncertain:result?.uncertain===true||response.status>=500||!result,responseStatus:response.status});
    return result;
@@ -193,10 +194,10 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        if(!current.accounts.length&&!active){refreshAccounts();setSync("Nenhuma conta conectada neste usuário. Conecte uma conta para continuar.");return;}
        if(active&&!current.accounts.some(a=>a.id===active)){
          refreshAccounts();setSync("A sessão desta conta expirou. Reconecte para continuar.");
-         if(!draft.trim()){setList(empty);setLetter(null);setUid(0);setLabels({});setActive("");}
+         if(compose){setList(empty);setSignatureReady(false);}else if(!draft.trim()){setList(empty);setLetter(null);setUid(0);setLabels({});setActive("");}
          return;
        }
-       if(!active&&current.accounts.length&&!draft.trim()){
+       if(!active&&current.accounts.length&&!draft.trim()&&!compose){
          // Account discovery after initial failure must also restore the mailbox selection.
          const restored=current.accounts[0].id;
          try {
@@ -214,7 +215,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
            if(entry.id===active&&folder==="inbox"&&!pages.length&&!filter.current.q&&!filter.current.unread){
              try{
                const next=await fetchBox(active,[],undefined,ctrl.signal);
-               if(!ctrl.signal.aborted&&!locked.current&&next.connected)setList(next);
+               if(!ctrl.signal.aborted&&!locked.current&&next.connected){setList(next);if(!list.connected)setFolderRetry(n=>n+1);}
              }catch{ /* Keep the last successful inbox and the new-mail indicator. */ }
            }
          }
@@ -227,7 +228,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    const timer=window.setInterval(()=>void poll(),interval);
    window.addEventListener("focus",poll);
    return ()=>{ctrl.abort();window.clearInterval(timer);window.removeEventListener("focus",poll);};
-  },[api,accounts,active,folder,pages.length,fetchBox,busy,draft,publishInbox,list.connected]);
+  },[api,accounts,active,folder,pages.length,fetchBox,busy,draft,compose,publishInbox,list.connected]);
 
  async function openAccount(id:string){
    filter.current={q:"",unread:false};setSearch("");setUnread(false);
@@ -244,7 +245,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    if(folder==="outbox"&&!folders.includes("outbox")){setFolderRetry(n=>n+1);return;}
    const next=await fetchBox(active,trail,list.validity,undefined,folder);
    setAccounts(next.accounts||[]);setPages(trail);registerList(next,active);
-   if(!next.connected){setActive("");clearLetter();setStatus("Reconecte a conta para continuar.");}
+   if(!next.connected){setSignatureReady(false);if(!compose){setActive("");clearLetter();}setStatus("Reconecte a conta para continuar.");}
  }
  useEffect(()=>{
    if(!request||busy||openedRequest.current===request.requestId||locked.current)return;
@@ -298,7 +299,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      throw uncertain?new Error("O envio não foi confirmado. Confira Enviados antes de repetir."):e;
    }
  });
- const startCompose=(kind:"new"|"forward"|"resume")=>{if(!mayDiscard())return;setDraft("");setCompose(kind);setComposeSendState("idle");setStatus("");};
+ const startCompose=(kind:"new"|"forward"|"resume")=>{const owner=accounts.find(a=>a.id===active);if(!owner||!list.connected||!signatureReady||!mayDiscard())return;setDraft("");setComposeAccount(owner);setCompose(kind);setComposeSendState("idle");setStatus("");};
+ const closeCompose=()=>{setCompose(null);setComposeAccount(null);};
  const mailboxAction=(action:"read"|"move",extra:object)=>void run(async()=>{
    if(!letter)return;
    await api("",{action,...extra,account:letter.accountId,folder:letter.folder,uid:letter.uid,validity:letter.validity});
@@ -309,6 +311,9 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const rows=list.messages||[];
  const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
  const account=accounts.find(a=>a.id===active);
+ const composeReady=Boolean(composeAccount&&account&&account.id===composeAccount.id&&account.address.toLowerCase()===composeAccount.address.toLowerCase()&&list.connected&&signatureReady&&canWrite);
+ const composeReadyRef=useRef(false);
+ useEffect(()=>{composeReadyRef.current=composeReady;},[composeReady]);
  const showForm=adding||(!accounts.length&&!busy);
  const flowSuggestion=letter?.folder==="inbox"&&config?evaluateMailFlow(config.rules,letter,companyName):null;
 
@@ -319,7 +324,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      {expanded?(accounts.length>0&&<button type="button" className={styles.primary} disabled={busy||(!adding&&accounts.length>=4)} onClick={()=>{setConnectIssue(null);setShowPassword(false);setAdding(v=>!v);}}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>)
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
-   {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
+   {!expanded&&<div className={styles.dockStatus}><small>{compose?"E-mail em edição preservado nesta sessão.":busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>}
+   <div hidden={!expanded} className={styles.expandedBody}>
      <div className={styles.accountBar}>
        {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span className={styles.accountAddress}>{a.address}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}{previewInbox.state==="ready"&&previewInbox.items.some(item=>item.accountId===a.id&&item.unread)&&<strong className={styles.newFlag} title="Não lidos nos e-mails recentes carregados">{previewInbox.items.filter(item=>item.accountId===a.id&&item.unread).length}</strong>}</button>)}
        <button disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
@@ -335,13 +341,14 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        event.preventDefault();
        void run(async()=>{const result=await api<{signature:string}>("",{action:"signature",account:active,text:signatureDraft});setSignature(result.signature);setEditSignature(false);setStatus("Assinatura salva.","success");});
      }}><h3>Assinatura de {account.address}</h3><p>Inserida em novos e-mails, respostas e encaminhamentos. Salva neste navegador, por conta.</p><label>Assinatura fixa<textarea rows={4} maxLength={900} value={signatureDraft} onChange={e=>setSignatureDraft(e.target.value)}/></label><div className={styles.tools}><button type="submit" className={styles.primary} disabled={busy}>Salvar assinatura</button><button type="button" onClick={()=>setEditSignature(false)} disabled={busy}>Cancelar</button></div></form>}
-     {compose&&account&&<WebmailComposer key={compose} from={account.address} signature={signature} original={compose==="forward"&&letter?{subject:letter.subject,hasAttachments:letter.attachments.length>0}:undefined} preset={compose==="resume"&&letter?{to:letter.to||"",cc:letter.cc||"",bcc:letter.bcc||"",subject:letter.subject.slice(0,400),text:letter.text.slice(0,20000),hasAttachments:letter.attachments.length>0}:undefined} busy={busy} state={busy?"sending":composeSendState} onSaveDraft={compose==="new"&&folders.includes("drafts")?(value)=>void run(async()=>{
-       const result=await api<{saved:boolean}>("",{action:"draft",account:active,...value});
+     {compose&&composeAccount&&<WebmailComposer key={compose+":"+composeAccount.id} from={composeAccount.address} connectionReady={composeReady} signature={signature} original={compose==="forward"&&letter?{subject:letter.subject,hasAttachments:letter.attachments.length>0}:undefined} preset={compose==="resume"&&letter?{to:letter.to||"",cc:letter.cc||"",bcc:letter.bcc||"",subject:letter.subject.slice(0,400),text:letter.text.slice(0,20000),hasAttachments:letter.attachments.length>0}:undefined} busy={busy} state={busy?"sending":composeSendState} onSaveDraft={compose==="new"&&folders.includes("drafts")?(value)=>void run(async()=>{
+       if(!composeReadyRef.current)return;
+       const result=await api<{saved:boolean}>("",{action:"draft",account:composeAccount.id,...value});
        if(!result.saved)throw new Error("Não foi possível salvar o rascunho.");
-       setCompose(null);setStatus("Rascunho salvo na hospedagem.","success");
-     }):undefined} onClose={()=>setCompose(null)} onSend={(value:ComposeValue)=>{
-       if(compose!=="new"&&!letter)return;
-       sendMessage({action:compose==="new"?"compose":compose,account:active,...value,...(compose!=="new"&&letter?{uid:letter.uid,validity:letter.validity,folder:letter.folder}:{})},value.subject,()=>setCompose(null),()=>setComposeSendState("uncertain"));
+       closeCompose();setStatus("Rascunho salvo na hospedagem.","success");
+     }):undefined} onClose={closeCompose} onSend={(value:ComposeValue)=>{
+       if(!composeReadyRef.current||(compose!=="new"&&(!letter||letter.accountId!==composeAccount.id)))return;
+       sendMessage({action:compose==="new"?"compose":compose,account:composeAccount.id,...value,...(compose!=="new"&&letter?{uid:letter.uid,validity:letter.validity,folder:letter.folder}:{})},value.subject,closeCompose,()=>setComposeSendState("uncertain"));
      }}/>}
      {folder==="outbox"&&!compose&&<section className={styles.compose} aria-label="Status dos envios"><h3>Envios desta sessão</h3>
        {Boolean(outbox)?<><strong>{outbox.subject||"(Sem assunto)"}</strong><p>{outbox.state==="uncertain"?"Envio não confirmado. Confira Enviados antes de reenviar.":outbox.state==="failed"?"Não enviado. Não será reenviado automaticamente.":"Enviando…"}</p>{outbox.state!=="sending"&&<button type="button" onClick={()=>setOutbox(null)}>Dispensar aviso</button>}</>:<p>Nenhum envio pendente nesta sessão.</p>}
@@ -354,6 +361,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        const form=event.currentTarget,data=new FormData(form);
        const email=form.elements.namedItem("user") as HTMLInputElement;
        const pass=form.elements.namedItem("pass") as HTMLInputElement;
+       if(composeAccount&&email.value.trim().toLowerCase()!==composeAccount.address.trim().toLowerCase()){setConnectIssue({text:"Reconecte a mesma conta do e-mail em edição ou feche o rascunho antes de conectar outra.",field:"user"});email.focus();return;}
        const invalid=!email.validity.valid?{text:"Informe um endereço de e-mail válido, como nome@empresa.com.br.",field:"user" as const}:!pass.validity.valid?{text:"Informe a senha da conta de e-mail.",field:"pass" as const}:null;
        if(invalid){setConnectIssue(invalid);(invalid.field==="user"?email:pass).focus();return;}
        setConnectIssue(null);
@@ -368,6 +376,12 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
            return;
          }
          form.reset();setShowPassword(false);setAdding(false);setAccounts(result.accounts);
+         if(composeAccount){
+           if(result.accountId!==composeAccount.id){setStatus("Conta diferente da utilizada no rascunho. O envio continua bloqueado.");return;}
+           try{const next=await fetchBox(composeAccount.id,[],undefined,undefined,folder);setList(next);setActive(composeAccount.id);setFolderRetry(n=>n+1);setStatus(next.connected?"Conta reconectada. Confira seu rascunho antes de enviar.":"Conta conectada, mas a caixa ainda não foi confirmada.",next.connected?"success":"warning");}
+           catch{setList(empty);setStatus("Conta conectada, mas a caixa não carregou. Use Atualizar.");}
+           return;
+         }
          try{if(await openAccount(result.accountId))setStatus(result.persistence==="saved"?"Conta de e-mail conectada e salva com sucesso neste usuário.":"Conta de e-mail conectada com sucesso. Sessão temporária de até 8 horas.","success");}
          catch{setActive(result.accountId);setFolder("inbox");setList(empty);clearLetter();setStatus("Conta conectada, mas a caixa não carregou. Use Atualizar.","warning");}
        });
@@ -446,6 +460,6 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          setStatus("Conta de e-mail desconectada.","success");
        });}}>Desconectar esta conta</button>
      </footer>}
-   </>}
+   </div>
  </section>;
 }

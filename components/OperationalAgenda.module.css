@@ -851,3 +851,13 @@
  :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .dateBadge :is(b,span){color:#e1f5ff!important}
  :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvLocation{color:#bde6f3!important}
 }
+
+/* Em telas estreitas, a agenda ocupa a área útil sem repetir o botão de agendamento. */
+@media(max-width:760px){
+ .agenda.agenda .hero{flex-direction:column;align-items:stretch;gap:5px;padding:8px 10px;margin-bottom:8px}
+ .agenda.agenda .heroTitle{min-width:0}
+ .agenda.agenda .hero .kicker{font-size:11px!important;letter-spacing:.05em}
+ .agenda.agenda .heroActions{display:flex;flex-direction:row;justify-content:flex-start;gap:8px;flex-wrap:wrap;width:100%}
+ .agenda.agenda .heroActions .quickLink{display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;min-height:44px;padding:6px 12px;gap:4px}
+ .agenda.agenda .mobileFilterBar button{min-height:44px}
+}
