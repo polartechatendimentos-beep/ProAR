@@ -135,3 +135,86 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button:not(.active){background:#153445!important;color:#c9e4ef!important;border-color:#49738a!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-stage-progress>div :is(span,i){color:#e0f2fe!important}
 }
+
+/* Auditoria ao vivo 30/12: localizar o endereço e identificar as unidades da obra. */
+@media screen {
+ body .customer-create-modal .address-validation.compact {
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:10px!important;
+  align-items:center!important;min-width:0;padding:10px 12px!important;scroll-margin-block-end:64px;
+ }
+ body .customer-create-modal .address-validation>div:first-child {min-width:0;gap:8px}
+ body .customer-create-modal .address-validation :is(b,small) {font-size:12px!important;line-height:1.35!important;overflow-wrap:break-word}
+ body .customer-create-modal .address-validation>button {min-height:40px!important;justify-content:center;padding:8px 12px!important;font-size:12px!important;white-space:normal}
+ body .customer-create-modal .address-validation>button:focus-visible,
+ body .houses-app .block-toggle:focus-visible {outline:2px solid #0ea5e9;outline-offset:3px;border-radius:7px}
+ body .houses-app .block-section .block-toggle {align-items:center;flex-wrap:wrap;min-height:44px}
+ body .houses-app .block-section .block-toggle em {
+  display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;margin:0;
+  font-size:12px!important;font-weight:700;border-radius:6px;border:1px solid #277fb5;
+  color:#12547d!important;background:#e5f5ff!important;white-space:nowrap;
+ }
+ @media(max-width:620px){
+  body .customer-create-modal .address-validation.compact {grid-template-columns:minmax(0,1fr)!important}
+  body .customer-create-modal .address-validation>button {width:100%;min-height:44px!important}
+ }
+}
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation.compact {
+  background:#12394b!important;border-color:#49738a!important;color:#e1f0f8!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation :is(b,small) {color:#e1f0f8!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .map-validation-icon {background:#184b60!important;color:#b9f4ff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation>button:not(:disabled) {background:#38bdf8!important;color:#0b131e!important;border:1px solid #38bdf8!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation>button:disabled {background:#284b5d!important;color:#c4d8e3!important;opacity:1!important;border:1px solid #66889b!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .houses-app .block-section .block-toggle em {background:#173e53!important;color:#c7f1ff!important;border-color:#5a97b5!important}
+}
+@media(forced-colors:active){
+ body .houses-app .block-section .block-toggle em{background:ButtonFace!important;color:ButtonText!important;border-color:ButtonText!important}
+}
+
+/* Produtos, Serviços e Compras: a operação começa pela lista, sem remover análises. */
+@media screen {
+ body .app-shell .management-module[data-proar-list-first="true"] {gap:8px!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero {
+  padding:9px 12px!important;min-height:0!important;margin:0!important;gap:8px!important;flex-wrap:wrap
+ }
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero>div:first-child {flex:1 1 230px;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero p {margin:3px 0 0!important;line-height:1.35;font-size:12px!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions {gap:6px!important;flex-wrap:wrap;max-width:100%}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions button {min-height:36px!important;padding:6px 10px!important;font-size:12px!important}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;margin:0!important}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article {min-height:58px!important;padding:7px 9px!important;gap:8px!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article>div {min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article small {font-size:10px!important;line-height:1.3;white-space:normal;overflow-wrap:break-word}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article strong {font-size:clamp(15px,1.5vw,20px)!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-tabs,
+ body .app-shell .management-module[data-proar-list-first="true"]>.premium-status-tabs {margin-block:0!important;padding-block:4px!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar {margin:0!important;gap:6px!important;padding:6px!important;display:flex!important;flex-wrap:wrap}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar>.list-search {flex:1 1 240px!important;width:auto!important;max-width:none!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar>.list-search>input {width:100%!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-filter-row {margin:0!important;padding:0!important;gap:6px!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools {
+  min-width:0;border:1px solid var(--ux-border,#366079);border-radius:9px;background:var(--ux-surface,#f1f7fc);color:var(--ux-text,#15334c)
+ }
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary {
+  display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px;cursor:pointer;list-style:none;font-size:12px;font-weight:700
+ }
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary::-webkit-details-marker{display:none}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>span{display:flex;align-items:center;gap:6px;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>small{font-size:11px;margin-inline-start:auto;color:var(--ux-text-muted,#536c80);font-weight:500}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>svg{flex:none}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools[open]>summary>svg{transform:rotate(180deg)}
+ body .app-shell .management-module[data-proar-list-first="true"] .catalog-list-tools-body{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .catalog-list-tools-body>.management-flow{margin:0!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.customer-panel>.panel-head{padding:8px 12px!important;min-height:0!important}
+ @media(max-width:700px){
+  body .app-shell .management-module[data-proar-list-first="true"] .management-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article:last-child{grid-column:1/-1}
+  body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions button,
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary{min-height:44px!important}
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary{flex-wrap:wrap}
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>small{flex:1 1 100%;order:3;margin:0 0 0 21px}
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>svg{margin-inline-start:auto}
+ }
+}
+

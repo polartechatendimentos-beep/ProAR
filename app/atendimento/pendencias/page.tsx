@@ -52,9 +52,9 @@ export default function DailyPendingDigestPage() {
   const hasItems = sections.some(item => item.total > 0);
   return <main data-proar-appearance={darkMode?"dark":"light"} className={`proar-ui-surface proar-ui-attendance ${styles.workspace} ${darkMode ? styles.workspaceDark : ""}`}>
     <div className={styles.content}>
-      <header className={styles.header}>
+      <header className={styles.header+" "+styles.pendingHeader}>
         <div><Link href="/atendimento">Voltar ao Atendimento</Link><ProarModuleTitle moduleName="Central de pendências" icon={Bell}>Pendências do dia</ProarModuleTitle><p>Conferência da empresa para fechar o expediente. Nenhuma mensagem é enviada por esta tela.</p></div>
-        <button className={styles.refresh} disabled={!data && !error} onClick={() => { setData(null); setError(""); setRefresh(current => current + 1); }}>Atualizar pendências</button>
+        <div className={styles.pendingActions} role="group" aria-label="Ferramentas das pendências"><span id="proar-header-assistant-dock" className={styles.headerContextDock}/><span id="proar-header-guide-dock" className={styles.headerContextDock}/><button className={styles.refresh} disabled={!data && !error} onClick={() => { setData(null); setError(""); setRefresh(current => current + 1); }}>Atualizar pendências</button></div>
       </header>
       {error && <section className={styles.panel} role="alert"><p>{error}</p></section>}
       {!data && !error && <section className={styles.panel} role="status"><p>Conferindo mensagens, orçamentos e agenda…</p></section>}
