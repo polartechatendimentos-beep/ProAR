@@ -2219,11 +2219,12 @@
 }
 
 /* Cabeçalho do digest: ajuda e assistente não ficam sobre o rodapé da fila. */
-.workspace .pendingHeader{align-items:center;gap:12px;flex-wrap:wrap}
-.workspace .pendingHeader>div:first-child{flex:1 1 260px;min-width:0}
+.workspace .pendingHeader{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0}
+.workspace .pendingHeader>div:first-child{min-width:0;overflow-wrap:anywhere}
 .workspace .pendingHeader .pendingActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
 .workspace .pendingHeader .pendingActions>button{min-height:38px;white-space:normal}
 @media(max-width:700px){
+ .workspace .pendingHeader{grid-template-columns:minmax(0,1fr);gap:8px}
  .workspace .pendingHeader .pendingActions{width:100%;justify-content:flex-start}
  .workspace .pendingHeader .pendingActions>button{min-height:44px}
 }

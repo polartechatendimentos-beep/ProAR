@@ -545,8 +545,9 @@ try{
   await pendingIA.waitFor({state:"visible"});await pendingHelp.waitFor({state:"visible"});
   for(const width of [1366,390,320]){
     await page.setViewportSize({width,height:844});
-    const a=await pendingIA.boundingBox(),b=await pendingHelp.boundingBox();
-    assert.ok(a.x>=0&&b.x>=0&&a.x+a.width<=width&&b.x+b.width<=width&&a.y>=0&&b.y>=0&&a.y+a.height<250&&b.y+b.height<250,"Ferramentas fora do cabeçalho");
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const a=await pendingIA.boundingBox(),b=await pendingHelp.boundingBox(),header=await pendingTools.locator("..").boundingBox();
+    assert.ok(a.x>=0&&b.x>=0&&a.x+a.width<=width&&b.x+b.width<=width&&a.y>=0&&b.y>=0&&a.y+a.height<250&&b.y+b.height<250&&a.y+a.height<=header.y+header.height+1&&b.y+b.height<=header.y+header.height+1,"Ferramentas fora do cabeçalho "+JSON.stringify({width,a,b,header}));
     assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y,"Assistente e ajuda não podem sobrepor");
   }
   await page.setViewportSize({width:1366,height:900});
