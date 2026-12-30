@@ -9,7 +9,7 @@ test("secondary channels retain independent navigation, connection, and safe rep
  assert.match(page,/action:note\?"note":"send",phone:selected,text:draft,requestId:operationId/);
  assert.match(page,/const operationId=\(note\?entry.noteId:entry.replyId\)\|\|crypto.randomUUID\(\)/);
  assert.match(page,/patchFor\(selected,previous=>\(\{\.\.\.previous,\[note\?"noteId":"replyId"\]:operationId\}\)\)/);
- assert.match(page,/note\?!thread.canManage:!thread.canReply/);
+ assert.match(page,/note\?!thread.canManage:!canReply/);
  assert.match(page,/key=\{companyId\+":"\+channel\+":"\+initialPhone\}/);
  assert.match(page,/styles\.contactCard/);
  assert.match(page,/data-pending=\{pending\}/);

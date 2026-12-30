@@ -36,3 +36,8 @@
  .step[data-status-tone] .dot {color:var(--status-accent,var(--ink));background:color-mix(in srgb,var(--status-accent) 14%,var(--surface))}
  .step:not(:last-child)::after {background:var(--status-automation,var(--blue))}
 }
+
+@media(max-width:760px),(pointer:coarse){
+ .stepActions{flex-wrap:wrap}
+ .stepActions button,.toolbar button,.listHeading button,.add,.dialog button{min-height:44px!important;min-width:44px!important;touch-action:manipulation}
+}
