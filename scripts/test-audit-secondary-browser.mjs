@@ -169,6 +169,12 @@ try{
     if(module==="Compras"){
       await tools.getByText("Solicitação",{exact:true}).waitFor({state:"visible"});
       await tools.getByText("Integração",{exact:true}).waitFor({state:"visible"});
+      const receiving=page.locator("details.purchase-receiving-disclosure");
+      assert.equal(await receiving.getAttribute("open"),null);
+      await receiving.locator(":scope>summary").click();
+      await receiving.getByRole("heading",{name:"Recebimento por item — parcial ou total",exact:true}).waitFor({state:"visible"});
+      await receiving.locator(":scope>summary").click();
+      assert.equal(await receiving.getAttribute("open"),null);
     }else{
       await tools.getByText("Rentabilidade do catálogo",{exact:true}).waitFor({state:"visible"});
       await tools.getByText("Inteligência de preços e reajustes",{exact:true}).waitFor({state:"visible"});

@@ -217,3 +217,12 @@
   body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>svg{margin-inline-start:auto}
  }
 }
+
+/* Compras: recebimento e previsão permanecem disponíveis sem empurrar a lista. */
+body .app-shell .purchase-receiving-disclosure{min-width:0;margin-bottom:8px;border:1px solid var(--ux-border,#366079);border-radius:9px;background:var(--ux-surface,#f1f7fc);color:var(--ux-text,#15334c)}
+body .app-shell .purchase-receiving-disclosure>summary{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:36px;padding:6px 10px;cursor:pointer;list-style:none;font-size:12px;font-weight:700}
+body .app-shell .purchase-receiving-disclosure>summary::-webkit-details-marker{display:none}
+body .app-shell .purchase-receiving-disclosure>summary>span{display:flex;gap:6px;align-items:center;min-width:0}
+body .app-shell .purchase-receiving-disclosure>summary>svg{flex:none}
+body .app-shell .purchase-receiving-disclosure[open]>summary>svg{transform:rotate(180deg)}
+@media(max-width:700px),(pointer:coarse){body .app-shell .purchase-receiving-disclosure>summary{min-height:44px}}
