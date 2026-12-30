@@ -182,11 +182,11 @@
  body .app-shell .management-module[data-proar-list-first="true"]>.management-hero p {margin:3px 0 0!important;line-height:1.35;font-size:12px!important}
  body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions {gap:6px!important;flex-wrap:wrap;max-width:100%}
  body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions button {min-height:36px!important;padding:6px 10px!important;font-size:12px!important}
- body .app-shell .management-module[data-proar-list-first="true"]>.management-stats {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;margin:0!important}
- body .app-shell .management-module[data-proar-list-first="true"]>.management-stats>article {min-height:58px!important;padding:7px 9px!important;gap:8px!important;min-width:0}
- body .app-shell .management-module[data-proar-list-first="true"]>.management-stats>article>div {min-width:0}
- body .app-shell .management-module[data-proar-list-first="true"]>.management-stats>article small {font-size:10px!important;line-height:1.3;white-space:normal;overflow-wrap:break-word}
- body .app-shell .management-module[data-proar-list-first="true"]>.management-stats>article strong {font-size:clamp(15px,1.5vw,20px)!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;margin:0!important}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article {min-height:58px!important;padding:7px 9px!important;gap:8px!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article>div {min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article small {font-size:10px!important;line-height:1.3;white-space:normal;overflow-wrap:break-word}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article strong {font-size:clamp(15px,1.5vw,20px)!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
  body .app-shell .management-module[data-proar-list-first="true"]>.management-tabs,
  body .app-shell .management-module[data-proar-list-first="true"]>.premium-status-tabs {margin-block:0!important;padding-block:4px!important}
  body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar {margin:0!important;gap:6px!important;padding:6px!important;display:flex!important;flex-wrap:wrap}
@@ -208,8 +208,8 @@
  body .app-shell .management-module[data-proar-list-first="true"] .catalog-list-tools-body>.management-flow{margin:0!important}
  body .app-shell .management-module[data-proar-list-first="true"]>.customer-panel>.panel-head{padding:8px 12px!important;min-height:0!important}
  @media(max-width:700px){
-  body .app-shell .management-module[data-proar-list-first="true"]>.management-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-  body .app-shell .management-module[data-proar-list-first="true"]>.management-stats>article:last-child{grid-column:1/-1}
+  body .app-shell .management-module[data-proar-list-first="true"] .management-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article:last-child{grid-column:1/-1}
   body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions button,
   body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary{min-height:44px!important}
   body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary{flex-wrap:wrap}

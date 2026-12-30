@@ -155,7 +155,7 @@ try{
     const record=list.getByText(fixture,{exact:true}).first();
     await record.waitFor({state:"visible"});
     const bounds=await record.boundingBox();
-    assert.ok(bounds.y+bounds.height<=768,module+" registro ainda não aparece acima da dobra "+JSON.stringify(bounds));
+    const sectionBounds=await compact.evaluate(el=>[...el.children].map(n=>({class:n.className,top:n.getBoundingClientRect().top,height:n.getBoundingClientRect().height})));\n    assert.ok(bounds.y+bounds.height<=768,module+" registro ainda não aparece acima da dobra "+JSON.stringify({bounds,sectionBounds}));
     const tools=compact.locator(".catalog-list-tools");
     assert.equal(await tools.getAttribute("open"),null);
     const summary=tools.locator(":scope>summary");
