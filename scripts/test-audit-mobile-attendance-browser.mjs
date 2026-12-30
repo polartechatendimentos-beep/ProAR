@@ -15,7 +15,8 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false;
+ let groupAsk=0, crmAsk=0, principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraThreadFails=false;
+ const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -35,9 +36,11 @@ try{
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
-   if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
-   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
-   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   if(url.searchParams.has("connection"))return extraConnectionFails?route.fulfill({status:503,json:{error:"Fixture: conexão indisponível"}}):route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
+   if(url.searchParams.has("phone"))return extraThreadFails?route.fulfill({status:503,json:{error:"Fixture: conversa indisponível"}}):route.fulfill({json:{chat:url.searchParams.get("phone")===olderChat.phone?olderChat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
+   if(extraQueueFails)return route.fulfill({status:503,json:{error:"Fixture: fila indisponível"}});
+   const offset=Number(url.searchParams.get("offset")||0);
+   return route.fulfill({json:{items:offset===0?[fixtureChat]:[olderChat],hasMore:offset===0,nextOffset:offset===0?50:51,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -204,6 +207,29 @@ try{
   assert.equal(await department.getByRole("option",{name:"Comercial",exact:true}).count(),0);
   console.log("AUDIT_ATTENDANCE_SECTOR_PASS");
   console.log("AUDIT_ATTENDANCE_PARITY_PASS");
+  await extraQueue.getByRole("button",{name:"Carregar mais",exact:true}).click();
+  const older=extraQueue.getByRole("button",{name:/CONTATO ANTIGO FICTÍCIO/});
+  await older.waitFor({state:"visible"});
+  const extraRegion=page.getByRole("region",{name:"WhatsApp 2",exact:true});
+  await extraRegion.getByText("Conta e conexão",{exact:true}).click();
+  const refreshExtra=extraRegion.getByRole("button",{name:"Atualizar",exact:true});
+  await composer.fill("Rascunho para recuperação fictícia");assert.ok(await send.isEnabled());
+  extraConnectionFails=true;await refreshExtra.click();
+  await extraRegion.getByText("Não foi possível confirmar a conexão. Envio desabilitado.",{exact:true}).waitFor();
+  assert.ok(await older.isVisible());assert.ok(await send.isDisabled());
+  extraConnectionFails=false;extraQueueFails=true;await refreshExtra.click();
+  const queueAlert=extraQueue.getByRole("alert").filter({hasText:"Não foi possível consultar esta fila."});
+  await queueAlert.waitFor();
+  assert.equal(await older.count(),0);
+  extraQueueFails=false;await queueAlert.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await older.waitFor({state:"visible"});
+  await composer.waitFor({state:"visible"});assert.equal(await composer.inputValue(),"Rascunho para recuperação fictícia");
+  extraThreadFails=true;await older.click();
+  const threadAlert=extraRegion.getByRole("alert").filter({hasText:"Conversa indisponível"});
+  await threadAlert.waitFor();
+  extraThreadFails=false;await threadAlert.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await composer.waitFor({state:"visible"});
+  console.log("AUDIT_ADDITIONAL_INBOX_RECOVERY_PASS");
   await page.getByRole("button",{name:"Grupos",exact:true}).click();
   const groupPanel=page.getByRole("region",{name:"Grupos de WhatsApp",exact:true});
   await groupPanel.getByText("A consulta dos grupos demorou mais que o esperado.",{exact:true}).waitFor({timeout:17000});
