@@ -128,7 +128,7 @@ try{
     const a=await reportStatus.boundingBox(),b=await reportPayment.boundingBox();
     assert.ok(Math.abs(a.width-b.width)<=1,"Pagamento e Situação precisam de larguras simétricas");
     const frame=await reportSearch.evaluate(el=>{const r=el.getBoundingClientRect(),input=el.querySelector("input"),i=input.getBoundingClientRect();return {gap:r.right-i.right,border:parseFloat(getComputedStyle(input).borderRightWidth),inside:i.left>=r.left&&i.right<=r.right+1}});
-    assert.ok(frame.border===0&&frame.inside&&frame.gap<=14,"Busca de cliente tem borda duplicada ou espaço ocioso");
+    assert.ok(frame.border===0&&frame.inside&&frame.gap<=14,"Busca de cliente tem borda duplicada ou espaço ocioso: "+JSON.stringify({width,...frame}));
   }
   console.log("AUDIT_REPORT_SYMMETRY_PASS");
   console.log("AUDIT_ERP_REPORT_FILTERS_PASS");
