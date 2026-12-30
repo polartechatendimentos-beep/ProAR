@@ -121,7 +121,16 @@ try{
   const reportSearch=page.locator(".report-filter-bar .customer-search-control");
   const searchGap=await reportSearch.evaluate(el=>el.querySelector("input").getBoundingClientRect().left-el.querySelector("svg").getBoundingClientRect().right);
   assert.ok(searchGap>=10,"Lupa encosta no texto do cliente");
-  assert.ok((await page.locator(".report-payment-filter").boundingBox()).width<=240,"Pagamento ocupa espaço excessivo");
+  const reportStatus=page.locator(".report-filter-bar>label").filter({hasText:"Situação"}).locator("select");
+  const reportPayment=page.locator(".report-payment-filter select");
+  for(const width of [1280,1366]){
+    await page.setViewportSize({width,height:900});
+    const a=await reportStatus.boundingBox(),b=await reportPayment.boundingBox();
+    assert.ok(Math.abs(a.width-b.width)<=1,"Pagamento e Situação precisam de larguras simétricas");
+    const frame=await reportSearch.evaluate(el=>{const r=el.getBoundingClientRect(),input=el.querySelector("input"),i=input.getBoundingClientRect();return {gap:r.right-i.right,border:parseFloat(getComputedStyle(input).borderRightWidth),inside:i.left>=r.left&&i.right<=r.right+1}});
+    assert.ok(frame.border===0&&frame.inside&&frame.gap<=14,"Busca de cliente tem borda duplicada ou espaço ocioso");
+  }
+  console.log("AUDIT_REPORT_SYMMETRY_PASS");
   console.log("AUDIT_ERP_REPORT_FILTERS_PASS");
   await navigate("Orçamentos");
   await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
@@ -388,6 +397,13 @@ try{
   assert.match(await customerPreview.innerText(),/\(17\) 2122-2806/);
   await customerPreview.getByRole("button",{name:"Fechar ficha rápida",exact:true}).click();
   console.log("AUDIT_CUSTOMER_DISPLAY_MASKS_PASS");
+  const directorySearch=page.locator(".customer-directory-search .list-search");
+  const customerField=await directorySearch.evaluate(el=>{const r=el.getBoundingClientRect(),i=el.querySelector("input"),b=i.getBoundingClientRect();return {width:b.width,border:parseFloat(getComputedStyle(i).borderRightWidth),inside:b.right<=r.right+1}});
+  assert.ok(customerField.border===0&&customerField.width>140&&customerField.inside);
+  const pageLabel=page.locator(".customer-directory-pagination>label");
+  assert.equal(await pageLabel.evaluate(el=>getComputedStyle(el).whiteSpace),"nowrap");
+  console.log("AUDIT_CUSTOMER_SEARCH_PAGINATION_PASS");
+
   await page.getByTestId("customer-new-button").click();
   const customerDialog=page.getByRole("dialog",{name:"Novo cliente",exact:true});
   const mapCard=customerDialog.locator(".address-validation");
@@ -440,6 +456,13 @@ try{
   assert.match(await history.innerText(),/\(17\) 2122-2806/);
   assert.doesNotMatch(await history.innerText(),/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
   console.log("AUDIT_ERP_ACTIVITY_LOCALE_PASS");
+  const activitySearch=page.getByLabel("Buscar ação, registro, usuário ou módulo",{exact:true});
+  assert.equal(await activitySearch.getAttribute("placeholder"),"Buscar no histórico");
+  const actor=history.locator(".activity-main footer").first();
+  const actorGap=await actor.evaluate(el=>el.querySelector("span").getBoundingClientRect().left-el.querySelector("svg").getBoundingClientRect().right);
+  assert.ok(actorGap>=0&&actorGap<=10,"Usuário distante do ícone "+actorGap);
+  console.log("AUDIT_ACTIVITY_FIELD_AND_ACTOR_PASS");
+
   console.log("AUDIT_ACTIVITY_LOADING_PASS");
   await navigate("Painel inicial");
   const dashboardFinance=page.locator(".panel.financial");
@@ -477,6 +500,11 @@ try{
    assert.ok(horizontal,"Ícone de remover logomarca desalinhado");
   }
   console.log("AUDIT_ERP_SETTINGS_MASKS_PASS");
+  const cityField=page.getByLabel("Cidade",{exact:true}),addressField=page.getByLabel("Endereço completo",{exact:true});
+  const cityBox=await cityField.boundingBox(),addressBox=await addressField.boundingBox();
+  assert.ok(addressBox.x+addressBox.width>=cityBox.x+cityBox.width-1,"Endereço não cobre a largura da grade");
+  console.log("AUDIT_SETTINGS_ADDRESS_WIDTH_PASS");
+
   await navigate("Licitações");
   const radar=page.locator(".bidding-restored");
   await radar.getByRole("heading",{name:"Licitações públicas",exact:true}).waitFor();

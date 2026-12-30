@@ -238,3 +238,20 @@ body .app-shell .management-date-error{padding:8px 12px;border:1px solid current
 .app-shell.proar-full-system .integrity-kpis article{min-width:0;overflow-wrap:anywhere}
 @container proar-integrity (max-width:940px){.app-shell.proar-full-system .integrity-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @container proar-integrity (max-width:420px){.app-shell.proar-full-system .integrity-kpis{grid-template-columns:minmax(0,1fr)!important}}
+
+/* Ajustes finos pós-reauditoria: campos simétricos, uma única borda e rótulos sem corte. */
+html body .app-shell.proar-full-system .reports-page .report-filter-bar>label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0!important;width:100%!important;max-width:none!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar>label>select{width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-select{width:100%!important;min-width:0!important;max-width:none!important}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control{width:100%!important;box-sizing:border-box;min-width:0!important}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control>input{flex:1 1 0!important;min-width:0!important;max-width:none!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:4px 0!important;outline:none!important}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control:focus-within{outline:2px solid #38bdf8;outline-offset:1px}
+html body .app-shell.proar-full-system .customer-directory .customer-directory-search .list-search{width:auto!important;min-width:0!important;max-width:none!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .customer-directory .customer-directory-search .list-search>input{flex:1 1 0!important;width:100%!important;min-width:0!important;max-width:none!important;border:0!important;background:transparent!important;box-shadow:none!important}
+html body .app-shell.proar-full-system .customer-directory-pagination>label{white-space:nowrap;flex:0 0 auto;max-width:100%}
+html body .app-shell.proar-full-system .activity-center .activity-toolbar .list-search{min-width:0!important;max-width:none!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .activity-center .activity-toolbar .list-search>input{width:100%!important;min-width:0!important;max-width:none!important;flex:1 1 0!important;border:0!important;box-shadow:none!important}
+html body .app-shell.proar-full-system .activity-center .activity-main footer{display:flex!important;justify-content:flex-start!important;align-items:center!important;gap:6px!important}
+html body .app-shell.proar-full-system .activity-center .activity-main footer>span{margin:0!important;min-width:0;overflow-wrap:anywhere}
+html body .app-shell.proar-full-system .company-settings-form>label.wide{grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .company-settings-form>label.wide>input{width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box}

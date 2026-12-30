@@ -2235,3 +2235,8 @@
 @container inbox-landing (min-width:640px){
  .workspace .conversation .chatEmpty .queueSummary{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-consult]:disabled{opacity:1!important;background:#e0e8f0!important;color:#475569!important;border-color:#94a3b8!important}
+ .workspace.workspaceDark[data-proar-appearance] [data-whatsapp-connection] [data-whatsapp-consult]:disabled{opacity:1!important;background:#26394b!important;color:#dbe7f0!important;border-color:#64748b!important}
+}

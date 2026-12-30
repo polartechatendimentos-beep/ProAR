@@ -1,5 +1,5 @@
 "use client";
-import {Plus,Search} from "lucide-react";
+import {Plus,Search,Clock3,UsersRound,CalendarDays,Bell} from "lucide-react";
 import type {ComponentPropsWithoutRef,Ref} from "react";
 import styles from "./channel-inbox-controls.module.css";
 
@@ -13,4 +13,11 @@ export function InboxQueueSearch({inputRef,className="",...props}:ComponentProps
 }
 export function InboxQuickFilters({filters,onSelect,ariaLabel,className=""}:{filters:readonly InboxFilter[];onSelect:(mode:InboxFilterKey)=>void;ariaLabel:string;className?:string}){
  return <div className={styles.strip+" "+className} data-channel-inbox-filters="" role="group" aria-label={ariaLabel}>{filters.map(filter=><button key={filter.key} type="button" data-filter-tone={filter.tone||"all"} aria-label={filter.label+" "+filter.count} title={filter.label} aria-pressed={filter.pressed} onClick={()=>onSelect(filter.key)}><span>{filter.key==="waiting"?"Espera":filter.label}</span><strong>{filter.count}</strong></button>)}</div>;
+}
+
+export function InboxQueueSettings({sector,sectors,onSector,order,onOrder,sectorLabel,orderLabel}:{sector:string;sectors:readonly string[];onSector:(value:string)=>void;order:"priority"|"recent";onOrder:(value:"priority"|"recent")=>void;sectorLabel:string;orderLabel:string}){
+ return <div className={styles.settings} data-channel-inbox-settings="true"><label>Setor<select aria-label={sectorLabel} value={sector} onChange={event=>onSector(event.target.value)}><option>Todos</option>{sectors.map(item=><option key={item}>{item}</option>)}</select></label><label>Ordenar<select aria-label={orderLabel} value={order} onChange={event=>onOrder(event.target.value==="recent"?"recent":"priority")}><option value="priority">Por prioridade</option><option value="recent">Mais recentes</option></select></label></div>;
+}
+export function InboxLoadedSummary({waiting,unassigned,unassignedWaiting,today,unread,className=""}:{waiting:number;unassigned:number;unassignedWaiting:number;today:number;unread:number;className?:string}){
+ return <div className={styles.summaryFrame}><div className={styles.summary+" "+className} data-channel-inbox-summary="true" aria-label="Resumo dos atendimentos carregados">{([[Clock3,waiting,"Aguardando resposta humana","amber"],[UsersRound,unassigned,"Sem responsável · "+unassignedWaiting+" aguardando","violet"],[CalendarDays,today,"Atualizados hoje","emerald"],[Bell,unread,"Não lidas no ProAR","rose"]] as const).map(([Icon,value,label,tone])=><article key={tone} data-summary-tone={tone}><Icon size={23} aria-hidden="true"/><strong>{value}</strong><span>{label}</span></article>)}</div></div>;
 }

@@ -43,6 +43,8 @@ try{
    return route.fulfill({json:principalFixture?{...queue,items:[principalChat]}:queue});
   }
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
+  if(url.pathname==="/api/whatsapp/web"){await new Promise(resolve=>setTimeout(resolve,1100));return route.fulfill({json:{configured:false,state:"close"}});}
+  if(url.pathname==="/api/whatsapp/web/history")return route.fulfill({json:{items:[]}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
   if(url.pathname==="/api/whatsapp/channels/2"){
@@ -170,6 +172,12 @@ try{
   assert.equal(await page.getByRole("tab",{name:"Radar comercial",exact:true}).getAttribute("aria-selected"),"true");
   await researchTab.click();assert.ok(await researchPanel.isVisible());
   console.log("AUDIT_PROSPECT_ACTIVE_TAB_PASS");
+  const portfolioHeader=researchPanel.locator("summary").filter({hasText:/Carteira consolidada/}).first();
+  await portfolioHeader.waitFor();
+  const portfolioLayout=await portfolioHeader.evaluate(el=>{const [title,count]=el.children,a=title.getBoundingClientRect(),b=count.getBoundingClientRect();return {display:getComputedStyle(el).display,gap:b.left-a.right,center:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),icons:[...title.querySelectorAll("svg")].map(icon=>icon.getBoundingClientRect().top)}});
+  assert.equal(portfolioLayout.display,"flex");assert.ok(portfolioLayout.center<=4&&portfolioLayout.gap>=0&&Math.abs(portfolioLayout.icons[0]-portfolioLayout.icons[1])<=3,"Carteira quebrou em linhas "+JSON.stringify(portfolioLayout));
+  console.log("AUDIT_PROSPECT_PORTFOLIO_SUMMARY_LINE_PASS");
+
   const saveWorkbench=page.getByRole("region",{name:"Salvar pesquisa atual",exact:true});
   await saveWorkbench.waitFor({state:"visible"});
   const researchName=saveWorkbench.getByLabel("Nome da pesquisa",{exact:true});
@@ -258,6 +266,13 @@ try{
   await page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true}).waitFor({state:"visible"});
   await page.locator("#proar-header-guide-dock").getByRole("button",{name:"Como fazer?",exact:true}).waitFor({state:"visible"});
   await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
+  const extraLanding=page.locator("[data-channel-inbox-summary=true]:visible");
+  await extraLanding.waitFor();
+  assert.equal(await extraLanding.locator("article").count(),4);
+  const landingCols=await extraLanding.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  assert.ok([2,4].includes(landingCols),"Quarto KPI ficou órfão no canal adicional");
+  console.log("AUDIT_ADDITIONAL_KPI_PARITY_PASS");
+
   await page.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().click();
   const composer=page.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true});
   await composer.waitFor({state:"visible"});
@@ -280,13 +295,16 @@ try{
   assert.equal(await extraSort.inputValue(),"priority");
   console.log("AUDIT_ADDITIONAL_FILTERS_FULLY_VISIBLE_PASS");
   assert.ok(await extraQueue.locator("[data-channel-inbox-search]").evaluate(el=>{const svg=el.querySelector("svg"),input=el.querySelector("input"),a=svg.getBoundingClientRect(),b=input.getBoundingClientRect();return getComputedStyle(svg).position==="absolute"&&a.left>=b.left&&a.right<=b.right&&parseFloat(getComputedStyle(input).paddingLeft)>=36}));
-  assert.match(await extraQueue.getByRole("button",{name:"Abrir por número",exact:true}).innerText(),/Nova busca/);
+  assert.match(await extraQueue.getByRole("button",{name:"Abrir por número",exact:true}).innerText(),/^\s*Nova\s*$/);
   await page.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
   const drawer=page.getByRole("complementary",{name:"Contexto da conversa",exact:true});
   await drawer.waitFor({state:"visible"});
   await drawer.getByText("CLIENTE FICTÍCIO",{exact:true}).waitFor({state:"visible"});
   assert.equal(await drawer.getByText("CLI-UUID-FICTICIO",{exact:true}).count(),0);
   const afterExtra=await extraQueue.boundingBox();assert.ok(Math.abs(afterExtra.width-beforeExtra.width)<=1,"A ficha não pode comprimir a fila adicional");
+  await assertAllQuickFilters(extraStrip);
+  for(const select of [extraSort,sectorSort]){const b=await select.boundingBox();assert.ok(b.x>=afterExtra.x&&b.x+b.width<=afterExtra.x+afterExtra.width+1,"Select adicional cortado com ficha aberta");}
+
   assert.equal(await drawer.evaluate(el=>getComputedStyle(el).position),"absolute");
   const box=await send.boundingBox(),side=await drawer.boundingBox();
   assert.ok(box.y+box.height<=900&&box.x+box.width<=side.x+1,"Enviar precisa permanecer visível e livre da ficha");
@@ -546,14 +564,26 @@ try{
     const before=await primaryQueue.boundingBox();assert.ok(before.width>=319);
     const strip=primaryQueue.locator("[data-channel-inbox-filters]");
     await assertAllQuickFilters(strip);
+    const sector=primaryQueue.getByRole("combobox",{name:"Filtrar setor",exact:true});
+    const ordering=primaryQueue.getByRole("combobox",{name:"Ordenar conversas",exact:true});
+    for(const select of [sector,ordering]){
+     const box=await select.boundingBox();assert.ok(box.x>=before.x&&box.x+box.width<=before.x+before.width+1,"Ordenação ou setor cortado");
+    }
+    await ordering.selectOption("recent");assert.equal(await ordering.inputValue(),"recent");
+    await ordering.selectOption("priority");
+
     await page.locator("button[aria-controls=proar-chat-context]").click();
     const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
     const after=await primaryQueue.boundingBox();assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não pode comprimir a fila principal");
+    await assertAllQuickFilters(strip);
+    for(const select of [sector,ordering]){const b=await select.boundingBox();assert.ok(b.x>=after.x&&b.x+b.width<=after.x+after.width+1,"Select cortado com ficha aberta");}
+
     assert.equal(await contextDrawer.evaluate(el=>getComputedStyle(el).position),"absolute");
     assert.ok((await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox()).width>=300,"A conversa deve continuar legível");
     await page.locator("button[aria-controls=proar-chat-context]").click();
   }
   console.log("AUDIT_INBOX_QUEUE_STABLE_PASS");
+  console.log("AUDIT_PRIMARY_QUEUE_SETTINGS_PASS");
   const adminMenu=page.locator('summary[aria-label="Administração"]');
   await adminMenu.click();
   const nav=page.getByRole("navigation",{name:"Ferramentas administrativas",exact:true});
@@ -568,6 +598,14 @@ try{
   assert.equal(await primaryButtons.count(),3);
   for(const button of await primaryButtons.all()){await button.waitFor();await readable(button,7);}
   console.log("AUDIT_WHATSAPP_CONNECTION_CONTRAST_PASS");
+  const consultConnection=page.getByRole("button",{name:"Consultar conexão",exact:true});
+  await consultConnection.waitFor();
+  if(!await consultConnection.isDisabled())await consultConnection.click();
+  await expect(consultConnection).toBeDisabled();
+  await readable(consultConnection,4.5);
+  await expect(consultConnection).toBeEnabled();
+  console.log("AUDIT_DISABLED_CONNECTION_CONTRAST_PASS");
+
   await adminMenu.click();
   await nav.getByRole("button",{name:"Lembretes",exact:true}).click();
   await page.getByRole("heading",{name:"Histórico de mensagens e lembretes",exact:true}).waitFor();

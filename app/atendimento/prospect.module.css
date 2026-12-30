@@ -182,3 +182,14 @@
 .operationFeedback{padding:8px 10px;border:1px solid var(--ux-border,#42647c);border-radius:8px}
 @media(max-width:700px){.saveFields{grid-template-columns:minmax(0,1fr)}.saveFields .actions button,.saveFields input{min-height:44px}.saveFields .actions button{flex:1 1 auto}}
 @media(pointer:coarse){.saveFields .actions button,.saveFields input{min-height:44px}}
+
+/* Título da carteira e contador na mesma linha; o chevron é explícito. */
+.savedResearch>summary.portfolioSummary{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px;width:100%;min-width:0;box-sizing:border-box;list-style:none}
+.savedResearch>summary.portfolioSummary::-webkit-details-marker{display:none}
+.savedResearch>summary.portfolioSummary::marker{content:""}
+.savedResearch>summary.portfolioSummary::before{content:none!important;display:none!important}
+.savedResearch>summary.portfolioSummary>.portfolioTitle{display:inline-flex!important;align-items:center!important;gap:6px;flex:1;min-width:0;margin:0;font-size:13px;color:var(--ink);font-weight:700}
+.savedResearch>summary.portfolioSummary .portfolioTitle>svg{flex:none}
+.savedResearch>summary.portfolioSummary .portfolioTitle>span{font-size:inherit;color:inherit;margin:0}
+.savedResearch>summary.portfolioSummary>.portfolioCount{flex:none;white-space:nowrap;margin:0;font-size:11px}
+.savedResearch[open]>summary.portfolioSummary .portfolioChevron{transform:rotate(90deg)}

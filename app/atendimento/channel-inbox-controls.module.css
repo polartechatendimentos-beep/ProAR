@@ -14,3 +14,19 @@
 .strip[data-channel-inbox-filters]>button strong{font-size:12px!important;font-variant-numeric:tabular-nums}
 .strip[data-channel-inbox-filters]>button[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px}
 @media(max-width:760px){.title[data-channel-inbox-title]>button,.strip[data-channel-inbox-filters]>button{min-height:44px!important}}
+
+/* A linha de seleção é compartilhada e nunca ultrapassa a fila. */
+.settings[data-channel-inbox-settings]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%;min-width:0;max-width:100%;align-items:end;box-sizing:border-box}
+.settings[data-channel-inbox-settings]>label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;max-width:100%;font-size:11px;line-height:1.25}
+.settings[data-channel-inbox-settings] select{width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box;min-height:34px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px),(pointer:coarse){.settings[data-channel-inbox-settings] select{min-height:44px!important}}
+.summaryFrame{container-name:inbox-summary;container-type:inline-size;width:100%;min-width:0;max-width:100%}
+.summary[data-channel-inbox-summary]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.summary[data-channel-inbox-summary]>article{display:grid;justify-items:center;align-content:start;gap:5px;min-width:0;border:1px solid var(--line);border-radius:9px;padding:10px 8px;background:var(--surface);color:var(--ink);font-size:12px;text-align:center;overflow-wrap:anywhere}
+.summary[data-channel-inbox-summary]>article>strong{font-size:19px;font-variant-numeric:tabular-nums}
+.summary[data-channel-inbox-summary]>article>span{color:var(--muted);line-height:1.3}
+.summary[data-channel-inbox-summary]>article[data-summary-tone=amber]>svg{color:#f59e0b}
+.summary[data-channel-inbox-summary]>article[data-summary-tone=violet]>svg{color:#8b5cf6}
+.summary[data-channel-inbox-summary]>article[data-summary-tone=emerald]>svg{color:#10b981}
+.summary[data-channel-inbox-summary]>article[data-summary-tone=rose]>svg{color:#f43f5e}
+@container inbox-summary (min-width:640px){.summary[data-channel-inbox-summary]{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
