@@ -23,13 +23,13 @@ test("dashboard prioritises daily work, expands overdue details and uses loading
  assert.match(card,/hidden=\{!expanded\}/);
  assert.match(read("app/audit-visual-layout.css"),/\.overdue-columns\[hidden\]\{display:none!important\}/);
 });
-test("compact Agenda leaves full service accessible and native date control visible",()=>{
+test("compact Agenda leaves full service accessible and Brazilian date control visible",()=>{
  const css=read("components/OperationalAgenda.module.css");
  const src=read("components/OperationalAgenda.tsx");
  assert.match(css,/\.event\.compact :is\(\.eventClient,\.eventService,\.eventContext\)/);
  assert.match(css,/-webkit-line-clamp:2/);
  assert.match(src,/title=\{"Abrir "\+order.id\+" — "\+currentClient\+" • "\+service/);
- assert.match(src,/aria-label="Data de referência" lang="pt-BR" type="date"/);
+ assert.match(src,/BrazilianScheduleInput aria-label="Data de referência" kind="date"/);
 });
 test("OS advanced indicators remain accessible in a disclosure before actual order list",()=>{
  const src=read("app/page.tsx");

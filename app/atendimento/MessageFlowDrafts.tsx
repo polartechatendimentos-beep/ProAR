@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from "react";
+import {chatdeskJson,ChatdeskRequestTimeout} from "@/lib/chatdesk-request-deadline";
 import {MessageSquareText,Save} from "lucide-react";
 import {messageFlowGroups,messageFlowDefaultTexts,previewMessageFlow,MESSAGE_FLOW_TEXT_MAX,validateMessageFlowTexts} from "@/lib/chatdesk-message-flows";
 import styles from "./workspace.module.css";
@@ -11,6 +12,7 @@ export function MessageFlowDrafts({companyId,companyName}:{companyId:string;comp
   const [texts,setTexts]=useState<Record<string,string>>({});
   const [selected,setSelected]=useState("triagem.novo");
   const [busy,setBusy]=useState(false);
+  const [needsReload,setNeedsReload]=useState(false);
   const [feedback,setFeedback]=useState("");
   const request=useRef<AbortController|null>(null);
   const load=useCallback(async()=>{
@@ -18,31 +20,31 @@ export function MessageFlowDrafts({companyId,companyName}:{companyId:string;comp
     const controller=new AbortController();request.current=controller;
     setBusy(true);setFeedback("");
     try{
-      const r=await fetch("/api/atendimento/fluxos",{cache:"no-store",signal:controller.signal,headers:{"X-Proar-Company-ID":companyId}});
-      if(!r.ok)throw new Error("Não consegui carregar os rascunhos. Tente novamente.");
-      const data=await r.json() as Draft;
+      const {response:r,data}=await chatdeskJson<Draft>("/api/atendimento/fluxos",{cache:"no-store",signal:controller.signal,headers:{"X-Proar-Company-ID":companyId}},15000);
+      if(!r.ok||!data||!Number.isSafeInteger(data.revision)||!data.texts||typeof data.texts!=="object")throw new Error("Não consegui carregar os rascunhos. Tente novamente.");
       if(controller.signal.aborted)return;
-      setDraft(data);setTexts(data.texts);
+      setDraft(data);setTexts(data.texts);setNeedsReload(false);
     }catch(error){
-      if(!controller.signal.aborted)setFeedback(error instanceof Error?error.message:"Rascunhos indisponíveis.");
+      if(!controller.signal.aborted)setFeedback(error instanceof ChatdeskRequestTimeout?"Fluxos sem resposta em 15 segundos. Tente novamente.":error instanceof Error?error.message:"Rascunhos indisponíveis.");
     }finally{
       if(!controller.signal.aborted)setBusy(false);
     }
   },[companyId]);
   useEffect(()=>()=>request.current?.abort(),[]);
   const save=async()=>{
-    if(!draft||busy)return;
+    if(!draft||busy||needsReload)return;
     const controller=new AbortController();request.current=controller;
-    setBusy(true);setFeedback("");
+    setBusy(true);setFeedback("");let dispatched=false;
     try{
       const clean=validateMessageFlowTexts(texts);
-      const r=await fetch("/api/atendimento/fluxos",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({revision:draft.revision,texts:clean})});
-      const data=await r.json();
+      dispatched=true;
+      const {response:r,data}=await chatdeskJson("/api/atendimento/fluxos",{method:"POST",signal:controller.signal,headers:{"Content-Type":"application/json","X-Proar-Company-ID":companyId},body:JSON.stringify({revision:draft.revision,texts:clean})},20000);
       if(controller.signal.aborted)return;
-      if(!r.ok)throw new Error(data.error||"Não consegui salvar os rascunhos.");
-      setDraft(data);setTexts(data.texts);setFeedback("Rascunhos salvos. Nenhuma mensagem foi enviada.");
+      if(!r.ok){if(r.status===409)setNeedsReload(true);if(r.status<500)dispatched=false;throw new Error(data.error||"Não consegui salvar os rascunhos.");}
+      if(!data||data.revision!==draft.revision+1||!data.texts||typeof data.texts!=="object")throw Error("Gravação não confirmada.");
+      dispatched=false;setDraft(data);setTexts(data.texts);setFeedback("Rascunhos salvos. Nenhuma mensagem foi enviada.");
     }catch(error){
-      if(!controller.signal.aborted)setFeedback(error instanceof Error?error.message:"Não consegui salvar os rascunhos.");
+      if(!controller.signal.aborted){if(dispatched){setNeedsReload(true);setFeedback("Não foi possível confirmar a gravação. Copie o rascunho se necessário e confira a versão do servidor antes de salvar novamente.");}else setFeedback(error instanceof Error?error.message:"Não consegui salvar os rascunhos.");}
     }finally{
       if(!controller.signal.aborted)setBusy(false);
     }
@@ -72,7 +74,8 @@ export function MessageFlowDrafts({companyId,companyName}:{companyId:string;comp
       </div>
       <div className={styles.flowDraftButtons}>
         <button type="button" className={styles.flowDraftAction} disabled={busy||value===messageFlowDefaultTexts[selected]} onClick={()=>setTexts({...texts,[selected]:messageFlowDefaultTexts[selected]})}>Restaurar texto padrão</button>
-        <button type="button" className={styles.flowDraftAction} disabled={busy||!dirty} onClick={()=>void save()}><Save size={16} aria-hidden="true"/> Salvar rascunhos</button>
+        <button type="button" className={styles.flowDraftAction} disabled={busy||!dirty||needsReload} onClick={()=>void save()}><Save size={16} aria-hidden="true"/> Salvar rascunhos</button>
+        {needsReload&&<button type="button" className={styles.flowDraftAction} disabled={busy} onClick={()=>{if(window.confirm("Carregar a versão do servidor? Copie antes o texto local que deseja preservar."))void load();}}>Conferir versão salva</button>}
       </div>
     </>}
     <p className={styles.broadcastStatus} role="status">{feedback}</p>

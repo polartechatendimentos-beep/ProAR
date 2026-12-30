@@ -425,3 +425,16 @@
   .os-create-layer .os-create-observations>summary{min-height:38px;font-size:12px}
   .os-create-layer .os-create-observations-field textarea{min-height:62px}
 }
+
+/* Compactação sem sacrificar a leitura ou o alvo de toque. */
+@media(max-width:760px){
+  .os-create-layer .os-create-customer .inline-create-link{min-height:44px!important;font-size:12px!important}
+  .os-create-layer .os-create-step-actions-buttons button{min-height:44px!important;font-size:12px!important}
+  .os-create-layer .os-create-step-actions-copy small{font-size:11px!important}
+}
+@media(max-width:620px){
+  .os-create-layer .os-create-premium .os-create-tabs button{min-height:56px!important}
+  .os-create-layer .os-create-premium .os-create-tabs .os-tab-full{
+    font-size:11px!important;line-height:1.15;white-space:normal;overflow-wrap:anywhere;width:100%
+  }
+}

@@ -115,7 +115,7 @@ export function ActivityCenter({ records, customers = [], orders = [] }: { recor
       <div className="activity-today"><Clock3 size={18}/><span><small>HOJE</small><strong>{todayCount}</strong></span></div>
     </div>
     <div className="activity-toolbar">
-      <label className="list-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar ação, registro, usuário ou módulo..."/></label>
+      <label className="list-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} aria-label="Buscar ação, registro, usuário ou módulo" placeholder="Buscar no histórico"/></label>
       <label><Filter size={14}/><select aria-label="Filtrar por módulo" value={moduleFilter} onChange={event => setModuleFilter(event.target.value)}><option>Todos</option>{modules.map(item => <option key={item} value={item}>{auditDisplayText(item,references)}</option>)}</select></label>
       <label><UserRound size={14}/><select aria-label="Filtrar por usuário" value={userFilter} onChange={event => setUserFilter(event.target.value)}><option>Todos</option>{users.map(item => <option key={item} value={item}>{auditDisplayText(item,references)}</option>)}</select></label>
       <label className="activity-date-filter"><CalendarDays size={14}/><span>De</span><BrazilianScheduleInput aria-label="Data inicial" kind="date" value={fromDate} onValueChange={setFromDate}/></label>

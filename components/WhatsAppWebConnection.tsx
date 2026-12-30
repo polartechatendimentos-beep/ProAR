@@ -92,7 +92,7 @@ export function WhatsAppWebConnection({ companyId }: { companyId: string }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={connection.qr} alt="QR Code para parear o WhatsApp" width={240} height={240}/>
       </div>}
-      <button type="button" className="secondary-btn" disabled={busy} onClick={() => void refresh()}>Consultar conexão</button>
+      <button type="button" className="secondary-btn" data-whatsapp-consult="" disabled={busy} onClick={() => void refresh()}>Consultar conexão</button>
       {connection?.configured && connection.state !== "open" &&
         <button type="button" className="primary-btn" disabled={busy} onClick={() => void refresh(true)}>Gerar QR Code</button>}
       {connection?.configured && !connection.needsProvisioning && <div>

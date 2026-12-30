@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {chatdeskJson,ChatdeskRequestTimeout} from "@/lib/chatdesk-request-deadline";
 import { prospectSegments, normalizeProspect, type ProspectResult } from "@/lib/chatdesk-prospect";
 import { Radar, Target, MapPin, Mail, MessageSquare, Search, Clipboard, Building2, ShieldCheck, Plus, Trash2, ArrowRight, Download, ExternalLink } from "lucide-react";
 import styles from "./workspace.module.css";
@@ -25,6 +26,7 @@ const statusLabels = { revisar: "A revisar", qualificado: "Qualificado", descart
 export function ProspectPanel({ companyId, operator, companyName, principalNumber, onCampaigns }: { companyId:string; operator:string; companyName: string; principalNumber: string; onCampaigns: () => void }) {
   const [cadencesOpen,setCadencesOpen]=useState(false);
   const [activeSubTab,setActiveSubTab]=useState<ProspectTab>("pesquisas");
+  const [saveHost,setSaveHost]=useState<HTMLDivElement|null>(null);
   const [segment, setSegment] = useState("Clínicas odontológicas");
   const [city, setCity] = useState("Mirassol - SP");
   const [radius, setRadius] = useState(60);
@@ -74,8 +76,7 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
     activeSearch.current?.abort(); activeSearch.current=controller;setSearchBusy(true);setSearchNote("");setFeedback("");
     try{
       const params=new URLSearchParams({segment,city,radius:String(radius),limit:String(limit),includeContacts:String(includeContacts)});
-      const response=await fetch("/api/atendimento/prospeccao?"+params,{cache:"no-store",headers:{"X-Proar-Company-ID":companyId},signal:controller.signal});
-      const result=await response.json() as {items?:ProspectResult[];error?:string;note?:string};
+      const {response,data:result}=await chatdeskJson<{items?:ProspectResult[];error?:string;note?:string}>("/api/atendimento/prospeccao?"+params,{cache:"no-store",headers:{"X-Proar-Company-ID":companyId},signal:controller.signal},30000);
       if(controller.signal.aborted)return;
       if(!response.ok||!Array.isArray(result.items))throw Error(result.error||"Não foi possível consultar o radar.");
       const items=result.items;
@@ -91,7 +92,7 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
       });
       setSearchNote(items.length+" empresa(s) retornada(s) pela fonte, até o limite selecionado; "+items.filter(prospectHasContact).length+" com algum dado comercial público para conferência. "+(result.note||""));setLeadLimit(pageSize);
       setFeedback("Consulta concluída. Revise os resultados e as duplicidades; nenhum contato foi realizado.");
-    }catch(error){if(!controller.signal.aborted)setFeedback(error instanceof Error?error.message:"Falha na consulta.");}
+    }catch(error){if(!controller.signal.aborted)setFeedback(error instanceof ChatdeskRequestTimeout?"Radar sem resposta em 30 segundos. Resultados anteriores preservados; tente novamente.":error instanceof Error?error.message:"Falha na consulta.");}
     finally{if(!controller.signal.aborted)setSearchBusy(false);}
   }
   function loadPlan(plan:ProspectPlan,focusLead?:string){
@@ -100,7 +101,7 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
     setSegment(plan.segment);setCity(plan.city);setRadius(plan.radius);setService(plan.service);setLimit(plan.limit);setEmail(plan.email);setWhatsapp(plan.whatsapp);setDraft(plan.draft);setLeads(plan.leads);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function newPlan(){
-    setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
+    setActiveSubTab("radar");setEditingId("");setSdrId("");setContactFilter("todos");setLeadQuery("");setDataFilter("todos");setTriageFilter("todos");setLeadLimit(pageSize);
     setSegment("Clínicas odontológicas");setCity("Mirassol - SP");setRadius(60);setService(services[0]);setLimit(100);setEmail(true);setWhatsapp(true);setDraft("");setLeads([]);setLead(emptyLead);setFilter("todos");setSearchNote("");setFeedback("");
   }
   function startClinic(selected:ClinicSegment){
@@ -169,9 +170,11 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
       if(editorOpen||!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;event.preventDefault();
       const target=prospectTabs[event.key==="Home"?0:event.key==="End"?prospectTabs.length-1:(index+(event.key==="ArrowLeft"?-1:1)+prospectTabs.length)%prospectTabs.length][0];setActiveSubTab(target);document.getElementById("prospect-tab-"+target)?.focus();
     }}>{label}</button>)}</div><button className={prospect.campaignShortcut} type="button" onClick={onCampaigns}>Campanhas <ArrowRight size={14} aria-hidden="true"/></button></nav>
+    <div ref={setSaveHost} data-prospect-save-host="true"/>
+    {feedback&&<p className={prospect.operationFeedback} role="status" aria-live="polite">{feedback}</p>}
     <div role="tabpanel" id="prospect-pesquisas-panel" aria-labelledby="prospect-tab-pesquisas" hidden={activeSubTab!=="pesquisas"}>
     <details className={styles.panel} onToggle={event=>setCadencesOpen(event.currentTarget.open)}><summary>Cadências de prospecção</summary>{cadencesOpen&&<ProspectCadences key={companyId} companyId={companyId}/>}</details>
-    <ProspectLibrary companyId={companyId} operator={operator} principalNumber={principalNumber} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
+    <ProspectLibrary saveHost={saveHost} companyId={companyId} operator={operator} principalNumber={principalNumber} fields={{segment,city,radius,service,limit,email,whatsapp,draft,leads}} valid={valid} searchBusy={searchBusy||editorOpen} onLoad={loadPlan} onNew={newPlan} onSegment={startSegment} onClinic={clinicCampaignEnabled(companyId)?startClinic:undefined}/>
     </div>
     <section id="prospect-radar-panel" role="tabpanel" aria-labelledby="prospect-tab-radar" hidden={activeSubTab!=="radar"} className={styles.panel}>
         <h2><Search size={20}/> Radar comercial</h2><p>Configure os critérios da pesquisa regional.</p>
@@ -191,7 +194,7 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
       </section>
       <section id="prospect-abordagem-panel" role="tabpanel" aria-labelledby="prospect-tab-abordagem" hidden={activeSubTab!=="abordagem"} className={styles.panel}>
         <h2><Mail size={20}/> Abordagem comercial</h2><p>Modelo editável, sem disparo automático.</p>
-        <label>Mensagem<textarea rows={7} value={draft} maxLength={3000} onChange={e=>setDraft(e.target.value)} placeholder="Crie ou escreva uma apresentação comercial…"/></label>
+        <label>Mensagem<textarea rows={7} aria-label="Mensagem" value={draft} maxLength={3000} onChange={e=>setDraft(e.target.value)} placeholder="Crie ou escreva uma apresentação comercial…"/></label>
         <div className={prospect.actions}><button type="button" disabled={!draft.trim()} onClick={()=>void copyDraft()}><Clipboard size={16}/> Copiar texto</button><button type="button" onClick={onCampaigns}><ArrowRight size={16}/> Abrir campanhas existentes</button></div>
         <div className={prospect.notice}><ShieldCheck size={19}/> WhatsApp exige autorização registrada. No e-mail, avalie a base legal, a pertinência e o direito de recusa. Nenhuma mensagem é enviada por esta aba.</div>
       </section>
@@ -232,6 +235,5 @@ export function ProspectPanel({ companyId, operator, companyName, principalNumbe
       </table></div> : <div className={prospect.empty}><Radar size={28}/><strong>Nenhuma empresa nesta visão</strong><small>{eligible.length?"Ajuste os filtros para encontrar empresas da pesquisa.":"Configure o radar e adicione os resultados conferidos."}</small></div>}
       {visible.length>leadLimit&&<button className={prospect.moreResults} type="button" onClick={()=>setLeadLimit(n=>n+pageSize)}>Mostrar mais {Math.min(pageSize,visible.length-leadLimit)} empresas</button>}
     </section>
-    <p role="status" aria-live="polite">{feedback}</p>
   </section>;
 }
