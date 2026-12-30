@@ -861,3 +861,24 @@
  .agenda.agenda .heroActions .quickLink{display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;min-height:44px;padding:6px 12px;gap:4px}
  .agenda.agenda .mobileFilterBar button{min-height:44px}
 }
+
+/* A semana usa a largura disponível, sem obrigar o operador a arrastar sete colunas estreitas.
+   Mês e Modo TV conservam suas grades próprias. */
+.agenda.agenda:not(.tvMode) [data-agenda-week=true]{container-type:inline-size;container-name:proar-week;min-width:0;max-width:100%}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{min-width:0!important;width:100%;grid-template-columns:repeat(7,minmax(0,1fr));min-height:0!important;align-items:stretch}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]>.day{min-width:0;min-height:112px;overflow-wrap:anywhere}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] .event.compact{height:auto!important;max-height:none!important;min-width:0;width:100%}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] .event.compact .eventClient{display:block!important;-webkit-line-clamp:unset;white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:14px!important}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] :is(.eventTime,.eventMeta){min-width:0;flex-wrap:wrap;max-width:100%}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] :is(.eventOrderRef,.eventTechnician,.timeChip,.technicianBadge){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@container proar-week (max-width:1240px){
+ .agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container proar-week (max-width:820px){
+ .agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container proar-week (max-width:460px){
+ .agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{grid-template-columns:minmax(0,1fr)}
+ .agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]>.day{min-height:0;padding:8px}
+ .agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] .dayTitle{min-height:44px}
+}

@@ -41,9 +41,9 @@ export function DiagnosticManagementDashboard({serviceOrders,equipment}:Props){
       <article><AlertTriangle/><small>Alta criticidade</small><strong>{critical.length}</strong><span>exigem atenção técnica</span></article>
       <article><RefreshCcw/><small>Reincidências</small><strong>{recurrenceEquipment.length}</strong><span>equipamentos com 3+ ocorrências/180 dias</span></article>
     </div>
-    <div className="diag-management-grid">
+    <div className="diag-management-grid" data-empty={rows.length===0?"true":undefined}>
       <article className="module-card"><h3>Ocorrências recentes</h3><div className="diag-recent-list">{rows.slice(0,12).map((item,index)=>{const result=(item.result||{}) as RecordItem;return <div key={text(item.id)||index}><span><Wrench size={14}/></span><div><b>{text(result.summary)||text(item.symptoms)||"Diagnóstico técnico"}</b><small>{[text(item.brand),text(item.model),text(item.code),text(item.orderId)].filter(Boolean).join(" • ")}</small></div><time>{text(item.createdAt)?new Date(text(item.createdAt)).toLocaleDateString("pt-BR"):"—"}</time></div>})}{!rows.length&&<p>Nenhum diagnóstico registrado.</p>}</div></article>
-      <article className="module-card"><h3>Diagnósticos por fabricante</h3><div className="diag-brand-list">{topBrands.map(([brand,count])=><div key={brand}><span>{brand}</span><b>{count}</b></div>)}</div></article>
+      {topBrands.length>0&&<article className="module-card"><h3>Diagnósticos por fabricante</h3><div className="diag-brand-list">{topBrands.map(([brand,count])=><div key={brand}><span>{brand}</span><b>{count}</b></div>)}</div></article>}
     </div>
   </section>;
 }

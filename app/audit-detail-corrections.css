@@ -223,3 +223,18 @@
 body .app-shell .management-advanced-grid input[lang="pt-BR"]{min-width:0;width:136px;max-width:100%}
 body .app-shell .management-date-error{padding:8px 12px;border:1px solid currentColor;border-radius:8px;margin:0;font-size:12px;font-weight:600}
 @media(max-width:700px){body .app-shell .management-advanced-grid input[lang="pt-BR"]{width:100%;min-height:44px}}
+
+/* Funcionários: duas ações por linha; operações secundárias continuam no menu acessível. */
+.app-shell.proar-full-system .employee-table .employee-row-actions{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:4px!important}
+.app-shell.proar-full-system .employee-table .employee-row-actions>button{flex:none;min-width:34px;min-height:34px!important}
+@media(pointer:coarse){.app-shell.proar-full-system .employee-table .employee-row-actions>button{min-width:44px;min-height:44px!important}}
+/* Evita três cartões vazios com a mesma ação. */
+.app-shell.proar-full-system .management-empty-state{min-width:0;min-height:0;padding:16px;gap:6px;text-align:center}
+.app-shell.proar-full-system .management-empty-state .primary-btn{margin-top:4px}
+.app-shell.proar-full-system .diag-management-grid[data-empty=true]{grid-template-columns:minmax(0,1fr)}
+/* Quatro indicadores sem um cartão órfão, inclusive em largura intermediária. */
+.app-shell.proar-full-system .integrity-page{container-type:inline-size;container-name:proar-integrity;min-width:0}
+.app-shell.proar-full-system .integrity-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.app-shell.proar-full-system .integrity-kpis article{min-width:0;overflow-wrap:anywhere}
+@container proar-integrity (max-width:940px){.app-shell.proar-full-system .integrity-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@container proar-integrity (max-width:420px){.app-shell.proar-full-system .integrity-kpis{grid-template-columns:minmax(0,1fr)!important}}

@@ -9,13 +9,15 @@ const opaqueCustomerId="CLI-OS-8a272f4a-e121-4d20-af42-f31bb58714bb";
 const unlinkedId="e035f924-7758-4c3b-a21a-337a60784493";
 const activityCustomer={id:opaqueCustomerId,name:"CLIENTE DA AUDITORIA",status:"Ativo"};
 const auditRows=[{id:"AUD-FIXTURE",module:"Clientes",recordId:opaqueCustomerId,action:"Cliente atualizado",reason:`Registro vinculado ${opaqueCustomerId}; revisão ${unlinkedId}`,user:"audit-fixture-user",createdAt:"2026-12-28T12:00:00Z",changes:{customerId:{before:unlinkedId,after:opaqueCustomerId},date:{before:"2026-12-27",after:"2026-12-28"},phone:{before:"",after:"1721222806"}}}];
+const auditDay=new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
 const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
- {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
+ {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]},
+ {id:"#OS-AGENDA-FICTICIA",client:"PREFEITURA FICTÍCIA DE MUNICÍPIO COM NOME EXTENSO",service:"Manutenção preventiva e corretiva de climatização em unidade administrativa",tech:"TÉCNICO FICTÍCIO",date:auditDay,time:"09:00",status:"Agendada",total:0,catalogItems:[]}
 ];
 const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M",date:"2026-12-28"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}], "Fornecedores":[{id:"FOR-FICTICIO",name:"FORNECEDOR FICTÍCIO",doc:"12345678000190",phone:"1732535688",status:"Ativo"}], "Compras":[{id:"COM-FICTICIO",name:"COMPRA FICTÍCIA",client:"FORNECEDOR FICTÍCIO",status:"Aguardando aprovação",date:"2026-12-28",value:0,purchaseItems:[]}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras","Fornecedores"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras","Fornecedores","Equipamentos","Integridade do Sistema"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -35,6 +37,8 @@ try{
   if(url.pathname.startsWith("/api/automation/"))return route.fulfill({status:503,json:{error:"Consulta fictícia indisponível"}});
   if(url.pathname==="/api/licitacoes")return route.fulfill({json:{data:[],source:"Fixture sem resultados",partial:false}});
   if(url.pathname==="/api/licitacoes/cidades")return route.fulfill({json:{data:[]}});
+  if(url.pathname==="/api/integrity")return route.fulfill({json:{checkedAt:"2026-12-28T12:00:00Z",revision:1,updatedAt:"2026-12-28T12:00:00Z",source:"snapshot operacional",totals:{critical:0,attention:0,ok:1},findings:[],checks:[{name:"Check fictício",status:"OK",count:0,summary:"Somente fixture"}]}});
+  if(url.pathname==="/api/system-health"||url.pathname==="/api/test-lab")return route.fulfill({status:503,json:{error:"Fixture sem integração"}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
   if(url.pathname==="/api/work-projects"&&url.searchParams.get("summary")==="1")return route.fulfill({json:{projectCount:1}});
   if(url.pathname==="/api/work-projects")return route.fulfill({json:{state:{revision:1,projects:[{id:"reserva-imperial",name:"Obra fictícia",blocks:[{block:"A",houses:1}],commonAreas:[],createdAt:"2026-12-28"}]}}});
@@ -229,6 +233,16 @@ try{
   await navigate("Funcionários");
   const staff=page.getByRole("row").filter({hasText:"TÉCNICO FICTÍCIO"});
   assert.equal(await staff.locator(".workflow-status").getAttribute("data-proar-tone"),"amber");
+  const staffActions=staff.locator(".employee-row-actions");
+  const staffBounds=await staffActions.locator(":scope>button").evaluateAll(buttons=>buttons.map(button=>({top:button.getBoundingClientRect().top,bottom:button.getBoundingClientRect().bottom})));
+  assert.equal(staffBounds.length,2);
+  assert.ok(Math.abs(staffBounds[0].top-staffBounds[1].top)<=1,"Ações do funcionário quebraram a linha");
+  await staff.getByRole("button",{name:"Ações de TÉCNICO FICTÍCIO",exact:true}).click();
+  const staffMenu=page.getByRole("dialog",{name:"Ações de TÉCNICO FICTÍCIO",exact:true});
+  await staffMenu.getByRole("button",{name:"Acompanhamento da jornada",exact:true}).waitFor({state:"visible"});
+  await staffMenu.getByRole("button",{name:"Desativar / excluir",exact:true}).waitFor({state:"visible"});
+  await staffMenu.getByRole("button",{name:"Fechar ações",exact:true}).click();
+  console.log("AUDIT_EMPLOYEE_COMPACT_ACTIONS_PASS");
   await staff.getByRole("button",{name:"Editar ficha",exact:true}).click();
   await page.getByRole("button",{name:"Assinatura padrão",exact:true}).click();
   await readable(".employee-signature h3");await readable(".employee-signature p");
@@ -295,6 +309,44 @@ try{
 
   await navigate("Diagnósticos");await readable(".diag-kpis article small");await readable(".diag-kpis article strong");
   console.log("AUDIT_DIAGNOSTICS_PASS");
+  assert.equal(await page.locator(".diag-management-grid[data-empty=true]>.module-card").count(),1);
+  await navigate("Equipamentos");
+  await page.getByText("Nenhum registro em equipamentos",{exact:true}).waitFor();
+  assert.equal(await page.locator(".management-empty-state").count(),1);
+  await page.locator(".management-empty-state").getByRole("button",{name:"Cadastrar agora",exact:true}).waitFor();
+  console.log("AUDIT_COMPACT_EMPTY_STATES_PASS");
+  await navigate("Integridade do Sistema");
+  const integrity=page.locator(".integrity-kpis");
+  await integrity.locator("article").first().waitFor();
+  assert.equal(await integrity.locator("article").count(),4);
+  for(const width of [1280,1366]){
+    await page.setViewportSize({width,height:768});
+    const cols=await integrity.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    assert.ok([2,4].includes(cols),"Indicador de integridade órfão");
+  }
+  console.log("AUDIT_INTEGRITY_BALANCED_PASS");
+  await page.setViewportSize({width:1366,height:900});
+  await navigate("Agenda");
+  const agenda=page.getByRole("region",{name:"Agenda operacional",exact:true});
+  await agenda.getByRole("button",{name:"Semana",exact:true}).click();
+  const week=agenda.locator("[data-agenda-week-grid=true]");
+  await week.waitFor({state:"visible"});
+  const appointment=week.getByRole("button",{name:/Abrir #OS-AGENDA-FICTICIA/});
+  await appointment.waitFor({state:"visible"});
+  assert.equal(await week.locator(":scope>[data-agenda-day]").count(),7);
+  for(const width of [1366,768,390]){
+    await page.setViewportSize({width,height:844});
+    await appointment.scrollIntoViewIfNeeded();
+    const dims=await week.evaluate(el=>{const box=el.getBoundingClientRect();return {w:box.width,cols:getComputedStyle(el).gridTemplateColumns.split(" ").length,overflow:el.scrollWidth-el.clientWidth,days:[...el.querySelectorAll(":scope>[data-agenda-day]")].map(day=>{let b=day.getBoundingClientRect();return {l:b.left,r:b.right,w:b.width};})}});
+    const expected=dims.w<=460?1:dims.w<=820?2:dims.w<=1240?4:7;
+    assert.equal(dims.cols,expected,"Colunas da semana não acompanham a largura "+JSON.stringify(dims));
+    assert.ok(dims.overflow<=1&&dims.days.every(d=>d.w>0),"Semana extrapolou a largura "+width);
+    const bounds=await appointment.evaluate(el=>{const name=el.querySelector("strong"),r=el.getBoundingClientRect(),n=name.getBoundingClientRect();return {scroll:name.scrollHeight,client:name.clientHeight,w:name.scrollWidth,cw:name.clientWidth,inside:n.left>=r.left&&n.right<=r.right+1}});
+    assert.ok(bounds.scroll<=bounds.client+1&&bounds.w<=bounds.cw+1&&bounds.inside,"Nome de cliente cortado "+JSON.stringify(bounds));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_AGENDA_WEEK_ADAPTIVE_PASS");
+
   await navigate("Ordens de serviço");
   const toolbar=page.getByRole("group",{name:"Ferramentas do cabeçalho"});
   const ia=toolbar.getByRole("button",{name:"Abrir ProAR IA",exact:true});
