@@ -313,7 +313,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const account=accounts.find(a=>a.id===active);
  const composeReady=Boolean(composeAccount&&account&&account.id===composeAccount.id&&account.address.toLowerCase()===composeAccount.address.toLowerCase()&&list.connected&&signatureReady&&canWrite);
  const composeReadyRef=useRef(false);
- composeReadyRef.current=composeReady;
+ useEffect(()=>{composeReadyRef.current=composeReady;},[composeReady]);
  const showForm=adding||(!accounts.length&&!busy);
  const flowSuggestion=letter?.folder==="inbox"&&config?evaluateMailFlow(config.rules,letter,companyName):null;
 
