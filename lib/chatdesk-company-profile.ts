@@ -1,3 +1,4 @@
+import {isGreetingOnly} from "./chatdesk-conversation-quality.ts";
 import {validateCommercialPaymentPolicies,type CommercialPaymentPolicy} from "./proar-commercial-payment-policy.ts";
 import {safeGoogleReviewUrl} from "./service-order-nps.ts";
 import {readKnowledgeEvents,type KnowledgeEvent} from "./proar-knowledge-governance.ts";
@@ -63,7 +64,15 @@ export function configuredChatGreeting(profile:ChatCompanyProfile|undefined,comp
 }
 
 /** Only known, tenant-approved facts for two explicit FAQ intents. This cannot start an ERP action. */
-export function companyProfileFaq(profile:ChatCompanyProfile|undefined,text:string){
+export function companyProfileFaq(profile:ChatCompanyProfile|undefined,text:string,hours?:readonly {day:number;opens:string;closes:string}[]){
+  const question=text.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().trim().replace(/[?!.,]+$/,"");
+  if(hours?.length&&/^(?:(?:bom dia|boa tarde|boa noite|oi|ola)[, ]+)?(?:que horas (?:abre[m]?|fecha[m]?)|qual (?:e )?o horario (?:de funcionamento|de atendimento)|horario de funcionamento)$/.test(question)){
+    const names=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+    const time=/^([01]\d|2[0-3]):[0-5]\d$/;
+    if(hours.every(h=>Number.isInteger(h.day)&&h.day>=0&&h.day<=6&&time.test(h.opens)&&time.test(h.closes)&&h.opens<h.closes)&&new Set(hours.map(h=>h.day)).size===hours.length){
+      return {key:"perfil:horarios",reply:"Nosso horário de atendimento cadastrado:\n"+[...hours].sort((a,b)=>(a.day+6)%7-(b.day+6)%7).map(h=>names[h.day]+": "+h.opens+" às "+h.closes).join("\n")+". Como posso te ajudar?"};
+    }
+  }
   if(!profile)return null;
   const value=text.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/[?!.,]+$/,"").trim();
   const lead=profile.tone==="acolhedor"?"Claro! ":"";
@@ -93,7 +102,7 @@ export function welcomeMenuReply(companyName:string, messages:readonly WelcomeMe
   const previous=messages.slice(0,messages.findIndex(item=>item.id===event.id&&item.direction==="in")).findLast(item=>item.direction==="in"||item.direction==="out");
   if(!messages.some(item=>item.id===event.id&&item.direction==="in"))return null;
   const value=normalizeMenuText(event.text);
-  if(!previous&&/^(?:oi+|ola+|opa|bom dia|boa tarde|boa noite)(?:[, ]+(?:tudo (?:bem|bom)|como vai))?$/.test(value)){
+  if(!previous&&isGreetingOnly(event.text)){
     const company=companyName.trim()||"nossa empresa";
     return {key:"menu:welcome",first:false,handoff:false,reply:[
       "Olá! Seja bem-vindo à "+company+". Sou o assistente virtual. Como posso ajudar?",
