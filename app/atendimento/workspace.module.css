@@ -2137,8 +2137,8 @@
 /* Filas estáveis: abrir a ficha não muda a largura da lista nem quebra as pílulas. */
 .workspace .queue [data-channel-inbox-title]>div>small{color:var(--muted);font-size:11px}
 .workspace .queue [data-channel-inbox-search] input{padding-inline-start:36px!important}
-.workspace .queue [data-channel-inbox-filters]{flex-wrap:nowrap!important;overflow-x:auto}
-.workspace .queue [data-channel-inbox-filters]>button{flex:0 0 auto!important}
+.workspace .queue [data-channel-inbox-filters]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;overflow:visible;gap:3px;padding:4px 2px!important}
+.workspace .queue [data-channel-inbox-filters]>button{display:grid!important;grid-template-rows:minmax(24px,auto) auto;align-items:center;justify-items:center;justify-content:stretch!important;white-space:normal!important;padding:3px 2px!important;gap:1px!important;min-height:44px!important;min-width:0!important;}
 @media(min-width:1101px) and (max-width:1440px){
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr) 45px!important;gap:8px}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
@@ -2216,4 +2216,21 @@
  .workspace .reminderActions>button{flex:1 1 180px;min-height:44px}
  .workspace .historyFilters label{flex:1 1 140px;max-width:none}
  .workspace .historyFilters button{min-height:44px}
+}
+
+/* Cabeçalho do digest: ajuda e assistente não ficam sobre o rodapé da fila. */
+.workspace .pendingHeader{align-items:center;gap:12px;flex-wrap:wrap}
+.workspace .pendingHeader>div:first-child{flex:1 1 260px;min-width:0}
+.workspace .pendingHeader .pendingActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
+.workspace .pendingHeader .pendingActions>button{min-height:38px;white-space:normal}
+@media(max-width:700px){
+ .workspace .pendingHeader .pendingActions{width:100%;justify-content:flex-start}
+ .workspace .pendingHeader .pendingActions>button{min-height:44px}
+}
+
+/* Os quatro indicadores ocupam duas linhas completas quando o chat é estreito. */
+.workspace .conversation .chatEmpty{container-name:inbox-landing;container-type:inline-size}
+.workspace .conversation .chatEmpty .queueSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container inbox-landing (min-width:640px){
+ .workspace .conversation .chatEmpty .queueSummary{grid-template-columns:repeat(4,minmax(0,1fr))}
 }

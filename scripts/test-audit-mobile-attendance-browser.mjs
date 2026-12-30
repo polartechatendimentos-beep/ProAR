@@ -98,6 +98,20 @@ try{
    return bg?(Math.max(lum(fg),lum(bg))+.05)/(Math.min(lum(fg),lum(bg))+.05):0;
   });assert.ok(ratio>=minimum,"Contraste insuficiente: "+ratio);
  }
+
+ async function assertAllQuickFilters(strip){
+   const layout=await strip.evaluate(el=>{
+     const box=el.getBoundingClientRect(),buttons=[...el.querySelectorAll("button")];
+     return {cols:getComputedStyle(el).gridTemplateColumns.split(" ").length,overflow:el.scrollWidth-el.clientWidth,buttons:buttons.map(button=>{
+       const r=button.getBoundingClientRect();
+       return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,clipped:button.scrollWidth-button.clientWidth,min: r.height,children:[...button.children].map(c=>({left:c.getBoundingClientRect().left,right:c.getBoundingClientRect().right,scroll:c.scrollWidth-c.clientWidth}))};
+     }),box:{left:box.left,right:box.right}};
+   });
+   assert.equal(layout.cols,5,"Os cinco filtros precisam ocupar uma linha");
+   assert.equal(layout.buttons.length,5);
+   assert.ok(layout.overflow<=1, "A fila não pode cortar filtros "+JSON.stringify(layout));
+   assert.ok(layout.buttons.every(b=>b.left>=layout.box.left-1&&b.right<=layout.box.right+1&&Math.abs(b.top-layout.buttons[0].top)<3&&b.min>=44&&b.clipped<=1&&b.children.every(c=>c.left>=b.left-1&&c.right<=b.right+1&&c.scroll<=1)), "Filtro cortado "+JSON.stringify(layout));
+ }
  try{
   await page.goto(base+"/mobile");
   await page.getByRole("navigation",{name:"Navegação ProAR Mobile"}).getByRole("button",{name:"Agenda",exact:true}).click();
@@ -120,6 +134,12 @@ try{
   await page.setViewportSize({width:1366,height:900});
   await page.goto(base+"/atendimento");
   const empty=page.getByText("Sua fila está organizada",{exact:true});await empty.waitFor({timeout:15000});await readable(empty);
+  const overview=page.locator('[aria-label="Resumo dos atendimentos carregados"]');
+  await overview.waitFor({state:"visible"});
+  assert.equal(await overview.locator("article").count(),4);
+  const overviewCols=await overview.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length);
+  assert.ok([2,4].includes(overviewCols),"Indicador isolado no resumo de atendimento");
+  console.log("AUDIT_INBOX_SUMMARY_BALANCED_PASS");
   const setup=page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:"Configurar WhatsApp"});await readable(setup);
   await page.getByRole("button",{name:"Ações no sistema",exact:true}).click();
   await page.getByRole("heading",{name:"Ações no sistema",level:1}).waitFor();
@@ -182,8 +202,18 @@ try{
   const extraQueue=page.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
   const beforeExtra=await extraQueue.boundingBox();assert.ok(beforeExtra.width>=319);
   const extraStrip=extraQueue.locator("[data-channel-inbox-filters]");
-  assert.ok(await extraStrip.evaluate(el=>getComputedStyle(el).flexWrap==="nowrap"&&getComputedStyle(el).overflowX==="auto"));
-  assert.ok(await extraStrip.locator("button").evaluateAll(els=>els.length===5&&els.every(el=>Math.abs(el.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<3)));
+  await assertAllQuickFilters(extraStrip);
+  const extraSort=extraQueue.getByRole("combobox",{name:"Ordenar conversas deste número"});
+  const sectorSort=extraQueue.getByRole("combobox",{name:"Filtrar setor deste número"});
+  for(const select of [extraSort,sectorSort]){
+    const r=await select.boundingBox();
+    assert.ok(r.x>=beforeExtra.x&&r.x+r.width<=beforeExtra.x+beforeExtra.width+1,"Seletor cortado na caixa adicional");
+  }
+  await extraSort.selectOption("recent");
+  assert.equal(await extraSort.inputValue(),"recent");
+  await extraSort.selectOption("priority");
+  assert.equal(await extraSort.inputValue(),"priority");
+  console.log("AUDIT_ADDITIONAL_FILTERS_FULLY_VISIBLE_PASS");
   assert.ok(await extraQueue.locator("[data-channel-inbox-search]").evaluate(el=>{const svg=el.querySelector("svg"),input=el.querySelector("input"),a=svg.getBoundingClientRect(),b=input.getBoundingClientRect();return getComputedStyle(svg).position==="absolute"&&a.left>=b.left&&a.right<=b.right&&parseFloat(getComputedStyle(input).paddingLeft)>=36}));
   assert.match(await extraQueue.getByRole("button",{name:"Abrir por número",exact:true}).innerText(),/Nova busca/);
   await page.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
@@ -425,7 +455,7 @@ try{
     const primaryQueue=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
     const before=await primaryQueue.boundingBox();assert.ok(before.width>=319);
     const strip=primaryQueue.locator("[data-channel-inbox-filters]");
-    assert.ok(await strip.locator("button").evaluateAll(els=>els.length===5&&els.every(el=>Math.abs(el.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<3)));
+    await assertAllQuickFilters(strip);
     await page.locator("button[aria-controls=proar-chat-context]").click();
     const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
     const after=await primaryQueue.boundingBox();assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não pode comprimir a fila principal");
@@ -508,6 +538,19 @@ try{
  await page.goto(base+"/atendimento/pendencias");
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);
+
+  const pendingTools=page.getByRole("group",{name:"Ferramentas das pendências"});
+  const pendingIA=pendingTools.getByRole("button",{name:"Abrir ProAR IA",exact:true});
+  const pendingHelp=pendingTools.getByRole("button",{name:"Como fazer?",exact:true});
+  await pendingIA.waitFor({state:"visible"});await pendingHelp.waitFor({state:"visible"});
+  for(const width of [1366,390,320]){
+    await page.setViewportSize({width,height:844});
+    const a=await pendingIA.boundingBox(),b=await pendingHelp.boundingBox();
+    assert.ok(a.x>=0&&b.x>=0&&a.x+a.width<=width&&b.x+b.width<=width&&a.y>=0&&b.y>=0&&a.y+a.height<250&&b.y+b.height<250,"Ferramentas fora do cabeçalho");
+    assert.ok(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y,"Assistente e ajuda não podem sobrepor");
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_PENDING_HEADER_DOCK_PASS");
   console.log("AUDIT_PENDING_SCOPE_PASS");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-mobile-attendance-failure.png"});console.error("AUDIT_MOBILE_ATTENDANCE_FAILURE",(await page.locator("body").innerText()).slice(0,2300));throw error;}
  await context.close();
