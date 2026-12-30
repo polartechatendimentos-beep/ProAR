@@ -205,6 +205,16 @@ try{
   await renameDialog.waitFor({state:"hidden"});
   assert.ok(!mutations.includes("/api/work-projects"),"Abertura ou cancelamento não deve alterar a obra");
   console.log("AUDIT_WORK_RENAME_LAYOUT_PASS");
+  const blockToggle=page.locator(".houses-app .block-toggle").first();
+  await blockToggle.waitFor({state:"visible"});
+  await readable(".houses-app .block-toggle em");
+  const beforeExpanded=await blockToggle.getAttribute("aria-expanded");
+  await blockToggle.click();
+  assert.notEqual(await blockToggle.getAttribute("aria-expanded"),beforeExpanded);
+  await readable(".houses-app .block-toggle em");
+  assert.ok(!mutations.includes("/api/public-work-map"),"Abrir quadra não deve gravar dados");
+  console.log("AUDIT_WORK_UNITS_CONTRAST_PASS");
+
   await navigate("Diagnósticos");await readable(".diag-kpis article small");await readable(".diag-kpis article strong");
   console.log("AUDIT_DIAGNOSTICS_PASS");
   await navigate("Ordens de serviço");
@@ -238,7 +248,30 @@ try{
    await checkHeader("Novo cliente");
    console.log("AUDIT_ERP_SINGLE_HEADER_PASS="+width);
   }
+
   await page.setViewportSize({width:1366,height:900});
+  await page.getByTestId("customer-new-button").click();
+  const customerDialog=page.getByRole("dialog",{name:"Novo cliente",exact:true});
+  const mapCard=customerDialog.locator(".address-validation");
+  await mapCard.waitFor({state:"visible"});
+  await customerDialog.getByLabel("Endereço completo",{exact:true}).fill("Rua fictícia, 10");
+  const mapButton=mapCard.getByRole("button",{name:"Validar no mapa",exact:true});
+  assert.ok(await mapButton.isEnabled());
+  for(const width of [1366,390]){
+   await page.setViewportSize({width,height:800});
+   await mapCard.evaluate(el=>el.scrollIntoView({block:"center"}));
+   await readable(".customer-create-modal .address-validation b");
+   await readable(".customer-create-modal .address-validation small");
+   await readable(".customer-create-modal .address-validation>button");
+   const card=await mapCard.boundingBox(),button=await mapButton.boundingBox();
+   assert.ok(card.x>=-1&&card.x+card.width<=width+1);
+   assert.ok(button.x>=card.x-1&&button.x+button.width<=card.x+card.width+1);
+   assert.ok(button.height>=(width===390?44:40));
+  }
+  await customerDialog.getByRole("button",{name:"Fechar",exact:true}).click();
+  await customerDialog.waitFor({state:"hidden"});
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_CUSTOMER_MAP_CONTRAST_PASS");
   await navigate("Vendas");
   const tile=page.locator(".pdv-catalog>button").filter({hasText:"SERVIÇO FICTÍCIO"}).first();
   await tile.waitFor({state:"visible"});

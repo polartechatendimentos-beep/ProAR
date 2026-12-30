@@ -303,7 +303,7 @@ export function PublicContractsPanel({
         <section>{(record.certameItems ?? []).map(item => { const balance = calculateCertameItemBalance(item, item.movements ?? []); return <div key={item.id}><span><b>{item.code || "Sem código"}</b>{item.description}</span><span>Contratado <b>{balance.contractedQuantity}</b></span><span>Reservado <b>{balance.reservedQuantity}</b></span><span>Executado <b>{balance.executedQuantity}</b></span><span>Saldo disponível <b>{balance.availableQuantity}</b></span></div>; })}</section>
         <footer className="public-contract-report-actions"><button type="button" onClick={()=>startEdit(record)}><Edit3 size={13}/> Alterar</button><button type="button" onClick={()=>downloadContractReport(record,"extrato")}>Extrato do Certame</button><button type="button" onClick={()=>downloadContractReport(record,"saldo")}>Saldo por item</button><button type="button" onClick={()=>downloadContractReport(record,"movimentacoes")}>Movimentações</button><button type="button" className="danger" onClick={()=>requestDelete(record)}><Trash2 size={13}/> Excluir</button></footer>
       </article>)}
-      {!records.length && <div className="linked-empty panel"><Landmark size={24}/><h4>Nenhum Certame cadastrado</h4><p>O monitor de oportunidades continua disponível abaixo. Cadastros contratuais só serão criados após confirmação do utilizador.</p></div>}
+      {!records.length && <div className="linked-empty panel"><Landmark size={24}/><h4>Nenhum Certame cadastrado</h4><p>O monitor de oportunidades continua disponível abaixo. Cadastros contratuais só serão criados após confirmação do usuário.</p></div>}
     </div>
   </section>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import {BrazilianScheduleInput} from "@/components/BrazilianScheduleInput";
 import {authorizedAgendaFieldOrder} from "../lib/agenda-mobile-actions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -394,7 +395,7 @@ export function ProARFieldMobile() {
               <p className={styles.eyebrow}>PLANEJAMENTO</p><ProarModuleTitle icon={CalendarDays} moduleName="Agenda" className={styles.title}>Agenda</ProarModuleTitle>
               <p className={styles.subtitle}>Atendimentos agendados no ProAR.</p>
               <div className={styles.agendaModes}><button type="button" data-agenda-mode="day" aria-pressed={agendaMode==="day"} onClick={()=>setAgendaMode("day")}>Dia</button><button type="button" data-agenda-mode="week" aria-pressed={agendaMode==="week"} onClick={()=>setAgendaMode("week")}>Semana</button></div>{agendaMode==="week"&&<p>Semana de {formatDate(week[0]||day)} a {formatDate(week[6]||day)}</p>}
-              <label className={styles.dayPicker}>Selecionar data <input type="date" value={day} onChange={event=>setDay(event.target.value)}/></label>
+              <label className={styles.dayPicker}>Selecionar data <BrazilianScheduleInput kind="date" value={day} keepLastValid onValueChange={value=>{if(value)setDay(value);}}/></label>
               <div className={styles.sectionHeading}><h2>{agendaOrders.length} atendimento(s)</h2><button type="button" onClick={()=>setDay(todayISO())}>Hoje</button></div>
               {agendaOrders.length ? agendaOrders.map(order=><OrderCard key={order.id} order={order} onOpen={()=>setSelected(order.id)}/>) : <div className={styles.empty}>Nenhum atendimento para {agendaMode==="week"?"esta semana":formatDate(day)}.</div>}
             </section>}

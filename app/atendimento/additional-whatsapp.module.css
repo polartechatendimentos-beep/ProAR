@@ -348,8 +348,10 @@
 /* A mesma fila e controles do WhatsApp principal. */
 .root .queueHeading[data-channel-inbox-title]{flex-wrap:nowrap}
 .root .queue .search[data-channel-inbox-search] input{padding-inline-start:36px!important}
-.root .queue .queueFilterSettings{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
-.root .queue .queueFilterSettings .queueSort{flex:1 1 135px}
+.root .queue .queueFilterSettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:6px;min-width:0}
+.root .queue .queueFilterSettings .queueSort{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;font-size:11px;line-height:1.2}
+.root .queue .queueFilterSettings .queueSort select{width:100%!important;min-width:0;max-width:100%;min-height:34px!important;box-sizing:border-box}
+@media(max-width:760px){.root .queue .queueFilterSettings .queueSort select{min-height:44px!important}}
 @media(min-width:1101px) and (max-width:1440px){
  .root[data-compact=true] .channel .workspace,.root .workspace{--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
  .root[data-compact=true] .channel .workspace[data-context-open=true],.root .workspace[data-context-open=true]{grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
