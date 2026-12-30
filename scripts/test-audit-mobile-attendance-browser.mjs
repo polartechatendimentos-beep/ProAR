@@ -201,6 +201,11 @@ try{
   await quick.getByRole("button",{name:/^Todas/}).click();
   const sort=page.getByRole("combobox",{name:"Ordenar conversas deste número",exact:true});
   await sort.selectOption("recent");assert.equal(await sort.inputValue(),"recent");
+  const extraSearch=extraQueue.getByRole("textbox",{name:"Buscar conversa neste número"});
+  await extraSearch.fill("cliente ficticio");await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  await extraSearch.fill("(11) 99999-0001");await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  await extraSearch.fill("outro inexistente");await extraQueue.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
+  await extraSearch.fill("");
   await page.getByRole("button",{name:"Abrir por número",exact:true}).click();
   await page.getByPlaceholder("(17) 99999-9999",{exact:true}).fill("(11) 99999-0001");
   await page.getByRole("button",{name:"Localizar conversa",exact:true}).click();
@@ -210,6 +215,8 @@ try{
   const todayDay=new Date().toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"});
   await log.getByText(oldDay,{exact:true}).waitFor();
   await log.getByText(todayDay,{exact:true}).waitFor();
+  assert.equal(await log.getByText(/• Recebida/).count(),2);
+  assert.ok(await log.locator("time[datetime]").first().getAttribute("title"));
   const department=page.getByRole("combobox",{name:"Filtrar setor deste número",exact:true});
   await department.selectOption("Financeiro");
   await page.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
@@ -405,6 +412,19 @@ try{
   assert.equal(await primaryButtons.count(),3);
   for(const button of await primaryButtons.all()){await button.waitFor();await readable(button,7);}
   console.log("AUDIT_WHATSAPP_CONNECTION_CONTRAST_PASS");
+  await adminMenu.click();await accountsButton.click();
+  const unified=page.getByRole("region",{name:"Fila unificada de WhatsApps",exact:true});
+  const unifiedExtra=unified.getByRole("button",{name:/CLIENTE FICTÍCIO/});
+  const unifiedPrincipal=unified.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/});
+  await unifiedExtra.waitFor();await unifiedPrincipal.waitFor();
+  const unifiedSearch=unified.getByRole("textbox",{name:"Buscar em todos os WhatsApps"});
+  await unifiedSearch.fill("(11) 99999-0001");await unifiedExtra.waitFor();assert.equal(await unifiedPrincipal.count(),0);
+  await unifiedSearch.fill("");await unifiedPrincipal.waitFor();
+  const unifiedRefresh=unified.getByRole("button",{name:"Atualizar",exact:true});
+  extraQueueFails=true;await unifiedRefresh.click();await unifiedExtra.waitFor({state:"detached"});assert.ok(await unifiedPrincipal.isVisible());
+  await unified.getByText(/Os totais são parciais/).waitFor();
+  extraQueueFails=false;await unifiedRefresh.click();await unifiedExtra.waitFor();
+  console.log("AUDIT_UNIFIED_INBOX_PARITY_PASS");
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+"/atendimento");
   await adminMenu.waitFor();

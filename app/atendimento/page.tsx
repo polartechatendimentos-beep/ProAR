@@ -4,6 +4,7 @@ import {readPrincipalWindow,PrincipalQueueAccessError,PrincipalQueueScopeChanged
 
 import {inferFeedbackTone} from "@/lib/ui-feedback";
 import {messageVisualKind,messageVisualLabel} from "@/lib/chatdesk-message-visual";
+import {inboxDeliveryLabel as deliveryLabel,inboxStatusLabel as statusLabel,normalizeInboxSearch as normalizeSearch} from "@/lib/chatdesk-inbox-presentation";
 import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Zap, Tag, History, MousePointer2, ArrowRightLeft, Flag, Check } from "lucide-react";
 import {resolveWhatsAppDefault} from "@/lib/whatsapp-default-inbox";
 import type {ExtraDraftStore} from "@/lib/chatdesk-extra-drafts";
@@ -90,7 +91,6 @@ function inboxStamp(value:string) {
  return inboxDay.format(date)===inboxDay.format(new Date())&&Math.abs(Date.now()-date.getTime())<86400000?inboxClock.format(date):inboxDay.format(date);
 }
 const initials = (name: string) => name.split(" ").filter(Boolean).slice(0, 2).map(word => word[0]).join("").toUpperCase();
-const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 function ContactAvatar({ name, stableKey }: { name: string; stableKey: string }) {
   const avatar = attendanceAvatar(name, stableKey);
   return <span className={styles.contactAvatar} data-hue={avatar.hue} aria-hidden="true">{avatar.initials}</span>;
@@ -102,9 +102,6 @@ const threadDate = (at: string, formatter: Intl.DateTimeFormat) => {
   const value = new Date(at);
   return Number.isFinite(value.getTime()) ? formatter.format(value) : "";
 };
-const deliveryLabel = (value?: string) => value === "delivered" ? "Entrega confirmada pelo WhatsApp"
-  : value === "read" ? "Lida no WhatsApp" : value === "failed" ? "Falha informada pelo WhatsApp" : "";
-const statusLabel = (value?: string) => value === "accepted" ? "Enviada ao WhatsApp; entrega não confirmada" : value === "processing" ? "Em processamento" : value === "blocked-optout" ? "Bloqueado por pedido do cliente" : value === "disconnected" ? "Desconectado; confira antes de reenviar" : value ? "Sem confirmação; conferir" : "";
 export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
   const [physicalInbox,setPhysicalInbox]=useState(false);
