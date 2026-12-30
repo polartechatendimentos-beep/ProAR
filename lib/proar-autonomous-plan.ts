@@ -1,3 +1,4 @@
+import {customerNeedsPromptAttention,equipmentPurchaseRequest} from "./chatdesk-conversation-quality.ts";
 import {createHash} from "node:crypto";
 import {commercialSeed,contextualCatalog} from "./proar-attendance-commercial.ts";
 import {localTriage,type ChatConversation,type ChatMessage,type ChatFollowUpTask,type LocalChatSettings} from "./chatdesk-local.ts";
@@ -222,7 +223,7 @@ function planAutonomousInstallments(state:ActionState,settings:LocalChatSettings
 export function planAutonomousReply(state:ActionState,settings:LocalChatSettings,chat:ChatConversation,eventId:string,accountNumber:string,now=new Date(),channel:InboxWhatsAppChannel="principal"):AutonomousPlan|null{
  if(!autonomousAllowed(settings,chat,eventId,accountNumber,now.getTime(),channel))return null;
  const event=chat.messages.find(m=>m.id===eventId&&m.direction==="in")!,triage=localTriage(event.text),config=settings.autonomous!;
- if(triage.complaint)return null;
+ if(triage.complaint||customerNeedsPromptAttention(event.text)||equipmentPurchaseRequest(event.text))return null;
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const self=planVerifiedSelfService(state,settings,chat,event,now);if(self)return self;}
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const installments=planAutonomousInstallments(state,settings,chat,event,now);if(installments)return installments;}
  if(!triage.urgent&&!triage.optOut&&!event.mediaKind){const reschedule=planAutonomousReschedule(state,settings,chat,event,accountNumber,now);if(reschedule)return reschedule;}
