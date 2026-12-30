@@ -3,6 +3,24 @@ type Filter={search:string;source:string;recoveryOnly:boolean};
 type Page<T>={items:T[];hasMore:boolean;nextOffset:number};
 type FilterItem={stage:string;customerName?:string;phone:string;service?:string;source?:string;followUpOverdue?:boolean;budgetId?:string;orderId?:string};
 type SummaryItem={stage:string;evidenceStage?:string;value?:number};
+type SortItem=FilterItem&{followUpHours?:number;leadScore?:number;value?:number};
+export type CrmSort="returns"|"score"|"value"|"original";
+export function isEligibleCrmRecovery(item:FilterItem){return item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId;}
+const knownNumber=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)?n:null;
+function descendingKnown(a:unknown,b:unknown){
+ const first=knownNumber(a),second=knownNumber(b);
+ return first===null?(second===null?0:1):second===null?-1:second-first;
+}
+/** Presentation only: no mutation and no new eligibility or consent decisions. */
+export function sortCrmOpportunities<T extends SortItem>(items:readonly T[],order:CrmSort):T[]{
+ if(order==="original")return [...items];
+ return [...items].sort((a,b)=>{
+  if(order==="score")return descendingKnown(a.leadScore,b.leadScore);
+  if(order==="value")return descendingKnown(a.value,b.value);
+  const ar=isEligibleCrmRecovery(a),br=isEligibleCrmRecovery(b);
+  return Number(br)-Number(ar)||(ar&&br?descendingKnown(a.followUpHours,b.followUpHours):0)||descendingKnown(a.leadScore,b.leadScore);
+ });
+}
 export function boundedCrmSearch(value:string){return value.trim().slice(0,120);}
 const normalized=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ").trim();
 export function crmSearchKey(value:string){return normalized(boundedCrmSearch(value));}
@@ -11,7 +29,7 @@ export function matchesCrmPipelineFilter(item:FilterItem,filter:Filter){
  const search=boundedCrmSearch(filter.search),needle=crmSearchKey(search);
  const phoneNeedle=/^[+\d().\s-]+$/.test(search)?search.replace(/\D/g,""):"";
  const phoneMatches=phoneNeedle.length>=3&&item.phone.replace(/\D/g,"").includes(phoneNeedle);
- return (!filter.recoveryOnly||(item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId))&&
+ return (!filter.recoveryOnly||isEligibleCrmRecovery(item))&&
  (filter.source==="Todas"||item.source===filter.source)&&
  (!needle||phoneMatches||[item.customerName,item.phone,item.service].some(value=>normalized(String(value||"")).includes(needle)));
 }

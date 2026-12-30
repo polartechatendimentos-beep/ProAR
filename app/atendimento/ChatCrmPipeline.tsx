@@ -13,7 +13,7 @@ import {journeyPreview,type JourneyKind} from "../../lib/chatdesk-journey-previe
 import {filterJourneyCandidates} from "../../lib/chatdesk-journey-conditions";
 import {journeyPlan} from "../../lib/chatdesk-journey-plan";
 import {journeyPreferences} from "../../lib/chatdesk-journey-preferences";
-import {boundedCrmSearch,matchesCrmPipelineFilter,summarizeCrmItems} from "../../lib/chatdesk-crm-pipeline-summary";
+import {boundedCrmSearch,isEligibleCrmRecovery,matchesCrmPipelineFilter,sortCrmOpportunities,summarizeCrmItems,type CrmSort} from "../../lib/chatdesk-crm-pipeline-summary";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;lossEvidence?:{kind:"staff"|"client";label:string}};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -35,6 +35,7 @@ function stageTone(stage:string){
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
  const [boardLayout,setBoardLayout]=useState<"board"|"list">("board");
+ const [opportunitySort,setOpportunitySort]=useState<CrmSort>("returns");
  const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
  const [error,setError]=useState("");
  const [operationError,setOperationError]=useState("");
@@ -174,7 +175,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const loyaltyItems=loyaltyReview(allItems);
  const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
  const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
- const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
+ const recoveryItems=allItems.filter(isEligibleCrmRecovery);
  const journeyGroups={recovery:recoveryItems,postSale:postSaleItems,maintenance:maintenanceItems,reactivation:reactivationItems,loyalty:loyaltyItems};
  const eligibleJourneyGroups=filterJourneyCandidates<{phone:string}>(journeyGroups,allItems,{source:journeySource,requireCustomer:true});
  const preview=journeyPreview(eligibleJourneyGroups,journey);
@@ -182,7 +183,9 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const journeySources=[...new Set(allItems.map(item=>item.source).filter((source):source is string=>Boolean(source)))].sort();
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
- const visibleItems=allItems.filter(item=>matchesCrmPipelineFilter(item,{search:effectiveSearch,source:sourceFilter,recoveryOnly}));
+ const filteredPageItems=allItems.filter(item=>matchesCrmPipelineFilter(item,{search:effectiveSearch,source:sourceFilter,recoveryOnly:false}));
+ const scopedReturnCount=filteredPageItems.filter(isEligibleCrmRecovery).length;
+ const visibleItems=sortCrmOpportunities(recoveryOnly?filteredPageItems.filter(isEligibleCrmRecovery):filteredPageItems,opportunitySort);
  const confirmedSummary=summaryKey===requestedSummaryKey?pipelineSummary:null;
  const effectiveSummaryState=summaryKey===requestedSummaryKey?summaryState:"loading";
  const actual=[...new Set(visibleItems.map(displayStage))];
@@ -288,7 +291,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   {board&&<div className={styles.crmFilters}>
    <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} maxLength={120} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
-   <span aria-live="polite">{visibleItems.length} de {allItems.length} oportunidades nesta página. Os indicadores consultam os mesmos filtros além desta página quando disponíveis.</span>{(search||sourceFilter!=="Todas"||recoveryOnly)&&<button type="button" onClick={()=>{setSearch("");setSourceFilter("Todas");setRecoveryOnly(false);}}>Limpar filtros</button>}
+   <div className={styles.crmQuickFilters}><label>Ordenar oportunidades<select value={opportunitySort} onChange={event=>setOpportunitySort(event.target.value as CrmSort)}><option value="returns">Retornos primeiro</option><option value="score">Maior prioridade comercial</option><option value="value">Maior valor registrado</option><option value="original">Ordem original</option></select></label><button className={styles.crmReturnFilter} type="button" aria-pressed={recoveryOnly} onClick={()=>setRecoveryOnly(value=>!value)}>Retornos elegíveis ({scopedReturnCount})</button>{(search||sourceFilter!=="Todas"||recoveryOnly)&&<button type="button" onClick={()=>{setSearch("");setSourceFilter("Todas");setRecoveryOnly(false);}}>Limpar filtros</button>}</div>
+   <span aria-live="polite">{visibleItems.length} de {allItems.length} oportunidades nesta página. Os indicadores consultam os mesmos filtros além desta página quando disponíveis. A ordem visual não altera as etapas nem envia mensagens.</span>
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
   {board&&allItems.length===0&&<p>Nenhum registro do funil nesta página do canal integrado. Isso não significa ausência de conversas nos demais números de WhatsApp.</p>}
@@ -304,7 +308,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    {stages.map(stage=><section key={stage} data-crm-tone={stageTone(stage)} aria-label={stageLabels[stage]||stage}><h3 className={styles.crmStageHeader}><span>{stageLabels[stage]||stage}</span><small aria-label={visibleItems.filter(entry=>displayStage(entry)===stage).length+" oportunidades"}>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
     <div className={styles.crmStageCards}>{visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
      <div className={styles.crmCardHeadline}><strong className={styles.crmClientName}>{item.customerName?item.customerName.toLocaleUpperCase("pt-BR"):"Contato do WhatsApp"}</strong>{item.service&&<span>{item.service}</span>}</div>
-     <div className={styles.crmCardBadges}><small className={styles.crmChannelBadge}>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&Number.isFinite(item.leadScore)&&<small className={styles.crmPriorityBadge} title={item.leadReasons?.join(" • ")}>Prioridade: {item.leadScore}/100</small>}{item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível{typeof item.followUpHours==="number"?" · "+item.followUpHours+" h":""}</small>}</div>
+     <div className={styles.crmCardBadges}><small className={styles.crmChannelBadge}>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&Number.isFinite(item.leadScore)&&<small className={styles.crmPriorityBadge} title={item.leadReasons?.join(" • ")}>Prioridade: {item.leadScore}/100</small>}{recoveryKeys.has(item.key)&&<small className={styles.crmFollowUpAlert}>Retorno elegível{typeof item.followUpHours==="number"?" · "+item.followUpHours+" h":""}</small>}</div>
      {typeof item.value==="number"&&Number.isFinite(item.value)&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
      {item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
      {board.capabilities.source&&<label className={styles.crmSource}>Origem

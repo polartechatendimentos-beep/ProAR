@@ -59,7 +59,8 @@ try{
     const filtered=url.searchParams.get("source")==="Site";
     const searched=url.searchParams.get("search")||"";
     const match=searched==="cliente crm ficticio"||searched==="(11) 99999-0088";
-    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:{total:searched?(match?1:0):filtered?3:43,active:searched?(match?1:0):filtered?2:35,sent:searched?0:1,completed:searched?0:1,valueCents:searched?0:123456,complete:!filtered,visibleChats:41}}});
+    const recovery=url.searchParams.get("recovery")==="1";
+    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:recovery?{total:1,active:1,sent:1,completed:0,valueCents:45000,complete:true,visibleChats:4}:{total:searched?(match?1:0):filtered?3:43,active:searched?(match?1:0):filtered?2:35,sent:searched?0:1,completed:searched?0:1,valueCents:searched?0:123456,complete:!filtered,visibleChats:41}}});
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
@@ -68,7 +69,8 @@ try{
    if(crmMode==="invalid")return route.fulfill({json:{companyId,items:null,capabilities:{draft:true,convert:true,source:true},hasMore:false,nextOffset:0}});
    const lead={key:"fixture-crm",phone:"5511999990088",customerName:"CLIENTE CRM FICTÍCIO",service:"Instalação",stage:"qualified",source:"Site",originVerified:true,canDraft:true};
    const layoutRecords=[{...lead,customerName:"Cliente de exemplo com nome comprido",leadScore:65,accountLabel:"Geral"},
-    {...lead,key:"fixture-crm-2",phone:"5511999990087",customerName:"Segundo cliente exemplo",stage:"sent",budgetId:"ORC-TESTE",value:450,followUpOverdue:true,followUpHours:24,canDraft:false},
+    {...lead,key:"fixture-crm-4",phone:"5511999990085",customerName:"Cliente sem retorno habilitado",stage:"sent",value:900,leadScore:99,followUpOverdue:true,canDraft:false},
+    {...lead,key:"fixture-crm-2",phone:"5511999990087",customerName:"Segundo cliente exemplo",stage:"sent",budgetId:"ORC-TESTE",value:450,leadScore:20,followUpOverdue:true,followUpHours:24,canDraft:false},
     {...lead,key:"fixture-crm-3",phone:"5511999990086",customerName:"Terceiro cliente exemplo",stage:"converted",evidenceStage:"completed",orderId:"OS-TESTE",canDraft:false}];
    return route.fulfill({json:{companyId,reportAllowed:false,items:crmMode==="record"?[lead]:crmMode==="layout"?layoutRecords:[],capabilities:{draft:crmMode==="record"||crmMode==="layout",convert:false,source:crmMode==="record"||crmMode==="layout"},hasMore:false,nextOffset:0}});
 
@@ -333,6 +335,21 @@ try{
   assert.ok(await board.getByRole("button",{name:"Abrir conversa",exact:true}).first().evaluate(el=>el.getBoundingClientRect().height>=44));
   await page.setViewportSize({width:1366,height:900});
   console.log("AUDIT_CRM_STAGE_LAYOUT_PASS");
+  const sentCards=stageSent.getByRole("article");
+  assert.match(await sentCards.first().innerText(),/SEGUNDO CLIENTE EXEMPLO/);
+  const sortCrm=page.getByRole("combobox",{name:"Ordenar oportunidades",exact:true});
+  await sortCrm.selectOption("value");assert.match(await sentCards.first().innerText(),/CLIENTE SEM RETORNO HABILITADO/);
+  assert.equal(await sentCards.first().getByText(/Retorno elegível/).count(),0);
+  await sortCrm.selectOption("returns");assert.match(await sentCards.first().innerText(),/SEGUNDO CLIENTE EXEMPLO/);
+  const returnsCrm=page.getByRole("button",{name:"Retornos elegíveis (1)",exact:true});
+  await returnsCrm.click();assert.equal(await returnsCrm.getAttribute("aria-pressed"),"true");
+  await page.getByText(/1 de 4 oportunidades nesta página/).waitFor();
+  assert.equal(await board.getByRole("article").count(),1);
+  await metrics.waitFor();assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+1/);
+  await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+  await page.getByText(/4 de 4 oportunidades nesta página/).waitFor();
+  assert.equal(await returnsCrm.getAttribute("aria-pressed"),"false");
+  console.log("AUDIT_CRM_RETURN_PRIORITY_PASS");
   principalFixture=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});

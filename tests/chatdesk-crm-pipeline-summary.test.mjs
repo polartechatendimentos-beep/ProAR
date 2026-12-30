@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {scanCrmPipeline,matchesCrmPipelineFilter,summarizeCrmItems,boundedCrmSearch} from "../lib/chatdesk-crm-pipeline-summary.ts";
+import {scanCrmPipeline,matchesCrmPipelineFilter,summarizeCrmItems,boundedCrmSearch,isEligibleCrmRecovery,sortCrmOpportunities} from "../lib/chatdesk-crm-pipeline-summary.ts";
 const item=(key,stage="contact",extra={})=>({key,stage,phone:"5517999999999",customerName:"CLIENTE",service:"Instalação",source:"WhatsApp",...extra});
 const all={search:"",source:"Todas",recoveryOnly:false};
 test("summary counts authorized rows across pages, applies same filters and sums exact cents",async()=>{
@@ -33,4 +33,19 @@ test("normalized searches match accented names, service and formatted Brazilian 
  assert.equal(matchesCrmPipelineFilter(lead,{...all,search:"joao 4646"}),false);
  assert.equal(matchesCrmPipelineFilter(lead,{...all,search:"higienizacao",source:"Site"}),false);
  assert.equal(boundedCrmSearch("a".repeat(130)).length,120);
+});
+
+test("return priority is presentation-only, excludes converted or incomplete proposals and preserves stable input",()=>{
+ const pending=item("pending","sent",{followUpOverdue:true,budgetId:"Q1",leadScore:22,followUpHours:24,value:50});
+ const old=item("old","sent",{followUpOverdue:true,budgetId:"Q2",leadScore:10,followUpHours:72,value:90});
+ const missing=item("missing","sent",{followUpOverdue:true,leadScore:99,value:300});
+ const converted=item("converted","sent",{followUpOverdue:true,budgetId:"Q3",orderId:"OS",leadScore:90});
+ const unknown=item("unknown","contact",{leadScore:NaN});
+ const rows=[missing,converted,pending,old,unknown];
+ assert.deepEqual(rows.filter(isEligibleCrmRecovery).map(i=>i.key),["pending","old"]);
+ assert.deepEqual(sortCrmOpportunities(rows,"returns").map(i=>i.key),["old","pending","missing","converted","unknown"]);
+ assert.deepEqual(sortCrmOpportunities(rows,"score").map(i=>i.key),["missing","converted","pending","old","unknown"]);
+ assert.deepEqual(sortCrmOpportunities(rows,"value").map(i=>i.key),["missing","old","pending","converted","unknown"]);
+ assert.deepEqual(sortCrmOpportunities(rows,"original"),rows);
+ assert.deepEqual(rows.map(i=>i.key),["missing","converted","pending","old","unknown"]);
 });
