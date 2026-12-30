@@ -18,9 +18,9 @@ test("drag and keyboard use the same authorized stage move, no phone or customer
  assert.doesNotMatch(source,/fetch\(|dispatchEvolutionJob|setData\("text\/plain"/);
  assert.match(css,/overflow-x:auto/);
  const triage=pipeline.indexOf("{!denied&&children}");
- const indicators=pipeline.indexOf('aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}');
+ const indicators=pipeline.indexOf('aria-label={confirmedSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}');
  assert.ok(triage>=0&&indicators>triage,"Carteira e triagem continuam antes dos indicadores, inclusive quando a consulta geral falha.");
- assert.match(pipeline,/summaryState==="unavailable"\?"Indicadores gerais indisponíveis/);
+ assert.match(pipeline,/effectiveSummaryState==="unavailable"\?"Indicadores gerais indisponíveis/);
 
 });
 
