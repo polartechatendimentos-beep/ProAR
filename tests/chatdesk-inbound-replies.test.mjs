@@ -306,6 +306,26 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.deepEqual(chats.get(pilotPhone),original);assert.equal(jobs.length,count);
   assert.equal(held.at(-1).channel,"principal");assert.equal(held.at(-1).event.accountNumber,ownerNumber);
   assert.equal(held.at(-1).event.reason,"account_mismatch");
+  // Same provider batch: retain the greeting and the substantive inquiry,
+  // but answer once with the configured hours, not another generic greeting.
+  ownerNumber="5517111111111";chats.delete(pilotPhone);
+  settings={...settings,botActivatedAt:new Date((instant()-30)*1000).toISOString(),businessHours:[{day:1,opens:"07:30",closes:"18:00"},{day:6,opens:"08:00",closes:"13:00"}]};
+  const batchEntry=(id,text)=>({key:{id,fromMe:false,remoteJid:pilotPhone+"@s.whatsapp.net"},messageTimestamp:instant(),message:{conversation:text}});
+  const batchCount=jobs.length;
+  assert.equal((await webhook({instance,event:"MESSAGES_UPSERT",data:[batchEntry("batch-hello","Bom dia"),batchEntry("batch-hours","Que horas abre?")]})).status,200);
+  assert.equal(jobs.length,batchCount+1);assert.match(jobs.at(-1)[3],/Segunda: 07:30 às 18:00/);
+  assert.equal(chats.get(pilotPhone).messages.filter(m=>m.direction==="in").length,2);
+  assert.equal(chats.get(pilotPhone).messages.some(m=>m.id==="local:batch-hello"),false);
+
+  // An independently arriving new inbound wins before the old reply reaches
+  // transport, even when the old plan was local rather than ProAR ERP-powered.
+  chats.delete(pilotPhone);const staleCount=jobs.length;
+  beforeConnectorGate=()=>{const c=chats.get(pilotPhone);c.messages.push({id:"newer-turn",direction:"in",text:"Quero manutenção, não instalação",at:new Date().toISOString(),origin:{channel:"principal",instance,accountNumber:ownerNumber}});};
+  await inbound("old-turn",pilotPhone,instant(),"Quero instalar um ar");
+  beforeConnectorGate=undefined;
+  assert.equal(jobs.length,staleCount);
+  assert.equal(chats.get(pilotPhone).messages.find(m=>m.id==="local:old-turn").status,"blocked-context");
+
 
 
 
