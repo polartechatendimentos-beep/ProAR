@@ -125,7 +125,19 @@ try{
  await dialog.getByRole("button",{name:"Resumo",exact:true}).click();
  console.log("AUDIT_OS_DETAIL_SCHEDULE_CONTRAST_PASS");
 
- await dialog.getByRole("button",{name:"Fechar",exact:true}).click();
+ // The date was edited intentionally; the workspace may require confirmation before leaving.
+ // Discard the synthetic draft only, never accept unrelated prompts.
+ const dismissEditedOrder=async prompt=>{
+   assert.equal(prompt.type(),"confirm");
+   assert.match(prompt.message(),/alterações não salvas nesta Ordem de Serviço/i);
+   await prompt.accept();
+ };
+ page.on("dialog",dismissEditedOrder);
+ try{
+   await dialog.getByRole("button",{name:"Fechar",exact:true}).click();
+   await dialog.waitFor({state:"hidden"});
+ }finally{page.off("dialog",dismissEditedOrder);}
+ assert.ok(!unexpectedMutations.includes("/api/state"),"Editar e descartar não pode persistir alterações");
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).waitFor({state:"visible"});
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).click();
  const create=page.getByRole("dialog",{name:"Cadastrar nova ordem de serviço"});
