@@ -120,6 +120,16 @@ try{
  await timeField.fill("1730");assert.equal(await timeField.inputValue(),"17:30");
  assert.equal(await timeField.getAttribute("aria-invalid"),null);
  console.log("AUDIT_OS_SCHEDULE_FORMAT_PASS");
+ for(const width of [320,360,390]){
+  await page.setViewportSize({width,height:844});
+  const tabs=create.locator(".os-create-tabs button");
+  const geometry=await tabs.evaluateAll(nodes=>nodes.map(node=>{const box=node.getBoundingClientRect(),label=node.querySelector(".os-tab-full");return {height:box.height,right:box.right,left:box.left,font:parseFloat(getComputedStyle(label).fontSize)};}));
+  assert.ok(geometry.length===5&&geometry.every(g=>g.height>=44&&g.font>=11&&g.left>=0&&g.right<=width+1),"Etapas da Nova OS devem permanecer legíveis: "+width);
+  const quickCreate=create.locator(".inline-create-link").first();
+  if(await quickCreate.isVisible())assert.ok(await quickCreate.evaluate(node=>node.getBoundingClientRect().height>=44&&parseFloat(getComputedStyle(node).fontSize)>=12));
+ }
+ await page.setViewportSize({width:1366,height:900});
+ console.log("AUDIT_OS_CREATE_MOBILE_READABILITY_PASS");
 
  await create.getByRole("button",{name:"Serviços e produtos",exact:true}).click();
  await create.getByRole("button",{name:"Selecionar serviços",exact:true}).click();

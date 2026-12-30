@@ -15,7 +15,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraAccountChanged=false, extraThreadFails=false;
+ let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraAccountChanged=false, extraThreadFails=false, mailConnected=false;
  const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
@@ -48,8 +48,15 @@ try{
    if(groupAsk===1){await new Promise(resolve=>setTimeout(resolve,13500));try{await route.fulfill({json:{groups:[]}});}catch{};return;}
    return route.fulfill({json:{groups:[{id:"fixture-group",name:"GRUPO FICTÍCIO"}]}});
   }
-  if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("accounts"))return route.fulfill({json:{accounts:[]}});
-  if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("watch"))return route.fulfill({json:{accounts:[],markers:[],inbox:{items:[],connected:0,unavailable:0,state:"ready"}}});
+  if(url.pathname==="/api/atendimento/webmail"){
+   const account={id:"abcdefabcdefabcdefabcdef",address:"teste@example.invalid",persistence:"saved"};
+   const accounts=mailConnected?[account]:[];
+   if(url.searchParams.has("accounts"))return route.fulfill({json:{accounts}});
+   if(url.searchParams.has("watch"))return route.fulfill({json:{accounts,markers:accounts.map(a=>({id:a.id,marker:"fixture"})),inbox:{items:[],connected:accounts.length,unavailable:0,state:"ready"}}});
+   if(url.searchParams.has("folders"))return route.fulfill({json:{folders:["inbox","sent","drafts","junk"]}});
+   if(url.searchParams.has("signature"))return route.fulfill({json:{signature:"Equipe fictícia"}});
+   return route.fulfill({json:{connected:mailConnected,accountId:mailConnected?account.id:undefined,accounts,folder:"inbox",validity:"42",messages:[],marker:"fixture",more:false}});
+  }
   if(url.pathname==="/api/atendimento/prospeccao/pesquisas"){
    const plan={id:"fixture-plan",name:"Pesquisa fictícia",segment:"Clínicas odontológicas",city:"Mirassol - SP",radius:60,limit:25,service:"PMOC",email:true,whatsapp:false,draft:"",leads:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:"fixture"};
    return route.fulfill({json:{revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]}});
@@ -272,6 +279,25 @@ try{
   await mail.getByRole("button",{name:"Ocultar senha",exact:true}).click();
   assert.equal(await pwd.getAttribute("type"),"password");
   console.log("AUDIT_WEBMAIL_FORM_PASS");
+  mailConnected=true;await mail.getByRole("button",{name:"Atualizar",exact:true}).click();
+  const newMail=mail.getByRole("button",{name:"Novo e-mail",exact:true});await newMail.waitFor();await newMail.click();
+  const editor=mail.getByRole("form",{name:"Novo e-mail",exact:true});
+  await editor.getByRole("textbox",{name:"Para",exact:true}).fill("destino@example.invalid");
+  await editor.getByRole("textbox",{name:"Assunto",exact:true}).fill("Rascunho fictício");
+  await editor.getByRole("textbox",{name:"Mensagem",exact:true}).fill("Texto fictício que não deve ser enviado.");
+  await page.getByRole("button",{name:"Ações no sistema",exact:true}).click();
+  await page.getByRole("button",{name:"E-mail",exact:true}).click();
+  await editor.waitFor();assert.equal(await editor.getByRole("textbox",{name:"Mensagem",exact:true}).inputValue(),"Texto fictício que não deve ser enviado.");
+  mailConnected=false;await mail.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await editor.getByText(/A conta original está indisponível/).waitFor();
+  assert.equal(await editor.getByRole("textbox",{name:"Assunto",exact:true}).inputValue(),"Rascunho fictício");
+  assert.equal(await editor.getByRole("textbox",{name:"Para",exact:true}).inputValue(),"destino@example.invalid");
+  assert.ok(await editor.getByRole("button",{name:"Enviar e-mail",exact:true}).isDisabled());
+  mailConnected=true;await mail.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await editor.getByText(/A conta original está indisponível/).waitFor({state:"hidden"});
+  assert.equal(await editor.getByRole("textbox",{name:"Mensagem",exact:true}).inputValue(),"Texto fictício que não deve ser enviado.");
+  page.once("dialog",dialog=>dialog.accept());await editor.getByRole("button",{name:"Fechar",exact:true}).click();
+  console.log("AUDIT_WEBMAIL_DRAFT_RECOVERY_PASS");
   await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
   const timeoutMessage=page.getByText("A consulta do funil demorou mais que o esperado. Tente novamente.",{exact:true});
   await timeoutMessage.waitFor({timeout:11000});
