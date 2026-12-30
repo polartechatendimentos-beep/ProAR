@@ -104,6 +104,27 @@ try{
  assert.ok(await dialog.locator(".os-workspace-header").isVisible());
  assert.ok(!unexpectedMutations.includes("/api/state"),"Fixture requested unexpected state mutation");
  console.log("OS_DESKTOP_LAYOUT_PASS=1366px");
+ await dialog.getByRole("button",{name:"Resumo",exact:true}).click();
+ const detailDate=dialog.getByLabel("Data",{exact:true}),detailTime=dialog.getByLabel("Hora",{exact:true});
+ assert.equal(await detailDate.inputValue(),"05/01/2027");
+ assert.equal(await detailTime.inputValue(),"13:00");
+ await detailDate.fill("31/02/2027");
+ assert.equal(await detailDate.getAttribute("aria-invalid"),"true");
+ assert.ok(await dialog.locator(".os-workspace-header").getByRole("button",{name:/Salvar/}).isDisabled());
+ await detailDate.fill("05/01/2027");
+ assert.notEqual(await detailDate.getAttribute("aria-invalid"),"true");
+ await dialog.getByRole("button",{name:"Financeiro",exact:true}).click();
+ for(const selector of [".os-finance-grid .highlight small",".os-finance-grid .highlight b"]){
+   const contrast=await dialog.locator(selector).first().evaluate(el=>{
+     const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
+     const l=s=>rgb(s).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+     const a=l(getComputedStyle(el).color),b=l(getComputedStyle(el.closest(".highlight")).backgroundColor);
+     return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+   });assert.ok(contrast>=4.5,selector+" contraste "+contrast);
+ }
+ await dialog.getByRole("button",{name:"Resumo",exact:true}).click();
+ console.log("AUDIT_OS_DETAIL_SCHEDULE_CONTRAST_PASS");
+
  await dialog.getByRole("button",{name:"Fechar",exact:true}).click();
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).waitFor({state:"visible"});
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).click();

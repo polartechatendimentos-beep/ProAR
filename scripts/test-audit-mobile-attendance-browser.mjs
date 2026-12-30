@@ -102,6 +102,9 @@ try{
   await page.goto(base+"/mobile");
   await page.getByRole("navigation",{name:"Navegação ProAR Mobile"}).getByRole("button",{name:"Agenda",exact:true}).click();
   const card=page.getByRole("button",{name:/Consultar #OS-TESTE-1/});
+  await card.waitFor();
+  assert.equal(await page.getByRole("textbox",{name:"Selecionar data",exact:true}).inputValue(),date.split("-").reverse().join("/"));
+  console.log("AUDIT_MOBILE_AGENDA_LOCALE_PASS");
   await card.waitFor();assert.match(await card.innerText(),/UBS FICTÍCIA.*Técnico fictício/s);
   assert.equal(await card.locator("[data-proar-field-state]").getAttribute("data-proar-tone"),"emerald");
   await page.getByRole("button",{name:"Semana",exact:true}).click();
