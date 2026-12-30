@@ -462,6 +462,8 @@ try{
   assert.equal(await queueStart.inputValue(),"");assert.equal(await queueEnd.inputValue(),"");
   await primaryInbox.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().waitFor();
   await primaryInbox.locator("summary").filter({hasText:"Mais filtros"}).first().click();
+  const threadMenu=page.getByRole("region",{name:"Conversa",exact:true}).locator("summary").filter({hasText:/^Mais ações/}).first();
+  await threadMenu.click();
   const threadFilters=page.getByRole("search",{name:"Busca nesta conversa"});
   await threadFilters.getByText("Filtrar por data ou anexo",{exact:true}).click();
   const threadStart=threadFilters.getByLabel("Conversa: De",{exact:true}),threadEnd=threadFilters.getByLabel("Conversa: Até",{exact:true});
@@ -470,6 +472,7 @@ try{
   await threadFilters.getByRole("button",{name:"Limpar filtros",exact:true}).click();
   assert.equal(await threadStart.inputValue(),"");assert.equal(await threadEnd.inputValue(),"");
   await threadFilters.getByText("Filtrar por data ou anexo",{exact:true}).click();
+  await threadMenu.click();
   console.log("AUDIT_ATTENDANCE_DATE_FILTERS_PASS");
 
   for(const width of [1280,1366]){
