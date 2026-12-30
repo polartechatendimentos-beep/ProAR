@@ -2203,3 +2203,17 @@
 .crmQuickFilters .crmReturnFilter{background:#503516;color:#fff1c2!important;border-color:#bb841d}
 .crmQuickFilters .crmReturnFilter[aria-pressed="true"]{background:#fbbf24!important;color:#1b1605!important;border-color:#fbbf24}
 @media(max-width:760px){.crmQuickFilters{grid-column:auto}.crmQuickFilters label{flex-basis:100%}.crmQuickFilters button,.crmQuickFilters select{min-height:44px}}
+
+/* Histórico de lembretes: ações sem sobreposição e leitura no tema escuro. */
+.workspace .reminderActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.workspace .reminderActions>button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 13px;border:1px solid #0369a1;border-radius:8px;background:#0369a1;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+.workspaceDark .reminderActions>button{background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important}
+.workspace .reminderActions>button:focus-visible{outline:2px solid #38bdf8;outline-offset:3px}
+.workspace .historyFilters{gap:10px}
+.workspace .historyFilters label{flex:1 1 190px;min-width:0;max-width:300px}
+.workspace .historyFilters input[aria-invalid=true]{border-color:#ef4444!important}
+@media(max-width:600px){
+ .workspace .reminderActions>button{flex:1 1 180px;min-height:44px}
+ .workspace .historyFilters label{flex:1 1 140px;max-width:none}
+ .workspace .historyFilters button{min-height:44px}
+}

@@ -7,7 +7,7 @@ const companyId="audit-3-fixture",date=new Date().toLocaleDateString("en-CA",{ti
 const example={client:"Prefeitura fictícia",unit:"UBS FICTÍCIA",customerHistoryGroup:"1",service:"Manutenção fictícia",tech:"Técnico fictício",date,time:"13:00",address:"Rua Fictícia 50",status:"Agendada",equipmentIds:[],checkInAt:"",fieldVersion:0,diagnosis:"",executedService:"",mobileChecklist:{},evidence:{before:false,after:false,signature:false}};
 const orders=[{...example,id:"#OS-TESTE-1"},{...example,id:"#OS-TESTE-2",unit:"GABINETE FICTÍCIO",time:"09:00"},{...example,id:"#OS-TESTE-3",customerHistoryGroup:"2",unit:"UNIDADE NÃO VINCULADA",time:"10:00"}];
 const auth={authenticated:true,companyId,username:"fixture",displayName:"Operador fictício",role:"Administrador",permissions:["*"]};
-const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
+const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[{status:"sent",recipient:"FIXTURE NOTURNO",createdAt:"2026-12-30T01:00:00Z"},{status:"sent",recipient:"FIXTURE DIURNO",createdAt:"2026-12-30T14:00:00Z"}],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
 const fixtureChat={companyId,channelId:"2",phone:"5511999990001",name:"CLIENTE FICTÍCIO",sector:"Geral",stage:"Em atendimento",assignee:"",revision:1,botPaused:true,optOut:false,requests:[],messages:[{id:"in-previous",direction:"in",text:"Dia anterior fictício",at:new Date(Date.now()-86400000).toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}},{id:"in-fictitious",direction:"in",text:"Mensagem fictícia sem envio",at:new Date().toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}}],updatedAt:new Date().toISOString()};
 const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),notice:"Fixture local",offlineAccessUntil:Date.now()+3600000};
 const browser=await chromium.launch({headless:true});
@@ -448,6 +448,27 @@ try{
   assert.equal(await primaryButtons.count(),3);
   for(const button of await primaryButtons.all()){await button.waitFor();await readable(button,7);}
   console.log("AUDIT_WHATSAPP_CONNECTION_CONTRAST_PASS");
+  await adminMenu.click();
+  await nav.getByRole("button",{name:"Lembretes",exact:true}).click();
+  await page.getByRole("heading",{name:"Histórico de mensagens e lembretes",exact:true}).waitFor();
+  const reminderDate=page.getByRole("textbox",{name:"Data",exact:true});
+  const warningsButton=page.getByRole("button",{name:"Ver problemas de envio",exact:true});
+  const unassignedButton=page.getByRole("button",{name:"Ver sem responsável",exact:true});
+  await readable(warningsButton,4.5);await readable(unassignedButton,4.5);
+  const warningRect=await warningsButton.boundingBox(),unassignedRect=await unassignedButton.boundingBox();
+  assert.ok(unassignedRect.x>=warningRect.x+warningRect.width+6||unassignedRect.y>=warningRect.y+warningRect.height+6,"Botões de lembretes sem respiro");
+  await reminderDate.fill("29122026");
+  assert.equal(await reminderDate.inputValue(),"29/12/2026");
+  await page.getByText("FIXTURE NOTURNO",{exact:true}).waitFor();
+  assert.equal(await page.getByText("FIXTURE DIURNO",{exact:true}).count(),0);
+  await reminderDate.fill("30122026");
+  await page.getByText("FIXTURE DIURNO",{exact:true}).waitFor();
+  assert.equal(await page.getByText("FIXTURE NOTURNO",{exact:true}).count(),0);
+  await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+  assert.equal(await reminderDate.inputValue(),"");
+  await page.getByText("FIXTURE NOTURNO",{exact:true}).waitFor();
+  console.log("AUDIT_REMINDERS_LOCAL_DAY_CONTRAST_PASS");
+
   await adminMenu.click();await accountsButton.click();
   const unified=page.getByRole("region",{name:"Fila unificada de WhatsApps",exact:true});
   const unifiedExtra=unified.getByRole("button",{name:/CLIENTE FICTÍCIO/});
