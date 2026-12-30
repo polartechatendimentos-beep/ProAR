@@ -27,6 +27,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [board,setBoard]=useState<Board|null>(null);
  const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
  const [error,setError]=useState("");
+ const [operationError,setOperationError]=useState("");
  const [status,setStatus]=useState("");
  const [busy,setBusy]=useState(false);
  const [sourceBusy,setSourceBusy]=useState("");
@@ -71,15 +72,17 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
 
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
+ const [readStale,setReadStale]=useState(false);
  const offset=offsets.at(-1)??0;
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const locked=useRef(false);
+ const sourceLocked=useRef(false);
  const readRequest=useRef<AbortController|null>(null);
  const writeRequest=useRef<AbortController|null>(null);
  const live=useRef(true);
  useEffect(()=>{live.current=true;return ()=>{live.current=false;writeRequest.current?.abort();};},[]);
  useEffect(()=>{
-  if(busy)return;
+  if(busy||sourceBusy)return;
   let active=true;
   async function read(){
    if(readRequest.current)return;
@@ -88,53 +91,71 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},8000);
    try{
     const response=await fetch("/api/atendimento/crm?offset="+String(offset),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:abort.signal});
-    const data=await response.json();
-    if(!active||abort.signal.aborted)return;
-    if(!response.ok){
-     if(response.status===401||response.status===403){setDenied(true);setBoard(null);setConfirmation(null);}
-     throw new Error(data.error||"Não foi possível carregar o funil.");
+    if(!active)return;
+    if(abort.signal.aborted){if(timedOut)throw new Error("Tempo esgotado.");return;}
+    if(response.status===401||response.status===403){
+     setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);
+     throw new Error("Seu acesso ao funil não pôde ser confirmado. Atualize o Atendimento.");
     }
-    if(data.companyId&&data.companyId!==companyId){setDenied(true);setBoard(null);setConfirmation(null);throw new Error("A empresa mudou. Atualize o Atendimento.");}
-    setDenied(false);setBoard(data);setError("");
-   }catch(err){if(active&&(timedOut||!abort.signal.aborted))setError(timedOut?"A consulta do funil demorou mais que o esperado. Tente novamente.":err instanceof Error?err.message:"O funil está indisponível.");}
+    const data=await response.json().catch(()=>null);
+    if(!active)return;
+    if(abort.signal.aborted){if(timedOut)throw new Error("Tempo esgotado.");return;}
+    if(!response.ok)throw new Error(typeof data?.error==="string"?data.error:"Não foi possível carregar o funil.");
+    if(data?.companyId!==companyId){setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);throw new Error("A empresa ou sessão não pôde ser confirmada. Atualize o Atendimento.");}
+    if(!Array.isArray(data.items)||!data.items.every((item:Item)=>item&&typeof item.key==="string"&&typeof item.phone==="string"&&typeof item.stage==="string")||!data.capabilities||!["draft","convert","source"].every(key=>typeof data.capabilities[key]==="boolean")||typeof data.hasMore!=="boolean"||!Number.isSafeInteger(data.nextOffset)||(data.hasMore&&data.nextOffset<=offset))throw new Error("A resposta do funil está incompleta. Tente novamente.");
+    setDenied(false);setReadStale(false);setBoard(data);setError("");
+    setConfirmation(previous=>{
+     if(!previous)return null;
+     const item=(data.items as Item[]).find(entry=>entry.key===previous.item.key&&entry.phone===previous.item.phone);
+     if(!item||item.originVerified===false||item.customerName!==previous.item.customerName||item.service!==previous.item.service||item.budgetId!==previous.item.budgetId||item.orderId!==previous.item.orderId)return null;
+     const stillAllowed=previous.action==="draft"?data.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true):data.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&Boolean(item.budgetId)&&!item.orderId;
+     return stillAllowed?{item,action:previous.action}:null;
+    });
+   }catch(err){if(active&&(timedOut||!abort.signal.aborted)){setReadStale(true);setConfirmation(null);setError(timedOut?"A consulta do funil demorou mais que o esperado. Tente novamente.":err instanceof Error?err.message:"O funil está indisponível.");}}
    finally{window.clearTimeout(timeout);if(readRequest.current===abort)readRequest.current=null;}
   }
   void read();
   const timer=window.setInterval(()=>{if(!document.hidden)void read();},20000);
   return ()=>{active=false;window.clearInterval(timer);readRequest.current?.abort();readRequest.current=null;};
- },[companyId,refresh,busy,offset]);
+ },[companyId,refresh,busy,sourceBusy,offset]);
 
  async function saveSource(item:Item,source:string){
-  if(!board?.capabilities.source||source===item.source||sourceBusy)return;
-  setSourceBusy(item.key);setError("");setStatus("");
+  if(!board?.capabilities.source||denied||readStale||busy||locked.current||sourceLocked.current||source===item.source)return;
+  sourceLocked.current=true;setSourceBusy(item.key);setOperationError("");setStatus("");
+  const abort=new AbortController();writeRequest.current=abort;
+  let timedOut=false;const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},12000);
   try{
-   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action:"source",phone:item.phone,source})});
-   const data=await response.json();
-   if(!response.ok||data.saved!==true)throw new Error(data.error||"Não foi possível salvar a origem.");
-   setStatus("Origem do contato salva.");setRefresh(v=>v+1);
-  }catch(err){setError(err instanceof Error?err.message:"Não foi possível salvar a origem.");}
-  finally{setSourceBusy("");}
+   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action:"source",phone:item.phone,source}),signal:abort.signal});
+   if(!live.current||abort.signal.aborted)return;
+   if(response.status===401||response.status===403){setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);throw new Error("Seu acesso foi alterado. Atualize o Atendimento.");}
+   const data=await response.json().catch(()=>null);
+   if(!live.current||abort.signal.aborted)return;
+   if(!response.ok||data?.saved!==true)throw new Error(data?.error||"Não foi possível confirmar a origem.");
+   setStatus("Origem do contato salva.");
+  }catch(err){if(live.current&&!abort.signal.aborted)setOperationError(err instanceof Error?err.message:"Não foi possível confirmar a origem.");}
+  finally{window.clearTimeout(timeout);if(writeRequest.current===abort)writeRequest.current=null;sourceLocked.current=false;if(live.current){if(timedOut)setOperationError("Não foi possível confirmar a alteração da origem. Confira o registro atualizado antes de repetir.");setReadStale(true);setConfirmation(null);setSourceBusy("");setRefresh(v=>v+1);}}
  }
 
  async function commit(){
-  if(!confirmation||locked.current)return;
+  if(!confirmation||locked.current||sourceLocked.current||denied||readStale||busy||sourceBusy)return;
   const {item,action}=confirmation;
   const abort=new AbortController();writeRequest.current=abort;
-  locked.current=true;setBusy(true);setError("");setStatus("");
+  locked.current=true;setBusy(true);setOperationError("");setStatus("");
+  let timedOut=false;const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},12000);
   try{
    const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action==="convert"?{budgetId:item.budgetId}:{})}),signal:abort.signal});
-   const data=await response.json();
    if(!live.current||abort.signal.aborted)return;
-   if(!response.ok||data.saved!==true){
-    if(response.status===401||response.status===403){setDenied(true);setBoard(null);setConfirmation(null);}
-    throw new Error(data.error||"O banco não confirmou a alteração. Atualize o funil antes de repetir.");
-   }
+   if(response.status===401||response.status===403){setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);throw new Error("Seu acesso foi alterado. Atualize o Atendimento.");}
+   const data=await response.json().catch(()=>null);
+   if(!live.current||abort.signal.aborted)return;
+   if(!response.ok||data?.saved!==true)throw new Error(data?.error||"Alteração não confirmada. Atualize o funil antes de repetir.");
    setStatus(data.message||(action==="draft"?"Orçamento em rascunho salvo, sem envio ao cliente.":"OS aberta, sem agendamento ou cobrança."));
    setConfirmation(null);
-  }catch(err){if(live.current&&!abort.signal.aborted)setError(err instanceof Error?err.message:"Alteração não confirmada.");}
-  finally{if(live.current&&!abort.signal.aborted){setBusy(false);setRefresh(v=>v+1);}locked.current=false;}
+  }catch(err){if(live.current&&!abort.signal.aborted)setOperationError(err instanceof Error?err.message:"Alteração não confirmada.");}
+  finally{window.clearTimeout(timeout);if(writeRequest.current===abort)writeRequest.current=null;locked.current=false;if(live.current){if(timedOut)setOperationError("A alteração não foi confirmada a tempo. Confira se o orçamento ou a OS já existe antes de repetir.");setReadStale(true);setConfirmation(null);setBusy(false);setRefresh(v=>v+1);}}
  }
 
+ const writeBlocked=denied||readStale||busy||Boolean(sourceBusy);
  const allItems=board?.items??[];
  const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
@@ -165,7 +186,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  return <section className={styles.crmPanel}>
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Atualizar funil</button></header>
-  {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{status&&<p role="status">{status}</p>}
+  {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{operationError&&<div role="alert" className={styles.crmReadError}><span>{operationError}</span><button type="button" onClick={()=>setOperationError("")}>Fechar aviso</button></div>}{status&&<p role="status">{status}</p>}{readStale&&board&&!denied&&<p role="status" className={styles.crmReadError}>Exibindo a última consulta confirmada. Atualize o funil para voltar a alterar os registros.</p>}
   {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
@@ -272,7 +293,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
      {item.service&&<small>{item.service}</small>}
      {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
      {board.capabilities.source&&<label className={styles.crmSource}>Origem
-      <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
+      <select value={item.source||"WhatsApp"} disabled={writeBlocked||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
        {leadSources.map(source=><option key={source}>{source}</option>)}
       </select>
      </label>}
@@ -286,8 +307,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
      <div className={styles.crmCardActions}>
       <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
       {recoveryKeys.has(item.key)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
-      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
-      {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
+      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" disabled={writeBlocked} onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
+      {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" disabled={writeBlocked} onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
      </div>
     </article>)}
    </section>)}
@@ -297,7 +318,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
    <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
    <p>{confirmation.action==="draft"?"Salvar sem preço definido. Revise itens e valores em Orçamentos antes de enviar ao cliente.":"A OS ficará aberta e vinculada ao orçamento. Nenhum horário, cobrança ou envio será criado."}</p>
-   <button type="button" disabled={busy} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
+   <button type="button" disabled={writeBlocked} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
    <button type="button" disabled={busy} onClick={()=>setConfirmation(null)}>Cancelar</button>
   </section>}
  </section>;

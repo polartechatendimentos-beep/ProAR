@@ -15,7 +15,8 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false;
+ let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraThreadFails=false;
+ const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -35,9 +36,11 @@ try{
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
-   if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
-   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
-   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   if(url.searchParams.has("connection"))return extraConnectionFails?route.fulfill({status:503,json:{error:"Fixture: conexão indisponível"}}):route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
+   if(url.searchParams.has("phone"))return extraThreadFails?route.fulfill({status:503,json:{error:"Fixture: conversa indisponível"}}):route.fulfill({json:{chat:url.searchParams.get("phone")===olderChat.phone?olderChat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
+   if(extraQueueFails)return route.fulfill({status:503,json:{error:"Fixture: fila indisponível"}});
+   const offset=Number(url.searchParams.get("offset")||0);
+   return route.fulfill({json:{items:offset===0?[fixtureChat]:[olderChat],hasMore:offset===0,nextOffset:offset===0?50:51,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -58,7 +61,10 @@ try{
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   if(crmMode==="unavailable")return route.fulfill({status:503,json:{error:"Fila comercial indisponível."}});
+   if(crmMode==="denied")return route.fulfill({status:403,contentType:"text/html",body:"Sessão expirada"});
+   if(crmMode==="invalid")return route.fulfill({json:{companyId,items:null,capabilities:{draft:true,convert:true,source:true},hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{companyId,reportAllowed:false,items:crmMode==="record"?[{key:"fixture-crm",phone:"5511999990088",customerName:"CLIENTE CRM FICTÍCIO",service:"Instalação",stage:"qualified",source:"Site",originVerified:true,canDraft:true}]:[],capabilities:{draft:crmMode==="record",convert:false,source:crmMode==="record"},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -204,6 +210,29 @@ try{
   assert.equal(await department.getByRole("option",{name:"Comercial",exact:true}).count(),0);
   console.log("AUDIT_ATTENDANCE_SECTOR_PASS");
   console.log("AUDIT_ATTENDANCE_PARITY_PASS");
+  await extraQueue.getByRole("button",{name:"Carregar mais",exact:true}).click();
+  const older=extraQueue.getByRole("button",{name:/CONTATO ANTIGO FICTÍCIO/});
+  await older.waitFor({state:"visible"});
+  const extraRegion=page.getByRole("region",{name:"WhatsApp 2",exact:true});
+  await extraRegion.getByText("Conta e conexão",{exact:true}).click();
+  const refreshExtra=extraRegion.getByRole("button",{name:"Atualizar",exact:true});
+  await composer.fill("Rascunho para recuperação fictícia");assert.ok(await send.isEnabled());
+  extraConnectionFails=true;await refreshExtra.click();
+  await extraRegion.getByText("Não foi possível confirmar a conexão. Envio desabilitado.",{exact:true}).waitFor();
+  assert.ok(await older.isVisible());assert.ok(await send.isDisabled());
+  extraConnectionFails=false;extraQueueFails=true;await refreshExtra.click();
+  const queueAlert=extraQueue.getByRole("alert").filter({hasText:"Não foi possível consultar esta fila."});
+  await queueAlert.waitFor();
+  assert.equal(await older.count(),0);
+  extraQueueFails=false;await queueAlert.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await older.waitFor({state:"visible"});
+  await composer.waitFor({state:"visible"});assert.equal(await composer.inputValue(),"Rascunho para recuperação fictícia");
+  extraThreadFails=true;await older.click();
+  const threadAlert=extraRegion.getByRole("alert").filter({hasText:"Conversa indisponível"});
+  await threadAlert.waitFor();
+  extraThreadFails=false;await threadAlert.getByRole("button",{name:"Tentar novamente",exact:true}).click();
+  await composer.waitFor({state:"visible"});
+  console.log("AUDIT_ADDITIONAL_INBOX_RECOVERY_PASS");
   await page.getByRole("button",{name:"Grupos",exact:true}).click();
   const groupPanel=page.getByRole("region",{name:"Grupos de WhatsApp",exact:true});
   await groupPanel.getByText("A consulta dos grupos demorou mais que o esperado.",{exact:true}).waitFor({timeout:17000});
@@ -237,6 +266,30 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
+  crmMode="record";
+  const refreshCrm=page.getByRole("button",{name:"Atualizar funil",exact:true});
+  await refreshCrm.click();
+  const crmCard=page.getByRole("article").filter({hasText:"CLIENTE CRM FICTÍCIO"});
+  const draftCrm=crmCard.getByRole("button",{name:"Criar rascunho",exact:true});
+  await draftCrm.waitFor();assert.equal(await draftCrm.isEnabled(),true);
+  await draftCrm.click();await page.getByRole("region",{name:"Conferir ação do CRM"}).waitFor();
+  crmMode="unavailable";await refreshCrm.click();
+  await page.getByText(/Exibindo a última consulta confirmada/).waitFor();
+  assert.equal(await draftCrm.isDisabled(),true);
+  assert.equal(await crmCard.getByRole("combobox",{name:"Origem"}).isDisabled(),true);
+  assert.equal(await page.getByRole("region",{name:"Conferir ação do CRM"}).count(),0);
+  crmMode="invalid";await refreshCrm.click();
+  await page.getByText("A resposta do funil está incompleta. Tente novamente.",{exact:true}).waitFor();
+  assert.equal(await draftCrm.isDisabled(),true);
+  crmMode="record";await refreshCrm.click();
+  await page.getByText(/Exibindo a última consulta confirmada/).waitFor({state:"hidden"});
+  assert.equal(await draftCrm.isEnabled(),true);
+  crmMode="denied";await refreshCrm.click();
+  await page.getByText(/Seu acesso ao funil não pôde ser confirmado/).waitFor();
+  assert.equal(await crmCard.count(),0);
+  crmMode="record";await refreshCrm.click();await crmCard.waitFor();
+  assert.equal(await draftCrm.isEnabled(),true);
+  console.log("AUDIT_CRM_STALE_ACCESS_RECOVERY_PASS");
   principalFixture=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
