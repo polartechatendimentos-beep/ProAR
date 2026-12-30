@@ -13,6 +13,7 @@ import {journeyPreview,type JourneyKind} from "../../lib/chatdesk-journey-previe
 import {filterJourneyCandidates} from "../../lib/chatdesk-journey-conditions";
 import {journeyPlan} from "../../lib/chatdesk-journey-plan";
 import {journeyPreferences} from "../../lib/chatdesk-journey-preferences";
+import {boundedCrmSearch,matchesCrmPipelineFilter,summarizeCrmItems} from "../../lib/chatdesk-crm-pipeline-summary";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;lossEvidence?:{kind:"staff"|"client";label:string}};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -36,6 +37,9 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [recoveryOnly,setRecoveryOnly]=useState(false);
  const [pipelineSummary,setPipelineSummary]=useState<{scope:{channel:"principal";accountNumber:string|null};summary:{total:number;active:number;sent:number;completed:number;valueCents:number;complete:boolean;visibleChats:number}}|null>(null);
  const [summaryState,setSummaryState]=useState<"loading"|"ready"|"unavailable">("loading");
+ const [summaryKey,setSummaryKey]=useState("");
+ const effectiveSearch=boundedCrmSearch(search);
+ const requestedSummaryKey=JSON.stringify([companyId,effectiveSearch,sourceFilter,recoveryOnly]);
  const [hygieneDays,setHygieneDays]=useState(180);
  const [inactiveDays,setInactiveDays]=useState(365);
  const [journey,setJourney]=useState<JourneyKind|"all">("all");
@@ -52,7 +56,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>{
   let active=true,controller:AbortController|null=null;
-  const query=new URLSearchParams({report:"pipeline",search,source:sourceFilter,recovery:recoveryOnly?"1":"0"});
+  const query=new URLSearchParams({report:"pipeline",search:effectiveSearch,source:sourceFilter,recovery:recoveryOnly?"1":"0"});
   async function load(){
    if(controller)return;controller=new AbortController();
    const timeout=window.setTimeout(()=>controller?.abort(),8000);
@@ -60,15 +64,15 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     const response=await fetch("/api/atendimento/crm?"+query.toString(),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal});
     const data=await response.json();
     if(!response.ok||data.companyId!==companyId||data.scope?.channel!=="principal"||typeof data.summary?.complete!=="boolean"||![data.summary.total,data.summary.active,data.summary.sent,data.summary.completed,data.summary.valueCents,data.summary.visibleChats].every(Number.isFinite))throw new Error("Indicadores indisponíveis.");
-    if(active){setPipelineSummary(data);setSummaryState("ready");}
-   }catch{if(active){setPipelineSummary(null);setSummaryState("unavailable");}}
+    if(active){setPipelineSummary(data);setSummaryKey(requestedSummaryKey);setSummaryState("ready");}
+   }catch{if(active){setPipelineSummary(null);setSummaryKey(requestedSummaryKey);setSummaryState("unavailable");}}
    finally{window.clearTimeout(timeout);controller=null;}
   }
-  setPipelineSummary(null);setSummaryState("loading");
+  setPipelineSummary(null);setSummaryKey(requestedSummaryKey);setSummaryState("loading");
   const initial=window.setTimeout(()=>void load(),350);
   const timer=window.setInterval(()=>{if(!document.hidden)void load();},60000);
   return()=>{active=false;window.clearTimeout(initial);window.clearInterval(timer);controller?.abort();};
- },[companyId,search,sourceFilter,recoveryOnly,refresh]);
+ },[companyId,effectiveSearch,sourceFilter,recoveryOnly,refresh,requestedSummaryKey]);
 
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -157,7 +161,6 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
 
  const writeBlocked=denied||readStale||busy||Boolean(sourceBusy);
  const allItems=board?.items??[];
- const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
  const loyaltyItems=loyaltyReview(allItems);
  const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
@@ -170,13 +173,13 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const journeySources=[...new Set(allItems.map(item=>item.source).filter((source):source is string=>Boolean(source)))].sort();
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
- const visibleItems=allItems.filter(item=>(!recoveryOnly||recoveryKeys.has(item.key))&&(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
+ const visibleItems=allItems.filter(item=>matchesCrmPipelineFilter(item,{search:effectiveSearch,source:sourceFilter,recoveryOnly}));
+ const confirmedSummary=summaryKey===requestedSummaryKey?pipelineSummary:null;
+ const effectiveSummaryState=summaryKey===requestedSummaryKey?summaryState:"loading";
  const actual=[...new Set(visibleItems.map(displayStage))];
  const stages=[...knownStages.filter(stage=>actual.includes(stage)),...actual.filter(stage=>!knownStages.includes(stage))];
- const activeCount=visibleItems.filter(item=>!["completed","invoiced","paid","closed"].includes(displayStage(item))).length;
- const quoteValue=visibleItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
- const sentCount=visibleItems.filter(item=>["sent","approved"].includes(displayStage(item))).length;
- const completedCount=visibleItems.filter(item=>["completed","invoiced","paid"].includes(displayStage(item))).length;
+ const currentPageSummary=summarizeCrmItems(visibleItems);
+ const activeCount=currentPageSummary.active,quoteValue=currentPageSummary.valueCents/100,sentCount=currentPageSummary.sent,completedCount=currentPageSummary.completed;
  const sourceSummary=leadSources.map(source=>{
   const opportunities=visibleItems.filter(item=>(item.source||"WhatsApp")===source);
   const converted=opportunities.filter(item=>Boolean(item.orderId)).length;
@@ -191,12 +194,12 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&!denied&&<>
-  <p role="status">{summaryState==="loading"?"Consultando indicadores além da página atual…":summaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página; use Atualizar funil para tentar novamente.":pipelineSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {pipelineSummary?.scope.accountNumber? "WhatsApp final "+pipelineSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
-  <div className={styles.crmInsights} aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
-   <article><small>REGISTROS DO FUNIL</small><strong>{pipelineSummary?.summary.total??visibleItems.length}</strong><span>{pipelineSummary?.summary.active??activeCount} em andamento</span></article>
-   <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{pipelineSummary?.summary.sent??sentCount}</strong><span>enviados ou aprovados</span></article>
-   <article><small>VALOR DOS REGISTROS</small><strong>{money(pipelineSummary?pipelineSummary.summary.valueCents/100:quoteValue)}</strong><span>{pipelineSummary?"valores registrados no recorte consultado":"valores registrados nesta página"}</span></article>
-   <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{pipelineSummary?.summary.completed??completedCount}</strong><span>{pipelineSummary?"no recorte consultado":"nesta página do funil"}</span></article>
+  <p role="status">{effectiveSummaryState==="loading"?"Consultando indicadores além da página atual…":effectiveSummaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página; use Atualizar funil para tentar novamente.":confirmedSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {confirmedSummary?.scope.accountNumber? "WhatsApp final "+confirmedSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
+  <div className={styles.crmInsights} aria-label={confirmedSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
+   <article><small>REGISTROS DO FUNIL</small><strong>{confirmedSummary?.summary.total??visibleItems.length}</strong><span>{confirmedSummary?.summary.active??activeCount} em andamento</span></article>
+   <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{confirmedSummary?.summary.sent??sentCount}</strong><span>enviados ou aprovados</span></article>
+   <article><small>VALOR DOS REGISTROS</small><strong>{money(confirmedSummary?confirmedSummary.summary.valueCents/100:quoteValue)}</strong><span>{confirmedSummary?"valores registrados no recorte consultado":"valores registrados nesta página"}</span></article>
+   <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{confirmedSummary?.summary.completed??completedCount}</strong><span>{confirmedSummary?"no recorte consultado":"nesta página do funil"}</span></article>
   </div></>}
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="jornadas"}>
@@ -274,9 +277,9 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&<div className={styles.crmFilters}>
-   <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
+   <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} maxLength={120} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
-   <span>Os cartões são paginados; os indicadores consultam os mesmos filtros além desta página quando disponíveis.</span>{recoveryOnly&&<button type="button" onClick={()=>setRecoveryOnly(false)}>Limpar filtro de recuperação</button>}
+   <span aria-live="polite">{visibleItems.length} de {allItems.length} oportunidades nesta página. Os indicadores consultam os mesmos filtros além desta página quando disponíveis.</span>{(search||sourceFilter!=="Todas"||recoveryOnly)&&<button type="button" onClick={()=>{setSearch("");setSourceFilter("Todas");setRecoveryOnly(false);}}>Limpar filtros</button>}
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
   {board&&allItems.length===0&&<p>Nenhum registro do funil nesta página do canal integrado. Isso não significa ausência de conversas nos demais números de WhatsApp.</p>}

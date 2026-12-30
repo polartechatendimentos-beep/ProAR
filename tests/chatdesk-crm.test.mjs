@@ -5,7 +5,7 @@ import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {parseCrmAction,prepareCrmAction,crmItemsForChat,createCrmProjection,confirmedCrmAction,canWriteCrmChat,CrmError} from "../lib/chatdesk-crm.ts";
 import {grantMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
-import {scanCrmPipeline} from "../lib/chatdesk-crm-pipeline-summary.ts";
+import {boundedCrmSearch,scanCrmPipeline} from "../lib/chatdesk-crm-pipeline-summary.ts";
 import {crmConversationOrigin} from "../lib/proar-crm-evidence.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
@@ -64,7 +64,7 @@ test("CRM route denies forged origins or missing ERP/chat rights and reconciles 
  const actor={username:"qa",admin:false,canWrite:true,sectors:["Comercial"],writeSectors:["Comercial"]};
  let access={companyId:chat.companyId,actor,session:{role:"Atendente",username:"qa",companyId:chat.companyId}},activeChat=chat,state=clean(),writes=0;
  let pending=0,release,queueReads=[];const barrier=new Promise(resolve=>{release=resolve;});
- const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,createCrmProjection,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,scanCrmPipeline,
+ const deps={NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},chatAccess:()=>access,canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,createCrmProjection,confirmedCrmAction,CrmError,canReadChat,stateSaveOutcome,scanCrmPipeline,boundedCrmSearch,
   hasPermission:()=>true,assertActiveWhatsAppCompany:async()=>{},crmConversationOrigin,evolutionConnection:async()=>({config:{instance:"fixture"}}),verifiedWhatsAppOrigin:async()=>origin,readChat:async()=>activeChat,listFullVisibleChats:async(_company,_actor,offset,size)=>{queueReads.push([offset,size]);return {items:[chat],hasMore:true,nextOffset:size}},
   getState:async()=>Response.json({state,canonicalCompanyId:chat.companyId}),
   putState:async request=>{

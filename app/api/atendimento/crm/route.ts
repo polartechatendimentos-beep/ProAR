@@ -12,7 +12,7 @@ import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-c
 import {sellerCommercialReport} from "@/lib/seller-commercial-report";
 import {agendaToday,validAgendaDate} from "@/lib/agenda-calendar";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
-import {scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
+import {boundedCrmSearch,scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 type Access=NonNullable<ReturnType<typeof chatAccess>>;
@@ -57,7 +57,7 @@ export async function GET(request:NextRequest){
    return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
   }
   if(request.nextUrl.searchParams.get("report")==="pipeline"){
-   const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";
+   const search=boundedCrmSearch(request.nextUrl.searchParams.get("search")||""),source=request.nextUrl.searchParams.get("source")||"Todas";
    if(!["Todas","WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))return reply({error:"Origem inválida."},400);
    await assertActiveWhatsAppCompany(access.companyId);
    // Same limit of 100 raw authorized records, fetched once instead of four serial pages.

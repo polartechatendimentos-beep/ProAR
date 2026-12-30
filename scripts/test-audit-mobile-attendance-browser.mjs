@@ -57,7 +57,9 @@ try{
   if(url.pathname==="/api/atendimento/crm"){
    if(url.searchParams.get("report")==="pipeline"){
     const filtered=url.searchParams.get("source")==="Site";
-    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:{total:filtered?3:43,active:filtered?2:35,sent:1,completed:1,valueCents:123456,complete:!filtered,visibleChats:41}}});
+    const searched=url.searchParams.get("search")||"";
+    const match=searched==="cliente crm ficticio"||searched==="(11) 99999-0088";
+    return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:{total:searched?(match?1:0):filtered?3:43,active:searched?(match?1:0):filtered?2:35,sent:searched?0:1,completed:searched?0:1,valueCents:searched?0:123456,complete:!filtered,visibleChats:41}}});
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
@@ -290,6 +292,18 @@ try{
   crmMode="record";await refreshCrm.click();await crmCard.waitFor();
   assert.equal(await draftCrm.isEnabled(),true);
   console.log("AUDIT_CRM_STALE_ACCESS_RECOVERY_PASS");
+  const searchCrm=page.getByRole("textbox",{name:"Buscar nesta página"});
+  for(const term of ["cliente crm ficticio","(11) 99999-0088"]){
+   await searchCrm.fill(term);await crmCard.waitFor();
+   await page.getByText(/1 de 1 oportunidades nesta página/).waitFor();
+   await metrics.waitFor();assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+1/);
+  }
+  await searchCrm.fill("outro cliente");
+  await page.getByText(/Nenhuma oportunidade corresponde aos filtros/).waitFor();
+  await metrics.waitFor();assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+0/);
+  await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+  await crmCard.waitFor();assert.equal(await searchCrm.inputValue(),"");
+  console.log("AUDIT_CRM_SEARCH_PARITY_PASS");
   principalFixture=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
