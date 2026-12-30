@@ -48,7 +48,7 @@ export async function GET(request:NextRequest,context:Context){
       const state=await extraConnectionState(config);
       const origin=state.state==="open"?await verifiedWhatsAppOrigin(config,channel):null;
       const review=access.actor.admin?await unresolvedMessageSummary(access.companyId,channel).catch(()=>null):undefined;
-      return reply({configured:true,...state,accountNumber:origin?.accountNumber,review});
+      return reply({configured:true,...state,accountNumber:origin?.accountNumber,verifiedInstance:origin?.accountNumber?origin.instance:undefined,review});
     }
     const phone=request.nextUrl.searchParams.get("phone");
     if(phone){

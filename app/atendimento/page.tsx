@@ -1,8 +1,10 @@
 "use client";
 import {displayChatContactName} from "@/lib/chatdesk-directory-name";
+import {readPrincipalWindow,PrincipalQueueAccessError,PrincipalQueueScopeChanged} from "@/lib/chatdesk-principal-window";
 
 import {inferFeedbackTone} from "@/lib/ui-feedback";
 import {messageVisualKind,messageVisualLabel} from "@/lib/chatdesk-message-visual";
+import {inboxDeliveryLabel as deliveryLabel,inboxStatusLabel as statusLabel,normalizeInboxSearch as normalizeSearch} from "@/lib/chatdesk-inbox-presentation";
 import { Mail, Plus, PanelRight, Clock3, UsersRound, CalendarDays, ListFilter, Zap, Tag, History, MousePointer2, ArrowRightLeft, Flag, Check } from "lucide-react";
 import {resolveWhatsAppDefault} from "@/lib/whatsapp-default-inbox";
 import type {ExtraDraftStore} from "@/lib/chatdesk-extra-drafts";
@@ -89,7 +91,6 @@ function inboxStamp(value:string) {
  return inboxDay.format(date)===inboxDay.format(new Date())&&Math.abs(Date.now()-date.getTime())<86400000?inboxClock.format(date):inboxDay.format(date);
 }
 const initials = (name: string) => name.split(" ").filter(Boolean).slice(0, 2).map(word => word[0]).join("").toUpperCase();
-const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 function ContactAvatar({ name, stableKey }: { name: string; stableKey: string }) {
   const avatar = attendanceAvatar(name, stableKey);
   return <span className={styles.contactAvatar} data-hue={avatar.hue} aria-hidden="true">{avatar.initials}</span>;
@@ -101,9 +102,6 @@ const threadDate = (at: string, formatter: Intl.DateTimeFormat) => {
   const value = new Date(at);
   return Number.isFinite(value.getTime()) ? formatter.format(value) : "";
 };
-const deliveryLabel = (value?: string) => value === "delivered" ? "Entrega confirmada pelo WhatsApp"
-  : value === "read" ? "Lida no WhatsApp" : value === "failed" ? "Falha informada pelo WhatsApp" : "";
-const statusLabel = (value?: string) => value === "accepted" ? "Enviada ao WhatsApp; entrega não confirmada" : value === "processing" ? "Em processamento" : value === "blocked-optout" ? "Bloqueado por pedido do cliente" : value === "disconnected" ? "Desconectado; confira antes de reenviar" : value ? "Sem confirmação; conferir" : "";
 export default function Atendimento() {
   const [tab, setTab] = useState<typeof tabs[number]>("Atendimentos");
   const [physicalInbox,setPhysicalInbox]=useState(false);
@@ -225,6 +223,7 @@ export default function Atendimento() {
   const [historyDate, setHistoryDate] = useState("");
   const [consentReason, setConsentReason] = useState("");
   const queueScope = useRef("");
+  const queueWindow = useRef(0);
   const viewGeneration = useRef(0);
   const queueRequest = useRef(0);
   const chatRequest = useRef(0);
@@ -312,6 +311,7 @@ export default function Atendimento() {
   const requestHeaders = useCallback((): Record<string, string> => companyId ? { "X-Proar-Company-ID": companyId } : {}, [companyId]);
   const resetQueueView = useCallback(() => {
     viewGeneration.current++;
+    queueWindow.current=0;
     queuePosition.current = {panel:0, viewport:0};
     queueFocusRequested.current = false;
     selection.current=""; pending.current=null;
@@ -324,49 +324,58 @@ export default function Atendimento() {
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
+    queueWindow.current=Math.max(queueWindow.current,offset);
     queueInFlight.current++;
+    const headers=requestHeaders();
     try {
-      const response = await fetch(`/api/atendimento?offset=${offset}`, { cache: "no-store", headers: requestHeaders() });
-      if (run!==queueRequest.current) return;
-      if (response.status===401 || response.status===403) {
-        const denied=response.status===403;
-        const error=denied?await response.json().catch(()=>null) as {error?:string}|null:null;
-        if (run!==queueRequest.current) return;
-        queueScope.current="";
+      const result=await readPrincipalWindow(async position=>{
+        const response=await fetch(`/api/atendimento?offset=${position}`,{cache:"no-store",headers,signal:AbortSignal.timeout(8000)});
+        if(run!==queueRequest.current)throw Error("Consulta substituída.");
+        if(response.status===401||response.status===403){
+          const denied=await response.json().catch(()=>null) as {error?:string}|null;
+          throw new PrincipalQueueAccessError(response.status,denied?.error||"Acesso à Central não confirmado.");
+        }
+        const data:Queue&{error?:string}=await response.json();
+        if(!response.ok)throw Error(data.error||"Central indisponível.");
+        return data;
+      },queueWindow.current,queueScope.current);
+      if(run!==queueRequest.current)return;
+      const {data,scope,throughOffset}=result;
+      const switched=Boolean(queueScope.current&&queueScope.current!==scope);
+      if(switched){
         resetQueueView();
-        setLoadError(denied?(error?.error || "Este perfil não tem acesso à central de atendimento da empresa."):"");
-        setSignedOut(!denied);
-        setAccessDenied(denied);
-        return;
+        if(new URLSearchParams(window.location.hash.slice(1)).has("contato"))window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
       }
-      const data: Queue & { error?: string } = await response.json();
-      if (run!==queueRequest.current) return;
-      if (!response.ok) throw new Error(data.error || "Central indisponível.");
-      const nextScope=JSON.stringify([data.companyId,data.actor.username,data.actor.admin]);
-      const switched=Boolean(queueScope.current && queueScope.current!==nextScope);
-      if (switched) {
-        resetQueueView();
-        if(new URLSearchParams(window.location.hash.slice(1)).has("contato")) window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);
-      }
-      queueScope.current=nextScope;
-      setSignedOut(false); setAccessDenied(false);
-      setQueue(previous => {
-        if (switched || !previous) return data;
-        const cached = new Map(previous.items.map(item=>[item.phone,item]));
-        const fresh = data.items.map(item => {
-          const old = cached.get(item.phone);
-          return old && old.sector === item.sector && old.revision > item.revision ? old : item;
-        });
-        return {...data,items:offset ? [...new Map([...previous.items,...fresh].map(item=>[item.phone,item])).values()] : fresh};
+      queueScope.current=scope;queueWindow.current=throughOffset;
+      setSignedOut(false);setAccessDenied(false);
+      setQueue(previous=>{
+        if(switched||!previous)return data;
+        const cached=new Map(previous.items.map(item=>[item.phone,item]));
+        return {...data,items:data.items.map(item=>{
+          const old=cached.get(item.phone);
+          // Preserve an optimistic revision only for a row still returned by the authorized server.
+          return old&&old.sector===item.sector&&old.revision>item.revision?old:item;
+        })};
       });
-      setSettings(previous => previous || data.settings);
+      setSettings(previous=>previous||data.settings);
       setQueueClock(Date.now());
       setLoadError("");
-    } catch (error) {
-      if (run===queueRequest.current) setLoadError(error instanceof Error ? error.message : "Falha ao carregar.");
-    } finally {
+    }catch(error){
+      if(run!==queueRequest.current)return;
+      if(error instanceof PrincipalQueueAccessError||error instanceof PrincipalQueueScopeChanged){
+        queueScope.current="";resetQueueView();
+        if(error instanceof PrincipalQueueAccessError){
+          const denied=error.status===403;
+          setSignedOut(!denied);setAccessDenied(denied);setLoadError(denied?error.message:"");
+        }else{
+          setSignedOut(false);setAccessDenied(false);setLoadError(error.message);
+        }
+      }else{
+        setLoadError("Não foi possível atualizar a fila. Confira a conexão e tente novamente.");
+      }
+    }finally{
       queueInFlight.current--;
-      if (run===queueRequest.current) setLoading(false);
+      if(run===queueRequest.current)setLoading(false);
     }
   }, [requestHeaders,resetQueueView,setSettings]);
   const loadChat = useCallback(async (phone: string) => {
@@ -375,7 +384,7 @@ export default function Atendimento() {
     const run=++chatRequest.current;
     chatInFlight.current++;
     try {
-      const response = await fetch(`/api/atendimento?phone=${encodeURIComponent(phone)}`, { cache: "no-store", headers: requestHeaders() });
+      const response = await fetch(`/api/atendimento?phone=${encodeURIComponent(phone)}`, { cache: "no-store", headers: requestHeaders(),signal:AbortSignal.timeout(8000) });
       if ([401,403,404].includes(response.status)) {
         if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) {
           setChat(null);
@@ -386,7 +395,7 @@ export default function Atendimento() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Atendimento indisponível.");
       if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) setChat(previous => previous?.phone === phone && previous.revision > data.chat.revision ? previous : data.chat);
-    } catch (error) { if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) { setFeedback(error instanceof Error ? error.message : "Falha ao carregar. Tente novamente."); } }
+    } catch (error) { if (run===chatRequest.current && scope===viewGeneration.current && selection.current === phone) { setFeedback(error instanceof Error&&error.name!=="TimeoutError"?error.message:"Não foi possível carregar a conversa. Tente novamente."); } }
     finally { chatInFlight.current--; }
   }, [requestHeaders]);
   // Initial synchronization with server data; state updates follow the HTTP response.
@@ -734,8 +743,9 @@ export default function Atendimento() {
     <header className={styles.header} data-proar-section-header="true"><div><div className={styles.breadcrumb}><Link href="/" aria-label="Voltar ao ProAR"><ArrowLeft size={13} aria-hidden="true"/> ProAR</Link><ChevronRight size={12} aria-hidden="true"/><span>Atendimento</span></div><ProarModuleTitle icon={Headphones} moduleName="Atendimento" tone="cyan">{webmailOpen?"E-mail":tab==="Grupos"?"Grupos de WhatsApp":activeAccount?accountTitle:tab==="Outros WhatsApps"?"Contas de WhatsApp":tab==="Atendimentos"?"Caixa de entrada":tab==="CRM"?"CRM comercial":tab==="Ações no sistema"?"Ações no sistema":tab==="Prospecção IA"?"Vendas e prospecção":tab==="Automações"?"Automações":tab==="Assistente local"?"ProAR IA":tab==="Lembretes"?"Lembretes":tab==="Conexão"?"Conexões e recebimento":"Central de atendimento"}</ProarModuleTitle></div><div className={styles.headerActions}><span id="proar-header-assistant-dock" className={styles.headerContextDock}/><span id="proar-header-guide-dock" className={styles.headerContextDock}/><span className={styles.company}><Building2 size={15}/>{settings?.companyName || "Sua empresa"}</span><div className={styles.operator}><span className={styles.avatar}>{queue ? initials(queue.actor.displayName) : <UserRound size={17}/>}</span><span><b>{queue?.actor.displayName || (loading ? "Carregando…" : "Acesse sua conta")}</b><small>{queue?.actor.role || "Acesso por empresa"}</small></span></div><button type="button" className={styles.themeToggle} onClick={toggleTheme} aria-pressed={darkMode} aria-label={darkMode?"Ativar tema claro":"Ativar tema escuro"} title={darkMode?"Mudar para tema claro":"Mudar para tema escuro"}>{darkMode?<Sun size={16}/>:<Moon size={16}/>}<span>{darkMode?"Claro":"Escuro"}</span></button>{queue&&<button className={styles.focusToggle} aria-pressed={focused} aria-label={focused?"Sair do modo foco":"Ativar modo foco"} onClick={()=>{if(!focused&&chat){setAssistantOpen(false);setMobilePane("conversa");}setFocused(!focused);}} title={focused?"Sair do modo foco (Esc)":"Ampliar conversa e recolher ficha lateral"}>{focused?<Minimize2 size={16}/>:<Maximize2 size={16}/>}<span>{focused?"Sair do foco":"Modo foco"}</span></button>}{queue&&<TeamPresence key={companyId+":"+queue.actor.username} companyId={companyId}/>}{queue&&<InboxAlerts key={JSON.stringify([queue.companyId,queue.actor.username,queue.actor.admin])} companyId={companyId} chats={queue.items} inbox={mailInbox} onOpenChat={phone=>{setWebmailOpen(false);setInboxChannel("whatsapp");setTab("Atendimentos");selectConversation(phone);}} onOpenMail={openMail} onOpenBox={()=>openBox(true)}/>}{queue&&<button className={styles.refresh} disabled={busy || loading} title="Atualizar atendimentos" onClick={() => void loadQueue()}><RefreshCw size={16}/><span>Atualizar</span></button>}</div></header>
     <div className={styles.channelLayout} data-email={webmailOpen} data-ready={!!queue} data-desk-overview={!!queue&&tab==="Atendimentos"&&!webmailOpen&&!focused&&!showPreferred&&!preferredUnavailable}>
     <div className={styles.operationalPane} hidden={webmailOpen && !!queue}>
-    {queue&&loadError&&<p className={styles.loadError} role="alert">{loadError}</p>}
+    {queue&&loadError&&<div className={styles.loadError} role="alert"><span>{loadError} A lista anterior pode estar desatualizada.</span> <button type="button" onClick={()=>void loadQueue()}>Tentar novamente</button></div>}
     {queue&&feedback&&<p className={styles.feedback} data-tone={feedbackTone} data-status-tone={feedbackTone==="change"?"info":feedbackTone} role={feedbackTone==="error"?"alert":"status"} aria-live={feedbackTone==="error"?"assertive":"polite"}><span aria-hidden="true">{feedbackTone==="error"?<AlertTriangle size={16}/>:feedbackTone==="success"?<CheckCircle2 size={16}/>:<Info size={16}/>}</span>{feedback}</p>}
+    {queue&&selected&&!chat&&feedback&&<button className={styles.refresh} type="button" onClick={()=>{setFeedback("");void loadChat(selected);}}>Tentar abrir conversa novamente</button>}
     {!queue&&<div className={styles.initialView}><section className={styles.loginEmpty} aria-label="Acesso à central"><span className={styles.emptyIcon}><Headphones size={30} aria-hidden="true"/></span><h2>{loading?"Preparando sua central":signedOut?"Entre para acessar o atendimento":accessDenied?"Acesso não liberado":"Não foi possível carregar a central"}</h2><p>{loading?"Carregando as configurações da empresa e suas permissões de atendimento.":signedOut?"Use sua conta do ProAR para abrir as conversas e ferramentas da sua empresa.":accessDenied?loadError:"Tente carregar novamente. Se o problema continuar, volte ao ProAR."}</p>{!loading&&<div className={styles.landingActions}>{signedOut?<Link className={styles.primaryCta} href="/">Entrar no ProAR <ChevronRight size={16} aria-hidden="true"/></Link>:<><button className={styles.primaryCta} type="button" onClick={()=>void loadQueue()}>Tentar novamente <RefreshCw size={16} aria-hidden="true"/></button><Link className={styles.secondaryCta} href="/">Voltar ao ProAR</Link></>}</div>}</section></div>}
     {queue && tab === "Atendimentos" && !webmailOpen && !showPreferred && !preferredUnavailable && <>{!webmailOpen&&!focused&&inboxChannel!=="email"&&receptionSignal?.tone==="warning"&&<section className={styles.inboxReceptionBanner} aria-label="Atenção ao recebimento do WhatsApp"><AlertTriangle size={17} aria-hidden="true"/><div><strong>{receptionSignal.title}</strong><small>{receptionSignal.detail}{receptionSignal.lastInbound? ` Última: ${stamp(receptionSignal.lastInbound)}.`:""}</small></div><button type="button" onClick={()=>{setWebmailOpen(false);setTab("Conexão");}}>Ver diagnóstico <ChevronRight size={14} aria-hidden="true"/></button></section>}{!webmailOpen&&!focused&&<details className={styles.supervisionDisclosure}><summary><ListFilter size={15} aria-hidden="true"/> Supervisão da fila <span>{queueSummary.waiting} aguardando{queue.hasMore?" · fila parcial":""}</span></summary><section className={styles.deskOverview} aria-label="Resumo da central — registros carregados"><article data-overview="mail"><span className={styles.overviewIcon}><MessageSquare size={21} aria-hidden="true"/></span><div><small>Conversas</small><strong>{channelCounts.all}</strong><span>Registros carregados{queue.hasMore?" · parcial":""}</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("all")}>Ver todas <ChevronRight size={12} aria-hidden="true"/></button></div></article><article data-overview="waiting"><span className={styles.overviewIcon}><Clock3 size={21} aria-hidden="true"/></span><div><small>Aguardando</small><strong>{queueSummary.waiting}</strong><span>Resposta humana no WhatsApp</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("waiting")}>Abrir fila <ChevronRight size={12} aria-hidden="true"/></button></div></article>{queue.actor.admin&&<article data-overview="sla"><span className={styles.overviewIcon}><AlertTriangle size={21} aria-hidden="true"/></span><div><small>SLA vencido</small><strong>{loadedSlaBreaches}</strong><span>Meta em minutos úteis por setor</span><button className={styles.metricLink} type="button" onClick={()=>showOverviewQueue("sla")}>Ver atrasos <ChevronRight size={12} aria-hidden="true"/></button></div></article>}<article data-overview="unread"><span className={styles.overviewIcon}><Mail size={21} aria-hidden="true"/></span><div><small>E-mail</small><strong>{mailInbox.state==="unavailable"||mailInbox.state==="loading"?"—":mailInbox.items.filter(item=>item.unread).length}</strong><span>{mailInbox.unavailable?"Caixa parcialmente indisponível":mailInbox.state==="unavailable"?"Consulta indisponível":mailInbox.state==="loading"?"Consultando contas":!mailInbox.connected?"Nenhuma conta neste usuário":"Não lidos recentes"}</span><button className={styles.metricLink} type="button" onClick={()=>openBox(true)}>Abrir e-mail <ChevronRight size={12} aria-hidden="true"/></button></div></article></section>{inboxChannel!=="email" && nextChat && !loadError && !focused && <section className={styles.nextChat} aria-label="Próxima ação no atendimento">
       <span className={styles.nextChatIcon} aria-hidden="true"><MessageSquare size={17}/></span>
@@ -911,7 +921,7 @@ export default function Atendimento() {
     {queue&&tab==="Outros WhatsApps"&&directChannel&&!directAccount&&<section className={styles.panel}><h2>Número não confirmado</h2><p>Não alteramos a caixa para outro número. Confira a conexão.</p><button type="button" onClick={()=>refreshWhatsAppAccounts()}>Atualizar contas</button></section>}
     {queue && ((tab === "Outros WhatsApps"&&(!directChannel||Boolean(directAccount)))||showPreferred) && <AdditionalWhatsAppInbox key={companyId+":"+queue.actor.username+":"+(showPreferred?preferredExtra:directChannel||"all")} companyId={companyId} operator={queue.actor.username} agentName={queue.actor.displayName} draftStore={extraDrafts} setDraftStore={setExtraDrafts} settings={queue.settings} serviceLevel={serviceLevelSettings} accounts={whatsappAccounts} defaultAccountNumber={defaultAccountNumber} initialChannel={showPreferred?preferredExtra:directChannel||"all"} initialWaiting={showPreferred&&waitingOnly} compact={showPreferred||Boolean(directChannel)} onAccountsChanged={refreshWhatsAppAccounts} admin={queue.actor.admin} onMain={phone=>{setPhysicalInbox(true);setTab("Atendimentos");setInboxChannel("whatsapp");setWebmailOpen(false);if(phone)selectConversation(phone);else setMobilePane("fila");}}/>}
     {queue?.actor.admin&&tab==="Grupos"&&<section className={styles.groupPage}><label className={styles.groupSelector}>Número de WhatsApp<select value={groupChannel} onChange={e=>setGroupChannel(e.target.value as typeof groupChannel)}>{!groupAccount&&<option value={groupChannel}>Selecione um número confirmado</option>}{confirmedAccounts.map(a=><option key={a.channel} value={a.channel}>{a.label||"WhatsApp"} · {formatWhatsAppNumber(a.accountNumber)}</option>)}</select></label>{groupAccount?<GroupInbox key={companyId+":"+groupChannel} companyId={companyId} channel={groupChannel}/>:<p>Nenhum número confirmado selecionado.</p>}</section>}
-    {queue && tab === "CRM" && <ChatCrmPipeline key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onOpenFollowUp={(phone,draft)=>{selectConversation(phone);setFollowUpDue(draft?`${draft.due}T${draft.time&&/^(08|09|10|11|13|14|15|16|17):00$/.test(draft.time)?draft.time:"09:00"}`:"");setFollowUpNote(draft?.note??"");setDetailView("Detalhes");setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");setTab("Atendimentos");}}>
+    {queue && tab === "CRM" && <ChatCrmPipeline key={JSON.stringify([companyId,queue.actor.username,queue.actor.role,queue.actor.admin,queue.actor.canWrite,[...(queue.actor.sectors??[])].sort(),[...(queue.actor.writeSectors??[])].sort()])} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onOpenFollowUp={(phone,draft)=>{selectConversation(phone);setFollowUpDue(draft?`${draft.due}T${draft.time&&/^(08|09|10|11|13|14|15|16|17):00$/.test(draft.time)?draft.time:"09:00"}`:"");setFollowUpNote(draft?.note??"");setDetailView("Detalhes");setContextTab("Tarefa");setAssistantOpen(true);setMobilePane("ficha");setTab("Atendimentos");}}>
       {queue.actor.admin && <ProspectCrmOverview key={companyId+":"+queue.actor.username} companyId={companyId} onOpenConversation={phone=>{selectConversation(phone);setTab("Atendimentos");}} onProspect={()=>setTab("Prospecção IA")} onVisit={draft=>{setVisitDraft({companyId,actor:queue.actor.username,draft});setWebmailOpen(false);setTab("Ações no sistema");}}/>}
       {queue.actor.admin && <CustomerReturnPortfolio key={"carteira:"+companyId+":"+queue.actor.username} companyId={companyId} companyName={queue.settings.companyName||""} onStart={startReturnConversation}/>}
       <ChatCrmConversationStages items={queue.items} actor={queue.actor} now={queueClock} hasMore={queue.hasMore} onLoadMore={()=>void loadQueue(queue.nextOffset)} onOpen={phone=>{selectConversation(phone);setTab("Atendimentos");}} onMove={moveCrmStage}/>

@@ -301,3 +301,10 @@ body:not([data-theme="light"]) .os-work-state[data-complete="true"]{color:#8de5b
  html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-form-grid :is(input,select){min-height:38px;padding-block:6px;box-sizing:border-box}
  html:not([data-proar-high-contrast="true"]) .order-detail-modal .os-embedded .os-summary-grid .os-main-column .os-card textarea{min-height:90px;padding:9px;box-sizing:border-box}
 }
+
+/* Total financeiro: fundo escuro também no cartão destacado, evitando branco sobre branco. */
+html[data-proar-system-theme="dark"] .os-finance-grid .highlight{
+ background:#12394a!important;border-color:#4a9caf!important;
+}
+html[data-proar-system-theme="dark"] .os-finance-grid .highlight small{color:#cce7ef!important}
+html[data-proar-system-theme="dark"] .os-finance-grid .highlight b{color:#f1f9fc!important}

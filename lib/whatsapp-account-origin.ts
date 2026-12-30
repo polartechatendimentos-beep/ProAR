@@ -49,3 +49,10 @@ export function hasLegacyWhatsAppHistory(chat:ChatConversation):boolean{
 export function manualWhatsAppOriginAllowed(chat:ChatConversation,origin:WhatsAppOrigin,expected:unknown,legacyConfirmed:unknown):boolean{
  return Boolean(origin.accountNumber&&expected===origin.accountNumber&&originMatchesChat(chat,origin)&&(!hasLegacyWhatsAppHistory(chat)||legacyConfirmed===true));
 }
+
+/** The UI may review historical messages but must not prepare a reply for a different verified sender. */
+export function additionalReplyOriginState(chat:ChatConversation,channel:InboxWhatsAppChannel,connection:{state?:string;accountNumber?:string;verifiedInstance?:string}|null):"unconfirmed"|"mismatch"|"legacy"|"verified"{
+ if(!connection||connection.state!=="open"||!connection.accountNumber||!connection.verifiedInstance)return "unconfirmed";
+ if(!originMatchesChat(chat,{channel,instance:connection.verifiedInstance,accountNumber:connection.accountNumber}))return "mismatch";
+ return hasLegacyWhatsAppHistory(chat)?"legacy":"verified";
+}
