@@ -31,6 +31,10 @@ try{
   if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":auditRows}}}});}
   if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,cnpj:company.cnpj,phone:company.phone,logo_path:company.logo,city:company.city,state:company.state,status:"active"}}});
+  if(url.pathname==="/api/automation")return route.fulfill({json:{flows:[],runs:[],summary:{tasks:0,approvals:0,overdue:0,completed:0}}});
+  if(url.pathname.startsWith("/api/automation/"))return route.fulfill({status:503,json:{error:"Consulta fictícia indisponível"}});
+  if(url.pathname==="/api/licitacoes")return route.fulfill({json:{data:[],source:"Fixture sem resultados",partial:false}});
+  if(url.pathname==="/api/licitacoes/cidades")return route.fulfill({json:{data:[]}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
   if(url.pathname==="/api/work-projects"&&url.searchParams.get("summary")==="1")return route.fulfill({json:{projectCount:1}});
   if(url.pathname==="/api/work-projects")return route.fulfill({json:{state:{revision:1,projects:[{id:"reserva-imperial",name:"Obra fictícia",blocks:[{block:"A",houses:1}],commonAreas:[],createdAt:"2026-12-28"}]}}});
@@ -382,6 +386,47 @@ try{
    assert.ok(horizontal,"Ícone de remover logomarca desalinhado");
   }
   console.log("AUDIT_ERP_SETTINGS_MASKS_PASS");
+  await navigate("Licitações");
+  const radar=page.locator(".bidding-restored");
+  await radar.getByRole("heading",{name:"Licitações públicas",exact:true}).waitFor();
+  const filters=radar.locator("details.procurement-optional-tools").filter({hasText:"Filtros avançados, cidades e buscas salvas"});
+  const assistant=radar.locator("details.procurement-optional-tools").filter({hasText:"Assistente e ferramentas de licitações"});
+  const coverage=radar.locator("details.procurement-optional-tools").filter({hasText:"Cobertura das fontes"});
+  for(const detail of [filters,assistant,coverage])assert.equal(await detail.getAttribute("open"),null);
+  await radar.getByText("Oportunidades encontradas",{exact:true}).waitFor({state:"visible"});
+  await filters.locator(":scope>summary").click();
+  await radar.getByLabel("Municípios na área",{exact:true}).waitFor({state:"visible"});
+  await filters.locator(":scope>summary").click();
+  await assistant.locator(":scope>summary").click();
+  assert.notEqual(await assistant.getAttribute("open"),null);
+  await assistant.locator(":scope>summary").click();
+  console.log("AUDIT_BIDDING_RADAR_FIRST_PASS");
+  await page.goto(base+"/automacoes");
+  const areaNav=page.getByRole("navigation",{name:"Áreas de automação ERP"});
+  await areaNav.waitFor();
+  const monitor=page.getByRole("heading",{name:"Monitoramento por fluxo",exact:true});
+  await monitor.waitFor({state:"visible"});
+  assert.ok((await monitor.boundingBox()).y<768,"Monitoramento abaixo da primeira tela");
+  assert.equal(await areaNav.getByRole("button",{name:"Monitoramento",exact:true}).getAttribute("aria-pressed"),"true");
+  await page.getByRole("button",{name:"Novo fluxo",exact:true}).click();
+  await page.getByRole("heading",{name:"Criar fluxo",exact:true}).waitFor();
+  const draft=page.getByLabel("Nome",{exact:true});
+  await draft.fill("Rascunho fictício");
+  await areaNav.getByRole("button",{name:"Relatórios e indicadores",exact:true}).click();
+  await page.getByRole("heading",{name:"Acompanhamento financeiro",exact:true}).waitFor();
+  await areaNav.getByRole("button",{name:"Fluxos internos",exact:true}).click();
+  assert.equal(await draft.inputValue(),"Rascunho fictício");
+  await areaNav.getByRole("button",{name:"Integridade e prazos",exact:true}).click();
+  await page.getByRole("heading",{name:"Vencimentos de documentos e contratos",exact:true}).waitFor();
+  await page.getByRole("navigation",{name:"Tipos de automação"}).getByRole("link",{name:/Monitoramento/}).click();
+  await monitor.waitFor({state:"visible"});
+  for(const width of [320,390,1366]){
+    await page.setViewportSize({width,height:768});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Automação ERP excede viewport "+width);
+    const b=await areaNav.getByRole("button",{name:"Monitoramento",exact:true}).boundingBox();
+    assert.ok(b.x>=0&&b.x+b.width<=width+1&&(width>700||b.height>=44),"Navegação fora da tela "+width);
+  }
+  console.log("AUDIT_AUTOMATION_MONITOR_FIRST_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();
