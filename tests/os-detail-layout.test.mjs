@@ -23,7 +23,7 @@ test("mobile order has a single scroll area and shared save controls outside it"
  assert.match(page,/className="os-mobile-save-slot" ref=\{setMobileSaveSlot\}/);
  assert.match(page,/orderDetailAreas.map\(tab=><option/);
  assert.match(editor,/mobileSaveSlot&&createPortal\(saveControls,mobileSaveSlot\)/);
- assert.match(editor,/disabled=\{!canEdit \|\| saving \|\| labelPhotoPending>0 \|\| !dirty\} onClick=\{\(\) => void save\(\)\}/);
+ assert.match(editor,/disabled=\{!canEdit \|\| saving \|\| labelPhotoPending>0 \|\| !dirty \|\| scheduleInvalid\} onClick=\{\(\) => void save\(\)\}/);
  assert.match(editor,/pendingChecks.map\(renderCloseCheck\)/);
  assert.match(editor,/readyChecks.map\(renderCloseCheck\)/);
  assert.match(editor,/className="os-field-wide os-address-field"/);

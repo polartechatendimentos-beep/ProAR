@@ -104,7 +104,40 @@ try{
  assert.ok(await dialog.locator(".os-workspace-header").isVisible());
  assert.ok(!unexpectedMutations.includes("/api/state"),"Fixture requested unexpected state mutation");
  console.log("OS_DESKTOP_LAYOUT_PASS=1366px");
- await dialog.getByRole("button",{name:"Fechar",exact:true}).click();
+ await dialog.getByRole("button",{name:"Resumo",exact:true}).click();
+ const detailDate=dialog.getByLabel("Data",{exact:true}),detailTime=dialog.getByLabel("Hora",{exact:true});
+ assert.equal(await detailDate.inputValue(),"05/01/2027");
+ assert.equal(await detailTime.inputValue(),"13:00");
+ await detailDate.fill("31/02/2027");
+ assert.equal(await detailDate.getAttribute("aria-invalid"),"true");
+ assert.ok(await dialog.locator(".os-workspace-header").getByRole("button",{name:/Salvar/}).isDisabled());
+ await detailDate.fill("05/01/2027");
+ assert.notEqual(await detailDate.getAttribute("aria-invalid"),"true");
+ await dialog.getByRole("button",{name:"Financeiro",exact:true}).click();
+ for(const selector of [".os-finance-grid .highlight small",".os-finance-grid .highlight b"]){
+   const contrast=await dialog.locator(selector).first().evaluate(el=>{
+     const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
+     const l=s=>rgb(s).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+     const a=l(getComputedStyle(el).color),b=l(getComputedStyle(el.closest(".highlight")).backgroundColor);
+     return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+   });assert.ok(contrast>=4.5,selector+" contraste "+contrast);
+ }
+ await dialog.getByRole("button",{name:"Resumo",exact:true}).click();
+ console.log("AUDIT_OS_DETAIL_SCHEDULE_CONTRAST_PASS");
+
+ // The date was edited intentionally; the workspace may require confirmation before leaving.
+ // Discard the synthetic draft only, never accept unrelated prompts.
+ const dismissEditedOrder=async prompt=>{
+   assert.equal(prompt.type(),"confirm");
+   assert.match(prompt.message(),/alterações não salvas nesta Ordem de Serviço/i);
+   await prompt.accept();
+ };
+ page.on("dialog",dismissEditedOrder);
+ try{
+   await dialog.getByRole("button",{name:"Fechar",exact:true}).click();
+   await dialog.waitFor({state:"hidden"});
+ }finally{page.off("dialog",dismissEditedOrder);}
+ assert.ok(!unexpectedMutations.includes("/api/state"),"Editar e descartar não pode persistir alterações");
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).waitFor({state:"visible"});
  await page.getByRole("button",{name:"Nova ordem de serviço",exact:true}).click();
  const create=page.getByRole("dialog",{name:"Cadastrar nova ordem de serviço"});
@@ -120,6 +153,16 @@ try{
  await timeField.fill("1730");assert.equal(await timeField.inputValue(),"17:30");
  assert.equal(await timeField.getAttribute("aria-invalid"),null);
  console.log("AUDIT_OS_SCHEDULE_FORMAT_PASS");
+ for(const width of [320,360,390]){
+  await page.setViewportSize({width,height:844});
+  const tabs=create.locator(".os-create-tabs button");
+  const geometry=await tabs.evaluateAll(nodes=>nodes.map(node=>{const box=node.getBoundingClientRect(),label=node.querySelector(".os-tab-full");return {height:box.height,right:box.right,left:box.left,font:parseFloat(getComputedStyle(label).fontSize)};}));
+  assert.ok(geometry.length===5&&geometry.every(g=>g.height>=44&&g.font>=11&&g.left>=0&&g.right<=width+1),"Etapas da Nova OS devem permanecer legíveis: "+width);
+  const quickCreate=create.locator(".inline-create-link").first();
+  if(await quickCreate.isVisible())assert.ok(await quickCreate.evaluate(node=>node.getBoundingClientRect().height>=44&&parseFloat(getComputedStyle(node).fontSize)>=12));
+ }
+ await page.setViewportSize({width:1366,height:900});
+ console.log("AUDIT_OS_CREATE_MOBILE_READABILITY_PASS");
 
  await create.getByRole("button",{name:"Serviços e produtos",exact:true}).click();
  await create.getByRole("button",{name:"Selecionar serviços",exact:true}).click();

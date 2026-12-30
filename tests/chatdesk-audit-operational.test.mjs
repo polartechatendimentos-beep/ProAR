@@ -86,7 +86,7 @@ test("workbench routes context without sending, and explicit scope and mailbox s
  assert.match(page,/mailInbox.state==="unavailable"\|\|mailInbox.state==="loading"/);
  assert.match(mail,/result.persistence==="saved"\?"Conta de e-mail conectada e salva com sucesso/);
  assert.match(mail,/if\(await openAccount\(result.accountId\)\)/);
- assert.match(mail,/if\(!active&&current.accounts.length&&!draft.trim\(\)\)/);
+ assert.match(mail,/if\(!active&&current.accounts.length&&!draft.trim\(\)&&!compose\)/);
 });
 
 test("principal inbox reception signal ignores outgoing activity and future inbound dates",()=>{

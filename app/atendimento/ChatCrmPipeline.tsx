@@ -13,6 +13,7 @@ import {journeyPreview,type JourneyKind} from "../../lib/chatdesk-journey-previe
 import {filterJourneyCandidates} from "../../lib/chatdesk-journey-conditions";
 import {journeyPlan} from "../../lib/chatdesk-journey-plan";
 import {journeyPreferences} from "../../lib/chatdesk-journey-preferences";
+import {boundedCrmSearch,isEligibleCrmRecovery,matchesCrmPipelineFilter,sortCrmOpportunities,summarizeCrmItems,type CrmSort} from "../../lib/chatdesk-crm-pipeline-summary";
 
 type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;lossEvidence?:{kind:"staff"|"client";label:string}};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
@@ -21,12 +22,23 @@ const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Quali
 const knownStages=Object.keys(stageLabels);
 const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
 function displayStage(item:Item){return item.evidenceStage||item.stage;}
+function stageTone(stage:string){
+ if(["approved","completed","invoiced","paid"].includes(stage))return "green";
+ if(["draft","converted","scheduled"].includes(stage))return "purple";
+ if(stage==="sent")return "amber";
+ if(stage==="executing")return "cyan";
+ if(stage==="contact"||stage==="qualified")return "blue";
+ return "slate";
+}
 
 
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
+ const [boardLayout,setBoardLayout]=useState<"board"|"list">("board");
+ const [opportunitySort,setOpportunitySort]=useState<CrmSort>("returns");
  const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
  const [error,setError]=useState("");
+ const [operationError,setOperationError]=useState("");
  const [status,setStatus]=useState("");
  const [busy,setBusy]=useState(false);
  const [sourceBusy,setSourceBusy]=useState("");
@@ -35,6 +47,9 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [recoveryOnly,setRecoveryOnly]=useState(false);
  const [pipelineSummary,setPipelineSummary]=useState<{scope:{channel:"principal";accountNumber:string|null};summary:{total:number;active:number;sent:number;completed:number;valueCents:number;complete:boolean;visibleChats:number}}|null>(null);
  const [summaryState,setSummaryState]=useState<"loading"|"ready"|"unavailable">("loading");
+ const [summaryKey,setSummaryKey]=useState("");
+ const effectiveSearch=boundedCrmSearch(search);
+ const requestedSummaryKey=JSON.stringify([companyId,effectiveSearch,sourceFilter,recoveryOnly]);
  const [hygieneDays,setHygieneDays]=useState(180);
  const [inactiveDays,setInactiveDays]=useState(365);
  const [journey,setJourney]=useState<JourneyKind|"all">("all");
@@ -51,7 +66,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>{
   let active=true,controller:AbortController|null=null;
-  const query=new URLSearchParams({report:"pipeline",search,source:sourceFilter,recovery:recoveryOnly?"1":"0"});
+  const query=new URLSearchParams({report:"pipeline",search:effectiveSearch,source:sourceFilter,recovery:recoveryOnly?"1":"0"});
   async function load(){
    if(controller)return;controller=new AbortController();
    const timeout=window.setTimeout(()=>controller?.abort(),8000);
@@ -59,27 +74,29 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     const response=await fetch("/api/atendimento/crm?"+query.toString(),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:controller.signal});
     const data=await response.json();
     if(!response.ok||data.companyId!==companyId||data.scope?.channel!=="principal"||typeof data.summary?.complete!=="boolean"||![data.summary.total,data.summary.active,data.summary.sent,data.summary.completed,data.summary.valueCents,data.summary.visibleChats].every(Number.isFinite))throw new Error("Indicadores indisponíveis.");
-    if(active){setPipelineSummary(data);setSummaryState("ready");}
-   }catch{if(active){setPipelineSummary(null);setSummaryState("unavailable");}}
+    if(active){setPipelineSummary(data);setSummaryKey(requestedSummaryKey);setSummaryState("ready");}
+   }catch{if(active){setPipelineSummary(null);setSummaryKey(requestedSummaryKey);setSummaryState("unavailable");}}
    finally{window.clearTimeout(timeout);controller=null;}
   }
-  setPipelineSummary(null);setSummaryState("loading");
+  setPipelineSummary(null);setSummaryKey(requestedSummaryKey);setSummaryState("loading");
   const initial=window.setTimeout(()=>void load(),350);
   const timer=window.setInterval(()=>{if(!document.hidden)void load();},60000);
   return()=>{active=false;window.clearTimeout(initial);window.clearInterval(timer);controller?.abort();};
- },[companyId,search,sourceFilter,recoveryOnly,refresh]);
+ },[companyId,effectiveSearch,sourceFilter,recoveryOnly,refresh,requestedSummaryKey]);
 
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
+ const [readStale,setReadStale]=useState(false);
  const offset=offsets.at(-1)??0;
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null);
  const locked=useRef(false);
+ const sourceLocked=useRef(false);
  const readRequest=useRef<AbortController|null>(null);
  const writeRequest=useRef<AbortController|null>(null);
  const live=useRef(true);
  useEffect(()=>{live.current=true;return ()=>{live.current=false;writeRequest.current?.abort();};},[]);
  useEffect(()=>{
-  if(busy)return;
+  if(busy||sourceBusy)return;
   let active=true;
   async function read(){
    if(readRequest.current)return;
@@ -88,60 +105,77 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
    const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},8000);
    try{
     const response=await fetch("/api/atendimento/crm?offset="+String(offset),{headers:{"X-Proar-Company-ID":companyId},cache:"no-store",signal:abort.signal});
-    const data=await response.json();
-    if(!active||abort.signal.aborted)return;
-    if(!response.ok){
-     if(response.status===401||response.status===403){setDenied(true);setBoard(null);setConfirmation(null);}
-     throw new Error(data.error||"Não foi possível carregar o funil.");
+    if(!active)return;
+    if(abort.signal.aborted){if(timedOut)throw new Error("Tempo esgotado.");return;}
+    if(response.status===401||response.status===403){
+     setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);
+     throw new Error("Seu acesso ao funil não pôde ser confirmado. Atualize o Atendimento.");
     }
-    if(data.companyId&&data.companyId!==companyId){setDenied(true);setBoard(null);setConfirmation(null);throw new Error("A empresa mudou. Atualize o Atendimento.");}
-    setDenied(false);setBoard(data);setError("");
-   }catch(err){if(active&&(timedOut||!abort.signal.aborted))setError(timedOut?"A consulta do funil demorou mais que o esperado. Tente novamente.":err instanceof Error?err.message:"O funil está indisponível.");}
+    const data=await response.json().catch(()=>null);
+    if(!active)return;
+    if(abort.signal.aborted){if(timedOut)throw new Error("Tempo esgotado.");return;}
+    if(!response.ok)throw new Error(typeof data?.error==="string"?data.error:"Não foi possível carregar o funil.");
+    if(data?.companyId!==companyId){setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);throw new Error("A empresa ou sessão não pôde ser confirmada. Atualize o Atendimento.");}
+    if(!Array.isArray(data.items)||!data.items.every((item:Item)=>item&&typeof item.key==="string"&&typeof item.phone==="string"&&typeof item.stage==="string")||!data.capabilities||!["draft","convert","source"].every(key=>typeof data.capabilities[key]==="boolean")||typeof data.hasMore!=="boolean"||!Number.isSafeInteger(data.nextOffset)||(data.hasMore&&data.nextOffset<=offset))throw new Error("A resposta do funil está incompleta. Tente novamente.");
+    setDenied(false);setReadStale(false);setBoard(data);setError("");
+    setConfirmation(previous=>{
+     if(!previous)return null;
+     const item=(data.items as Item[]).find(entry=>entry.key===previous.item.key&&entry.phone===previous.item.phone);
+     if(!item||item.originVerified===false||item.customerName!==previous.item.customerName||item.service!==previous.item.service||item.budgetId!==previous.item.budgetId||item.orderId!==previous.item.orderId)return null;
+     const stillAllowed=previous.action==="draft"?data.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true):data.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&Boolean(item.budgetId)&&!item.orderId;
+     return stillAllowed?{item,action:previous.action}:null;
+    });
+   }catch(err){if(active&&(timedOut||!abort.signal.aborted)){setReadStale(true);setConfirmation(null);setError(timedOut?"A consulta do funil demorou mais que o esperado. Tente novamente.":err instanceof Error?err.message:"O funil está indisponível.");}}
    finally{window.clearTimeout(timeout);if(readRequest.current===abort)readRequest.current=null;}
   }
   void read();
   const timer=window.setInterval(()=>{if(!document.hidden)void read();},20000);
   return ()=>{active=false;window.clearInterval(timer);readRequest.current?.abort();readRequest.current=null;};
- },[companyId,refresh,busy,offset]);
+ },[companyId,refresh,busy,sourceBusy,offset]);
 
  async function saveSource(item:Item,source:string){
-  if(!board?.capabilities.source||source===item.source||sourceBusy)return;
-  setSourceBusy(item.key);setError("");setStatus("");
+  if(!board?.capabilities.source||denied||readStale||busy||locked.current||sourceLocked.current||source===item.source)return;
+  sourceLocked.current=true;setSourceBusy(item.key);setOperationError("");setStatus("");
+  const abort=new AbortController();writeRequest.current=abort;
+  let timedOut=false;const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},12000);
   try{
-   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action:"source",phone:item.phone,source})});
-   const data=await response.json();
-   if(!response.ok||data.saved!==true)throw new Error(data.error||"Não foi possível salvar a origem.");
-   setStatus("Origem do contato salva.");setRefresh(v=>v+1);
-  }catch(err){setError(err instanceof Error?err.message:"Não foi possível salvar a origem.");}
-  finally{setSourceBusy("");}
+   const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action:"source",phone:item.phone,source}),signal:abort.signal});
+   if(!live.current||abort.signal.aborted)return;
+   if(response.status===401||response.status===403){setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);throw new Error("Seu acesso foi alterado. Atualize o Atendimento.");}
+   const data=await response.json().catch(()=>null);
+   if(!live.current||abort.signal.aborted)return;
+   if(!response.ok||data?.saved!==true)throw new Error(data?.error||"Não foi possível confirmar a origem.");
+   setStatus("Origem do contato salva.");
+  }catch(err){if(live.current&&!abort.signal.aborted)setOperationError(err instanceof Error?err.message:"Não foi possível confirmar a origem.");}
+  finally{window.clearTimeout(timeout);if(writeRequest.current===abort)writeRequest.current=null;sourceLocked.current=false;if(live.current){if(timedOut)setOperationError("Não foi possível confirmar a alteração da origem. Confira o registro atualizado antes de repetir.");setReadStale(true);setConfirmation(null);setSourceBusy("");setRefresh(v=>v+1);}}
  }
 
  async function commit(){
-  if(!confirmation||locked.current)return;
+  if(!confirmation||locked.current||sourceLocked.current||denied||readStale||busy||sourceBusy)return;
   const {item,action}=confirmation;
   const abort=new AbortController();writeRequest.current=abort;
-  locked.current=true;setBusy(true);setError("");setStatus("");
+  locked.current=true;setBusy(true);setOperationError("");setStatus("");
+  let timedOut=false;const timeout=window.setTimeout(()=>{timedOut=true;abort.abort();},12000);
   try{
    const response=await fetch("/api/atendimento/crm",{method:"POST",headers:{"X-Proar-Company-ID":companyId,"Content-Type":"application/json"},body:JSON.stringify({action,phone:item.phone,key:item.key,...(action==="convert"?{budgetId:item.budgetId}:{})}),signal:abort.signal});
-   const data=await response.json();
    if(!live.current||abort.signal.aborted)return;
-   if(!response.ok||data.saved!==true){
-    if(response.status===401||response.status===403){setDenied(true);setBoard(null);setConfirmation(null);}
-    throw new Error(data.error||"O banco não confirmou a alteração. Atualize o funil antes de repetir.");
-   }
+   if(response.status===401||response.status===403){setDenied(true);setBoard(null);setPipelineSummary(null);setConfirmation(null);throw new Error("Seu acesso foi alterado. Atualize o Atendimento.");}
+   const data=await response.json().catch(()=>null);
+   if(!live.current||abort.signal.aborted)return;
+   if(!response.ok||data?.saved!==true)throw new Error(data?.error||"Alteração não confirmada. Atualize o funil antes de repetir.");
    setStatus(data.message||(action==="draft"?"Orçamento em rascunho salvo, sem envio ao cliente.":"OS aberta, sem agendamento ou cobrança."));
    setConfirmation(null);
-  }catch(err){if(live.current&&!abort.signal.aborted)setError(err instanceof Error?err.message:"Alteração não confirmada.");}
-  finally{if(live.current&&!abort.signal.aborted){setBusy(false);setRefresh(v=>v+1);}locked.current=false;}
+  }catch(err){if(live.current&&!abort.signal.aborted)setOperationError(err instanceof Error?err.message:"Alteração não confirmada.");}
+  finally{window.clearTimeout(timeout);if(writeRequest.current===abort)writeRequest.current=null;locked.current=false;if(live.current){if(timedOut)setOperationError("A alteração não foi confirmada a tempo. Confira se o orçamento ou a OS já existe antes de repetir.");setReadStale(true);setConfirmation(null);setBusy(false);setRefresh(v=>v+1);}}
  }
 
+ const writeBlocked=denied||readStale||busy||Boolean(sourceBusy);
  const allItems=board?.items??[];
- const needle=search.trim().toLocaleLowerCase("pt-BR");
  const postSaleItems=postSaleCandidates(allItems);
  const loyaltyItems=loyaltyReview(allItems);
  const reactivationItems=reactivationCandidates(allItems,agendaToday(),inactiveDays);
  const maintenanceItems=maintenanceReview(allItems,agendaToday(),hygieneDays);
- const recoveryItems=allItems.filter(item=>item.stage==="sent"&&item.followUpOverdue===true&&Boolean(item.budgetId)&&!item.orderId);
+ const recoveryItems=allItems.filter(isEligibleCrmRecovery);
  const journeyGroups={recovery:recoveryItems,postSale:postSaleItems,maintenance:maintenanceItems,reactivation:reactivationItems,loyalty:loyaltyItems};
  const eligibleJourneyGroups=filterJourneyCandidates<{phone:string}>(journeyGroups,allItems,{source:journeySource,requireCustomer:true});
  const preview=journeyPreview(eligibleJourneyGroups,journey);
@@ -149,13 +183,15 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  const journeySources=[...new Set(allItems.map(item=>item.source).filter((source):source is string=>Boolean(source)))].sort();
  const recoveryKeys=new Set(recoveryItems.map(item=>item.key));
  const recoveryValue=recoveryItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
- const visibleItems=allItems.filter(item=>(!recoveryOnly||recoveryKeys.has(item.key))&&(sourceFilter==="Todas"||item.source===sourceFilter)&&(!needle||[item.customerName,item.phone,item.service].some(value=>String(value||"").toLocaleLowerCase("pt-BR").includes(needle))));
+ const filteredPageItems=allItems.filter(item=>matchesCrmPipelineFilter(item,{search:effectiveSearch,source:sourceFilter,recoveryOnly:false}));
+ const scopedReturnCount=filteredPageItems.filter(isEligibleCrmRecovery).length;
+ const visibleItems=sortCrmOpportunities(recoveryOnly?filteredPageItems.filter(isEligibleCrmRecovery):filteredPageItems,opportunitySort);
+ const confirmedSummary=summaryKey===requestedSummaryKey?pipelineSummary:null;
+ const effectiveSummaryState=summaryKey===requestedSummaryKey?summaryState:"loading";
  const actual=[...new Set(visibleItems.map(displayStage))];
  const stages=[...knownStages.filter(stage=>actual.includes(stage)),...actual.filter(stage=>!knownStages.includes(stage))];
- const activeCount=visibleItems.filter(item=>!["completed","invoiced","paid","closed"].includes(displayStage(item))).length;
- const quoteValue=visibleItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
- const sentCount=visibleItems.filter(item=>["sent","approved"].includes(displayStage(item))).length;
- const completedCount=visibleItems.filter(item=>["completed","invoiced","paid"].includes(displayStage(item))).length;
+ const currentPageSummary=summarizeCrmItems(visibleItems);
+ const activeCount=currentPageSummary.active,quoteValue=currentPageSummary.valueCents/100,sentCount=currentPageSummary.sent,completedCount=currentPageSummary.completed;
  const sourceSummary=leadSources.map(source=>{
   const opportunities=visibleItems.filter(item=>(item.source||"WhatsApp")===source);
   const converted=opportunities.filter(item=>Boolean(item.orderId)).length;
@@ -165,17 +201,17 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
  return <section className={styles.crmPanel}>
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Atualizar funil</button></header>
-  {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{status&&<p role="status">{status}</p>}
+  {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{operationError&&<div role="alert" className={styles.crmReadError}><span>{operationError}</span><button type="button" onClick={()=>setOperationError("")}>Fechar aviso</button></div>}{status&&<p role="status">{status}</p>}{readStale&&board&&!denied&&<p role="status" className={styles.crmReadError}>Exibindo a última consulta confirmada. Atualize o funil para voltar a alterar os registros.</p>}
   {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&!denied&&<>
-  <p role="status">{summaryState==="loading"?"Consultando indicadores além da página atual…":summaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página; use Atualizar funil para tentar novamente.":pipelineSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {pipelineSummary?.scope.accountNumber? "WhatsApp final "+pipelineSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
-  <div className={styles.crmInsights} aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
-   <article><small>REGISTROS DO FUNIL</small><strong>{pipelineSummary?.summary.total??visibleItems.length}</strong><span>{pipelineSummary?.summary.active??activeCount} em andamento</span></article>
-   <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{pipelineSummary?.summary.sent??sentCount}</strong><span>enviados ou aprovados</span></article>
-   <article><small>VALOR DOS REGISTROS</small><strong>{money(pipelineSummary?pipelineSummary.summary.valueCents/100:quoteValue)}</strong><span>{pipelineSummary?"valores registrados no recorte consultado":"valores registrados nesta página"}</span></article>
-   <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{pipelineSummary?.summary.completed??completedCount}</strong><span>{pipelineSummary?"no recorte consultado":"nesta página do funil"}</span></article>
+  <p role="status">{effectiveSummaryState==="loading"?"Consultando indicadores além da página atual…":effectiveSummaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página; use Atualizar funil para tentar novamente.":confirmedSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {confirmedSummary?.scope.accountNumber? "WhatsApp final "+confirmedSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
+  <div className={styles.crmInsights} aria-label={confirmedSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
+   <article><small>REGISTROS DO FUNIL</small><strong>{confirmedSummary?.summary.total??visibleItems.length}</strong><span>{confirmedSummary?.summary.active??activeCount} em andamento</span></article>
+   <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{confirmedSummary?.summary.sent??sentCount}</strong><span>enviados ou aprovados</span></article>
+   <article><small>VALOR DOS REGISTROS</small><strong>{money(confirmedSummary?confirmedSummary.summary.valueCents/100:quoteValue)}</strong><span>{confirmedSummary?"valores registrados no recorte consultado":"valores registrados nesta página"}</span></article>
+   <article><small>OS CONCLUÍDAS / FATURADAS</small><strong>{confirmedSummary?.summary.completed??completedCount}</strong><span>{confirmedSummary?"no recorte consultado":"nesta página do funil"}</span></article>
   </div></>}
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="jornadas"}>
@@ -253,9 +289,10 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&<div className={styles.crmFilters}>
-   <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
+   <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} maxLength={120} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
-   <span>Os cartões são paginados; os indicadores consultam os mesmos filtros além desta página quando disponíveis.</span>{recoveryOnly&&<button type="button" onClick={()=>setRecoveryOnly(false)}>Limpar filtro de recuperação</button>}
+   <div className={styles.crmQuickFilters}><label>Ordenar oportunidades<select value={opportunitySort} onChange={event=>setOpportunitySort(event.target.value as CrmSort)}><option value="returns">Retornos primeiro</option><option value="score">Maior prioridade comercial</option><option value="value">Maior valor registrado</option><option value="original">Ordem original</option></select></label><button className={styles.crmReturnFilter} type="button" aria-pressed={recoveryOnly} onClick={()=>setRecoveryOnly(value=>!value)}>Retornos elegíveis ({scopedReturnCount})</button>{(search||sourceFilter!=="Todas"||recoveryOnly)&&<button type="button" onClick={()=>{setSearch("");setSourceFilter("Todas");setRecoveryOnly(false);}}>Limpar filtros</button>}</div>
+   <span aria-live="polite">{visibleItems.length} de {allItems.length} oportunidades nesta página. Os indicadores consultam os mesmos filtros além desta página quando disponíveis. A ordem visual não altera as etapas nem envia mensagens.</span>
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
   {board&&allItems.length===0&&<p>Nenhum registro do funil nesta página do canal integrado. Isso não significa ausência de conversas nos demais números de WhatsApp.</p>}
@@ -265,18 +302,20 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     <span>Página {offsets.length}</span>
     <button type="button" disabled={busy||Boolean(confirmation)||!board?.hasMore||typeof board.nextOffset!=="number"||board.nextOffset<=offset} onClick={()=>{const next=board?.nextOffset;if(typeof next==="number"&&next>offset){setBoard(null);setOffsets(previous=>[...previous,next]);}}}>Próxima página</button>
   </nav>}
-  {board&&visibleItems.length>0&&<div className={styles.crmPipeline} aria-label="Oportunidades por etapa">
-   {stages.map(stage=><section key={stage} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
-    {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
-     <strong>{item.customerName||"Contato do WhatsApp"}</strong><small>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&<small title={item.leadReasons?.join(" • ")}>Prioridade comercial: {item.leadScore}/100</small>}{item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
-     {item.service&&<small>{item.service}</small>}
-     {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
+  {board&&visibleItems.length>0&&<>
+   <div className={styles.crmLayoutToolbar}><strong>Oportunidades por etapa</strong><div className={styles.crmLayoutOptions} role="group" aria-label="Visualização do funil"><button type="button" aria-pressed={boardLayout==="board"} onClick={()=>setBoardLayout("board")}>Quadro</button><button type="button" aria-pressed={boardLayout==="list"} onClick={()=>setBoardLayout("list")}>Lista</button></div></div>
+   <div className={styles.crmPipeline} data-crm-layout={boardLayout} aria-label="Oportunidades por etapa">
+   {stages.map(stage=><section key={stage} data-crm-tone={stageTone(stage)} aria-label={stageLabels[stage]||stage}><h3 className={styles.crmStageHeader}><span>{stageLabels[stage]||stage}</span><small aria-label={visibleItems.filter(entry=>displayStage(entry)===stage).length+" oportunidades"}>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
+    <div className={styles.crmStageCards}>{visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
+     <div className={styles.crmCardHeadline}><strong className={styles.crmClientName}>{item.customerName?item.customerName.toLocaleUpperCase("pt-BR"):"Contato do WhatsApp"}</strong>{item.service&&<span>{item.service}</span>}</div>
+     <div className={styles.crmCardBadges}><small className={styles.crmChannelBadge}>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&Number.isFinite(item.leadScore)&&<small className={styles.crmPriorityBadge} title={item.leadReasons?.join(" • ")}>Prioridade: {item.leadScore}/100</small>}{recoveryKeys.has(item.key)&&<small className={styles.crmFollowUpAlert}>Retorno elegível{typeof item.followUpHours==="number"?" · "+item.followUpHours+" h":""}</small>}</div>
+     {typeof item.value==="number"&&Number.isFinite(item.value)&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
+     {item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
      {board.capabilities.source&&<label className={styles.crmSource}>Origem
-      <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
+      <select value={item.source||"WhatsApp"} disabled={writeBlocked||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
        {leadSources.map(source=><option key={source}>{source}</option>)}
       </select>
      </label>}
-     {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>
       <ul>{item.history.map(event=><li key={event.id}><strong>{event.id}</strong>{event.date&&<span>{event.date}</span>}{event.service&&<span>{event.service}</span>}{event.equipment&&<span>{event.equipment}</span>}{event.unit&&<span>{event.unit}</span>}{event.status&&<span>{event.status}</span>}{event.pmocDue&&<span>Próximo PMOC: {event.pmocDue.split("-").reverse().join("/")}</span>}</li>)}</ul>
@@ -284,20 +323,20 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
      <div className={styles.crmCardActions}>
-      <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
+      <button className={styles.crmOpenConversation} type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
       {recoveryKeys.has(item.key)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
-      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
-      {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
+      {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" disabled={writeBlocked} onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
+      {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" disabled={writeBlocked} onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
      </div>
-    </article>)}
+    </article>)}</div>
    </section>)}
-  </div>}
+  </div></>}
   </div>
   {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
    <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
    <p>{confirmation.item.customerName||"Cliente"}{confirmation.item.service?" · "+confirmation.item.service:""}{confirmation.item.budgetId?" · "+confirmation.item.budgetId:""}</p>
    <p>{confirmation.action==="draft"?"Salvar sem preço definido. Revise itens e valores em Orçamentos antes de enviar ao cliente.":"A OS ficará aberta e vinculada ao orçamento. Nenhum horário, cobrança ou envio será criado."}</p>
-   <button type="button" disabled={busy} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
+   <button type="button" disabled={writeBlocked} onClick={()=>void commit()}>{busy?"Confirmando no banco…":"Confirmar no ProAR"}</button>
    <button type="button" disabled={busy} onClick={()=>setConfirmation(null)}>Cancelar</button>
   </section>}
  </section>;

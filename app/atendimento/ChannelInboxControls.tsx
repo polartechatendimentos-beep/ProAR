@@ -12,5 +12,5 @@ export function InboxQueueSearch({inputRef,className="",...props}:ComponentProps
  return <label className={styles.search+" "+className} data-channel-inbox-search=""><Search size={16} aria-hidden="true"/><input {...props} ref={inputRef}/></label>;
 }
 export function InboxQuickFilters({filters,onSelect,ariaLabel,className=""}:{filters:readonly InboxFilter[];onSelect:(mode:InboxFilterKey)=>void;ariaLabel:string;className?:string}){
- return <div className={styles.strip+" "+className} data-channel-inbox-filters="" role="group" aria-label={ariaLabel}>{filters.map(filter=><button key={filter.key} type="button" data-filter-tone={filter.tone||"all"} aria-pressed={filter.pressed} onClick={()=>onSelect(filter.key)}><span>{filter.label}</span><strong>{filter.count}</strong></button>)}</div>;
+ return <div className={styles.strip+" "+className} data-channel-inbox-filters="" role="group" aria-label={ariaLabel}>{filters.map(filter=><button key={filter.key} type="button" data-filter-tone={filter.tone||"all"} aria-label={filter.label+" "+filter.count} title={filter.label} aria-pressed={filter.pressed} onClick={()=>onSelect(filter.key)}><span>{filter.key==="waiting"?"Espera":filter.label}</span><strong>{filter.count}</strong></button>)}</div>;
 }
