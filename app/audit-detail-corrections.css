@@ -218,3 +218,8 @@
  }
 }
 
+
+/* Datas digitadas em pt-BR, sem alterar o valor ISO dos filtros. */
+body .app-shell .management-advanced-grid input[lang="pt-BR"]{min-width:0;width:136px;max-width:100%}
+body .app-shell .management-date-error{padding:8px 12px;border:1px solid currentColor;border-radius:8px;margin:0;font-size:12px;font-weight:600}
+@media(max-width:700px){body .app-shell .management-advanced-grid input[lang="pt-BR"]{width:100%;min-height:44px}}

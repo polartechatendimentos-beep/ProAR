@@ -450,6 +450,28 @@ try{
     assert.ok(await send.isDisabled(),"Nenhuma mensagem fictícia deve ser enviada");
   }
   console.log("AUDIT_PRIMARY_COMPOSER_PASS");
+  const primaryInbox=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
+  await primaryInbox.locator("summary").filter({hasText:"Mais filtros"}).first().click();
+  await primaryInbox.getByText("Filtrar mensagens da fila",{exact:true}).click();
+  const queueStart=primaryInbox.getByLabel("Fila: De",{exact:true}),queueEnd=primaryInbox.getByLabel("Fila: Até",{exact:true});
+  await queueStart.fill(date.split("-").reverse().join("/"));
+  assert.equal(await queueStart.inputValue(),date.split("-").reverse().join("/"));
+  await queueEnd.fill("31/02/2026");
+  await primaryInbox.getByRole("alert").filter({hasText:"Informe datas válidas"}).waitFor();
+  await primaryInbox.getByRole("button",{name:"Limpar filtros de mensagens",exact:true}).click();
+  assert.equal(await queueStart.inputValue(),"");assert.equal(await queueEnd.inputValue(),"");
+  await primaryInbox.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().waitFor();
+  await primaryInbox.locator("summary").filter({hasText:"Mais filtros"}).first().click();
+  const threadFilters=page.getByRole("search",{name:"Busca nesta conversa"});
+  await threadFilters.getByText("Filtrar por data ou anexo",{exact:true}).click();
+  const threadStart=threadFilters.getByLabel("Conversa: De",{exact:true}),threadEnd=threadFilters.getByLabel("Conversa: Até",{exact:true});
+  await threadStart.fill("28/12/2026");await threadEnd.fill("27/12/2026");
+  await threadFilters.getByRole("alert").filter({hasText:"A data inicial deve vir"}).waitFor();
+  await threadFilters.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+  assert.equal(await threadStart.inputValue(),"");assert.equal(await threadEnd.inputValue(),"");
+  await threadFilters.getByText("Filtrar por data ou anexo",{exact:true}).click();
+  console.log("AUDIT_ATTENDANCE_DATE_FILTERS_PASS");
+
   for(const width of [1280,1366]){
     await page.setViewportSize({width,height:900});
     const primaryQueue=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});

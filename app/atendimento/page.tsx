@@ -144,10 +144,18 @@ export default function Atendimento() {
   const [linkStatus,setLinkStatus] = useState("");
   const linkedMessageFound = Boolean(linkedMessage && chat?.messages.some(item => item.direction+"-"+item.id === linkedMessage));
   const [queueFilters,setQueueFilters] = useState({from:"",to:"",media:""});
-  const queueFilterActive = Boolean(queueFilters.from || queueFilters.to || queueFilters.media);
-  const invalidQueueDates = Boolean(queueFilters.from && queueFilters.to && queueFilters.from > queueFilters.to);
+  const [queueDateDraft,setQueueDateDraft]=useState({from:false,to:false});
+  const [queueDateVersion,setQueueDateVersion]=useState(0);
+  const queueInvalidInput=queueDateDraft.from||queueDateDraft.to;
+  const queueFilterActive = Boolean(queueFilters.from || queueFilters.to || queueFilters.media || queueInvalidInput);
+  const invalidQueueDates = queueInvalidInput||Boolean(queueFilters.from && queueFilters.to && queueFilters.from > queueFilters.to);
   const [messageFilters,setMessageFilters] = useState({from:"",to:"",media:""});
-  const invalidDates = Boolean(messageFilters.from && messageFilters.to && messageFilters.from > messageFilters.to);
+  const [messageDateDraft,setMessageDateDraft]=useState({from:false,to:false});
+  const [messageDateVersion,setMessageDateVersion]=useState(0);
+  const messageInvalidInput=messageDateDraft.from||messageDateDraft.to;
+  const invalidDates=messageInvalidInput||Boolean(messageFilters.from && messageFilters.to && messageFilters.from > messageFilters.to);
+  function resetQueueFilters(){setQueueFilters({from:"",to:"",media:""});setQueueDateDraft({from:false,to:false});setQueueDateVersion(v=>v+1);}
+  function resetMessageFilters(filters={from:"",to:"",media:""}){setMessageFilters(filters);setMessageDateDraft({from:false,to:false});setMessageDateVersion(v=>v+1);}
   const searchingThread = Boolean(threadQuery.trim() || messageFilters.from || messageFilters.to || messageFilters.media);
   const threadHits = useMemo(() => {
     const hits = new Map<string, [number, number][]>();
@@ -243,7 +251,7 @@ export default function Atendimento() {
   }
   function showOverviewQueue(filter: "all" | "waiting" | "sla" | "unassigned") {
     setWebmailOpen(false); setInboxChannel(filter==="all"?"all":"whatsapp");
-    setSearch(""); setQueueFilters({from:"",to:"",media:""});
+    setSearch(""); resetQueueFilters();
     setSector("Todos"); setWorkFilter(filter==="sla"?"sla":filter==="unassigned"?"unassigned":"all"); setMine(false);
     setWaitingOnly(filter==="waiting"); setSupervisorOnly(false);
     focusQueueSearch();
@@ -323,7 +331,7 @@ export default function Atendimento() {
     setDrafts({}); setExtraDrafts({}); setQuickReplyQuery(""); setFeedback(""); setStartNotice(""); setNewPhone(""); setSearch("");
     dismissRun.current=null; setDismissBusy(false); setBusy(false); setStartBusy(false); setNote(false); setConsentReason(""); setOrderId(""); setMediaSelection(null); setMediaResult(null);
     setHistoryFilter(""); setHistoryDate(""); setMine(false); setWaitingOnly(false); setSupervisorOnly(false);
-    setVisitDraft(null);setWebmailOpen(false);setInboxChannel("whatsapp");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0,state:"loading"});setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setTab("Atendimentos"); setPhysicalInbox(false); setDirectChannel(null); setGroupChannel("principal"); setMobilePane("fila"); setFocused(false); setAssistantOpen(false);
+    setVisitDraft(null);setWebmailOpen(false);setInboxChannel("whatsapp");setMailRequest(null);setMailSelection(null);setMailPalette({});setShowNew(false);setMailInbox({items:[],connected:0,unavailable:0,state:"loading"});setSector("Todos");setWorkFilter("all");resetQueueFilters(); setTab("Atendimentos"); setPhysicalInbox(false); setDirectChannel(null); setGroupChannel("principal"); setMobilePane("fila"); setFocused(false); setAssistantOpen(false);
   },[]);
   const loadQueue = useCallback(async (offset = 0) => {
     const run=++queueRequest.current;
@@ -404,7 +412,7 @@ export default function Atendimento() {
   // Initial synchronization with server data; state updates follow the HTTP response.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if(!signedOut&&!accessDenied) void loadQueue(); }, [loadQueue,signedOut,accessDenied]);
-  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { setPhysicalInbox(true); setReplyQuote(null); setDetailView("Detalhes"); setContextTab("Cliente"); preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); setMessageFilters(filters); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
+  function selectConversation(phone: string, query = "", messageKey = "", filters = {from:"",to:"",media:""}) { setPhysicalInbox(true); setReplyQuote(null); setDetailView("Detalhes"); setContextTab("Cliente"); preserveQueuePosition(); setLinkedMessage(""); setLinkStatus(""); resetMessageFilters(filters); setThreadQuery(query); setTargetKey(messageKey); selection.current = phone; setSelected(phone); setMobilePane(phone?"conversa":"fila"); setFeedback(""); setOrderId(""); setNote(false); setChat(null); setQuickReplyQuery(""); setConsentReason(""); pending.current = null; if (phone) void loadChat(phone); }
   useEffect(()=>{
     if(!companyId)return;
     const channel=new URLSearchParams(window.location.search).get("canal");
@@ -443,7 +451,7 @@ export default function Atendimento() {
       setTab("Atendimentos");setInboxChannel(channel);setMailRequest(null);
       setWebmailOpen(channel==="email");setFullMailbox(channel==="email");setMobilePane("fila");
       selection.current="";setSelected("");setChat(null);pending.current=null;
-      setLinkedMessage("");setLinkStatus("");setFeedback("");setSearch("");setMine(false);setSector("Todos");setWaitingOnly(false);setSupervisorOnly(false);setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});setMessageFilters({from:"",to:"",media:""});setThreadQuery("");setTargetKey("");
+      setLinkedMessage("");setLinkStatus("");setFeedback("");setSearch("");setMine(false);setSector("Todos");setWaitingOnly(false);setSupervisorOnly(false);setWorkFilter("all");resetQueueFilters();resetMessageFilters();setThreadQuery("");setTargetKey("");
       if(channel==="whatsapp"){
         const target=params.get("destino");
         if(target&&/^[a-f0-9]{64}$/.test(target)){
@@ -516,7 +524,7 @@ export default function Atendimento() {
   const advancedQueueFilters=supervisorOnly||sector!=="Todos"||workFilter!=="all"||queueFilterActive;
   const onlyWhatsAppFilters=mine||waitingOnly||advancedQueueFilters;
   function clearAdvancedQueueFilters() {
-    setSupervisorOnly(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""});
+    setSupervisorOnly(false);setSector("Todos");setWorkFilter("all");resetQueueFilters();
   }
   function chooseQuickQueue(mode:"all"|"mine"|"waiting"|"unread"|"pinned") {
     clearAdvancedQueueFilters();setMine(mode==="mine");setWaitingOnly(mode==="waiting");
@@ -637,7 +645,7 @@ export default function Atendimento() {
       setStartNotice((data.message || "Número confirmado.") + (data.optOut ? " Atenção: cliente solicitou não receber mensagens." : ""));
       setNewPhone("");
       setSearch("");
-      setWebmailOpen(false);setSector("Todos");setWorkFilter("all");setQueueFilters({from:"",to:"",media:""}); setMine(false); setWaitingOnly(false);
+      setWebmailOpen(false);setSector("Todos");setWorkFilter("all");resetQueueFilters(); setMine(false); setWaitingOnly(false);
       await loadQueue();
       if(scope!==viewGeneration.current)return;
       selectConversation(data.phone);
@@ -782,12 +790,12 @@ export default function Atendimento() {
         {key:"unread",label:"Não lidas",count:queue.items.filter(chatUnread).length,tone:"unread",pressed:workFilter==="unread"&&!mine&&!waitingOnly&&!supervisorOnly},
         {key:"pinned",label:"Fixadas",count:queue.items.filter(item=>Boolean(item.pinnedAt)).length,tone:"pinned",pressed:workFilter==="pinned"&&!mine&&!waitingOnly&&!supervisorOnly}
       ]}/><details className={styles.whatsAppFilters}><summary><ListFilter size={15} aria-hidden="true"/> Mais filtros <span>{advancedQueueFilters?"Ativos":""}</span></summary><details><summary>Filtrar mensagens da fila{queueFilterActive ? " • ativo" : ""}</summary>
-          <label>De <input type="date" value={queueFilters.from} onChange={event=>setQueueFilters({...queueFilters,from:event.target.value})}/></label>
-          <label>Até <input type="date" value={queueFilters.to} onChange={event=>setQueueFilters({...queueFilters,to:event.target.value})}/></label>
+          <label>De <BrazilianScheduleInput key={"from-"+queueDateVersion} aria-label="Fila: De" kind="date" value={queueFilters.from} onValueChange={value=>setQueueFilters(current=>({...current,from:value}))} onInvalidChange={invalid=>setQueueDateDraft(current=>({...current,from:invalid}))}/></label>
+          <label>Até <BrazilianScheduleInput key={"to-"+queueDateVersion} aria-label="Fila: Até" kind="date" value={queueFilters.to} onValueChange={value=>setQueueFilters(current=>({...current,to:value}))} onInvalidChange={invalid=>setQueueDateDraft(current=>({...current,to:invalid}))}/></label>
           <label>Anexo <select value={queueFilters.media} onChange={event=>setQueueFilters({...queueFilters,media:event.target.value})}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
-          <button type="button" onClick={()=>setQueueFilters({from:"",to:"",media:""})}>Limpar filtros de mensagens</button>
+          <button type="button" onClick={()=>resetQueueFilters()}>Limpar filtros de mensagens</button>
         </details>
-        {invalidQueueDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{visibleChatSectors(queue.actor).map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
+        {invalidQueueDates && <p role="alert">{queueInvalidInput?"Informe datas válidas no formato DD/MM/AAAA.":"A data inicial deve vir antes da final ou ser igual a ela."}</p>}<div className={styles.filters}><select aria-label="Filtrar setor" value={sector} onChange={event => setSector(event.target.value)}><option>Todos</option>{visibleChatSectors(queue.actor).map(item => <option key={item}>{item}</option>)}</select><select aria-label="Situação do atendimento" value={workFilter} onChange={event=>setWorkFilter(event.target.value as WorkFilter)}>{Object.entries(workFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></div>{queue.actor.admin&&!loadError&&<section className={styles.supervisorQueue} aria-label="Supervisão de respostas">
           <div><b>Sem resposta ao cliente</b><small>{supervisorWaiting.length} na fila • {supervisorOverdue.length} no limite selecionado</small></div>
           <label>Tempo mínimo<select value={responseTime} onChange={event=>setResponseTime(Number(event.target.value))}><option value={0}>Qualquer tempo</option><option value={5}>5 minutos</option><option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option></select></label>
           <button type="button" aria-pressed={supervisorOnly} onClick={()=>{setMine(false);setWaitingOnly(false);setSupervisorOnly(value=>!value);}}>{supervisorOnly?"Remover filtro sem resposta":"Mostrar sem resposta"}</button>
@@ -842,12 +850,12 @@ export default function Atendimento() {
         <div role="search" aria-label="Busca nesta conversa">
           <label className={styles.searchField}><Search size={16}/><input type="search" aria-label="Buscar nesta conversa" placeholder="Buscar nesta conversa" value={threadQuery} onChange={event=>{setThreadQuery(event.target.value);setTargetKey("");}}/></label>
           <details><summary>Filtrar por data ou anexo</summary>
-            <label>De <input type="date" value={messageFilters.from} onChange={event=>{setMessageFilters({...messageFilters,from:event.target.value});setTargetKey("");}}/></label>
-            <label>Até <input type="date" value={messageFilters.to} onChange={event=>{setMessageFilters({...messageFilters,to:event.target.value});setTargetKey("");}}/></label>
+            <label>De <BrazilianScheduleInput key={"from-"+messageDateVersion} aria-label="Conversa: De" kind="date" value={messageFilters.from} onValueChange={value=>{setMessageFilters(current=>({...current,from:value}));setTargetKey("");}} onInvalidChange={invalid=>setMessageDateDraft(current=>({...current,from:invalid}))}/></label>
+            <label>Até <BrazilianScheduleInput key={"to-"+messageDateVersion} aria-label="Conversa: Até" kind="date" value={messageFilters.to} onValueChange={value=>{setMessageFilters(current=>({...current,to:value}));setTargetKey("");}} onInvalidChange={invalid=>setMessageDateDraft(current=>({...current,to:invalid}))}/></label>
             <label>Tipo <select value={messageFilters.media} onChange={event=>{setMessageFilters({...messageFilters,media:event.target.value});setTargetKey("");}}><option value="">Todos</option><option value="foto">Foto</option><option value="áudio">Áudio</option><option value="vídeo">Vídeo</option><option value="documento">Documento</option></select></label>
-            <button type="button" onClick={()=>{setMessageFilters({from:"",to:"",media:""});setTargetKey("");}}>Limpar filtros</button>
+            <button type="button" onClick={()=>{resetMessageFilters();setTargetKey("");}}>Limpar filtros</button>
           </details>
-          {invalidDates && <p role="alert">A data inicial deve vir antes da final ou ser igual a ela.</p>}
+          {invalidDates && <p role="alert">{messageInvalidInput?"Informe datas válidas no formato DD/MM/AAAA.":"A data inicial deve vir antes da final ou ser igual a ela."}</p>}
           {searchingThread && !invalidDates && <div><span role="status">{activeKey ? (hitIndex+1)+" de "+hitKeys.length+" mensagens" : "Nenhuma mensagem encontrada"}</span>{" "}
             <button type="button" disabled={hitIndex<=0} onClick={()=>{setLinkedMessage("");setTargetKey(hitKeys[hitIndex-1]);}}>Anterior</button>{" "}
             <button type="button" disabled={!activeKey || hitIndex>=hitKeys.length-1} onClick={()=>{setLinkedMessage("");setTargetKey(hitKeys[hitIndex+1]);}}>Próxima</button></div>}

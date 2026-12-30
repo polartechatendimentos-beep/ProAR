@@ -4,7 +4,7 @@ import { chromium } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 const base="http://127.0.0.1:3107";
 const company={id:"audit-fixture",legalName:"Empresa fictícia",tradeName:"Auditoria fictícia",cnpj:"12345678000190",city:"Exemplo",state:"SP",phone:"1721222806",email:"",address:"",logo:"/proar-logo.png",status:"Ativa",createdAt:"2026-12-28"};
-const customer={id:"CLI-FISCAL",name:"CLIENTE FICTÍCIO",doc:"12.345.678/0001-90",address:"Rua de Teste, 12",status:"Ativo",personType:"PJ"};
+const customer={id:"CLI-FISCAL",name:"CLIENTE FICTÍCIO",doc:"12345678000190",phone:"1721222806",address:"Rua de Teste, 12",status:"Ativo",personType:"PJ"};
 const opaqueCustomerId="CLI-OS-8a272f4a-e121-4d20-af42-f31bb58714bb";
 const unlinkedId="e035f924-7758-4c3b-a21a-337a60784493";
 const activityCustomer={id:opaqueCustomerId,name:"CLIENTE DA AUDITORIA",status:"Ativo"};
@@ -13,9 +13,9 @@ const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
  {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}], "Compras":[{id:"COM-FICTICIO",name:"COMPRA FICTÍCIA",client:"FORNECEDOR FICTÍCIO",status:"Aguardando aprovação",date:"2026-12-28",value:0,purchaseItems:[]}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
+const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M",date:"2026-12-28"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}], "Fornecedores":[{id:"FOR-FICTICIO",name:"FORNECEDOR FICTÍCIO",doc:"12345678000190",phone:"1732535688",status:"Ativo"}], "Compras":[{id:"COM-FICTICIO",name:"COMPRA FICTÍCIA",client:"FORNECEDOR FICTÍCIO",status:"Aguardando aprovação",date:"2026-12-28",value:0,purchaseItems:[]}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras","Fornecedores"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -148,6 +148,8 @@ try{
   await page.getByRole("heading",{name:"Registrar movimento de estoque",exact:true}).waitFor();
   await stockTabs.getByRole("button",{name:"Consultar saldo",exact:true}).click();
   await page.getByText("Histórico filtrado: COBRE FICTÍCIO",{exact:true}).waitFor();
+  const ledgerRow=page.getByRole("row").filter({hasText:"COBRE FICTÍCIO"}).filter({hasText:"28/12/2026"});
+  assert.match(await ledgerRow.innerText(),/12,5/);
   console.log("AUDIT_STOCK_QUERY_FIRST_PASS");
   for(const [module,fixture] of [["Produtos","COBRE FICTÍCIO"],["Serviços","SERVIÇO FICTÍCIO"],["Compras","COMPRA FICTÍCIA"]]){
     await page.setViewportSize({width:1366,height:768});
@@ -190,10 +192,38 @@ try{
     const touch=await summary.boundingBox();
     assert.ok(touch.height>=44&&touch.x>=0&&touch.x+touch.width<=390,"Controle de análise fora da tela "+module);
     await page.setViewportSize({width:1366,height:900});
+    if(module==="Produtos"){
+      await compact.getByText("Período, responsável e unidade",{exact:true}).click();
+      const from=compact.getByLabel("De",{exact:true}),to=compact.getByLabel("Até",{exact:true});
+      await from.fill("28/12/2026");await record.waitFor({state:"visible"});
+      assert.equal(await from.inputValue(),"28/12/2026");
+      await to.fill("27/12/2026");await compact.getByRole("alert").filter({hasText:"data inicial"}).waitFor();
+      await record.waitFor({state:"hidden"});
+      await from.fill("31/02/2026");await compact.getByRole("alert").filter({hasText:"Informe datas válidas"}).waitFor();
+      await compact.getByRole("button",{name:"Limpar filtros",exact:true}).click();
+      assert.equal(await from.inputValue(),"");assert.equal(await to.inputValue(),"");
+      await record.waitFor({state:"visible"});
+      await compact.getByText("Período, responsável e unidade",{exact:true}).click();
+      await list.getByRole("button",{name:"Abrir ficha completa",exact:true}).first().click();
+      const detail=page.locator(".entity-detail-layer");
+      await detail.getByRole("button",{name:"Estoque",exact:true}).click();
+      const stock=detail.locator(".entity-field").filter({hasText:"Estoque atual"});
+      assert.match(await stock.innerText(),/12,5/);
+      await detail.getByRole("button",{name:"Fechar",exact:true}).click();
+      console.log("AUDIT_CATALOG_DATE_AND_QUANTITY_PASS");
+    }
     console.log("AUDIT_CATALOG_LIST_FIRST_PASS="+module);
   }
 
 
+  await navigate("Fornecedores");
+  const supplier=page.getByRole("row").filter({hasText:"FORNECEDOR FICTÍCIO"});
+  await supplier.getByRole("button",{name:"Abrir ficha completa",exact:true}).click();
+  const supplierDetail=page.locator(".entity-detail-layer");
+  assert.match(await supplierDetail.innerText(),/12\.345\.678\/0001-90/);
+  assert.match(await supplierDetail.innerText(),/\(17\) 3253-5688/);
+  await supplierDetail.getByRole("button",{name:"Fechar",exact:true}).click();
+  console.log("AUDIT_SUPPLIER_DISPLAY_MASKS_PASS");
   console.log("AUDIT_WORK_REPORT_COUNT_PASS");
   console.log("AUDIT_REPORT_BADGE_PASS");
   await navigate("Funcionários");
@@ -298,6 +328,14 @@ try{
   }
 
   await page.setViewportSize({width:1366,height:900});
+  const maskedCustomer=page.getByRole("row").filter({hasText:"CLIENTE FICTÍCIO"});
+  assert.match(await maskedCustomer.innerText(),/12\.345\.678\/0001-90/);
+  assert.match(await maskedCustomer.innerText(),/\(17\) 2122-2806/);
+  await maskedCustomer.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().click();
+  const customerPreview=page.getByRole("complementary",{name:"Resumo do cliente"});
+  assert.match(await customerPreview.innerText(),/\(17\) 2122-2806/);
+  await customerPreview.getByRole("button",{name:"Fechar ficha rápida",exact:true}).click();
+  console.log("AUDIT_CUSTOMER_DISPLAY_MASKS_PASS");
   await page.getByTestId("customer-new-button").click();
   const customerDialog=page.getByRole("dialog",{name:"Novo cliente",exact:true});
   const mapCard=customerDialog.locator(".address-validation");
