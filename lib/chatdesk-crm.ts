@@ -29,9 +29,30 @@ const customerApproved=(quote:Row)=>["aprovado","aceito pelo cliente","aprovado 
 const released=(quote:Row)=>quote.approvalRequired!==true||normal(quote.approvalStatus)==="aprovado";
 const activeQuote=(quote:Row,now:Date)=>typeof quote.endDate==="string"&&validAgendaDate(quote.endDate)&&quote.endDate>=agendaToday(now);
 const commercialEligibility=(quote:Row,now:Date)=>customerApproved(quote)&&released(quote)&&activeQuote(quote,now)&&(!quote.clientApproval||(quote.clientApproval as Row).decision==="Aprovado"&&(quote.clientApproval as Row).version===budgetVersion(quote));
-const customerFor=(state:ActionState,chat:ChatConversation)=>{
- const customer=uniqueAppointmentCustomer(state.customers,chat.phone);
- return customer&&typeof customer.id==="string"&&bounded(customer.name)&&/^ativ[oa]$/.test(normal(customer.status))&&state.customers.filter(c=>c.id===customer.id).length===1?customer:undefined;
+type CrmReadIndex={
+ customerPhones:Map<string,Row[]>;customerIds:Map<unknown,number>;
+ quotesByContact:Map<unknown,Row[]>;quoteIds:Map<unknown,number>;
+ ordersByCustomer:Map<unknown,Row[]>;ordersByBudget:Map<unknown,Row[]>;ordersById:Map<unknown,Row[]>;
+ soldBudgets:Set<unknown>;
+};
+const groupRow=<K>(map:Map<K,Row[]>,key:K,row:Row)=>{const group=map.get(key);if(group)group.push(row);else map.set(key,[row]);};
+const increment=(map:Map<unknown,number>,key:unknown)=>map.set(key,(map.get(key)||0)+1);
+const normalizedPhone=(value:unknown)=>{try{return actionPhone(value);}catch{return "";}};
+function createCrmReadIndex(state:ActionState):CrmReadIndex{
+ const index:CrmReadIndex={customerPhones:new Map(),customerIds:new Map(),quotesByContact:new Map(),quoteIds:new Map(),ordersByCustomer:new Map(),ordersByBudget:new Map(),ordersById:new Map(),soldBudgets:new Set()};
+ for(const customer of state.customers){
+  increment(index.customerIds,customer.id);
+  for(const phone of new Set([normalizedPhone(customer.whatsapp),normalizedPhone(customer.phone)]))if(phone)groupRow(index.customerPhones,phone,customer);
+ }
+ for(const quote of quotes(state)){increment(index.quoteIds,quote.id);groupRow(index.quotesByContact,quote.crmContactKey,quote);}
+ for(const order of state.serviceOrders){groupRow(index.ordersByCustomer,order.customerId,order);groupRow(index.ordersByBudget,order.sourceBudgetId,order);groupRow(index.ordersById,order.id,order);}
+ for(const sale of state.moduleRecords.Vendas??[])index.soldBudgets.add(sale.sourceBudgetId);
+ return index;
+}
+const customerFor=(state:ActionState,chat:ChatConversation,index?:CrmReadIndex)=>{
+ const matches=index?.customerPhones.get(normalizedPhone(chat.phone));
+ const customer=index?(matches?.length===1&&matches[0].id?matches[0]:undefined):uniqueAppointmentCustomer(state.customers,chat.phone);
+ return customer&&typeof customer.id==="string"&&bounded(customer.name)&&/^ativ[oa]$/.test(normal(customer.status))&&(index?index.customerIds.get(customer.id):state.customers.filter(c=>c.id===customer.id).length)===1?customer:undefined;
 };
 export const canWriteCrmChat=(actor:ChatActor,chat:ChatConversation)=>actor.admin||(actor.canWrite&&actor.writeSectors.includes(chat.sector)&&(!chat.assignee||chat.assignee===actor.username));
 const recordId=(value:unknown)=>typeof value==="string"&&/^[#a-z0-9][a-z0-9-]{0,95}$/i.test(value)?value:"";
@@ -68,32 +89,32 @@ const sourceMessages=(chat:ChatConversation)=>{const origin=crmConversationOrigi
  const demand=crmSourceMessage(chat,message,origin)?knownService(message):null;
  return demand?[{...demand,message,id:leadKey(chat,message.id)}]:[];
 }).sort((a,b)=>Date.parse(a.message.at)-Date.parse(b.message.at));};
-const linkedQuotes=(state:ActionState,chat:ChatConversation,customer:Row)=>quotes(state)
- .filter(quote=>quote.crmContactKey===contactKey(chat)&&quote.customerId===customer.id&&typeof quote.crmSourceEventId==="string"
-  &&quote.crmLeadKey===leadKey(chat,quote.crmSourceEventId)&&recordId(quote.id)&&quotes(state).filter(q=>q.id===quote.id).length===1&&(!quote.crmOriginAccount||quoteOriginMatches(quote,chat)))
- .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
-function linkedOrder(state:ActionState,quote:Row,customer:Row){
- const matches=state.serviceOrders.filter(order=>order.sourceBudgetId===quote.id);
+const linkedQuotes=(state:ActionState,chat:ChatConversation,customer:Row,index?:CrmReadIndex)=>{const contact=contactKey(chat);return (index?index.quotesByContact.get(contact)||[]:quotes(state))
+ .filter(quote=>quote.crmContactKey===contact&&quote.customerId===customer.id&&typeof quote.crmSourceEventId==="string"
+  &&quote.crmLeadKey===leadKey(chat,quote.crmSourceEventId)&&recordId(quote.id)&&(index?index.quoteIds.get(quote.id):quotes(state).filter(q=>q.id===quote.id).length)===1&&(!quote.crmOriginAccount||quoteOriginMatches(quote,chat)))
+ .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));};
+function linkedOrder(state:ActionState,quote:Row,customer:Row,index?:CrmReadIndex){
+ const matches=index?index.ordersByBudget.get(quote.id)||[]:state.serviceOrders.filter(order=>order.sourceBudgetId===quote.id);
  if(matches.length===1&&matches[0].customerId===customer.id&&recordId(matches[0].id))return matches[0];
  return undefined;
 }
-const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=>customer&&chat.orderId
- ?state.serviceOrders.find(order=>order.id===chat.orderId&&order.customerId===customer.id&&recordId(order.id)&&state.serviceOrders.filter(o=>o.id===order.id).length===1):undefined;
-const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
+const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row,index?:CrmReadIndex)=>customer&&chat.orderId
+ ?(index?index.ordersById.get(chat.orderId)||[]:state.serviceOrders).find(order=>order.id===chat.orderId&&order.customerId===customer.id&&recordId(order.id)&&(index?index.ordersById.get(order.id)?.length:state.serviceOrders.filter(o=>o.id===order.id).length)===1):undefined;
+const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row,index?:CrmReadIndex)=>({
  phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
  source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
- history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)&&state.serviceOrders.filter(o=>o.id===order.id).length===1).map(order=>{
+ history:customer?(index?index.ordersByCustomer.get(customer.id)||[]:state.serviceOrders).filter(order=>order.customerId===customer.id&&recordId(order.id)&&(index?index.ordersById.get(order.id)?.length:state.serviceOrders.filter(o=>o.id===order.id).length)===1).map(order=>{
   const pmoc=order.pmoc&&typeof order.pmoc==="object"?order.pmoc as Row:{};
   const executions=Array.isArray(order.pmocExecutions)?order.pmocExecutions as Row[]:[];
   const nextPmoc=[bounded(pmoc.reviewDate,20),...executions.map(item=>bounded(item.nextMaintenanceDate,20))].filter(validAgendaDate).sort()[0]||"";
   return {id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100),equipment:bounded(order.equipment||order.equipmentModel||order.model,100),pmocDue:nextPmoc};
  }).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
 });
-function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row){
+function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row,index?:CrmReadIndex){
  const sources=sourceMessages(chat);
  if(!existing.length)return sources[0];
  const latest=existing[0];
- if(!(terminalQuote(latest.status)||(customer&&linkedOrder(state,latest,customer))))return undefined;
+ if(!(terminalQuote(latest.status)||(customer&&linkedOrder(state,latest,customer,index))))return undefined;
  const boundary=Date.parse(String(latest.createdAt||""));
  if(!Number.isFinite(boundary))return undefined;
  return sources.find(source=>source.explicit&&(source.separate||normal(source.service)!==normal(latest.crmService))&&Date.parse(source.message.at)>boundary
@@ -106,15 +127,15 @@ function quoteStage(quote:Row,order:Row|undefined):CrmStage {
  return /^(enviado|em negociacao|aguardando retorno)$/.test(normal(quote.status))?"sent":"draft";
 }
 
-export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:CrmCapabilities,now=new Date()):CrmItem[]{
+export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:CrmCapabilities,now=new Date(),index?:CrmReadIndex):CrmItem[]{
  const origin=caps.originVerified===false?null:crmConversationOrigin(chat);
- const customer=origin?customerFor(state,chat):undefined,base={...rowBase(state,chat,customer),originVerified:Boolean(origin),accountLabel:origin?"WhatsApp • "+origin.accountNumber!.slice(-4):"Origem a conferir",postSaleReviewAllowed:Boolean(origin&&customer&&caps.draft&&!chat.optOut&&chat.followUpTask?.status!=="Pendente")};
- const existing=customer?linkedQuotes(state,chat,customer):[];
- const newDemand=origin?availableDemand(chat,existing,state,customer):undefined;
+ const customer=origin?customerFor(state,chat,index):undefined,base={...rowBase(state,chat,customer,index),originVerified:Boolean(origin),accountLabel:origin?"WhatsApp • "+origin.accountNumber!.slice(-4):"Origem a conferir",postSaleReviewAllowed:Boolean(origin&&customer&&caps.draft&&!chat.optOut&&chat.followUpTask?.status!=="Pendente")};
+ const existing=customer?linkedQuotes(state,chat,customer,index):[];
+ const newDemand=origin?availableDemand(chat,existing,state,customer,index):undefined;
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
-  const order=linkedOrder(state,quote,customer!);
+  const order=linkedOrder(state,quote,customer!,index);
   const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&quoteOriginMatches(quote,chat)&&commercialEligibility(quote,now)&&!chat.optOut;
-  const convertedElsewhere=state.serviceOrders.some(o=>o.sourceBudgetId===quote.id)||(state.moduleRecords.Vendas??[]).some(v=>v.sourceBudgetId===quote.id);
+  const convertedElsewhere=index?(index.ordersByBudget.has(quote.id)||index.soldBudgets.has(quote.id)):(state.serviceOrders.some(o=>o.sourceBudgetId===quote.id)||(state.moduleRecords.Vendas??[]).some(v=>v.sourceBudgetId===quote.id));
   const candidate=stage==="sent"&&!convertedElsewhere&&customer?.whatsappOptOut!==true?crmFollowUp(chat,quote,now):null;
   const followUp=candidate&&!quoteReviewAlreadyRecorded(chat,String(quote.crmLeadKey),candidate.hours)?candidate:null;
   const followUpOverdue=Boolean(followUp);
@@ -129,11 +150,17 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
    nextAction:!customer?"Confira se o telefone pertence a um único cliente ativo no ProAR.":chat.optOut?"Contato solicitou interrupção.":"Criar rascunho interno, sem preço nem envio."});
  }
  if(!rows.length){
-  const order=explicitChatOrder(state,chat,customer);
+  const order=explicitChatOrder(state,chat,customer,index);
   rows.push({...base,key:contactKey(chat),service:bounded(order?.service)||(origin?bounded(chat.intake?.service):""),stage:order?"converted":chat.stage==="Concluído"?"closed":"contact",
    orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,...(order?{evidenceStage:crmOrderStage(state,order,chat,{finance:caps.financeEvidence,fiscal:caps.fiscalEvidence},now)}:{}),nextAction:!origin?"Origem física não comprovada. Confira a conversa antes de vincular ou responder.":order?"Acompanhar a OS vinculada.":"Aguardando uma solicitação de serviço identificável."});
  }
  return rows;
+}
+
+/** One immutable ERP snapshot per authorized GET; never shared across requests or used for mutations. */
+export function createCrmProjection(state:ActionState,now=new Date()){
+ const index=createCrmReadIndex(state);
+ return (chat:ChatConversation,caps:CrmCapabilities)=>crmItemsForChat(state,chat,caps,now,index);
 }
 
 type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean};
