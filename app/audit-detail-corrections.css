@@ -135,3 +135,39 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button:not(.active){background:#153445!important;color:#c9e4ef!important;border-color:#49738a!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-stage-progress>div :is(span,i){color:#e0f2fe!important}
 }
+
+/* Auditoria ao vivo 30/12: localizar o endereço e identificar as unidades da obra. */
+@media screen {
+ body .customer-create-modal .address-validation.compact {
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:10px!important;
+  align-items:center!important;min-width:0;padding:10px 12px!important;scroll-margin-block-end:64px;
+ }
+ body .customer-create-modal .address-validation>div:first-child {min-width:0;gap:8px}
+ body .customer-create-modal .address-validation :is(b,small) {font-size:12px!important;line-height:1.35!important;overflow-wrap:break-word}
+ body .customer-create-modal .address-validation>button {min-height:40px!important;justify-content:center;padding:8px 12px!important;font-size:12px!important;white-space:normal}
+ body .customer-create-modal .address-validation>button:focus-visible,
+ body .houses-app .block-toggle:focus-visible {outline:2px solid #0ea5e9;outline-offset:3px;border-radius:7px}
+ body .houses-app .block-section .block-toggle {align-items:center;flex-wrap:wrap;min-height:44px}
+ body .houses-app .block-section .block-toggle em {
+  display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;margin:0;
+  font-size:12px!important;font-weight:700;border-radius:6px;border:1px solid #277fb5;
+  color:#12547d!important;background:#e5f5ff!important;white-space:nowrap;
+ }
+ @media(max-width:620px){
+  body .customer-create-modal .address-validation.compact {grid-template-columns:minmax(0,1fr)!important}
+  body .customer-create-modal .address-validation>button {width:100%;min-height:44px!important}
+ }
+}
+@media screen and (forced-colors:none){
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation.compact {
+  background:#12394b!important;border-color:#49738a!important;color:#e1f0f8!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation :is(b,small) {color:#e1f0f8!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .map-validation-icon {background:#184b60!important;color:#b9f4ff!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation>button:not(:disabled) {background:#38bdf8!important;color:#0b131e!important;border:1px solid #38bdf8!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .customer-create-modal .address-validation>button:disabled {background:#284b5d!important;color:#c4d8e3!important;opacity:1!important;border:1px solid #66889b!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .houses-app .block-section .block-toggle em {background:#173e53!important;color:#c7f1ff!important;border-color:#5a97b5!important}
+}
+@media(forced-colors:active){
+ body .houses-app .block-section .block-toggle em{background:ButtonFace!important;color:ButtonText!important;border-color:ButtonText!important}
+}

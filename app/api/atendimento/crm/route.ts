@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {GET as getState,PUT as putState} from "../../state/route";
 import {chatAccess,listFullVisibleChats,readChat,changeChat} from "../../../../lib/chatdesk-store";
 import {canReadChat} from "../../../../lib/chatdesk-local";
-import {canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,type CrmCapabilities} from "../../../../lib/chatdesk-crm";
+import {canWriteCrmChat,parseCrmAction,prepareCrmAction,createCrmProjection,confirmedCrmAction,CrmError,type CrmCapabilities} from "../../../../lib/chatdesk-crm";
 import {hasPermission} from "../../../../lib/permissions";
 import {crmConversationOrigin} from "@/lib/proar-crm-evidence";
 import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
@@ -12,7 +12,7 @@ import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-c
 import {sellerCommercialReport} from "@/lib/seller-commercial-report";
 import {agendaToday,validAgendaDate} from "@/lib/agenda-calendar";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
-import {scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
+import {boundedCrmSearch,scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 type Access=NonNullable<ReturnType<typeof chatAccess>>;
@@ -57,14 +57,15 @@ export async function GET(request:NextRequest){
    return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
   }
   if(request.nextUrl.searchParams.get("report")==="pipeline"){
-   const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";
+   const search=boundedCrmSearch(request.nextUrl.searchParams.get("search")||""),source=request.nextUrl.searchParams.get("source")||"Todas";
    if(!["Todas","WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))return reply({error:"Origem inválida."},400);
    await assertActiveWhatsAppCompany(access.companyId);
-   const [state,live]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId).then(connection=>connection?verifiedWhatsAppOrigin(connection.config,"principal"):null)]);
-   const caps=capabilities(access),now=new Date();
-   const summary=await scanCrmPipeline((offset,size)=>listFullVisibleChats(access.companyId,access.actor,offset,size),
-    chat=>chat.companyId===access.companyId&&chat.channelId===undefined&&canReadChat(access.actor,chat)?crmItemsForChat(state,chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))},now):[],
-    {search,source,recoveryOnly:request.nextUrl.searchParams.get("recovery")==="1"});
+   // Same limit of 100 raw authorized records, fetched once instead of four serial pages.
+   const [state,live,page]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId).then(connection=>connection?verifiedWhatsAppOrigin(connection.config,"principal"):null),listFullVisibleChats(access.companyId,access.actor,0,100)]);
+   const caps=capabilities(access),now=new Date(),project=createCrmProjection(state,now);
+   const summary=await scanCrmPipeline(async()=>page,
+    chat=>chat.companyId===access.companyId&&chat.channelId===undefined&&canReadChat(access.actor,chat)?project(chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))}):[],
+    {search,source,recoveryOnly:request.nextUrl.searchParams.get("recovery")==="1"},1,100);
    return reply({companyId:access.companyId,checkedAt:now.toISOString(),scope:{channel:"principal",accountNumber:live?.accountNumber||null},summary});
   }
   const offset=Number(request.nextUrl.searchParams.get("offset")||0);
@@ -72,9 +73,9 @@ export async function GET(request:NextRequest){
   await assertActiveWhatsAppCompany(access.companyId);
   const [state,page,live]=await Promise.all([operationalState(request,access),listFullVisibleChats(access.companyId,access.actor,offset,20),evolutionConnection(access.companyId).then(connection=>connection?verifiedWhatsAppOrigin(connection.config,"principal"):null)]);
   // Full rows stay server-only; the API returns only the bounded CRM projection.
-  const caps=capabilities(access);
-  const items=page.items.flatMap(chat=>chat&&canReadChat(access.actor,chat)
-   ?crmItemsForChat(state,chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))}):[]);
+  const caps=capabilities(access),project=createCrmProjection(state);
+  const items=page.items.flatMap(chat=>chat&&chat.companyId===access.companyId&&chat.channelId===undefined&&canReadChat(access.actor,chat)
+   ?project(chat,{...(canWriteCrmChat(access.actor,chat)?caps:{draft:false,convert:false,source:false}),originVerified:Boolean(crmConversationOrigin(chat,live))}):[]);
   return reply({items,reportAllowed:access.actor.admin,capabilities:caps,companyId:access.companyId,hasMore:page.hasMore,nextOffset:page.nextOffset});
  }catch(error){return error instanceof CrmError?reply({error:error.message},error.status):reply({error:"Não foi possível carregar a fila comercial."},503);}
 }
