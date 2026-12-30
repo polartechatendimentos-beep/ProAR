@@ -1,6 +1,6 @@
 // Browser regression with fictional customer data. No remote services or writes.
 import assert from "node:assert/strict";
-import {chromium} from "@playwright/test";
+import {chromium,expect} from "@playwright/test";
 import {mkdir} from "node:fs/promises";
 const base="http://127.0.0.1:3107";
 const companyId="audit-3-fixture",date=new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
@@ -464,9 +464,19 @@ try{
   await reminderDate.fill("30122026");
   await page.getByText("FIXTURE DIURNO",{exact:true}).waitFor();
   assert.equal(await page.getByText("FIXTURE NOTURNO",{exact:true}).count(),0);
-  await page.getByRole("button",{name:"Limpar filtros",exact:true}).click();
-  assert.equal(await reminderDate.inputValue(),"");
+  const clearReminder=page.getByRole("button",{name:"Limpar filtros",exact:true});
+  await clearReminder.click();
+  await expect(reminderDate).toHaveValue("");
   await page.getByText("FIXTURE NOTURNO",{exact:true}).waitFor();
+  await page.getByText("FIXTURE DIURNO",{exact:true}).waitFor();
+  // Clearing an incomplete date must reset the visible draft even when its canonical value is already empty.
+  await reminderDate.fill("31/02/2026");
+  await expect(reminderDate).toHaveAttribute("aria-invalid","true");
+  await clearReminder.click();
+  await expect(reminderDate).toHaveValue("");
+  await expect(reminderDate).not.toHaveAttribute("aria-invalid","true");
+  await page.getByText("FIXTURE NOTURNO",{exact:true}).waitFor();
+  await page.getByText("FIXTURE DIURNO",{exact:true}).waitFor();
   console.log("AUDIT_REMINDERS_LOCAL_DAY_CONTRAST_PASS");
 
   await adminMenu.click();await accountsButton.click();
