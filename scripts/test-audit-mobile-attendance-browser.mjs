@@ -16,12 +16,23 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
  let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraAccountChanged=false, extraThreadFails=false, mailConnected=false;
+ const plan={id:"fixture-plan",name:"Pesquisa fictícia",segment:"Clínicas odontológicas",city:"Mirassol - SP",radius:60,limit:25,service:"PMOC",email:true,whatsapp:false,draft:"",leads:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:"fixture"};
+ let prospectSnapshot={revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]},prospectWrites=0,radarCalls=0,flowReads=0;
  const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
   if(!url.pathname.startsWith("/api/"))return route.continue();
+  // Synthetic in-memory planning only; all real writes and all message sends blocked.
+  if(url.pathname==="/api/atendimento/prospeccao/pesquisas"&&req.method()==="POST"){
+   const body=req.postDataJSON();assert.equal(body.operation,"save");assert.equal(body.revision,prospectSnapshot.revision);assert.ok(body.fields.name.startsWith("Pesquisa de homologação"));
+   prospectWrites++;
+   if(prospectWrites===1)return route.fulfill({status:503,json:{error:"Falha fictícia de confirmação"}});
+   const saved={...body.fields,id:body.id,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:"fixture"};
+   prospectSnapshot={revision:prospectSnapshot.revision+1,plans:[saved,...prospectSnapshot.plans.filter(p=>p.id!==saved.id)]};
+   return route.fulfill({json:prospectSnapshot});
+  }
   if(req.method()!=="GET")return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
@@ -57,10 +68,10 @@ try{
    if(url.searchParams.has("signature"))return route.fulfill({json:{signature:"Equipe fictícia"}});
    return route.fulfill({json:{connected:mailConnected,accountId:mailConnected?account.id:undefined,accounts,folder:"inbox",validity:"42",messages:[],marker:"fixture",more:false}});
   }
-  if(url.pathname==="/api/atendimento/prospeccao/pesquisas"){
-   const plan={id:"fixture-plan",name:"Pesquisa fictícia",segment:"Clínicas odontológicas",city:"Mirassol - SP",radius:60,limit:25,service:"PMOC",email:true,whatsapp:false,draft:"",leads:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:"fixture"};
-   return route.fulfill({json:{revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]}});
-  }
+  if(url.pathname==="/api/atendimento/prospeccao/pesquisas")return route.fulfill({json:prospectSnapshot});
+  if(url.pathname==="/api/atendimento/prospeccao/cadencias")return route.fulfill({json:{revision:1,mode:"planning-only",cadences:[{id:"00000000-0000-4000-8000-000000000010",name:"Cadência fictícia",status:"rascunho",updatedAt:new Date().toISOString(),steps:[{id:"00000000-0000-4000-8000-000000000011",channel:"email",delayDays:0,title:"Primeiro passo",draft:"Rascunho"}]}]}});
+  if(url.pathname==="/api/atendimento/fluxos")return ++flowReads===1?route.fulfill({status:503,json:{error:"Fluxos fictícios indisponíveis"}}):route.fulfill({json:{revision:1,texts:{}}});
+  if(url.pathname==="/api/atendimento/prospeccao")return ++radarCalls===1?route.fulfill({status:503,json:{error:"Radar fictício indisponível"}}):route.fulfill({json:{items:[],note:"Pesquisa fictícia concluída"}});
   if(url.pathname==="/api/atendimento/crm"){
    if(url.searchParams.get("report")==="pipeline"){
     const filtered=url.searchParams.get("source")==="Site";
@@ -159,6 +170,52 @@ try{
   assert.equal(await page.getByRole("tab",{name:"Radar comercial",exact:true}).getAttribute("aria-selected"),"true");
   await researchTab.click();assert.ok(await researchPanel.isVisible());
   console.log("AUDIT_PROSPECT_ACTIVE_TAB_PASS");
+  const saveWorkbench=page.getByRole("region",{name:"Salvar pesquisa atual",exact:true});
+  await saveWorkbench.waitFor({state:"visible"});
+  const researchName=saveWorkbench.getByLabel("Nome da pesquisa",{exact:true});
+  await researchName.fill("Pesquisa de homologação");
+  await page.getByRole("tab",{name:"Radar comercial",exact:true}).click();
+  assert.ok(await saveWorkbench.isVisible());
+  await radarPanel.getByRole("button",{name:"Buscar empresas",exact:true}).click();
+  await page.getByText("Radar fictício indisponível",{exact:true}).waitFor();
+  await radarPanel.getByRole("button",{name:"Buscar empresas",exact:true}).click();
+  await page.getByText(/Consulta concluída. Revise os resultados/).waitFor();
+  await page.getByRole("tab",{name:"Empresas",exact:true}).click();
+  assert.ok(await saveWorkbench.isVisible());
+  await page.getByRole("tab",{name:"Abordagem",exact:true}).click();
+  const approach=page.getByRole("tabpanel",{name:"Abordagem",exact:true});
+  await approach.getByLabel("Mensagem",{exact:true}).fill("Rascunho fictício sem envio.");
+  const saveResearch=saveWorkbench.getByRole("button",{name:"Salvar pesquisa",exact:true});
+  await saveResearch.click();
+  await saveWorkbench.getByText(/Não foi possível confirmar a operação/).waitFor();
+  assert.ok(await saveResearch.isDisabled());
+  assert.equal(await researchName.inputValue(),"Pesquisa de homologação");
+  assert.equal(await approach.getByLabel("Mensagem",{exact:true}).inputValue(),"Rascunho fictício sem envio.");
+  await saveWorkbench.getByRole("button",{name:"Atualizar",exact:true}).click();
+  await saveWorkbench.getByText(/Pesquisa não encontrada na última revisão/).waitFor();
+  await saveResearch.click();
+  await saveWorkbench.getByText(/Pesquisa salva no cadastro da empresa/).waitFor();
+  assert.equal(prospectWrites,2);
+  assert.equal(prospectSnapshot.plans.filter(p=>p.name==="Pesquisa de homologação").length,1);
+  assert.equal(prospectSnapshot.plans.find(p=>p.name==="Pesquisa de homologação").draft,"Rascunho fictício sem envio.");
+  await page.getByRole("tab",{name:"Empresas",exact:true}).click();
+  assert.ok(await saveWorkbench.getByRole("button",{name:"Salvar alterações",exact:true}).isVisible());
+  await researchTab.click();
+  console.log("AUDIT_PROSPECT_PERSISTENT_SAVE_PASS");
+  await researchPanel.getByText("Cadências de prospecção",{exact:true}).first().click();
+  await researchPanel.getByRole("button",{name:/Cadência fictícia/}).click();
+  const cadence=researchPanel.getByRole("region",{name:"Construtor de cadência"});
+  await cadence.waitFor({state:"visible"});
+  await page.setViewportSize({width:390,height:844});
+  for(const name of ["Subir passo 1","Descer passo 1","Editar passo 1"]){
+    const control=cadence.getByRole("button",{name,exact:true});
+    const box=await control.boundingBox();
+    assert.ok(box&&box.height>=44&&box.width>=44&&box.x>=0&&box.x+box.width<=390,"Ação da cadência fora da tela: "+name);
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_CADENCE_TOUCH_CONTROLS_PASS");
+
+
   await page.getByRole("button",{name:"Campanhas",exact:true}).click();
   await page.getByRole("button",{name:"Transmissões",exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Transmissões",exact:true}).getAttribute("aria-pressed"),"true");
@@ -183,6 +240,14 @@ try{
   assert.doesNotMatch(await page.locator("body").innerText(),/\bDot\b/);
   console.log("AUDIT_AUTOMATION_CONTROLS_PASS");
   console.log("AUDIT_AUTOMATION_COPY_PTBR_PASS");
+  await page.getByRole("button",{name:"Rascunhos de mensagens",exact:true}).click();
+  const draftFlows=page.getByRole("region",{name:/Fluxos de mensagens/});
+  await draftFlows.getByRole("button",{name:"Abrir os seis fluxos",exact:true}).click();
+  await draftFlows.getByText("Não consegui carregar os rascunhos. Tente novamente.",{exact:true}).waitFor();
+  await draftFlows.getByRole("button",{name:"Abrir os seis fluxos",exact:true}).click();
+  await draftFlows.getByLabel("Texto do rascunho",{exact:true}).waitFor();
+  console.log("AUDIT_MESSAGE_FLOW_READ_RECOVERY_PASS");
+
   await page.getByRole("button",{name:"Assistente da empresa",exact:true}).click();
   const readiness=page.getByRole("region",{name:"ProAR IA por número"});
   const secondary=readiness.locator("article").filter({hasText:"Geral secundário fictício"});

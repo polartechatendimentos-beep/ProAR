@@ -168,3 +168,17 @@
 .root .workbenchNav [role=tab][aria-selected=true]{background:color-mix(in srgb,#38bdf8 14%,var(--surface))!important;color:var(--ink)!important;border-color:#38bdf8!important;border-bottom:2px solid #38bdf8!important;font-weight:700}
 .root .workbenchNav .campaignShortcut{background:var(--surface-soft)!important;color:var(--ink)!important;border-color:var(--line)!important;margin-inline-start:auto}
 @media(max-width:760px){.root .workbenchNav [role=tablist]{flex-wrap:nowrap;overflow-x:auto;width:100%}.root .workbenchNav [role=tab]{flex:none}.root .workbenchNav .campaignShortcut{margin-inline-start:0}}
+
+/* Controles da mesma pesquisa permanecem disponíveis em todas as etapas. */
+.saveWorkbench{min-width:0;padding:10px 12px;border:1px solid var(--line,#42647c);border-radius:10px;background:var(--surface,#eaf3fb);color:var(--ink,#15334c);display:grid;gap:6px}
+.saveFields{display:grid;grid-template-columns:minmax(180px,1fr) auto;gap:8px;align-items:end;min-width:0}
+.saveFields>label{display:grid;gap:4px;font-size:12px;font-weight:650;min-width:0}
+.saveFields input{width:100%;min-width:0;min-height:36px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--surface-soft);color:var(--ink)}
+.saveFields .actions{flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+.saveFields .actions button{min-height:36px}
+.saveState{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;min-width:0}
+.saveState small{font-size:11px;font-weight:700}
+.saveState p,.operationFeedback{margin:0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.operationFeedback{padding:8px 10px;border:1px solid var(--ux-border,#42647c);border-radius:8px}
+@media(max-width:700px){.saveFields{grid-template-columns:minmax(0,1fr)}.saveFields .actions button,.saveFields input{min-height:44px}.saveFields .actions button{flex:1 1 auto}}
+@media(pointer:coarse){.saveFields .actions button,.saveFields input{min-height:44px}}
