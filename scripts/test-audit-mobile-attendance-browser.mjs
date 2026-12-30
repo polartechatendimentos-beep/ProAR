@@ -15,7 +15,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraThreadFails=false;
+ let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraThreadFails=false;
  const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
@@ -61,7 +61,10 @@ try{
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   if(crmMode==="unavailable")return route.fulfill({status:503,json:{error:"Fila comercial indisponível."}});
+   if(crmMode==="denied")return route.fulfill({status:403,contentType:"text/html",body:"Sessão expirada"});
+   if(crmMode==="invalid")return route.fulfill({json:{companyId,items:null,capabilities:{draft:true,convert:true,source:true},hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{companyId,reportAllowed:false,items:crmMode==="record"?[{key:"fixture-crm",phone:"5511999990088",customerName:"CLIENTE CRM FICTÍCIO",service:"Instalação",stage:"qualified",source:"Site",originVerified:true,canDraft:true}]:[],capabilities:{draft:crmMode==="record",convert:false,source:crmMode==="record"},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -263,6 +266,30 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
+  crmMode="record";
+  const refreshCrm=page.getByRole("button",{name:"Atualizar funil",exact:true});
+  await refreshCrm.click();
+  const crmCard=page.getByRole("article").filter({hasText:"CLIENTE CRM FICTÍCIO"});
+  const draftCrm=crmCard.getByRole("button",{name:"Criar rascunho",exact:true});
+  await draftCrm.waitFor();assert.equal(await draftCrm.isEnabled(),true);
+  await draftCrm.click();await page.getByRole("region",{name:"Conferir ação do CRM"}).waitFor();
+  crmMode="unavailable";await refreshCrm.click();
+  await page.getByText(/Exibindo a última consulta confirmada/).waitFor();
+  assert.equal(await draftCrm.isDisabled(),true);
+  assert.equal(await crmCard.getByRole("combobox",{name:"Origem"}).isDisabled(),true);
+  assert.equal(await page.getByRole("region",{name:"Conferir ação do CRM"}).count(),0);
+  crmMode="invalid";await refreshCrm.click();
+  await page.getByText("A resposta do funil está incompleta. Tente novamente.",{exact:true}).waitFor();
+  assert.equal(await draftCrm.isDisabled(),true);
+  crmMode="record";await refreshCrm.click();
+  await page.getByText(/Exibindo a última consulta confirmada/).waitFor({state:"hidden"});
+  assert.equal(await draftCrm.isEnabled(),true);
+  crmMode="denied";await refreshCrm.click();
+  await page.getByText(/Seu acesso ao funil não pôde ser confirmado/).waitFor();
+  assert.equal(await crmCard.count(),0);
+  crmMode="record";await refreshCrm.click();await crmCard.waitFor();
+  assert.equal(await draftCrm.isEnabled(),true);
+  console.log("AUDIT_CRM_STALE_ACCESS_RECOVERY_PASS");
   principalFixture=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
