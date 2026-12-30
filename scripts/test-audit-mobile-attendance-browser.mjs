@@ -462,7 +462,7 @@ try{
   assert.equal(await queueStart.inputValue(),"");assert.equal(await queueEnd.inputValue(),"");
   await primaryInbox.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().waitFor();
   await primaryInbox.locator("summary").filter({hasText:"Mais filtros"}).first().click();
-  const threadMenu=page.getByRole("region",{name:"Conversa",exact:true}).locator("summary").filter({hasText:/^Mais ações/}).first();
+  const threadMenu=page.locator("details[data-proar-thread-tools=principal]>summary");
   await threadMenu.click();
   const threadFilters=page.getByRole("search",{name:"Busca nesta conversa"});
   await threadFilters.getByText("Filtrar por data ou anexo",{exact:true}).click();
