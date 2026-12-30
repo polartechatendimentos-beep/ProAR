@@ -15,7 +15,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraThreadFails=false;
+ let groupAsk=0, crmAsk=0, crmMode="empty", principalFixture=false, extraQueueFails=false, extraConnectionFails=false, extraAccountChanged=false, extraThreadFails=false;
  const olderChat={...fixtureChat,phone:"5511999990044",name:"CONTATO ANTIGO FICTÍCIO"};
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
@@ -36,7 +36,7 @@ try{
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
-   if(url.searchParams.has("connection"))return extraConnectionFails?route.fulfill({status:503,json:{error:"Fixture: conexão indisponível"}}):route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
+   if(url.searchParams.has("connection"))return extraConnectionFails?route.fulfill({status:503,json:{error:"Fixture: conexão indisponível"}}):route.fulfill({json:{configured:true,state:"open",accountNumber:extraAccountChanged?"5511912345677":"5511912345670",verifiedInstance:"fixture"}});
    if(url.searchParams.has("phone"))return extraThreadFails?route.fulfill({status:503,json:{error:"Fixture: conversa indisponível"}}):route.fulfill({json:{chat:url.searchParams.get("phone")===olderChat.phone?olderChat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
    if(extraQueueFails)return route.fulfill({status:503,json:{error:"Fixture: fila indisponível"}});
    const offset=Number(url.searchParams.get("offset")||0);
@@ -232,6 +232,13 @@ try{
   await extraRegion.getByText("Conta e conexão",{exact:true}).click();
   const refreshExtra=extraRegion.getByRole("button",{name:"Atualizar",exact:true});
   await composer.fill("Rascunho para recuperação fictícia");assert.ok(await send.isEnabled());
+  extraAccountChanged=true;await refreshExtra.click();
+  await extraRegion.getByText(/Este histórico pertence a outro número ou conexão/).waitFor();
+  assert.ok(await composer.isDisabled());assert.ok(await send.isDisabled());assert.equal(await composer.inputValue(),"");
+  extraAccountChanged=false;await refreshExtra.click();
+  await extraRegion.getByText(/Este histórico pertence a outro número ou conexão/).waitFor({state:"hidden"});
+  assert.equal(await composer.inputValue(),"Rascunho para recuperação fictícia");assert.ok(await send.isEnabled());
+  console.log("AUDIT_ADDITIONAL_ACCOUNT_ORIGIN_PASS");
   extraConnectionFails=true;await refreshExtra.click();
   await extraRegion.getByText("Não foi possível confirmar a conexão. Envio desabilitado.",{exact:true}).waitFor();
   assert.ok(await older.isVisible());assert.ok(await send.isDisabled());
