@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from "react";
-import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Link2, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles, Eye, EyeOff} from "lucide-react";
+import {CircleAlert, CircleCheck, Info, TriangleAlert, Archive, Ban, PenLine, Send, Settings2, ArrowLeft, Inbox, Link2, Mail, Paperclip, Plus, RefreshCw, Search, Sparkles, Eye, EyeOff, Ellipsis, SlidersHorizontal} from "lucide-react";
 import styles from "./webmail.module.css";
 import {evaluateMailFlow,type MailFlowsConfig} from "@/lib/webmail-flows";
 import {mailFlowConfig,WebmailFlowEditor} from "./WebmailFlows";
@@ -73,6 +73,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const [useReplySignature,setUseReplySignature]=useState(true);
  const [replyUncertain,setReplyUncertain]=useState(false);
  const [compose,setCompose]=useState<"new"|"forward"|"resume"|null>(null);
+ const [composeOrigin,setComposeOrigin]=useState<Account|null>(null);
  const [composeSendState,setComposeSendState]=useState<"idle"|"uncertain">("idle");
  const [outboxByAccount,setOutboxByAccount]=useState<Record<string,{subject:string;state:"sending"|"uncertain"|"failed"}>>({});
  const outbox=outboxByAccount[active];
@@ -193,10 +194,10 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        if(!current.accounts.length&&!active){refreshAccounts();setSync("Nenhuma conta conectada neste usuário. Conecte uma conta para continuar.");return;}
        if(active&&!current.accounts.some(a=>a.id===active)){
          refreshAccounts();setSync("A sessão desta conta expirou. Reconecte para continuar.");
-         if(!draft.trim()){setList(empty);setLetter(null);setUid(0);setLabels({});setActive("");}
+         if(!draft.trim()&&!compose){setList(empty);setLetter(null);setUid(0);setLabels({});setActive("");}
          return;
        }
-       if(!active&&current.accounts.length&&!draft.trim()){
+       if(!active&&current.accounts.length&&!draft.trim()&&!compose){
          // Account discovery after initial failure must also restore the mailbox selection.
          const restored=current.accounts[0].id;
          try {
@@ -227,7 +228,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
    const timer=window.setInterval(()=>void poll(),interval);
    window.addEventListener("focus",poll);
    return ()=>{ctrl.abort();window.clearInterval(timer);window.removeEventListener("focus",poll);};
-  },[api,accounts,active,folder,pages.length,fetchBox,busy,draft,publishInbox,list.connected]);
+  },[api,accounts,active,folder,pages.length,fetchBox,busy,draft,compose,publishInbox,list.connected]);
 
  async function openAccount(id:string){
    filter.current={q:"",unread:false};setSearch("");setUnread(false);
@@ -298,7 +299,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
      throw uncertain?new Error("O envio não foi confirmado. Confira Enviados antes de repetir."):e;
    }
  });
- const startCompose=(kind:"new"|"forward"|"resume")=>{if(!mayDiscard())return;setDraft("");setCompose(kind);setComposeSendState("idle");setStatus("");};
+ const startCompose=(kind:"new"|"forward"|"resume")=>{if(!account||!mayDiscard())return;setComposeOrigin(account);setDraft("");setCompose(kind);setComposeSendState("idle");setStatus("");};
  const mailboxAction=(action:"read"|"move",extra:object)=>void run(async()=>{
    if(!letter)return;
    await api("",{action,...extra,account:letter.accountId,folder:letter.folder,uid:letter.uid,validity:letter.validity});
@@ -309,38 +310,47 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const rows=list.messages||[];
  const highlighted=rows.filter(row=>(!category||labels[row.uid]===category)&&(!onlyFollowup||followups.includes(followupKey(active,list.validity||"",row.uid))));
  const account=accounts.find(a=>a.id===active);
- const showForm=adding||(!accounts.length&&!busy);
+ const showForm=!compose&&(adding||(!accounts.length&&!busy));
+ const composingUnavailable=Boolean(compose&&(!account||composeOrigin?.id!==active||!list.connected));
  const flowSuggestion=letter?.folder==="inbox"&&config?evaluateMailFlow(config.rules,letter,companyName):null;
 
- return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-mail-tone={expanded?palette[active]:undefined} data-expanded={expanded} data-connected={Boolean(list.connected&&account)}>
+ return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-mail-tone={expanded?palette[active]:undefined} data-expanded={expanded} data-connected={Boolean(list.connected&&account)} data-mail-view={compose?"compose":letter&&!fullMailbox?"reader":"list"}>
    <header className={styles.liveHeader}>
      <span className={styles.mailIcon}><Mail size={20} aria-hidden="true"/></span>
-     <div><h2>{expanded?"Contas da hospedagem":"E-mail"}</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Nenhuma conta vinculada"}</p></div>
-     {expanded?(accounts.length>0&&<button type="button" className={styles.primary} disabled={busy||(!adding&&accounts.length>=4)} onClick={()=>{setConnectIssue(null);setShowPassword(false);setAdding(v=>!v);}}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>)
+     <div><h2>{expanded&&accounts.length===0?"Contas da hospedagem":"E-mail"}</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Nenhuma conta vinculada"}</p></div>
+     {expanded?(accounts.length>0&&<button type="button" className={styles.accountAdd} aria-label={adding?"Fechar cadastro":"Adicionar conta"} disabled={busy||!!compose||(!adding&&accounts.length>=4)} onClick={()=>{setConnectIssue(null);setShowPassword(false);setAdding(v=>!v);}}><Plus size={18} aria-hidden="true"/><span className={styles.compactLabel}>{adding?"Fechar cadastro":"Adicionar conta"}</span></button>)
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
      {accounts.length>0&&<div className={styles.accountBar} aria-label="Contas de e-mail">
        {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span className={styles.accountAddress}>{a.address}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}{previewInbox.state==="ready"&&previewInbox.items.some(item=>item.accountId===a.id&&item.unread)&&<strong className={styles.newFlag} title="Não lidos nos e-mails recentes carregados">{previewInbox.items.filter(item=>item.accountId===a.id&&item.unread).length}</strong>}</button>)}
      </div>}
-     <div className={styles.mailStatusBar}><button type="button" aria-label="Atualizar e-mails e contas" disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> {accounts.length?"Atualizar e-mails":"Consultar contas"}</button>
+     <div className={styles.mailStatusBar} data-routine={!busy&&!notice.text&&Boolean(account)&&(!sync||sync==="Atualização automática ativa")}><button type="button" aria-label="Atualizar e-mails e contas" disabled={busy||!!compose} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> <span className={styles.compactLabel}>{accounts.length?"Atualizar e-mails":"Consultar contas"}</span></button>
      <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>{!busy&&notice.text&&sync&&<small role="status" className={styles.syncNotice}>{sync}</small>}</div>
      {active&&<nav className={styles.mailFolders} aria-label="Pastas do e-mail">
-       {canWrite&&<button type="button" className={styles.primary} disabled={busy||!!compose||!signatureReady} onClick={()=>startCompose("new")}><PenLine size={15} aria-hidden="true"/> Novo e-mail</button>}
-       {webmailFolders.map(([id,label])=>(id==="outbox"||folders.includes(id))&&<button type="button" key={id} disabled={busy||!!compose} aria-current={folder===id?"page":undefined} onClick={()=>changeFolder(id)}>{id==="sent"?<Send size={14} aria-hidden="true"/>:id==="junk"?<Ban size={14} aria-hidden="true"/>:id==="archive"?<Archive size={14} aria-hidden="true"/>:null}{label}{id==="outbox"&&Boolean(outbox)?" (1)":""}</button>)}
-       {canWrite&&<button type="button" disabled={busy||!!compose||!signatureReady} aria-expanded={editSignature} onClick={()=>{setSignatureDraft(signature);setEditSignature(!editSignature);}}><Settings2 size={14} aria-hidden="true"/> Assinatura</button>}
+       <div className={styles.folderActions}>
+         {canWrite&&<button type="button" className={styles.primary} disabled={busy||!!compose||!signatureReady} onClick={()=>startCompose("new")}><PenLine size={16} aria-hidden="true"/> Novo e-mail</button>}
+         <details className={styles.moreFolders}><summary aria-label="Mais pastas e opções de e-mail"><Ellipsis size={19} aria-hidden="true"/> <span>{["outbox","trash","archive"].includes(folder)?webmailFolders.find(([id])=>id===folder)?.[1]:"Mais opções"}</span></summary><div>
+           {webmailFolders.filter(([id])=>["outbox","trash","archive"].includes(id)).map(([id,label])=>(id==="outbox"||folders.includes(id))&&<button type="button" key={id} disabled={busy||!!compose} aria-current={folder===id?"page":undefined} onClick={()=>changeFolder(id)}>{id==="archive"?<Archive size={14} aria-hidden="true"/>:null}{label}{id==="outbox"&&Boolean(outbox)?" (1)":""}</button>)}
+           {canWrite&&<button type="button" disabled={busy||!!compose||!signatureReady} aria-expanded={editSignature} onClick={()=>{setSignatureDraft(signature);setEditSignature(!editSignature);}}><Settings2 size={14} aria-hidden="true"/> Assinatura</button>}
+         </div></details>
+       </div>
+       <div className={styles.folderTabs}>
+       {webmailFolders.filter(([id])=>["inbox","sent","drafts","junk"].includes(id)).map(([id,label])=>folders.includes(id)&&<button type="button" key={id} disabled={busy||!!compose} aria-current={folder===id?"page":undefined} onClick={()=>changeFolder(id)}>{id==="sent"?<Send size={14} aria-hidden="true"/>:id==="junk"?<Ban size={14} aria-hidden="true"/>:null}{label}</button>)}
+       </div>
      </nav>}
      {folderError&&<p role="status">Não foi possível consultar as pastas da hospedagem. Use Atualizar para tentar novamente.</p>}
      {editSignature&&account&&!compose&&<form className={styles.compose} onSubmit={event=>{
        event.preventDefault();
        void run(async()=>{const result=await api<{signature:string}>("",{action:"signature",account:active,text:signatureDraft});setSignature(result.signature);setEditSignature(false);setStatus("Assinatura salva.","success");});
      }}><h3>Assinatura de {account.address}</h3><p>Inserida em novos e-mails, respostas e encaminhamentos. Salva neste navegador, por conta.</p><label>Assinatura fixa<textarea rows={4} maxLength={900} value={signatureDraft} onChange={e=>setSignatureDraft(e.target.value)}/></label><div className={styles.tools}><button type="submit" className={styles.primary} disabled={busy}>Salvar assinatura</button><button type="button" onClick={()=>setEditSignature(false)} disabled={busy}>Cancelar</button></div></form>}
-     {compose&&account&&<WebmailComposer key={compose} from={account.address} signature={signature} original={compose==="forward"&&letter?{subject:letter.subject,hasAttachments:letter.attachments.length>0}:undefined} preset={compose==="resume"&&letter?{to:letter.to||"",cc:letter.cc||"",bcc:letter.bcc||"",subject:letter.subject.slice(0,400),text:letter.text.slice(0,20000),hasAttachments:letter.attachments.length>0}:undefined} busy={busy} state={busy?"sending":composeSendState} onSaveDraft={compose==="new"&&folders.includes("drafts")?(value)=>void run(async()=>{
+     {compose&&composeOrigin&&<WebmailComposer key={composeOrigin.id+":"+compose} from={composeOrigin.address} unavailable={composingUnavailable} signature={signature} original={compose==="forward"&&letter?{subject:letter.subject,hasAttachments:letter.attachments.length>0}:undefined} preset={compose==="resume"&&letter?{to:letter.to||"",cc:letter.cc||"",bcc:letter.bcc||"",subject:letter.subject.slice(0,400),text:letter.text.slice(0,20000),hasAttachments:letter.attachments.length>0}:undefined} busy={busy} state={busy?"sending":composeSendState} onSaveDraft={compose==="new"&&folders.includes("drafts")?(value)=>void run(async()=>{
+       if(composingUnavailable)return;
        const result=await api<{saved:boolean}>("",{action:"draft",account:active,...value});
        if(!result.saved)throw new Error("Não foi possível salvar o rascunho.");
        setCompose(null);setStatus("Rascunho salvo na hospedagem.","success");
      }):undefined} onClose={()=>setCompose(null)} onSend={(value:ComposeValue)=>{
-       if(compose!=="new"&&!letter)return;
+       if(composingUnavailable||compose!=="new"&&!letter)return;
        sendMessage({action:compose==="new"?"compose":compose,account:active,...value,...(compose!=="new"&&letter?{uid:letter.uid,validity:letter.validity,folder:letter.folder}:{})},value.subject,()=>setCompose(null),()=>setComposeSendState("uncertain"));
      }}/>}
      {folder==="outbox"&&!compose&&<section className={styles.compose} aria-label="Status dos envios"><h3>Envios desta sessão</h3>
@@ -385,26 +395,25 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          <h3 ref={inboxTitle} tabIndex={-1}><Inbox size={18} aria-hidden="true"/> {webmailFolders.find(([id])=>id===folder)?.[1]} <small aria-label={highlighted.length+" nesta página"}>{highlighted.length}</small></h3>
          <form className={styles.filters} onSubmit={event=>{event.preventDefault();void run(async()=>{filter.current={q:search,unread};setCategory("");await refresh();});}}>
            <label className={styles.mailSearch}>Remetente ou assunto<span><Search size={15} aria-hidden="true"/><input aria-label="Remetente ou assunto" value={search} onChange={e=>setSearch(e.target.value)} type="search" placeholder="Buscar e-mails"/></span></label>
-           <label><input type="checkbox" checked={unread} onChange={e=>setUnread(e.target.checked)}/> Somente não lidos</label>
-           <button disabled={busy}><Search size={15} aria-hidden="true"/> Filtrar</button>
-         </form>
-         <div className={styles.tools}><button type="button" aria-pressed={onlyFollowup} disabled={busy} onClick={()=>setOnlyFollowup(v=>!v)}>Precisa de retorno</button><button className={styles.ai} disabled={busy||!rows.length} onClick={()=>void run(async()=>{
+           <button className={styles.filterSubmit} aria-label="Filtrar" disabled={busy}><Search size={16} aria-hidden="true"/><span className={styles.compactLabel}>Filtrar</span></button>
+           <details className={styles.advancedFilters}><summary><SlidersHorizontal size={16} aria-hidden="true"/> <span>Filtros e IA</span></summary><div><label><input type="checkbox" checked={unread} onChange={e=>setUnread(e.target.checked)}/> Somente não lidos</label><button disabled={busy} type="submit">Aplicar filtros</button></div>
+         <div className={styles.tools}><button type="button" aria-pressed={onlyFollowup} disabled={busy} onClick={()=>setOnlyFollowup(v=>!v)}>Precisa de retorno</button><button className={styles.ai} disabled={busy||!rows.length} type="button" onClick={()=>void run(async()=>{
            const data=await api<{categories:string[]}>("/assistente",{mode:"classify",messages:rows.map(row=>({subject:row.subject,text:""}))});
            setLabels(Object.fromEntries(rows.map((row,i)=>[row.uid,data.categories[i]])));setCategory("");
          })}><Sparkles size={15} aria-hidden="true"/> Classificar assuntos com IA</button>
-         {Object.keys(labels).length>0&&<label>Categoria<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option>{[...new Set(Object.values(labels))].map(value=><option key={value}>{value}</option>)}</select></label>}</div>
+         {Object.keys(labels).length>0&&<label>Categoria<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Todas</option>{[...new Set(Object.values(labels))].map(value=><option key={value}>{value}</option>)}</select></label>}</div></details></form>
          {!highlighted.length&&<p>Nenhuma mensagem neste filtro.</p>}
-         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread}><span className={styles.mailRowAvatar} aria-hidden="true">{(row.from.trim().match(/[\p{L}\d]/u)||["?"])[0].toUpperCase()}</span><span className={styles.mailRowContent}><span className={styles.mailRowSender}>{row.from}</span><strong>{row.subject||"Sem assunto"}</strong><small>{row.unread&&<b>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{row.date&&<time dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR")}</time>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></span></button>)}</div>
+         <div className={styles.rows}>{highlighted.map(row=><button className={styles.row} key={row.uid} disabled={busy} aria-pressed={uid===row.uid} onClick={()=>openLetter(row)} data-unread={row.unread} aria-label={[row.from,row.subject||"Sem assunto",row.unread?"Não lida":undefined,followups.includes(followupKey(active,list.validity||"",row.uid))?"Retorno":undefined].filter(Boolean).join(" ")}><span className={styles.mailRowAvatar} data-unread={row.unread} aria-hidden="true">{(row.from.trim().match(/[\p{L}\d]/u)||["?"])[0].toUpperCase()}</span><span className={styles.mailRowContent}><span className={styles.mailRowSender}>{row.from}</span><strong>{row.subject||"Sem assunto"}</strong><small>{row.unread&&<b className={styles.unreadLabel}>Não lida</b>}{followups.includes(followupKey(active,list.validity||"",row.uid))&&<em>Retorno</em>}{labels[row.uid]&&<em>{labels[row.uid]}</em>}</small></span>{row.date&&<time className={styles.mailRowDate} dateTime={row.date}>{new Date(row.date).toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit"})}</time>}</button>)}</div>
          <div className={styles.tools}>{pages.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh(pages.slice(0,-1)))}>Anteriores</button>}{list.more&&rows.length>0&&<button disabled={busy} onClick={()=>void run(()=>refresh([...pages,rows.at(-1)!.uid]))}>Mais antigas</button>}</div>
        </div>
-       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à pasta</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Para</dt><dd>{letter.to||account.address}</dd></div></dl></header>{canWrite&&<div className={styles.tools}>
+       {letter?<article className={styles.reader}><button className={styles.back} disabled={busy} onClick={()=>{if(mayDiscard()){backToInbox.current=true;clearLetter();onMailboxView(true);}}}><ArrowLeft size={16} aria-hidden="true"/> Voltar à pasta</button><header className={styles.readerHead}><h3 ref={readerTitle} tabIndex={-1}>{letter.subject}</h3><dl className={styles.readerPeople}><div><dt>De</dt><dd>{letter.from}</dd></div><div><dt>Para</dt><dd>{letter.to||account.address}</dd></div></dl></header>{canWrite&&<details className={styles.readerActions}><summary><Ellipsis size={18} aria-hidden="true"/> Ações do e-mail</summary><div className={styles.tools}>
          <button type="button" disabled={busy||!signatureReady} onClick={()=>startCompose(letter.folder==="drafts"?"resume":"forward")}>{letter.folder==="drafts"?"Continuar rascunho":"Encaminhar"}</button>
          {rows.find(row=>row.uid===letter.uid)&&<button type="button" disabled={busy} onClick={()=>mailboxAction("read",{read:rows.find(row=>row.uid===letter.uid)?.unread===true})}>{rows.find(row=>row.uid===letter.uid)?.unread?"Marcar como lida":"Marcar como não lida"}</button>}
          {folders.includes("junk")&&letter.folder==="inbox"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"junk"});}}>Marcar spam</button>}
          {folders.includes("archive")&&letter.folder==="inbox"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"archive"});}}>Arquivar</button>}
          {["junk","trash","archive"].includes(letter.folder)&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard())mailboxAction("move",{target:"inbox"});}}>Mover para Entrada</button>}
          {folders.includes("trash")&&letter.folder!=="trash"&&<button type="button" disabled={busy} onClick={()=>{if(mayDiscard()&&window.confirm("Mover este e-mail para a lixeira?"))mailboxAction("move",{target:"trash"});}} className={styles.destructive}>Mover para Lixeira</button>}
-         </div>}<div className={styles.messageBody} key={`${letter.accountId}:${letter.validity}:${letter.uid}`}>{readerParts.map((part,index)=>part.kind==="text" ? <span className={styles.messageText} key={index}>{part.text}</span> : <details className={styles.mailReferences} key={index}><summary><Link2 size={16} aria-hidden="true"/> Referências de imagem e links <small>{part.count}</small></summary><span className={styles.messageText}>{part.text}</span></details>)}</div>
+         </div></details>}<div className={styles.messageBody} key={`${letter.accountId}:${letter.validity}:${letter.uid}`}>{readerParts.map((part,index)=>part.kind==="text" ? <span className={styles.messageText} key={index}>{part.text}</span> : <details className={styles.mailReferences} key={index}><summary><Link2 size={16} aria-hidden="true"/> Referências de imagem e links <small>{part.count}</small></summary><span className={styles.messageText}>{part.text}</span></details>)}</div>
          {letter.attachmentList?.length?<WebmailAttachments key={JSON.stringify([letter.accountId,letter.validity,letter.uid])} attachments={letter.attachmentList} companyId={companyId} accountId={letter.accountId} validity={letter.validity} uid={letter.uid} folder={letter.folder}/>:letter.attachments.length>0&&<p className={styles.attachments}><Paperclip size={16} aria-hidden="true"/> Anexos: {letter.attachments.join(", ")} · <a href="https://webmail-seguro.com.br/" target="_blank" rel="noreferrer">Abrir webmail da hospedagem</a></p>}
          {letter.folder==="inbox"&&<details className={styles.salesContext}>
            <summary>Acompanhamento comercial</summary>
@@ -431,11 +440,11 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          {signature&&<><label><input type="checkbox" checked={useReplySignature} disabled={busy} onChange={e=>setUseReplySignature(e.target.checked)}/> Usar assinatura da conta</label>{useReplySignature&&<pre className={styles.signaturePreview}>{signature}</pre>}</>}
          {replyUncertain&&<p role="status" className={styles.notice} data-status-tone="warning">O envio não foi confirmado. Confira Enviados antes de repetir.</p>}
          <div className={styles.tools}>
-         <label>Modelo de resposta<select value={template} onChange={event=>setTemplate(event.target.value)}><option value="">Escolha um modelo</option>{webmailResponseTemplates.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button disabled={busy||!template} onClick={()=>{const selected=webmailResponseTemplates.find(t=>t.id===template);if(selected&&mayDiscard())setDraft(selected.text);}}>Usar modelo</button>
+         <details className={styles.replyTools}><summary><Sparkles size={16} aria-hidden="true"/> Modelos e IA</summary><div className={styles.tools}><label>Modelo de resposta<select value={template} onChange={event=>setTemplate(event.target.value)}><option value="">Escolha um modelo</option>{webmailResponseTemplates.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label><button disabled={busy||!template} onClick={()=>{const selected=webmailResponseTemplates.find(t=>t.id===template);if(selected&&mayDiscard())setDraft(selected.text);}}>Usar modelo</button>
          <button className={styles.ai} disabled={busy} onClick={()=>void run(async()=>{
            if(!mayDiscard())return;
            const data=await api<{draft:string}>("/assistente",{mode:"draft",messages:[{subject:letter.subject,text:letter.text}]});setDraft(data.draft);
-         })}><Sparkles size={15} aria-hidden="true"/> Sugerir resposta com IA</button><button className={styles.primary} disabled={busy||!draft.trim()||!signatureReady||replyUncertain} onClick={()=>sendMessage({action:"reply",account:letter.accountId,folder:letter.folder,uid:letter.uid,validity:letter.validity,text:draft,useSignature:useReplySignature},letter.subject,()=>setDraft(""),()=>setReplyUncertain(true))}>Enviar resposta</button></div></section>}
+         })}><Sparkles size={15} aria-hidden="true"/> Sugerir resposta com IA</button></div></details><button className={styles.primary} disabled={busy||!draft.trim()||!signatureReady||replyUncertain} onClick={()=>sendMessage({action:"reply",account:letter.accountId,folder:letter.folder,uid:letter.uid,validity:letter.validity,text:draft,useSignature:useReplySignature},letter.subject,()=>setDraft(""),()=>setReplyUncertain(true))}>Enviar resposta</button></div></section>}
        </article>:<div className={styles.readerEmpty}><Mail size={26} aria-hidden="true"/><strong>Selecione um e-mail da fila à esquerda</strong><small>Use Caixa completa para encontrar mensagens anteriores.</small></div>}
      </div>}
      {account&&<footer className={styles.liveFooter}>
