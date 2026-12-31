@@ -1,3 +1,4 @@
+import {chatActorWithJobTitle} from "../../../../../lib/chatdesk-operator-identity-store";
 import {displayChatMessage} from "@/lib/chatdesk-local";
 import {directoryNamesForVisibleChats} from "@/lib/chatdesk-directory-name-store";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
@@ -143,9 +144,10 @@ export async function POST(request:NextRequest,context:Context){
       if(matches.length!==1||matches[0].hiddenLocally||matches[0].remoteAction?.action==="deleteEveryone")return reply({error:"Mensagem original não localizada."},404);
       quoted=await findWhatsAppTextQuote(config,phone,matches[0]);
     }
+    const messageActor=await chatActorWithJobTitle(access);
     const saved=await changeChat(access.companyId,phone,previous=>{
       if(!previous||!manualWhatsAppOriginAllowed(previous,origin,body.expectedAccountNumber,body.legacyConfirmed)||!previous.messages.some(message=>message.direction==="in"))throw new Error("Atendimento indisponível.");
-      const result=applyChatCommand(previous,access.actor,{action:"send",requestId,text:body.text},new Date().toISOString());
+      const result=applyChatCommand(previous,messageActor,{action:"send",requestId,text:body.text},new Date().toISOString());
       if(result.replay)return null;
       const reserved=result.chat.messages.find(message=>message.id===requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}
       return result.chat;

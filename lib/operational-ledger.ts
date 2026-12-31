@@ -250,6 +250,10 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for(const employee of list(modules.Funcionários)) {
     const before=list(oldModules.Funcionários).find(item=>item.id===employee.id);
     if(!same(employee.employeeDiscountLimitPercent,before?.employeeDiscountLimitPercent)){requireAction(actor,"configuracoes.usuarios");requireAction(actor,"aprovacoes.aprovar");if(employee.employeeDiscountLimitPercent!==undefined&&!validDiscountLimit(employee.employeeDiscountLimitPercent))throw new OperationError("Alçada de desconto inválida. Informe percentual de 0 a 100 com até duas casas decimais.");}
+    if(employee.employeeJobTitle!==before?.employeeJobTitle&&employee.employeeJobTitle!==undefined){
+      if(typeof employee.employeeJobTitle!=="string"||employee.employeeJobTitle.length>70||/[\r\n*\u0000-\u001f]/.test(employee.employeeJobTitle))throw new OperationError("Cargo inválido. Informe o nome da função em até 70 caracteres.");
+      employee.employeeJobTitle=employee.employeeJobTitle.trim();
+    }
     if(before && (!same(employee.employeePermissions,before.employeePermissions)||employee.employeeRole!==before.employeeRole||employee.accessProfile!==before.accessProfile))requireAction(actor,"configuracoes.usuarios");
     if(!same(employee.serviceCompetencies,before?.serviceCompetencies)){
       requireAction(actor,"configuracoes.editar");

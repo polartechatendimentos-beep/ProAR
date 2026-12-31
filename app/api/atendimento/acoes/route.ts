@@ -1,3 +1,4 @@
+import {chatActorWithJobTitle} from "../../../../lib/chatdesk-operator-identity-store";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { GET as getState, PUT as putState } from "../../state/route";
@@ -108,7 +109,8 @@ export async function POST(request: NextRequest) {
       const phone = prepared.phone!;
       // A schedule-specific durable outbox key prevents double sends from new previews.
       const source = appointmentSource(prepared.record);
-      const result = await dispatchEvolutionJob(access.companyId,source,phone,`${prepared.summary}\n\n${access.actor.displayName} — ${access.actor.role}`);
+      const operator=await chatActorWithJobTitle(access);
+      const result = await dispatchEvolutionJob(access.companyId,source,phone,`${prepared.summary}\n\n${operator.displayName}${operator.jobTitle?" — "+operator.jobTitle:""}`);
       return reply({ status: result.status, message: result.status === "accepted" ? "Solicitação de confirmação aceita pelo WhatsApp. A presença continua pendente até a resposta do cliente." : "Envio sem confirmação ou bloqueado. Consulte o histórico antes de tentar novamente." });
     }
     const headers = new Headers(request.headers);

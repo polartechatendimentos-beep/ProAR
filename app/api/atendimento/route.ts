@@ -1,3 +1,4 @@
+import {chatActorWithJobTitle} from "../../../lib/chatdesk-operator-identity-store";
 import {displayChatMessage} from "@/lib/chatdesk-local";
 import {directoryNamesForVisibleChats} from "@/lib/chatdesk-directory-name-store";
 import {findWhatsAppTextQuote,type VerifiedWhatsAppQuote} from "@/lib/whatsapp-history-media";
@@ -61,7 +62,8 @@ export async function GET(request: NextRequest) {
       if (changed) queue = await listChats(access.companyId, access.actor, offset);
     }
     const history = access.actor.admin ? await evolutionSendHistory(access.companyId) : [];
-    return reply({ ...queue, items:await directoryNamesForVisibleChats(access,queue.items), actor: access.actor, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
+    const [items,operator]=await Promise.all([directoryNamesForVisibleChats(access,queue.items),chatActorWithJobTitle(access)]);
+    return reply({ ...queue, items, actor: operator, companyId: access.companyId, settings, history, assistantMode: "local-rules" });
   } catch { return reply({ error: "Não foi possível carregar a central. Confira a sessão e a base da empresa." }, 503); }
 }
 export async function POST(request: NextRequest) {
@@ -106,10 +108,11 @@ export async function POST(request: NextRequest) {
         }
       }
     }
+    const messageActor=command.action==="send"?await chatActorWithJobTitle(access):access.actor;
     const committed = await changeChat(access.companyId, phone, previous => {
       if (!previous) throw new Error("Atendimento não encontrado.");
       if(command.action==="send"&&(!origin||!manualWhatsAppOriginAllowed(previous,origin,body.expectedAccountNumber,body.legacyConfirmed)))throw new Error("Confirme o número real e a origem do histórico antes de enviar. Nenhuma mensagem enviada.");
-      const result = applyChatCommand(previous, access.actor, command, new Date().toISOString());
+      const result = applyChatCommand(previous, messageActor, command, new Date().toISOString());
       if(result.replay)return null;
       if(command.action==="send"&&origin){const reserved=result.chat.messages.find(message=>message.id===command.requestId);if(reserved){reserved.origin=origin;if(quoted)reserved.replyToId=quoted.key.id;}}
       return result.chat;

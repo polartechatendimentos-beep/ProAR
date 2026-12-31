@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'no
 import {localTriage,localOrderDraft,applyChatCommand,canReadChat,chatSectors} from '../lib/chatdesk-local.ts';
 import {chatWebhookToken,validChatWebhookToken,parseEvolutionInbound} from '../lib/chatdesk-events.ts';
 const source=async path=>stripTypeScriptTypes(await readFile(new URL(path,import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace(/^export /gm,'');
-const actor={username:'jose',displayName:'José da Silva',role:'Técnico',admin:false,sectors:['Técnico'],writeSectors:['Técnico'],canWrite:true};
+const actor={username:'jose',displayName:'José da Silva',role:'Técnico',jobTitle:'Técnico',admin:false,sectors:['Técnico'],writeSectors:['Técnico'],canWrite:true};
 const chat=()=>({companyId:'a',phone:'5517999990000',name:'Cliente A',sector:'Técnico',stage:'Novo contato',assignee:'',revision:1,botPaused:false,optOut:false,messages:[{id:'M1',direction:'in',text:'Meu ar não gela e mostra E4',at:'2026-11-12T10:00:00Z'}],requests:[],updatedAt:'2026-11-12T10:00:00Z'});
 const id='00000000-0000-4000-a000-000000000001';
 test('local assistant classifies without inventing diagnosis, price, visit or OS',()=>{
