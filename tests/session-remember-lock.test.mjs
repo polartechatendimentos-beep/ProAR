@@ -40,3 +40,35 @@ test("Lock uses real logout, clears offline authentication and propagates to ope
  assert.match(control,/addEventListener\("storage"/);
  assert.match(source,/location.replace\("\/"\)/);
 });
+
+test("Cadeado deduplicates clicks, invalidates stored login only on server confirmation", async()=>{
+ const {lockProarSession,SESSION_LOCK_EVENT}=await import("../lib/client-session-lock.ts");
+ const oldFetch=globalThis.fetch;
+ const oldWindow=Object.getOwnPropertyDescriptor(globalThis,"window"), oldStorage=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+ const events=[];
+ const store=new Map([["proar-offline-session","fixture"],["proar-mobile-offline-lease-v1","fixture"],["unrelated-draft","protected"]]);
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{location:{replace:url=>events.push(["redirect",url])}}});
+ Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{removeItem:key=>store.delete(key),setItem:(key,value)=>store.set(key,value)}});
+ try{
+  let requests=0;
+  globalThis.fetch=async(_url,options)=>{requests++;assert.equal(options.method,"DELETE");return {ok:false}};
+  await assert.rejects(lockProarSession());
+  assert.equal(store.get("proar-offline-session"),"fixture");
+  assert.deepEqual(events,[]);
+  globalThis.fetch=async()=>{requests++;return {ok:true,json:async()=>({authenticated:true})}};
+  await assert.rejects(lockProarSession());
+  assert.equal(store.get("proar-mobile-offline-lease-v1"),"fixture");
+  globalThis.fetch=async()=>{requests++;return {ok:true,json:async()=>({authenticated:false})}};
+  await Promise.all([lockProarSession(),lockProarSession()]);
+  assert.equal(requests,3);
+  assert.equal(store.has("proar-offline-session"),false);
+  assert.equal(store.has("proar-mobile-offline-lease-v1"),false);
+  assert.equal(store.has("unrelated-draft"),true);
+  assert.ok(store.has(SESSION_LOCK_EVENT));
+  assert.deepEqual(events,[["redirect","/"]]);
+ }finally{
+  globalThis.fetch=oldFetch;
+  if(oldWindow)Object.defineProperty(globalThis,"window",oldWindow);else delete globalThis.window;
+  if(oldStorage)Object.defineProperty(globalThis,"localStorage",oldStorage);else delete globalThis.localStorage;
+ }
+});
