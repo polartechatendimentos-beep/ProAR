@@ -15,6 +15,8 @@ test("assinatura mostra cargo cadastrado, não o perfil de autorização",()=>{
  const actor={displayName:employee.name,role:"Administrador",jobTitle:employee.employeeJobTitle};
  assert.equal(chatSignature(actor),"*Funcionário Fictício — Supervisor técnico:*");
  assert.equal(chatSignature({...actor,jobTitle:""}),"*Funcionário Fictício:*");
+ assert.equal(chatSignature({...actor,signatureCompany:"PolarTech"}),"*Funcionário Fictício - PolarTech:*");
+ assert.equal(chatSignature({...actor,signatureCompany:"PolarTech",role:"Atendimento"}),"*Funcionário Fictício - PolarTech:*");
 });
 test("identidade usa login exato, único, ativo e da mesma empresa",()=>{
  const state={_companyId:"A",moduleRecords:{"Funcionários":[employee]}};

@@ -42,6 +42,8 @@ test("staff proposal must be actually accepted from same authenticated operator 
  assert.ok(result);assert.equal(persistedCustomerContactUpdate(result.next,p),true);
  const nameOnly=structuredClone(c);nameOnly.messages[1].text="*Equipe PolarTech:*\n"+p.proposalText;
  assert.ok(prepareConfirmedCustomerContactUpdate(state,companyId,nameOnly,p,"confirm",actor,now+3000));
+ const brand=structuredClone(c);brand.messages[1].text="*Operador Fictício - PolarTech:*\n"+p.proposalText;
+ assert.ok(prepareConfirmedCustomerContactUpdate(state,companyId,brand,p,"confirm",actor,now+3000));
  assert.equal(persistedCustomerContactUpdate(state,p),false);
  for(const change of [{actor:"someone-else"},{providerMessageId:undefined},{text:"Outro endereço. CONFIRMO CADASTRO "+p.reference},{status:"unknown"}]){
   const bad=structuredClone(c);Object.assign(bad.messages[1],change);
