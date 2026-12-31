@@ -1,4 +1,5 @@
 "use client";
+import { lockProarSession } from "@/lib/client-session-lock";
 import BtgPdvTest from "@/components/BtgPdvTest";
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, findUniqueRegistrationName, normalizeRegistration, uppercaseRegistrationText } from "@/lib/registration-uppercase";
 import { npsRequestMessage, npsSurveyOpen } from "@/lib/service-order-nps";
@@ -940,7 +941,7 @@ function Header({ primaryAction, title, subtitle, currentModule, onMenu, searchI
       <button className={`header-tool-button sync-state ${online?"online":"offline"}`} aria-label={online?"Atualizar dados":"Sem conexão"} title={online?"Atualizar dados do banco":"Sem conexão"} disabled={!online||syncing} onClick={onPull}><RefreshCw size={16} className={syncing?"spin":""}/></button>
       </div>
       <div className="profile"><div className="profile-avatar">{userName.split(" ").map(word => word[0]).slice(0,2).join("").toUpperCase()}<span /></div><div><strong>{userName}</strong><small>{userRole}</small></div></div>
-      <button className="switch-user-btn" aria-label="Trocar usuário" title="Trocar usuário" onClick={onSwitchUser}><UserRound size={15}/><span>Trocar</span><LogOut size={14}/></button>
+      <button className="switch-user-btn" aria-label="Bloquear sistema ou trocar usuário" title="Bloquear sistema ou trocar usuário" onClick={onSwitchUser}><LockKeyhole size={16}/><span>Bloquear</span></button>
     </div>
   </header>;
 }
@@ -4543,6 +4544,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: AuthenticatedUser) => void }
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const submit = async (event: FormEvent) => {
@@ -4553,7 +4555,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: AuthenticatedUser) => void }
       const response = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password, tenant }),
+        body: JSON.stringify({ username, password, tenant, remember }),
       });
       const raw = await response.text();
       let result: Record<string, unknown> = {};
@@ -4605,7 +4607,7 @@ function LoginScreen({ onLogin }: { onLogin: (user: AuthenticatedUser) => void }
         <i className="login-heading-line"/>
         <label>E-mail ou Usuário<div className="login-input"><UserRound size={19}/><input autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} placeholder="Digite seu e-mail ou usuário" required aria-required="true"/></div></label>
         <label>Senha<div className="password-field login-input"><LockKeyhole size={19}/><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Digite sua senha" required aria-required="true"/><button type="button" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div></label>
-        <div className="login-options"><label><input type="checkbox" defaultChecked/> <span>Lembrar de mim</span></label><a href="/recuperar-senha">Esqueci minha senha</a></div>
+        <div className="login-options"><label><input type="checkbox" checked={remember} onChange={event=>setRemember(event.target.checked)}/> <span>Lembrar de mim neste dispositivo</span></label><a href="/recuperar-senha">Esqueci minha senha</a></div>
         {error && <div className="login-error" role="alert"><AlertTriangle size={15}/>{error}</div>}
         <button className="login-submit" disabled={loading || !username || !password}>{loading ? "Verificando..." : <><LogIn size={20}/> Entrar no sistema</>}</button>
         {tenantCompany?.daysRemaining != null && <div className="login-trial"><Clock3 size={16}/>{tenantCompany.expired ? "Período de teste encerrado" : `${tenantCompany.daysRemaining} dia(s) restantes no período de teste`}</div>}
@@ -6775,9 +6777,7 @@ export default function Home() {
   const titles: Record<string,string> = { "Painel inicial": "Olá", "Atividades": "Central de atividades", "Clientes": "Gestão de clientes", "Obras": "Gestão de obras", "Fiscal": "Central Fiscal", "Integridade do Sistema": "Integridade do Sistema" };
   const subtitles: Record<string,string> = { "Painel inicial": "Uma visão completa da sua empresa em tempo real.", "Atividades": "Histórico operacional de ações, alterações e usuários.", "Agenda": "Confira os clientes, serviços e horários da equipe.", "Financeiro": "Acompanhe títulos, caixa e movimentações da empresa.", "Configurações": "Gerencie dados da empresa, integrações e segurança.", "Licitações": "Acompanhe oportunidades, documentos e execução contratual.", "Central de pendências": "Acompanhe as prioridades e os próximos passos da operação.", "Clientes": "Cadastros, unidades, histórico e relacionamento.", "Obras": "Planejamento, execução, perdas, custos e progresso em um único módulo.", "Fiscal": "NF-e, NFC-e, NFS-e, DF-e, validação e acompanhamento fiscal.", "Integridade do Sistema": "Diagnóstico empresarial somente leitura da base operacional." };
   const logout = async () => {
-    try { await fetch("/api/auth", { method: "DELETE" }); } catch {}
-    localStorage.removeItem("proar-offline-session");
-    setAuthenticatedUser(null);
+    try { await lockProarSession(); } catch { showFeedback("Não foi possível bloquear com segurança. Verifique a conexão e tente novamente.", "error"); }
   };
   const deleteCustomer = async (customer: Customer) => {
     const reason = window.prompt("Motivo da inativação do cliente:"); if (!reason?.trim()) return;

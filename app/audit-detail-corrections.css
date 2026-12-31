@@ -135,3 +135,7 @@
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-modal-tabs>button:not(.active){background:#153445!important;color:#c9e4ef!important;border-color:#49738a!important}
  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .house-update-modal .house-stage-progress>div :is(span,i){color:#e0f2fe!important}
 }
+
+/* Cadeado compacto: não disputa largura com dados do operador. */
+.proar-session-lock { position:relative; flex:0 0 auto; }
+.proar-session-lock-error { position:absolute;right:0;top:100%;z-index:50;width:min(240px,70vw);padding:8px 10px;background:#7f1d1d;color:#fff;border-radius:8px;font-size:12px; }
