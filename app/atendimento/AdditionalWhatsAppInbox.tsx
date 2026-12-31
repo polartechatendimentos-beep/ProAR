@@ -109,6 +109,7 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone,initialWai
     setReadSectors(allowed);setSectorFilter(current=>current==="Todos"||allowed.includes(current)?current:"Todos");
     setItems(visibleItems);setQueueClock(Date.now());setNextOffset(page.hasMore?page.nextOffset:null);
     setConnection(previous=>({...status,qr:status.state==="connecting"?previous?.qr:undefined}));
+    setNotice(previous=>previous==="Não foi possível atualizar o canal. Confira a conexão."?"":previous);
   },[request,companyId,channel]);
   useEffect(()=>{
     const controller=new AbortController();
