@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {FolderOpen,Save,Plus,RefreshCw,Trash2,Stethoscope,Building2} from "lucide-react";
 import {ProspectPipeline,ProspectFollowupAgenda,ProspectCommercialIndicators,ProspectTaskAutomation} from "./ProspectPipeline";
 import type {PipelineAgendaRow} from "@/lib/chatdesk-prospect-pipeline";
@@ -13,7 +13,7 @@ import {clinicCampaignName,clinicSegments,type ClinicSegment} from "@/lib/chatde
 import styles from "./workspace.module.css";
 import prospect from "./prospect.module.css";
 type Library={revision:number;plans:ProspectPlan[]};
-export function ProspectLibrary({companyId,operator,principalNumber,fields,valid,searchBusy,onLoad,onNew,onClinic,onSegment}:{companyId:string;operator:string;principalNumber:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan,focusLead?:string)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void;onSegment?:(segment:ProspectQuickSegment)=>void}){
+export function ProspectLibrary({companyId,operator,principalNumber,fields,valid,searchBusy,onLoad,onNew,onClinic,onSegment,libraryVisible,onReview,children}:{companyId:string;libraryVisible:boolean;onReview:()=>void;children?:ReactNode;operator:string;principalNumber:string;fields:Omit<ProspectFields,"name">;valid:boolean;searchBusy:boolean;onLoad:(plan:ProspectPlan,focusLead?:string)=>void;onNew:()=>void;onClinic?:(segment:ClinicSegment)=>void;onSegment?:(segment:ProspectQuickSegment)=>void}){
  const [library,setLibrary]=useState<Library|null>(null);
  const [id,setId]=useState("");
  const [reviewId,setReviewId]=useState("");
@@ -35,6 +35,7 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
  const reviewing=library?.plans.find(p=>p.id===reviewId);
  const pipelinePlan=library?.plans.find(p=>p.id===pipelineId);
  const dirty=Boolean(baseline&&baseline!==prospectEditorFingerprint(name,fields));
+ const newDraft=Boolean(!id&&(name.trim()||fields.leads.length||fields.draft.trim()));
  const namedPlans=(library?.plans||[]).filter(plan=>typeof plan.name==="string"&&Boolean(plan.name.trim()));
  const visiblePlans=namedPlans.filter(plan=>normalizeProspect([plan.name,plan.segment,plan.city].join(" ")).includes(normalizeProspect(libraryQuery)));
  const portfolio=useMemo(()=>prospectPortfolio(library?.plans||[]),[library]);
@@ -122,7 +123,21 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
   }catch(error){if(!controller.signal.aborted)setNotice(error instanceof Error?error.message:"Falha ao salvar.");}
   finally{if(!controller.signal.aborted)setBusy(false);}
  }
- return <section id="prospect-pesquisas" className={styles.panel}>
+ return <>
+ <section className={prospect.draftBar} aria-label="Rascunho da pesquisa">
+  <div className={prospect.draftHeading}><strong>Pesquisa atual</strong><small data-dirty={dirty||newDraft}>{dirty||newDraft?"Alterações ainda não salvas":id?"Pesquisa salva":"Novo rascunho"}</small></div>
+  <div className={prospect.draftFields}><label>Nome da pesquisa<input aria-label="Nome da pesquisa" value={name} maxLength={100} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="Ex.: Odontologia – Mirassol 60 km"/></label><div className={prospect.actions}>
+   <button type="button" disabled={!valid||!name.trim()||!library||busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>void command("save",id||crypto.randomUUID())}><Save size={16}/> {id?"Salvar alterações":"Salvar pesquisa"}</button>
+   <button type="button" disabled={busy||searchBusy} onClick={newPlan}><Plus size={16}/> Nova pesquisa</button>
+   <button type="button" disabled={busy||searchBusy} onClick={()=>void refresh()}><RefreshCw size={16}/> Atualizar</button>
+   {id&&<button type="button" disabled={busy||searchBusy||dirty||Boolean(pipelinePlan)||!library?.plans.some(plan=>plan.id===id)} onClick={()=>{setPipelineId("");setReviewId(id);onReview();}}>Revisar campanha salva</button>}
+  </div></div>
+  {notice&&<p className={prospect.draftNotice} role="status" aria-live="polite">{notice}</p>}
+  {id&&dirty&&<small>Salve as alterações para revisar a campanha atualizada.</small>}
+ </section>
+ <div role="tabpanel" id="prospect-pesquisas-panel" aria-labelledby="prospect-tab-pesquisas" hidden={!libraryVisible}>
+ <section id="prospect-pesquisas" className={styles.panel}>
+
   <h2><FolderOpen size={20}/> Biblioteca de pesquisas</h2><p>Até 20 pesquisas por empresa, com histórico da última edição. Resultados e mensagens permanecem em rascunho. A revisão de campanha utiliza apenas pesquisas salvas.</p>
   {onSegment&&<div className={prospect.quickSegments} aria-label="Iniciar pesquisa por segmento">{prospectQuickSegments.map(preset=><button key={preset.segment} type="button" disabled={busy||searchBusy} onClick={()=>startSegment(preset.segment)}><strong>{preset.segment}</strong><small>{preset.service}</small></button>)}</div>}
   {onClinic&&<details className={prospect.segmentStarter}><summary>Modelo PolarTech para clínicas · PMOC e preventiva</summary>
@@ -131,13 +146,7 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
    <div className={prospect.actions}>{clinicSegments.map(segment=><button type="button" key={segment} disabled={busy||searchBusy} onClick={()=>startClinic(segment)}>{segment}</button>)}</div>
    <small>Rascunho de prospecção. Não busca empresas nem envia mensagens ao selecionar o público.</small>
   </details>}
-  <div className={prospect.fields}><label>Nome da pesquisa<input value={name} maxLength={100} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="Ex.: Odontologia – Mirassol 60 km"/></label><div className={prospect.actions}>
-   <button type="button" disabled={!valid||!name.trim()||!library||busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>void command("save",id||crypto.randomUUID())}><Save size={16}/> {id?"Salvar alterações":"Salvar pesquisa"}</button>
-   <button type="button" disabled={busy||searchBusy} onClick={newPlan}><Plus size={16}/> Nova pesquisa</button>
-   <button type="button" disabled={busy||searchBusy} onClick={()=>void refresh()}><RefreshCw size={16}/> Atualizar</button>
-  </div></div>
   {fields.whatsapp&&(id?<ProspectWhatsAppImage key={JSON.stringify([companyId,operator,id])} companyId={companyId} operator={operator} planId={id}/>:<p>Salve ou abra uma pesquisa para anexar uma imagem de WhatsApp.</p>)}
-  {id&&dirty&&<p>Há alterações locais ainda não salvas.</p>}
   {library&&library.plans.length>namedPlans.length&&<p role="status">{library.plans.length-namedPlans.length} registro(s) sem nome foram ocultados nesta lista e não serão excluídos automaticamente.</p>}
   {library&&namedPlans.length>0?<details className={prospect.savedResearch}><summary>Pesquisas salvas <span>{namedPlans.length}</span></summary><label>Buscar pesquisa<input type="search" value={libraryQuery} placeholder="Nome, segmento ou cidade" onChange={e=>setLibraryQuery(e.target.value)}/></label><p>{visiblePlans.length} de {namedPlans.length} pesquisas</p><div className={prospect.tableWrap}><table><thead><tr><th>Pesquisa</th><th>Segmento / região</th><th>Empresas</th><th>Última edição</th><th>Ações</th></tr></thead><tbody>{visiblePlans.map(plan=><tr key={plan.id}><td>{plan.name}{id===plan.id?" · aberta":""}</td><td>{plan.segment} · {plan.city} · {plan.radius} km</td><td>{plan.leads.length}</td><td>{new Date(plan.updatedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}<br/><small>{plan.updatedBy}</small></td><td><button type="button" disabled={busy||searchBusy} onClick={()=>open(plan)}><FolderOpen size={15}/> Abrir</button> <button type="button" disabled={busy||searchBusy} onClick={()=>{setPipelineId("");setReviewId(plan.id);}}>Revisar campanha</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} onClick={()=>{setReviewId("");setPipelineFocus("");setPipelineId(plan.id);}}>Funil comercial</button> <button type="button" disabled={busy||searchBusy||Boolean(pipelinePlan)} aria-label={"Excluir "+plan.name} onClick={()=>void command("delete",plan.id)}><Trash2 size={15}/></button></td></tr>)}</tbody></table></div>{!visiblePlans.length&&<p>Nenhuma pesquisa encontrada para este filtro.</p>}</details>:<p>{busy?"Carregando biblioteca…":library?"Nenhuma pesquisa salva.":"Biblioteca indisponível; atualize para tentar novamente."}</p>}
   {library&&library.plans.length>0&&<details className={prospect.savedResearch}><summary className={prospect.portfolioSummary}><Building2 size={17} aria-hidden="true"/><b>Carteira consolidada</b><span>{portfolio.length} registros</span></summary>
@@ -160,6 +169,6 @@ export function ProspectLibrary({companyId,operator,principalNumber,fields,valid
   {library&&library.plans.length>0&&<details className={prospect.savedResearch} onToggle={event=>setTaskAutomationOpen(event.currentTarget.open)}><summary>Automação de próximas tarefas</summary>{taskAutomationOpen&&<ProspectTaskAutomation companyId={companyId} revisionKey={library.revision+agendaRefresh} disabled={busy||searchBusy||Boolean(pipelinePlan)||dirty} onApplied={tasksApplied}/>}</details>}
   {reviewing&&<ProspectCampaignReview key={reviewing.id} companyId={companyId} operator={operator} principalNumber={principalNumber} planId={reviewing.id} planName={reviewing.name} onClose={()=>setReviewId("")}/>}
   {pipelinePlan&&<ProspectPipeline key={JSON.stringify([pipelinePlan.id,pipelineFocus])} companyId={companyId} planId={pipelinePlan.id} planName={pipelinePlan.name} focusLeadId={pipelineFocus} onChanged={()=>{setAgendaRefresh(n=>n+1);setId("");setBaseline("");setNotice("Funil alterado. Ao fechar, atualize a biblioteca antes de salvar a pesquisa.");}} onClose={()=>{setPipelineId("");void refresh();}}/>}
-  <p role="status">{notice}</p>
- </section>;
+ </section>{children}</div>
+ </>;
 }
