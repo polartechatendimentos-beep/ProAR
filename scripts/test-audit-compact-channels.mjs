@@ -6,6 +6,7 @@ export async function auditCompactChannels(page) {
  const account={id:"b".repeat(24),address:"teste@example.invalid",persistence:"saved"};
  const entries=Array.from({length:50},(_,i)=>({uid:i+1,from:"Contato fictício "+(i+1),subject:"Assunto compacto "+(i+1),date:"2026-12-30T15:35:00Z",unread:i%2===0}));
  const groups=Array.from({length:50},(_,i)=>({id:"grupo-fixture-"+i,name:"GRUPO COMPACTO "+(i+1)}));
+ const wav=Buffer.alloc(8044,128);Buffer.from("52494646641f000057415645666d74201000000001000100401f0000401f00000100080064617461401f0000","hex").copy(wav);
  let groupFailure=false,groupReads=0;
  const writes=[];
  const groupHandler=async route=>{
@@ -26,8 +27,8 @@ export async function auditCompactChannels(page) {
   if(url.searchParams.has("watch"))return route.fulfill({json:{accounts:[account],markers:[],inbox:{items:[],connected:1,unavailable:0,state:"ready"}}});
   if(url.searchParams.has("folders"))return route.fulfill({json:{folders:["inbox","sent","drafts","junk","trash","archive"]}});
   if(url.searchParams.has("signature"))return route.fulfill({json:{signature:"Assinatura fictícia"}});
-  if(url.searchParams.has("attachment"))return route.fulfill({contentType:"audio/wav",body:Buffer.from("524946462400000057415645666d74201000000001000100401f0000401f0000010008006461746100000000","hex")});
-  if(url.searchParams.has("uid"))return route.fulfill({json:{connected:true,subject:"Assunto compacto 1",from:entries[0].from,to:account.address,recipient:"contato@example.invalid",text:"Corpo fictício com anexo de áudio",attachments:["audio.wav"],attachmentList:[{name:"audio.wav",index:0,bytes:44,kind:"file"}]}});
+  if(url.searchParams.has("attachment"))return route.fulfill({contentType:"audio/wav",body:wav});
+  if(url.searchParams.has("uid"))return route.fulfill({json:{connected:true,subject:"Assunto compacto 1",from:entries[0].from,to:account.address,recipient:"contato@example.invalid",text:"Corpo fictício com anexo de áudio",attachments:["audio.wav"],attachmentList:[{name:"audio.wav",index:0,bytes:wav.length,kind:"file"}]}});
   return route.fulfill({json:{connected:true,accounts:[account],accountId:account.id,validity:"123",folder:url.searchParams.get("folder")||"inbox",messages:url.searchParams.get("folder")&&url.searchParams.get("folder")!=="inbox"?[]:entries}});
  };
  await page.route(groupUrl,groupHandler);await page.route(mailUrl,mailHandler);
@@ -81,6 +82,7 @@ export async function auditCompactChannels(page) {
   await mail.getByRole("button",{name:"Abrir anexo: audio.wav",exact:true}).click();
   const dialog=mail.getByRole("dialog",{name:"audio.wav",exact:true});
   await dialog.locator("audio[controls]").waitFor();
+  assert.ok(await dialog.locator("audio[controls]").evaluate(el=>el.getBoundingClientRect().height>=44),"Reprodutor de áudio com área de toque visível");
   await dialog.getByRole("link",{name:"Baixar arquivo",exact:true}).waitFor();
   await dialog.getByRole("button",{name:"Fechar anexo",exact:true}).click();
   await mail.getByRole("button",{name:"Voltar à pasta",exact:true}).click();
