@@ -4,6 +4,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {MessageSquareText,Save} from "lucide-react";
 import {messageFlowGroups,messageFlowDefaultTexts,previewMessageFlow,MESSAGE_FLOW_TEXT_MAX,validateMessageFlowTexts} from "@/lib/chatdesk-message-flows";
 import styles from "./workspace.module.css";
+import compact from "./ia-admin-compact.module.css";
 
 type Draft={revision:number;texts:Record<string,string>};
 export function MessageFlowDrafts({companyId,companyName}:{companyId:string;companyName:string}){
@@ -51,7 +52,7 @@ export function MessageFlowDrafts({companyId,companyName}:{companyId:string;comp
   const value=texts[selected]??messageFlowDefaultTexts[selected];
   const changed=new Set([...Object.keys(draft?.texts??{}),...Object.keys(texts)]);
   const dirty=Array.from(changed).some(key=>(draft?.texts[key]??messageFlowDefaultTexts[key])!==(texts[key]??messageFlowDefaultTexts[key]));
-  return <section className={`${styles.panel} ${styles.broadcastDraft}`} aria-labelledby="message-flow-drafts-title">
+  return <section className={`${styles.panel} ${styles.broadcastDraft} ${compact.compactPanel} ${compact.formCompact}`} aria-labelledby="message-flow-drafts-title">
     <h2 id="message-flow-drafts-title"><MessageSquareText size={20} aria-hidden="true"/> Fluxos de mensagens <small>Rascunhos</small></h2>
     <p>Seis fluxos da empresa, da chegada do cliente ao pós-venda. Esta área salva textos e simula mensagens. Não ativa o assistente, não agenda e não envia.</p>
     {!draft?<button type="button" className={styles.flowDraftAction} disabled={busy} onClick={()=>void load()}>{busy?"Carregando…":"Abrir os seis fluxos"}</button>:<>
