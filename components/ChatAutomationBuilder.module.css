@@ -70,3 +70,63 @@
 .builder .enabled>input,.builder .check>input{flex:0 0 16px;width:16px;height:16px;min-height:0;margin:0}
 .builder>footer{position:static;z-index:auto;padding:6px 10px}
 @media(max-width:640px){.builder .header{position:static}.headerCommands{width:100%}.headerCommands>button{flex:1 1 auto;min-height:44px}}
+
+/* Compact rows in the shared ProAR inbox style. Commands stay reachable through a disclosure. */
+.builder{min-width:0;gap:6px}
+.builder .header{position:static;border-radius:8px;gap:6px;padding:8px 10px}
+.builder .header h2{margin:0 0 2px;font-size:16px}
+.builder .header p{font-size:11px;line-height:1.35}
+.headerCommands{gap:5px}
+.headerCommands>button{min-height:40px;padding:5px 10px}
+.headerCommands>button.save{background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important}
+.notice{padding:7px 9px;border-radius:7px;line-height:1.4}
+.overview{display:flex;flex-wrap:wrap;gap:5px}
+.overview>div{flex:1 1 auto;display:flex;gap:5px;padding:6px 8px;border-radius:7px;min-width:0}
+.overview strong{font-size:15px}.overview span{font-size:10px;line-height:1.25}
+.toolSection{padding:3px 8px;border-radius:7px}.toolSection>summary{min-height:38px}
+.filters{gap:6px;padding:6px;border-radius:7px}.filters label{gap:3px}.filters :is(input,select){min-height:38px}
+.list{gap:0}
+.flow{border:0;border-bottom:1px solid #33566b;border-left:3px solid #f59e0b;border-radius:0;background:transparent}
+.flow[data-active=true]{border-left-color:#10b981}
+.flow[data-open=true]{border-left-color:#8b5cf6;border-bottom:1px solid #8b5cf6}
+.flow>header{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;gap:7px;align-items:center;padding:5px 6px;border:0;background:transparent;min-width:0}
+.flow>header .number{width:30px;height:30px;border-radius:50%;background:#12526c;color:#e7f9ff}
+.flow[data-active=false]>header .number{background:#725316;color:#fff2c6}
+.flowName{min-width:0!important;max-width:100%;min-height:40px;white-space:normal!important}
+.flowName strong{white-space:normal;overflow-wrap:anywhere;line-height:1.3;font-size:13px}
+.flowName small{white-space:normal;line-height:1.3;overflow-wrap:anywhere;font-size:11px}
+.builder .enabled{min-width:0;font-size:11px;gap:6px;min-height:38px;margin:0!important}
+.builder .enabled input{width:16px!important;height:16px!important;margin:0!important;flex:none}
+.rowMenu{min-width:36px;position:relative}
+.rowMenu>summary{display:grid;place-items:center;list-style:none;cursor:pointer;border:1px solid #3a6684;border-radius:8px;width:38px;height:40px;color:#e6f3fc;background:#15394f}
+.rowMenuContent{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;position:absolute;right:0;z-index:8;width:196px;padding:6px;background:#10283e;border:1px solid #46708e;border-radius:8px;box-shadow:0 8px 25px #06182399}
+.flow:has(.rowMenu[open]){overflow:visible}
+.rowMenuContent>button{width:100%!important;height:40px!important;min-width:0!important;min-height:40px!important}
+.rowMenu>summary:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+@media(max-width:640px){
+ .builder .header{gap:5px}
+ .headerCommands{width:100%}
+ .headerCommands>button{min-height:44px!important;flex:1 1 auto}
+ .overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .overview>div{flex-wrap:wrap;justify-content:center;text-align:center;gap:3px;padding:5px}
+ .overview span{font-size:9px}
+ .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,.6fr)}
+ .filters label:first-child{min-width:0!important}
+ .filters span{grid-column:1/-1}
+ .flow>header{grid-template-columns:25px minmax(0,1fr) auto auto;gap:4px;padding:3px}
+ .flow>header .number{width:25px;height:25px;font-size:10px}
+ .flowName{min-width:0!important;min-height:44px;padding:3px!important}
+ .flowName strong{font-size:12px}
+ .flowName small{font-size:10px}
+ .builder .enabled{display:flex!important;gap:6px;min-height:44px;font-size:10px;white-space:normal}
+ .rowMenu>summary{min-height:44px;width:36px}
+ .rowMenuContent>button{height:44px!important;min-height:44px!important}
+ .fields label{font-size:12px}
+}
+
+:global([data-proar-appearance=light]) .builder{color:var(--ink)}
+:global([data-proar-appearance=light]) .builder :is(.header,.notice,.filters,.toolSection,.tool,.overview>div,.empty,.flow,.rowMenuContent,.result,.fields :is(input,select,textarea),.tool :is(select,textarea),.filters :is(input,select)){background:var(--surface)!important;border-color:var(--line)!important;color:var(--ink)!important}
+:global([data-proar-appearance=light]) .builder :is(.header h2,.header p,.notice strong,.toolSection>summary,.tool h3,.tool p,.tool label,.overview strong,.overview span,.flowName small,.fields label,.fields small,.filters label,.filters span,.result b,.result small,.empty b,.empty span,.builder>footer){color:var(--ink)!important}
+:global([data-proar-appearance=light]) .builder .enabled{color:#78350f!important}
+:global([data-proar-appearance=light]) .builder .flow[data-active=true] .enabled{color:#065f46!important}
+:global([data-proar-appearance=light]) .builder>footer{background:var(--surface-soft);border-color:var(--line)}
