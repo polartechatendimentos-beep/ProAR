@@ -2,6 +2,7 @@
 import {CheckCheck,Plus,Search,Clock3,UsersRound,CalendarDays,Bell,Check,RotateCcw,SlidersHorizontal} from "lucide-react";
 import {useState,type ComponentPropsWithoutRef,type Ref} from "react";
 import styles from "./channel-inbox-controls.module.css";
+import {operationalSteps,type OperationalStep,type OperationalStepFilter} from "../../lib/chatdesk-operational-next-step";
 
 export type InboxFilterKey="all"|"mine"|"waiting"|"unread"|"pinned";
 export type InboxFilter={key:InboxFilterKey;label:string;count:number;tone?:"all"|"waiting"|"unread"|"pinned";pressed:boolean};
@@ -20,9 +21,13 @@ export function InboxAttendedFilter({count,active,onToggle}:{count:number;active
 }
 
 
-export function InboxQueueSettings({sector,sectors,onSector,order,onOrder,sectorLabel,orderLabel}:{sector:string;sectors:readonly string[];onSector:(value:string)=>void;order:"priority"|"recent";onOrder:(value:"priority"|"recent")=>void;sectorLabel:string;orderLabel:string}){
+export function InboxQueueSettings({sector,sectors,onSector,order,onOrder,sectorLabel,orderLabel,step,stepCounts,onStep}:{sector:string;sectors:readonly string[];onSector:(value:string)=>void;order:"priority"|"recent";onOrder:(value:"priority"|"recent")=>void;sectorLabel:string;orderLabel:string;step?:OperationalStepFilter;stepCounts?:Record<OperationalStep,number>;onStep?:(value:OperationalStepFilter)=>void}){
  const [expanded,setExpanded]=useState(false);
- return <div className={styles.settingsWrap} data-inbox-settings-expanded={expanded}><button type="button" className={styles.mobileFilterToggle} aria-label="Filtros avançados" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}><SlidersHorizontal size={18} aria-hidden="true"/></button><div className={styles.settings} data-channel-inbox-settings="true"><label>Setor<select aria-label={sectorLabel} value={sector} onChange={event=>onSector(event.target.value)}><option>Todos</option>{sectors.map(item=><option key={item}>{item}</option>)}</select></label><label>Ordenar<select aria-label={orderLabel} value={order} onChange={event=>onOrder(event.target.value==="recent"?"recent":"priority")}><option value="priority">Por prioridade</option><option value="recent">Mais recentes</option></select></label></div></div>;
+ return <div className={styles.settingsWrap} data-inbox-settings-expanded={expanded}><button type="button" className={styles.mobileFilterToggle} aria-label="Filtros avançados" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}><SlidersHorizontal size={18} aria-hidden="true"/></button><div className={styles.settings} data-channel-inbox-settings="true"><label>Setor<select aria-label={sectorLabel} value={sector} onChange={event=>onSector(event.target.value)}><option>Todos</option>{sectors.map(item=><option key={item}>{item}</option>)}</select></label><label>Ordenar<select aria-label={orderLabel} value={order} onChange={event=>onOrder(event.target.value==="recent"?"recent":"priority")}><option value="priority">Por prioridade</option><option value="recent">Mais recentes</option></select></label>{onStep&&stepCounts&&<label className={styles.operationalFilter}>Próxima ação<select aria-label="Filtrar próxima ação" value={step||"all"} onChange={event=>onStep(event.target.value as OperationalStepFilter)}><option value="all">Todas as próximas ações</option>{(Object.keys(operationalSteps) as OperationalStep[]).map(key=><option key={key} value={key}>{operationalSteps[key]} ({stepCounts[key]})</option>)}</select></label>}</div></div>;
+}
+export function InboxOperationalBadge({step}:{step:OperationalStep}){
+  if(step==="reply"||step==="review"||step==="closed")return null;
+  return <small className={styles.operationalBadge} data-operational-step={step} title="Próxima ação sugerida; não altera o atendimento">{operationalSteps[step]}</small>;
 }
 export function InboxRowComplete({name,attended,busy,disabled,onClick}:{name:string;attended:boolean;busy:boolean;disabled:boolean;onClick:()=>void}){
  const label=attended?"Reabrir atendimento":"Marcar como atendido";
