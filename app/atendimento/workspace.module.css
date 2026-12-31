@@ -2531,3 +2531,6 @@
  .workspace[data-proar-inbox-focus=true] .composer>.sendBar>.attachmentLink{display:none!important}
  .workspace[data-proar-inbox-focus=true] .composer.composerNote>.actions{grid-column:1/-1}
 }
+
+.workspace .mobileChannelIdentity{display:none!important}
+@media(max-width:700px){.workspace[data-proar-inbox-focus=true] .mobileChannelIdentity{display:block!important;font-size:11px!important;line-height:1.2;color:var(--blue);white-space:normal;overflow-wrap:anywhere;margin:1px 0}}
