@@ -12,7 +12,7 @@ test("the workbench keeps supervision collapsed and the daily workflow in three 
  const customer=page.indexOf('aria-label="Resumo do cliente"');
  assert.ok(overview>=0&&overview<inbox&&inbox<conversation&&conversation<customer);
  assert.match(page,/const \[assistantOpen, setAssistantOpen\] = useState\(false\)/);
- assert.match(page,/aria-expanded=\{assistantOpen\} aria-controls="proar-chat-context" onClick=\{\(\)=>setAssistantOpen\(value=>!value\)\}/);
+ assert.match(page,/aria-expanded=\{assistantOpen\} aria-controls="proar-chat-context" aria-label="Ficha do cliente" onClick=\{\(\)=>\{if\(window.matchMedia\("\(max-width:700px\)"\)\.matches\)\{setAssistantOpen\(true\);setMobilePane\("ficha"\);\}else setAssistantOpen\(value=>!value\);\}\}/);
  assert.match(page,/key:"whatsapp",label:"WhatsApp"},{key:"email",label:"E-mail"/);
  assert.match(css,/\.desk\[data-pane="fila"\]>\.conversation/);
  assert.match(css,/\.desk\[data-pane="ficha"\]>\.conversation/);

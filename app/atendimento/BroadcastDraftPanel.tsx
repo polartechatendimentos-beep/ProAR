@@ -5,6 +5,7 @@ import { Eye, Megaphone } from "lucide-react";
 import { MAX_BROADCAST_DRAFT_LENGTH, broadcastDraftTemplates, type BroadcastAudiencePreview } from "@/lib/chatdesk-broadcast-draft";
 import {chatSectors,chatStages} from "@/lib/chatdesk-local";
 import styles from "./workspace.module.css";
+import compact from "./ia-admin-compact.module.css";
 import {CampaignLibrary} from "./CampaignLibrary";
 import {MarketingConsentPanel} from "./MarketingConsentPanel";
 
@@ -37,7 +38,7 @@ export function BroadcastDraftPanel({companyId}:{companyId:string}) {
       if(!controller.signal.aborted)setBusy(false);
     }
   }
-  return <section className={`${styles.panel} ${styles.broadcastDraft}`} aria-labelledby="broadcast-draft-title">
+  return <section className={`${styles.panel} ${styles.broadcastDraft} ${compact.compactPanel} ${compact.formCompact}`} aria-labelledby="broadcast-draft-title">
     <h2 id="broadcast-draft-title"><Megaphone size={20} aria-hidden="true"/> Transmissões <small>Somente rascunho</small></h2>
     <p>Prepare a mensagem e simule o público da empresa. Esta tela não agenda nem envia nada.</p>
     <label>Modelo de campanha<select value="" onChange={e=>{const selected=broadcastDraftTemplates.find(t=>t.title===e.target.value);if(selected&&(!message.trim()||window.confirm("Substituir o rascunho atual pelo modelo?")))setMessage(selected.text);}}><option value="">Escolher modelo opcional</option>{broadcastDraftTemplates.map(t=><option key={t.title}>{t.title}</option>)}</select></label>

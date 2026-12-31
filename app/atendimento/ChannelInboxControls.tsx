@@ -1,6 +1,6 @@
 "use client";
-import {CheckCheck,Plus,Search,Clock3,UsersRound,CalendarDays,Bell} from "lucide-react";
-import type {ComponentPropsWithoutRef,Ref} from "react";
+import {CheckCheck,Plus,Search,Clock3,UsersRound,CalendarDays,Bell,Check,RotateCcw,SlidersHorizontal} from "lucide-react";
+import {useState,type ComponentPropsWithoutRef,type Ref} from "react";
 import styles from "./channel-inbox-controls.module.css";
 
 export type InboxFilterKey="all"|"mine"|"waiting"|"unread"|"pinned";
@@ -12,7 +12,7 @@ export function InboxQueueSearch({inputRef,className="",...props}:ComponentProps
  return <label className={styles.search+" "+className} data-channel-inbox-search=""><Search size={16} aria-hidden="true"/><input {...props} ref={inputRef}/></label>;
 }
 export function InboxQuickFilters({filters,onSelect,ariaLabel,className=""}:{filters:readonly InboxFilter[];onSelect:(mode:InboxFilterKey)=>void;ariaLabel:string;className?:string}){
- return <div className={styles.strip+" "+className} data-channel-inbox-filters="" role="group" aria-label={ariaLabel}>{filters.map(filter=><button key={filter.key} type="button" data-filter-tone={filter.tone||"all"} aria-label={filter.label+" "+filter.count} title={filter.label} aria-pressed={filter.pressed} onClick={()=>onSelect(filter.key)}><span>{filter.key==="waiting"?"Espera":filter.label}</span><strong>{filter.count}</strong></button>)}</div>;
+ return <div className={styles.strip+" "+className} data-channel-inbox-filters="" role="group" aria-label={ariaLabel}>{filters.map(filter=><button key={filter.key} type="button" data-filter-key={filter.key} data-filter-tone={filter.tone||"all"} aria-label={filter.label+" "+filter.count} title={filter.label} aria-pressed={filter.pressed} onClick={()=>onSelect(filter.key)}><span>{filter.key==="waiting"?"Espera":filter.label}</span><strong>{filter.count}</strong></button>)}</div>;
 }
 
 export function InboxAttendedFilter({count,active,onToggle}:{count:number;active:boolean;onToggle:()=>void}){
@@ -21,7 +21,12 @@ export function InboxAttendedFilter({count,active,onToggle}:{count:number;active
 
 
 export function InboxQueueSettings({sector,sectors,onSector,order,onOrder,sectorLabel,orderLabel}:{sector:string;sectors:readonly string[];onSector:(value:string)=>void;order:"priority"|"recent";onOrder:(value:"priority"|"recent")=>void;sectorLabel:string;orderLabel:string}){
- return <div className={styles.settings} data-channel-inbox-settings="true"><label>Setor<select aria-label={sectorLabel} value={sector} onChange={event=>onSector(event.target.value)}><option>Todos</option>{sectors.map(item=><option key={item}>{item}</option>)}</select></label><label>Ordenar<select aria-label={orderLabel} value={order} onChange={event=>onOrder(event.target.value==="recent"?"recent":"priority")}><option value="priority">Por prioridade</option><option value="recent">Mais recentes</option></select></label></div>;
+ const [expanded,setExpanded]=useState(false);
+ return <div className={styles.settingsWrap} data-inbox-settings-expanded={expanded}><button type="button" className={styles.mobileFilterToggle} aria-label="Filtros avançados" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}><SlidersHorizontal size={18} aria-hidden="true"/></button><div className={styles.settings} data-channel-inbox-settings="true"><label>Setor<select aria-label={sectorLabel} value={sector} onChange={event=>onSector(event.target.value)}><option>Todos</option>{sectors.map(item=><option key={item}>{item}</option>)}</select></label><label>Ordenar<select aria-label={orderLabel} value={order} onChange={event=>onOrder(event.target.value==="recent"?"recent":"priority")}><option value="priority">Por prioridade</option><option value="recent">Mais recentes</option></select></label></div></div>;
+}
+export function InboxRowComplete({name,attended,busy,disabled,onClick}:{name:string;attended:boolean;busy:boolean;disabled:boolean;onClick:()=>void}){
+ const label=attended?"Reabrir atendimento":"Marcar como atendido";
+ return <button type="button" className={styles.rowComplete} data-inbox-row-attended-action data-completed={attended} aria-label={label+": "+name} title={label} disabled={disabled||busy} aria-busy={busy} onClick={event=>{event.stopPropagation();onClick();}}>{attended?<RotateCcw size={17} aria-hidden="true"/>:<Check size={18} aria-hidden="true"/>}<span>{busy?"Salvando…":attended?"Reabrir":"Concluir"}</span></button>;
 }
 export function InboxLoadedSummary({waiting,unassigned,unassignedWaiting,today,unread,partial=false,className=""}:{waiting:number;unassigned:number;unassignedWaiting:number;today:number;unread:number;partial?:boolean;className?:string}){
  return <div className={styles.summaryFrame}><div className={styles.summary+" "+className} data-channel-inbox-summary="true" aria-label="Resumo dos atendimentos carregados">{([[Clock3,waiting,"Aguardando resposta humana","amber"],[UsersRound,unassigned,"Sem responsável · "+unassignedWaiting+" aguardando","violet"],[CalendarDays,today,"Atualizados hoje","emerald"],[Bell,unread,"Não lidas no ProAR","rose"]] as const).map(([Icon,value,label,tone])=><article key={tone} data-summary-tone={tone}><Icon size={23} aria-hidden="true"/><strong>{value}</strong><span>{label}</span></article>)}</div><small>Indicadores das conversas carregadas neste número{partial?" • há mais atendimentos para carregar":""}.</small></div>;

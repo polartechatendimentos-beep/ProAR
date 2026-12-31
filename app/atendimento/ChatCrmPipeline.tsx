@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import styles from "./workspace.module.css";
+import compact from "./CommercialCompact.module.css";
+import {LayoutGrid,List,RefreshCw,Ellipsis,Search} from "lucide-react";
 import {SellerCommercialReport} from "./SellerCommercialReport";
 import {CrmConversionReport} from "./CrmConversionReport";
 import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
@@ -25,6 +27,7 @@ function displayStage(item:Item){return item.evidenceStage||item.stage;}
 
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
+ const [pipelineView,setPipelineView]=useState<"auto"|"lista"|"quadro">("auto");
  const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
@@ -162,16 +165,16 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   return {source,count:opportunities.length,converted,rate:opportunities.length?Math.round(converted*100/opportunities.length):0};
  }).filter(item=>item.count>0);
  const money=(value:number)=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(value);
- return <section className={styles.crmPanel}>
+ return <section className={`${styles.crmPanel} ${compact.crm}`} data-commercial-compact="true">
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
-   <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Atualizar funil</button></header>
+   <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}><RefreshCw size={16} aria-hidden="true"/> Atualizar funil</button></header>
   {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{status&&<p role="status">{status}</p>}
   {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&!denied&&<>
   <p role="status">{summaryState==="loading"?"Consultando indicadores além da página atual…":summaryState==="unavailable"?"Indicadores gerais indisponíveis. Exibindo apenas os cartões desta página; use Atualizar funil para tentar novamente.":pipelineSummary?.summary.complete?"Indicadores dos registros acessíveis e filtrados no canal integrado ao CRM.":"Consulta parcial: indicadores dos registros encontrados, não do total da carteira."} {pipelineSummary?.scope.accountNumber? "WhatsApp final "+pipelineSummary.scope.accountNumber.slice(-4)+".": "Canal principal integrado ao CRM."} Os demais números podem ter conversas próprias na Central.</p>
-  <div className={styles.crmInsights} aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
+  <div className={`${styles.crmInsights} ${compact.insights}`} aria-label={pipelineSummary?"Indicadores filtrados do canal CRM":"Indicadores desta página do funil"}>
    <article><small>REGISTROS DO FUNIL</small><strong>{pipelineSummary?.summary.total??visibleItems.length}</strong><span>{pipelineSummary?.summary.active??activeCount} em andamento</span></article>
    <article><small>ORÇAMENTOS EM NEGOCIAÇÃO</small><strong>{pipelineSummary?.summary.sent??sentCount}</strong><span>enviados ou aprovados</span></article>
    <article><small>VALOR DOS REGISTROS</small><strong>{money(pipelineSummary?pipelineSummary.summary.valueCents/100:quoteValue)}</strong><span>{pipelineSummary?"valores registrados no recorte consultado":"valores registrados nesta página"}</span></article>
@@ -252,10 +255,10 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   </section>}
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
-  {board&&<div className={styles.crmFilters}>
-   <label>Buscar nesta página<input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
+  {board&&<div className={`${styles.crmFilters} ${compact.filters}`}>
+   <label><span><Search size={14} aria-hidden="true"/> Buscar nesta página</span><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
    <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
-   <span>Os cartões são paginados; os indicadores consultam os mesmos filtros além desta página quando disponíveis.</span>{recoveryOnly&&<button type="button" onClick={()=>setRecoveryOnly(false)}>Limpar filtro de recuperação</button>}
+   <small>Os cartões são paginados; os indicadores consultam os mesmos filtros além desta página quando disponíveis.</small>{recoveryOnly&&<button type="button" onClick={()=>setRecoveryOnly(false)}>Limpar filtro de recuperação</button>}
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
   {board&&allItems.length===0&&<p>Nenhum registro do funil nesta página do canal integrado. Isso não significa ausência de conversas nos demais números de WhatsApp.</p>}
@@ -265,18 +268,19 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
     <span>Página {offsets.length}</span>
     <button type="button" disabled={busy||Boolean(confirmation)||!board?.hasMore||typeof board.nextOffset!=="number"||board.nextOffset<=offset} onClick={()=>{const next=board?.nextOffset;if(typeof next==="number"&&next>offset){setBoard(null);setOffsets(previous=>[...previous,next]);}}}>Próxima página</button>
   </nav>}
-  {board&&visibleItems.length>0&&<div className={styles.crmPipeline} aria-label="Oportunidades por etapa">
-   {stages.map(stage=><section key={stage} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
+  {board&&visibleItems.length>0&&<><nav className={compact.layoutSwitch} aria-label="Visualização do funil"><button type="button" aria-pressed={pipelineView==="lista"} onClick={()=>setPipelineView("lista")}><List size={16} aria-hidden="true"/> Lista</button><button type="button" aria-pressed={pipelineView==="quadro"} onClick={()=>setPipelineView("quadro")}><LayoutGrid size={16} aria-hidden="true"/> Quadro</button><button type="button" aria-pressed={pipelineView==="auto"} onClick={()=>setPipelineView("auto")}>Automático</button></nav><div className={`${styles.crmPipeline} ${compact.pipeline}`} data-pipeline-view={pipelineView} aria-label="Oportunidades por etapa">
+   {stages.map(stage=><section key={stage} data-stage-tone={["completed","invoiced","paid","closed"].includes(stage)?"green":["draft","sent"].includes(stage)?"amber":["approved","converted","scheduled","executing"].includes(stage)?"purple":"cyan"} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
     {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
-     <strong>{item.customerName||"Contato do WhatsApp"}</strong><small>{item.accountLabel||"Origem a conferir"}</small>{typeof item.leadScore==="number"&&<small title={item.leadReasons?.join(" • ")}>Prioridade comercial: {item.leadScore}/100</small>}{item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
+     <div className={compact.leadHead}><span className={compact.avatar} aria-hidden="true">{(item.customerName||"Contato").trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()}</span><div><strong>{item.customerName||"Contato do WhatsApp"}</strong><small>{item.accountLabel||"Origem a conferir"}</small></div>{typeof item.value==="number"&&<small className={`${styles.crmLeadValue} ${compact.leadValue}`}>{money(item.value)}</small>}</div>{typeof item.leadScore==="number"&&<small title={item.leadReasons?.join(" • ")}>Prioridade comercial: {item.leadScore}/100</small>}{item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
      {item.service&&<small>{item.service}</small>}
-     {typeof item.value==="number"&&<small className={styles.crmLeadValue}>{money(item.value)}</small>}
+     {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
+     <div className={compact.leadActions}><button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button><details className={compact.leadDetails}><summary><Ellipsis size={16} aria-hidden="true"/> Detalhes e ações</summary>
      {board.capabilities.source&&<label className={styles.crmSource}>Origem
       <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
        {leadSources.map(source=><option key={source}>{source}</option>)}
       </select>
      </label>}
-     {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
+     
      {item.history&&item.history.length>0&&<details className={styles.crmHistory}>
       <summary>Histórico de serviços ({item.history.length} recentes)</summary>
       <ul>{item.history.map(event=><li key={event.id}><strong>{event.id}</strong>{event.date&&<span>{event.date}</span>}{event.service&&<span>{event.service}</span>}{event.equipment&&<span>{event.equipment}</span>}{event.unit&&<span>{event.unit}</span>}{event.status&&<span>{event.status}</span>}{event.pmocDue&&<span>Próximo PMOC: {event.pmocDue.split("-").reverse().join("/")}</span>}</li>)}</ul>
@@ -284,14 +288,13 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
      <div className={styles.crmCardActions}>
-      <button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button>
       {recoveryKeys.has(item.key)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
       {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
       {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
-     </div>
+     </div></details></div>
     </article>)}
    </section>)}
-  </div>}
+  </div></>}
   </div>
   {confirmation&&<section className={styles.crmPipelineReview} aria-label="Conferir ação do CRM">
    <h3>{confirmation.action==="draft"?"Preparar orçamento interno":"Gerar OS do orçamento aprovado"}</h3>
