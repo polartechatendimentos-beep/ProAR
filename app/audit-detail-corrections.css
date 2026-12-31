@@ -139,3 +139,9 @@
 /* Cadeado compacto: não disputa largura com dados do operador. */
 .proar-session-lock { position:relative; flex:0 0 auto; }
 .proar-session-lock-error { position:absolute;right:0;top:100%;z-index:50;width:min(240px,70vw);padding:8px 10px;background:#7f1d1d;color:#fff;border-radius:8px;font-size:12px; }
+
+/* O cadeado ocupa o avatar do operador, sem acrescentar uma coluna ou linha ao cabeçalho da Central. */
+body .proar-session-lock{width:35px;height:35px;min-width:35px!important;max-width:35px;display:grid;place-items:center;overflow:visible!important}
+body .proar-session-lock>button.header-tool-button{width:35px!important;height:35px!important;min-width:35px!important;min-height:35px!important;max-width:35px!important;padding:0!important;display:grid;place-items:center;border-radius:9px;border:1px solid #479cb7!important;background:#163b50!important;color:#eff8ff!important;font-weight:700;flex:none}
+body .proar-session-lock>button.header-tool-button:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+@media(max-width:760px){body .proar-session-lock{width:44px;height:44px;min-width:44px!important;max-width:44px}body .proar-session-lock>button.header-tool-button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;max-width:44px!important}}
