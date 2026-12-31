@@ -2,3 +2,37 @@
 .panel .search>input{min-width:0;flex:1}
 .retry{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:10px}
 .retry button{min-height:36px;padding:7px 12px;border:1px solid #6788a7;border-radius:8px;background:#17394f;color:#effaff;font-weight:650}
+
+/* Same fixed list/search pattern as the physical-number inboxes. */
+.panel{background:var(--surface);color:var(--ink);border-color:var(--line);grid-template-columns:clamp(280px,31%,360px) minmax(0,1fr);height:calc(100dvh - 150px);min-height:340px}
+.panel :is(.list,.thread){min-height:0}
+.panel .list>header,.panel .thread>header{flex:0 0 auto;padding:8px 10px;gap:7px;border-color:var(--line);min-height:56px}
+.panel .list>header>div,.panel .threadTitle{flex:1;min-width:0}
+.panel .list>header button{flex:none;min-height:36px;width:36px;padding:4px}
+.panel .count{font-size:11px;padding:2px 6px;background:var(--blue-soft);border-radius:6px;color:var(--ink)}
+.panel .accountLabel{display:block;font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.panel .search{position:relative!important;display:flex!important;flex:none;min-width:0;margin:0;padding:6px 10px!important}
+.panel .search svg{position:absolute!important;left:22px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted);z-index:1}
+.panel .search input{width:100%!important;min-width:0!important;padding-inline-start:34px!important;box-sizing:border-box;font-size:12px!important}
+.panel .scroll{overscroll-behavior:contain;padding:5px 7px}
+.panel .group{justify-content:flex-start!important;align-items:center;gap:8px;min-height:60px!important;margin:0 0 4px;padding:6px 8px!important}
+.panel .groupInfo{display:grid;flex:1;min-width:0;gap:2px;text-align:start}
+.panel .groupInfo strong,.panel .preview{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;line-height:1.35}
+.panel .groupInfo strong{font-size:13px;font-weight:700;color:var(--ink)}
+.panel .preview,.panel .groupInfo time{font-size:11px;color:var(--muted)}
+.panel .group[aria-pressed=true]{border-color:#8b5cf6!important;background:color-mix(in srgb,#8b5cf6 15%,var(--surface))!important}
+.panel .readOnly{flex:none;background:var(--blue-soft);color:var(--ink);padding:3px 6px;border-radius:5px;font-size:11px}
+.panel .thread article{border-color:var(--line)}
+.panel .thread article strong{color:var(--ink);font-size:12px}
+.panel .thread article time{color:var(--muted);opacity:1}
+.panel .retry button{background:var(--surface-soft);color:var(--ink);border-color:var(--line)}
+@media(forced-colors:none){
+ :global([data-proar-appearance=light]) .panel .avatar{background:#e9ddfb;color:#5930a3}
+ :global([data-proar-appearance=dark]) .panel .avatar{background:#382c56;color:#e3d2ff}
+}
+@media(max-width:720px){
+ .panel{display:block;height:calc(100dvh - 185px);min-height:300px;max-height:none}
+ .panel .group{min-height:68px!important}
+ .panel .list>header button,.panel .thread .back{min-width:44px;min-height:44px}
+ .panel .readOnly{white-space:normal;text-align:center;max-width:95px}
+}

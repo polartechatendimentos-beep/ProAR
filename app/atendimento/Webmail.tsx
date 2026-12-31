@@ -312,19 +312,19 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
  const showForm=adding||(!accounts.length&&!busy);
  const flowSuggestion=letter?.folder==="inbox"&&config?evaluateMailFlow(config.rules,letter,companyName):null;
 
- return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-mail-tone={expanded?palette[active]:undefined} data-expanded={expanded}>
+ return <section className={styles.livePanel} aria-label="Webmail Locaweb" data-mail-tone={expanded?palette[active]:undefined} data-expanded={expanded} data-connected={Boolean(list.connected&&account)}>
    <header className={styles.liveHeader}>
      <span className={styles.mailIcon}><Mail size={20} aria-hidden="true"/></span>
-     <div><h2>E-mail</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Webmail da hospedagem"}</p></div>
+     <div><h2>{expanded?"Contas da hospedagem":"E-mail"}</h2><p>{accounts.length?`${accounts.length} ${accounts.length===1?"conta conectada":"contas conectadas"}`:"Nenhuma conta vinculada"}</p></div>
      {expanded?(accounts.length>0&&<button type="button" className={styles.primary} disabled={busy||(!adding&&accounts.length>=4)} onClick={()=>{setConnectIssue(null);setShowPassword(false);setAdding(v=>!v);}}><Plus size={15} aria-hidden="true"/>{adding?"Fechar cadastro":"Adicionar conta"}</button>)
        :<button type="button" onClick={onOpen}>Abrir caixa {newFor.length>0&&<span className={styles.newFlag}>Novos</span>}</button>}
    </header>
    {!expanded ? <div className={styles.dockStatus}><small>{busy?"Carregando…":sync||(accounts.length?"Atualiza com a Central aberta.":"Conecte sua caixa para ver e-mails na fila.")}</small></div>:<>
-     <div className={styles.accountBar}>
+     {accounts.length>0&&<div className={styles.accountBar} aria-label="Contas de e-mail">
        {accounts.map(a=><button type="button" className={styles.account} key={a.id} data-mail-tone={palette[a.id]} title={a.address+(a.persistence==="saved"?" · conexão salva neste usuário":a.persistence==="session"?" · sessão de até 8 horas":"")} aria-label={a.address} aria-pressed={a.id===active} disabled={busy||!!compose} onClick={()=>{if((a.id!==active||!list.connected)&&mayDiscard())void run(async()=>{await openAccount(a.id);});}}><span className={styles.accountColorDot} aria-hidden="true"/><Inbox size={15} aria-hidden="true"/><span className={styles.accountAddress}>{a.address}</span>{a.persistence&&<small className={styles.accountPersistence}>{a.persistence==="saved"?"Salva":"Sessão"}</small>}{newFor.includes(a.id)&&<b className={styles.newFlag}>Novos</b>}{previewInbox.state==="ready"&&previewInbox.items.some(item=>item.accountId===a.id&&item.unread)&&<strong className={styles.newFlag} title="Não lidos nos e-mails recentes carregados">{previewInbox.items.filter(item=>item.accountId===a.id&&item.unread).length}</strong>}</button>)}
-       <button disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> Atualizar</button>
-     </div>
-     <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>{!busy&&notice.text&&sync&&<small role="status" className={styles.syncNotice}>{sync}</small>}
+     </div>}
+     <div className={styles.mailStatusBar}><button type="button" aria-label="Atualizar e-mails e contas" disabled={busy} onClick={()=>{setFolderRetry(n=>n+1);void run(()=>refresh());}}><RefreshCw size={15} aria-hidden="true"/> {accounts.length?"Atualizar e-mails":"Consultar contas"}</button>
+     <span role="status" className={!busy&&notice.text?styles.notice:undefined} data-status-tone={!busy&&notice.text?notice.tone:undefined}>{!busy&&notice.text&&<NoticeIcon size={15} aria-hidden="true"/>}{busy?"Carregando…":notice.text||sync||(accounts.length?"Atualiza com a Central aberta.":"")}</span>{!busy&&notice.text&&sync&&<small role="status" className={styles.syncNotice}>{sync}</small>}</div>
      {active&&<nav className={styles.mailFolders} aria-label="Pastas do e-mail">
        {canWrite&&<button type="button" className={styles.primary} disabled={busy||!!compose||!signatureReady} onClick={()=>startCompose("new")}><PenLine size={15} aria-hidden="true"/> Novo e-mail</button>}
        {webmailFolders.map(([id,label])=>(id==="outbox"||folders.includes(id))&&<button type="button" key={id} disabled={busy||!!compose} aria-current={folder===id?"page":undefined} onClick={()=>changeFolder(id)}>{id==="sent"?<Send size={14} aria-hidden="true"/>:id==="junk"?<Ban size={14} aria-hidden="true"/>:id==="archive"?<Archive size={14} aria-hidden="true"/>:null}{label}{id==="outbox"&&Boolean(outbox)?" (1)":""}</button>)}
@@ -372,8 +372,8 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
          catch{setActive(result.accountId);setFolder("inbox");setList(empty);clearLetter();setStatus("Conta conectada, mas a caixa não carregou. Use Atualizar.","warning");}
        });
      }}><h3>Conectar conta da hospedagem</h3><small>Sem salvar, a sessão desta conta expira após 8 horas. Se optar por salvar, as credenciais ficam criptografadas no servidor, vinculadas ao seu usuário e empresa até desconectar.</small>
-       <label>E-mail<input name="user" type="email" placeholder="nome@empresa.com.br" autoComplete="username" required maxLength={254} aria-invalid={connectIssue?.field==="user"||undefined} aria-describedby={connectIssue?.field==="user"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
-       <div className={styles.passwordField}><label>Senha do e-mail<input name="pass" type={showPassword?"text":"password"} placeholder="Digite a senha da conta" autoComplete="current-password" required maxLength={512} aria-invalid={connectIssue?.field==="pass"||undefined} aria-describedby={connectIssue?.field==="pass"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label><button type="button" aria-label={showPassword?"Ocultar senha":"Mostrar senha"} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
+       <label>E-mail<input aria-label="E-mail" name="user" type="email" placeholder="nome@empresa.com.br" autoComplete="username" required maxLength={254} aria-invalid={connectIssue?.field==="user"||undefined} aria-describedby={connectIssue?.field==="user"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label>
+       <div className={styles.passwordField}><label>Senha do e-mail<input aria-label="Senha do e-mail" name="pass" type={showPassword?"text":"password"} placeholder="Digite a senha da conta" autoComplete="current-password" required maxLength={512} aria-invalid={connectIssue?.field==="pass"||undefined} aria-describedby={connectIssue?.field==="pass"?connectErrorId:undefined} onChange={()=>setConnectIssue(null)}/></label><button type="button" aria-label={showPassword?"Ocultar senha":"Mostrar senha"} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
        <label className={styles.rememberAccount}><input name="remember" type="checkbox"/> Manter conta conectada neste usuário (salvar com criptografia)</label>
        {connectIssue&&<p id={connectErrorId} className={styles.notice} data-status-tone="error" role="alert"><CircleAlert size={15} aria-hidden="true"/>{connectIssue.text}</p>}
        <button className={styles.primary} disabled={busy}>{busy?"Conectando…":"Conectar caixa de entrada"}</button>
@@ -384,7 +384,7 @@ export function Webmail({companyId,companyName,operator,canWrite,admin,expanded,
        <div className={styles.inbox}>
          <h3 ref={inboxTitle} tabIndex={-1}><Inbox size={18} aria-hidden="true"/> {webmailFolders.find(([id])=>id===folder)?.[1]} <small aria-label={highlighted.length+" nesta página"}>{highlighted.length}</small></h3>
          <form className={styles.filters} onSubmit={event=>{event.preventDefault();void run(async()=>{filter.current={q:search,unread};setCategory("");await refresh();});}}>
-           <label>Remetente ou assunto<input value={search} onChange={e=>setSearch(e.target.value)} type="search"/></label>
+           <label className={styles.mailSearch}>Remetente ou assunto<span><Search size={15} aria-hidden="true"/><input aria-label="Remetente ou assunto" value={search} onChange={e=>setSearch(e.target.value)} type="search" placeholder="Buscar e-mails"/></span></label>
            <label><input type="checkbox" checked={unread} onChange={e=>setUnread(e.target.checked)}/> Somente não lidos</label>
            <button disabled={busy}><Search size={15} aria-hidden="true"/> Filtrar</button>
          </form>

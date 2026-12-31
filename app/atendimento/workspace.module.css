@@ -2204,3 +2204,16 @@
 @media(min-width:1101px) and (max-width:1440px){
  .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel))>.assistantCollapsed{display:none!important}
 }
+
+/* Secondary inboxes retain the ProAR header and avoid redundant large controls. */
+.workspace[data-workspace-area="Grupos"] .groupPage{gap:6px}
+.workspace[data-workspace-area="Grupos"] .groupSelector{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0;max-width:100%}
+.workspace[data-workspace-area="Grupos"] .groupSelector select{width:min(400px,100%)!important;min-width:0!important;max-width:100%!important}
+.workspace[data-workspace-area="E-mail"] .webmailPane>.mailBack{margin:0 0 6px;padding:5px 9px;min-height:34px}
+@media(min-width:1100px){
+ .workspace:is([data-workspace-area="Grupos"],[data-workspace-area="E-mail"]) .content.clearWorkspace>.header{gap:6px;min-height:48px;padding:7px 9px;margin-bottom:6px}
+ .workspace:is([data-workspace-area="Grupos"],[data-workspace-area="E-mail"]) .headerActions{gap:5px;flex-wrap:nowrap}
+}
+@media(max-width:760px){
+ .workspace[data-workspace-area="E-mail"] .webmailPane>.mailBack{min-height:44px}
+}
