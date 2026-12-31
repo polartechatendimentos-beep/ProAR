@@ -36,7 +36,7 @@ const modules={
  '../lib/agenda-team-planning':teamPlanning,
  '../lib/field-service-competencies':competencies,
  './FieldManagementPanel':{FieldManagementPanel:()=>null},
- '@/components/BrazilianScheduleInput':{BrazilianScheduleInput:()=>null},
+ '@/components/BrazilianScheduleInput':{BrazilianScheduleInput:({kind,value,...rest})=>React.createElement('input',{'aria-label':rest['aria-label'],type:'text',lang:'pt-BR',readOnly:true,value:kind==='date'?value.split('-').reverse().join('/'):value})},
  '../lib/proar-visual-status':visualStatus,
  '../lib/commercial-opportunities':commercial,
  './OperationalAgenda.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},

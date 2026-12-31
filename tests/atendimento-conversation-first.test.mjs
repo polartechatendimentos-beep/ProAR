@@ -9,7 +9,7 @@ test("account details and quick filters do not occupy the conversation viewport"
  assert.match(extra,/className=\{styles.queue\}[\s\S]*<InboxQuickFilters ariaLabel="Filtros rápidos deste número"/);
  assert.match(extra,/Verificar recebimento/);
  assert.match(extra,/Configurar piloto restrito/);
- assert.match(read("app/atendimento/channel-inbox-controls.module.css"),/\.strip\[data-channel-inbox-filters\]\{[^}]*flex-wrap:nowrap!important[^}]*overflow-x:auto/);
+ assert.match(read("app/atendimento/channel-inbox-controls.module.css"),/\.strip\[data-channel-inbox-filters\]\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)[^}]*overflow:visible/);
  assert.match(css,/100dvh - 148px/);
 });
 test("conversation tools remain available without crowding the message stream",()=>{

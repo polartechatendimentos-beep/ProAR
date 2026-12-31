@@ -26,6 +26,8 @@ export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onP
   const [priority,setPriority]=useState("Todas");
   const [query,setQuery]=useState("");
   const [groupByModule,setGroupByModule]=useState(false);
+  const [page,setPage]=useState(0);
+  const pageSize=12;
   const actions=useMemo(()=>accessibleOperationalActions(serviceOrders,modules,extraActions,canNavigate),[serviceOrders,modules,extraActions,canNavigate]);
   const summary=useMemo(()=>summarizeOperationalActions(actions),[actions]);
   const command=useMemo(()=>buildCommandCenter(serviceOrders,modules),[serviceOrders,modules]);
@@ -35,7 +37,9 @@ export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onP
     (priority==="Todas" || String(item.priority)===priority) &&
     `${item.title} ${item.detail} ${item.module} ${item.category}`.toLowerCase().includes(query.trim().toLowerCase())
   );
-  const groupedModules = [...new Set(visible.map(item => item.module))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const currentPage=Math.min(page,Math.max(0,Math.ceil(visible.length/pageSize)-1));
+  const pageItems=visible.slice(currentPage*pageSize,(currentPage+1)*pageSize);
+  const groupedModules = [...new Set(pageItems.map(item => item.module))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
 
   const resolve = (item: OperationalAction) => {
     if(onPendingSelect && item.category==="OS"){onPendingSelect(item);return;}
@@ -66,18 +70,19 @@ export function OperationsActionCenter({ serviceOrders, modules, onNavigate, onP
     </div>
     {onPendingSelect && canNavigate?.("Ordens de serviço") && <OperationalReviewQueue orders={serviceOrders} modules={modules} onOpen={onPendingSelect} canViewFiscal={canNavigate("Fiscal")}/>}
     <div className="management-toolbar operations-filters">
-      <label className="list-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar cliente, OS, título, produto..." /></label>
-      <label className="status-filter"><Filter size={14}/><select value={category} onChange={e=>setCategory(e.target.value as (typeof categories)[number])}>{categories.map(item=><option key={item}>{item}</option>)}</select></label>
-      <label className="status-filter"><select value={priority} onChange={e=>setPriority(e.target.value)}><option>Todas</option><option value="1">Crítica</option><option value="2">Atenção</option><option value="3">Follow-up</option></select></label>
-      <button type="button" className={`outline-btn compact ${groupByModule?"active":""}`} aria-pressed={groupByModule} onClick={()=>setGroupByModule(value=>!value)}>Agrupar por módulo</button>
+      <label className="list-search"><Search size={15}/><input value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} aria-label="Buscar pendência" placeholder="Buscar cliente, OS, título, produto..." /></label>
+      <label className="status-filter"><Filter size={14}/><select aria-label="Categoria da pendência" value={category} onChange={e=>{setCategory(e.target.value as (typeof categories)[number]);setPage(0);}}>{categories.map(item=><option key={item}>{item}</option>)}</select></label>
+      <label className="status-filter"><select aria-label="Prioridade da pendência" value={priority} onChange={e=>{setPriority(e.target.value);setPage(0);}}><option>Todas</option><option value="1">Crítica</option><option value="2">Atenção</option><option value="3">Follow-up</option></select></label>
+      <button type="button" className={`outline-btn compact ${groupByModule?"active":""}`} aria-pressed={groupByModule} onClick={()=>{setGroupByModule(value=>!value);setPage(0);}}>Agrupar por módulo</button>
     </div>
     <div className="panel" style={{marginBottom:16}}><div className="panel-head"><div><span className="section-kicker">FECHAMENTO E INTEGRIDADE</span><h2>{command.preClose.canClose?"Dia pronto para fechamento":"Fechamento com pendências"}</h2><p>{command.dayClose.canClose?"Todas as verificações automáticas estão consistentes.":`${command.preClose.blockers.length} verificação(ões) precisam de atenção antes do fechamento.`}</p></div><button className="outline-btn compact" onClick={()=>onNavigate("Financeiro")}>{command.dayClose.canClose?"Revisar fechamento":"Resolver pendências"}</button></div>{!command.dayClose.canClose&&<div className="workday-list">{command.dayClose.checks.filter(x=>!x.ok).map(x=><button key={x.key} onClick={()=>onNavigate(x.module)}><i/><span><b>{x.label}</b><small>{x.count} ocorrência(s){x.amount?` • R$ ${Math.abs(x.amount).toLocaleString("pt-BR",{minimumFractionDigits:2})}`:""}</small></span><ChevronRight size={15}/></button>)}</div>}</div>
     <div className="panel" style={{marginBottom:16}}><div className="panel-head"><div><span className="section-kicker">CENTRO DE EXCEÇÕES</span><h2>{exceptions.length?`${exceptions.length} exceção(ões) operacional(is)`:"Operação sem exceções críticas"}</h2><p>Fiscal, financeiro, estoque, comercial e vínculos que precisam de intervenção.</p></div></div>{exceptions.length>0&&<div className="workday-list">{exceptions.slice(0,8).map(item=><button key={item.id} onClick={()=>onNavigate(item.area)}><i/><span><b>{item.title}</b><small>{item.detail} • {item.recommendedAction}</small></span><ChevronRight size={15}/></button>)}</div>}</div><div className="operations-list">
       {groupByModule ? groupedModules.map(module => <section className="operations-module-group" key={module} aria-label={`Ações de ${module}`}>
-        <header><h3>{module}</h3><span>{visible.filter(item=>item.module===module).length} ação(ões)</span></header>
-        <div className="operations-list">{visible.filter(item=>item.module===module).map(renderAction)}</div>
-      </section>) : visible.map(renderAction)}
+        <header><h3>{module}</h3><span>{pageItems.filter(item=>item.module===module).length} de {visible.filter(item=>item.module===module).length} ação(ões)</span></header>
+        <div className="operations-list">{pageItems.filter(item=>item.module===module).map(renderAction)}</div>
+      </section>) : pageItems.map(renderAction)}
       {!visible.length&&<div className="linked-empty"><CheckCircle2 size={25}/><h4>Nenhuma ação neste filtro</h4><p>As novas pendências aparecerão automaticamente conforme os dados operacionais.</p></div>}
     </div>
+    {visible.length>0&&<div className="management-toolbar operations-pagination" aria-label="Paginação das pendências"><span role="status">{currentPage*pageSize+1}–{Math.min((currentPage+1)*pageSize,visible.length)} de {visible.length} pendência(s)</span><button type="button" className="outline-btn compact" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>Anterior</button><button type="button" className="outline-btn compact" disabled={(currentPage+1)*pageSize>=visible.length} onClick={()=>setPage(currentPage+1)}>Próxima</button></div>}
   </section>;
 }

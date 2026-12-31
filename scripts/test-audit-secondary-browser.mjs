@@ -314,6 +314,38 @@ try{
    assert.ok(horizontal,"Ícone de remover logomarca desalinhado");
   }
   console.log("AUDIT_ERP_SETTINGS_MASKS_PASS");
+  // Append operational fixtures only after unrelated finance and fiscal assertions.
+  const day=new Date(Date.now()-86400000).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
+  for(let index=1;index<=15;index++)orders.push({...orders[1],id:"#OS-ATRASO-"+String(index).padStart(2,"0"),client:"CLIENTE COM NOME COMPLETO FICTÍCIO "+index,date:day,status:"Em andamento",tech:"TÉCNICO FICTÍCIO"});
+  await page.goto(base+"/?tab=agenda");
+  const reference=page.getByLabel("Data de referência",{exact:true});
+  await reference.waitFor({state:"visible"});
+  await reference.fill(day.split("-").reverse().join("/"));
+  assert.equal(await reference.inputValue(),day.split("-").reverse().join("/"));
+  assert.equal(await reference.getAttribute("type"),"text");
+  await page.getByRole("button",{name:"Semana",exact:true}).click();
+  const week=page.locator('[data-agenda-week-grid="true"]');
+  await week.waitFor();
+  assert.equal(await week.locator(":scope > section").count(),7);
+  const delayed=week.getByRole("button",{name:/Abrir #OS-ATRASO-01/});
+  await delayed.waitFor();
+  assert.match(await delayed.innerText(),/Em andamento.*Atrasada/s);
+  assert.ok(await week.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  for(const width of [1280,1366]){
+    await page.setViewportSize({width,height:900});
+    assert.equal(await week.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
+  }
+  console.log("AUDIT_AGENDA_WEEK_BR_PASS");
+  await navigate("Central de pendências");
+  const pagination=page.locator(".operations-pagination");
+  await pagination.waitFor();
+  assert.equal(await page.locator(".operation-action").count(),12);
+  const first=await page.locator(".operation-action").first().innerText();
+  await pagination.getByRole("button",{name:"Próxima",exact:true}).click();
+  assert.notEqual(await page.locator(".operation-action").first().innerText(),first);
+  assert.ok((await page.locator(".operation-action").count())<=12);
+  console.log("AUDIT_PENDING_PAGINATION_PASS");
+
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();
