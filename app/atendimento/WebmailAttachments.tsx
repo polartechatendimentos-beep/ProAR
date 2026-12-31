@@ -92,9 +92,11 @@ function AttachmentContent({choice,companyId,accountId,validity,uid,folder}:{cho
  if(!data)return <p role="status">Carregando anexo…</p>;
  const isImage=/^image\/(png|jpeg|gif|webp)$/.test(data.blob.type);
  const isPdf=data.blob.type==="application/pdf";
+ const isAudio=/^audio\/(mpeg|mp4|aac|wav|x-wav|ogg|webm|flac)$/.test(data.blob.type);
+ const isVideo=/^video\/(mp4|webm|ogg)$/.test(data.blob.type);
  return <>
   <a className={styles.attachmentDownload} download={choice.name} href={data.url}><Download size={16} aria-hidden="true"/> Baixar arquivo</a>
-  {isPdf?<PdfAttachment blob={data.blob}/>:isImage?/* eslint-disable-next-line @next/next/no-img-element */<img className={styles.attachmentImage} src={data.url} alt={choice.name}/>:<p>Este formato não tem prévia. Você pode baixar o arquivo sem sair da Central.</p>}
+  {isPdf?<PdfAttachment blob={data.blob}/>:isImage?/* eslint-disable-next-line @next/next/no-img-element */<img className={styles.attachmentImage} src={data.url} alt={choice.name}/>:isAudio?<audio className={styles.attachmentMedia} src={data.url} controls preload="metadata" aria-label={"Ouvir "+choice.name}/>:isVideo?/* eslint-disable-next-line jsx-a11y/media-has-caption */<video className={styles.attachmentMedia} src={data.url} controls preload="metadata" aria-label={"Visualizar "+choice.name}/>:<p>Este formato não tem prévia. Você pode baixar o arquivo sem sair da Central.</p>}
  </>;
 }
 export function WebmailAttachments({attachments,companyId,accountId,validity,uid,folder="inbox"}:{attachments:MailAttachment[];companyId:string;accountId:string;validity:string;uid:number;folder?:string}) {

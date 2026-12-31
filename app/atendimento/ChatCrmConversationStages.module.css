@@ -25,3 +25,12 @@
  .column[data-status-tone] {border-block-start:3px solid var(--status-accent,var(--line))}
  .column[data-status-tone] h4 {color:var(--status-accent,var(--ink))}
 }
+
+.viewSwitch{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}.viewSwitch button{min-height:38px;padding:4px 9px}.viewSwitch button[aria-pressed=true]{border-color:#38bdf8!important;box-shadow:inset 0 -2px #38bdf8;background:color-mix(in srgb,#38bdf8 14%,var(--surface))!important}
+.board .cardTitle{justify-content:start;gap:6px}.cardTitle .avatar{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:50%;background:color-mix(in srgb,var(--status-accent,#38bdf8) 15%,var(--surface));border:1px solid var(--status-accent,#38bdf8);font-size:10px;font-weight:750}
+.cardTitle strong{text-transform:uppercase;flex:1}
+.moveDetails{min-width:0;margin:0}.moveDetails>summary{display:flex;align-items:center;gap:4px;min-height:34px;padding:4px 8px;font-size:11px;cursor:pointer;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--surface-soft);list-style:none;box-sizing:border-box}.moveDetails>summary::before{content:"▸"}.moveDetails[open]>summary::before{content:"▾"}.moveDetails>summary::-webkit-details-marker{display:none}.moveDetails .moveControl{margin-top:5px}
+.columns[data-board-view=lista]{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow:visible;gap:5px}
+.columns[data-board-view=lista] .column{min-height:0;border-radius:6px;padding:5px}
+.columns[data-board-view=lista] .card{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:5px}
+@media(max-width:760px){.viewSwitch button,.moveDetails>summary{min-height:44px}.columns[data-board-view=auto]{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow:visible;gap:5px}.columns[data-board-view=auto] .column{min-height:0;border-radius:6px;padding:5px}.columns[data-board-view=auto] .card{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:5px}}

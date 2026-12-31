@@ -22,6 +22,7 @@ export function ChatCrmConversationStages({items,actor,now,hasMore,onLoadMore,on
  const dragging=useRef<Move|null>(null), moving=useRef(false);
  const [target,setTarget]=useState<ChatStage|null>(null);
  const [pending,setPending]=useState("");
+ const [boardView,setBoardView]=useState<"auto"|"lista"|"quadro">("auto");
  const [draft,setDraft]=useState<(Move&{to:ChatStage})|null>(null);
  function clearDrag(){dragging.current=null;setTarget(null);}
  function findMove(move:Move,to:ChatStage){
@@ -38,7 +39,8 @@ export function ChatCrmConversationStages({items,actor,now,hasMore,onLoadMore,on
    <h3>Triagem comercial</h3>
    <p>Arraste um cartão ou escolha “Mover para”. Isso não altera orçamento nem ordem de serviço.</p>
   </div>
-  <div className={styles.columns} tabIndex={0} aria-label="Colunas da triagem comercial">
+  <nav className={styles.viewSwitch} aria-label="Visualização da triagem">{([["auto","Automático"],["lista","Lista"],["quadro","Quadro"]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={boardView===key} onClick={()=>setBoardView(key)}>{label}</button>)}</nav>
+  <div className={styles.columns} data-board-view={boardView} tabIndex={0} aria-label="Colunas da triagem comercial">
    {chatStages.map(stage=>{
     const cards=items.filter(item=>item.stage===stage);
     return <section key={stage} className={styles.column} aria-label={stage} data-status-tone={stage==="Concluído"?"success":stage==="Orçamento"||stage==="Aguardando cliente"?"warning":stage==="Em atendimento"?"info":"neutral"} data-target={target===stage||undefined}
@@ -59,18 +61,18 @@ export function ChatCrmConversationStages({items,actor,now,hasMore,onLoadMore,on
        <button type="button" className={styles.openCard} draggable={movable&&!pending} aria-label={"Abrir conversa de "+(item.name||"contato sem nome")}
         onDragStart={event=>{if(!movable||moving.current){event.preventDefault();return;}dragging.current=move;event.dataTransfer.setData(dragType,"move");event.dataTransfer.effectAllowed="move";}}
         onDragEnd={clearDrag} onClick={()=>onOpen(item.phone)}>
-        <span className={styles.cardTitle}><strong>{item.name||"Contato sem nome"}</strong>{movable&&<GripVertical size={15} aria-hidden="true"/>}</span>
+        <span className={styles.cardTitle}><span className={styles.avatar} aria-hidden="true">{(item.name||"Contato").trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()}</span><strong>{item.name||"Contato sem nome"}</strong>{movable&&<GripVertical size={15} aria-hidden="true"/>}</span>
         <span className={styles.channel} data-confirmed={whatsapp}><MessageSquare size={12} aria-hidden="true"/>{whatsapp?"WhatsApp":"Canal não identificado"}</span>
         {latest?.text&&<span className={styles.preview}>{latest.text}</span>}
         <small>{item.sector}{priority.waiting?" · Aguardando resposta":""}</small>
        </button>
-       {movable&&<div className={styles.moveControl}>
+       {movable&&<details className={styles.moveDetails}><summary> Mover para…</summary><div className={styles.moveControl}>
         <select aria-label={"Mover para · "+(item.name||"Contato sem nome")} value={activeDraft?.to??""} disabled={Boolean(pending)}
          onChange={event=>{const to=event.target.value as ChatStage;if(chatStages.includes(to)&&to!==stage)setDraft({...move,to});else setDraft(null);}}>
          <option value="">Mover para…</option>{chatStages.filter(step=>step!==stage).map(step=><option key={step}>{step}</option>)}
         </select>
         <button type="button" disabled={Boolean(pending)||!activeDraft} aria-label={"Confirmar etapa de "+(item.name||"contato sem nome")} onClick={()=>{if(activeDraft)void submit(activeDraft,activeDraft.to);}}>{pending===item.phone?"Movendo…":"Mover"}</button>
-       </div>}
+       </div></details>}
       </article>;
      })}
     </section>;

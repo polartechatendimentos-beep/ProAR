@@ -36,3 +36,13 @@
  .step[data-status-tone] .dot {color:var(--status-accent,var(--ink));background:color-mix(in srgb,var(--status-accent) 14%,var(--surface))}
  .step:not(:last-child)::after {background:var(--status-automation,var(--blue))}
 }
+
+/* Cadence list/editor, no oversized cards on narrow screens. */
+.board{gap:8px;min-width:0}
+.list,.builder{gap:6px;padding:8px;border-radius:8px}
+.cadenceCard{padding:6px 8px!important;border-radius:6px!important;min-height:44px!important}
+.step{gap:6px;padding:6px;margin-bottom:8px}
+.step:not(:last-child)::after{height:10px}
+.toolbar,.listHeading{gap:4px}
+.metrics{gap:3px}
+@media(max-width:760px){.stepActions button,.listHeading button,.toolbar button,.add{min-height:44px!important;min-width:44px}.dialog{padding:10px}.board{gap:6px}}

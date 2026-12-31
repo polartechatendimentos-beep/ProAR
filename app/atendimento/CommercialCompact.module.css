@@ -1,0 +1,78 @@
+
+/* Compact visual language for the commercial workbench. Own module: no shared queue/menu rules. */
+.crm.crm[data-commercial-compact=true] {width:100%;min-width:0;max-width:100%;padding:8px!important;box-sizing:border-box}
+.crm >header{align-items:center;gap:6px!important}
+.crm >header h2{font-size:18px;line-height:1.3;margin:0}
+.crm >header p{font-size:12px;line-height:1.35;margin:3px 0 0}
+.crm >header button{display:inline-flex;align-items:center;gap:5px}
+.crm >nav,.crm .layoutSwitch{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px}
+.crm .layoutSwitch button{display:inline-flex;align-items:center;gap:5px;justify-content:center;min-height:36px;white-space:nowrap;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);padding:5px 9px}
+.crm .layoutSwitch button[aria-pressed=true]{border-color:#38bdf8;background:color-mix(in srgb,#38bdf8 15%,var(--surface));box-shadow:inset 0 -2px #38bdf8}
+.crm .insights{margin:6px 0;gap:4px}
+.crm .insights article{gap:2px;padding:6px 8px;box-shadow:none;border-radius:7px;background:var(--surface-soft);min-width:0}
+.crm .insights article strong{font-size:18px;color:var(--ink);line-height:1.2}
+.crm .insights article span{font-size:10px;line-height:1.3}
+.crm .insights article small{font-size:10px;letter-spacing:0;line-height:1.25}
+.crm .filters{margin:5px 0;padding:5px 7px;border-radius:8px;gap:5px}
+.crm .filters label span{display:inline-flex;align-items:center;gap:5px}
+.crm .filters >small{grid-column:1/-1;color:var(--muted);font-size:11px;line-height:1.3}
+.crm.crm .pipeline{min-width:0;width:100%;margin:5px 0}
+.crm .pipeline>section{--stage-color:#38bdf8;border-radius:8px!important;border-block-start:2px solid var(--stage-color)!important;padding:6px!important;min-width:0}
+.crm .pipeline>section[data-stage-tone=amber]{--stage-color:#f59e0b}
+.crm .pipeline>section[data-stage-tone=purple]{--stage-color:#8b5cf6}
+.crm .pipeline>section[data-stage-tone=green]{--stage-color:#10b981}
+.crm .pipeline>section h3{display:flex;align-items:center;gap:6px;margin:0 0 3px!important}
+.crm .pipeline>section h3::before{content:"";display:block;width:8px;height:8px;border-radius:50%;background:var(--stage-color);flex:none}
+.crm .pipeline>section h3 small{margin-inline-start:auto;font-variant-numeric:tabular-nums;background:var(--surface-soft);border:1px solid var(--line);border-radius:18px;padding:2px 7px}
+.crm .pipeline article{gap:4px!important;padding:7px!important;min-width:0;margin:0!important;box-shadow:none;overflow-wrap:anywhere}
+.crm .pipeline article+article{margin-top:5px!important}
+.crm .leadHead{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:6px;align-items:center;min-width:0}
+.crm .leadHead>div{min-width:0}
+.crm .leadHead strong{display:block;text-transform:uppercase;line-height:1.25;overflow-wrap:anywhere}
+.crm .leadHead small{display:block;color:var(--muted);font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+.crm .avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--stage-color) 22%,var(--surface));border:1px solid var(--stage-color);color:var(--ink);font-weight:750;font-size:11px;flex:none}
+.crm .leadHead .leadValue{color:var(--ink);font-weight:750;white-space:nowrap;font-size:11px}
+.crm .leadActions{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px;min-width:0}
+.crm .leadActions>button,.crm .leadDetails>summary{font-size:11px;min-height:34px;padding:5px 7px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--ink);border:1px solid var(--line);border-radius:7px;background:var(--surface-soft);box-sizing:border-box}
+.crm .leadDetails{min-width:0;flex:1 0 auto;max-width:100%;margin:0}
+.crm .leadDetails[open]{flex-basis:100%;display:grid;gap:5px}
+.crm .leadDetails>summary{list-style:none}
+.crm .leadDetails>summary::-webkit-details-marker{display:none}
+.crm .leadDetails>summary:focus-visible,.crm .layoutSwitch button:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+.crm.crm .pipeline[data-pipeline-view=lista]{display:grid;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow:visible;gap:5px}
+.crm .pipeline[data-pipeline-view=lista]>section{padding:6px 0!important;border-inline:0!important;border-block-end:0!important;border-radius:0!important;background:transparent}
+.crm .pipeline[data-pipeline-view=lista] article{border:0;border-bottom:1px solid var(--line);border-radius:0!important}
+.crm .pipeline[data-pipeline-view=quadro]{grid-auto-flow:column;grid-template-columns:none;overflow-x:auto}
+@media(max-width:760px){
+ .crm .layoutSwitch button,.crm .leadActions>button,.crm .leadDetails>summary{min-height:44px}
+ .crm.crm .pipeline[data-pipeline-view=auto]{display:grid;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow:visible;gap:5px}
+ .crm .pipeline[data-pipeline-view=auto]>section{padding:6px 0!important;border-inline:0!important;border-block-end:0!important;border-radius:0!important;background:transparent}
+ .crm .pipeline[data-pipeline-view=auto] article{border:0;border-bottom:1px solid var(--line);border-radius:0!important}
+ .crm .leadHead{grid-template-columns:32px minmax(0,1fr);gap:5px}
+ .crm .leadHead .leadValue{grid-column:2;white-space:normal}
+ .crm .insights{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .crm .filters{grid-template-columns:minmax(0,1fr)}
+}
+/* The home menu exposes existing operational commands only. */
+.operational.operational[data-operational-workbench=true]{padding:8px!important;gap:6px!important;min-width:0;max-width:100%;box-sizing:border-box}
+.operational .homeSearch{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);min-height:44px;min-width:0}
+.operational .homeSearch svg{color:var(--blue);flex:none}
+.operational .homeSearch input{min-width:0;width:100%;border:0!important;background:transparent!important;box-shadow:none!important;padding:5px!important;min-height:42px}
+.operational .shortcutList{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+.operational .shortcutList button{display:grid;grid-template-columns:38px minmax(0,1fr) 18px;gap:10px;justify-items:start;align-items:center;text-align:start;min-height:56px;min-width:0;width:100%;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;color:var(--ink)!important;box-shadow:none!important;padding:7px 3px!important;white-space:normal;overflow-wrap:anywhere}
+.operational .shortcutList button:hover,.operational .shortcutList button:focus-visible{background:var(--surface-soft)!important}
+.operational .shortcutList button strong,.operational .shortcutList button small{display:block;line-height:1.3}
+.operational .shortcutList button small{color:var(--muted);font-size:11px;margin-top:3px}
+.operational .shortcutIcon{--tone:#38bdf8;display:grid;place-items:center;border-radius:8px;width:36px;height:36px;background:color-mix(in srgb,var(--tone) 16%,var(--surface));border:1px solid var(--tone);color:var(--ink)}
+.operational .shortcutIcon[data-tone=green]{--tone:#10b981}
+.operational .shortcutIcon[data-tone=amber]{--tone:#f59e0b}
+.operational .shortcutIcon[data-tone=purple]{--tone:#8b5cf6}
+.operational .homeMenu{display:grid;gap:6px;min-width:0}
+.operational .homeMenu[hidden]{display:none!important}
+.operational .actionTabs{display:flex!important;gap:4px;flex-wrap:wrap;min-width:0}
+.operational .actionTabs button{flex:1 1 auto;min-width:0;padding:5px 8px!important;min-height:40px}
+.operational .actionTabs button[aria-pressed=true]{border-color:#38bdf8!important;box-shadow:inset 0 -2px #38bdf8!important}
+.operational form>label input,.operational form>label select,.operational form>label textarea{max-width:100%;min-width:0}
+.operational table td[data-customer-name]{text-transform:uppercase}
+@media(min-width:900px){.operational .shortcutList{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}}
+@media(max-width:760px){.operational .actionTabs button{flex:1 1 105px;min-height:44px}.operational .shortcutList button{min-height:58px}}
