@@ -374,3 +374,105 @@
 @media(forced-colors:none){
  .livePanel[data-expanded=true] button.primary:not(:disabled){background:#38bdf8!important;border-color:#38bdf8!important;color:#0b131e!important;font-weight:700}
 }
+
+/* Compact mailbox: tabs, one filter row and a flat inbox. Scope to the Webmail. */
+.livePanel[data-expanded=true]{border-radius:10px;background:var(--surface)}
+.livePanel[data-expanded=true] .liveHeader{flex-wrap:nowrap;gap:6px}
+.livePanel .accountAdd{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.livePanel[data-connected=true] .liveHeader .mailIcon{flex:0 0 30px;height:30px;border-radius:7px}
+.livePanel .accountBar{background:none;border-width:0 0 1px;border-radius:0}
+.livePanel .account{border-radius:999px}
+.livePanel .mailStatusBar{gap:5px;align-items:center}
+.livePanel .mailStatusBar[data-routine=true]>span{
+ position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;
+}
+.livePanel .mailFolders{display:flex;flex-direction:column;gap:6px!important}
+.folderActions,.folderTabs{display:flex;align-items:center;min-width:0;gap:6px;flex-wrap:wrap}
+.folderActions{justify-content:space-between}
+.livePanel .folderTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.livePanel .folderTabs button{min-width:0;max-width:100%;font-size:12px;line-height:1.15;padding:5px 3px!important;min-height:38px;white-space:normal;border-radius:999px;justify-content:center}
+.livePanel .folderTabs button svg{flex:none}
+.livePanel .folderActions>button,.livePanel .moreFolders>summary{min-height:38px;padding:5px 10px;white-space:nowrap}
+.livePanel :is(.moreFolders,.advancedFilters,.readerActions,.replyTools){min-width:0;max-width:100%}
+.livePanel :is(.moreFolders,.advancedFilters,.readerActions,.replyTools)>summary{
+ list-style:none;display:flex;align-items:center;justify-content:flex-start;gap:6px;cursor:pointer;color:var(--ink);font-weight:650;font-size:12px;min-height:36px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);padding:6px 8px;outline-offset:2px
+}
+.livePanel :is(.moreFolders,.advancedFilters,.readerActions,.replyTools)>summary::-webkit-details-marker{display:none}
+.livePanel :is(.moreFolders,.advancedFilters,.readerActions,.replyTools)>summary:focus-visible{outline:2px solid var(--status-info,var(--blue))}
+.livePanel :is(.moreFolders,.advancedFilters,.readerActions,.replyTools)[open]>summary{border-color:var(--status-info,var(--blue))}
+.livePanel .moreFolders>div{display:flex;flex-wrap:wrap;gap:5px;padding-top:5px}
+.livePanel .moreFolders[open]{flex:1 1 100%}
+.livePanel :is(.inbox,.reader){border:0;border-top:1px solid var(--line);border-radius:0;padding:7px 2px!important}
+.livePanel .inbox .filters{grid-template-columns:minmax(0,1fr) auto auto;align-items:end;gap:5px!important}
+.livePanel .inbox .filters label.mailSearch{grid-column:auto;min-width:0;line-height:1.25;font-size:11px}
+.livePanel .filters .filterSubmit{min-height:36px;max-width:100%;padding:5px 8px}
+.livePanel .advancedFilters>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 0}
+.livePanel .advancedFilters>div>label{display:flex;align-items:center;gap:6px;min-width:0}
+.livePanel .advancedFilters[open]{grid-column:1/-1}
+.livePanel .advancedFilters .tools{margin:0!important}
+.livePanel .rows{padding:0;max-height:unset}
+.livePanel .rows>.row{grid-template-columns:36px minmax(0,1fr) max-content!important;gap:7px!important;min-height:60px!important;margin:0!important;padding:7px 3px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.livePanel .rows>.row[aria-pressed=true]{background:var(--blue-soft)!important;box-shadow:inset 3px 0 var(--status-info,var(--blue))!important}
+.livePanel .mailRowAvatar{position:relative;width:34px;height:34px;background:color-mix(in srgb,var(--mailbox-dot,var(--mail-accent)) 24%,var(--surface));color:var(--ink)}
+.livePanel .mailRowAvatar[data-unread=true]::after{content:"";position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;background:#38bdf8;border:2px solid var(--surface)}
+.livePanel .mailRowSender{text-transform:uppercase;font-size:13px;line-height:1.3}
+.livePanel .mailRowContent>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:100%}
+.livePanel .mailRowContent small:empty{display:none}
+.livePanel .mailRowDate{font-size:11px;line-height:1.3;color:var(--muted);white-space:nowrap}
+.livePanel .unreadLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.livePanel .readerHead{padding:8px 9px;margin:0 0 6px}
+.livePanel .readerHead h3{font-size:17px}
+.livePanel .readerPeople{margin-top:5px;font-size:12px;gap:3px}
+.livePanel .readerActions>.tools,.livePanel .replyTools>.tools{padding:4px 0}
+.livePanel .readerActions>summary{width:max-content;max-width:100%}
+.livePanel .reader .messageBody{padding-block:8px;line-height:1.55}
+.livePanel .replyCard,.livePanel .salesContext{padding:8px;margin:8px 0}
+.livePanel .replyCard p{margin:5px 0}
+.livePanel .replyCard .replyTools{flex:1 1 140px}
+.livePanel .replyCard .tools>button.primary{flex:0 1 auto}
+.livePanel .webmailAttachmentBox{gap:5px}
+.livePanel .webmailAttachmentBox li button{padding:5px 8px!important}
+.livePanel .compose{border-radius:8px;padding:9px;margin:6px 0;gap:7px}
+.livePanel .composeHeader{display:flex;width:100%;min-width:0;border-bottom:1px solid var(--line);padding-bottom:5px}
+.livePanel .composeHeader small{color:var(--muted);overflow-wrap:anywhere}
+.livePanel .composeRecipients{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;width:100%;min-width:0}
+.livePanel .composeRecipients>button{white-space:nowrap;min-height:36px}
+.livePanel .compose label{gap:3px;font-size:13px}
+.livePanel .composeFile>span{display:flex;align-items:center;gap:5px}
+.livePanel .composeFile input{min-height:44px;padding:8px}
+.livePanel .composeActions{display:flex;gap:6px;flex-wrap:wrap;width:100%;min-width:0;padding-top:5px;border-top:1px solid var(--line)}
+.livePanel .composeActions>button{min-height:40px;flex:1 1 110px}
+@media(max-width:760px){
+ .livePanel[data-expanded=true]{padding:6px!important}
+ .livePanel .liveHeader h2{font-size:14px!important}
+ .livePanel[data-connected=true] .liveHeader .compactLabel,.livePanel[data-connected=true] .mailStatusBar .compactLabel,.livePanel .filterSubmit .compactLabel{display:none}
+ .livePanel .accountAdd,.livePanel[data-connected=true] .mailStatusBar>button,.livePanel .filterSubmit{min-width:44px;min-height:44px!important;padding:6px!important}
+ .livePanel .accountBar{padding:4px 0!important;margin:0 0 3px!important}
+ .livePanel .account{padding:3px 7px!important;flex:1 1 auto;min-height:44px!important;justify-content:flex-start}
+ .livePanel .account .accountAddress{max-width:100%;overflow-wrap:anywhere;white-space:normal}
+ .livePanel .folderActions>button,.livePanel .moreFolders>summary,.livePanel .folderTabs>button{min-height:44px!important}
+ .livePanel .folderTabs button svg{display:none}
+ .livePanel .folderTabs button{font-size:11px}
+ .livePanel .inbox .filters{grid-template-columns:minmax(0,1fr) auto auto}
+ .livePanel .advancedFilters>summary{min-width:44px;min-height:44px;justify-content:center;padding:5px}
+ .livePanel .advancedFilters:not([open])>summary span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+ .livePanel .mailSearch input{min-height:44px!important}
+ .livePanel .mailViewBar{padding:2px 0}
+ .livePanel[data-mail-view=list] .mailViewBar{font-size:11px}
+ .livePanel[data-mail-view=list] .mailViewBar>span{display:none}
+ .livePanel[data-mail-view=list] .mailViewBar>button{margin-inline-start:auto;padding:4px 8px;min-height:44px}
+ .livePanel[data-mail-view=reader] :is(.liveHeader,.accountBar,.mailFolders,.mailViewBar,.liveFooter),
+ .livePanel[data-mail-view=compose] :is(.liveHeader,.accountBar,.mailFolders,.mailViewBar,.liveFooter){display:none!important}
+ .livePanel[data-mail-view=reader] .mailStatusBar[data-routine=true],.livePanel[data-mail-view=compose] .mailStatusBar[data-routine=true]{display:none}
+ .livePanel .rows>.row{min-height:57px!important}
+ .livePanel .readerHead{margin-bottom:7px}
+ .livePanel .readerActions>summary,.livePanel .replyTools>summary{min-height:44px}
+ .livePanel .compose{margin:2px 0;padding:7px}
+ .livePanel .compose input:not([type=checkbox]),.livePanel .compose textarea{margin-block:2px 3px;padding:8px}
+ .livePanel .compose textarea{min-height:150px}
+ .livePanel .composeActions{position:sticky;bottom:0;background:var(--surface);padding:5px 0;z-index:2}
+ .livePanel .composeActions>button{min-height:44px}
+}
+@media(forced-colors:none){
+ .livePanel .folderTabs button[aria-current=page]{background:#38bdf8!important;border-color:#38bdf8!important;color:#0b131e!important;outline:0;box-shadow:none}
+}
