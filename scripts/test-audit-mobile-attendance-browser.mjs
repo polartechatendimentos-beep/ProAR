@@ -216,7 +216,8 @@ try{
     assert.ok(await draftBar.isVisible());
     const control=await draftBar.getByRole("button",{name:"Salvar alterações",exact:true}).boundingBox();
     assert.ok(control.x>=0&&control.x+control.width<=width+1);
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const overflowDetail=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll("main *")].map(el=>({tag:el.tagName,cls:String(el.className),right:el.getBoundingClientRect().right,width:el.getBoundingClientRect().width})).filter(el=>el.width>0&&el.right>innerWidth+1).sort((a,b)=>b.right-a.right).slice(0,10)}));
+    assert.ok(overflowDetail.scrollWidth<=overflowDetail.width+1,JSON.stringify(overflowDetail));
     await page.getByRole("tab",{name:"Radar comercial",exact:true}).click();
     assert.ok(await draftBar.getByText("Alterações ainda não salvas",{exact:true}).isVisible());
     await page.getByRole("tab",{name:"Abordagem",exact:true}).click();
