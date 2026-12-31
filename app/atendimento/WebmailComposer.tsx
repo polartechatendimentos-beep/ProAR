@@ -34,11 +34,11 @@ export function WebmailComposer({from,signature,original,preset,onSend,onClose,b
  }}>
   <h3>{original?"Encaminhar e-mail":preset?"Continuar rascunho":"Novo e-mail"}</h3>
   <p>De <strong>{from}</strong></p>
-  <label>Para<input value={draft.to} disabled={disabled} maxLength={2600} onChange={e=>setDraft({...draft,to:e.target.value})} placeholder="nome@exemplo.com"/></label>
+  <label>Para<input aria-label="Para" value={draft.to} disabled={disabled} maxLength={2600} onChange={e=>setDraft({...draft,to:e.target.value})} placeholder="nome@exemplo.com"/></label>
   <button type="button" aria-expanded={copies} disabled={disabled} onClick={()=>setCopies(!copies)}>Cc / Cco</button>
-  {copies&&<><label>Cc<input value={draft.cc} disabled={disabled} maxLength={2600} onChange={e=>setDraft({...draft,cc:e.target.value})}/></label><label>Cco<input value={draft.bcc} disabled={disabled} maxLength={2600} onChange={e=>setDraft({...draft,bcc:e.target.value})}/></label></>}
-  <label>Assunto<input value={draft.subject} required maxLength={400} disabled={disabled} onChange={e=>setDraft({...draft,subject:e.target.value})}/></label>
-  <label>Mensagem<textarea rows={7} value={draft.text} required maxLength={20000} disabled={disabled} onChange={e=>setDraft({...draft,text:e.target.value})}/></label>
+  {copies&&<><label>Cc<input aria-label="Cc" value={draft.cc} disabled={disabled} maxLength={2600} onChange={e=>setDraft({...draft,cc:e.target.value})}/></label><label>Cco<input aria-label="Cco" value={draft.bcc} disabled={disabled} maxLength={2600} onChange={e=>setDraft({...draft,bcc:e.target.value})}/></label></>}
+  <label>Assunto<input aria-label="Assunto" value={draft.subject} required maxLength={400} disabled={disabled} onChange={e=>setDraft({...draft,subject:e.target.value})}/></label>
+  <label>Mensagem<textarea aria-label="Mensagem" rows={7} value={draft.text} required maxLength={20000} disabled={disabled} onChange={e=>setDraft({...draft,text:e.target.value})}/></label>
   {signature&&<><label><input type="checkbox" checked={useSignature} disabled={disabled} onChange={e=>setUseSignature(e.target.checked)}/> Usar assinatura da conta</label>{useSignature&&<pre className={styles.signaturePreview}>{signature}</pre>}</>}
   <label>Anexar arquivos (até 5, total de 2 MB)<input type="file" multiple disabled={disabled} onChange={e=>{
     const next=[...(e.target.files||[])]; e.target.value="";

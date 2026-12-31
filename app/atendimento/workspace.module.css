@@ -2237,3 +2237,6 @@
  .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed=true] strong{background:#ebe2ff!important}
  .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed=true] strong{background:#392c60!important}
 }
+
+/* Theme changes must not interpolate the foreground/background to mismatched colors. */
+.workspace.workspace .groupPage button[aria-pressed]{transition:none!important}

@@ -283,6 +283,8 @@ try{
   await page.locator('main[data-proar-appearance="light"]').waitFor();
   console.log("GROUP_THEME_COMPUTED",JSON.stringify(await groupRow.locator("strong").evaluate(el=>{const a=getComputedStyle(el),b=getComputedStyle(el.closest("button"));return {text:a.color,textBg:a.backgroundColor,button:b.backgroundColor,buttonColor:b.color,theme:el.closest("main")?.dataset.proarAppearance};})));
   await readable(groupRow.locator("strong"));
+  await readable(groupRow);
+  await readable(groupRow.locator("time"));
   await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
   const groupAccountPicker=page.getByRole("combobox",{name:"Número de WhatsApp",exact:true});
   await groupAccountPicker.selectOption("2");
