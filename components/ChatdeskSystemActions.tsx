@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {BrazilianScheduleInput} from "./BrazilianScheduleInput";
 import {ChatdeskCommercialLookup} from "./ChatdeskCommercialLookup";
+import {exactContextCustomer} from "../lib/chatdesk-schedule-context";
 import type {VisitDraft} from "../app/atendimento/ProspectVisitReview";
 import type {ServiceIntake} from "../lib/chatdesk-local";
 import { mentionsMultipleVisitSlots, parseAppointmentVoice, type AppointmentVoiceDraft } from "../lib/chatdesk-voice";
@@ -102,7 +103,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
       const response = await fetch("/api/atendimento/acoes",{method:"POST",headers,body:JSON.stringify({command,...(execute?{review:review!.review}:{})})});
       const data = await response.json();if(!response.ok)throw new Error(data.error);
       if(execute){const completedKind=review?.kind;setLog(previous=>[`${data.message}${data.recordId?` Registro: ${data.recordId}`:""}`,...previous].slice(0,10));setReview(null);
-      if(completedKind==="schedule"&&data.saved){setFields(previous=>({...previous,date:"",time:"",service:""}));setVoiceDraft(null);setVoiceTranscript("");setFeedback(onOrderScheduled&&data.recordId?"OS salva e vinculada a esta conversa. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.":"OS salva. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.");if(onOrderScheduled&&data.recordId)onOrderScheduled(String(data.recordId));}
+      if(completedKind==="schedule"&&data.saved){setFields(previous=>({...previous,date:"",time:"",service:""}));setVoiceDraft(null);setVoiceTranscript("");setFeedback(onOrderScheduled&&data.recordId?"OS salva. Confira o vínculo na conversa; o registro não deve ser repetido. Para uma segunda visita, informe novo serviço, data e horário.":"OS salva. Para uma segunda visita, informe o serviço, a data e o horário e faça uma nova revisão.");if(onOrderScheduled&&data.recordId)onOrderScheduled(String(data.recordId));}
       if(completedKind==="reschedule"&&data.saved){setFields(previous=>({...previous,order:"",date:"",time:"",tech:""}));setContext(previous=>previous?({...previous,orders:previous.orders.filter(row=>row.id!==data.recordId)}):previous);}
       if(completedKind==="customer"&&voiceDraft?.name&&data.recordId){setKind("schedule");setFields(previous=>({...previous,customer:data.recordId,voiceName:voiceDraft.name,address:voiceDraft.address||previous.address,service:voiceDraft.service||previous.service,date:voiceDraft.date||previous.date,time:voiceDraft.time||previous.time}));setFeedback("Cliente cadastrado. Complete data, horário e técnico para preparar o agendamento.");}}
       else setReview({...data,command});
@@ -113,12 +114,19 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
     const command=currentCommand();setBusy(true);setSlotCheck(null);
     try{const r=await fetch("/api/atendimento/acoes",{method:"POST",headers,body:JSON.stringify({command,checkSlot:true})});const d=await r.json();if(!r.ok)throw Error(d.error||"Consulta indisponível.");setSlotCheck({command,text:d.available?"Nenhum conflito identificado na validação atual do ProAR. Horário não reservado; confira deslocamento e confirme a ação.":d.reason||"Horário não validado."});}catch(e){setSlotCheck({command,text:e instanceof Error?e.message:"Consulta indisponível."});}finally{setBusy(false);}
   }
-  function useIntake(){
-    if(!intake)return;
-    setKind("schedule");setReview(null);setSlotCheck(null);
-    setFields(previous=>({...previous,service:[intake.service,intake.symptom].filter(Boolean).join(" • ").replace(/\|/g," ").slice(0,500),address:[intake.address,intake.district,intake.city,intake.site,intake.room].filter(Boolean).join(" • ").replace(/\|/g," ").slice(0,500),date:"",time:"",tech:"",customer:""}));
-    setFeedback("Rascunho preenchido com o relato da conversa. Consulte e selecione o cadastro correto, confira endereço, serviço, técnico e horário.");
-    if(phone)void consult(phone);
+  async function useIntake(){
+    if(!phone&&!intake)return;
+    setKind("schedule");setActionView("operacao");setReview(null);setSlotCheck(null);
+    const service=[intake?.service,intake?.symptom].filter(Boolean).join(" • ").replace(/\|/g," ").slice(0,500);
+    const address=[intake?.address,intake?.district,intake?.city,intake?.site,intake?.room].filter(Boolean).join(" • ").replace(/\|/g," ").slice(0,500);
+    setFields(previous=>({...previous,service,address,date:"",time:"",tech:"",customer:""}));
+    if(!phone){setFeedback("Rascunho preenchido. Consulte o cliente e confira os dados antes de gravar.");return;}
+    const data=await consult(phone);
+    if(!data)return;
+    const existing=exactContextCustomer(phone,data.customers);
+    if(!existing){setFeedback("Não há cadastro único pelo telefone. Selecione o cliente correto ou faça um cadastro após conferir possíveis duplicados.");return;}
+    setFields(previous=>previous.customer?previous:{...previous,customer:existing.id,address:previous.address===address&&!address?String(existing.address||""):previous.address});
+    setFeedback("Cadastro único localizado pelo telefone. Confira o endereço, serviço, data, horário e técnico. Nenhuma OS foi criada.");
   }
   function startVoice() {
     if(listening){voiceRef.current?.stop();return;}
@@ -211,7 +219,7 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
       <div className={styles.tableWrap}><table><caption>Agendamentos encontrados</caption><thead><tr><th>OS / Cliente</th><th>Data e hora</th><th>Técnico</th><th>Confirmação</th><th>Ação</th></tr></thead><tbody>{context.orders.map(row=><tr key={row.id}><td>{row.id}<br/>{row.client}</td><td>{row.date} {row.time}</td><td>{row.tech}</td><td>{row.confirmation}</td><td>{allowWhatsAppConfirmation&&<button onClick={()=>{setActionView("operacao");setKind("confirmation");edit("order",row.id);}}>Pedir confirmação</button>}{context.capabilities.reschedule&&/^(agendada|reagendada|cliente confirmado)$/i.test(row.status||"")&&<button type="button" disabled={busy} onClick={()=>chooseReschedule(row)}>Reagendar esta OS</button>}</td></tr>)}</tbody></table></div></>}
     </div><div id={workbench?"operational-comercial":undefined} className={styles.systemActionsPane} hidden={workbench&&actionView!=="comercial"}><ChatdeskCommercialLookup key={companyId+":"+phone} companyId={companyId} disabled={busy} onService={service=>{setActionView("operacao");setKind("schedule");edit("service",service);setFeedback("Serviço selecionado do catálogo. Complete os dados do agendamento.");}}/>
     </div><div id={workbench?"operational-operacao":undefined} className={styles.systemActionsPane} hidden={workbench&&actionView!=="operacao"}>
-    {intake&&(intake.service||intake.symptom)&&<section className={styles.actionReview}><h3>Rascunho do atendimento atual</h3><p>{[intake.service,intake.symptom,intake.city,intake.district,intake.address,intake.appliance].filter(Boolean).join(" • ")}</p><button type="button" disabled={busy} onClick={useIntake}>Preencher rascunho de OS</button><small>Não cria uma OS até a revisão e confirmação.</small></section>}
+    {(phone||intake?.service||intake?.symptom)&&<section className={styles.actionReview}><h3>Agendamento desta conversa</h3><p>{[name,phone,intake?.service,intake?.symptom,intake?.city,intake?.district,intake?.address,intake?.appliance].filter(Boolean).join(" • ")}</p><button type="button" disabled={busy||Boolean(review)} onClick={()=>void useIntake()}>Preparar agendamento pelo telefone</button><small>Localiza o cadastro e preenche um rascunho. Não cria uma OS até a revisão e confirmação.</small></section>}
     <form className={styles.operationForm} aria-label="Preparar cadastro ou agendamento" onSubmit={event=>{event.preventDefault();if(kind==="customer"){if(similarCheck==="idle"){void checkSimilarCustomers();return;}if(similarCheck==="matches"&&!allowSimilarCreate){setFeedback("Confira os resultados e selecione o cadastro existente ou confirme que é outra pessoa.");return;}}void run();}}>
       <label>O que deseja fazer?<select aria-label="O que deseja fazer?" value={kind} onChange={event=>{setKind(event.target.value);setReview(null);}}><option value="customer">Cadastrar cliente</option><option value="schedule">Criar agendamento</option><option value="reschedule">Reagendar OS existente</option>{allowWhatsAppConfirmation&&<option value="confirmation">Enviar pedido de confirmação</option>}</select></label>
       {kind === "customer" && <><label>Nome completo<input required value={value("name")} onChange={event=>edit("name",event.target.value)} maxLength={150}/></label><label>WhatsApp com DDD<input required type="tel" value={value("phone")} onChange={event=>edit("phone",event.target.value)} maxLength={20}/></label><label>Endereço<input required value={value("address")} onChange={event=>edit("address",event.target.value)} maxLength={500} placeholder="Rua, número, bairro, cidade e CEP"/></label><button type="button" disabled={busy} onClick={()=>void checkSimilarCustomers()}>{busy?"Verificando…":"Verificar nome e endereço parecidos"}</button>{similarCheck==="clear"&&<p role="status">Verificação concluída: nenhum cadastro parecido localizado.</p>}{similarCustomers.length>0&&<div className={styles.similarCustomers} role="status"><b>Possíveis cadastros existentes</b>{similarCustomers.map(row=><article key={row.id}><span><strong>{row.name}</strong> • {row.id}</span><small>{row.address||"Endereço não informado"}{row.phone?` • ${row.phone}`:""}</small><button type="button" onClick={()=>selectSimilarCustomer(row)}>Usar este cadastro</button></article>)}<label className={styles.similarConsent}><input type="checkbox" checked={allowSimilarCreate} onChange={event=>setAllowSimilarCreate(event.target.checked)}/>Conferi os resultados e este cadastro é de outra pessoa.</label></div>}</>}
