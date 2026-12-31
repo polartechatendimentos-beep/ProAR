@@ -2540,3 +2540,5 @@
  .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace>.header>div:not(.headerActions){flex:1 1 0!important;min-width:0!important;max-width:100%!important;text-align:start!important;align-items:flex-start!important}
  .workspace[data-proar-inbox-focus=true] .queue:has([data-inbox-settings-expanded=false]) .queueList>.whatsAppFilters:not([open]),.workspace[data-proar-inbox-focus=true] .queue:has([data-inbox-settings-expanded=false]) .queueList>.priorityBar[data-mobile-active=false]{display:none!important}
 }
+
+@media(max-width:700px){.workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel{max-height:38dvh!important;overflow:auto!important;overscroll-behavior:contain}}
