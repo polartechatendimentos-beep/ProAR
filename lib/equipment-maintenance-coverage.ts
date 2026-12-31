@@ -6,6 +6,9 @@ import type {PmocVisitPlan} from "./pmoc-visit-monitor.ts";
 type Row=Record<string,unknown>;
 const text=(value:unknown)=>typeof value==="string"?value.trim():"";
 const norm=(value:unknown)=>text(value).normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase();
+// Serial numbers are manufacturer-scoped; preserve punctuation and leading zeros.
+const serialText=(value:unknown)=>{const s=text(value);return !s||/^(?:s\s*[-./]?\s*n|n\s*[-./]?\s*a|sem (?:número|numero|série|serie|informação|informacao)|não informad[ao]|nao informad[ao]|[-–—]+)$/iu.test(s)?"":s;};
+const serialKey=(row:Row)=>{const brand=norm(row.brand),serial=serialText(row.serialNumber);return brand&&serial?JSON.stringify([brand,serial.toLocaleUpperCase("pt-BR")]):"";};
 const array=(value:unknown):unknown[]=>Array.isArray(value)?value:[];
 const records=(value:unknown):Row[]=>array(value).filter((row):row is Row=>Boolean(row&&typeof row==="object"&&!Array.isArray(row)));
 function counts(rows:readonly Row[]){const result=new Map<string,number>();for(const row of rows){const id=text(row.id);if(id)result.set(id,(result.get(id)||0)+1);}return result;}
@@ -37,8 +40,11 @@ export const coverageLabels:Record<CoverageState,string>={review:"Revisar cadast
 export function equipmentMaintenanceCoverage(equipment:readonly Row[],orders:readonly Row[],plans:readonly PmocVisitPlan[],today:string){
  if(!validAgendaDate(today))return {rows:[],excluded:0};
  const equipmentCounts=counts(equipment),orderCounts=counts(orders),planCounts=counts(plans as unknown as Row[]);
- const labels=new Map<string,number>(),byAsset=new Map<string,Row[]>();
- for(const asset of equipment){const code=normalizeEquipmentLabelCode(asset.permanentLabelCode);if(isEquipmentLabelCode(code))labels.set(code,(labels.get(code)||0)+1);}
+ const labels=new Map<string,number>(),serials=new Map<string,Set<string>>(),byAsset=new Map<string,Row[]>();
+ for(const asset of equipment){
+  const code=normalizeEquipmentLabelCode(asset.permanentLabelCode);if(isEquipmentLabelCode(code))labels.set(code,(labels.get(code)||0)+1);
+  const key=serialKey(asset),id=text(asset.id);if(key&&id){const ids=serials.get(key)??new Set<string>();ids.add(id);serials.set(key,ids);}
+ }
  for(const order of orders){for(const id of new Set([order.equipmentId,...array(order.equipmentIds)].map(text).filter(Boolean))){byAsset.set(id,[...(byAsset.get(id)||[]),order]);}}
  const next30=new Date(Date.parse(today+"T00:00:00Z")+30*864e5).toISOString().slice(0,10);
  const rows=[];let excluded=0;
@@ -48,6 +54,8 @@ export function equipmentMaintenanceCoverage(equipment:readonly Row[],orders:rea
   const code=normalizeEquipmentLabelCode(asset.permanentLabelCode),issues:string[]=[];
   if(!text(asset.customerId))issues.push("Cliente sem vínculo por código.");
   if(code&&(!isEquipmentLabelCode(code)||labels.get(code)!==1))issues.push("Etiqueta inválida ou repetida.");
+  const serial=serialText(asset.serialNumber),key=serialKey(asset);
+  if(key&&(serials.get(key)?.size??0)>1)issues.push("Possível série repetida da mesma marca na base consultada. Confira a identificação física antes de usar o histórico.");
   const candidates=[...new Set([...(byAsset.get(id)||[]),...orders.filter(order=>array(asset.historicalServiceOrderIds).includes(order.id))])];
   const linked=candidates.filter(order=>text(order.id)&&orderCounts.get(text(order.id))===1&&scoped(asset,order)&&references(asset,order,equipment));
   if(linked.length!==candidates.length)issues.push("OS vinculada com identidade, cliente ou local divergente.");
@@ -76,7 +84,7 @@ export function equipmentMaintenanceCoverage(equipment:readonly Row[],orders:rea
   const due=recent?.next||registered;
   if(recent&&registered&&registered<recent.on)issues.push("Data do cadastro anterior à última execução.");
   const state:CoverageState=issues.length?"review":due&&due<today?"overdue":due&&due<=next30?"due-soon":!validPlans.length?"no-plan":!recent?"no-evidence":!due?"no-date":"scheduled";
-  rows.push({id,name:text(asset.name)||id,client:text(asset.client)||"Cliente não identificado",place:text(asset.installationLocation)||text(asset.equipmentUnit),label:code,state,issues,due,source:recent?.next?"Execução PMOC":registered?"Cadastro":"Não informada",planCount:validPlans.length,lastExecution:recent?.on||"",lastOrderId:recent?.orderId||"",orderCount:linked.length});
+  rows.push({id,name:text(asset.name)||id,client:text(asset.client)||"Cliente não identificado",place:text(asset.installationLocation)||text(asset.equipmentUnit),label:code,serial,brand:text(asset.brand),state,issues,due,source:recent?.next?"Execução PMOC":registered?"Cadastro":"Não informada",planCount:validPlans.length,lastExecution:recent?.on||"",lastOrderId:recent?.orderId||"",orderCount:linked.length});
  }
  const rank:Record<CoverageState,number>={review:0,overdue:1,"due-soon":2,"no-plan":3,"no-evidence":4,"no-date":5,scheduled:6};
  return {rows:rows.sort((a,b)=>rank[a.state]-rank[b.state]||(a.due||"9999").localeCompare(b.due||"9999")||a.name.localeCompare(b.name,"pt-BR")),excluded};

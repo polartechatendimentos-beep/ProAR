@@ -47,3 +47,21 @@ test("record date is not proof of execution, and absent plan is not noncomplianc
  assert.equal(coverage([a],[],[]).rows[0].state,"no-plan");
  assert.equal(coverage([a],[{...order,pmocExecutions:[{...execution,nextMaintenanceDate:undefined}]}]).rows[0].state,"no-date");
 });
+
+test("manufacturer-scoped serial collision is review, never automatically relinks assets",()=>{
+ const first={...a,brand:"Midea",serialNumber:" 001-AB "},second={...b,brand:"MIDEA",serialNumber:"001-ab",customerId:"C2"};
+ const rows=coverage([first,second],[{...order,pmocExecutions:[execution]}]).rows;
+ for(const row of rows){assert.equal(row.state,"review");assert.ok(row.issues.some(issue=>issue.includes("Possível série repetida")));}
+ assert.equal(rows.find(row=>row.id==="E1").lastOrderId,"OS1");
+ assert.equal(rows.find(row=>row.id==="E2").lastOrderId,"");
+ assert.equal(rows.find(row=>row.id==="E1").serial,"001-AB");
+});
+test("serial check preserves punctuation and zeros, ignores missing/placeholder and never matches unknown brands",()=>{
+ const base={...a,brand:"Gree",serialNumber:"001-AB"};
+ for(const patch of [{brand:"Carrier",serialNumber:"001-AB"},{brand:"Gree",serialNumber:"01-AB"},{brand:"Gree",serialNumber:"001AB"},{brand:"",serialNumber:"001-AB"},{brand:"Gree",serialNumber:"S/N"}]){
+  const row=coverage([base,{...b,...patch}],[]).rows.find(row=>row.id==="E1");
+  assert.ok(!row.issues.some(issue=>issue.includes("Possível série repetida")));
+ }
+ const unknown=coverage([{...base,serialNumber:"S/N"},{...b,brand:"Gree",serialNumber:"S/N"}],[]).rows;
+ assert.ok(unknown.every(row=>row.serial===""&&!row.issues.some(issue=>issue.includes("Possível série repetida"))));
+});
