@@ -476,3 +476,5 @@
 @media(forced-colors:none){
  .livePanel .folderTabs button[aria-current=page]{background:#38bdf8!important;border-color:#38bdf8!important;color:#0b131e!important;outline:0;box-shadow:none}
 }
+
+.attachmentMedia{display:block;max-inline-size:100%;inline-size:100%;block-size:auto;margin-block:12px;min-width:0}.attachmentMedia:is(video){max-block-size:60dvh;object-fit:contain}
