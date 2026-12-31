@@ -253,12 +253,60 @@ try{
   assert.doesNotMatch(await page.locator("body").innerText(),/\bDot\b/);
   console.log("AUDIT_AUTOMATION_CONTROLS_PASS");
   console.log("AUDIT_AUTOMATION_COPY_PTBR_PASS");
+  await page.getByRole("button",{name:/Fluxo fictício/}).click();
+  const ruleName=page.getByLabel("Nome do fluxo",{exact:true});
+  await ruleName.fill("Fluxo em revisão fictício");
+  const monitorButton=page.getByRole("button",{name:"Monitor de execução",exact:true});
+  await monitorButton.click();
+  await page.getByRole("region",{name:"Monitor ProAR IA",exact:true}).waitFor();
+  assert.equal(await saveFlows.isVisible(),false);
+  await page.getByRole("button",{name:"Fluxos de conversa",exact:true}).click();
+  assert.equal(await ruleName.inputValue(),"Fluxo em revisão fictício");
+  await ruleName.fill("Fluxo fictício");
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Automações sem rolagem horizontal da página");
+   await saveFlows.click({trial:true});
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_AUTOMATION_WORKBENCH_PASS");
   await page.getByRole("button",{name:"Assistente da empresa",exact:true}).click();
   const readiness=page.getByRole("region",{name:"ProAR IA por número"});
   const secondary=readiness.locator("article").filter({hasText:"Geral secundário fictício"});
   await secondary.waitFor();
   assert.match(await secondary.innerText(),/piloto deste canal ainda não está liberado/i);
+  const sections=page.getByRole("navigation",{name:"Seções do assistente",exact:true});
+  const saveAssistant=page.getByRole("button",{name:"Salvar configuração da empresa",exact:true});
+  await sections.getByRole("button",{name:"Regras e respostas",exact:true}).click();
+  const greeting=page.getByLabel("Saudação opcional",{exact:true});
+  await greeting.fill("Saudação fictícia não salva");
+  await sections.getByRole("button",{name:"Serviços autorizados",exact:true}).click();
   await page.getByRole("region",{name:"Serviços permitidos à IA"}).getByText(/1 serviço\(s\) disponíveis no catálogo com preço elegível; 0 selecionado\(s\) para a IA/).waitFor();
+  await sections.getByRole("button",{name:"Testes e piloto",exact:true}).click();
+  await page.getByRole("region",{name:"Simular resposta por WhatsApp pessoal",exact:true}).waitFor();
+  await sections.getByRole("button",{name:"Equipe e horários",exact:true}).click();
+  await page.getByLabel("Segunda abertura",{exact:true}).waitFor();
+  await sections.getByRole("button",{name:"Regras e respostas",exact:true}).click();
+  assert.equal(await greeting.inputValue(),"Saudação fictícia não salva");
+  await greeting.fill("");
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   for(const view of ["Monitoramento","Regras e respostas","Serviços autorizados","Equipe e horários","Testes e piloto"]){
+    await sections.getByRole("button",{name:view,exact:true}).click();
+    const widths=await page.evaluate(()=>({window:innerWidth,document:document.documentElement.scrollWidth,offenders:Array.from(document.querySelectorAll("main *")).filter(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right])}));
+    assert.ok(widths.document<=widths.window+1,view+": "+JSON.stringify(widths));
+    await saveAssistant.click({trial:true});
+   }
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await readable(sections.getByRole("button",{name:"Testes e piloto",exact:true}));
+  await readable(saveAssistant);
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  await readable(sections.getByRole("button",{name:"Testes e piloto",exact:true}));
+  await readable(saveAssistant);
+  assert.equal(await saveAssistant.count(),1);
+  console.log("AUDIT_ASSISTANT_WORKBENCH_PASS");
   console.log("AUDIT_IA_READINESS_PASS");
   await page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true}).waitFor({state:"visible"});
   await page.locator("#proar-header-guide-dock").getByRole("button",{name:"Como fazer?",exact:true}).waitFor({state:"visible"});
