@@ -7,7 +7,10 @@ const companyId="audit-3-fixture",date=new Date().toLocaleDateString("en-CA",{ti
 const example={client:"Prefeitura fictícia",unit:"UBS FICTÍCIA",customerHistoryGroup:"1",service:"Manutenção fictícia",tech:"Técnico fictício",date,time:"13:00",address:"Rua Fictícia 50",status:"Agendada",equipmentIds:[],checkInAt:"",fieldVersion:0,diagnosis:"",executedService:"",mobileChecklist:{},evidence:{before:false,after:false,signature:false}};
 const orders=[{...example,id:"#OS-TESTE-1"},{...example,id:"#OS-TESTE-2",unit:"GABINETE FICTÍCIO",time:"09:00"},{...example,id:"#OS-TESTE-3",customerHistoryGroup:"2",unit:"UNIDADE NÃO VINCULADA",time:"10:00"}];
 const auth={authenticated:true,companyId,username:"fixture",displayName:"Operador fictício",role:"Administrador",permissions:["*"]};
-const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",jobTitle:"Supervisor técnico",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
+const faq={id:"fixture-faq-a",topic:"Serviços",question:"Vocês fazem PMOC?",answer:"Sim, realizamos PMOC para empresas.",enabled:true};
+let fingerprint=2166136261;for(const char of JSON.stringify([faq.id,faq.topic,faq.question,faq.answer])){fingerprint^=char.charCodeAt(0);fingerprint=Math.imul(fingerprint,16777619);}
+const fixtureProfile={tone:"direto",serviceArea:"Mirassol",catalog:["PMOC"],departments:["Geral"],knowledgeGovernance:true,learnedFaqs:[{...faq,review:{version:1,reviewedAt:new Date().toISOString(),reviewedBy:"fixture",fingerprint:(fingerprint>>>0).toString(16).padStart(8,"0")}},{id:"fixture-faq-b",topic:"Região",question:"Vocês atendem em Mirassol?",answer:"Atendemos na região.",enabled:false}]};
+const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",jobTitle:"Supervisor técnico",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",profile:fixtureProfile,quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
 const fixtureChat={companyId,channelId:"2",phone:"5511999990001",name:"CLIENTE FICTÍCIO",sector:"Geral",stage:"Em atendimento",assignee:"",revision:1,botPaused:true,optOut:false,requests:[],messages:[{id:"in-previous",direction:"in",text:"Dia anterior fictício",at:new Date(Date.now()-86400000).toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}},{id:"in-fictitious",direction:"in",text:"Mensagem fictícia sem envio",at:new Date().toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}}],updatedAt:new Date().toISOString()};
 const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),notice:"Fixture local",offlineAccessUntil:Date.now()+3600000};
 const browser=await chromium.launch({headless:true});
@@ -16,7 +19,8 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
  let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false;
- const readOnlyMutations=[];
+ const readOnlyMutations=[], connectionLearningMutations=[];
+ const checkedAt=new Date().toISOString(), primaryInbound=new Date(Date.now()-60000).toISOString(), secondaryInbound=new Date(Date.now()-3600000).toISOString();
  const operationalPreviews=[];
  const operationalContext={records:[],customers:[{id:"CLI-FICTICIO",name:"CLIENTE FICTÍCIO",phone:"11912345678",address:"Rua Fictícia 100"}],orders:[],technicians:[{id:"TEC-FICTICIO",name:"TÉCNICO FICTÍCIO"}],modules:[],capabilities:{customer:true,schedule:true,reschedule:true,confirmation:false}};
  const crmCards=[{key:"crm-1",phone:"5511999990001",customerName:"EMPRESA FICTÍCIA A",stage:"contact",source:"Site",accountLabel:"Principal fictício",service:"Higienização",originVerified:true},{key:"crm-2",phone:"5511999990002",customerName:"EMPRESA FICTÍCIA B",stage:"qualified",source:"Site",accountLabel:"Principal fictício",service:"Manutenção",originVerified:true},{key:"crm-3",phone:"5511999990003",customerName:"EMPRESA FICTÍCIA C",stage:"sent",source:"Site",accountLabel:"Principal fictício",service:"PMOC",originVerified:true}];
@@ -41,7 +45,7 @@ try{
     operationalPreviews.push(payload.command);
     return route.fulfill({json:{review:"REVISÃO-FICTÍCIA",kind:"schedule",summary:"Revisão fictícia de agendamento, não gravar."}});
   }
-  if(req.method()!=="GET"){if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
+  if(req.method()!=="GET"){if(url.pathname.startsWith("/api/whatsapp/web")||["/api/atendimento/integracoes","/api/atendimento/recebimento","/api/atendimento/whatsapp-contas","/api/atendimento"].includes(url.pathname))connectionLearningMutations.push(url.pathname);if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
@@ -52,6 +56,14 @@ try{
   }
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
+  if(url.pathname==="/api/whatsapp/web")return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345678",automationAvailable:true,automationEnabled:false}});
+  if(url.pathname==="/api/atendimento/integracoes")return route.fulfill({json:{companyId,rows:[
+    {channel:"principal",accountNumber:"5511912345678",connection:"open",webhook:"configured",lastInbound:primaryInbound,checkedAt,queueChecked:true,partial:false,unverifiedCount:0},
+    {channel:"2",accountNumber:"5511912345670",connection:"open",webhook:"configured",lastInbound:secondaryInbound,checkedAt,queueChecked:true,partial:true,unverifiedCount:1},
+    {channel:"3",conflict:true,connection:"open",webhook:"configured",lastInbound:null,checkedAt,queueChecked:false,partial:false,unverifiedCount:2},
+    {channel:"4",connection:"not_configured",webhook:"unknown",lastInbound:null,checkedAt,queueChecked:false,partial:false,unverifiedCount:0}
+  ]}});
+  if(url.pathname==="/api/atendimento/recebimento")return route.fulfill({json:{connection:"open",webhook:"configured",lastInbound:primaryInbound,checkedAt,queueChecked:true,partial:false}});
   if(url.pathname==="/api/proar-internal-assistant")return route.fulfill({json:{companyId,username:"fixture"}});
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
@@ -70,6 +82,7 @@ try{
   }
   if(url.pathname==="/api/atendimento/webmail"){
    const accounts=mailConnected?[mailAccount]:[];
+   if(url.searchParams.has("health"))return route.fulfill({json:{companyId,rows:[]}});
    if(url.searchParams.has("accounts"))return route.fulfill({json:{accounts}});
    if(url.searchParams.has("watch"))return route.fulfill({json:{accounts,markers:[],inbox:{items:[],connected:accounts.length,unavailable:0,state:"ready"}}});
    if(url.searchParams.has("folders"))return route.fulfill({json:{folders:["inbox","sent","drafts","junk","trash","archive"]}});
@@ -291,7 +304,7 @@ try{
   await greeting.fill("");
   for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
    await page.setViewportSize({width,height});
-   for(const view of ["Monitoramento","Regras e respostas","Serviços autorizados","Equipe e horários","Testes e piloto"]){
+   for(const view of ["Monitoramento","Regras e respostas","Serviços autorizados","Equipe e horários","Testes e piloto","Aprendizado"]){
     await sections.getByRole("button",{name:view,exact:true}).click();
     const widths=await page.evaluate(()=>({window:innerWidth,document:document.documentElement.scrollWidth,offenders:Array.from(document.querySelectorAll("main *")).filter(el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right])}));
     assert.ok(widths.document<=widths.window+1,view+": "+JSON.stringify(widths));
@@ -306,6 +319,43 @@ try{
   await readable(sections.getByRole("button",{name:"Testes e piloto",exact:true}));
   await readable(saveAssistant);
   assert.equal(await saveAssistant.count(),1);
+  const learningButton=sections.getByRole("button",{name:"Aprendizado",exact:true});
+  await learningButton.click();
+  const learning=page.getByRole("region",{name:"Aprendizado revisado",exact:true});
+  await learning.waitFor();
+  assert.equal(await learning.locator("[data-learning-state]").count(),2);
+  const reviewed=learning.locator('[data-learning-state="Revisada"]');
+  await reviewed.waitFor();
+  assert.match(await reviewed.innerText(),/Vocês fazem PMOC/);
+  const category=learning.getByLabel("Categoria do aprendizado",{exact:true});
+  await category.selectOption("Região");
+  assert.equal(await learning.locator("[data-learning-state]").count(),1);
+  assert.match(await learning.locator("[data-learning-state]").innerText(),/Pausada/);
+  await category.selectOption("Todas");
+  const reviewFilter=learning.getByLabel("Situação do aprendizado",{exact:true});
+  await reviewFilter.selectOption("Revisada");
+  assert.equal(await learning.locator("[data-learning-state]").count(),1);
+  await reviewFilter.selectOption("Todas");
+  await learning.getByLabel("Buscar resposta",{exact:true}).fill("pmoc");
+  assert.equal(await learning.locator("[data-learning-state]").count(),1);
+  const sim=learning.getByLabel("Simular pergunta da base",{exact:true});
+  await sim.fill("Vocês fazem PMOC?");
+  await learning.getByText(/Correspondência exata: Sim, realizamos PMOC/).waitFor();
+  await sections.getByRole("button",{name:"Equipe e horários",exact:true}).click();
+  await learningButton.click();
+  assert.equal(await sim.inputValue(),"Vocês fazem PMOC?");
+  assert.equal(await learning.getByLabel("Buscar resposta",{exact:true}).inputValue(),"pmoc");
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Aprendizado sem transbordamento");
+   await readable(reviewed.locator("[class*='learningCardStatus'] > strong"));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await readable(reviewed.locator("[class*='learningCardStatus'] > strong"));
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  assert.equal(connectionLearningMutations.length,0);
+  console.log("AUDIT_LEARNING_WORKBENCH_PASS");
   console.log("AUDIT_ASSISTANT_WORKBENCH_PASS");
   console.log("AUDIT_IA_READINESS_PASS");
   await page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true}).waitFor({state:"visible"});
@@ -621,9 +671,44 @@ try{
   console.log("AUDIT_REMINDERS_PTBR_PASS");
   await adminMenu.click();
   await connectionButton.click();
+  const monitor=page.getByRole("region",{name:"Monitor de recebimento por conta",exact:true});
+  const principalCard=monitor.locator('[data-connection-channel="principal"]');
+  const secondaryCard=monitor.locator('[data-connection-channel="2"]');
+  const conflictCard=monitor.locator('[data-connection-channel="3"]');
+  const unusedCard=monitor.locator('[data-connection-channel="4"]');
+  await principalCard.waitFor();
+  assert.match(await principalCard.innerText(),/Geral.*\(11\) 91234-5678/s);
+  assert.match(await principalCard.innerText(),/Conexão física principal/);
+  assert.match(await principalCard.innerText(),/Caixa inicial da Central/);
+  assert.match(await secondaryCard.innerText(),/Geral secundário fictício.*\(11\) 91234-5670/s);
+  assert.match(await secondaryCard.innerText(),/Conexão física 2/);
+  assert.doesNotMatch(await secondaryCard.innerText(),/Caixa inicial da Central/);
+  const fmt=(at)=>new Date(at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"});
+  assert.ok((await principalCard.innerText()).includes(fmt(primaryInbound)));
+  assert.ok((await secondaryCard.innerText()).includes(fmt(secondaryInbound)));
+  assert.ok(!(await secondaryCard.innerText()).includes(fmt(primaryInbound)));
+  assert.match(await conflictCard.innerText(),/Número não confirmado.*Número duplicado nos canais.*Não confirmada/s);
+  assert.match(await unusedCard.innerText(),/Canal não configurado/);
+  const diagnose=page.getByText("Recebimento e diagnóstico da conexão principal",{exact:true});
+  await diagnose.click();
   const primaryButtons=page.locator("[data-whatsapp-connection] [data-whatsapp-primary]");
   assert.equal(await primaryButtons.count(),3);
   for(const button of await primaryButtons.all()){await button.waitFor();await readable(button,7);}
+  await page.getByRole("button",{name:"Verificar recebimento",exact:true}).click();
+  await page.getByText(/Última entrada registrada:/).waitFor();
+  await diagnose.click();
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Conexões sem transbordamento");
+   await readable(principalCard.locator("[class*='connectionState']"));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await readable(principalCard.locator("[class*='connectionState']"));
+  await readable(conflictCard.locator("[class*='connectionState']"));
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  assert.equal(connectionLearningMutations.length,0,"Monitor e aprendizagem são apenas leitura na fixture");
+  console.log("AUDIT_CONNECTION_ACCOUNT_CARDS_PASS");
   console.log("AUDIT_WHATSAPP_CONNECTION_CONTRAST_PASS");
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+"/atendimento");

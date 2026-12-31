@@ -1,7 +1,7 @@
 "use client";
 
 import {useState} from "react";
-import {faqReviewFresh,learnedFaqReply} from "@/lib/proar-attendance-learning";
+import {faqReviewFresh,learnedFaqReply,learningTopics,type LearnedFaq} from "@/lib/proar-attendance-learning";
 import {defaultChatCompanyProfile,profileDepartments,profileTones,type ChatCompanyProfile} from "@/lib/chatdesk-company-profile";
 import styles from "./workspace.module.css";
 import {commercialPaymentMethods,type CommercialPaymentPolicy} from "@/lib/proar-commercial-payment-policy";
@@ -9,13 +9,19 @@ import {BUDGET_PRICE_TABLES,type BudgetPriceTable} from "@/lib/pdv-price-tables"
 
 const toneLabels={direto:"Direto",acolhedor:"Acolhedor",formal:"Formal"};
 
-export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyProfile;onChange:(profile:ChatCompanyProfile)=>void}){
+export function CompanyAttendanceProfile({value,onChange,view="all"}:{value?:ChatCompanyProfile;onChange:(profile:ChatCompanyProfile)=>void;view?:"all"|"profile"|"learning"}){
   const profile=value??defaultChatCompanyProfile();
   const [catalog,setCatalog]=useState(()=>profile.catalog.join("\n"));
   const [simulation,setSimulation]=useState("");
+  const [learningSearch,setLearningSearch]=useState(""),[learningCategory,setLearningCategory]=useState("Todas"),[learningStatus,setLearningStatus]=useState("Todas");
+  const faqs=profile.learnedFaqs??[];
+  const reviewLabel=(row:LearnedFaq)=>!row.enabled?"Pausada":row.reviewRequested?"Revisão ao salvar":faqReviewFresh(row)?"Revisada":"Revisão necessária";
+  const normalize=(value:string)=>value.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLocaleLowerCase("pt-BR");
+  const visibleFaqs=faqs.filter(row=>(learningCategory==="Todas"||row.topic===learningCategory)&&(learningStatus==="Todas"||reviewLabel(row)===learningStatus)&&(!learningSearch.trim()||normalize(row.question+" "+row.answer).includes(normalize(learningSearch.trim()))));
   const simulated=simulation.trim()?learnedFaqReply(profile.learnedFaqs,simulation,profile.knowledgeGovernance===true):null;
-  return <fieldset className={styles.replyEditor} aria-label="Perfil de atendimento da empresa">
-    <legend>Perfil de atendimento da empresa</legend>
+  return <fieldset className={styles.replyEditor} aria-label={view==="learning"?"Base de conhecimento":"Perfil de atendimento da empresa"}>
+    <legend>{view==="learning"?"Base de conhecimento":"Perfil de atendimento da empresa"}</legend>
+    <div hidden={view==="learning"} className={styles.profileWorkSection}>
     <p>Estas informações são utilizadas nas respostas desta empresa. Mantenha os dados do catálogo atualizados, sem cadastrar dados de clientes neste perfil.</p>
     <label><input type="checkbox" checked={profile.welcomeMenu===true} onChange={event=>onChange({...profile,welcomeMenu:event.target.checked})}/> Mostrar menu de boas-vindas no WhatsApp</label>
     <small>Oferece Insumos, Venda, Manutenção, Financeiro e Outros assuntos em novos contatos que começam com uma saudação. Respostas em texto livre continuam funcionando. Requer o assistente geral ativo.</small>
@@ -60,17 +66,20 @@ export function CompanyAttendanceProfile({value,onChange}:{value?:ChatCompanyPro
       <label><input type="checkbox" checked={profile.technicalHandoffAlerts===true} disabled={!profile.technicalRecipients?.length} onChange={event=>onChange({...profile,technicalHandoffAlerts:event.target.checked})}/> Avisar automaticamente todos os responsáveis em um encaminhamento da IA</label>
       <small>Ativação só após salvar a configuração. O aviso não transfere o número do cliente, não confirma envio e não substitui assumir a conversa no ProAR.</small>
     </section>
-    <section aria-label="Aprendizado revisado">
+    </div><section hidden={view==="profile"} className={styles.learningReview} aria-label="Aprendizado revisado">
       <h3>Aprendizado revisado <span className={styles.badge}>{profile.learnedFaqs?.length||0}/50</span></h3>
       <p>Respostas gerais criadas a partir de conversas concluídas e revisadas pela administração. A IA só utiliza uma correspondência exata e não executa operações por estas regras.</p>
-      {!profile.learnedFaqs?.length?<small>Nenhuma resposta revisada. Abra um atendimento concluído, na aba Assistente, e selecione Aprender com esta conversa.</small>:profile.learnedFaqs.map(row=><article key={row.id} className={styles.routingReview}>
-        <small>{row.topic} · {!row.enabled?"Pausada":row.reviewRequested?"Revisão ao salvar":faqReviewFresh(row)?"Revisada":"Revisão necessária"}</small>{row.review&&<small>Versão {row.review.version} · {new Date(row.review.reviewedAt).toLocaleDateString("pt-BR")} · {row.review.reviewedBy}</small>}<strong>{row.question}</strong><p>{row.answer}</p>
+      <div className={styles.learningSummary}><span><b>{faqs.length}</b> Cadastradas</span><span><b>{faqs.filter(row=>reviewLabel(row)==="Revisada").length}</b> Revisadas</span><span><b>{faqs.filter(row=>reviewLabel(row)==="Revisão necessária"||reviewLabel(row)==="Revisão ao salvar").length}</b> Para revisão</span><span><b>{faqs.filter(row=>!row.enabled).length}</b> Pausadas</span></div>
+      <div className={styles.learningFilters}><label>Buscar resposta<input type="search" aria-label="Buscar resposta" value={learningSearch} onChange={e=>setLearningSearch(e.target.value)} placeholder="Pergunta ou resposta"/></label><label>Categoria<select aria-label="Categoria do aprendizado" value={learningCategory} onChange={e=>setLearningCategory(e.target.value)}>{["Todas",...learningTopics].map(topic=><option key={topic}>{topic}</option>)}</select></label><label>Situação<select aria-label="Situação do aprendizado" value={learningStatus} onChange={e=>setLearningStatus(e.target.value)}>{["Todas","Revisada","Revisão necessária","Revisão ao salvar","Pausada"].map(status=><option key={status}>{status}</option>)}</select></label></div>
+      <small role="status">{visibleFaqs.length} de {faqs.length} respostas nesta lista.</small>
+      {!faqs.length?<small>Nenhuma resposta revisada. Abra um atendimento concluído, na aba Assistente, e selecione Aprender com esta conversa.</small>:!visibleFaqs.length?<small>Nenhuma resposta corresponde aos filtros.</small>:visibleFaqs.map(row=><article key={row.id} className={styles.learningCard} data-learning-state={reviewLabel(row)}>
+        <div className={styles.learningCardStatus}><small>{row.topic}</small><strong>{reviewLabel(row)}</strong></div>{row.review&&<small>Versão {row.review.version} · {new Date(row.review.reviewedAt).toLocaleDateString("pt-BR")} · {row.review.reviewedBy}</small>}<strong>{row.question}</strong><p>{row.answer}</p>
         <div className={styles.actions}><button type="button" onClick={()=>{if(window.confirm("Conferiu que esta resposta continua correta e sem dados pessoais?"))onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,reviewRequested:true}:item)});}}>Confirmar revisão</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.map(item=>item.id===row.id?{...item,enabled:!item.enabled}:item)})}>{row.enabled?"Pausar":"Ativar"}</button><button type="button" onClick={()=>onChange({...profile,learnedFaqs:profile.learnedFaqs?.filter(item=>item.id!==row.id)})}>Remover</button></div>
       </article>)}
-      <label>Simular pergunta da base<input value={simulation} maxLength={140} onChange={e=>setSimulation(e.target.value)} placeholder="Digite uma pergunta geral"/></label>{simulation&&<p role="status">{simulated?"Correspondência exata: "+simulated.reply:"Sem resposta revisada compatível. A IA deve conferir os dados ou encaminhar."}</p>}<small>Simulação local; não altera nem envia mensagens. Revise novamente a cada 90 dias.</small>{!!profile.knowledgeHistory?.length&&<details><summary>Histórico de revisões ({profile.knowledgeHistory.length})</summary>{profile.knowledgeHistory.slice(-10).reverse().map((e,i)=><p key={e.id+":"+e.at+":"+i}>{e.action==="added"?"Adicionada":e.action==="changed"?"Alterada":e.action==="reconfirmed"?"Revalidada":e.action==="paused"?"Pausada":e.action==="enabled"?"Ativada":"Removida"} · v{e.version} · {e.by} · {new Date(e.at).toLocaleString("pt-BR")}</p>)}</details>}
+      <label>Simular pergunta da base<input aria-label="Simular pergunta da base" value={simulation} maxLength={140} onChange={e=>setSimulation(e.target.value)} placeholder="Digite uma pergunta geral"/></label>{simulation&&<p role="status">{simulated?"Correspondência exata: "+simulated.reply:"Sem resposta revisada compatível. A IA deve conferir os dados ou encaminhar."}</p>}<small>Simulação local; não altera nem envia mensagens. Revise novamente a cada 90 dias.</small>{!!profile.knowledgeHistory?.length&&<details><summary>Histórico de revisões ({profile.knowledgeHistory.length})</summary>{profile.knowledgeHistory.slice(-10).reverse().map((e,i)=><p key={e.id+":"+e.at+":"+i}>{e.action==="added"?"Adicionada":e.action==="changed"?"Alterada":e.action==="reconfirmed"?"Revalidada":e.action==="paused"?"Pausada":e.action==="enabled"?"Ativada":"Removida"} · v{e.version} · {e.by} · {new Date(e.at).toLocaleString("pt-BR")}</p>)}</details>}
       <small>As mudanças só têm efeito após salvar a configuração.</small>
     </section>
-    <div role="group" aria-label="Setores para triagem automática">
+    <div hidden={view==="learning"} role="group" aria-label="Setores para triagem automática">
       <strong>Setores para triagem automática</strong>
       {profileDepartments.map(sector=><label key={sector}><input type="checkbox" checked={profile.departments.includes(sector)} disabled={sector==="Geral"} onChange={event=>onChange({...profile,departments:event.target.checked?[...profile.departments,sector]:profile.departments.filter(item=>item!==sector)})}/>{sector}</label>)}
       <small>Geral recebe os pedidos sem setor ativo. As permissões da equipe não mudam.</small>
