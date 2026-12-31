@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chatOperationalStep,operationalStepCounts,suggestsCustomerResolved} from "../lib/chatdesk-operational-next-step.ts";
+import {chatOperationalStep,operationalStepCounts,suggestsCustomerResolved,technicalHandoffReview} from "../lib/chatdesk-operational-next-step.ts";
 import {chatUnread,chatQueueSummary,readByHumanReplyInboundId} from "../lib/chatdesk-local.ts";
 import {exactContextCustomer} from "../lib/chatdesk-schedule-context.ts";
 import {readFileSync} from "node:fs";
@@ -66,4 +66,18 @@ test("ambas as caixas usam o mesmo filtro e o agendamento conserva revisão",()=
  assert.match(code,/exactContextCustomer\(phone,data\.customers\)/);
  assert.match(code,/Não cria uma OS até a revisão e confirmação/);
  assert.match(code,/Verificar horário sem reservar/);
+});
+
+test("aviso aceito não é aceite técnico; mostra responsável real e expiração sem enviar",()=>{
+ const chat={...base,assistantHandoffAt:at,technicalTransferAlerts:{at,botId:"fixture",results:[{status:"accepted",recipient:"fixture",name:"Técnico fictício"}]}};
+ assert.equal(technicalHandoffReview(chat,now).state,"waiting");
+ const owner={reference:"fixture",ownerKey:"fixture",name:"Técnico fictício",botId:"fixture",handoffAt:at,claimedAt:now-10000,expiresAt:now+10000};
+ assert.equal(technicalHandoffReview({...chat,technicalRelayOwner:owner},now).state,"claimed");
+ assert.equal(technicalHandoffReview({...chat,technicalRelayOwner:{...owner,expiresAt:now-1}},now).state,"expired");
+ assert.equal(technicalHandoffReview({...chat,stage:"Concluído"},now),null);
+});
+test("anexo cancelável mantém a origem, a possibilidade de download e feedback de reprodução",()=>{
+ const source=readFileSync(new URL("../app/atendimento/WhatsAppAttachment.tsx",import.meta.url),"utf8");
+ assert.match(source,/function cancelLoad\(\)/);assert.match(source,/request\.abort\(\)/);
+ assert.match(source,/Cancelar carregamento/);assert.match(source,/Baixar áudio/);assert.match(source,/x-proar-company-id/);
 });
