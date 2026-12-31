@@ -2186,7 +2186,7 @@
 .workspace[data-proar-inbox-focus=true] [data-inbox-attended-action]{font-size:11px!important}
 @media(min-width:701px) and (max-width:1440px){
  .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]>.conversation{margin-inline-end:0!important}
- .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]>.assistant:not(.assistantCollapsed){inset:0 0 auto auto!important;max-height:48%!important;height:auto!important;min-height:0!important}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]>.assistant:not(.assistantCollapsed){inset:clamp(110px,18%,150px) 0 auto auto!important;max-height:min(42%,calc(100% - 270px))!important;height:auto!important;min-height:0!important}
 }
 @media(max-width:700px){
  .workspace[data-proar-inbox-focus=true] .desk>.assistant{height:100%;min-height:0!important;max-height:none!important;overflow:auto}
