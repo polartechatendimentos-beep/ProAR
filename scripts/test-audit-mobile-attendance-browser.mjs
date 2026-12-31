@@ -15,7 +15,10 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false, largeQueue=false;
+ let groupAsk=0, crmAsk=0, principalFixture=false, largeQueue=false, mailConnected=false;
+ const readOnlyMutations=[];
+ const mailAccount={id:"a".repeat(24),address:"caixa-ficticia@example.invalid",persistence:"saved"};
+ const mailEntries=Array.from({length:18},(_,i)=>({uid:i+1,from:"Remetente fictício "+(i+1),subject:"Assunto fictício "+(i+1),date:new Date(Date.UTC(2026,11,30,12,i)).toISOString(),unread:i%2===0}));
  let attendedRequested=0, fixtureAttended=false;
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
@@ -30,7 +33,7 @@ try{
    const payload=req.postDataJSON();
    if(["markAttended","reopenAttended"].includes(payload.action)&&payload.phone===fixtureChat.phone&&payload.inboundId==="in-fictitious"){attendedRequested++;fixtureAttended=payload.action==="markAttended";return route.fulfill({json:{saved:true}});}
   }
-  if(req.method()!=="GET")return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});
+  if(req.method()!=="GET"){if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
@@ -51,12 +54,20 @@ try{
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
+   if(url.searchParams.has("id"))return route.fulfill({json:{messages:[{id:"grupo-msg-ficticia",at:Date.UTC(2026,11,30,15,35)/1000,author:"Participante fictício",text:"Mensagem de grupo fictícia"}]}});
    groupAsk++;
    if(groupAsk===1){await new Promise(resolve=>setTimeout(resolve,13500));try{await route.fulfill({json:{groups:[]}});}catch{};return;}
-   return route.fulfill({json:{groups:[{id:"fixture-group",name:"GRUPO FICTÍCIO"}]}});
+   return route.fulfill({json:{groups:[{id:"fixture-group",name:url.searchParams.get("channel")==="2"?"GRUPO COMERCIAL FICTÍCIO":"GRUPO FICTÍCIO"}]}});
   }
-  if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("accounts"))return route.fulfill({json:{accounts:[]}});
-  if(url.pathname==="/api/atendimento/webmail"&&url.searchParams.has("watch"))return route.fulfill({json:{accounts:[],markers:[],inbox:{items:[],connected:0,unavailable:0,state:"ready"}}});
+  if(url.pathname==="/api/atendimento/webmail"){
+   const accounts=mailConnected?[mailAccount]:[];
+   if(url.searchParams.has("accounts"))return route.fulfill({json:{accounts}});
+   if(url.searchParams.has("watch"))return route.fulfill({json:{accounts,markers:[],inbox:{items:[],connected:accounts.length,unavailable:0,state:"ready"}}});
+   if(url.searchParams.has("folders"))return route.fulfill({json:{folders:["inbox","sent","drafts","junk","trash","archive"]}});
+   if(url.searchParams.has("signature"))return route.fulfill({json:{signature:"Assinatura fictícia"}});
+   if(url.searchParams.has("uid"))return route.fulfill({json:{connected:true,subject:"Assunto fictício 1",from:mailEntries[0].from,to:mailAccount.address,recipient:"remetente@example.invalid",text:"Corpo de e-mail fictício",attachments:[]}});
+   return route.fulfill({json:{connected:mailConnected,accounts,accountId:mailConnected?mailAccount.id:"",validity:"123",folder:url.searchParams.get("folder")||"inbox",messages:url.searchParams.get("folder")&&url.searchParams.get("folder")!=="inbox"?[]:mailEntries}});
+  }
   if(url.pathname==="/api/atendimento/prospeccao/pesquisas"){
    const plan={id:"fixture-plan",name:"Pesquisa fictícia",segment:"Clínicas odontológicas",city:"Mirassol - SP",radius:60,limit:25,service:"PMOC",email:true,whatsapp:false,draft:"",leads:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),updatedBy:"fixture"};
    return route.fulfill({json:{revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]}});
@@ -250,6 +261,38 @@ try{
   await groupPanel.getByRole("button",{name:"Tentar novamente",exact:true}).click();
   await groupPanel.getByRole("button",{name:"GRUPO FICTÍCIO",exact:true}).waitFor();
   console.log("AUDIT_GROUP_RETRY_PASS");
+  const groupList=groupPanel.getByRole("complementary",{name:"Lista de grupos",exact:true});
+  const groupRow=groupList.getByRole("button",{name:"GRUPO FICTÍCIO",exact:true});
+  assert.match(await groupRow.innerText(),/Abra para consultar o histórico/);
+  const groupQuery=groupList.getByRole("searchbox",{name:"Buscar grupo",exact:true});
+  await groupQuery.fill("grupo ficticio");await groupRow.waitFor();
+  await groupQuery.fill("não há grupo");await groupList.getByText("Nenhum grupo encontrado.",{exact:true}).waitFor();await groupQuery.fill("");
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   if(width===390&&await groupPanel.getByRole("button",{name:"Voltar aos grupos",exact:true}).isVisible())await groupPanel.getByRole("button",{name:"Voltar aos grupos",exact:true}).click();
+   assert.ok(await groupQuery.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.querySelector("svg").getBoundingClientRect();return b.left>=a.left&&b.right<=a.right&&parseFloat(getComputedStyle(el).paddingLeft)>=34;}),"Lupa dentro da busca de grupo");
+   await groupRow.click();
+   await groupPanel.getByRole("log").getByText("Mensagem de grupo fictícia",{exact:true}).waitFor();
+   assert.match(await groupPanel.getByRole("log").innerText(),/30\/12\/2026.*12:35/);
+   if(width===390)await groupPanel.getByRole("button",{name:"Voltar aos grupos",exact:true}).click();
+   assert.match(await groupRow.innerText(),/Mensagem de grupo fictícia/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await page.locator('main[data-proar-appearance="light"]').waitFor();
+  console.log("GROUP_THEME_COMPUTED",JSON.stringify(await groupRow.locator("strong").evaluate(el=>{const a=getComputedStyle(el),b=getComputedStyle(el.closest("button"));return {text:a.color,textBg:a.backgroundColor,button:b.backgroundColor,buttonColor:b.color,theme:el.closest("main")?.dataset.proarAppearance};})));
+  await readable(groupRow.locator("strong"));
+  await readable(groupRow);
+  await readable(groupRow.locator("time"));
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  const groupAccountPicker=page.getByRole("combobox",{name:"Número de WhatsApp",exact:true});
+  await groupAccountPicker.selectOption("2");
+  const salesGroup=groupList.getByRole("button",{name:"GRUPO COMERCIAL FICTÍCIO",exact:true});await salesGroup.waitFor();
+  assert.match(await salesGroup.innerText(),/Abra para consultar o histórico/);
+  assert.doesNotMatch(await salesGroup.innerText(),/Mensagem de grupo fictícia/);
+  console.log("AUDIT_GROUP_INBOX_VIEWPORT_PASS");
+
   await page.getByRole("button",{name:"E-mail",exact:true}).click();
   const mail=page.getByRole("region",{name:"Webmail Locaweb",exact:true});
   await mail.getByRole("heading",{name:"Conectar conta da hospedagem",exact:true}).waitFor();
@@ -261,6 +304,51 @@ try{
   await mail.getByRole("button",{name:"Ocultar senha",exact:true}).click();
   assert.equal(await pwd.getAttribute("type"),"password");
   console.log("AUDIT_WEBMAIL_FORM_PASS");
+  assert.equal(await mail.getByRole("button",{name:"Atualizar e-mails e contas",exact:true}).count(),1);
+  for(const [width,height] of [[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   const email=mail.getByLabel("E-mail",{exact:true});
+   const eb=await email.boundingBox(),pb=await pwd.boundingBox();
+   assert.ok(Math.abs(eb.x-pb.x)<2&&eb.width>=pb.width,"Formulário alinhado");
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  mailConnected=true;await page.goto(base+"/atendimento");
+  await page.getByRole("button",{name:"E-mail",exact:true}).click();
+  await mail.getByRole("button",{name:mailAccount.address,exact:true}).waitFor();
+  const sender=mail.getByRole("button",{name:/Remetente fictício 1\s+Assunto fictício 1(?:\D|$)/}).first();
+  await sender.waitFor({state:"visible"});
+  const folders=mail.getByRole("navigation",{name:"Pastas do e-mail",exact:true});
+  await folders.getByRole("button",{name:"Rascunhos",exact:true}).waitFor();
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   if(width===390&&await mail.getByRole("button",{name:"Voltar à pasta",exact:true}).isVisible())await mail.getByRole("button",{name:"Voltar à pasta",exact:true}).click();
+   await sender.waitFor({state:"visible"});
+   assert.ok(await folders.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Pastas não podem transbordar");
+   await sender.click();
+   await mail.getByRole("heading",{name:"Assunto fictício 1",exact:true}).waitFor();
+   assert.match(await mail.innerText(),/Corpo de e-mail fictício/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   if(width===390)await mail.getByRole("button",{name:"Voltar à pasta",exact:true}).click();
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await readable(folders.getByRole("button",{name:"Novo e-mail",exact:true}));
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  await folders.getByRole("button",{name:"Novo e-mail",exact:true}).click();
+  const mailDraft=mail.getByRole("form",{name:"Novo e-mail",exact:true});
+  await mailDraft.getByLabel("Assunto",{exact:true}).fill("Rascunho fictício");
+  await mailDraft.getByLabel("Mensagem",{exact:true}).fill("Texto preservado, não enviar.");
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await mailDraft.getByLabel("Mensagem",{exact:true}).inputValue(),"Texto preservado, não enviar.");
+  await page.setViewportSize({width:1366,height:900});
+  assert.equal(await mailDraft.getByLabel("Assunto",{exact:true}).inputValue(),"Rascunho fictício");
+  page.once("dialog",dialog=>dialog.accept());
+  await mailDraft.getByRole("button",{name:"Fechar",exact:true}).click();
+  assert.equal(readOnlyMutations.length,0,"Nenhuma mensagem real ou ação de pasta deve ser gravada");
+  console.log("AUDIT_WEBMAIL_CONNECTED_VIEWPORT_PASS");
+  mailConnected=false;await page.goto(base+"/atendimento");
+
   await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
   const timeoutMessage=page.getByText("A consulta do funil demorou mais que o esperado. Tente novamente.",{exact:true});
   await timeoutMessage.waitFor({timeout:11000});

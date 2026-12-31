@@ -328,3 +328,49 @@
 .connect .passwordField button{display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:1px solid #5e8fa7;border-radius:9px;background:#17384e;color:#e9f8ff}
 .connect .rememberAccount{display:flex!important;align-items:flex-start;gap:9px;margin-block:8px;line-height:1.4;grid-column:1/-1}
 .connect .rememberAccount input{width:18px!important;height:18px!important;min-height:18px!important;flex:none;margin-top:2px}
+
+/* Compact dedicated Webmail, never hide an empty selection's inbox. */
+.livePanel[data-expanded=true]{padding:10px!important;box-sizing:border-box}
+.livePanel[data-expanded=true] .liveHeader{display:flex;align-items:center;gap:7px;margin-bottom:7px!important}
+.livePanel[data-expanded=true] .liveHeader h2{font-size:15px!important;line-height:1.3}
+.livePanel[data-expanded=true] .liveHeader p{font-size:12px;line-height:1.3}
+.livePanel[data-expanded=true] .liveHeader .mailIcon{flex-basis:32px;height:32px}
+.livePanel .mailStatusBar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;margin:0 0 6px}
+.livePanel .mailStatusBar>button{flex:none;padding:4px 8px;min-height:34px}
+.livePanel .mailStatusBar>span:empty{display:none}
+.livePanel .mailStatusBar>span{font-size:12px;min-width:0;overflow-wrap:anywhere}
+.livePanel .mailFolders{margin:6px 0;display:flex;align-items:stretch;gap:5px;flex-wrap:wrap}
+.livePanel .mailFolders>button{min-height:34px;padding:4px 9px;font-size:12px;flex:none}
+.livePanel .mailFolders>button[aria-current=page]{color:var(--ink)!important;font-weight:700;outline:1px solid var(--mail-accent);outline-offset:-1px}
+.livePanel .connect{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-width:540px!important;width:100%;margin:8px 0!important;padding:12px!important}
+.livePanel .connect h3{font-size:16px;margin:0}
+.livePanel .connect>small{font-size:12px;line-height:1.45;max-width:70ch}
+.livePanel .connect label{margin:0;min-width:0}
+.livePanel .connect label input:not([type=checkbox]){margin:3px 0 0}
+.livePanel .connect .passwordField{gap:4px}
+.livePanel .connect .passwordField button{margin:0}
+.livePanel .connect .rememberAccount{margin-block:3px}
+.livePanel .connect>button{justify-self:start;margin-top:3px}
+.livePanel[data-expanded=true] .columns[data-reading=false] .inbox{display:block!important}
+.livePanel[data-expanded=true] .columns[data-reading=false] .readerEmpty{display:none!important}
+.livePanel .inbox,.livePanel .reader{padding:10px!important;min-width:0;box-sizing:border-box}
+.livePanel .inbox h3{font-size:15px;margin-bottom:5px!important}
+.livePanel .filters{gap:5px!important;margin:4px 0!important}
+.livePanel .mailSearch>span{position:relative;display:block}
+.livePanel .mailSearch svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+.livePanel .mailSearch input{padding-inline-start:34px!important;width:100%!important;min-width:0!important;margin:0!important}
+.livePanel .tools{margin-block:5px!important;gap:5px!important}
+.livePanel .rows{overscroll-behavior:contain;max-height:55dvh}
+.livePanel .mailRowContent small{font-size:11px!important}
+.livePanel .mailRowContent small time{color:var(--muted);font-size:11px}
+@media(min-width:1100px){
+ .livePanel[data-expanded=true] .columns[data-full=false][data-reading=true]{grid-template-columns:clamp(285px,34%,380px) minmax(0,1fr)!important;gap:8px!important}
+}
+@media(max-width:760px){
+ .livePanel[data-expanded=true]{padding:7px!important}
+ .livePanel .mailFolders>button,.livePanel .mailStatusBar>button,.livePanel .connect>button{min-height:44px!important}
+ .livePanel .mailFolders{gap:4px}
+}
+@media(forced-colors:none){
+ .livePanel[data-expanded=true] button.primary:not(:disabled){background:#38bdf8!important;border-color:#38bdf8!important;color:#0b131e!important;font-weight:700}
+}

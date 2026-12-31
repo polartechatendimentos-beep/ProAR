@@ -2204,3 +2204,39 @@
 @media(min-width:1101px) and (max-width:1440px){
  .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel))>.assistantCollapsed{display:none!important}
 }
+
+/* Secondary inboxes retain the ProAR header and avoid redundant large controls. */
+.workspace[data-workspace-area="Grupos"] .groupPage{gap:6px}
+.workspace[data-workspace-area="Grupos"] .groupSelector{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0;max-width:100%}
+.workspace[data-workspace-area="Grupos"] .groupSelector select{width:min(400px,100%)!important;min-width:0!important;max-width:100%!important}
+.workspace[data-workspace-area="E-mail"] .webmailPane>.mailBack{margin:0 0 6px;padding:5px 9px;min-height:34px}
+@media(min-width:1100px){
+ .workspace:is([data-workspace-area="Grupos"],[data-workspace-area="E-mail"]) .content.clearWorkspace>.header{gap:6px;min-height:48px;padding:7px 9px;margin-bottom:6px}
+ .workspace:is([data-workspace-area="Grupos"],[data-workspace-area="E-mail"]) .headerActions{gap:5px;flex-wrap:nowrap}
+}
+@media(max-width:760px){
+ .workspace[data-workspace-area="E-mail"] .webmailPane>.mailBack{min-height:44px}
+}
+
+/* Overrides the shared generic input padding without affecting other fields. */
+.workspace[data-workspace-area="Grupos"] .groupPage input[aria-label="Buscar grupo"],
+.workspace[data-workspace-area="E-mail"] .webmailPane input[aria-label="Remetente ou assunto"]{padding-left:38px!important;box-sizing:border-box}
+
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed]{background:#f4f7fb!important;background-image:none!important;color:#19334a!important;border-color:#c4d3e1!important}
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed=true]{background:#ebe2ff!important;border-color:#7554be!important}
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed] strong{color:#19334a!important;background:#f4f7fb!important}
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed] :is(time,span>span){color:#41566c!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed]{background:#102b3f!important;background-image:none!important;color:#e4f4fc!important;border-color:#486477!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed=true]{background:#392c60!important;border-color:#a78bfa!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed] strong{color:#e4f4fc!important;background:#102b3f!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed] :is(time,span>span){color:#bcd2e0!important}
+}
+
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed=true] strong{background:#ebe2ff!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed=true] strong{background:#392c60!important}
+}
+
+/* Theme changes must not interpolate the foreground/background to mismatched colors. */
+.workspace.workspace .groupPage button[aria-pressed]{transition:none!important}
