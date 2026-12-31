@@ -2139,7 +2139,7 @@
 .workspace .queue [data-channel-inbox-filters]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;overflow:visible;gap:3px;padding:4px 2px!important}
 .workspace .queue [data-channel-inbox-filters]>button{display:grid!important;grid-template-rows:minmax(24px,auto) auto;align-items:center;justify-items:center;justify-content:stretch!important;white-space:normal!important;padding:3px 2px!important;gap:1px!important;min-height:44px!important;min-width:0!important}
 @media(min-width:1101px) and (max-width:1440px){
- .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr) 45px!important;gap:8px}
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr)!important;gap:8px}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.conversation{margin-inline-end:calc(var(--context-width) + 8px)}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.assistant:not(.assistantCollapsed){position:absolute;inset:0 0 0 auto;width:var(--context-width);max-width:calc(100% - var(--inbox-column) - 8px);min-height:0;max-height:none;box-sizing:border-box;z-index:30;overflow:auto;box-shadow:-8px 0 24px #0005}
@@ -2199,3 +2199,8 @@
  .workspace[data-workspace-area="Lembretes"] .panel>button:not(:disabled){background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:600}
 }
 .workspace[data-proar-inbox-focus=true] .operationalPane:not(:has(>.desk,[data-compact=true])){overflow:auto}
+
+/* At this width the header already exposes Ficha, so the collapsed duplicate rail never reserves a third track. */
+@media(min-width:1101px) and (max-width:1440px){
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel))>.assistantCollapsed{display:none!important}
+}
