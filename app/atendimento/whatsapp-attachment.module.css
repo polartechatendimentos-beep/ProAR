@@ -7,3 +7,5 @@
 .attachment[data-kind="áudio"] .preview audio{display:block;width:100%;max-width:100%;min-width:0}
 .attachment[data-kind="áudio"] .download{grid-column:1/-1;font-size:11px;min-width:0}
 @media(forced-colors:active){.attachment[data-kind="áudio"],.attachment[data-kind="áudio"] .listenButton{background:Canvas;color:CanvasText;border-color:CanvasText}}
+
+.loadingActions{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}.loadingActions small{font-size:11px;color:var(--muted,#94a3b8);overflow-wrap:anywhere}.loadingActions button{min-height:32px;font-size:11px}@media(max-width:760px){.loadingActions button{min-height:44px}}
