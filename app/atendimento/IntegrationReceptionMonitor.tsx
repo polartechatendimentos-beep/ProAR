@@ -1,9 +1,10 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Radio,RefreshCw} from "lucide-react";
+import {Radio,RefreshCw,MessageCircle,Mail} from "lucide-react";
 import {receptionHealth} from "@/lib/chatdesk-reception-health";
 import {mailboxReceptionSignal,monitorCheckState,monitorCheckLabel,type MonitorCheckState,type WhatsAppIntegrationHealth,type MailIntegrationHealth} from "@/lib/integration-reception-monitor";
 import styles from "./workspace.module.css";
+import compact from "./ia-admin-compact.module.css";
 import {formatWhatsAppNumber} from "./useWhatsAppAccounts";
 const date=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}):"Não confirmada";
 type Checked<T>={rows:T[]|null;state:MonitorCheckState;durationMs:number};
@@ -45,33 +46,33 @@ function IntegrationReceptionMonitorInner({companyId,accounts=[],accountsAvailab
   document.addEventListener("visibilitychange",refresh);
   return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);active.current?.abort();active.current=null;};
  },[check]);
- return <section className={`${styles.panel} ${styles.connectionMonitor}`} aria-label="Monitor de recebimento por conta">
-  <header className={styles.connectionMonitorHeader}><div><h3><Radio size={17}/> Monitor por número e caixa de e-mail</h3><small>Somente leitura · Horários de Brasília · Atualização a cada dois minutos com esta aba visível.</small></div><button type="button" onClick={()=>void check()} disabled={busy}><RefreshCw size={15}/>{busy?"Consultando…":"Atualizar monitor"}</button></header>
+ return <section className={`${styles.panel} ${styles.connectionMonitor} ${compact.compactPanel}`} aria-label="Monitor de recebimento por conta">
+  <header className={`${styles.connectionMonitorHeader} ${compact.compactHeader}`}><div><h3><Radio size={17}/> Monitor por número e caixa de e-mail</h3><small>Somente leitura · Horários de Brasília · Atualização a cada dois minutos com esta aba visível.</small></div><button type="button" onClick={()=>void check()} disabled={busy}><RefreshCw size={15}/>{busy?"Consultando…":"Atualizar monitor"}</button></header>
   <p>Nome da função, conexão física e última entrada comprovada são informações distintas. A consulta não comprova todas as entregas, não envia mensagens e não reconecta números.</p>
   {result&&<>
    <small>Verificação concluída: {date(result.checkedAt)}.</small>
    <h4>WhatsApp por número</h4>
    <p role="status">{monitorCheckLabel(result.whatsapp.state)} • {(result.whatsapp.durationMs/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})} s</p>
-   {result.whatsapp.rows===null?null:result.whatsapp.rows.length===0?<p>Nenhum canal disponível ao perfil.</p>:<div className={styles.connectionAccountGrid}>{result.whatsapp.rows.map(row=>{
+   {result.whatsapp.rows===null?null:result.whatsapp.rows.length===0?<p>Nenhum canal disponível ao perfil.</p>:<div className={`${styles.connectionAccountGrid} ${compact.connectionList}`} data-compact-connection-list="">{result.whatsapp.rows.map(row=>{
     const health=row.conflict?{tone:"warning",title:"Número duplicado nos canais",detail:"Não é possível atribuir as entradas com segurança."}:row.connection==="not_configured"?{tone:"info",title:"Canal não configurado",detail:"Não representa falha de uma conexão existente."}:receptionHealth(row);
     const number=!row.conflict&&row.accountNumber?row.accountNumber:undefined;
     const matches=accountsAvailable&&number?accounts.filter(account=>!account.conflict&&account.accountNumber===number):[];
     const identity=matches.length===1&&matches[0].channel===row.channel?matches[0]:undefined;
     const identityMismatch=accountsAvailable&&number&&accounts.some(account=>account.channel===row.channel&&account.accountNumber&&account.accountNumber!==number);
     const lastInbound=number&&row.queueChecked?row.lastInbound:null;
-    return <article key={row.channel} className={styles.connectionAccountCard} data-connection-channel={row.channel} data-status-tone={health.tone}>
-     <header><div><strong>{identity?.label||"Função não identificada"}</strong><span>{number?formatWhatsAppNumber(number):"Número não confirmado"}</span></div><b className={styles.connectionState} data-status-tone={health.tone}>{health.title}</b></header>
+    return <article key={row.channel} className={`${styles.connectionAccountCard} ${compact.connectionRow}`} data-connection-channel={row.channel} data-status-tone={health.tone}>
+     <header><span className={compact.recordAvatar} data-tone={health.tone} aria-hidden="true"><MessageCircle size={18}/></span><div><strong>{identity?.label||"Função não identificada"}</strong><span>{number?formatWhatsAppNumber(number):"Número não confirmado"}</span></div><b className={styles.connectionState} data-status-tone={health.tone}>{health.title}</b></header>
      <ul><li><span>Conexão</span><strong>{physicalLabel(row.channel)} · {connectionLabel[row.connection]}</strong></li><li><span>Recebimento</span><strong>{webhookLabel[row.webhook]}</strong></li><li><span>Última entrada de origem comprovada</span><strong>{date(lastInbound)}{row.partial?" (amostra parcial)":""}</strong></li></ul>
      {identity&&defaultAccountNumber===number&&<small>Caixa inicial da Central (preferência de navegação)</small>}
      {identityMismatch&&<small role="status">A identificação e o monitor divergem. A função só é exibida quando o número e a conexão coincidem.</small>}
-     <p>{health.detail}</p><small>{row.unverifiedCount>0?row.unverifiedCount+" entradas sem origem compatível na amostra; ":""}Consulta: {date(row.checkedAt)}.</small>
+     <details><summary>Detalhes da verificação</summary><p>{health.detail}</p><small>{row.unverifiedCount>0?row.unverifiedCount+" entradas sem origem compatível na amostra; ":""}Consulta: {date(row.checkedAt)}.</small></details>
     </article>;
    })}</div>}
    <h4>Caixas de e-mail deste operador</h4>
    <p role="status">{monitorCheckLabel(result.mail.state)} • {(result.mail.durationMs/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})} s</p>
    {result.mail.rows===null?null:result.mail.rows.length===0?<p>Nenhuma conta disponível na sessão deste operador.</p>:result.mail.rows.map(row=>{
     const signal=mailboxReceptionSignal(row);
-    return <div key={row.id} className={styles.receptionHealth} data-status-tone={signal.tone}><strong>{row.address}</strong><p>{signal.title} — {signal.detail}</p><small>Última data interna IMAP das últimas 12 mensagens: {date(row.lastInbound)}; consulta: {date(row.checkedAt)}.</small></div>;
+    return <article key={row.id} className={compact.recordRow} data-status-tone={signal.tone}><span className={compact.recordAvatar} data-tone={signal.tone} aria-hidden="true"><Mail size={16}/></span><div><strong>{row.address}</strong><small>{signal.detail}</small><small>Última data interna IMAP das últimas 12 mensagens: {date(row.lastInbound)}; consulta: {date(row.checkedAt)}.</small></div><span className={compact.statePill} data-tone={signal.tone}>{signal.title}</span></article>;
    })}
   </>}
  </section>;
