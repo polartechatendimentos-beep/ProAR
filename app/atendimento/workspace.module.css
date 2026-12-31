@@ -2225,10 +2225,15 @@
 @media(forced-colors:none){
  .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed]{background:#f4f7fb!important;background-image:none!important;color:#19334a!important;border-color:#c4d3e1!important}
  .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed=true]{background:#ebe2ff!important;border-color:#7554be!important}
- .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed] strong{color:#19334a!important;background:transparent!important}
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed] strong{color:#19334a!important;background:#f4f7fb!important}
  .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed] :is(time,span>span){color:#41566c!important}
  .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed]{background:#102b3f!important;background-image:none!important;color:#e4f4fc!important;border-color:#486477!important}
  .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed=true]{background:#392c60!important;border-color:#a78bfa!important}
- .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed] strong{color:#e4f4fc!important;background:transparent!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed] strong{color:#e4f4fc!important;background:#102b3f!important}
  .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed] :is(time,span>span){color:#bcd2e0!important}
+}
+
+@media(forced-colors:none){
+ .workspace.workspace[data-proar-appearance=light] .groupPage button[aria-pressed=true] strong{background:#ebe2ff!important}
+ .workspace.workspace[data-proar-appearance=dark] .groupPage button[aria-pressed=true] strong{background:#392c60!important}
 }
