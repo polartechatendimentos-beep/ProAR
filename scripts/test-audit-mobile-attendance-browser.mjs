@@ -539,6 +539,7 @@ try{
   await mailDraft.getByRole("button",{name:"Fechar",exact:true}).click();
   assert.equal(readOnlyMutations.length,0,"Nenhuma mensagem real ou ação de pasta deve ser gravada");
   console.log("AUDIT_WEBMAIL_CONNECTED_VIEWPORT_PASS");
+  await (await import("./test-audit-compact-channels.mjs")).auditCompactChannels(page);
   mailConnected=false;await page.goto(base+"/atendimento");
 
   await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
