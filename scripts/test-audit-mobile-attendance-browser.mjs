@@ -79,6 +79,7 @@ try{
    return route.fulfill({json:{items:largeQueue?syntheticQueue(projected):[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
+  if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("catalogQuery"))return route.fulfill({json:{catalog:[{id:"SRV-FIXTURE",name:"Instalação fictícia",kind:"Serviço",unit:"un",unitPrice:999,stock:null,quantity:1,priceRule:"Referência fictícia",total:999}],checkedAt:new Date().toISOString()}});
   if(url.pathname==="/api/atendimento/acoes")return route.fulfill({json:operationalContext});
   if(url.pathname==="/api/atendimento/grupos"){
    if(url.searchParams.has("id"))return route.fulfill({json:{messages:[{id:"grupo-msg-ficticia",at:Date.UTC(2026,11,30,15,35)/1000,author:"Participante fictício",text:"Mensagem de grupo fictícia"}]}});
@@ -178,7 +179,24 @@ try{
   await actionSearch.fill("");
   console.log("AUDIT_OPERATION_SHORTCUTS_PASS");
   await opNav.getByRole("button",{name:"Consulta comercial",exact:true}).click();
-  await readable(op.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
+  await readable(op.getByText("CATÁLOGO • VALORES CADASTRADOS",{exact:true}));
+  const commercial=op.getByRole("region",{name:"Consulta comercial e cotação",exact:true});
+  await commercial.getByLabel("Produto ou serviço",{exact:true}).fill("Instalação fictícia");
+  await commercial.getByRole("button",{name:"Consultar catálogo",exact:true}).click();
+  await commercial.getByRole("button",{name:"Incluir na prévia",exact:true}).click();
+  const commercialCopy=commercial.getByRole("button",{name:"Copiar prévia",exact:true});
+  assert.ok(await commercialCopy.isDisabled(),"Preço cadastrado não pode liberar texto para cliente.");
+  await commercial.getByLabel("Valor unitário confirmado (R$)",{exact:true}).fill("700,00");
+  await commercial.getByLabel("Total Pix confirmado (opcional)",{exact:true}).fill("700,00");
+  await commercial.getByLabel("Total no cartão confirmado (opcional)",{exact:true}).fill("750,00");
+  await commercial.getByLabel("Parcelas",{exact:true}).selectOption("8");
+  await commercial.getByLabel("Adicionais ou itens não inclusos (confirmados)",{exact:true}).fill("Ponto elétrico");
+  assert.equal(await commercialCopy.isDisabled(),false);
+  const quoteText=await commercial.getByLabel("Texto para conferir e enviar",{exact:true}).inputValue();
+  assert.match(quoteText,/8x de R\$\s*93,75/);assert.match(quoteText,/Não incluso: Ponto elétrico/);assert.doesNotMatch(quoteText,/999,00/);
+  assert.equal(operationalPreviews.length,0);
+  await commercial.getByRole("button",{name:"Limpar prévia",exact:true}).click();
+  console.log("AUDIT_COMMERCIAL_CONFIRMED_PRICE_PASS");
   await opNav.getByRole("button",{name:"Consultar sistema",exact:true}).click();
   const consult=op.locator("#operational-consulta");
   await consult.getByLabel("Buscar cliente ou agendamento",{exact:true}).fill("Cliente fictício");
@@ -469,6 +487,8 @@ try{
   assert.ok(await sort.evaluate(el=>el.getBoundingClientRect().right<=el.closest("[data-channel-inbox-settings]").getBoundingClientRect().right+1),"Ordenar não pode transbordar a coluna.");
 
   await sort.selectOption("recent");assert.equal(await sort.inputValue(),"recent");
+  const extraStep=page.getByRole("combobox",{name:"Filtrar próxima ação",exact:true});await extraStep.selectOption("resolution");await page.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();await extraStep.selectOption("all");
+  console.log("AUDIT_EXTRA_OPERATIONAL_STEP_PASS");
   await page.getByRole("button",{name:"Abrir por número",exact:true}).click();
   await page.getByPlaceholder("(17) 99999-9999",{exact:true}).fill("(11) 99999-0001");
   await page.getByRole("button",{name:"Localizar conversa",exact:true}).click();
@@ -629,6 +649,8 @@ try{
    await fillsRight(width===390?primaryQueueEmpty:primaryEmpty,width,"Principal vazia");
   }
   await page.setViewportSize({width:1366,height:900});
+  const primaryStep=primaryQueueEmpty.getByRole("combobox",{name:"Filtrar próxima ação",exact:true});await primaryStep.selectOption("resolution");await primaryQueueEmpty.getByText("Nenhum resultado",{exact:true}).waitFor();await primaryStep.selectOption("all");
+  console.log("AUDIT_PRIMARY_OPERATIONAL_STEP_PASS");
   await primaryQueueEmpty.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
   await message.waitFor();
@@ -795,6 +817,7 @@ try{
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     const advanced=primary.getByRole("button",{name:"Filtros avançados",exact:true});await advanced.click();
     await primary.getByRole("combobox",{name:"Ordenar conversas",exact:true}).waitFor({state:"visible"});
+    await primary.getByRole("combobox",{name:"Filtrar próxima ação",exact:true}).waitFor({state:"visible"});
     await primary.getByRole("button",{name:/^Minhas/}).waitFor({state:"visible"});await primary.getByRole("button",{name:/^Fixadas/}).waitFor({state:"visible"});
     await advanced.click();
     await primary.locator("[data-unread][data-tone] > button").first().click();
