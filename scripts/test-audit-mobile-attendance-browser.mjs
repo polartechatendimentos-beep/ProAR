@@ -239,7 +239,7 @@ try{
   await companies.getByRole("rowheader",{name:/EMPRESA NOVA FICTÍCIA/}).waitFor();
   for(const [width,height] of [[430,932],[390,844],[320,720]]){
     await page.setViewportSize({width,height});
-    const row=companies.getByRole("row").filter({has:companies.getByRole("rowheader",{name:/EMPRESA NOVA FICTÍCIA/})});
+    const row=companies.getByRole("row").filter({hasText:"EMPRESA NOVA FICTÍCIA"});
     const details=row.getByRole("button",{name:"Detalhes de EMPRESA NOVA FICTÍCIA",exact:true});
     await details.waitFor();
     assert.equal(await details.getAttribute("aria-expanded"),"false");
