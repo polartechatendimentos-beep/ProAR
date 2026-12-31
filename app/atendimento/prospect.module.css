@@ -238,3 +238,93 @@
  .root .workbenchNav [role=tablist]{flex:0 1 100%;width:100%;overflow-x:auto}
  .root .draftFields .actions>button{flex:1 1 120px;min-width:0;max-width:100%}
 }
+
+/* Compact commercial layout inspired by the approved queue mock-up. */
+.root .hero{box-shadow:none!important;border-radius:9px;padding:6px 9px!important}
+.root .heroIcon{width:32px;height:32px;border-radius:7px}
+.root .heroIcon svg{width:20px;height:20px}
+.root .hero h2{font-size:16px!important}
+.root .hero p{font-size:11px;line-height:1.35}
+.root .hero small{display:none}
+.metricsDisclosure,.advancedFilters{border:1px solid var(--line);border-radius:7px;background:var(--surface-soft);min-width:0;margin:0!important;padding:3px 7px}
+.metricsDisclosure>summary,.advancedFilters>summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:35px;font-size:12px;color:var(--ink);font-weight:650;list-style:none}
+.metricsDisclosure>summary::before,.advancedFilters>summary::before{content:"▸"}
+.metricsDisclosure[open]>summary::before,.advancedFilters[open]>summary::before{content:"▾"}
+.metricsDisclosure>summary::-webkit-details-marker,.advancedFilters>summary::-webkit-details-marker{display:none}
+.root .metricsDisclosure .metrics{margin:3px 0}
+.root .workbenchNav{padding:4px;min-width:0;gap:4px;border-radius:8px}
+.root .workbenchNav [role=tablist]{display:flex;min-width:0;flex:1 1 auto;gap:4px}
+.root .workbenchNav [role=tab]{min-width:0;min-height:36px;padding:4px 9px;font-size:12px}
+.root .draftBar{padding:6px;gap:4px}
+.root .draftHeading{gap:5px}
+.root .fields{gap:6px}
+.root :is(.actions,.listTools,.channels){margin:5px 0;gap:5px}
+.root .actions :is(button,a),.root .listTools button{padding:5px 8px;min-height:38px;font-size:12px}
+.root [role=tabpanel]>h2{font-size:17px;line-height:1.35;margin:0 0 4px!important}
+.root [role=tabpanel] p{font-size:12px;line-height:1.4;margin-top:4px;margin-bottom:6px}
+.root .leadSearch{display:grid;gap:4px;margin:5px 0;min-width:0}
+.leadSearch span{display:flex;align-items:center;gap:5px}
+.root .triageGrid{display:flex;align-items:stretch;overflow-x:auto;gap:4px;max-width:100%;overscroll-behavior-inline:contain;margin:3px 0}
+.root .triageGrid button{display:flex;flex:0 0 auto;align-items:center;min-height:36px!important;max-width:140px;padding:4px 6px!important;white-space:normal}
+.root .triageGrid button span{display:flex;gap:4px;align-items:center}
+.root .triageGrid button>small{display:none}
+.root .triageGrid button strong{font-size:13px}
+.root .triageGrid button span small{font-size:11px}
+.root .leadTable .leadSummary {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center}
+.root .leadTable .leadIdentity strong,.portfolioRow>div:first-child strong,.kanbanLead>strong{font-weight:750;text-transform:uppercase}
+.root .leadTable .leadAvatar,.root .leadTable .leadExpand{display:none}
+.root .leadIdentity small{margin-top:2px}
+.root .leadIdentity .nextAction{margin-top:3px}
+.savedTable td:first-child,.crmOverviewTable td:first-child,.campaignTable td:nth-child(2){font-weight:700;text-transform:uppercase}
+.campaignTable td:first-child input[type=checkbox]{width:20px!important;height:20px!important;min-height:20px!important;min-width:20px!important}
+.campaignSelection{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:4px 0;background:var(--surface-soft);border:1px solid var(--line);border-radius:8px;padding:7px;color:var(--ink);font-size:12px}
+.campaignSelection button{min-height:44px}
+.pipelineView{display:flex;gap:5px;margin:4px 0;flex-wrap:wrap}
+.pipelineView button{min-height:38px;padding:4px 9px}
+.pipelineView button[aria-pressed=true]{border-color:#38bdf8!important;background:color-mix(in srgb,#38bdf8 12%,var(--surface))!important;box-shadow:inset 0 -2px #38bdf8}
+.kanban[data-board-view=lista]{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow:visible;gap:5px}
+.kanban[data-board-view=lista] .kanbanColumn{max-height:none;overflow:visible;border-radius:6px;padding:5px}
+.kanban[data-board-view=lista] .kanbanLead{gap:4px;padding:6px;border-radius:0;border:0;border-bottom:1px solid var(--line);margin:0}
+@media(max-width:760px){
+ .root .hero{gap:6px}
+ .root .heroIcon{width:30px;height:30px}
+ .root .hero .flag{font-size:10px;padding:3px 6px}
+ .root .metricsDisclosure>summary,.root .advancedFilters>summary,.root .workbenchNav [role=tab],.root .triageGrid button,.root .actions :is(button,a),.root .listTools button,.pipelineView button{min-height:44px!important}
+ .root .draftFields .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .root .draftFields .actions button{width:100%;min-width:0}
+ .root .workbenchNav [role=tablist]{overflow-x:auto;flex-wrap:nowrap;min-width:0;max-width:100%;padding-bottom:2px}
+ .root .workbenchNav [role=tab]{flex:none}
+ .root .workbenchNav .campaignShortcut{margin-inline-start:auto}
+ .root .leadTable tbody{display:grid;gap:0}
+ .root .leadTable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;min-width:0;background:transparent}
+ .root .leadTable .leadIdentity{padding:0;border-bottom:0;min-width:0}
+ .root .leadTable .leadSummary{display:grid;grid-template-columns:32px minmax(0,1fr) 44px;align-items:center;gap:7px;min-width:0}
+ .root .leadTable .leadSummary strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+ .root .leadTable .leadSummary small{font-size:11px;line-height:1.25;overflow-wrap:anywhere}
+ .root .leadTable .leadAvatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:11px;font-weight:750;color:var(--ink);background:color-mix(in srgb,#38bdf8 22%,var(--surface));border:1px solid #38bdf8}
+ .root .leadTable tr[data-qualification=qualificado] .leadAvatar{background:color-mix(in srgb,#10b981 22%,var(--surface));border-color:#10b981}
+ .root .leadTable .leadExpand{display:grid;place-items:center;width:44px;height:44px;min-width:44px;padding:0;border-radius:8px;background:var(--surface-soft);color:var(--ink)}
+ .root .leadTable tr[data-lead-expanded=false]>td{display:none}
+ .root .leadTable tr[data-lead-expanded=false]{grid-template-areas:"identity identity"}
+ .root .leadTable tr[data-lead-expanded=true] .leadIdentity{border-bottom:1px solid var(--line);padding-bottom:5px}
+ .root .leadTable tr[data-lead-expanded=true] button{min-height:44px}
+ .root .leadTable .nextAction{margin-inline-start:39px;max-width:calc(100% - 39px)}
+ .root .leadTable .leadQualification select{min-height:44px}
+ .root .portfolioRow{border-radius:0;border:0;border-bottom:1px solid var(--line);padding:6px 2px}
+ .root .portfolioRows{gap:0}
+ .savedTable,.crmOverviewTable,.campaignTable{display:block;width:100%;max-width:100%}
+ .savedTable thead,.crmOverviewTable thead,.campaignTable thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .savedTable tbody,.crmOverviewTable tbody,.campaignTable tbody{display:grid;gap:0}
+ .savedTable tr,.crmOverviewTable tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--line);padding:6px 0;gap:4px}
+ .savedTable td,.crmOverviewTable td,.campaignTable td{min-width:0;overflow-wrap:anywhere;padding:2px!important;border:0!important}
+ .savedTable td:first-child,.savedTable td:nth-child(2),.savedTable td:last-child,.crmOverviewTable td:first-child,.crmOverviewTable td:nth-child(2),.crmOverviewTable td:last-child{grid-column:1/-1}
+ .savedTable td:last-child,.crmOverviewTable td:last-child{display:flex;gap:4px;flex-wrap:wrap}
+ .savedTable button,.crmOverviewTable button{min-height:44px}
+ .campaignTable tr{display:grid;grid-template-columns:32px minmax(0,1fr);gap:4px;border-bottom:1px solid var(--line);padding:6px 0;align-items:center}
+ .campaignTable td:first-child{grid-row:1/4;display:grid;place-items:center;min-height:44px}
+ .campaignTable td:nth-child(3),.campaignTable td:nth-child(4){grid-column:2;font-size:11px}
+ .kanban[data-board-view=auto]{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow:visible;gap:5px}
+ .kanban[data-board-view=auto] .kanbanColumn{max-height:none;overflow:visible;border-radius:6px;padding:5px}
+ .kanban[data-board-view=auto] .kanbanLead{gap:3px;padding:6px;border-radius:0;border:0;border-bottom:1px solid var(--line);margin:0}
+ .kanbanLead button{min-height:44px}
+}
