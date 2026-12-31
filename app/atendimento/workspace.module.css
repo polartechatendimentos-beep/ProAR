@@ -2323,3 +2323,69 @@
  .workspace .assistantWorkbench .replyEditorRow>*{grid-column:auto}
  .workspace .assistantWorkbench .replyEditorRow>button{min-height:44px}
 }
+
+/* Conexões: dados por número confirmado e operação avançada recolhível. */
+.workspace .connectionWorkbench,.workspace .connectionMonitor{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;max-width:100%;padding:12px!important}
+.workspace .connectionMonitor{padding:9px!important;margin:0!important}
+.workspace .connectionMonitorHeader{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0}
+.workspace .connectionMonitorHeader>div{min-width:0;flex:1 1 230px}
+.workspace .connectionMonitorHeader :is(h2,h3){display:flex;align-items:center;gap:6px;margin:0 0 3px!important;font-size:17px}
+.workspace .connectionMonitorHeader small,.workspace .connectionWorkbench small{font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.workspace .connectionMonitorHeader button{min-height:40px;padding:6px 11px;max-width:100%;white-space:normal}
+.workspace .connectionMonitor :is(h4,p){margin:0!important;font-size:12px;line-height:1.45}
+.workspace .connectionAccountGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;min-width:0}
+.workspace .connectionAccountCard,.workspace .learningCard{display:grid;align-content:start;gap:7px;padding:10px;min-width:0;border:1px solid var(--line);border-left:3px solid #64748b;border-radius:9px;background:var(--surface-soft);color:var(--ink);overflow-wrap:anywhere}
+.workspace .connectionAccountCard[data-status-tone=warning]{border-left-color:#f59e0b}
+.workspace .connectionAccountCard[data-status-tone=success]{border-left-color:#10b981}
+.workspace .connectionAccountCard[data-status-tone=error]{border-left-color:#ef4444}
+.workspace .connectionAccountCard[data-status-tone=info]{border-left-color:#38bdf8}
+.workspace .connectionAccountCard header{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;justify-content:space-between;min-width:0}
+.workspace .connectionAccountCard header>div{display:grid;min-width:0;gap:3px}
+.workspace .connectionAccountCard header strong{font-size:14px;line-height:1.3;color:var(--ink)}
+.workspace .connectionAccountCard header span{font-size:13px;color:var(--ink)}
+.workspace .connectionState,.workspace .learningCardStatus>strong{padding:3px 7px;border-radius:7px;background:#e2e8f0!important;color:#334155!important;font-size:11px;line-height:1.35;font-weight:700;transition:none!important}
+.workspace .connectionState[data-status-tone=warning],.workspace .learningCard[data-learning-state="Revisão necessária"] .learningCardStatus>strong,.workspace .learningCard[data-learning-state="Revisão ao salvar"] .learningCardStatus>strong{background:#fef3c7!important;color:#78350f!important}
+.workspace .connectionState[data-status-tone=success],.workspace .learningCard[data-learning-state=Revisada] .learningCardStatus>strong{background:#d1fae5!important;color:#065f46!important}
+.workspace .connectionState[data-status-tone=error]{background:#ffe4e6!important;color:#9f1239!important}
+.workspace .connectionState[data-status-tone=info]{background:#e0f2fe!important;color:#075985!important}
+.workspace .connectionAccountCard ul{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.workspace .connectionAccountCard li{display:grid;gap:2px;margin:0!important;min-width:0;padding:4px 0;border-top:1px solid var(--line)}
+.workspace .connectionAccountCard li span{font-size:11px;color:var(--muted)}
+.workspace .connectionAccountCard li strong{font-size:12px;line-height:1.35;color:var(--ink)}
+.workspace .connectionDetails{padding:8px 10px;border:1px solid var(--line);border-radius:9px;min-width:0}
+.workspace .connectionDetails summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--ink)}
+.workspace .connectionDetails[open]>summary{margin-bottom:8px}
+.workspace .connectionDetails .panel{padding:9px!important;min-width:0;max-width:100%;margin:7px 0!important}
+.workspace .connectionDetails :is(input,img,ul){max-width:100%;box-sizing:border-box}
+.workspace .assistantWorkbenchNav{grid-template-columns:repeat(6,minmax(0,1fr))}
+.workspace .profileWorkSection,.workspace .learningReview{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.workspace :is(.profileWorkSection,.learningReview)[hidden]{display:none!important}
+.workspace .learningSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;min-width:0}
+.workspace .learningSummary span{display:grid;gap:3px;padding:7px;border:1px solid var(--line);border-radius:7px;color:var(--ink);font-size:11px;min-width:0;overflow-wrap:anywhere}
+.workspace .learningSummary span b{font-size:19px;line-height:1.1}
+.workspace .learningSummary span:nth-child(2){border-bottom:2px solid #10b981}
+.workspace .learningSummary span:nth-child(3){border-bottom:2px solid #f59e0b}
+.workspace .learningFilters{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+.workspace .learningFilters label{min-width:0}
+.workspace .learningFilters :is(input,select){max-width:100%;min-width:0;width:100%;box-sizing:border-box}
+.workspace .learningCardStatus{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.workspace .learningCard[data-learning-state=Revisada]{border-left-color:#10b981}
+.workspace .learningCard[data-learning-state="Revisão necessária"],.workspace .learningCard[data-learning-state="Revisão ao salvar"]{border-left-color:#f59e0b}
+.workspace .learningCard>.actions{gap:6px;padding:0;background:transparent;flex-wrap:wrap}
+.workspace .learningCard>.actions>button{min-height:36px;padding:5px 8px}
+@media(max-width:760px){
+ .workspace .assistantWorkbenchNav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .connectionAccountGrid{grid-template-columns:minmax(0,1fr)}
+ .workspace .connectionMonitorHeader>button{width:100%;min-height:44px}
+ .workspace .learningSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .learningFilters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .learningFilters>label:first-child{grid-column:1/-1}
+ .workspace .learningCard>.actions>button{min-height:44px}
+}
+
+.workspace .conversationLearning{min-width:0;max-width:100%;padding:9px!important}
+.workspace .conversationLearning summary{font-size:13px;font-weight:700;cursor:pointer}
+.workspace .conversationLearning summary span{font-size:11px;font-weight:600;color:var(--muted)}
+.workspace .conversationLearning label{min-width:0;line-height:1.35}
+.workspace .conversationLearning :is(input,textarea,select){max-width:100%;min-width:0;box-sizing:border-box}
+.workspace .conversationLearning p{overflow-wrap:anywhere}
