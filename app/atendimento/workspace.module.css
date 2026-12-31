@@ -2240,3 +2240,49 @@
 
 /* Theme changes must not interpolate the foreground/background to mismatched colors. */
 .workspace.workspace .groupPage button[aria-pressed]{transition:none!important}
+
+/* Ações no sistema: um painel por vez, sem desmontar formulários. */
+.workspace .systemActions[data-operational-workbench=true]{gap:8px;padding:12px!important;min-width:0}
+.workspace .systemActions[data-operational-workbench=true]>h2{margin:0!important;font-size:19px}
+.workspace .systemActions[data-operational-workbench=true]>p{margin:0!important;font-size:12px;line-height:1.45}
+.workspace .systemActionsTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0}
+.workspace .systemActionsTabs>button{min-width:0;min-height:38px;padding:6px 8px;text-align:center;font-weight:650;line-height:1.35;white-space:normal}
+.workspace .systemActionsTabs>button[aria-pressed=true]{background:#173b58!important;color:#ecfaff!important;border-color:#38bdf8!important;box-shadow:inset 0 -2px #38bdf8}
+.workspace .systemActions[data-operational-workbench=true] .systemActionsPane{display:grid;gap:8px;min-width:0}
+.workspace .systemActions .systemActionsPane[hidden]{display:none!important}
+.workspace .systemActions .operationForm{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);min-width:0}
+.workspace .systemActions[data-operational-workbench=true] :is(.operationForm,.systemActionsPane>.actions,.voiceCapture,.actionReview){padding:10px!important;gap:7px;min-width:0;max-width:100%}
+.workspace .systemActions[data-operational-workbench=true] .operationForm label{gap:3px;min-width:0}
+.workspace .systemActions[data-operational-workbench=true] .operationForm>button{justify-self:start;max-width:100%;white-space:normal}
+.workspace .systemActions[data-operational-workbench=true] .operationForm .actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;min-width:0}
+.workspace .systemActions[data-operational-workbench=true] .operationForm .actions>label{min-width:0;width:100%}
+.workspace .systemActions[data-operational-workbench=true] .operationFeedback{padding:8px;border:1px solid var(--line);border-left:3px solid #38bdf8;border-radius:7px;background:var(--surface-soft);color:var(--ink);overflow-wrap:anywhere}
+@media(min-width:900px){
+ .workspace .systemActions[data-operational-workbench=true] .operationForm{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .systemActions[data-operational-workbench=true] .operationForm>:is(div,p,small,label:has(input[maxlength="500"]),label:first-child){grid-column:1/-1}
+}
+@media(max-width:760px){
+ .workspace .systemActionsTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .systemActionsTabs>button{min-height:44px}
+ .workspace .systemActions[data-operational-workbench=true] .operationForm .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .systemActions[data-operational-workbench=true] .operationForm>button{min-height:44px}
+}
+/* CRM visual only: same existing principal-channel query and actions. */
+.workspace[data-workspace-area=CRM] .crmPanel{padding:12px!important;min-width:0}
+.workspace[data-workspace-area=CRM] .crmPipelineHeader{gap:6px}
+.workspace[data-workspace-area=CRM] .crmFilters{margin:7px 0;padding:7px;gap:6px;background:var(--surface-soft);min-width:0}
+.workspace[data-workspace-area=CRM] .crmFilters label{min-width:0;color:var(--ink);font-size:12px}
+.workspace[data-workspace-area=CRM] .crmFilters :is(input,select){min-width:0;width:100%;font-size:12px!important;min-height:38px}
+.workspace[data-workspace-area=CRM] .crmPipeline{min-width:0;max-width:100%;grid-auto-columns:minmax(210px,1fr);gap:7px;margin:8px 0;padding-bottom:7px;align-items:stretch;overscroll-behavior-inline:contain}
+.workspace[data-workspace-area=CRM] .crmPipeline>section{padding:7px;border-radius:9px;min-width:0}
+.workspace[data-workspace-area=CRM] .crmPipeline h3{margin:0 0 6px;font-size:12px;line-height:1.3;min-width:0}
+.workspace[data-workspace-area=CRM] .crmPipeline h3 small{flex:none}
+.workspace[data-workspace-area=CRM] .crmPipeline article{padding:7px;gap:4px;margin-bottom:5px;min-width:0}
+.workspace[data-workspace-area=CRM] .crmPipeline article>strong{font-size:13px;line-height:1.3}
+.workspace[data-workspace-area=CRM] .crmPipeline article>small{font-size:11px;line-height:1.3}
+.workspace[data-workspace-area=CRM] .crmPipeline .crmCardActions{gap:4px}
+.workspace[data-workspace-area=CRM] .crmPipeline .crmCardActions button{min-height:34px;font-size:11px;padding:4px 7px}
+@media(max-width:760px){
+ .workspace[data-workspace-area=CRM] .crmPipeline{grid-auto-columns:minmax(190px,85%)}
+ .workspace[data-workspace-area=CRM] .crmPipeline .crmCardActions button{min-height:44px}
+}

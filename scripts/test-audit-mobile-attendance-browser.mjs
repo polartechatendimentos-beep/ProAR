@@ -15,8 +15,11 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false, largeQueue=false, mailConnected=false;
+ let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false;
  const readOnlyMutations=[];
+ const operationalPreviews=[];
+ const operationalContext={records:[],customers:[{id:"CLI-FICTICIO",name:"CLIENTE FICTÍCIO",phone:"11912345678",address:"Rua Fictícia 100"}],orders:[],technicians:[{id:"TEC-FICTICIO",name:"TÉCNICO FICTÍCIO"}],modules:[],capabilities:{customer:true,schedule:true,reschedule:true,confirmation:false}};
+ const crmCards=[{key:"crm-1",phone:"5511999990001",customerName:"EMPRESA FICTÍCIA A",stage:"contact",source:"Site",accountLabel:"Principal fictício",service:"Higienização",originVerified:true},{key:"crm-2",phone:"5511999990002",customerName:"EMPRESA FICTÍCIA B",stage:"qualified",source:"Site",accountLabel:"Principal fictício",service:"Manutenção",originVerified:true},{key:"crm-3",phone:"5511999990003",customerName:"EMPRESA FICTÍCIA C",stage:"sent",source:"Site",accountLabel:"Principal fictício",service:"PMOC",originVerified:true}];
  const mailAccount={id:"a".repeat(24),address:"caixa-ficticia@example.invalid",persistence:"saved"};
  const mailEntries=Array.from({length:18},(_,i)=>({uid:i+1,from:"Remetente fictício "+(i+1),subject:"Assunto fictício "+(i+1),date:new Date(Date.UTC(2026,11,30,12,i)).toISOString(),unread:i%2===0}));
  let attendedRequested=0, fixtureAttended=false;
@@ -32,6 +35,11 @@ try{
   if(url.pathname==="/api/whatsapp/channels/2"&&req.method()==="POST"){
    const payload=req.postDataJSON();
    if(["markAttended","reopenAttended"].includes(payload.action)&&payload.phone===fixtureChat.phone&&payload.inboundId==="in-fictitious"){attendedRequested++;fixtureAttended=payload.action==="markAttended";return route.fulfill({json:{saved:true}});}
+  }
+  if(req.method()==="POST"&&url.pathname==="/api/atendimento/acoes"){
+    const payload=req.postDataJSON();if(payload.review)throw Error("Fixture não deve executar operação");
+    operationalPreviews.push(payload.command);
+    return route.fulfill({json:{review:"REVISÃO-FICTÍCIA",kind:"schedule",summary:"Revisão fictícia de agendamento, não gravar."}});
   }
   if(req.method()!=="GET"){if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
@@ -53,6 +61,7 @@ try{
    return route.fulfill({json:{items:largeQueue?syntheticQueue(projected):[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
+  if(url.pathname==="/api/atendimento/acoes")return route.fulfill({json:operationalContext});
   if(url.pathname==="/api/atendimento/grupos"){
    if(url.searchParams.has("id"))return route.fulfill({json:{messages:[{id:"grupo-msg-ficticia",at:Date.UTC(2026,11,30,15,35)/1000,author:"Participante fictício",text:"Mensagem de grupo fictícia"}]}});
    groupAsk++;
@@ -79,7 +88,7 @@ try{
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{companyId,reportAllowed:false,items:crmVisualFixture?crmCards:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -128,7 +137,42 @@ try{
 
   await page.getByRole("button",{name:"Ações no sistema",exact:true}).click();
   await page.getByRole("heading",{name:"Ações no sistema",level:1}).waitFor();
-  await readable(page.getByText("AÇÕES REAIS NO PROAR",{exact:true}));await readable(page.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
+  await readable(page.getByText("AÇÕES REAIS NO PROAR",{exact:true}));
+  const op=page.getByRole("region",{name:"Assistente operacional do sistema",exact:true});
+  const opNav=op.getByRole("navigation",{name:"Áreas do assistente operacional",exact:true});
+  await opNav.getByRole("button",{name:"Consulta comercial",exact:true}).click();
+  await readable(op.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
+  await opNav.getByRole("button",{name:"Consultar sistema",exact:true}).click();
+  const consult=op.locator("#operational-consulta");
+  await consult.getByLabel("Buscar cliente ou agendamento",{exact:true}).fill("Cliente fictício");
+  await consult.getByRole("button",{name:"Consultar sistema",exact:true}).click();
+  await consult.getByRole("button",{name:"Agendar",exact:true}).click();
+  const opForm=op.getByRole("form",{name:"Preparar cadastro ou agendamento",exact:true});
+  assert.equal(await opForm.getByLabel("Cliente",{exact:true}).inputValue(),"CLI-FICTICIO");
+  await opForm.getByLabel("Técnico",{exact:true}).selectOption("TEC-FICTICIO");
+  await opForm.getByLabel("Data",{exact:true}).fill("05/01/2027");
+  await opForm.getByLabel("Horário de Brasília",{exact:true}).fill("09:00");
+  await opForm.getByLabel("Serviço",{exact:true}).fill("Higienização fictícia");
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await opForm.isVisible());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await opNav.getByRole("button",{name:"Agendar por áudio",exact:true}).click();
+    const voice=op.getByLabel("Transcrição para revisar",{exact:true});
+    await voice.fill("Relato fictício sem uso do microfone");
+    await opNav.getByRole("button",{name:"Cadastro e agenda",exact:true}).click();
+    assert.equal(await opForm.getByLabel("Data",{exact:true}).inputValue(),"05/01/2027");
+    assert.equal(await opForm.getByLabel("Horário de Brasília",{exact:true}).inputValue(),"09:00");
+    assert.equal(await opForm.getByLabel("Serviço",{exact:true}).inputValue(),"Higienização fictícia");
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await opForm.getByRole("button",{name:"Preparar ação",exact:true}).click();
+  const review=op.getByRole("region",{name:"Revisão da ação",exact:true});
+  await review.getByText("Revisão fictícia de agendamento, não gravar.",{exact:true}).waitFor();
+  assert.equal(operationalPreviews.length,1);
+  assert.match(operationalPreviews[0],/agendar .*2027-01-05.*09:00/);
+  await review.getByRole("button",{name:"Descartar",exact:true}).click();
+  console.log("AUDIT_OPERATION_WORKBENCH_PASS");
   console.log("AUDIT_ATTENDANCE_CONTRAST_PASS");
   await page.getByRole("button",{name:"Prospecção IA",exact:true}).click();
   const researchTab=page.getByRole("tab",{name:"Pesquisas",exact:true});
@@ -148,6 +192,43 @@ try{
   assert.equal(await page.getByRole("tab",{name:"Radar comercial",exact:true}).getAttribute("aria-selected"),"true");
   await researchTab.click();assert.ok(await researchPanel.isVisible());
   console.log("AUDIT_PROSPECT_ACTIVE_TAB_PASS");
+  await researchPanel.getByText("Pesquisas salvas 1",{exact:true}).click();
+  await researchPanel.getByRole("button",{name:"Abrir",exact:true}).click();
+  const draftBar=page.getByRole("region",{name:"Rascunho da pesquisa",exact:true});
+  await draftBar.getByLabel("Nome da pesquisa",{exact:true}).waitFor();
+  assert.equal(await draftBar.getByLabel("Nome da pesquisa",{exact:true}).inputValue(),"Pesquisa fictícia");
+  await radarPanel.getByRole("button",{name:/Conferir empresas/}).click();
+  const companies=page.getByRole("tabpanel",{name:"Empresas",exact:true});
+  await companies.getByText("Adicionar empresa manualmente",{exact:true}).click();
+  await companies.getByLabel("Empresa",{exact:true}).fill("EMPRESA NOVA FICTÍCIA");
+  await companies.getByLabel("Município",{exact:true}).fill("Mirassol");
+  await companies.getByLabel("Distância conferida (km)",{exact:true}).fill("12");
+  await companies.getByLabel("Fonte da informação",{exact:true}).fill("Fonte fictícia informada");
+  await companies.getByRole("button",{name:"Adicionar",exact:true}).click();
+  await companies.getByRole("rowheader",{name:/EMPRESA NOVA FICTÍCIA/}).waitFor();
+  await companies.getByRole("button",{name:"Revisar abordagem",exact:true}).click();
+  const approach=page.getByRole("tabpanel",{name:"Abordagem",exact:true});
+  await approach.getByLabel("Mensagem da abordagem",{exact:true}).fill("Modelo fictício para revisão, não enviar.");
+  assert.ok(await draftBar.getByRole("button",{name:"Salvar alterações",exact:true}).isEnabled());
+  assert.ok(await draftBar.getByRole("button",{name:"Revisar campanha salva",exact:true}).isDisabled());
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await draftBar.isVisible());
+    const control=await draftBar.getByRole("button",{name:"Salvar alterações",exact:true}).boundingBox();
+    assert.ok(control.x>=0&&control.x+control.width<=width+1);
+    const overflowDetail=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll("main *")].map(el=>({tag:el.tagName,cls:String(el.className),right:el.getBoundingClientRect().right,width:el.getBoundingClientRect().width})).filter(el=>el.width>0&&el.right>innerWidth+1).sort((a,b)=>b.right-a.right).slice(0,10)}));
+    assert.ok(overflowDetail.scrollWidth<=overflowDetail.width+1,JSON.stringify(overflowDetail));
+    await page.getByRole("tab",{name:"Radar comercial",exact:true}).click();
+    assert.ok(await draftBar.getByText("Alterações ainda não salvas",{exact:true}).isVisible());
+    await page.getByRole("tab",{name:"Abordagem",exact:true}).click();
+    assert.equal(await approach.getByLabel("Mensagem da abordagem",{exact:true}).inputValue(),"Modelo fictício para revisão, não enviar.");
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await page.locator('main[data-proar-appearance="light"]').waitFor();
+  await readable(draftBar.getByText("Alterações ainda não salvas",{exact:true}));
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  console.log("AUDIT_PROSPECT_WORKBENCH_PASS");
   await page.getByRole("button",{name:"Campanhas",exact:true}).click();
   await page.getByRole("button",{name:"Transmissões",exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Transmissões",exact:true}).getAttribute("aria-pressed"),"true");
@@ -365,6 +446,19 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
+  crmVisualFixture=true;
+  await page.getByRole("button",{name:"Atualizar funil",exact:true}).click();
+  const crmBoard=page.getByLabel("Oportunidades por etapa",{exact:true});
+  await crmBoard.waitFor();
+  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+    await page.setViewportSize({width,height});
+    assert.equal(await crmBoard.locator(":scope > section").count(),3);
+    assert.equal(await crmBoard.locator("article").count(),3);
+    assert.ok(await crmBoard.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1&&Array.from(el.children).every(c=>c.getBoundingClientRect().y===el.children[0].getBoundingClientRect().y)));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_CRM_VISUAL_ONLY_PASS");
   principalFixture=true;largeQueue=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
