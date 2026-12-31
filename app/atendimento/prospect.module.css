@@ -168,3 +168,12 @@
 .root .workbenchNav [role=tab][aria-selected=true]{background:color-mix(in srgb,#38bdf8 14%,var(--surface))!important;color:var(--ink)!important;border-color:#38bdf8!important;border-bottom:2px solid #38bdf8!important;font-weight:700}
 .root .workbenchNav .campaignShortcut{background:var(--surface-soft)!important;color:var(--ink)!important;border-color:var(--line)!important;margin-inline-start:auto}
 @media(max-width:760px){.root .workbenchNav [role=tablist]{flex-wrap:nowrap;overflow-x:auto;width:100%}.root .workbenchNav [role=tab]{flex:none}.root .workbenchNav .campaignShortcut{margin-inline-start:0}}
+
+
+.root .savedResearch>summary.portfolioSummary{display:flex!important;align-items:center;flex-wrap:nowrap;gap:8px;min-width:0;padding:8px;list-style:none}
+.root .savedResearch>summary.portfolioSummary::-webkit-details-marker{display:none}
+.root .savedResearch>summary.portfolioSummary::before{content:"▸";flex:none}
+.root .savedResearch[open]>summary.portfolioSummary::before{content:"▾"}
+.root .savedResearch>summary.portfolioSummary>svg{flex:none}
+.root .savedResearch>summary.portfolioSummary>b{flex:1;min-width:0;overflow-wrap:anywhere}
+.root .savedResearch>summary.portfolioSummary>span{flex:none;margin:0;white-space:nowrap}

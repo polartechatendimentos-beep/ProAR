@@ -851,3 +851,19 @@
  :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .dateBadge :is(b,span){color:#e1f5ff!important}
  :global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda.agenda .tvCard .tvLocation{color:#bde6f3!important}
 }
+
+
+/* Week: adaptive grid, explicit full client names and compact metadata. */
+.agenda.agenda:not(.tvMode) [data-agenda-week=true]{container-type:inline-size;container-name:proar-week;min-width:0;max-width:100%}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{min-width:0!important;width:100%;grid-template-columns:repeat(7,minmax(0,1fr));min-height:0!important;align-items:stretch}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]>.day{min-width:0;min-height:112px;overflow-wrap:anywhere}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] .event.compact{height:auto!important;max-height:none!important;min-width:0;width:100%}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] .event.compact .eventClient{display:block!important;-webkit-line-clamp:unset;white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:14px!important}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] :is(.eventTime,.eventMeta){min-width:0;flex-wrap:wrap;max-width:100%}
+.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] :is(.eventOrderRef,.eventTechnician,.timeChip,.technicianBadge){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@container proar-week (max-width:1240px){.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container proar-week (max-width:820px){.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container proar-week (max-width:460px){.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]{grid-template-columns:minmax(0,1fr)}.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true]>.day{min-height:0;padding:8px}.agenda.agenda:not(.tvMode) [data-agenda-week-grid=true] .dayTitle{min-height:44px}}
+.agenda .delayedBadge{display:inline-flex;align-items:center;min-height:20px;padding:3px 6px;border:1px solid currentColor;border-radius:6px;font-size:11px;font-weight:700}
+:global(html:not([data-proar-high-contrast="true"])) .agenda .delayedBadge{border-color:#ef4444;background:#fee2e2;color:#991b1b!important}
+:global(html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"])) .agenda .delayedBadge{background:#5a1d24;color:#fecaca!important}

@@ -108,6 +108,12 @@ try{
   console.log("AUDIT_ATTENDANCE_JOB_TITLE_PASS");
   const empty=page.getByText("Sua fila está organizada",{exact:true});await empty.waitFor({timeout:15000});await readable(empty);
   const setup=page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:"Configurar WhatsApp"});await readable(setup);
+  const primarySummary=page.locator("[data-channel-inbox-summary]");
+  await primarySummary.waitFor();
+  assert.equal(await primarySummary.locator("article").count(),4);
+  assert.ok(await primarySummary.evaluate(el=>[2,4].includes(getComputedStyle(el).gridTemplateColumns.split(" ").length)),"Os quatro indicadores devem usar 2 ou 4 colunas.");
+  assert.ok(await page.locator("[data-channel-inbox-settings]").evaluate(el=>[...el.querySelectorAll("select")].every(input=>input.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)));
+
   await page.getByRole("button",{name:"Ações no sistema",exact:true}).click();
   await page.getByRole("heading",{name:"Ações no sistema",level:1}).waitFor();
   await readable(page.getByText("AÇÕES REAIS NO PROAR",{exact:true}));await readable(page.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
@@ -118,6 +124,10 @@ try{
   const researchPanel=page.getByRole("tabpanel",{name:"Pesquisas",exact:true});
   await researchPanel.getByText("Pesquisas salvas 1",{exact:true}).waitFor();
   await researchPanel.getByText(/registro\(s\) sem nome/).waitFor();
+  const portfolioTitle=researchPanel.locator("summary").filter({hasText:"Carteira consolidada"});
+  await portfolioTitle.waitFor();
+  assert.ok(await portfolioTitle.evaluate(el=>{const svg=el.querySelector("svg").getBoundingClientRect(),name=el.querySelector("b").getBoundingClientRect(),count=el.querySelector("span").getBoundingClientRect();return getComputedStyle(el).display==="flex"&&svg.right<=name.left&&name.right<=count.left&&Math.abs(name.y-count.y)<10;}),"Carteira consolidada deve apresentar ícone, título e total na mesma linha.");
+
   assert.ok(await researchPanel.locator("details:visible > summary").evaluateAll(els=>els.every(el=>Boolean(el.textContent.trim()))),"A biblioteca não pode renderizar acordeão sem título");
   await page.getByRole("tab",{name:"Radar comercial",exact:true}).click();
   const radarPanel=page.getByRole("tabpanel",{name:"Radar comercial",exact:true});
@@ -160,6 +170,12 @@ try{
   await page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true}).waitFor({state:"visible"});
   await page.locator("#proar-header-guide-dock").getByRole("button",{name:"Como fazer?",exact:true}).waitFor({state:"visible"});
   await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
+  const additionalSummary=page.locator("[data-channel-inbox-summary]");
+  await additionalSummary.waitFor();
+  assert.equal(await additionalSummary.locator("article").count(),4);
+  assert.ok(await additionalSummary.evaluate(el=>[2,4].includes(getComputedStyle(el).gridTemplateColumns.split(" ").length)));
+  console.log("AUDIT_CHANNEL_SUMMARY_PARITY_PASS");
+
   await page.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().click();
   const composer=page.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true});
   await composer.waitFor({state:"visible"});
@@ -169,8 +185,8 @@ try{
   const extraQueue=page.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
   const beforeExtra=await extraQueue.boundingBox();assert.ok(beforeExtra.width>=319);
   const extraStrip=extraQueue.locator("[data-channel-inbox-filters]");
-  assert.ok(await extraStrip.evaluate(el=>getComputedStyle(el).flexWrap==="nowrap"&&getComputedStyle(el).overflowX==="auto"));
-  assert.ok(await extraStrip.locator("button").evaluateAll(els=>els.length===5&&els.every(el=>Math.abs(el.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<3)));
+  assert.ok(await extraStrip.evaluate(el=>getComputedStyle(el).display==="grid"&&el.scrollWidth<=el.clientWidth+1&&getComputedStyle(el).gridTemplateColumns.split(" ").length===5));
+  assert.ok(await extraStrip.locator("button").evaluateAll(els=>els.length===5&&els.every(el=>Math.abs(el.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<3&&el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1)));
   assert.ok(await extraQueue.locator("[data-channel-inbox-search]").evaluate(el=>{const svg=el.querySelector("svg"),input=el.querySelector("input"),a=svg.getBoundingClientRect(),b=input.getBoundingClientRect();return getComputedStyle(svg).position==="absolute"&&a.left>=b.left&&a.right<=b.right&&parseFloat(getComputedStyle(input).paddingLeft)>=36}));
   assert.match(await extraQueue.getByRole("button",{name:"Abrir por número",exact:true}).innerText(),/Nova busca/);
   await page.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
@@ -207,6 +223,8 @@ try{
   await page.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
   await quick.getByRole("button",{name:/^Todas/}).click();
   const sort=page.getByRole("combobox",{name:"Ordenar conversas deste número",exact:true});
+  assert.ok(await sort.evaluate(el=>el.getBoundingClientRect().right<=el.closest("[data-channel-inbox-settings]").getBoundingClientRect().right+1),"Ordenar não pode transbordar a coluna.");
+
   await sort.selectOption("recent");assert.equal(await sort.inputValue(),"recent");
   await page.getByRole("button",{name:"Abrir por número",exact:true}).click();
   await page.getByPlaceholder("(17) 99999-9999",{exact:true}).fill("(11) 99999-0001");

@@ -145,3 +145,86 @@ body .proar-session-lock{width:35px;height:35px;min-width:35px!important;max-wid
 body .proar-session-lock>button.header-tool-button{width:35px!important;height:35px!important;min-width:35px!important;min-height:35px!important;max-width:35px!important;padding:0!important;display:grid;place-items:center;border-radius:9px;border:1px solid #479cb7!important;background:#163b50!important;color:#eff8ff!important;font-weight:700;flex:none}
 body .proar-session-lock>button.header-tool-button:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
 @media(max-width:760px){body .proar-session-lock{width:44px;height:44px;min-width:44px!important;max-width:44px}body .proar-session-lock>button.header-tool-button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;max-width:44px!important}}
+
+/* Produtos, Serviços e Compras: a operação começa pela lista, sem remover análises. */
+@media screen {
+ body .app-shell .management-module[data-proar-list-first="true"] {gap:8px!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero {
+  padding:9px 12px!important;min-height:0!important;margin:0!important;gap:8px!important;flex-wrap:wrap
+ }
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero>div:first-child {flex:1 1 230px;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero p {margin:3px 0 0!important;line-height:1.35;font-size:12px!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions {gap:6px!important;flex-wrap:wrap;max-width:100%}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions button {min-height:36px!important;padding:6px 10px!important;font-size:12px!important}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important;margin:0!important}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article {min-height:58px!important;padding:7px 9px!important;gap:8px!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article>div {min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article small {font-size:10px!important;line-height:1.3;white-space:normal;overflow-wrap:break-word}
+ body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article strong {font-size:clamp(15px,1.5vw,20px)!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-tabs,
+ body .app-shell .management-module[data-proar-list-first="true"]>.premium-status-tabs {margin-block:0!important;padding-block:4px!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar {margin:0!important;gap:6px!important;padding:6px!important;display:flex!important;flex-wrap:wrap}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar>.list-search {flex:1 1 240px!important;width:auto!important;max-width:none!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-toolbar>.list-search>input {width:100%!important;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.management-filter-row {margin:0!important;padding:0!important;gap:6px!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools {
+  min-width:0;border:1px solid var(--ux-border,#366079);border-radius:9px;background:var(--ux-surface,#f1f7fc);color:var(--ux-text,#15334c)
+ }
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary {
+  display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px;cursor:pointer;list-style:none;font-size:12px;font-weight:700
+ }
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary::-webkit-details-marker{display:none}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>span{display:flex;align-items:center;gap:6px;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>small{font-size:11px;margin-inline-start:auto;color:var(--ux-text-muted,#536c80);font-weight:500}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>svg{flex:none}
+ body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools[open]>summary>svg{transform:rotate(180deg)}
+ body .app-shell .management-module[data-proar-list-first="true"] .catalog-list-tools-body{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;min-width:0}
+ body .app-shell .management-module[data-proar-list-first="true"] .catalog-list-tools-body>.management-flow{margin:0!important}
+ body .app-shell .management-module[data-proar-list-first="true"]>.customer-panel>.panel-head{padding:8px 12px!important;min-height:0!important}
+ @media(max-width:700px){
+  body .app-shell .management-module[data-proar-list-first="true"] .management-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .app-shell .management-module[data-proar-list-first="true"] .management-stats>article:last-child{grid-column:1/-1}
+  body .app-shell .management-module[data-proar-list-first="true"]>.management-hero .management-actions button,
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary{min-height:44px!important}
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary{flex-wrap:wrap}
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>small{flex:1 1 100%;order:3;margin:0 0 0 21px}
+  body .app-shell .management-module[data-proar-list-first="true"]>.catalog-list-tools>summary>svg{margin-inline-start:auto}
+ }
+}
+
+
+/* Ajustes finos pós-reauditoria: campos simétricos, uma única borda e rótulos sem corte. */
+html body .app-shell.proar-full-system .reports-page .report-filter-bar>label{display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0!important;width:100%!important;max-width:none!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar>label>select{width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-select{width:100%!important;min-width:0!important;max-width:none!important}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control{display:grid!important;grid-template-columns:17px minmax(0,1fr);align-items:center!important;gap:12px!important;padding:0 8px 0 12px!important;width:100%!important;max-width:none!important;box-sizing:border-box;min-width:0!important}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control:has(>.customer-search-clear){grid-template-columns:17px minmax(0,1fr) auto}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control>input{width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box;margin:0!important;border:0!important;border-width:0!important;border-style:none!important;background:transparent!important;box-shadow:none!important;padding:4px 0!important;outline:none!important}
+html body .app-shell.proar-full-system .reports-page .report-filter-bar .customer-search-control:focus-within{outline:2px solid #38bdf8;outline-offset:1px}
+html body .app-shell.proar-full-system .customer-directory .customer-directory-search .list-search{width:auto!important;min-width:0!important;max-width:none!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .customer-directory .customer-directory-search .list-search>input{flex:1 1 0!important;width:100%!important;min-width:0!important;max-width:none!important;border:0!important;background:transparent!important;box-shadow:none!important}
+html body .app-shell.proar-full-system .customer-directory-pagination>label{white-space:nowrap;flex:0 0 auto;max-width:100%}
+html body .app-shell.proar-full-system .activity-center .activity-toolbar .list-search{min-width:0!important;max-width:none!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .activity-center .activity-toolbar .list-search>input{width:100%!important;min-width:0!important;max-width:none!important;flex:1 1 0!important;border:0!important;box-shadow:none!important}
+html body .app-shell.proar-full-system .activity-center .activity-main footer{display:flex!important;justify-content:flex-start!important;align-items:center!important;gap:6px!important}
+html body .app-shell.proar-full-system .activity-center .activity-main footer>span{margin:0!important;min-width:0;overflow-wrap:anywhere}
+html body .app-shell.proar-full-system .company-settings-form>label.wide{grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box}
+html body .app-shell.proar-full-system .company-settings-form>label.wide>input{width:100%!important;max-width:none!important;min-width:0!important;box-sizing:border-box}
+
+/* Compact purchase tools and true bounded activity pages. */
+@media screen {
+ body .app-shell.proar-full-system .purchase-operational-tools{margin:0 0 8px;min-width:0;border:1px solid var(--ux-border,#366079);border-radius:9px;background:var(--ux-surface,#f1f7fc)}
+ body .app-shell.proar-full-system .purchase-operational-tools>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;list-style:none;cursor:pointer;font-size:12px;font-weight:700;min-height:38px}
+ body .app-shell.proar-full-system .purchase-operational-tools>summary::-webkit-details-marker{display:none}
+ body .app-shell.proar-full-system .purchase-operational-tools>summary>span{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:break-word}
+ body .app-shell.proar-full-system .purchase-operational-tools[open]>summary>svg{transform:rotate(180deg)}
+ body .app-shell.proar-full-system .purchase-operational-tools>summary:focus-visible,
+ body .app-shell.proar-full-system .catalog-list-tools>summary:focus-visible{outline:2px solid #38bdf8;outline-offset:2px;border-radius:7px}
+ body .app-shell.proar-full-system .activity-center .activity-entry{padding:7px 10px!important;gap:8px!important}
+ body .app-shell.proar-full-system .activity-center .activity-main p{margin:2px 0!important;line-height:1.4!important}
+ body .app-shell.proar-full-system .activity-center .activity-main footer{justify-content:flex-start!important;margin:2px 0 0!important}
+ body .app-shell.proar-full-system .activity-center .activity-more{flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:8px 0}
+ body .app-shell.proar-full-system .customer-directory .customer-directory-search .list-search:focus-within,
+ body .app-shell.proar-full-system .activity-center .activity-toolbar .list-search:focus-within{outline:2px solid #38bdf8;outline-offset:1px}
+ @media(max-width:700px){body .app-shell.proar-full-system .purchase-operational-tools>summary,body .app-shell.proar-full-system .activity-more button{min-height:44px!important}}
+}
