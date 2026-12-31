@@ -39,3 +39,17 @@ export function operationalStepCounts(chats:readonly ChatConversation[],now:numb
   for(const chat of chats)counts[chatOperationalStep(chat,now)]++;
   return counts;
 }
+
+export function technicalHandoffReview(chat:ChatConversation,now:number){
+  if(!chat.assistantHandoffAt||chat.optOut||isChatAttended(chat)||chat.stage==="Concluído")return null;
+  const handoff=Date.parse(chat.assistantHandoffAt);
+  if(!Number.isFinite(handoff)||!Number.isFinite(now)||handoff>now)return null;
+  const minutes=Math.floor((now-handoff)/60_000),owner=activeTechnicalChatOwner(chat,now);
+  if(owner)return {state:"claimed" as const,label:"Técnico assumiu",detail:owner.name,minutes};
+  if(chat.technicalRelayOwner?.handoffAt===chat.assistantHandoffAt&&chat.technicalRelayOwner.expiresAt<=now)
+    return {state:"expired" as const,label:"Ponte técnica expirada",detail:"Confira o retorno antes de liberar outro atendimento.",minutes};
+  const alerts=chat.technicalTransferAlerts;
+  if(alerts&&Number.isFinite(Date.parse(alerts.at))&&Date.parse(alerts.at)>=handoff&&alerts.results.some(result=>result.status==="accepted"))
+    return {state:"waiting" as const,label:"Aguardando aceite do técnico",detail:"Aviso aceito pelo WhatsApp; ainda não comprova que o técnico assumiu.",minutes};
+  return {state:"review" as const,label:"Encaminhamento a conferir",detail:"Nenhum aceite técnico confirmado nesta transferência.",minutes};
+}
