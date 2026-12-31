@@ -36,3 +36,16 @@ test("project cost records require finance edit and remain hidden from field tec
  assert.equal(projectOperationalState(candidate,actor,()=>true).moduleRecords[PROJECT_COST_MODULE],undefined);
  assert.deepEqual(mergeOperationalView(candidate,{moduleRecords:{[PROJECT_COST_MODULE]:[]}},actor,()=>true).moduleRecords[PROJECT_COST_MODULE],[revision]);
 });
+
+test("V127 compares total planned and projected margins without treating partial realized revenue as final",()=>{
+ const result=projectCostForecast(revision,3000,true,4000);
+ assert.equal(result.plannedMargin,27.27);assert.equal(result.projectedMargin,22.73);assert.equal(result.projectedMarginGap,-4.55);assert.equal(result.actualMargin,25);
+ assert.equal(projectCostForecast(revision,3000,false,4000).actualMargin,null);
+ assert.equal(projectCostForecast(revision,3000,true,0).actualMargin,null);
+ assert.equal(projectCostForecast(revision,3000,true,null).actualMargin,null);
+ assert.equal(projectCostForecast({...revision,plannedRevenue:0},3000,true,4000).plannedMargin,null);
+ assert.equal(projectCostForecast({...revision,costBudget:null},3000,true,4000).projectedMarginGap,null);
+ assert.equal(projectCostForecast({...revision,remainingConfirmed:false},3000,true,4000).projectedMarginGap,null);
+ assert.equal(projectCostForecast(revision,6000,true,4000).actualMargin,-50);
+ assert.equal(projectCostForecast(null,null,false,null).plannedMargin,null);
+});

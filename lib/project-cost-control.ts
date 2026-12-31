@@ -44,5 +44,8 @@ export function projectCostForecast(revision:ProjectCostRevision|null,actualCost
  const projected=revision?.remainingConfirmed&&remaining!==null&&actualCost!==null&&complete?money(actualCost+remaining):null;
  const projectedProfit=plannedRevenue!==null&&projected!==null?money(plannedRevenue-projected):null;
  const actualResult=earnedRevenue!==null&&actualCost!==null&&complete?money(earnedRevenue-actualCost):null;
- return {available,projected,projectedProfit,projectedMargin:projectedProfit!==null&&plannedRevenue!==null&&plannedRevenue>0?money(projectedProfit/plannedRevenue*100):null,overBudget:budget!==null&&projected!==null&&projected>budget,actualResult};
+ const plannedMargin=budget!==null&&plannedRevenue!==null&&plannedRevenue>0?(plannedRevenue-budget)/plannedRevenue*100:null;
+ const actualMargin=actualResult!==null&&earnedRevenue!==null&&earnedRevenue>0?actualResult/earnedRevenue*100:null;
+ const projectedMargin=projectedProfit!==null&&plannedRevenue!==null&&plannedRevenue>0?projectedProfit/plannedRevenue*100:null;
+ return {available,projected,projectedProfit,plannedMargin:plannedMargin===null?null:money(plannedMargin),projectedMargin:projectedMargin===null?null:money(projectedMargin),actualMargin:actualMargin===null?null:money(actualMargin),projectedMarginGap:plannedMargin!==null&&projectedMargin!==null?money(projectedMargin-plannedMargin):null,overBudget:budget!==null&&projected!==null&&projected>budget,actualResult};
 }
