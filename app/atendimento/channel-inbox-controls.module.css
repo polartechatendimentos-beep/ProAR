@@ -38,3 +38,8 @@
 .summary[data-channel-inbox-summary]>article[data-summary-tone=rose]{--summary-tone:#f43f5e}
 .summary[data-channel-inbox-summary]>article>svg{color:var(--summary-tone)}
 @container inbox-summary (min-width:640px){.summary[data-channel-inbox-summary]{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+
+/* The queue controls cannot collapse under a long list. */
+.strip[data-channel-inbox-filters]{flex:0 0 auto!important;min-height:54px!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;overflow:hidden!important}
+.strip[data-channel-inbox-filters]>button{width:100%;max-width:100%;min-width:0!important;min-height:44px!important}
+.strip[data-channel-inbox-filters]>button>span{font-size:11px;overflow-wrap:anywhere}
