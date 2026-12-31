@@ -7,7 +7,7 @@ import {findEmployeeIdentity} from "./employee-job-title";
 export async function chatActorWithJobTitle(access:NonNullable<ReturnType<typeof chatAccess>>){
  const actor=access.actor;
  // Identidade visual solicitada somente para o tenant da PolarTech.
- const signatureCompany=access.companyId==="polartech-principal"?"PolarTech":undefined;
+ const signatureCompany=access.companyId==="polartech-principal"?"Polartech ❄️":undefined;
  try {
    const {state}=await loadAutonomousState(access.companyId);
    const identity=findEmployeeIdentity(state,access.companyId,actor.username);
