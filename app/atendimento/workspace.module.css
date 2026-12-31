@@ -2286,3 +2286,40 @@
  .workspace[data-workspace-area=CRM] .crmPipeline{grid-auto-columns:minmax(190px,85%)}
  .workspace[data-workspace-area=CRM] .crmPipeline .crmCardActions button{min-height:44px}
 }
+
+/* Assistente: áreas independentes mantêm os componentes montados e a configuração em revisão. */
+.workspace .automationViewBody[hidden],.workspace .assistantWorkbench [hidden]{display:none!important}
+.workspace .automationViewBody{min-width:0;max-width:100%}
+.workspace .assistantWorkbench{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;width:100%;max-width:100%}
+.workspace .assistantWorkbenchHeader{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-width:0}
+.workspace .assistantWorkbenchHeader>div{flex:1 1 260px;min-width:0}
+.workspace .assistantWorkbenchHeader h2{font-size:18px;line-height:1.3;margin:0 0 5px}
+.workspace .assistantWorkbenchHeader small{display:block;color:var(--muted);font-size:11px;line-height:1.35}
+.workspace .assistantWorkbenchHeader>button{min-height:40px;padding:7px 12px;max-width:100%;white-space:normal;background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:700;transition:none!important}
+.workspace .assistantSavedState{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px}
+.workspace .assistantSavedState span{padding:3px 7px;border:1px solid;border-radius:999px;background:#e2e8f0;color:#334155;font-weight:650;font-size:12px;line-height:1.35}
+.workspace .assistantSavedState span[data-mode=active]{background:#d1fae5;color:#065f46;border-color:#10b981}
+.workspace .assistantSavedState span[data-mode=paused]{background:#e2e8f0;color:#334155;border-color:#64748b}
+.workspace .assistantSavedState span[data-mode=pilot]{background:#fef3c7;color:#78350f;border-color:#d97706}
+.workspace .assistantWorkbenchNav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.workspace .assistantWorkbenchNav>button{min-width:0;min-height:40px;padding:5px 8px;font-size:12px;font-weight:650;line-height:1.3;white-space:normal;border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);transition:none!important}
+.workspace .assistantWorkbenchNav>button[aria-pressed=true]{background:#173b58!important;color:#ecfaff!important;border-color:#38bdf8!important;box-shadow:inset 0 -2px #38bdf8}
+.workspace .assistantWorkbenchPanel{min-width:0;max-width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.workspace .assistantWorkbenchPanel h3{margin:0;font-size:16px;line-height:1.4}
+.workspace .assistantWorkbench .panel{padding:12px!important;margin:0;min-width:0;max-width:100%}
+.workspace .assistantWorkbench p{font-size:12px;line-height:1.45;margin:4px 0}
+.workspace .assistantWorkbench .replyEditor{min-width:0;max-width:100%;width:100%;box-sizing:border-box;margin:8px 0;padding:10px 12px}
+.workspace .assistantWorkbench .replyEditor legend{max-width:100%;white-space:normal}
+.workspace .assistantWorkbench .replyEditor label{min-width:0;gap:4px}
+.workspace .assistantWorkbench .replyEditor input:not([type=checkbox]),.workspace .assistantWorkbench .replyEditor select,.workspace .assistantWorkbench .replyEditor textarea{min-width:0;max-width:100%;box-sizing:border-box}
+.workspace .assistantWorkbench .replyEditorRow{min-width:0;gap:7px;padding:7px;align-items:end}
+.workspace .assistantWorkbench .replyEditorRow>*{min-width:0;max-width:100%}
+.workspace .assistantWorkbench .replyEditorRow textarea{min-height:70px;resize:vertical}
+@media(max-width:760px){
+ .workspace .assistantWorkbenchNav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .workspace .assistantWorkbenchNav>button,.workspace .assistantWorkbenchHeader>button{min-height:44px}
+ .workspace .assistantWorkbenchHeader>button{width:100%}
+ .workspace .assistantWorkbench .replyEditorRow{display:grid;grid-template-columns:minmax(0,1fr)}
+ .workspace .assistantWorkbench .replyEditorRow>*{grid-column:auto}
+ .workspace .assistantWorkbench .replyEditorRow>button{min-height:44px}
+}
