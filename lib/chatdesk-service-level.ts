@@ -1,3 +1,4 @@
+import {isChatAttended} from "./chatdesk-next-action.ts";
 // Acordo de nível de serviço (SLA) e distribuição da fila da Central de Atendimento.
 // Referências de mercado: políticas de SLA por prioridade (Zendesk), entitlements/milestones
 // e roteamento por habilidade com menor carga (Salesforce Omni-Channel), atribuição automática
@@ -100,9 +101,9 @@ export function planQueueDistribution(chats: readonly ChatConversation[], nowMs:
   const agents = settings.agents.filter(agent => agent.sectors.length);
   if (!agents.length) return [];
   const load = new Map(agents.map(agent => [agent.username, 0]));
-  for (const chat of chats) if (chat.assignee && load.has(chat.assignee) && chat.stage !== "Concluído") load.set(chat.assignee, (load.get(chat.assignee) || 0) + 1);
+  for (const chat of chats) if (chat.assignee && load.has(chat.assignee) && chat.stage !== "Concluído" && !isChatAttended(chat)) load.set(chat.assignee, (load.get(chat.assignee) || 0) + 1);
   const pending = chats
-    .filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído")
+    .filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído" && !isChatAttended(chat))
     .map(chat => ({ chat, level: chatServiceLevel(chat, nowMs, settings, hours) }))
     .filter(entry => entry.level.state !== "sem pendência")
     .sort((a, b) => a.level.remainingMinutes - b.level.remainingMinutes || a.chat.phone.localeCompare(b.chat.phone));

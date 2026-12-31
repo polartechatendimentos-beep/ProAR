@@ -13,6 +13,11 @@ export function latestChatInbound(chat: ChatConversation) {
   return chat.queueActivity?.incoming || chat.messages.findLast(message => message.direction === "in");
 }
 
+/** A conclusão vale apenas até a próxima mensagem recebida, inclusive mídias. */
+export function isChatAttended(chat:ChatConversation) {
+  return Boolean(chat.queueAttended && chat.queueAttended.inboundId === (latestChatInbound(chat)?.id||""));
+}
+
 export function isChatManuallyAnswered(chat: ChatConversation) {
   const incoming = latestChatInbound(chat);
   return Boolean(incoming && chat.markedAsAnswered?.inboundId === incoming.id);
@@ -47,7 +52,7 @@ export function firstUnansweredChatMessage(messages: readonly ChatMessage[]): st
 export function unansweredChats(items: readonly ChatConversation[], nowMs: number) {
   if (!Number.isFinite(nowMs)) return [];
   return items.flatMap(chat => {
-    if (chat.stage === "Concluído" || chat.optOut) return [];
+    if (chat.stage === "Concluído" || chat.optOut || isChatAttended(chat)) return [];
     const projected = chat.queueActivity?.unansweredSince;
     const since = projected === undefined ? firstUnansweredChatMessage(chat.messages.slice(chatDismissalIndex(chat) + 1)) : projected;
     const at = since ? Date.parse(since) : NaN;

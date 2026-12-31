@@ -1,5 +1,5 @@
 "use client";
-import {Plus,Search} from "lucide-react";
+import {CheckCheck,Plus,Search} from "lucide-react";
 import type {ComponentPropsWithoutRef,Ref} from "react";
 import styles from "./channel-inbox-controls.module.css";
 
@@ -13,4 +13,8 @@ export function InboxQueueSearch({inputRef,className="",...props}:ComponentProps
 }
 export function InboxQuickFilters({filters,onSelect,ariaLabel,className=""}:{filters:readonly InboxFilter[];onSelect:(mode:InboxFilterKey)=>void;ariaLabel:string;className?:string}){
  return <div className={styles.strip+" "+className} data-channel-inbox-filters="" role="group" aria-label={ariaLabel}>{filters.map(filter=><button key={filter.key} type="button" data-filter-tone={filter.tone||"all"} aria-pressed={filter.pressed} onClick={()=>onSelect(filter.key)}><span>{filter.label}</span><strong>{filter.count}</strong></button>)}</div>;
+}
+
+export function InboxAttendedFilter({count,active,onToggle}:{count:number;active:boolean;onToggle:()=>void}){
+ return <button type="button" className={styles.attendedFilter} data-inbox-attended-filter aria-pressed={active} onClick={onToggle}><CheckCheck size={15} aria-hidden="true"/> Atendidos <strong>{count}</strong>{active&&<span> · Voltar à fila</span>}</button>;
 }

@@ -5,7 +5,7 @@ const ignored = new Set(["createdAt","updatedAt","password","employeePasswordHas
 const labelMap: Record<string,string> = {
   name:"Nome", status:"Situação", client:"Cliente", phone:"Telefone", email:"E-mail", address:"Endereço",
   value:"Valor", cost:"Custo", category:"Categoria", description:"Descrição", stockCurrent:"Estoque atual",
-  stockMin:"Estoque mínimo", stockMax:"Estoque máximo", stockLocation:"Localização", employeeRole:"Cargo",
+  stockMin:"Estoque mínimo", stockMax:"Estoque máximo", stockLocation:"Localização", employeeRole:"Perfil de acesso", employeeJobTitle:"Cargo / Função",
   accessProfile:"Perfil de acesso", discount:"Desconto", discountPercent:"Desconto (%)", date:"Data",
   tech:"Técnico", service:"Serviço", unit:"Unidade", sector:"Setor", room:"Ambiente",
 };

@@ -7,7 +7,7 @@ const companyId="audit-3-fixture",date=new Date().toLocaleDateString("en-CA",{ti
 const example={client:"Prefeitura fictícia",unit:"UBS FICTÍCIA",customerHistoryGroup:"1",service:"Manutenção fictícia",tech:"Técnico fictício",date,time:"13:00",address:"Rua Fictícia 50",status:"Agendada",equipmentIds:[],checkInAt:"",fieldVersion:0,diagnosis:"",executedService:"",mobileChecklist:{},evidence:{before:false,after:false,signature:false}};
 const orders=[{...example,id:"#OS-TESTE-1"},{...example,id:"#OS-TESTE-2",unit:"GABINETE FICTÍCIO",time:"09:00"},{...example,id:"#OS-TESTE-3",customerHistoryGroup:"2",unit:"UNIDADE NÃO VINCULADA",time:"10:00"}];
 const auth={authenticated:true,companyId,username:"fixture",displayName:"Operador fictício",role:"Administrador",permissions:["*"]};
-const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
+const queue={companyId,actor:{username:"fixture",displayName:"Operador fictício",role:"Administrador",jobTitle:"Supervisor técnico",sectors:["Geral"],writeSectors:["Geral"],canWrite:true,admin:true},items:[],hasMore:false,nextOffset:0,history:[],settings:{companyId,revision:1,botEnabled:false,companyName:"EMPRESA FICTÍCIA",greeting:"",quickReplies:[],flows:[{id:"fixture-flow",name:"Fluxo fictício",enabled:true,keywords:["teste"],matchMode:"any",sector:"Todos",response:"Resposta fictícia",targetSector:"Geral",targetStage:"Aguardando cliente",addTags:[]}]}};
 const fixtureChat={companyId,channelId:"2",phone:"5511999990001",name:"CLIENTE FICTÍCIO",sector:"Geral",stage:"Em atendimento",assignee:"",revision:1,botPaused:true,optOut:false,requests:[],messages:[{id:"in-previous",direction:"in",text:"Dia anterior fictício",at:new Date(Date.now()-86400000).toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}},{id:"in-fictitious",direction:"in",text:"Mensagem fictícia sem envio",at:new Date().toISOString(),status:"accepted",origin:{accountNumber:"5511912345670",channel:"2",instance:"fixture"}}],updatedAt:new Date().toISOString()};
 const mobile={connected:true,stateFound:true,mode:"operational",user:{displayName:"Operador fictício",role:"Administrador",scope:companyId+":fixture",manager:true,canEdit:false,canApprove:false,linkedEmployee:false},orders,summary:{today:3,inProgress:0,pending:3},lastReadAt:new Date().toISOString(),notice:"Fixture local",offlineAccessUntil:Date.now()+3600000};
 const browser=await chromium.launch({headless:true});
@@ -16,6 +16,7 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
  let groupAsk=0, crmAsk=0, principalFixture=false;
+ let attendedRequested=0, fixtureAttended=false;
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
@@ -24,6 +25,10 @@ try{
   if(!url.pathname.startsWith("/api/"))return route.continue();
   if(url.pathname==="/api/auth"&&req.method()==="DELETE"){lockRequested++;fixtureAuthLocked=true;return route.fulfill({json:{authenticated:false}});}
   if(url.pathname==="/api/auth"&&req.method()==="POST"){fixtureLoginRequests.push(req.postDataJSON());return route.fulfill({status:401,json:{error:"Credencial fictícia recusada."}});}
+  if(url.pathname==="/api/whatsapp/channels/2"&&req.method()==="POST"){
+   const payload=req.postDataJSON();
+   if(["markAttended","reopenAttended"].includes(payload.action)&&payload.phone===fixtureChat.phone&&payload.inboundId==="in-fictitious"){attendedRequested++;fixtureAttended=payload.action==="markAttended";return route.fulfill({json:{saved:true}});}
+  }
   if(req.method()!=="GET")return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
@@ -39,8 +44,9 @@ try{
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
    if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
-   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
-   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   const projected=fixtureAttended?{...fixtureChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:fixtureChat;
+   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:projected,canReply:true,canManage:true,canMarkAnswered:!fixtureAttended}});
+   return route.fulfill({json:{items:[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -98,6 +104,8 @@ try{
   console.log("AUDIT_MOBILE_UNIT_HISTORY_PASS");
   await page.setViewportSize({width:1366,height:900});
   await page.goto(base+"/atendimento");
+  await page.getByText("Supervisor técnico",{exact:true}).waitFor({state:"visible"});
+  console.log("AUDIT_ATTENDANCE_JOB_TITLE_PASS");
   const empty=page.getByText("Sua fila está organizada",{exact:true});await empty.waitFor({timeout:15000});await readable(empty);
   const setup=page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:"Configurar WhatsApp"});await readable(setup);
   await page.getByRole("button",{name:"Ações no sistema",exact:true}).click();
@@ -183,6 +191,16 @@ try{
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
   await composer.fill("");
   console.log("AUDIT_ATTENDANCE_DRAWER_PASS");
+  // Apenas comandos sintéticos de fila, nenhum envio.
+  await page.getByRole("button",{name:"Marcar como atendido",exact:true}).click();
+  await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).waitFor({state:"hidden"});
+  const attended=extraQueue.locator("[data-inbox-attended-filter]");
+  await attended.click();
+  await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).click();
+  await page.getByRole("button",{name:"Reabrir atendimento",exact:true}).click();
+  await page.getByRole("button",{name:"Marcar como atendido",exact:true}).waitFor({state:"visible"});
+  assert.equal(attendedRequested,2);assert.equal(await attended.getAttribute("aria-pressed"),"false");
+  console.log("AUDIT_ATTENDED_QUEUE_PASS");
   const quick=page.getByRole("group",{name:"Filtros rápidos deste número"});
   await quick.getByRole("button",{name:/^Minhas/}).click();
   assert.equal(await quick.getByRole("button",{name:/^Minhas/}).getAttribute("aria-pressed"),"true");

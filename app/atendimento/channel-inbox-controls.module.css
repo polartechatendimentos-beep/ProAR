@@ -13,3 +13,8 @@
 .strip[data-channel-inbox-filters]>button strong{font-size:11px!important;font-variant-numeric:tabular-nums}
 .strip[data-channel-inbox-filters]>button[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px}
 @media(max-width:760px){.title[data-channel-inbox-title]>button,.strip[data-channel-inbox-filters]>button{min-height:44px!important}}
+
+.attendedFilter[data-inbox-attended-filter]{display:flex!important;align-items:center;justify-content:center;gap:5px;width:100%;box-sizing:border-box;min-height:32px;padding:4px 8px;border-radius:7px;border:1px solid #15986e!important;color:var(--ink)!important;background:color-mix(in srgb,#10b981 12%,var(--surface))!important;font-size:12px;font-weight:650}
+.attendedFilter[data-inbox-attended-filter][aria-pressed=true]{outline:2px solid #10b981;outline-offset:-2px}
+.attendedFilter[data-inbox-attended-filter]>strong{font-variant-numeric:tabular-nums}
+@media(max-width:760px){.attendedFilter[data-inbox-attended-filter]{min-height:44px!important}}

@@ -1,7 +1,8 @@
+import {isChatAttended} from "./chatdesk-next-action.ts";
 import type { ChatConversation } from "./chatdesk-local";
 
 export const workFilters = {
-  all: "Todas as situações", unread: "Não lidas", pinned: "Fixadas",
+  all: "Todas as situações", attended:"Atendidos", unread: "Não lidas", pinned: "Fixadas",
   unassigned: "Sem responsável",
   overdue: "Retorno vencido",
   sla: "SLA fora do prazo",
@@ -20,6 +21,8 @@ export function overdueReturn(chat: ChatConversation, now: number) {
 }
 
 export function matchesWorkFilter(chat: ChatConversation, filter: WorkFilter, now: number, deliveryIssue: boolean, slaBreached = false, unread=false) {
+  if(filter==="attended")return isChatAttended(chat);
+  if(isChatAttended(chat)&&filter!=="overdue")return false;
   switch (filter) {
     case "unread": return unread;
     case "pinned": return Boolean(chat.pinnedAt);

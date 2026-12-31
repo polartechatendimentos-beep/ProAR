@@ -1,3 +1,4 @@
+import {isChatAttended} from "./chatdesk-next-action.ts";
 import {chatQueuePriority,type ChatConversation} from './chatdesk-local.ts';
 /** Counts only the already authorized, loaded queue. Never implies the entire tenant history. */
 /** The same human-response rule powers the overview, waiting filter and queue CTA.
@@ -14,7 +15,7 @@ export function humanWaitingChats(items: readonly ChatConversation[], nowMs:numb
 export function chatdeskSummary(items:ChatConversation[],nowMs:number){
  const day=(value:number)=>new Date(value).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'});
  const today=day(nowMs);
- return {waiting:humanWaitingChats(items,nowMs).length,unassigned:items.filter(item=>item.stage!=='Concluído'&&!item.assignee?.trim()).length,today:items.filter(item=>Number.isFinite(Date.parse(item.updatedAt))&&day(Date.parse(item.updatedAt))===today).length};
+ return {waiting:humanWaitingChats(items,nowMs).length,unassigned:items.filter(item=>item.stage!=='Concluído'&&!isChatAttended(item)&&!item.assignee?.trim()).length,today:items.filter(item=>Number.isFinite(Date.parse(item.updatedAt))&&day(Date.parse(item.updatedAt))===today).length};
 }
 
 export type ChatdeskQueueSnapshot = ReturnType<typeof chatdeskSummary> & {total:number;complete:boolean};

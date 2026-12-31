@@ -152,6 +152,14 @@ try{
   const staff=page.getByRole("row").filter({hasText:"TÉCNICO FICTÍCIO"});
   assert.equal(await staff.locator(".workflow-status").getAttribute("data-proar-tone"),"amber");
   await staff.getByRole("button",{name:"Editar ficha",exact:true}).click();
+  const job=page.getByPlaceholder("Ex.: Técnico de Campo, Gerente comercial",{exact:true});
+  assert.equal(await job.inputValue(),"Técnico de Campo");
+  await job.fill("Supervisor técnico");
+  await page.getByRole("button",{name:"Permissões de Acesso",exact:true}).click();
+  await page.locator(".role-pills").getByRole("button",{name:"Administrador",exact:true}).click();
+  await page.getByRole("button",{name:"Dados Gerais",exact:true}).click();
+  assert.equal(await job.inputValue(),"Supervisor técnico","O perfil não pode sobrescrever o cargo");
+  console.log("AUDIT_EMPLOYEE_JOB_TITLE_PASS");
   await page.getByRole("button",{name:"Assinatura padrão",exact:true}).click();
   await readable(".employee-signature h3");await readable(".employee-signature p");
   console.log("AUDIT_EMPLOYEE_SIGNATURE_PASS");
