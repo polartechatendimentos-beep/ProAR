@@ -159,6 +159,18 @@ try{
   await readable(page.getByText("AÇÕES REAIS NO PROAR",{exact:true}));
   const op=page.getByRole("region",{name:"Assistente operacional do sistema",exact:true});
   const opNav=op.getByRole("navigation",{name:"Áreas do assistente operacional",exact:true});
+  await opNav.getByRole("button",{name:"Início",exact:true}).click();
+  const actionSearch=op.getByRole("searchbox",{name:"Buscar ação no sistema"});
+  await actionSearch.fill("reagendar");
+  const rescheduleShortcut=op.getByRole("button",{name:/Reagendar OS existente/});
+  await rescheduleShortcut.click();
+  assert.equal(await op.getByLabel("O que deseja fazer?",{exact:true}).inputValue(),"reschedule","Atalho só deve preparar o formulário, sem executar operação");
+  assert.equal(operationalPreviews.length,0);
+  await opNav.getByRole("button",{name:"Início",exact:true}).click();
+  await actionSearch.fill("termo inexistente");
+  await op.getByText("Nenhuma ação encontrada. Tente outro termo.",{exact:true}).waitFor();
+  await actionSearch.fill("");
+  console.log("AUDIT_OPERATION_SHORTCUTS_PASS");
   await opNav.getByRole("button",{name:"Consulta comercial",exact:true}).click();
   await readable(op.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
   await opNav.getByRole("button",{name:"Consultar sistema",exact:true}).click();
@@ -172,7 +184,7 @@ try{
   await opForm.getByLabel("Data",{exact:true}).fill("05/01/2027");
   await opForm.getByLabel("Horário de Brasília",{exact:true}).fill("09:00");
   await opForm.getByLabel("Serviço",{exact:true}).fill("Higienização fictícia");
-  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+  for(const [width,height] of [[1366,900],[1280,720],[430,932],[390,844],[320,720]]){
     await page.setViewportSize({width,height});
     assert.ok(await opForm.isVisible());
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -225,6 +237,27 @@ try{
   await companies.getByLabel("Fonte da informação",{exact:true}).fill("Fonte fictícia informada");
   await companies.getByRole("button",{name:"Adicionar",exact:true}).click();
   await companies.getByRole("rowheader",{name:/EMPRESA NOVA FICTÍCIA/}).waitFor();
+  for(const [width,height] of [[430,932],[390,844],[320,720]]){
+    await page.setViewportSize({width,height});
+    const row=companies.getByRole("row").filter({has:companies.getByRole("rowheader",{name:/EMPRESA NOVA FICTÍCIA/})});
+    const details=row.getByRole("button",{name:"Detalhes de EMPRESA NOVA FICTÍCIA",exact:true});
+    await details.waitFor();
+    assert.equal(await details.getAttribute("aria-expanded"),"false");
+    assert.equal(await row.getByRole("combobox",{name:"Qualificação de EMPRESA NOVA FICTÍCIA",exact:true}).count(),0);
+    await details.click();
+    await row.getByRole("combobox",{name:"Qualificação de EMPRESA NOVA FICTÍCIA",exact:true}).waitFor();
+    await details.click();
+    assert.ok(await row.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  const cadenceTab=page.getByRole("tab",{name:"Cadências",exact:true});
+  await cadenceTab.click();
+  const cadencePanel=page.getByRole("tabpanel",{name:"Cadências",exact:true});
+  await cadencePanel.getByRole("button",{name:"Atualizar lista",exact:true}).waitFor();
+  assert.equal(await companies.isVisible(),false);
+  await page.getByRole("tab",{name:"Empresas",exact:true}).click();
+  await companies.getByRole("rowheader",{name:/EMPRESA NOVA FICTÍCIA/}).waitFor();
+  console.log("AUDIT_PROSPECT_COMPACT_ROWS_PASS");
   await companies.getByRole("button",{name:"Revisar abordagem",exact:true}).click();
   const approach=page.getByRole("tabpanel",{name:"Abordagem",exact:true});
   await approach.getByLabel("Mensagem da abordagem",{exact:true}).fill("Modelo fictício para revisão, não enviar.");
@@ -561,11 +594,22 @@ try{
   await page.getByRole("button",{name:"Atualizar funil",exact:true}).click();
   const crmBoard=page.getByLabel("Oportunidades por etapa",{exact:true});
   await crmBoard.waitFor();
-  for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
+  for(const [width,height] of [[1366,900],[1280,720],[430,932],[390,844],[320,720]]){
     await page.setViewportSize({width,height});
     assert.equal(await crmBoard.locator(":scope > section").count(),3);
     assert.equal(await crmBoard.locator("article").count(),3);
-    assert.ok(await crmBoard.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1&&Array.from(el.children).every(c=>c.getBoundingClientRect().y===el.children[0].getBoundingClientRect().y)));
+    assert.ok(await crmBoard.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+    assert.equal(await crmBoard.evaluate(el=>Array.from(el.children).every(c=>c.getBoundingClientRect().y===el.children[0].getBoundingClientRect().y)),width>760);
+    const switcher=page.getByRole("navigation",{name:"Visualização do funil",exact:true});
+    await switcher.getByRole("button",{name:"Quadro",exact:true}).click();
+    assert.ok(await crmBoard.evaluate(el=>Array.from(el.children).every(c=>c.getBoundingClientRect().y===el.children[0].getBoundingClientRect().y)));
+    await switcher.getByRole("button",{name:"Lista",exact:true}).click();
+    assert.ok(await crmBoard.evaluate(el=>el.children[1].getBoundingClientRect().y>el.children[0].getBoundingClientRect().y));
+    const card=crmBoard.locator("article").first();
+    const details=card.getByText("Detalhes e ações",{exact:true});
+    await details.click();assert.equal(await card.locator("details").first().getAttribute("open"),"");
+    await details.click();
+    await switcher.getByRole("button",{name:"Automático",exact:true}).click();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
   await page.setViewportSize({width:1366,height:900});
