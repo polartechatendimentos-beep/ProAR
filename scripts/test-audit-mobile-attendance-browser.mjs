@@ -844,7 +844,7 @@ try{
   await adminMenu.click();
   await nav.waitFor();
   const mobileAdminBounds=await nav.boundingBox();
-  assert.ok(mobileAdminBounds.x>=0&&mobileAdminBounds.y>=0&&mobileAdminBounds.x+mobileAdminBounds.width<=390&&mobileAdminBounds.y+mobileAdminBounds.height<=844);
+  assert.ok(mobileAdminBounds.x>=0&&mobileAdminBounds.y>=0&&mobileAdminBounds.x+mobileAdminBounds.width<=390&&mobileAdminBounds.y+mobileAdminBounds.height<=844,`Submenu Administração deve ficar no viewport: ${JSON.stringify(mobileAdminBounds)}`);
   await adminMenu.press("Escape");
   await nav.waitFor({state:"hidden"});
   await page.getByRole("button",{name:"Fechar menu",exact:true}).click();assert.equal(await mobileMenuToggle.getAttribute("aria-expanded"),"false");
