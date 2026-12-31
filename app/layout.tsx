@@ -25,6 +25,7 @@ import "./audit-detail-corrections.css";
 import {SystemAppearance} from "@/components/SystemAppearance";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 import { GlobalProarAssistant } from "@/components/GlobalProarAssistant";
+import { SessionLockListener } from "@/components/SessionLockButton";
 import { ProarQuickGuide } from "@/components/ProarQuickGuide";
 
 const geistSans = Inter({
@@ -60,6 +61,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <SessionLockListener/>
         {children}
         <Suspense fallback={null}>
           <ProarQuickGuide />

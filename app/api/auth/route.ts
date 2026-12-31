@@ -5,7 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
 import { employeeStateKeys, tenantEmployeeCandidate } from "../../../lib/tenant-employee-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, createSessionForUser, readSession } from "../../../lib/proar-auth";
+import { authenticate, createSessionForUser, readSession, sessionCookieLifetime } from "../../../lib/proar-auth";
 import { databaseFetch, supabaseConfigured, supabaseRest } from "../../../lib/supabase-rest";
 import { hashPassword, verifyPassword } from "../../../lib/password";
 import { tenantSlugFromHost } from "../../../lib/tenant-host";
@@ -117,6 +117,11 @@ async function handlePostAuth(request: NextRequest) {
   const username = authString(body, "username");
   const password = authString(body, "password", 1024);
   const tenant = authString(body, "tenant", 80);
+  const remember = body.remember === true;
+  const sessionCookie = (response: NextResponse, token: string) => {
+    response.cookies.set(COOKIE_NAME, token, { httpOnly:true, secure:true, sameSite:"lax", path:"/", ...(body.remember === false ? {} : {maxAge:sessionCookieLifetime(token)}) });
+    return response;
+  };
   const hostTenant = tenantSlugFromHost(request.headers.get("host"));
   const resolvedTenant = hostTenant || String(tenant || "").trim().toLowerCase();
   if (resolvedTenant && supabaseConfigured()) {
@@ -149,8 +154,7 @@ async function handlePostAuth(request: NextRequest) {
     // O login é aceito sem diferenciar maiúsculas; a sessão e a auditoria usam sempre a forma normalizada.
     const claims = { username: String(username).trim().toLocaleLowerCase("pt-BR"), displayName: "Tiago Viana", role: "Administrador", permissions: ["*"], companyId, companySlug, entitledModules };
     const response = NextResponse.json({ authenticated: true, ...claims });
-    response.cookies.set(COOKIE_NAME, createSessionForUser(claims), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
-    return response;
+    return sessionCookie(response, createSessionForUser(claims, remember ? (isConfiguredTiago ? "tiago" : "manager") : undefined));
   }
   // Usuários administrativos/legados continuam válidos também no domínio oficial.
   // O tenant só é usado como fallback quando não houver usuário existente.
@@ -169,14 +173,13 @@ async function handlePostAuth(request: NextRequest) {
       } : {}),
     };
     const response = NextResponse.json({ authenticated: true, ...claims });
-    response.cookies.set(COOKIE_NAME, createSessionForUser(claims), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 });
-    return response;
+    return sessionCookie(response, createSessionForUser(claims, remember && primaryTenant ? "static" : undefined));
   }
 
   const legacyEmployee = await authenticateLegacyEmployee(String(username), String(password),resolvedTenant);
   if (legacyEmployee) {
     if ("denied" in legacyEmployee) return NextResponse.json({ error: legacyEmployee.reason }, { status: "status" in legacyEmployee ? legacyEmployee.status : 403 });
-    const response = NextResponse.json({ authenticated: true, ...legacyEmployee }); response.cookies.set(COOKIE_NAME, createSessionForUser(legacyEmployee), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 }); return response;
+    const response = NextResponse.json({ authenticated: true, ...legacyEmployee }); return sessionCookie(response, createSessionForUser(legacyEmployee));
   }
 
   if (resolvedTenant && supabaseConfigured()) {
@@ -199,7 +202,7 @@ async function handlePostAuth(request: NextRequest) {
         const entitledModules = contractedModules(String(company.id),String(company.slug),company.plan_code);
         const claims = { username: user.username, displayName: user.display_name, role: user.role, permissions, companyId: company.id, companySlug: company.slug, trialExpiresAt: company.trial_expires_at, entitledModules };
         const response = NextResponse.json({ authenticated: true, ...claims, mustChangePassword: user.must_change_password, company: { id: company.id, slug: company.slug, tradeName: company.trade_name, modules: entitledModules } });
-        response.cookies.set(COOKIE_NAME, createSessionForUser(claims), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12 }); return response;
+        return sessionCookie(response, createSessionForUser(claims));
       }
     }
   }

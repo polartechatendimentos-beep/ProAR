@@ -16,16 +16,19 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
  let groupAsk=0, crmAsk=0, principalFixture=false;
+ let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
   if(!url.pathname.startsWith("/api/"))return route.continue();
+  if(url.pathname==="/api/auth"&&req.method()==="DELETE"){lockRequested++;fixtureAuthLocked=true;return route.fulfill({json:{authenticated:false}});}
+  if(url.pathname==="/api/auth"&&req.method()==="POST"){fixtureLoginRequests.push(req.postDataJSON());return route.fulfill({status:401,json:{error:"Credencial fictícia recusada."}});}
   if(req.method()!=="GET")return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
-  if(url.pathname==="/api/auth")return route.fulfill({json:auth});
+  if(url.pathname==="/api/auth")return fixtureAuthLocked?route.fulfill({status:401,json:{authenticated:false}}):route.fulfill({json:auth});
   if(url.pathname==="/api/atendimento"){
    if(url.searchParams.get("phone")===principalChat.phone&&principalFixture)return route.fulfill({json:{chat:principalChat}});
    return route.fulfill({json:principalFixture?{...queue,items:[principalChat]}:queue});
@@ -309,6 +312,25 @@ try{
   await page.getByText("Geral fictício",{exact:true}).waitFor();
   assert.match(await page.getByRole("region",{name:"Fila do WhatsApp — todas as datas"}).innerText(),/9\s+aguardando resposta humana.*23\s+conversas consultadas/s);
   console.log("AUDIT_PENDING_SCOPE_PASS");
+  // Cadeado e troca de operador: todas as solicitações são interceptadas.
+  await page.goto(base+"/atendimento");
+  const lock=page.getByRole("button",{name:"Bloquear sistema ou trocar usuário",exact:true});
+  await lock.waitFor({state:"visible"});
+  const lockBounds=await lock.boundingBox();assert.ok(lockBounds.width<=36&&lockBounds.height<=36,"Cadeado compacto no desktop");
+  await lock.click();
+  await page.getByRole("heading",{name:"Acessar o ProAR"}).waitFor({state:"visible"});
+  assert.equal(lockRequested,1);
+  const remember=page.getByRole("checkbox",{name:"Lembrar de mim neste dispositivo"});
+  await page.getByPlaceholder("Digite seu e-mail ou usuário").fill("fixture");
+  await page.getByPlaceholder("Digite sua senha").fill("fixture-not-real");
+  await remember.uncheck();
+  await page.getByRole("button",{name:"Entrar no sistema"}).click();
+  await page.getByRole("alert").filter({hasText:"Credencial fictícia recusada."}).waitFor();
+  assert.equal(fixtureLoginRequests.at(-1).remember,false);
+  await remember.check();
+  await Promise.all([page.waitForResponse(res=>res.url().endsWith("/api/auth")&&res.request().method()==="POST"),page.getByRole("button",{name:"Entrar no sistema"}).click()]);
+  assert.equal(fixtureLoginRequests.at(-1).remember,true);
+  console.log("AUDIT_SESSION_LOCK_REMEMBER_PASS");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-mobile-attendance-failure.png"});console.error("AUDIT_MOBILE_ATTENDANCE_FAILURE",(await page.locator("body").innerText()).slice(0,2300));throw error;}
  await context.close();
 }finally{await browser.close();}
