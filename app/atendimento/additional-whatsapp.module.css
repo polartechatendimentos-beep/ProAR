@@ -489,3 +489,8 @@
  .root .thread .composer[data-mode=note]>[role=group]{grid-column:1/-1;justify-content:flex-start}
  .root .thread .composer[data-mode=note]>[role=group]>button>span{display:inline}
 }
+
+@media(max-width:760px){
+ .root[data-compact=true] .channel>.footnote{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden!important;white-space:nowrap!important;margin:0!important;padding:0!important}
+ .root[data-compact=true] .channel[data-conversation-open=true]>.footnote{display:none!important}
+}
