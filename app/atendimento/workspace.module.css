@@ -2389,3 +2389,27 @@
 .workspace .conversationLearning label{min-width:0;line-height:1.35}
 .workspace .conversationLearning :is(input,textarea,select){max-width:100%;min-width:0;box-sizing:border-box}
 .workspace .conversationLearning p{overflow-wrap:anywhere}
+
+/* O antigo align-items:start pertencia ao grid de canais. Ao migrar para flex
+   em coluna, passou a fazer os painéis encolherem conforme o conteúdo.
+   Esticar toda a cadeia horizontal sem alterar o fluxo vertical/rolagem. */
+.workspace[data-proar-inbox-focus=true] .content.clearWorkspace{align-items:stretch;min-width:0}
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false],
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false]>.operationalPane{
+ align-items:stretch;align-self:stretch;width:100%;max-width:100%;min-width:0;box-sizing:border-box
+}
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false] .operationalPane>.desk,
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false] .operationalPane>[data-compact]{
+ align-self:stretch;width:100%;max-width:100%;min-width:0;box-sizing:border-box
+}
+/* Não herdar texto branco em fundos ciano das ações de atualização. */
+.workspace.workspace [data-ia-readiness-refresh]:not(:disabled){
+ background:#38bdf8!important;background-image:none!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:700;transition:none!important
+}
+.workspace .iaReadinessBadge{
+ justify-self:start;max-width:100%;border-radius:6px;padding:3px 7px;font-size:12px;line-height:1.35;background:#e2e8f0!important;color:#334155!important;transition:none!important
+}
+.workspace .iaReadinessBadge[data-readiness-state=conflict]{background:#ffe4e6!important;color:#9f1239!important}
+.workspace .iaReadinessBadge[data-readiness-state=assisted]{background:#e0f2fe!important;color:#075985!important}
+.workspace .iaReadinessBadge[data-readiness-state=pilot]{background:#fef3c7!important;color:#78350f!important}
+.workspace .iaReadinessBadge[data-readiness-state=enabled]{background:#ede9fe!important;color:#5b21b6!important}
