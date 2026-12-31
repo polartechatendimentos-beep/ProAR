@@ -2542,3 +2542,10 @@
 }
 
 @media(max-width:700px){.workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel{max-height:38dvh!important;overflow:auto!important;overscroll-behavior:contain}}
+
+.workspace .mobileAdminClose{display:none!important}
+@media(max-width:700px){
+ .workspace.workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel{position:fixed!important;inset-block-start:auto!important;inset-block-end:max(8px,env(safe-area-inset-bottom))!important;inset-inline-start:8px!important;inset-inline-end:auto!important;inline-size:calc(min(285px,88vw) - 16px)!important;max-inline-size:calc(100vw - 16px)!important;max-height:min(42dvh,calc(100dvh - 16px))!important;max-block-size:min(42dvh,calc(100dvh - 16px))!important;box-sizing:border-box;z-index:1200!important;overflow:auto!important}
+ .workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel>strong{padding-inline-end:45px;min-height:36px}
+ .workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel>.mobileAdminClose{display:grid!important;place-items:center!important;position:absolute;inset-block-start:3px;inset-inline-end:3px;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;font-size:20px!important}
+}
