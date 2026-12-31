@@ -177,3 +177,47 @@
 .root .savedResearch>summary.portfolioSummary>svg{flex:none}
 .root .savedResearch>summary.portfolioSummary>b{flex:1;min-width:0;overflow-wrap:anywhere}
 .root .savedResearch>summary.portfolioSummary>span{flex:none;margin:0;white-space:nowrap}
+
+/* Pesquisa atual e próximo passo continuam disponíveis durante todo o trabalho. */
+.root{gap:7px!important}
+.root .hero{padding:7px 10px!important;gap:8px}
+.root .heroIcon{width:36px;height:36px;border-radius:8px}
+.root .heroIcon svg{width:23px;height:23px}
+.root .hero h2{font-size:18px!important;margin:0!important}
+.root .hero p{font-size:12px;line-height:1.35}
+.root .hero small{font-size:10px}
+.root .metrics{gap:5px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.root .metrics article{padding:6px!important;border-radius:8px;gap:5px;min-width:0}
+.root .metrics article>svg{width:17px;height:17px}
+.root .metrics strong{font-size:16px;line-height:1.2}
+.root .metrics small{font-size:10px;line-height:1.25}
+.root .draftBar{display:grid;gap:5px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--surface);min-width:0}
+.root .draftHeading{display:flex;align-items:center;gap:7px;flex-wrap:wrap;line-height:1.3}
+.root .draftHeading strong{font-size:13px;color:var(--ink)}
+.root .draftHeading small{font-weight:700;font-size:11px;border-radius:6px;padding:3px 6px;color:var(--ink);background:var(--surface-soft);border:1px solid var(--line)}
+.root .draftHeading small[data-dirty=true]{background:#fff0ce;color:#754900;border-color:#c69a36}
+:global([data-proar-appearance=dark]) .root .draftHeading small[data-dirty=true]{background:#513c13;color:#ffe3a0;border-color:#94722a}
+.root .draftFields{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,1.4fr);gap:7px;align-items:end;min-width:0}
+.root .draftFields>label{min-width:0}
+.root .draftFields .actions{margin:0;gap:5px;min-width:0;justify-content:flex-start}
+.root .draftFields .actions button{min-height:36px;padding:5px 8px;white-space:normal;font-size:12px;line-height:1.25}
+.root :is(.draftNotice,.stageFeedback){margin:0;min-width:0;font-size:12px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere;border-inline-start:3px solid #38bdf8;padding:5px 8px;background:var(--surface-soft);border-radius:5px}
+.root .manualLead{margin:5px 0;padding:5px 8px;border:1px solid var(--line);border-radius:8px}
+.root .manualLead>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:650;min-height:30px;color:var(--ink)}
+.root .manualLead>summary::before{content:"▸"}
+.root .manualLead[open]>summary::before{content:"▾"}
+.root .manualLead .leadForm{margin:7px 0}
+.root .triageHeader{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.root .triageHeader>small{flex:1 1 100%}
+.root .triageHeader>button{margin-inline-start:auto;min-height:34px}
+.root .triageGrid{gap:5px}
+.root .triageGrid button{padding:6px!important}
+@media(max-width:760px){
+ .root .hero{flex-wrap:nowrap;min-width:0}
+ .root .hero>div:nth-child(2){min-width:0}
+ .root .hero .flag{white-space:normal;text-align:center;max-width:90px}
+ .root .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .root .draftFields{grid-template-columns:minmax(0,1fr)}
+ .root .draftFields .actions button,.root .manualLead>summary,.root .triageHeader>button{min-height:44px}
+ .root .draftFields .actions button{flex:1 1 125px}
+}
