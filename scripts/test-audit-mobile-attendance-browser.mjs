@@ -15,7 +15,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false, largeQueue=false, mailConnected=false;
+ let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false;
  const readOnlyMutations=[];
  const operationalPreviews=[];
  const operationalContext={records:[],customers:[{id:"CLI-FICTICIO",name:"CLIENTE FICTÍCIO",phone:"11912345678",address:"Rua Fictícia 100"}],orders:[],technicians:[{id:"TEC-FICTICIO",name:"TÉCNICO FICTÍCIO"}],modules:[],capabilities:{customer:true,schedule:true,reschedule:true,confirmation:false}};
@@ -88,7 +88,7 @@ try{
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:url.searchParams.get("source")==="Site"?crmCards:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{companyId,reportAllowed:false,items:crmVisualFixture?crmCards:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -446,6 +446,8 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
+  crmVisualFixture=true;
+  await page.getByRole("button",{name:"Atualizar funil",exact:true}).click();
   const crmBoard=page.getByLabel("Oportunidades por etapa",{exact:true});
   await crmBoard.waitFor();
   for(const [width,height] of [[1366,900],[1280,720],[390,844]]){
