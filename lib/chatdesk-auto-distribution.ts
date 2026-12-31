@@ -1,3 +1,4 @@
+import {isChatAttended} from "./chatdesk-next-action.ts";
 import type { BusinessDay, ChatActor, ChatConversation, ChatSector } from "./chatdesk-local.ts";
 import { planQueueDistribution, type QueueAssignment, type ServiceLevelSettings } from "./chatdesk-service-level.ts";
 
@@ -9,7 +10,7 @@ export const automationActor: ChatActor = { username: "distribuicao.automatica",
 /** Conversas que já saíram do robô (ou sem robô), sem responsável e aguardando a empresa. */
 export function autoDistributionPlan(chats: readonly ChatConversation[], nowMs: number, settings: ServiceLevelSettings | undefined, botEnabled: boolean, hours?: readonly BusinessDay[], limit = 10): QueueAssignment[] {
   if (!settings?.autoDistribute) return [];
-  const eligible = chats.filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído" && (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt)));
+  const eligible = chats.filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído" && !isChatAttended(chat) && (!botEnabled || chat.botPaused || Boolean(chat.assistantHandoffAt)));
   return planQueueDistribution(eligible, nowMs, settings, hours).slice(0, limit);
 }
 
@@ -19,7 +20,7 @@ export function autoClosePlan(chats: readonly ChatConversation[], nowMs: number,
   if (!(days > 0)) return [];
   const cutoff = nowMs - days * 86_400_000;
   return chats.filter(chat => {
-    if (chat.stage === "Concluído" || chat.optOut) return false;
+    if (chat.stage === "Concluído" || chat.optOut || isChatAttended(chat)) return false;
     if (chat.followUpTask?.status === "Pendente") return false;
     const last = chat.messages.at(-1);
     if (!last || last.direction !== "out") return false;

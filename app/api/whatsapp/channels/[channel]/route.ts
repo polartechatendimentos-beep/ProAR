@@ -92,7 +92,7 @@ export async function POST(request:NextRequest,context:Context){
       if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
       return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
     }
-    if(["claim","transfer","stage","note","markAnswered","pinChat","unpinChat","readChat","unreadChat","bot"].includes(body.action)){
+    if(["claim","transfer","stage","note","markAnswered","markAttended","reopenAttended","pinChat","unpinChat","readChat","unreadChat","bot"].includes(body.action)){
       if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
       let releaseOrigin:Awaited<ReturnType<typeof verifiedWhatsAppOrigin>>|undefined;
       if(body.action==="bot"&&body.paused===false){

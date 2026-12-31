@@ -6,7 +6,7 @@ import type { MarketingConsentEvent } from "./chatdesk-marketing-consent";
 import type { BroadcastConsent } from "./chatdesk-broadcast-draft";
 import type { ChatCompanyProfile } from "./chatdesk-company-profile";
 import { cancelPendingAutomaticReplies } from "./chatdesk-automatic-hold.ts";
-import { chatDismissalIndex, firstUnansweredChatMessage, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
+import { chatDismissalIndex, firstUnansweredChatMessage, isChatAttended, isChatManuallyAnswered, latestChatInbound } from "./chatdesk-next-action.ts";
 import type { DeliveryStatus, PendingDeliveryReceipt } from "./chatdesk-delivery";
 import {technicalDialoguePlan,technicalAnswerRecord,technicalLocationAnswer,isNewTechnicalCase} from "./proar-technical-dialogue.ts";
 
@@ -38,7 +38,7 @@ export type ServiceIntake = {
 };
 export type ChatMessage = { mediaAnalysis?:{kind:"audio"|"photo";id:string;requestedAt:string;actor:string}; photoEvidence?:import("./proar-attendance-photo-evidence.ts").ReviewedPhotoEvidence; audioEvidence?:import("./proar-attendance-audio-evidence.ts").ReviewedAudioEvidence; assistantDisposition?:"handoff"|"continue"; autonomousAlternatives?:import("./proar-autonomous-plan").AutonomousAlternative[]; hiddenLocally?: {at:string;by:string}; starred?:boolean; ownReaction?:string; customerReaction?:string; ownReactionAt?:string; customerReactionAt?:string; remoteAction?:{id:string;action:"react"|"deleteEveryone"|"edit";status:"pending"|"accepted"|"unknown";at:string;by:string}; editedAt?:string; editHistory?:{text:string;at:string;by:string}[]; origin?: import("./whatsapp-account-origin").WhatsAppOrigin; mediaFileName?: string; id: string; direction: "in" | "out" | "note" | "event"; text: string; at: string; actor?: string; status?: string; dispatchAt?: string; providerMessageId?: string; assistantReplyKey?: string; assistantNudge?: boolean; hoursNoticeFor?: string; pilotTurn?: boolean; replyToId?: string; mediaKind?: "foto" | "áudio" | "vídeo" | "documento"; deliveryStatus?: DeliveryStatus };
 export type ChatFollowUpTask = { id:string; dueAt:string; note:string; ownerUsername:string; ownerName:string; createdAt:string; status:"Pendente"|"Concluída"|"Cancelada"; cancelReason?:string; quoteReview?:{budgetId:string;anchorId:string;consentEvidenceId:string;phase:number;providerId:string;account:string;instance:string;channel:string}; completedAt?:string; completedBy?:string; sourceKey?:string; sourceRule?:string; agendaWaitlist?:import("./proar-agenda-waitlist").AgendaWaitlistRequest; waitlistCheck?:import("./proar-agenda-waitlist").AgendaWaitlistCheck;waitlistOfferId?:string;waitlistOfferOutcome?:"accepted"|"unknown"|"blocked" };
-export type ChatConversation = { /** Nome de diretório somente na resposta autenticada; não persistir. */ directoryCustomerName?:string; customerContactProposal?:import("./proar-customer-contact-update").CustomerContactProposal; assistantEchoHold?:{providerId:string;botId:string;revision:number}; technicalRelayOwner?:import("./proar-technical-chat-owner-state.ts").TechnicalChatOwner; technicalTransferAlerts?:{botId:string;at:string;results:{name:string;recipient:string;status:string}[]}; inboundCustomerMatch?:import("./proar-inbound-customer").InboundCustomerMatch; autonomousOffer?:import("./proar-autonomous-plan").AutonomousOffer; pinnedAt?:string; reading?:{unread:boolean;inboundId?:string;at:string;by:string}; channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
+export type ChatConversation = { /** Nome de diretório somente na resposta autenticada; não persistir. */ directoryCustomerName?:string; customerContactProposal?:import("./proar-customer-contact-update").CustomerContactProposal; assistantEchoHold?:{providerId:string;botId:string;revision:number}; technicalRelayOwner?:import("./proar-technical-chat-owner-state.ts").TechnicalChatOwner; technicalTransferAlerts?:{botId:string;at:string;results:{name:string;recipient:string;status:string}[]}; inboundCustomerMatch?:import("./proar-inbound-customer").InboundCustomerMatch; autonomousOffer?:import("./proar-autonomous-plan").AutonomousOffer; pinnedAt?:string; reading?:{unread:boolean;inboundId?:string;at:string;by:string}; channelId?: import("./whatsapp-channel-identity").AdditionalWhatsAppChannel; marketingConsent?:BroadcastConsent; marketingConsentHistory?:MarketingConsentEvent[]; source?:string; followUpTask?:ChatFollowUpTask; markedAsAnswered?: { at: string; inboundId: string }; queueAttended?: { at:string; inboundId:string; by:string }; tags?:string[]; companyId: string; phone: string; name: string; sector: ChatSector; stage: ChatStage; assignee: string; revision: number; botPaused: boolean; optOut: boolean; messages: ChatMessage[]; requests: string[]; updatedAt: string; orderId?: string; assistantHandoffAt?: string; mediaTrial?: Partial<Record<"foto"|"áudio",{id:string;at:string;state:string}>>; intake?: ServiceIntake; pendingDeliveryReceipts?: PendingDeliveryReceipt[]; queueActivity?: { unansweredSince?: string | null; urgent?: boolean; incoming?: ChatMessage; humanReplyAt?: string; lastOutbound?: Pick<ChatMessage, "at" | "status" | "deliveryStatus"> } };
 export type ChatActor = { username: string; displayName: string; role: string; jobTitle?: string; signatureCompany?: string; sectors: ChatSector[]; writeSectors: ChatSector[]; canWrite: boolean; admin: boolean };
 export type LocalChatSettings = { autonomous?:import("./proar-autonomous-config").AutonomousConfig; serviceLevel?: import("./chatdesk-service-level.ts").ServiceLevelSettings; companyId: string; revision: number; botEnabled: boolean; botActivatedAt?: string; botTestPhone?: string; companyName: string; greeting: string; profile?: ChatCompanyProfile; quickReplies?: ChatQuickReply[]; flows?: ChatAutomationFlow[]; businessHours?: BusinessDay[]; followUp?: {enabled:boolean;delayMinutes:number;enabledAt:string} };
 const normalized = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -747,6 +747,7 @@ export function canMarkChatAnswered(actor: ChatActor, chat: ChatConversation, no
 }
 /** Team-local reading status. Never changes a reply, SLA, consent or the provider. */
 export function chatUnread(chat:ChatConversation):boolean {
+  if(isChatAttended(chat))return false;
   const inbound=chat.queueActivity?.incoming??chat.messages.findLast(message=>message.direction==="in");
   return chat.reading?.unread===true || Boolean(inbound&&inbound.id!==chat.reading?.inboundId);
 }
@@ -775,6 +776,26 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
   const next = structuredClone(chat);
   const event = (text: string) => next.messages.push({ id: command.requestId, direction: "event", actor: actor.username, at: now, text });
   switch (command.action) {
+    case "markAttended": case "reopenAttended": {
+      if(next.assignee&&next.assignee!==actor.username&&!actor.admin)throw new ChatPendingChanged("Atendimento atribuído a outro colaborador.");
+      const inbound=latestChatInbound(next);
+      if((inbound?.id||"")!==(command.inboundId??""))throw new ChatPendingChanged("Chegou uma nova mensagem. Confira antes de concluir.");
+      if(command.action==="markAttended"){
+        if(isChatAttended(next))throw new ChatPendingChanged("Atendimento já concluído. Atualize a fila.");
+        next.queueAttended={at:now,inboundId:inbound?.id||"",by:actor.username};
+        if(inbound)next.markedAsAnswered={at:now,inboundId:inbound.id};
+        next.reading={unread:false,inboundId:inbound?.id,at:now,by:actor.username};
+        next.botPaused=true;
+        event(`${actor.displayName} marcou como atendido. Histórico preservado; nenhuma mensagem enviada.`);
+      }else{
+        if(!isChatAttended(next))throw new ChatPendingChanged("Atendimento já está na fila ativa.");
+        if(next.markedAsAnswered?.at===next.queueAttended?.at)delete next.markedAsAnswered;
+        delete next.queueAttended;
+        next.reading={unread:Boolean(inbound),inboundId:inbound?.id,at:now,by:actor.username};
+        event(`${actor.displayName} reabriu o atendimento.`);
+      }
+      break;
+    }
     case "markAnswered": {
       const inbound = latestChatInbound(next);
       if (!inbound || inbound.id !== command.inboundId || !canMarkChatAnswered(actor, next, Date.parse(now))) {
@@ -840,11 +861,12 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     }
     default: throw new Error("Operação inválida.");
   }
-  if (["claim", "transfer", "send", "consent"].includes(command.action)
+  if (["claim", "transfer", "send", "consent", "markAttended"].includes(command.action)
     || (command.action==="bot"&&command.paused) || (command.action==="stage"&&next.stage==="Concluído")) {
     delete next.assistantHandoffAt;
     next.messages=cancelPendingAutomaticReplies(next).messages;
   }
+  if(["claim","transfer","send"].includes(command.action)&&isChatAttended(next))delete next.queueAttended;
   next.requests = [...next.requests, command.requestId].slice(-1500); next.updatedAt = now;
   return { chat: next, replay: false };
 }
@@ -881,7 +903,7 @@ export function chatQueuePriority(chat: ChatConversation, nowMs: number) {
   const humanReplyAt = chat.queueActivity ? chat.queueActivity.humanReplyAt : lastHumanReplyAt(chat);
   const lastOutbound = chat.queueActivity ? chat.queueActivity.lastOutbound : chat.messages.findLast(message => message.direction === "out");
   const customerAt = Date.parse(lastCustomer?.at || "");
-  const open = chat.stage !== "Concluído";
+  const open = chat.stage !== "Concluído" && !isChatAttended(chat);
   const waiting = open && !isChatManuallyAnswered(chat) && Number.isFinite(customerAt) && (!humanReplyAt || customerAt > Date.parse(humanReplyAt));
   const elapsed = waiting && Number.isFinite(nowMs) ? Math.max(0, nowMs - customerAt) : 0;
   const urgent = Boolean(waiting && (chat.intake?.urgent || chat.queueActivity?.urgent || (lastCustomer && localTriage(lastCustomer.text).urgent)));

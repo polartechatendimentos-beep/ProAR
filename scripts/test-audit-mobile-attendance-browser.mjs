@@ -16,6 +16,7 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
  let groupAsk=0, crmAsk=0, principalFixture=false;
+ let attendedRequested=0, fixtureAttended=false;
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  await context.route("**/*",async route=>{
@@ -24,6 +25,10 @@ try{
   if(!url.pathname.startsWith("/api/"))return route.continue();
   if(url.pathname==="/api/auth"&&req.method()==="DELETE"){lockRequested++;fixtureAuthLocked=true;return route.fulfill({json:{authenticated:false}});}
   if(url.pathname==="/api/auth"&&req.method()==="POST"){fixtureLoginRequests.push(req.postDataJSON());return route.fulfill({status:401,json:{error:"Credencial fictícia recusada."}});}
+  if(url.pathname==="/api/whatsapp/channels/2"&&req.method()==="POST"){
+   const payload=req.postDataJSON();
+   if(["markAttended","reopenAttended"].includes(payload.action)&&payload.phone===fixtureChat.phone&&payload.inboundId==="in-fictitious"){attendedRequested++;fixtureAttended=payload.action==="markAttended";return route.fulfill({json:{saved:true}});}
+  }
   if(req.method()!=="GET")return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
@@ -39,8 +44,9 @@ try{
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
    if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
-   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:fixtureChat,canReply:true,canManage:true,canMarkAnswered:true}});
-   return route.fulfill({json:{items:[fixtureChat],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   const projected=fixtureAttended?{...fixtureChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:fixtureChat;
+   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:projected,canReply:true,canManage:true,canMarkAnswered:!fixtureAttended}});
+   return route.fulfill({json:{items:[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -185,6 +191,16 @@ try{
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
   await composer.fill("");
   console.log("AUDIT_ATTENDANCE_DRAWER_PASS");
+  // Apenas comandos sintéticos de fila, nenhum envio.
+  await page.getByRole("button",{name:"Marcar como atendido",exact:true}).click();
+  await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).waitFor({state:"hidden"});
+  const attended=extraQueue.locator("[data-inbox-attended-filter]");
+  await attended.click();
+  await extraQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).click();
+  await page.getByRole("button",{name:"Reabrir atendimento",exact:true}).click();
+  await page.getByRole("button",{name:"Marcar como atendido",exact:true}).waitFor({state:"visible"});
+  assert.equal(attendedRequested,2);assert.equal(await attended.getAttribute("aria-pressed"),"false");
+  console.log("AUDIT_ATTENDED_QUEUE_PASS");
   const quick=page.getByRole("group",{name:"Filtros rápidos deste número"});
   await quick.getByRole("button",{name:/^Minhas/}).click();
   assert.equal(await quick.getByRole("button",{name:/^Minhas/}).getAttribute("aria-pressed"),"true");
