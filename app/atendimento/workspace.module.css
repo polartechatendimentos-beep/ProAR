@@ -2217,3 +2217,7 @@
 @media(max-width:760px){
  .workspace[data-workspace-area="E-mail"] .webmailPane>.mailBack{min-height:44px}
 }
+
+/* Overrides the shared generic input padding without affecting other fields. */
+.workspace[data-workspace-area="Grupos"] .groupPage input[aria-label="Buscar grupo"],
+.workspace[data-workspace-area="E-mail"] .webmailPane input[aria-label="Remetente ou assunto"]{padding-left:38px!important;box-sizing:border-box}
