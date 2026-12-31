@@ -68,3 +68,11 @@
  .mobileFilterToggle[aria-expanded=true]{outline:2px solid var(--blue);outline-offset:-2px}
  .rowComplete[data-inbox-row-attended-action]{width:48px!important}
 }
+
+/* Compact operational filter and advisory badges; no status mutation. */
+.settings[data-channel-inbox-settings]>.operationalFilter{grid-column:1/-1}
+.operationalBadge{display:inline-flex;max-width:100%;min-width:0;align-items:center;font-size:10px;line-height:1.25;font-weight:650;padding:2px 5px;border-radius:5px;color:var(--ink);border:1px solid var(--line);background:var(--surface);overflow-wrap:anywhere}
+.operationalBadge[data-operational-step=resolution]{border-color:#10b981;background:color-mix(in srgb,#10b981 14%,var(--surface))}
+.operationalBadge[data-operational-step=technical],.operationalBadge[data-operational-step=scheduled]{border-color:#8b5cf6;background:color-mix(in srgb,#8b5cf6 14%,var(--surface))}
+.operationalBadge[data-operational-step=quote],.operationalBadge[data-operational-step=followUp],.operationalBadge[data-operational-step=customer]{border-color:#f59e0b;background:color-mix(in srgb,#f59e0b 12%,var(--surface))}
+.operationalBadge[data-operational-step=delivery]{border-color:#ef4444;background:color-mix(in srgb,#ef4444 12%,var(--surface))}
