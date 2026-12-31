@@ -88,7 +88,7 @@ try{
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:crmCards,capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{companyId,reportAllowed:false,items:url.searchParams.get("source")==="Site"?crmCards:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
