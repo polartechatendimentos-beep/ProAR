@@ -253,7 +253,7 @@ try{
   assert.doesNotMatch(await page.locator("body").innerText(),/\bDot\b/);
   console.log("AUDIT_AUTOMATION_CONTROLS_PASS");
   console.log("AUDIT_AUTOMATION_COPY_PTBR_PASS");
-  await page.getByRole("button",{name:/Fluxo fictício/}).click();
+  await page.getByRole("button",{name:/^Fluxo fictício Geral/}).click();
   const ruleName=page.getByLabel("Nome do fluxo",{exact:true});
   await ruleName.fill("Fluxo em revisão fictício");
   const monitorButton=page.getByRole("button",{name:"Monitor de execução",exact:true});
