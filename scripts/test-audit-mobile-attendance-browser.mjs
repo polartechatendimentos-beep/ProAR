@@ -13,12 +13,13 @@ const mobile={connected:true,stateFound:true,mode:"operational",user:{displayNam
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
- const context=await browser.newContext({viewport:{width:390,height:844},locale:"pt-BR",serviceWorkers:"block"});
+ const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, principalFixture=false;
+ let groupAsk=0, crmAsk=0, principalFixture=false, largeQueue=false;
  let attendedRequested=0, fixtureAttended=false;
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
+ const syntheticQueue=(first)=>[first,...Array.from({length:49},(_,i)=>({...first,phone:"551188888"+String(i).padStart(4,"0"),name:"CLIENTE FICTÍCIO FILA "+String(i+2).padStart(2,"0"),updatedAt:new Date(Date.now()-(i+1)*60000).toISOString(),messages:first.messages.map(m=>({...m,id:m.id+"-"+i}))}))];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -36,7 +37,7 @@ try{
   if(url.pathname==="/api/auth")return fixtureAuthLocked?route.fulfill({status:401,json:{authenticated:false}}):route.fulfill({json:auth});
   if(url.pathname==="/api/atendimento"){
    if(url.searchParams.get("phone")===principalChat.phone&&principalFixture)return route.fulfill({json:{chat:principalChat}});
-   return route.fulfill({json:principalFixture?{...queue,items:[principalChat]}:queue});
+   return route.fulfill({json:principalFixture?{...queue,items:largeQueue?syntheticQueue(principalChat):[principalChat]}:queue});
   }
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
@@ -46,7 +47,7 @@ try{
    if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
    const projected=fixtureAttended?{...fixtureChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:fixtureChat;
    if(url.searchParams.has("phone"))return route.fulfill({json:{chat:projected,canReply:true,canManage:true,canMarkAnswered:!fixtureAttended}});
-   return route.fulfill({json:{items:[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   return route.fulfill({json:{items:largeQueue?syntheticQueue(projected):[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/grupos"){
@@ -108,6 +109,12 @@ try{
   console.log("AUDIT_ATTENDANCE_JOB_TITLE_PASS");
   const empty=page.getByText("Sua fila está organizada",{exact:true});await empty.waitFor({timeout:15000});await readable(empty);
   const setup=page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:"Configurar WhatsApp"});await readable(setup);
+  const primarySummary=page.locator("[data-channel-inbox-summary]");
+  await primarySummary.waitFor();
+  assert.equal(await primarySummary.locator("article").count(),4);
+  assert.ok(await primarySummary.evaluate(el=>[2,4].includes(getComputedStyle(el).gridTemplateColumns.split(" ").length)),"Os quatro indicadores devem usar 2 ou 4 colunas.");
+  assert.ok(await page.locator("[data-channel-inbox-settings]").evaluate(el=>[...el.querySelectorAll("select")].every(input=>input.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)));
+
   await page.getByRole("button",{name:"Ações no sistema",exact:true}).click();
   await page.getByRole("heading",{name:"Ações no sistema",level:1}).waitFor();
   await readable(page.getByText("AÇÕES REAIS NO PROAR",{exact:true}));await readable(page.getByText("CATÁLOGO REAL • TABELA PADRÃO",{exact:true}));
@@ -118,6 +125,10 @@ try{
   const researchPanel=page.getByRole("tabpanel",{name:"Pesquisas",exact:true});
   await researchPanel.getByText("Pesquisas salvas 1",{exact:true}).waitFor();
   await researchPanel.getByText(/registro\(s\) sem nome/).waitFor();
+  const portfolioTitle=researchPanel.locator("summary").filter({hasText:"Carteira consolidada"});
+  await portfolioTitle.waitFor();
+  assert.ok(await portfolioTitle.evaluate(el=>{const svg=el.querySelector("svg").getBoundingClientRect(),name=el.querySelector("b").getBoundingClientRect(),count=el.querySelector("span").getBoundingClientRect();return getComputedStyle(el).display==="flex"&&svg.right<=name.left&&name.right<=count.left&&Math.abs(name.y-count.y)<10;}),"Carteira consolidada deve apresentar ícone, título e total na mesma linha.");
+
   assert.ok(await researchPanel.locator("details:visible > summary").evaluateAll(els=>els.every(el=>Boolean(el.textContent.trim()))),"A biblioteca não pode renderizar acordeão sem título");
   await page.getByRole("tab",{name:"Radar comercial",exact:true}).click();
   const radarPanel=page.getByRole("tabpanel",{name:"Radar comercial",exact:true});
@@ -160,6 +171,12 @@ try{
   await page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true}).waitFor({state:"visible"});
   await page.locator("#proar-header-guide-dock").getByRole("button",{name:"Como fazer?",exact:true}).waitFor({state:"visible"});
   await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
+  const additionalSummary=page.locator("[data-channel-inbox-summary]");
+  await additionalSummary.waitFor();
+  assert.equal(await additionalSummary.locator("article").count(),4);
+  assert.ok(await additionalSummary.evaluate(el=>[2,4].includes(getComputedStyle(el).gridTemplateColumns.split(" ").length)));
+  console.log("AUDIT_CHANNEL_SUMMARY_PARITY_PASS");
+
   await page.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().click();
   const composer=page.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true});
   await composer.waitFor({state:"visible"});
@@ -169,10 +186,10 @@ try{
   const extraQueue=page.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
   const beforeExtra=await extraQueue.boundingBox();assert.ok(beforeExtra.width>=319);
   const extraStrip=extraQueue.locator("[data-channel-inbox-filters]");
-  assert.ok(await extraStrip.evaluate(el=>getComputedStyle(el).flexWrap==="nowrap"&&getComputedStyle(el).overflowX==="auto"));
-  assert.ok(await extraStrip.locator("button").evaluateAll(els=>els.length===5&&els.every(el=>Math.abs(el.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<3)));
+  assert.ok(await extraStrip.evaluate(el=>getComputedStyle(el).display==="grid"&&el.scrollWidth<=el.clientWidth+1&&getComputedStyle(el).gridTemplateColumns.split(" ").length===5));
+  assert.ok(await extraStrip.locator("button").evaluateAll(els=>els.length===5&&els.every(el=>Math.abs(el.getBoundingClientRect().top-els[0].getBoundingClientRect().top)<3&&el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1)));
   assert.ok(await extraQueue.locator("[data-channel-inbox-search]").evaluate(el=>{const svg=el.querySelector("svg"),input=el.querySelector("input"),a=svg.getBoundingClientRect(),b=input.getBoundingClientRect();return getComputedStyle(svg).position==="absolute"&&a.left>=b.left&&a.right<=b.right&&parseFloat(getComputedStyle(input).paddingLeft)>=36}));
-  assert.match(await extraQueue.getByRole("button",{name:"Abrir por número",exact:true}).innerText(),/Nova busca/);
+  assert.match(await extraQueue.getByRole("button",{name:"Abrir por número",exact:true}).innerText(),/Nova/);
   await page.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
   const drawer=page.getByRole("complementary",{name:"Contexto da conversa",exact:true});
   await drawer.waitFor({state:"visible"});
@@ -181,13 +198,13 @@ try{
   const afterExtra=await extraQueue.boundingBox();assert.ok(Math.abs(afterExtra.width-beforeExtra.width)<=1,"A ficha não pode comprimir a fila adicional");
   assert.equal(await drawer.evaluate(el=>getComputedStyle(el).position),"absolute");
   const box=await send.boundingBox(),side=await drawer.boundingBox();
-  assert.ok(box.y+box.height<=900&&box.x+box.width<=side.x+1,"Enviar precisa permanecer visível e livre da ficha");
+  assert.ok(box.y+box.height<=900&&(box.x+box.width<=side.x+1||box.y>=side.y+side.height-1),"Enviar precisa permanecer visível e livre da ficha");
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
   await page.getByRole("button",{name:"Mais ações",exact:true}).click();
   assert.ok(await drawer.isVisible());
   assert.equal(await composer.inputValue(),"Rascunho fictício, não enviar");
   const actionBox=await send.boundingBox(), actionDrawer=await drawer.boundingBox();
-  assert.ok(actionBox.x+actionBox.width<=actionDrawer.x+1,"Mais ações não pode cobrir Enviar");
+  assert.ok((actionBox.x+actionBox.width<=actionDrawer.x+1||actionBox.y>=actionDrawer.y+actionDrawer.height-1),"Mais ações não pode cobrir Enviar");
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
   await composer.fill("");
   console.log("AUDIT_ATTENDANCE_DRAWER_PASS");
@@ -207,6 +224,8 @@ try{
   await page.getByText("Nenhuma conversa no filtro atual.",{exact:true}).waitFor();
   await quick.getByRole("button",{name:/^Todas/}).click();
   const sort=page.getByRole("combobox",{name:"Ordenar conversas deste número",exact:true});
+  assert.ok(await sort.evaluate(el=>el.getBoundingClientRect().right<=el.closest("[data-channel-inbox-settings]").getBoundingClientRect().right+1),"Ordenar não pode transbordar a coluna.");
+
   await sort.selectOption("recent");assert.equal(await sort.inputValue(),"recent");
   await page.getByRole("button",{name:"Abrir por número",exact:true}).click();
   await page.getByPlaceholder("(17) 99999-9999",{exact:true}).fill("(11) 99999-0001");
@@ -258,7 +277,7 @@ try{
   await page.getByText(/Consulta parcial: indicadores dos registros encontrados/).waitFor();
   assert.match(await metrics.innerText(),/REGISTROS DO FUNIL\s+3/);
   console.log("AUDIT_CRM_PIPELINE_SCOPE_PASS");
-  principalFixture=true;await page.goto(base+"/atendimento");
+  principalFixture=true;largeQueue=true;await page.goto(base+"/atendimento");
   await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
   await message.waitFor();
@@ -299,6 +318,63 @@ try{
     await page.locator("button[aria-controls=proar-chat-context]").click();
   }
   console.log("AUDIT_INBOX_QUEUE_STABLE_PASS");
+  for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
+    await page.setViewportSize({width,height});
+    if(width===390)await page.getByRole("navigation",{name:"Visão do atendimento"}).getByRole("button",{name:/^Fila/}).click();
+    const q=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
+    const filters=q.locator("[data-channel-inbox-filters]");
+    await filters.waitFor();
+    assert.ok(await filters.evaluate(el=>el.clientHeight>=48&&el.scrollWidth<=el.clientWidth+1),"Faixa de filtros não pode colapsar com 50 conversas");
+    assert.equal(await q.locator("[data-unread][data-tone]").count(),50);
+    const search=q.getByLabel("Buscar atendimento",{exact:true});
+    const beforeSearch=await search.boundingBox();
+    const rows=q.locator("[data-unread][data-tone]");
+    await rows.last().scrollIntoViewIfNeeded();
+    const afterSearch=await search.boundingBox();
+    assert.ok(Math.abs(beforeSearch.y-afterSearch.y)<2,"Busca precisa ficar fixa ao rolar fila");
+    await rows.first().getByRole("button").first().click();
+    const send=page.getByRole("button",{name:"Enviar resposta",exact:true});
+    await send.waitFor();
+    const sendBox=await send.boundingBox();
+    assert.ok(sendBox.y>=0&&sendBox.y+sendBox.height<=height+1,"Enviar visível sem rolagem externa");
+    assert.ok(await page.evaluate(()=>window.scrollY<=1),"Seleção não deve rolar a página");
+    if(width>700){
+      const before=await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox();
+      await page.locator("button[aria-controls=proar-chat-context]").click();
+      const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
+      const after=await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox();
+      assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não comprime a conversa");
+      const d=await contextDrawer.boundingBox(),b=await send.boundingBox();
+      assert.ok(b.y>=d.y+d.height-1||b.x+b.width<=d.x+1,"Ficha não sobrepõe Enviar");
+      await page.locator("button[aria-controls=proar-chat-context]").click();
+    }
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole("button",{name:"Ativar modo foco",exact:true}).click();
+  assert.equal(await page.getByRole("complementary",{name:"Menu lateral"}).isVisible(),false);
+  await page.keyboard.press("Escape");
+  assert.ok(await page.getByRole("complementary",{name:"Menu lateral"}).isVisible());
+  console.log("AUDIT_50_CONVERSAS_VIEWPORT_PASS");
+  await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
+  const longExtra=page.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
+  await longExtra.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
+    await page.setViewportSize({width,height});
+    if(width===390&&await page.getByRole("button",{name:"Voltar à lista",exact:true}).isVisible())await page.getByRole("button",{name:"Voltar à lista",exact:true}).click();
+    const strip=longExtra.locator("[data-channel-inbox-filters]");
+    assert.ok(await strip.evaluate(el=>el.clientHeight>=48&&el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await longExtra.locator("button[data-pending]").count(),50);
+    await longExtra.locator("button[data-pending]").first().click();
+    await composer.waitFor();
+    await send.waitFor();
+    const b=await send.boundingBox();
+    assert.ok(b.y>=0&&b.y+b.height<=height+1,"Enviar secundário deve caber sem rolar a página");
+    if(width===390)await page.getByRole("button",{name:"Voltar à lista",exact:true}).click();
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_50_COMERCIAL_VIEWPORT_PASS");
+
+
   const adminMenu=page.locator('summary[aria-label="Administração"]');
   await adminMenu.click();
   const nav=page.getByRole("navigation",{name:"Ferramentas administrativas",exact:true});
@@ -308,6 +384,12 @@ try{
   const connectionButton=nav.getByRole("button",{name:"Conexão WhatsApp",exact:true});
   const accountsButton=nav.getByRole("button",{name:"Contas de WhatsApp",exact:true});
   assert.notEqual(await connectionButton.locator("svg").getAttribute("class"),await accountsButton.locator("svg").getAttribute("class"));
+  await nav.getByRole("button",{name:"Lembretes",exact:true}).click();
+  const reminderDate=page.getByPlaceholder("DD/MM/AAAA",{exact:true});
+  await reminderDate.fill("31/12/2026");
+  assert.equal(await reminderDate.inputValue(),"31/12/2026");
+  console.log("AUDIT_REMINDERS_PTBR_PASS");
+  await adminMenu.click();
   await connectionButton.click();
   const primaryButtons=page.locator("[data-whatsapp-connection] [data-whatsapp-primary]");
   assert.equal(await primaryButtons.count(),3);

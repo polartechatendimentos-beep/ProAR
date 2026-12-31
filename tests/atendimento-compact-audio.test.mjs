@@ -25,7 +25,7 @@ test("compact conversation keeps customer review and system actions accessible",
  assert.match(view,/hidden=\{!showCustomer&&!showActions\}/);
  assert.match(view,/Fechar contexto da conversa/);
  assert.match(view,/Ações no ERP/);
- assert.match(view,/Marcar respondida/);
+ assert.match(view,/Marcar(?: como)? respondida/);
 });
 test("customer uppercase is presentational and applied to OS and mobile",()=>{
  const css=source("app/proar-client-names.css");

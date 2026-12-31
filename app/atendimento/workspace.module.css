@@ -2136,10 +2136,10 @@
 /* Filas estáveis: abrir a ficha não muda a largura da lista nem quebra as pílulas. */
 .workspace .queue [data-channel-inbox-title]>div>small{color:var(--muted);font-size:11px}
 .workspace .queue [data-channel-inbox-search] input{padding-inline-start:36px!important}
-.workspace .queue [data-channel-inbox-filters]{flex-wrap:nowrap!important;overflow-x:auto}
-.workspace .queue [data-channel-inbox-filters]>button{flex:0 0 auto!important}
+.workspace .queue [data-channel-inbox-filters]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;overflow:visible;gap:3px;padding:4px 2px!important}
+.workspace .queue [data-channel-inbox-filters]>button{display:grid!important;grid-template-rows:minmax(24px,auto) auto;align-items:center;justify-items:center;justify-content:stretch!important;white-space:normal!important;padding:3px 2px!important;gap:1px!important;min-height:44px!important;min-width:0!important}
 @media(min-width:1101px) and (max-width:1440px){
- .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr) 45px!important;gap:8px}
+ .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel)){--inbox-column:320px;--context-width:clamp(280px,23vw,340px);position:relative;grid-template-columns:var(--inbox-column) minmax(0,1fr)!important;gap:8px}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:var(--inbox-column) minmax(0,1fr)!important}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.conversation{margin-inline-end:calc(var(--context-width) + 8px)}
  .workspace .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.assistant:not(.assistantCollapsed){position:absolute;inset:0 0 0 auto;width:var(--context-width);max-width:calc(100% - var(--inbox-column) - 8px);min-height:0;max-height:none;box-sizing:border-box;z-index:30;overflow:auto;box-shadow:-8px 0 24px #0005}
@@ -2158,4 +2158,49 @@
 @media(forced-colors:none){
  .workspace.workspace [data-inbox-attended-action]:not(:disabled){background:#145a45!important;border:1px solid #34d399!important;color:#ecfdf5!important;font-weight:700;white-space:nowrap}
  .workspace.workspace [data-inbox-attended-action]:not(:disabled):focus-visible{outline:2px solid #34d399;outline-offset:2px}
+}
+
+/* Inbox viewport shell: list and history own scrolling, never the document. */
+.workspace[data-proar-inbox-focus=true]{height:100dvh;min-height:0;overflow:hidden}
+.workspace[data-proar-inbox-focus=true] .content.clearWorkspace{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}
+.workspace[data-proar-inbox-focus=true] .clearWorkspace>.header{flex:0 0 auto}
+.workspace[data-proar-inbox-focus=true] .clearWorkspace>.footer{display:none}
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false]{flex:1 1 0;min-height:0;display:flex!important;flex-direction:column;overflow:hidden}
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false]>.operationalPane{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:hidden}
+.workspace[data-proar-inbox-focus=true] .operationalPane>.supervisionDisclosure[open]{max-height:30dvh;overflow:auto;flex:none}
+.workspace[data-proar-inbox-focus=true] .channelLayout[data-email=false] .operationalPane>.desk{flex:1 1 0!important;height:auto!important;min-height:0!important;max-height:none!important;grid-template-rows:minmax(0,1fr);overflow:hidden}
+.workspace[data-proar-inbox-focus=true] .desk>.queue{min-height:0!important;max-height:none!important;height:100%;overflow:hidden!important}
+.workspace[data-proar-inbox-focus=true] .queue>.queueControls{padding:6px 8px;gap:4px;max-height:70%;overflow:auto;flex:none}
+.workspace[data-proar-inbox-focus=true] .queueControls [data-channel-inbox-filters]{flex:none!important;min-height:54px!important;overflow:hidden!important}
+.workspace[data-proar-inbox-focus=true] .queue>.queueList{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain}
+.workspace[data-proar-inbox-focus=true] .queueList>*{flex:0 0 auto!important}
+.workspace[data-proar-inbox-focus=true] .desk>.conversation{min-height:0!important;max-height:none!important;height:100%!important;overflow:hidden!important}
+.workspace[data-proar-inbox-focus=true] .conversation>.messages{flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain}
+.workspace[data-proar-inbox-focus=true] .conversation>.composer{flex:0 0 auto!important;position:relative;max-height:52%;overflow-y:auto;overscroll-behavior:contain}
+.workspace[data-proar-inbox-focus=true] .composer .sendBar{position:sticky;bottom:0;background:var(--surface);padding-top:4px;z-index:2}
+.workspace[data-proar-inbox-focus=true] .conversation>.chatHeader{flex:0 0 auto;min-height:0}
+.workspace[data-proar-inbox-focus=true] .chatEmpty{overflow-y:auto;min-height:0}
+.workspace[data-workspace-focused=true]>.inboxRail{display:none!important}
+.workspace[data-workspace-focused=true] .content.clearWorkspace.withInboxRail{margin-inline-start:0!important}
+.workspace[data-proar-inbox-focus=true] .queueBadges>small{font-size:11px!important}
+.workspace[data-proar-inbox-focus=true] [data-inbox-attended-action]{font-size:11px!important}
+@media(min-width:701px) and (max-width:1440px){
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]>.conversation{margin-inline-end:0!important}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]>.assistant:not(.assistantCollapsed){inset:clamp(110px,18%,150px) 0 auto auto!important;max-height:min(42%,calc(100% - 270px))!important;height:auto!important;min-height:0!important}
+}
+@media(max-width:700px){
+ .workspace[data-proar-inbox-focus=true] .desk>.assistant{height:100%;min-height:0!important;max-height:none!important;overflow:auto}
+ .workspace[data-proar-inbox-focus=true] .composer textarea{max-height:80px}
+}
+@media(forced-colors:none){
+ .workspace[data-proar-appearance=light] .contact .waitingBadge{color:#754900!important;background:#fff0ce!important;border-color:#c69a36!important;font-size:11px!important}
+ .workspace[data-proar-appearance=dark] .contact .waitingBadge{color:#ffe3a0!important;font-size:11px!important}
+ .workspace[data-workspace-area="Assistente local"] :is(.primaryCta,.botSwitch button):not(:disabled),
+ .workspace[data-workspace-area="Lembretes"] .panel>button:not(:disabled){background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:600}
+}
+.workspace[data-proar-inbox-focus=true] .operationalPane:not(:has(>.desk,[data-compact=true])){overflow:auto}
+
+/* At this width the header already exposes Ficha, so the collapsed duplicate rail never reserves a third track. */
+@media(min-width:1101px) and (max-width:1440px){
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk:not(:has(>.compactFunnel))>.assistantCollapsed{display:none!important}
 }

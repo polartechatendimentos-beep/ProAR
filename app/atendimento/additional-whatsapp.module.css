@@ -364,3 +364,27 @@
  .root .queueHeading[data-channel-inbox-title]>button:not(:disabled){background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:600}
  .root .headerActions .primaryAction:not(:disabled){background:#38bdf8!important;color:#0b131e!important;border-color:#38bdf8!important;font-weight:600}
 }
+
+/* Independent physical channel, shared queue geometry. */
+.root .queue{padding:0!important;overflow:hidden!important}
+.root .queueControls{box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:7px 8px;flex:0 0 auto;max-height:70%;overflow:auto;border-bottom:1px solid var(--line)}
+.root .queueList{display:flex;flex-direction:column;gap:4px;padding:5px 8px;flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain}
+.root .queueList>*{flex:0 0 auto!important}
+.root .thread{overflow:hidden!important}
+.root .thread .messages{flex:1 1 0!important;min-height:0!important;max-height:none!important;overflow:auto!important;overscroll-behavior:contain}
+.root .thread .composer{flex:0 0 auto!important;position:relative;max-height:52%;overflow:auto}
+.root .thread .composer>button:last-child{position:sticky;bottom:0;z-index:2}
+.root .contactMeta :is(small,.pending){font-size:11px!important}
+.root .pending{color:#754900;background:#fff0ce;border:1px solid #c69a36;font-weight:650}
+:global([data-proar-appearance=dark]) .root .pending{color:#ffe3a0;background:#513c13;border-color:#94722a}
+.root[data-compact=true]{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow:auto}
+.root[data-compact=true]>.channel{display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+.root[data-compact=true] .channel .workspace{flex:1 1 0;min-height:0!important;height:auto!important;max-height:none!important;grid-template-rows:minmax(0,1fr)}
+@media(min-width:761px) and (max-width:1440px){
+ .root .workspace[data-context-open=true]>.thread{margin-inline-end:0!important}
+ .root .workspace[data-context-open=true]>.contextDrawer:not([hidden]){inset:clamp(110px,18%,150px) 0 auto auto!important;max-height:min(42%,calc(100% - 270px))!important;height:auto!important}
+}
+@media(max-width:760px){
+ .root[data-compact=true] .channel .workspace{overflow:hidden!important}
+ .root[data-compact=true] .workspace[data-selected=true] .thread,.root[data-compact=true] .workspace[data-selected=false] .queue{height:100%!important;min-height:0!important;max-height:none!important}
+}
