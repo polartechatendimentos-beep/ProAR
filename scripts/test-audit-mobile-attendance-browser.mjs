@@ -846,7 +846,8 @@ try{
   });
   const menuFlow=flowRows.first().locator("summary[aria-label^='Mais ações de']");
   await menuFlow.click();
-  await flowRows.first().getByRole("button",{name:"Duplicar como pausado",exact:true}).click({trial:true});
+  assert.equal(await flowRows.first().getByRole("button",{name:"Duplicar como pausado",exact:true}).isEnabled(),false,"50 regras preservam limite de duplicação");
+  await flowRows.first().getByRole("button",{name:"Diminuir prioridade",exact:true}).click({trial:true});
   await menuFlow.click();
   assert.equal(await flowRows.first().getByRole("button",{name:"Duplicar como pausado",exact:true}).isVisible(),false);
   await page.getByRole("button",{name:"Monitor de execução",exact:true}).click();
