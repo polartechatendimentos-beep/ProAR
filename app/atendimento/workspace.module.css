@@ -2534,3 +2534,9 @@
 
 .workspace .mobileChannelIdentity{display:none!important}
 @media(max-width:700px){.workspace[data-proar-inbox-focus=true] .mobileChannelIdentity{display:block!important;font-size:11px!important;line-height:1.2;color:var(--blue);white-space:normal;overflow-wrap:anywhere;margin:1px 0}}
+
+@media(max-width:700px){
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace>.header{flex-direction:row!important;justify-content:space-between!important;align-items:center!important;flex-wrap:nowrap!important;text-align:start!important}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace>.header>div:not(.headerActions){flex:1 1 0!important;min-width:0!important;max-width:100%!important;text-align:start!important;align-items:flex-start!important}
+ .workspace[data-proar-inbox-focus=true] .queue:has([data-inbox-settings-expanded=false]) .queueList>.whatsAppFilters:not([open]),.workspace[data-proar-inbox-focus=true] .queue:has([data-inbox-settings-expanded=false]) .queueList>.priorityBar[data-mobile-active=false]{display:none!important}
+}
