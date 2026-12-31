@@ -388,3 +388,8 @@
  .root[data-compact=true] .channel .workspace{overflow:hidden!important}
  .root[data-compact=true] .workspace[data-selected=true] .thread,.root[data-compact=true] .workspace[data-selected=false] .queue{height:100%!important;min-height:0!important;max-height:none!important}
 }
+
+/* Uma caixa e sua conversa ocupam toda a largura que o menu deixa disponível.
+   O alinhamento explícito impede que o estado vazio fique menor que o aberto. */
+.root,.root>.channel,.root .channel>.workspace{width:100%;max-width:100%;min-width:0;box-sizing:border-box;justify-self:stretch;align-self:stretch}
+.root[data-compact=true],.root[data-compact=true]>.channel{align-items:stretch}

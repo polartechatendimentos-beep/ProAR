@@ -10,10 +10,10 @@ export function IAChannelReadiness({companyId,accounts,available,settings,onRefr
   <h2>ProAR IA por número</h2><small>Configurações salvas e números confirmados. Não modifica regras nem envia mensagens.</small>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:8}}>
   {rows.map(room=>{const [label,color]=labels[room.state];return <article key={room.channel} className={styles.routingReview} style={{borderLeft:"3px solid "+color,margin:0}}>
-   <strong>{room.label}</strong><small>{formatWhatsAppNumber(room.number)}</small><strong style={{color}}>{label}</strong><small>{room.description}</small>
+   <strong>{room.label}</strong><small>{formatWhatsAppNumber(room.number)}</small><strong className={styles.iaReadinessBadge} data-readiness-state={room.state}>{label}</strong><small>{room.description}</small>
    {["pilot","enabled"].includes(room.state)&&<small>Preços: {room.prices?"selecionados para conferência":"não habilitados"} · Agenda: {room.booking?"confirmação autônoma configurada":"revisão humana"}</small>}
   </article>;})}
-  </div><button type="button" onClick={onRefresh} style={{width:"fit-content"}}>Atualizar números</button>
+  </div><button type="button" data-ia-readiness-refresh="" onClick={onRefresh} style={{width:"fit-content"}}>Atualizar números</button>
   <small>O nome Caixa principal é apenas uma preferência de navegação. Não altera qual conexão executa a automação. Confirme a entrega real antes de ampliar o piloto.</small>
  </section>;
 }

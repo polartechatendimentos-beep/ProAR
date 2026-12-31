@@ -18,7 +18,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false;
+ let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false, preferredExtraFixture=false;
  const readOnlyMutations=[], connectionLearningMutations=[];
  const checkedAt=new Date().toISOString(), primaryInbound=new Date(Date.now()-60000).toISOString(), secondaryInbound=new Date(Date.now()-3600000).toISOString();
  const operationalPreviews=[];
@@ -55,7 +55,7 @@ try{
    return route.fulfill({json:principalFixture?{...queue,items:largeQueue?syntheticQueue(principalChat):[principalChat]}:queue});
   }
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
-  if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:"5511912345678"}});
+  if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:preferredExtraFixture?"5511912345670":"5511912345678"}});
   if(url.pathname==="/api/whatsapp/web")return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345678",automationAvailable:true,automationEnabled:false}});
   if(url.pathname==="/api/atendimento/integracoes")return route.fulfill({json:{companyId,rows:[
     {channel:"principal",accountNumber:"5511912345678",connection:"open",webhook:"configured",lastInbound:primaryInbound,checkedAt,queueChecked:true,partial:false,unverifiedCount:0},
@@ -110,6 +110,12 @@ try{
  });
  const page=await context.newPage();
  page.on("pageerror",error=>console.error("AUDIT_BROWSER_PAGE_ERROR",error.stack||error.message));
+ async function fillsRight(loc,width,context,maxGap=20){
+  await loc.waitFor({state:"visible"});
+  const box=await loc.boundingBox();
+  assert.ok(box&&box.width>0&&box.x>=-1&&box.x+box.width<=width+1&&width-(box.x+box.width)<=maxGap,context+" "+JSON.stringify({viewport:width,box,gap:box?width-box.x-box.width:null}));
+  return box;
+ }
  async function readable(loc,minimum=4.5){
   const ratio=await loc.evaluate(el=>{
    const cvs=document.createElement("canvas");cvs.width=cvs.height=1;const ctx=cvs.getContext("2d");
@@ -288,6 +294,13 @@ try{
   const secondary=readiness.locator("article").filter({hasText:"Geral secundário fictício"});
   await secondary.waitFor();
   assert.match(await secondary.innerText(),/piloto deste canal ainda não está liberado/i);
+  await readable(readiness.getByRole("button",{name:"Atualizar números",exact:true}),7);
+  await readable(secondary.locator("[data-readiness-state]"));
+  await page.getByRole("button",{name:"Ativar tema claro",exact:true}).click();
+  await readable(readiness.getByRole("button",{name:"Atualizar números",exact:true}),7);
+  await readable(secondary.locator("[data-readiness-state]"));
+  await page.getByRole("button",{name:"Ativar tema escuro",exact:true}).click();
+  console.log("AUDIT_IA_REFRESH_CONTRAST_PASS");
   const sections=page.getByRole("navigation",{name:"Seções do assistente",exact:true});
   const saveAssistant=page.getByRole("button",{name:"Salvar configuração da empresa",exact:true});
   await sections.getByRole("button",{name:"Regras e respostas",exact:true}).click();
@@ -558,7 +571,14 @@ try{
   await page.setViewportSize({width:1366,height:900});
   console.log("AUDIT_CRM_VISUAL_ONLY_PASS");
   principalFixture=true;largeQueue=true;await page.goto(base+"/atendimento");
-  await page.getByRole("complementary",{name:"Caixa de entrada"}).getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
+  const primaryEmpty=page.getByRole("region",{name:"Conversa",exact:true});
+  const primaryQueueEmpty=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
+  for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   await fillsRight(width===390?primaryQueueEmpty:primaryEmpty,width,"Principal vazia");
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await primaryQueueEmpty.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
   await message.waitFor();
   const utility=page.getByRole("group",{name:"Ferramentas da mensagem",exact:true});
@@ -615,6 +635,7 @@ try{
     await rows.first().getByRole("button").first().click();
     const send=page.getByRole("button",{name:"Enviar resposta",exact:true});
     await send.waitFor();
+    await fillsRight(page.getByRole("region",{name:"Conversa",exact:true}),width,"Principal selecionada");
     const sendBox=await send.boundingBox();
     assert.ok(sendBox.y>=0&&sendBox.y+sendBox.height<=height+1,"Enviar visível sem rolagem externa");
     assert.ok(await page.evaluate(()=>window.scrollY<=1),"Seleção não deve rolar a página");
@@ -624,6 +645,7 @@ try{
       const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
       const after=await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox();
       assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não comprime a conversa");
+      await fillsRight(page.getByRole("region",{name:"Conversa",exact:true}),width,"Principal com ficha");
       const d=await contextDrawer.boundingBox(),b=await send.boundingBox();
       assert.ok(b.y>=d.y+d.height-1||b.x+b.width<=d.x+1,"Ficha não sobrepõe Enviar");
       await page.locator("button[aria-controls=proar-chat-context]").click();
@@ -632,12 +654,19 @@ try{
   await page.setViewportSize({width:1366,height:900});
   await page.getByRole("button",{name:"Ativar modo foco",exact:true}).click();
   assert.equal(await page.getByRole("complementary",{name:"Menu lateral"}).isVisible(),false);
+  await fillsRight(page.getByRole("region",{name:"Conversa",exact:true}),1366,"Principal modo foco");
   await page.keyboard.press("Escape");
   assert.ok(await page.getByRole("complementary",{name:"Menu lateral"}).isVisible());
   console.log("AUDIT_50_CONVERSAS_VIEWPORT_PASS");
   await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
   const longExtra=page.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
   await longExtra.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  const extraSection=page.getByRole("region",{name:"WhatsApp 2",exact:true});
+  for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
+    await page.setViewportSize({width,height});
+    await fillsRight(extraSection,width,"Secundária vazia/selecionada");
+  }
+  await page.setViewportSize({width:1366,height:900});
   for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
     await page.setViewportSize({width,height});
     if(width===390&&await page.getByRole("button",{name:"Voltar à lista",exact:true}).isVisible())await page.getByRole("button",{name:"Voltar à lista",exact:true}).click();
@@ -648,12 +677,60 @@ try{
     await composer.waitFor();
     await send.waitFor();
     const b=await send.boundingBox();
+    await fillsRight(extraSection,width,"Secundária selecionada");
+    await fillsRight(extraSection.locator("[data-extra-thread-open] > main"),width,"Conversa secundária selecionada",22);
     assert.ok(b.y>=0&&b.y+b.height<=height+1,"Enviar secundário deve caber sem rolar a página");
     if(width===390)await page.getByRole("button",{name:"Voltar à lista",exact:true}).click();
   }
   await page.setViewportSize({width:1366,height:900});
   console.log("AUDIT_50_COMERCIAL_VIEWPORT_PASS");
 
+  // A escolha de Caixa principal é por número; reproduz o Geral físico 2
+  // sem mudar a conexão real e garante o mesmo limite absoluto de largura.
+  preferredExtraFixture=true;await page.goto(base+"/atendimento");
+  const preferredBox=page.getByRole("region",{name:"WhatsApp 2",exact:true});
+  const preferredQueue=preferredBox.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
+  await preferredQueue.getByRole("button",{name:/CLIENTE FICTÍCIO/}).first().waitFor();
+  for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   const empty=await fillsRight(preferredBox,width,"Geral físico 2 vazio");
+   if(width>760){
+    const emptyChat=preferredBox.locator("[data-extra-thread-open] > main");
+    await fillsRight(emptyChat,width,"Geral físico 2 conversa vazia",22);
+    await page.getByRole("button",{name:"Ativar modo foco",exact:true}).click();
+    const focus=await fillsRight(preferredBox,width,"Geral físico 2 vazio modo foco");
+    assert.ok(focus.x<=20&&focus.width>empty.width+100,"Modo foco deve ganhar largura do menu");
+    await page.keyboard.press("Escape");
+   }
+  }
+  await page.setViewportSize({width:1363,height:936});
+  await preferredQueue.locator("button[data-pending]").first().click();
+  const preferredComposer=preferredBox.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true});
+  await preferredComposer.waitFor();
+  for(const [width,height] of [[1363,936],[1280,720],[390,844]]){
+   await page.setViewportSize({width,height});
+   const box=await fillsRight(preferredBox,width,"Geral físico 2 selecionado");
+   const chat=preferredBox.locator("[data-extra-thread-open] > main");
+   const before=await fillsRight(chat,width,"Geral físico 2 conversa selecionada",22);
+   if(width>760){
+    await preferredBox.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
+    const after=await fillsRight(chat,width,"Geral físico 2 ficha aberta",22);
+    assert.ok(Math.abs(before.width-after.width)<=1,"Ficha não comprime conversa no Geral físico 2");
+    await preferredBox.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
+    await page.getByRole("button",{name:"Ativar modo foco",exact:true}).click();
+    const focus=await fillsRight(preferredBox,width,"Geral físico 2 selecionado modo foco");
+    assert.ok(focus.x<=20&&focus.width>box.width+100,"Modo foco deve ganhar largura com conversa aberta");
+    await fillsRight(chat,width,"Geral físico 2 conversa modo foco",22);
+    await page.keyboard.press("Escape");
+   }
+   const send=preferredBox.getByRole("button",{name:"Enviar",exact:true});
+   const b=await send.boundingBox();
+   assert.ok(b&&b.y>=0&&b.y+b.height<=height+1);
+  }
+  await page.setViewportSize({width:1366,height:900});
+  preferredExtraFixture=false;await page.goto(base+"/atendimento");
+  await page.getByRole("complementary",{name:"Caixa de entrada",exact:true}).waitFor();
+  console.log("AUDIT_INBOX_FULL_WIDTH_PASS");
 
   const adminMenu=page.locator('summary[aria-label="Administração"]');
   await adminMenu.click();
