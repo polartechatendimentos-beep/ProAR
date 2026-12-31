@@ -15,7 +15,7 @@ const orders=[
 ];
 const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
-const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque"]};
+const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras"]};
 const browser=await chromium.launch({headless:true});
 await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
@@ -113,7 +113,17 @@ try{
   const reportSearch=page.locator(".report-filter-bar .customer-search-control");
   const searchGap=await reportSearch.evaluate(el=>el.querySelector("input").getBoundingClientRect().left-el.querySelector("svg").getBoundingClientRect().right);
   assert.ok(searchGap>=10,"Lupa encosta no texto do cliente");
-  assert.ok((await page.locator(".report-payment-filter").boundingBox()).width<=240,"Pagamento ocupa espaço excessivo");
+
+  for(const width of [1280,1366]){
+    await page.setViewportSize({width,height:900});
+    const situacao=page.locator(".report-filter-bar").getByLabel("Situação",{exact:true});
+    const pagamento=page.locator(".report-filter-bar").getByLabel("Pagamento",{exact:true});
+    assert.ok(Math.abs((await situacao.boundingBox()).width-(await pagamento.boundingBox()).width)<=2,"Pagamento e Situação precisam ter largura equivalente.");
+    const dimensions=await reportSearch.evaluate(el=>{const input=el.querySelector("input"),r=el.getBoundingClientRect(),h=input.getBoundingClientRect();return {border:getComputedStyle(input).borderLeftWidth,gap:r.right-h.right};});
+    assert.equal(dimensions.border,"0px");assert.ok(dimensions.gap<=14&&dimensions.gap>=0,"Campo Cliente deve usar toda a largura do contêiner.");
+  }
+  console.log("AUDIT_ERP_REPORT_FIELD_ALIGNMENT_PASS");
+
   console.log("AUDIT_ERP_REPORT_FILTERS_PASS");
   await navigate("Orçamentos");
   await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
@@ -314,6 +324,73 @@ try{
    assert.ok(horizontal,"Ícone de remover logomarca desalinhado");
   }
   console.log("AUDIT_ERP_SETTINGS_MASKS_PASS");
+  for(const width of [1280,1366]){
+    await page.setViewportSize({width,height:900});
+    const address=page.getByLabel("Endereço completo",{exact:true});
+    const cityField=page.getByLabel("Cidade",{exact:true});
+    const leftField=page.getByLabel("Razão social / Nome empresarial",{exact:true});
+    const a=await address.boundingBox(),c=await cityField.boundingBox(),l=await leftField.boundingBox();
+    assert.ok(Math.abs(a.x-l.x)<=2&&Math.abs(a.x+a.width-c.x-c.width)<=2,"Endereço completo deve usar as duas colunas.");
+  }
+  console.log("AUDIT_ERP_SETTINGS_ADDRESS_PASS");
+  // Extend fixtures only after financial/cadastro checks: no write endpoints allowed.
+  customer.phone="17912345678";
+  for(let index=1;index<=25;index++)auditRows.push({...auditRows[0],id:"AUD-EXTRA-"+index,action:"Evento fictício "+index,createdAt:new Date(Date.UTC(2026,11,29,0,index)).toISOString(),displayName:"Operador fictício"});
+  modules.Compras=[{id:"COMPRA-FICTICIA",name:"COMPRA FICTÍCIA",status:"Pedido enviado",date:"2026-12-28",value:20,purchaseItems:[{id:"ITEM-FICTICIO",productId:"PROD-FICTICIO",description:"COBRE FICTÍCIO",quantity:1,unitValue:20}]}];
+  await page.goto(base+"/?tab=clientes");
+  const customerSearch=page.locator(".customer-directory .customer-directory-search .list-search");
+  await customerSearch.waitFor({state:"visible"});
+  const fixtureCustomer=page.getByRole("row").filter({hasText:customer.name});
+  await fixtureCustomer.waitFor();
+  assert.match(await fixtureCustomer.locator(".customer-directory-contact").innerText(),/\(17\) 91234-5678/);
+  assert.ok(await customerSearch.evaluate(el=>{const input=el.querySelector("input");return getComputedStyle(input).borderLeftWidth==="0px"&&input.getBoundingClientRect().right<=el.getBoundingClientRect().right+1;}));
+  assert.equal(await page.locator(".customer-directory-pagination>label").evaluate(el=>getComputedStyle(el).whiteSpace),"nowrap");
+  await fixtureCustomer.locator(".customer-directory-person").click();
+  assert.match(await page.getByRole("complementary",{name:"Resumo do cliente"}).innerText(),/\(17\) 91234-5678/);
+  console.log("AUDIT_ERP_CUSTOMER_DIRECTORY_PASS");
+  await navigate("Atividades");
+  const activityHistory=page.getByLabel("Histórico de atividades");
+  await activityHistory.waitFor();
+  const actor=activityHistory.locator(".activity-entry footer").first();
+  assert.ok(await actor.evaluate(el=>{const icon=el.querySelector("svg").getBoundingClientRect(),text=el.querySelector("span").getBoundingClientRect();return Math.abs(text.left-icon.right)<=10;}));
+  assert.equal(await page.getByLabel("Buscar ação, registro, usuário ou módulo",{exact:true}).getAttribute("placeholder"),"Buscar no histórico");
+  const activityPager=page.locator(".activity-more");
+  await activityPager.waitFor();
+  assert.equal(await activityHistory.locator(".activity-entry").count(),20);
+  const firstEvent=await activityHistory.locator(".activity-entry").first().innerText();
+  await activityPager.getByRole("button",{name:"Próxima",exact:true}).click();
+  assert.equal(await activityHistory.locator(".activity-entry").count(),6);
+  assert.notEqual(await activityHistory.locator(".activity-entry").first().innerText(),firstEvent);
+  await activityHistory.locator("summary").first().click();
+  await activityHistory.locator(".activity-changes").first().waitFor({state:"visible"});
+  await page.getByLabel("Buscar ação, registro, usuário ou módulo",{exact:true}).fill("Cliente atualizado");
+  await activityHistory.getByText("Cliente atualizado",{exact:true}).waitFor();
+  assert.equal(await activityHistory.locator(".activity-entry").count(),1);
+  console.log("AUDIT_ERP_ACTIVITY_PAGINATION_PASS");
+  for(const moduleName of ["Produtos","Serviços","Compras"]){
+    await navigate(moduleName);
+    const compact=page.locator('.management-module[data-proar-list-first="true"]');
+    await compact.waitFor();
+    await compact.locator(".customer-panel .panel-head h2").filter({hasText:moduleName.toLocaleLowerCase("pt-BR")}).waitFor();
+    await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector("main")?.scrollTo(0,0);});
+    const row=compact.locator(".customer-panel table tbody tr").first();
+    await row.waitFor();
+    assert.ok((await row.boundingBox()).y+(await row.boundingBox()).height<900,"Primeiro registro deve aparecer na área inicial: "+moduleName);
+    const tools=compact.locator(".catalog-list-tools");
+    assert.equal(await tools.getAttribute("open"),null);
+    await tools.locator(":scope > summary").click();
+    assert.notEqual(await tools.getAttribute("open"),null);
+    await tools.locator(":scope > summary").click();
+    if(moduleName==="Compras"){
+      const purchaseTools=page.locator('[data-purchase-tools="true"]');
+      assert.equal(await purchaseTools.getAttribute("open"),null);
+      await purchaseTools.locator(":scope > summary").click();
+      await purchaseTools.getByRole("heading",{name:"Recebimento por item — parcial ou total",exact:true}).waitFor();
+      await purchaseTools.locator(":scope > summary").click();
+    }
+  }
+  console.log("AUDIT_ERP_CATALOG_LIST_FIRST_PASS");
+
   // Append operational fixtures only after unrelated finance and fiscal assertions.
   const day=new Date(Date.now()-86400000).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
   for(let index=1;index<=15;index++)orders.push({...orders[1],id:"#OS-ATRASO-"+String(index).padStart(2,"0"),client:"CLIENTE COM NOME COMPLETO FICTÍCIO "+index,date:day,status:"Em andamento",tech:"TÉCNICO FICTÍCIO"});

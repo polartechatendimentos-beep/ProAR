@@ -28,7 +28,7 @@ function actorLabel(item: AuditRecord) {
     ? `${item.displayName} (${user})`
     : user || "Usuário não identificado";
 }
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 20;
 
 const auditFieldLabels: Record<string, string> = {
   catalogItems: "Itens do catálogo",
@@ -86,7 +86,7 @@ export function ActivityCenter({ records, customers = [], orders = [] }: { recor
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   // Lista paginada: 230+ eventos abertos de uma vez geravam ~27 mil elementos e 43 mil px de altura.
-  const [visible, setVisible] = useState(PAGE_SIZE);
+  const [pageIndex, setPageIndex] = useState(0);
   const [openDetails, setOpenDetails] = useState<Set<string>>(() => new Set());
   const modules = useMemo(() => Array.from(new Set(records.map(item => String(item.module || "Sistema")).filter(Boolean))).sort((a, b) => a.localeCompare(b, "pt-BR")), [records]);
   const users = useMemo(() => Array.from(new Set(records.map(item => actorLabel(item)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "pt-BR")), [records]);
@@ -104,8 +104,10 @@ export function ActivityCenter({ records, customers = [], orders = [] }: { recor
   const rangeInvalid=Boolean(fromDate&&toDate&&fromDate>toDate);
   const filterKey = `${query}|${moduleFilter}|${userFilter}|${fromDate}|${toDate}`;
   const [lastFilterKey, setLastFilterKey] = useState(filterKey);
-  if (lastFilterKey !== filterKey) { setLastFilterKey(filterKey); setVisible(PAGE_SIZE); }
-  const page = filtered.slice(0, visible);
+  if (lastFilterKey !== filterKey) { setLastFilterKey(filterKey); setPageIndex(0); setOpenDetails(new Set()); }
+  const currentPage=Math.min(pageIndex,Math.max(0,Math.ceil(filtered.length/PAGE_SIZE)-1));
+  const pageStart=currentPage*PAGE_SIZE;
+  const page = filtered.slice(pageStart,pageStart+PAGE_SIZE);
   const todayKey = auditDay.format(new Date());
   const todayCount = records.filter(item => auditDateKey(item.createdAt) === todayKey).length;
 
@@ -115,7 +117,7 @@ export function ActivityCenter({ records, customers = [], orders = [] }: { recor
       <div className="activity-today"><Clock3 size={18}/><span><small>HOJE</small><strong>{todayCount}</strong></span></div>
     </div>
     <div className="activity-toolbar">
-      <label className="list-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar ação, registro, usuário ou módulo..."/></label>
+      <label className="list-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} aria-label="Buscar ação, registro, usuário ou módulo" placeholder="Buscar no histórico"/></label>
       <label><Filter size={14}/><select aria-label="Filtrar por módulo" value={moduleFilter} onChange={event => setModuleFilter(event.target.value)}><option>Todos</option>{modules.map(item => <option key={item} value={item}>{auditDisplayText(item,references)}</option>)}</select></label>
       <label><UserRound size={14}/><select aria-label="Filtrar por usuário" value={userFilter} onChange={event => setUserFilter(event.target.value)}><option>Todos</option>{users.map(item => <option key={item} value={item}>{auditDisplayText(item,references)}</option>)}</select></label>
       <label className="activity-date-filter"><CalendarDays size={14}/><span>De</span><BrazilianScheduleInput aria-label="Data inicial" kind="date" value={fromDate} onValueChange={setFromDate}/></label>
@@ -135,16 +137,16 @@ export function ActivityCenter({ records, customers = [], orders = [] }: { recor
         const user = auditDisplayText(actorLabel(item),references);
         const date = new Date(item.createdAt || "");
         const timestamp = Number.isNaN(date.getTime()) ? "Data não informada" : auditTime.format(date);
-        return <article className="activity-entry" key={item.id || `${moduleName}-${index}`}>
+        return <article className="activity-entry" key={item.id || `${moduleName}-${pageStart+index}`}>
           <span className="activity-dot"><Activity size={14}/></span>
           <div className="activity-main">
             <header><div className="activity-title"><b>{title}</b><small>{moduleName}{item.recordId ? ` • ${auditRecordLabel(item.recordId,references)}` : ""}</small></div><time dateTime={item.createdAt}>{timestamp}</time></header>
             <div className="activity-summary">
               <p>{auditDisplayText(item.reason || "Operação registrada.",references)}</p>
             </div>
-            {changes.length > 0 && <details className="activity-details" onToggle={event => { const open = (event.currentTarget as HTMLDetailsElement).open; const key = item.id || `${moduleName}-${index}`; setOpenDetails(previous => { const next = new Set(previous); if (open) next.add(key); else next.delete(key); return next; }); }}>
+            {changes.length > 0 && <details className="activity-details" open={openDetails.has(item.id || `${moduleName}-${pageStart+index}`)} onToggle={event => { const open = (event.currentTarget as HTMLDetailsElement).open; const key = item.id || `${moduleName}-${pageStart+index}`; setOpenDetails(previous => { const next = new Set(previous); if (open) next.add(key); else next.delete(key); return next; }); }}>
               <summary>{changes.length} alteração(ões) • Ver detalhes</summary>
-              {openDetails.has(item.id || `${moduleName}-${index}`) && <div className="activity-changes">{changes.map(([field, change]) => <div className="activity-change" key={field}>
+              {openDetails.has(item.id || `${moduleName}-${pageStart+index}`) && <div className="activity-changes">{changes.map(([field, change]) => <div className="activity-change" key={field}>
                 <b>{auditDisplayText(auditFieldLabel(field),references)}</b><span>{auditValue(change.before, String(field || ""),references)}</span><i>→</i><strong>{auditValue(change.after, String(field || ""),references)}</strong>
               </div>)}</div>}
             </details>}
@@ -153,6 +155,6 @@ export function ActivityCenter({ records, customers = [], orders = [] }: { recor
         </article>;
       }) : <div className="activity-empty"><Activity size={25}/><b>Nenhuma atividade encontrada.</b><span>Ajuste os filtros de busca ou período.</span></div>}
     </div>
-    {filtered.length > page.length && <div className="activity-more"><span>Mostrando {page.length} de {filtered.length}</span><button type="button" className="outline-btn" onClick={() => setVisible(count => count + PAGE_SIZE)}>Mostrar mais {Math.min(PAGE_SIZE, filtered.length - page.length)}</button></div>}
+    {!rangeInvalid&&filtered.length>0&&<div className="activity-more" aria-label="Paginação do histórico"><span role="status">{pageStart+1}–{Math.min(pageStart+PAGE_SIZE,filtered.length)} de {filtered.length} atividades</span><button type="button" className="outline-btn" disabled={currentPage===0} onClick={()=>setPageIndex(currentPage-1)}>Anterior</button><button type="button" className="outline-btn" disabled={pageStart+PAGE_SIZE>=filtered.length} onClick={()=>setPageIndex(currentPage+1)}>Próxima</button></div>}
   </section>;
 }

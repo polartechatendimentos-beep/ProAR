@@ -109,7 +109,7 @@
   html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .outline-btn:not(.danger):hover {border-color:var(--pe-cyan)!important;background:#164454!important}
 
   /* Campos: poço escuro com borda, como "Eixo X" e "Rotação" */
-  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),select,textarea) {
+  html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(:where(.reports-page .report-filter-bar .customer-search-control>input,.customer-directory .customer-directory-search .list-search>input,.activity-center .activity-toolbar .list-search>input)),select,textarea) {
     background:var(--pe-well)!important;border:1px solid var(--pe-line)!important;border-radius:9px!important;
   }
 
