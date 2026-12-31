@@ -838,13 +838,16 @@ try{
   console.log("AUDIT_WHATSAPP_CONNECTION_CONTRAST_PASS");
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+"/atendimento");
-  await adminMenu.waitFor();
+  const mobileMenuToggle=page.getByRole("button",{name:"Abrir menu da central",exact:true});await mobileMenuToggle.waitFor();
+  assert.equal(await adminMenu.isVisible(),false,"Administração permanece no menu recolhido do celular");
+  await mobileMenuToggle.click();await adminMenu.waitFor();
   await adminMenu.click();
   await nav.waitFor();
   const mobileAdminBounds=await nav.boundingBox();
   assert.ok(mobileAdminBounds.x>=0&&mobileAdminBounds.y>=0&&mobileAdminBounds.x+mobileAdminBounds.width<=390&&mobileAdminBounds.y+mobileAdminBounds.height<=844);
   await adminMenu.press("Escape");
   await nav.waitFor({state:"hidden"});
+  await page.getByRole("button",{name:"Fechar menu",exact:true}).click();assert.equal(await mobileMenuToggle.getAttribute("aria-expanded"),"false");
   await page.setViewportSize({width:1366,height:900});
   console.log("AUDIT_ADMIN_MENU_PASS");
 
