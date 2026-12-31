@@ -6,13 +6,16 @@ import type {VisitDraft} from "../app/atendimento/ProspectVisitReview";
 import type {ServiceIntake} from "../lib/chatdesk-local";
 import { mentionsMultipleVisitSlots, parseAppointmentVoice, type AppointmentVoiceDraft } from "../lib/chatdesk-voice";
 import styles from "../app/atendimento/workspace.module.css";
+import compact from "../app/atendimento/CommercialCompact.module.css";
+import {CalendarDays,CalendarClock,UserRound,Search,Package,Mic,ChevronRight,MessageSquare} from "lucide-react";
 type Row = Record<string,string>;
 type Context = { records: Row[]; customers: Row[]; orders: Row[]; technicians: Row[]; modules: {module:string;count:number}[]; capabilities: {customer:boolean;schedule:boolean;reschedule:boolean;confirmation:boolean} };
 type VoiceRecognition = { lang:string; continuous:boolean; interimResults:boolean; maxAlternatives:number; onresult:((event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null; onerror:((event:{error?:string})=>void)|null; onend:(()=>void)|null; start:()=>void; stop:()=>void };
 type VoiceConstructor = new()=>VoiceRecognition;
 type CepMatch = {zipCode:string;street:string;complement:string;neighborhood:string;city:string;state:string};
 export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake, visitDraft, onOrderScheduled, allowWhatsAppConfirmation=true, workbench=false }: {companyId:string;workbench?:boolean;allowWhatsAppConfirmation?:boolean;phone?:string;name?:string;intake?:ServiceIntake;visitDraft?:VisitDraft;onOrderScheduled?:(orderId:string)=>void}) {
-  const [actionView,setActionView]=useState<"operacao"|"consulta"|"comercial"|"audio">("operacao");
+  const [actionView,setActionView]=useState<"inicio"|"operacao"|"consulta"|"comercial"|"audio">(workbench&&!visitDraft&&!phone&&!intake?"inicio":"operacao");
+  const [actionQuery,setActionQuery]=useState("");
   const [context,setContext] = useState<Context|null>(null);
   const [query,setQuery] = useState(visitDraft?.phone||phone);
   const [module,setModule] = useState("");
@@ -178,18 +181,33 @@ export function ChatdeskSystemActions({ companyId, phone = "", name = "", intake
     setFeedback("Complete o WhatsApp com DDD e confirme o cadastro. Depois consulte e selecione o cliente para agendar.");
   }
   const reviewPanel=review && <section className={styles.actionReview} aria-label="Revisão da ação"><h3>Confira os dados</h3><p>{review.summary}</p><div className={styles.actions}><button disabled={busy} onClick={()=>void run(true)}>{review.kind==="confirmation"?"Enviar confirmação pelo WhatsApp":"Executar no ProAR"}</button><button disabled={busy} onClick={()=>setReview(null)}>Descartar</button></div></section>;
-  return <section className={`${styles.panel} ${styles.systemActions}`} aria-label="Assistente operacional do sistema" data-operational-workbench={workbench}>
+  const shortcuts=[
+    {label:"Agendar visita",detail:"Preparar cliente, técnico, data e endereço",view:"operacao",kind:"schedule",tone:"green",Icon:CalendarDays},
+    {label:"Reagendar OS existente",detail:"Manter a OS e revisar o novo horário",view:"operacao",kind:"reschedule",tone:"purple",Icon:CalendarClock},
+    {label:"Cadastrar cliente",detail:"Consultar cadastros semelhantes antes de salvar",view:"operacao",kind:"customer",tone:"cyan",Icon:UserRound},
+    {label:"Consultar clientes e agenda",detail:"Buscar por cliente, OS, módulo ou data",view:"consulta",kind:"",tone:"cyan",Icon:Search},
+    {label:"Consultar catálogo",detail:"Consultar serviços e produtos cadastrados",view:"comercial",kind:"",tone:"amber",Icon:Package},
+    {label:"Agendar por áudio",detail:"Transcrever e revisar um rascunho",view:"audio",kind:"",tone:"purple",Icon:Mic},
+    ...(allowWhatsAppConfirmation?[{label:"Preparar pedido de confirmação",detail:"Revisar destinatário e horário da OS",view:"operacao",kind:"confirmation",tone:"green",Icon:MessageSquare} as const]:[]),
+  ] as const;
+  const matchingShortcuts=shortcuts.filter(item=>normalizeComparable(item.label+" "+item.detail).includes(normalizeComparable(actionQuery)));
+  return <section className={`${styles.panel} ${styles.systemActions} ${workbench?compact.operational:""}`} aria-label="Assistente operacional do sistema" data-operational-workbench={workbench}>
     <span className={styles.badge}>AÇÕES REAIS NO PROAR</span><h2>Assistente operacional</h2>
     {visitDraft&&<p role="status">Rascunho de visita comercial: {visitDraft.customerName}. Consulte o cadastro e os técnicos, confirme os campos e faça a revisão operacional. Nenhum horário reservado.</p>}
     <p>Consulte os dados da empresa, cadastre clientes e agende ou reagende atendimentos. Comandos guiados locais, sem serviço externo de IA. Cada ação respeita seu perfil e fica registrada no sistema.</p>
-    {workbench&&<nav className={styles.systemActionsTabs} aria-label="Áreas do assistente operacional">{([["operacao","Cadastro e agenda"],["consulta","Consultar sistema"],["comercial","Consulta comercial"],["audio","Agendar por áudio"]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={actionView===key} aria-controls={"operational-"+key} onClick={()=>setActionView(key)} disabled={busy||listening}>{label}</button>)}</nav>}
+    {workbench&&<nav className={`${styles.systemActionsTabs} ${compact.actionTabs}`} aria-label="Áreas do assistente operacional">{([["inicio","Início"],["operacao","Cadastro e agenda"],["consulta","Consultar sistema"],["comercial","Consulta comercial"],["audio","Agendar por áudio"]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={actionView===key} aria-controls={"operational-"+key} onClick={()=>setActionView(key)} disabled={busy||listening}>{label}</button>)}</nav>}
     {feedback && <p className={styles.operationFeedback} role="alert">{feedback}</p>}
     {workbench&&reviewPanel}
+    {workbench&&<div id="operational-inicio" className={compact.homeMenu} hidden={actionView!=="inicio"}>
+      <label className={compact.homeSearch}><Search size={18} aria-hidden="true"/><input type="search" aria-label="Buscar ação no sistema" placeholder="Buscar ação (ex.: OS, cliente, agenda)" value={actionQuery} onChange={event=>setActionQuery(event.target.value)}/></label>
+      <div className={compact.shortcutList} aria-label="Atalhos operacionais">{matchingShortcuts.map(({label,detail,view,kind:nextKind,tone,Icon})=><button key={label} type="button" disabled={busy||listening||Boolean(review)} onClick={()=>{if(nextKind&&nextKind!==kind){setKind(nextKind);setReview(null);}setActionView(view);}}><span className={compact.shortcutIcon} data-tone={tone}><Icon size={20} aria-hidden="true"/></span><span><strong>{label}</strong><small>{detail}</small></span><ChevronRight size={18} aria-hidden="true"/></button>)}</div>
+      {!matchingShortcuts.length&&<p role="status">Nenhuma ação encontrada. Tente outro termo.</p>}
+    </div>}
     <div id={workbench?"operational-consulta":undefined} className={styles.systemActionsPane} hidden={workbench&&actionView!=="consulta"}>
     <form className={styles.actions} onSubmit={event=>{event.preventDefault();void consult();}}><label>Buscar cliente ou agendamento<input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome, telefone, OS ou data" maxLength={100}/></label><label>Módulo<select aria-label="Módulo" value={module} onChange={event=>setModule(event.target.value)}><option value="">Clientes e agenda</option>{context?.modules.map(item=><option key={item.module} value={item.module}>{item.module}</option>)}</select></label><button disabled={busy}>Consultar sistema</button></form>
     {context && <><p>Consulta limitada a 30 clientes e 50 OS por busca. Refine o termo para localizar outros registros.</p><details><summary>Módulos disponíveis ao seu perfil</summary><p>{context.modules.map(module=>`${module.module}: ${module.count}`).join(" • ") || "Nenhum módulo adicional disponível."}</p></details>
-      {module && <div className={styles.tableWrap}><table><caption>Registros do módulo selecionado • até 50 resultados</caption><thead><tr><th>ID</th><th>Registro</th><th>Cliente</th><th>Data</th><th>Status</th></tr></thead><tbody>{context.records.map(row=><tr key={row.id}><td>{row.id}</td><td>{row.name}</td><td>{row.client}</td><td>{row.date}</td><td>{row.status}</td></tr>)}</tbody></table></div>}
-      <div className={styles.tableWrap}><table><caption>Clientes encontrados</caption><thead><tr><th>Cliente</th><th>ID</th><th>Contato</th><th>Ação</th></tr></thead><tbody>{context.customers.map(row=><tr key={row.id}><td>{row.name}</td><td>{row.id}</td><td>{row.phone}</td><td><button onClick={()=>{setActionView("operacao");setKind("schedule");setFields(previous=>({...previous,customer:row.id,address:row.address||"",date:"",time:"",service:""}));setReview(null);}}>Agendar</button></td></tr>)}</tbody></table></div>
+      {module && <div className={styles.tableWrap}><table><caption>Registros do módulo selecionado • até 50 resultados</caption><thead><tr><th>ID</th><th>Registro</th><th>Cliente</th><th>Data</th><th>Status</th></tr></thead><tbody>{context.records.map(row=><tr key={row.id}><td>{row.id}</td><td>{row.name}</td><td data-customer-name>{row.client}</td><td>{row.date}</td><td>{row.status}</td></tr>)}</tbody></table></div>}
+      <div className={styles.tableWrap}><table><caption>Clientes encontrados</caption><thead><tr><th>Cliente</th><th>ID</th><th>Contato</th><th>Ação</th></tr></thead><tbody>{context.customers.map(row=><tr key={row.id}><td data-customer-name>{row.name}</td><td>{row.id}</td><td>{row.phone}</td><td><button onClick={()=>{setActionView("operacao");setKind("schedule");setFields(previous=>({...previous,customer:row.id,address:row.address||"",date:"",time:"",service:""}));setReview(null);}}>Agendar</button></td></tr>)}</tbody></table></div>
       <div className={styles.tableWrap}><table><caption>Agendamentos encontrados</caption><thead><tr><th>OS / Cliente</th><th>Data e hora</th><th>Técnico</th><th>Confirmação</th><th>Ação</th></tr></thead><tbody>{context.orders.map(row=><tr key={row.id}><td>{row.id}<br/>{row.client}</td><td>{row.date} {row.time}</td><td>{row.tech}</td><td>{row.confirmation}</td><td>{allowWhatsAppConfirmation&&<button onClick={()=>{setActionView("operacao");setKind("confirmation");edit("order",row.id);}}>Pedir confirmação</button>}{context.capabilities.reschedule&&/^(agendada|reagendada|cliente confirmado)$/i.test(row.status||"")&&<button type="button" disabled={busy} onClick={()=>chooseReschedule(row)}>Reagendar esta OS</button>}</td></tr>)}</tbody></table></div></>}
     </div><div id={workbench?"operational-comercial":undefined} className={styles.systemActionsPane} hidden={workbench&&actionView!=="comercial"}><ChatdeskCommercialLookup key={companyId+":"+phone} companyId={companyId} disabled={busy} onService={service=>{setActionView("operacao");setKind("schedule");edit("service",service);setFeedback("Serviço selecionado do catálogo. Complete os dados do agendamento.");}}/>
     </div><div id={workbench?"operational-operacao":undefined} className={styles.systemActionsPane} hidden={workbench&&actionView!=="operacao"}>
