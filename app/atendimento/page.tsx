@@ -63,7 +63,7 @@ import { chatUnread,comparePinnedChats,chatSectors, visibleChatSectors, chatStag
 import {latestChatEvidence} from "../../lib/chatdesk-message-evidence";
 import {chatdeskSummary,humanWaitingChats} from "../../lib/chatdesk-summary";
 import {chatWaitingLabel, unansweredChats, latestChatInbound, isClosingThanks} from "../../lib/chatdesk-next-action";
-import { attendanceAvatar, attendanceTone } from "./attendance-visual";
+import { attendanceAvatar, attendanceTone, attendancePreviewText } from "./attendance-visual";
 import styles from "./workspace.module.css";
 import compact from "./ia-admin-compact.module.css";
 import {BrazilianScheduleInput} from "@/components/BrazilianScheduleInput";
@@ -107,7 +107,7 @@ function inboxStamp(value:string) {
  const date=new Date(value);if(!Number.isFinite(date.getTime()))return "";
  return inboxDay.format(date)===inboxDay.format(new Date())&&Math.abs(Date.now()-date.getTime())<86400000?inboxClock.format(date):inboxDay.format(date);
 }
-const initials = (name: string) => name.split(" ").filter(Boolean).slice(0, 2).map(word => word[0]).join("").toUpperCase();
+const initials = (name: string) => attendanceAvatar(name, name).initials;
 const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 function ContactAvatar({ name, stableKey }: { name: string; stableKey: string }) {
   const avatar = attendanceAvatar(name, stableKey);
@@ -838,7 +838,7 @@ export default function Atendimento() {
           const priority = chatQueuePriority(item, queueClock);
           const match = searchMatches.hits.get(item.phone);
           const previewMessage = match || item.messages.at(-1);
-          const previewText = previewMessage?.text || "";
+          const previewText = attendancePreviewText(previewMessage);
           const previewMedia = previewMessage?.mediaKind;
           const preview = previewMedia && /^Mensagem sem texto\. Consulte o anexo no WhatsApp\.$/i.test(previewText) ? `Anexo: ${previewMedia}` : (match?.text && messagePreview(match.text, search)) || previewText || "Sem mensagens";
           const level=chatServiceLevel(item,queueClock,serviceLevelSettings,queue.settings.businessHours);
