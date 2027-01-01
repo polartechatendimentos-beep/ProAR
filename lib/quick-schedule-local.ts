@@ -1,6 +1,6 @@
 import {agendaToday,shiftAgendaDate,validAgendaDate,closedAgendaOrder} from "./agenda-calendar.ts";
 import {mentionsMultipleVisitSlots} from "./chatdesk-voice.ts";
-import {exploreOrderSchedule} from "./order-schedule-validation.ts";
+import {exploreOrderSchedule,employeeScheduleProblem} from "./order-schedule-validation.ts";
 
 const fold=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const cleanup=(value:string,max=180)=>value.replace(/^[\s,;:–—-]+|[\s,;:.!?–—-]+$/g,"").slice(0,max).trim()||null;
@@ -139,7 +139,7 @@ export function candidateQuickSlots(orders:Row[],staff:Row[],date:string,request
     (row.employeeId===employee.id||row.techId===employee.id||fold(String(row.tech||"").trim())===fold(tech))&&clockMinutes(String(row.time||""))<0))continue;
   const min=requestedTime?clockMinutes(requestedTime):Math.ceil(Math.max(start,date===today?current+1:0)/30)*30;
   for(let slot=min;slot>=start&&slot+duration<=end;slot+=30){
-   if((date!==today||slot>current)&&!exploreOrderSchedule(orders,staff,{date,time:formatTime(slot),tech,durationMinutes:duration}).overlaps.length)
+   if((date!==today||slot>current)&&!employeeScheduleProblem(employee,date,formatTime(slot),duration,true)&&!exploreOrderSchedule(orders,staff,{date,time:formatTime(slot),tech,durationMinutes:duration}).overlaps.length)
     result.push({date,time:formatTime(slot),tech});
    if(requestedTime||result.filter(item=>item.tech===tech).length>=3)break;
   }

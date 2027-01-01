@@ -11,7 +11,7 @@ import {normalizePdvPriceTable,validProductTablePrices} from "./pdv-price-tables
 import { CUSTOMER_NAME_FIELDS, PRODUCT_TEXT_FIELDS, normalizeRegistration } from "./registration-uppercase.ts";
 import { orderCreationIdentityProblem } from "./order-create-draft.ts";
 import {PDV_CASH_TITLE_PREFIX,PDV_TERM_METHOD,PDV_TERM_TITLE_PREFIX,pdvTermSchedule,pdvTermsFrom,summarizePdvPayments} from "./pdv-payments.ts";
-import { assertOrderScheduleChanges, OrderScheduleConflict } from "./order-schedule-validation.ts";
+import { assertOrderScheduleChanges, OrderScheduleConflict, OrderScheduleAvailability } from "./order-schedule-validation.ts";
 import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-control.ts";
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
@@ -850,7 +850,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for (const name of managed) if (modules[name] && !same(modules[name], oldModules[name])) throw new OperationError(`O livro ${name} é mantido exclusivamente pelo servidor.`);
   try { assertOrderScheduleChanges(list(old.serviceOrders),list(next.serviceOrders),list(modules.Funcionários)); }
   catch(error) {
-    if(error instanceof OrderScheduleConflict)throw new OperationError(error.message,409,error.code);
+    if(error instanceof OrderScheduleConflict||error instanceof OrderScheduleAvailability)throw new OperationError(error.message,409,error.code);
     throw new OperationError(error instanceof Error?error.message:"Programação inválida.",422);
   }
   auditChanges(list(old.customers), list(next.customers), "Clientes", actor, now, audit);

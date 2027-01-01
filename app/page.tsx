@@ -34,7 +34,7 @@ import { employeeStatusTone } from "@/lib/proar-visual-status";
 import { employeePasswordIssue } from "@/lib/employee-password-validation";
 import { orderCreationProblem, orderContactPlan, orderScheduleProblem, shortOrderSchedule, type OrderCreateProblem, type OrderCreateField } from "@/lib/order-create-validation";
 import { clearOrderCreateDraft, orderCreateDraftKey, orderCreateDraftStorage, orderDraftFailureMessage, parseOrderCreateDraft, writeOrderCreateDraft, type OrderCreateFields } from "@/lib/order-create-draft";
-import { exploreOrderSchedule } from "@/lib/order-schedule-validation";
+import { exploreOrderSchedule,employeeScheduleProblem } from "@/lib/order-schedule-validation";
 import { orderSectorLocationOptions, orderSectorUnitSelection } from "@/lib/order-location-options";
 import { isQuoteApproved, validOperationalRecordId } from "@/lib/operational-follow-through";
 import {readDesktopAccessCache,writeDesktopAccessCache} from "@/lib/desktop-access-cache";
@@ -5150,6 +5150,9 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
     }catch{setDraftNotice("error");}
   };
 
+  const currentScheduleStaff=employeeRecords.filter(employee=>normalizeRelation(employee.name)===normalizeRelation(tech));
+  const workdayWarning=tech&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?employeeScheduleProblem(currentScheduleStaff.length===1?currentScheduleStaff[0]:undefined,date,time,durationMinutes,true):null;
+  const firmWorkdayProblem=currentScheduleStaff.length===1&&time&&date?employeeScheduleProblem(currentScheduleStaff[0],date,time,durationMinutes):null;
   const getScheduleWarnings=()=>{
     const [hours,minutes]=time.split(":").map(Number),start=hours*60+minutes,end=start+durationMinutes;
     const appointments=serviceOrders.filter(item=>item.date===date&&normalizeRelation(item.tech)===normalizeRelation(tech)&&tech.trim()&&!/cancelad|conclu[ií]d|finalizad/i.test(item.status));
@@ -5170,7 +5173,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
       if(unit||sector||room||selectedEquipmentIds.length){setOrderSaveError("Para o novo cliente, remova vínculos de outra empresa e confirme o endereço da visita.");return;}
     }else if(!selectedClientData||selectedClientData.status==="Inativo"){setOrderProblem({field:"customer",message:"Selecione um cadastro ativo ou abra a opção Cadastrar cliente."});setReviewStatus(null);setOrderTab("Geral");return;}
     const issue=orderCreationProblem({client:orderClientName,date,financialStatus:selectedClientData?.financialStatus,draft:status==="Rascunho"})
-      ?? (status==="Agendada"?orderScheduleProblem({time,tech,description,catalogCount:selectedOrderItems.length}):null);
+      ?? (status==="Agendada"?orderScheduleProblem({time,tech,description,catalogCount:selectedOrderItems.length})||(firmWorkdayProblem?{field:"time" as const,message:firmWorkdayProblem}:null):null);
     setOrderSaveError("");
     if(issue){
       setReviewStatus(null);setOrderProblem(issue);setOrderTab("Geral");
@@ -5393,7 +5396,7 @@ function Modal({ title, orderDraftScope="", offlineOrderDraft=false, initialOrde
             <div className="os-create-card-head"><span><CalendarDays size={15}/> Data e horário do atendimento</span>{scheduleEditing&&scheduleSummary&&orderScrolled&&<button type="button" className="os-create-schedule-close" onClick={()=>editOrderSchedule(false)}>Recolher</button>}</div>
             <div className="os-create-location-grid">
               <label data-os-field="date">Data<BrazilianScheduleInput id="os-create-date" kind="date" value={date} disabled={orderSaveBusy} {...inputProblem("date")} onValueChange={value=>{setDate(value);clearOrderProblem("date");}}/>{fieldProblem("date")}{holidayName(date)&&<small className="holiday-note" role="note">Feriado: {holidayName(date)}</small>}{tech&&technicianAbsence(employeeRecords,tech,date)&&<small className="holiday-note" role="alert">{technicianAbsence(employeeRecords,tech,date)}</small>}</label>
-              <label data-os-field="time">Horário<BrazilianScheduleInput id="os-create-time" kind="time" value={time} disabled={orderSaveBusy} {...inputProblem("time")} onValueChange={value=>{setTime(value);clearOrderProblem("time");}}/>{fieldProblem("time")}</label>
+              <label data-os-field="time">Horário<BrazilianScheduleInput id="os-create-time" kind="time" value={time} disabled={orderSaveBusy} {...inputProblem("time")} onValueChange={value=>{setTime(value);clearOrderProblem("time");}}/>{fieldProblem("time")}{workdayWarning&&!firmWorkdayProblem&&<small className="holiday-note" role="note">{workdayWarning} Confira manualmente; o sistema não oferecerá o horário automaticamente.</small>}{firmWorkdayProblem&&<small className="holiday-note" role="alert">{firmWorkdayProblem}</small>}</label>
               <label data-os-field="technician">Técnico responsável (obrigatório para agendar)<select value={tech} {...inputProblem("technician")} onChange={event=>{setTech(event.target.value);clearOrderProblem("technician");}}><option value="">Sem técnico atribuído • salvar como rascunho</option>{employeeRecords.filter(employee => !/inativ|desligad/i.test(employee.status || "") && Boolean(employee.name?.trim())).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map(employee => <option key={employee.id} value={employee.name}>{employee.name}{employee.employeeRole ? ` • ${employee.employeeRole}` : ""}</option>)}</select>{fieldProblem("technician")}</label>
               <label>Tipo de serviço<select value={orderServiceType} onChange={event=>setOrderServiceType(event.target.value)}><option>Manutenção preventiva (PMOC)</option><option>Manutenção corretiva</option><option>Instalação / infraestrutura</option><option>Higienização</option><option>Vistoria / orçamento</option><option>Atendimento técnico</option></select></label>
             </div>
