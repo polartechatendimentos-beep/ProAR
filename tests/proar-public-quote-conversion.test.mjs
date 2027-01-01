@@ -40,3 +40,29 @@ test("default off, no separate consent, unverified link, different account or in
   const changed=structuredClone(c);Object.assign(changed.messages.at(-1),change);assert.equal(run(settings,changed),null);
  }
 });
+
+import {applyOperationalCommand,financialAccountBalance} from "../lib/operational-ledger.ts";
+import {monthlyCommissions} from "../lib/commissions.ts";
+test("fluxo integrado fictício: proposta aprovada, uma OS, uma cobrança aberta, baixa e comissão uma vez",()=>{
+ const {state,p,c}=fixture();
+ const actor={username:"gestor.fixture",can:()=>true};
+ const prepared=planPublicQuoteApproval(state,c,settings,p,origin,slug,now);
+ const approved=prepareOperationalState(state,prepared.next,actor,now.toISOString());
+ const converted=planPublicQuoteApproval(approved,c,settings,p,origin,slug,now);
+ const withOrder=prepareOperationalState(approved,converted.next,actor,now.toISOString());
+ assert.equal(planPublicQuoteApproval(withOrder,c,settings,p,origin,slug,now).stage,"converted");
+ assert.equal(withOrder.serviceOrders.length,1);
+ const closed=structuredClone(withOrder);
+ Object.assign(closed.serviceOrders[0],{status:"Concluída",date:"2026-12-27",tech:"Técnico fictício",fieldBilling:{mode:"confirmed",amount:150,method:"Pix"}});
+ const completed=prepareOperationalState(withOrder,closed,actor,now.toISOString());
+ const retry=prepareOperationalState(completed,structuredClone(completed),actor,now.toISOString());
+ const title=retry.moduleRecords.Financeiro.filter(row=>row.serviceOrderId===retry.serviceOrders[0].id);
+ assert.equal(title.length,1);assert.equal(title[0].value,150);assert.equal(title[0].status,"Em aberto");
+ const report=s=>monthlyCommissions({orders:s.serviceOrders,sales:[],employees:[{name:"Técnico fictício",commissionPercent:10}],financial:s.moduleRecords.Financeiro,ledger:s.moduleRecords["Razão financeiro"],month:"2026-12",today:"2026-12-27"})[0];
+ assert.equal(financialAccountBalance("BANK",retry.moduleRecords["Razão financeiro"]),0);assert.equal(report(retry).eligibleCommission,0);assert.equal(report(retry).pendingCommission,15);
+ const cmd={action:"settle",recordId:title[0].id,idempotencyKey:"settle-fixture-proposal",data:{principal:150,accountId:"BANK",method:"Pix",paymentDate:"2026-12-27"}};
+ const payment=applyOperationalCommand(retry,cmd,actor,now.toISOString()).state;
+ const repeat=applyOperationalCommand(payment,cmd,actor,now.toISOString());assert.equal(repeat.replay,true);
+ assert.equal(financialAccountBalance("BANK",repeat.state.moduleRecords["Razão financeiro"]),150);
+ assert.equal(repeat.state.moduleRecords.Financeiro[0].settlementHistory.length,1);assert.equal(report(repeat.state).eligibleCommission,15);assert.equal(report(repeat.state).eligibleCount,1);
+});

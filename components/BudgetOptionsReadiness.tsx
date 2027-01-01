@@ -1,7 +1,7 @@
 "use client";
 import {useState} from "react";
 type Link={url:string;responseRevision:number;decision?:{decision:string;name:string;label?:string;total?:number}|null};
-type Result={ready:boolean;version:string;releaseRevision:number;releaseActor?:string;releaseAt?:string;releaseState:"not-released"|"released"|"stale"|"revoked";options:{label:string;total:number;status:string;reason?:string|null}[]};
+type Result={ready:boolean;version:string;releaseRevision:number;releaseActor?:string;releaseAt?:string;responseRecorded?:boolean;releaseState:"not-released"|"released"|"stale"|"revoked";options:{label:string;total:number;status:string;reason?:string|null}[]};
 const brl=(value:number)=>value.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const labels={"not-released":"Pendente de liberação interna",released:"Versão liberada internamente",stale:"Liberação desatualizada",revoked:"Liberação revogada"};
 function validate(data:Result){
@@ -24,7 +24,7 @@ export function BudgetOptionsReadiness({budgetId,disabled=false}:{budgetId:strin
  }
  const confirmationKey=result?result.version+":"+result.releaseRevision+":"+result.releaseState:"";
  async function change(action:"release"|"revoke"){
-  if(!result||loading||disabled||confirmed!==confirmationKey||action==="release"&&(!result.ready||result.releaseState==="released")||action==="revoke"&&!["released","stale"].includes(result.releaseState))return;
+  if(!result||result.responseRecorded||loading||disabled||confirmed!==confirmationKey||action==="release"&&(!result.ready||result.releaseState==="released")||action==="revoke"&&!["released","stale"].includes(result.releaseState))return;
   setLoading(true);setLink(null);setError("");setConfirmed("");
   try{
    const response=await fetch("/api/budget-link",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({optionsRelease:{budgetId,action,version:result.version,revision:result.releaseRevision,confirmed:true}})}),data=await response.json();
@@ -38,6 +38,7 @@ export function BudgetOptionsReadiness({budgetId,disabled=false}:{budgetId:strin
   try{
    const response=await fetch("/api/budget-link",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({optionsLink:{budgetId,version:result.version,releaseRevision:result.releaseRevision,confirmed:true}})}),data=await response.json();
    if(!response.ok||data.saved!==true||data.version!==result.version||data.releaseRevision!==result.releaseRevision||!(/^[A-Za-z0-9_-]{32}$/.test(data.token)))throw Error(data.error||"Link não confirmado.");
+   if(data.decision)setResult(previous=>previous?{...previous,responseRecorded:true}:previous);
    setLink({url:window.location.origin+"/orcamento/opcoes/"+data.token,decision:data.decision,responseRevision:data.responseRevision});setImportConfirmed(false);
   }catch(reason){setResult(null);setError(reason instanceof Error?reason.message:"Link não confirmado.");}finally{setLoading(false);}
  }
@@ -50,14 +51,15 @@ export function BudgetOptionsReadiness({budgetId,disabled=false}:{budgetId:strin
    setImported(true);setResult(null);setLink(null);
   }catch(reason){setError(reason instanceof Error?reason.message:"Importação não confirmada.");}finally{setLoading(false);}
  }
- const canRelease=Boolean(result?.ready&&result.releaseState!=="released"),canRevoke=Boolean(result&&["released","stale"].includes(result.releaseState));
+ const canRelease=Boolean(result?.ready&&!result.responseRecorded&&result.releaseState!=="released"),canRevoke=Boolean(result&&!result.responseRecorded&&["released","stale"].includes(result.releaseState)),canConsult=Boolean(result?.ready&&result.releaseState==="released");
  return <div className="budget-option-readiness">
   <button type="button" disabled={loading||disabled||imported} onClick={()=>void check()}>{loading?"Conferindo alternativas...":"Conferir alternativas salvas"}</button>
   {error&&<small role="alert">{error}</small>}{imported&&<small role="status">Aceite importado. Atualize a lista para consultar o orçamento aprovado. Nenhuma OS foi criada.</small>}
   {result&&<div><div role="status"><strong>{result.ready?"Composições conferidas.":"Há alternativas que precisam de revisão."}</strong><ul>{result.options.map(option=><li key={option.label}>{option.label}: {brl(option.total)} · {option.status==="ready"?"Margem estimada conferida":option.reason||"Revisão necessária"}</li>)}</ul><strong>{labels[result.releaseState]}</strong>{result.releaseActor&&result.releaseAt&&Number.isFinite(Date.parse(result.releaseAt))&&<small>Última ação: {result.releaseActor} · {new Date(result.releaseAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}<small>A liberação interna permite criar um link separado. A resposta do cliente não converte automaticamente o orçamento nem gera OS.</small></div>
-   {(canRelease||canRevoke)&&<><label className="budget-option-release-check"><input type="checkbox" checked={confirmed===confirmationKey} disabled={loading||disabled} onChange={event=>setConfirmed(event.target.checked?confirmationKey:"")}/> Confirmo esta versão para a ação selecionada.</label>
+   {result.responseRecorded&&<small role="status">Resposta registrada: a liberação não pode ser revogada. Preserve o histórico e crie outro orçamento para novas condições.</small>}
+   {(canRelease||canRevoke||canConsult)&&<><label className="budget-option-release-check"><input type="checkbox" checked={confirmed===confirmationKey} disabled={loading||disabled} onChange={event=>setConfirmed(event.target.checked?confirmationKey:"")}/> Confirmo esta versão para a ação selecionada.</label>
     {canRelease&&<button type="button" disabled={confirmed!==confirmationKey||loading||disabled} onClick={()=>void change("release")}>Liberar versão internamente</button>}
-    {result.releaseState==="released"&&<button type="button" disabled={confirmed!==confirmationKey||loading||disabled} onClick={()=>void createLink()}>Criar ou consultar link das alternativas</button>}
+    {canConsult&&<button type="button" disabled={confirmed!==confirmationKey||loading||disabled} onClick={()=>void createLink()}>Criar ou consultar link das alternativas</button>}
     {canRevoke&&<button type="button" disabled={confirmed!==confirmationKey||loading||disabled} onClick={()=>void change("revoke")}>Revogar liberação interna</button>}
    </>}
    {link&&<div role="status"><a href={link.url} target="_blank" rel="noreferrer">Abrir link das alternativas</a><input aria-label="Link das alternativas" readOnly value={link.url}/>{link.decision&&<small>Resposta recebida: {link.decision.decision} {link.decision.label||""} por {link.decision.name}. Aguardando conferência para registrar no ERP.</small>}{link.decision?.decision==="Aprovado"&&<><label><input type="checkbox" checked={importConfirmed} disabled={loading||disabled} onChange={event=>setImportConfirmed(event.target.checked)}/> Confirmo a alternativa escolhida e sua importação para o orçamento.</label><button type="button" disabled={!importConfirmed||loading||disabled||!Number.isSafeInteger(link.responseRevision)} onClick={()=>void importChoice()}>Registrar alternativa aprovada no ERP</button></>}</div>}

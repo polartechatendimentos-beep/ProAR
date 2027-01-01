@@ -13,6 +13,7 @@ import {applyChatDeliveryReceipt, completeChatSend} from "../lib/chatdesk-delive
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked,holdForExternalOutbound,reconcileVerifiedExternalEcho} from "../lib/chatdesk-automatic-hold.ts";
 import {applyChatCommand, localTriage, matchChatAutomation, eventReplyPlan, pilotReplyPlan, businessHoursNotice, detectChatIntents, validateBusinessHours, handoffSupplementPlan, recordIntakeReply, updateServiceIntake, chatQueuePriority, chatQueueSummary} from '../lib/chatdesk-local.ts';
 import {attachInboundCustomerMatch,inboundMatchTarget,matchInboundCustomer} from "../lib/proar-inbound-customer.ts";
+import {chatServiceLevel,validateServiceLevel} from "../lib/chatdesk-service-level.ts";
 import {tenantSlugFromHost} from "../lib/tenant-host.ts";
 
 test('first-response eligibility excludes old, future, media-only, and courtesy messages', () => {
@@ -297,6 +298,17 @@ test('authenticated arrival can answer immediately with the reminders switch off
   assert.equal(after.messages.find(m=>m.id==="local:hold-after-connector").status,"accepted");
   assert.equal(after.messages.find(m=>m.actor===actor.username&&m.direction==="out").status,"processing");
   assert.equal(after.intake.lastQuestion,undefined);
+  // Fresh callback on a configured closed holiday: one simulated answer, not a human resolution.
+  chats.delete(pilotPhone);
+  const holiday=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  settings={...settings,businessHours:Array.from({length:7},(_,day)=>({day,opens:"00:00",closes:"23:59"})),serviceLevel:validateServiceLevel({calendar:{closedDates:[holiday]}})};
+  const beforeHoliday=jobs.length;
+  await inbound("holiday-callback",pilotPhone,instant(),"Pode me ligar?");
+  await inbound("holiday-callback",pilotPhone,instant(),"Pode me ligar?");
+  const holidayChat=chats.get(pilotPhone),holidayReply=holidayChat.messages.find(m=>m.id==="local:holiday-callback");
+  assert.equal(jobs.length,beforeHoliday+1);assert.ok(holidayReply.hoursNoticeFor);assert.match(holidayReply.text,/fora do expediente/);
+  assert.equal(holidayReply.assistantDisposition,"handoff");assert.equal(chatQueuePriority(holidayChat,Date.now()).waiting,true);
+  assert.equal(chatServiceLevel(holidayChat,Date.now(),settings.serviceLevel,settings.businessHours).elapsedMinutes,0);
   // Re-pairing the same instance to another number cannot append to the old
   // conversation, start an assistant turn or overwrite the customer history.
   const original=structuredClone(chats.get(pilotPhone));const count=jobs.length;

@@ -9,8 +9,9 @@ import { persistedPublicQuoteOrder } from "../../../lib/proar-public-quote-conve
 import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
-import {optionReleaseId,optionReleaseStatus,readOptionRelease,transitionOptionRelease,type OptionRelease} from "../../../lib/budget-option-release";
-import {decideOptionPublicLink,issueOptionPublicLink,optionPublicLinkId,publicOptionView,readOptionPublicLink,validOptionToken,type OptionPublicLink} from "../../../lib/budget-option-public-link";
+import {optionReleaseId,optionReleaseStatus,transitionOptionRelease} from "../../../lib/budget-option-release";
+import {decideOptionPublicLink,issueOptionPublicLink,optionPublicLinkId,publicOptionView,validOptionToken,type OptionPublicLink} from "../../../lib/budget-option-public-link";
+import {commitOptionMaster,nextOptionMaster,readOptionMaster,type OptionMasterSnapshot} from "../../../lib/budget-option-master";
 import {planOptionImport,sameOptionImport} from "../../../lib/budget-option-import";
 import {prepareOperationalState,independentOperationalRows} from "../../../lib/operational-ledger";
 import {prepareBudgetOptionsOffer} from "../../../lib/budget-option-offer";
@@ -62,27 +63,23 @@ async function liveOptionPlan(companyId:string,budgetId:string,storage?:Awaited<
  const catalog=[...(modules.Produtos||[]),...(modules.Serviços||[])].map(row=>({...row,id:String(row.id)}));
  return prepareBudgetOptionsOffer({company,budgets,customers:state.customers,budgetId,today:brazilDay(),catalog,discountLimit:commercialDiscountLimit(modules.Funcionários||[],matches[0].commercialPriceOwner)});
 }
-async function loadOptionRelease(url:string,key:string,companyId:string,budgetId:string){
+async function loadOptionMaster(url:string,key:string,companyId:string,budgetId:string){
  const id=optionReleaseId(companyId,budgetId);
- const response=await databaseFetch(url+"/rest/v1/proar_state?id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2",{headers:headers(key),cache:"no-store"});
- if(!response.ok)throw Error("Base de liberação indisponível.");
- const rows=await response.json();
- if(!Array.isArray(rows)||rows.length>1||rows.length===1&&rows[0].id!==id)throw Error("Registro de liberação exige revisão.");
- return rows.length?readOptionRelease(rows[0].payload,companyId,budgetId):null;
-}
-async function loadOptionLink(url:string,key:string,companyId:string,budgetId:string){
- const id=optionPublicLinkId(companyId,budgetId),rows=await fetchRows(url,key,"id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2");
- if(rows.length>1||rows.length===1&&rows[0].id!==id)throw Error("Vínculo exige revisão.");
- return rows.length?readOptionPublicLink(rows[0].payload,companyId,budgetId):null;
+ const [rows,legacyLinks]=await Promise.all([
+  fetchRows(url,key,"id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2"),
+  fetchRows(url,key,"id=eq."+encodeURIComponent(optionPublicLinkId(companyId,budgetId))+"&select=id,payload&limit=2")
+ ]);
+ if(rows.length>1||rows.length===1&&rows[0].id!==id||legacyLinks.length)throw Error("Histórico da proposta exige conferência.");
+ return rows.length?readOptionMaster(rows[0].payload,companyId,budgetId):null;
 }
 async function optionByToken(url:string,key:string,token:unknown){
  if(!validOptionToken(token))return null;
- const rows=await fetchRows(url,key,"id=like.budgetoptionlink-*&payload->>token=eq."+encodeURIComponent(token)+"&select=id,payload&limit=2");
+ const rows=await fetchRows(url,key,"id=like.budgetoptionrelease-*&payload->>token=eq."+encodeURIComponent(token)+"&select=id,payload&limit=2");
  if(rows.length!==1)return null;
  const {id,payload}=rows[0];
- if(!validId(payload?.companyId)||!validId(payload?.budgetId)||id!==optionPublicLinkId(payload.companyId,payload.budgetId))return null;
- const row=readOptionPublicLink(payload,payload.companyId,payload.budgetId);
- return row.token===token?row:null;
+ if(!validId(payload?.companyId)||!validId(payload?.budgetId)||id!==optionReleaseId(payload.companyId,payload.budgetId))return null;
+ const master=readOptionMaster(payload,payload.companyId,payload.budgetId);
+ return master.record.link?.token===token?master:null;
 }
 async function importedOptionReceipt(row:OptionPublicLink){
  if(row.decision?.decision!=="Aprovado")return null;
@@ -93,18 +90,16 @@ async function importedOptionReceipt(row:OptionPublicLink){
  const company=await companyIdentity(row.companyId),p=budgetLinkPayload(budget,company,"");
  return {companyName:p.companyName,companyPhone:p.companyPhone,companyCnpj:p.companyCnpj,client:p.client,reference:p.reference,validUntil:p.validUntil,paymentMethod:p.paymentMethod,notes:p.notes,version:row.version,releaseRevision:row.releaseRevision,options:[{tier:d.selectedTier,label:d.label,total:p.total,discount:p.discount??0,surcharge:p.surcharge??0,otherCharges:p.otherCharges??0,items:p.items}],decision:d,imported:true};
 }
-async function activeOptionView(url:string,key:string,row:OptionPublicLink){
- const plan=await liveOptionPlan(row.companyId,row.budgetId),release=await loadOptionRelease(url,key,row.companyId,row.budgetId);
- return {plan,release,view:publicOptionView(row,plan,release)};
+async function activeOptionView(master:OptionMasterSnapshot){
+ const {link,release}=master.record;
+ if(!link)throw Error("Link indisponível.");
+ const plan=await liveOptionPlan(link.companyId,link.budgetId);
+ return {plan,release,view:publicOptionView(link,plan,release)};
 }
-async function saveOptionLink(url:string,key:string,prior:OptionPublicLink|null,next:OptionPublicLink){
- const result=await commitJsonState(databaseFetch,url,headers(key),optionPublicLinkId(next.companyId,next.budgetId),prior as unknown as Record<string,unknown>|null,next as unknown as Record<string,unknown>);
- if(!result.ok)throw Error("Operação não confirmada. Atualize antes de repetir.");
- const saved=readOptionPublicLink(result.payload,next.companyId,next.budgetId);
- if(saved.revision!==next.revision||saved.token!==next.token||saved.releaseRevision!==next.releaseRevision||saved.version!==next.version||Boolean(saved.decision)!==Boolean(next.decision)||["decision","name","at","selectedTier","label","total"].some(field=>saved.decision?.[field as keyof NonNullable<OptionPublicLink["decision"]>]!==next.decision?.[field as keyof NonNullable<OptionPublicLink["decision"]>]))throw Error("Operação não confirmada. Atualize antes de repetir.");
- return saved;
-}
-const optionReviewView=(plan:Awaited<ReturnType<typeof liveOptionPlan>>,prior:OptionRelease|null)=>({ready:plan.ready,version:plan.version,releaseRevision:prior?.revision??0,releaseState:optionReleaseStatus(prior,plan),releaseActor:prior?.actor,releaseAt:prior?.at,options:plan.tiers.map(tier=>({label:tier.visible.label,total:tier.visible.total,status:tier.status,reason:tier.reason}))});
+const optionReviewView=(plan:Awaited<ReturnType<typeof liveOptionPlan>>,master:OptionMasterSnapshot|null)=>{
+ const prior=master?.record.release??null;
+ return {ready:plan.ready,version:plan.version,releaseRevision:prior?.revision??0,releaseState:optionReleaseStatus(prior,plan),releaseActor:prior?.actor,releaseAt:prior?.at,responseRecorded:Boolean(master?.record.link?.decision),options:plan.tiers.map(tier=>({label:tier.visible.label,total:tier.visible.total,status:tier.status,reason:tier.reason}))};
+};
 function roleAllowed(session: {entitledModules?:unknown;role:string}){
  return (!Array.isArray(session.entitledModules)||session.entitledModules.includes("Orçamentos"))&&!/^(tecnico|prestador)/.test(session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
 }
@@ -116,9 +111,9 @@ export async function GET(request:NextRequest){
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
  try{
   if(request.nextUrl.searchParams.has("optionToken")){
-   const row=await optionByToken(url,key,request.nextUrl.searchParams.get("optionToken"));
-   if(!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
-   const receipt=await importedOptionReceipt(row);return reply({offer:receipt??(await activeOptionView(url,key,row)).view});
+   const master=await optionByToken(url,key,request.nextUrl.searchParams.get("optionToken")),row=master?.record.link;
+   if(!master||!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
+   const receipt=await importedOptionReceipt(row);return reply({offer:receipt??(await activeOptionView(master)).view});
   }
   if(request.nextUrl.searchParams.has("optionsPreview")){
    const auth=requirePermission(request,"comercial.editar");
@@ -128,7 +123,7 @@ export async function GET(request:NextRequest){
    const budgetId=request.nextUrl.searchParams.get("optionsPreview");
    if(!validId(budgetId))return reply({error:"Orçamento inválido."},422);
    try{
-    const plan=await liveOptionPlan(scope.companyId,budgetId),prior=await loadOptionRelease(url,key,scope.companyId,budgetId);
+    const plan=await liveOptionPlan(scope.companyId,budgetId),prior=await loadOptionMaster(url,key,scope.companyId,budgetId);
     return reply(optionReviewView(plan,prior));
    }catch(error){return reply({error:error instanceof Error?error.message:"Confira as alternativas salvas."},409);}
   }
@@ -186,15 +181,15 @@ export async function PUT(request:NextRequest){
    const companyId=scope.companyId,budgetId=cmd.budgetId,storage=await loadAutonomousState(companyId),state=storage.state,rows=state.moduleRecords["Orçamentos"]||[];
    const matches=rows.filter(row=>row.id===budgetId);
    if(matches.length!==1)throw Error("Orçamento não encontrado de forma única.");
-   const link=await loadOptionLink(url,key,companyId,budgetId);if(!link)throw Error("Não há resposta registrada.");
+   const master=await loadOptionMaster(url,key,companyId,budgetId),link=master?.record.link;if(!master||!link)throw Error("Não há resposta registrada.");
    const prior=matches[0];
    // A retry after a confirmed import cannot create another order, receipt or mutation.
    if(prior.optionImportProof){
     const proof=prior.optionImportProof as Record<string,unknown>;
-    if(proof.offerVersion===cmd.version&&proof.releaseRevision===cmd.releaseRevision&&proof.responseRevision===cmd.responseRevision&&proof.offerVersion===link.version&&proof.releaseRevision===link.releaseRevision&&proof.responseRevision===link.revision&&proof.budgetVersion===budgetVersion(prior)&&proof.selectedTier===link.decision?.selectedTier&&proof.total===link.decision?.total)return reply({saved:true,imported:true,budgetId});
+    if(proof.offerVersion===cmd.version&&proof.releaseRevision===cmd.releaseRevision&&proof.responseRevision===cmd.responseRevision&&proof.offerVersion===link.version&&proof.releaseRevision===link.releaseRevision&&proof.responseRevision===link.revision&&proof.budgetVersion===budgetVersion(prior)&&link.decision?.decision==="Aprovado"&&proof.selectedTier===link.decision.selectedTier&&proof.total===link.decision.total&&proof.label===link.decision.label&&proof.acceptedBy===link.decision.name&&proof.acceptedAt===link.decision.at)return reply({saved:true,imported:true,budgetId});
     throw Error("O aceite importado exige conferência.");
    }
-   const plan=await liveOptionPlan(companyId,budgetId,storage),release=await loadOptionRelease(url,key,companyId,budgetId),now=new Date().toISOString();
+   const plan=await liveOptionPlan(companyId,budgetId,storage),release=master.record.release,now=new Date().toISOString();
    const row=planOptionImport({budget:prior,plan,release,link,actor:auth.session.username,now,version:cmd.version,releaseRevision:cmd.releaseRevision,responseRevision:cmd.responseRevision,confirmed:cmd.confirmed});
    const next={...state,moduleRecords:{...state.moduleRecords,"Orçamentos":rows.map(item=>item.id===budgetId?row:item)}};
    const validated=prepareOperationalState(state,next,{username:auth.session.username,displayName:auth.session.displayName,can:p=>p==="comercial.editar"},now,undefined,undefined,row);
@@ -202,8 +197,9 @@ export async function PUT(request:NextRequest){
    const checked=(validated.moduleRecords?.["Orçamentos"]||[]).filter(item=>item.id===budgetId);
    if(checked.length!==1||!sameOptionImport(checked[0],row)||!sameOptionImport(validated.serviceOrders,state.serviceOrders)||!sameOptionImport(validated.customers,state.customers))throw Error("A importação exige revisão da base.");
    for(const key of new Set([...Object.keys(state.moduleRecords),...Object.keys(validated.moduleRecords||{})]))if(!["Orçamentos","Auditoria operacional"].includes(key)&&!sameOptionImport(state.moduleRecords[key]??[],validated.moduleRecords?.[key]??[]))throw Error("A importação alteraria outros módulos.");
-   const [fresh,latestRelease,latestLink]=await Promise.all([liveOptionPlan(companyId,budgetId),loadOptionRelease(url,key,companyId,budgetId),loadOptionLink(url,key,companyId,budgetId)]);
-   if(!latestLink||!sameOptionImport(link,latestLink)||!sameOptionImport(release,latestRelease)||fresh.version!==plan.version||!fresh.ready)throw Error("A resposta ou a liberação mudou. Confira novamente.");
+   const [fresh,latestMaster]=await Promise.all([liveOptionPlan(companyId,budgetId),loadOptionMaster(url,key,companyId,budgetId)]);
+   // Answer locks the single master record; no later revoke/rotation can race the tenant CAS.
+   if(!latestMaster||!sameOptionImport(master.record,latestMaster.record)||fresh.version!==plan.version||!fresh.ready)throw Error("A resposta ou a liberação mudou. Confira novamente.");
    const revision=Number(state._revision),payload={...validated,_companyId:companyId,_revision:revision+1,_updatedAt:now};
    const saved=storage.db.url===PRIMARY_DATABASE_URL?await commitNeonOperationalState(storage.id,revision,payload,independentOperationalRows(companyId,payload,state)):await (async()=>{
     const r=await databaseFetch(storage.url+"?id=eq."+encodeURIComponent(storage.id)+"&payload->>_revision=eq."+revision+"&select=payload",{method:"PATCH",headers:{...storage.headers,Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:now})});if(!r.ok)return null;const records=await r.json();return Array.isArray(records)&&records.length===1?records[0].payload:null;
@@ -217,11 +213,15 @@ export async function PUT(request:NextRequest){
   const cmd=body.optionsLink;
   if(!validId(cmd.budgetId)||cmd.confirmed!==true)return reply({error:"Confirme a versão para criar o link."},422);
   try{
-   const companyId=scope.companyId,budgetId=cmd.budgetId,plan=await liveOptionPlan(companyId,budgetId),release=await loadOptionRelease(url,key,companyId,budgetId),prior=await loadOptionLink(url,key,companyId,budgetId);
+   const companyId=scope.companyId,budgetId=cmd.budgetId,plan=await liveOptionPlan(companyId,budgetId),master=await loadOptionMaster(url,key,companyId,budgetId);
+   if(!master)throw Error("Libere a versão antes de criar o link.");
+   const release=master.record.release,prior=master.record.link;
    const next=issueOptionPublicLink({companyId,budgetId,plan,release,prior,version:cmd.version,releaseRevision:cmd.releaseRevision,confirmed:cmd.confirmed,token:randomBytes(24).toString("base64url")});
-   await activeOptionView(url,key,next.record);
-   const saved=next.changed?await saveOptionLink(url,key,prior,next.record):next.record;
-   const final=await activeOptionView(url,key,saved);
+   const fresh=await liveOptionPlan(companyId,budgetId);publicOptionView(next.record,fresh,release);
+   if(next.changed)await commitOptionMaster(databaseFetch,url,headers(key),optionReleaseId(companyId,budgetId),master,nextOptionMaster(master,release,next.record));
+   const latest=await loadOptionMaster(url,key,companyId,budgetId),saved=latest?.record.link;
+   if(!latest||!saved||saved.token!==next.record.token)throw Error("Vínculo mudou. Confira novamente.");
+   const final=await activeOptionView(latest);
    return reply({saved:true,token:saved.token,version:saved.version,releaseRevision:saved.releaseRevision,decision:final.view.decision,responseRevision:saved.revision});
   }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível criar o link."},409);}
  }
@@ -229,20 +229,15 @@ export async function PUT(request:NextRequest){
   const command=body.optionsRelease;
   if(!validId(command.budgetId)||!["release","revoke"].includes(String(command.action))||command.confirmed!==true)return reply({error:"Confirme a operação de liberação."},422);
   try{
-   const budgetId=command.budgetId,plan=await liveOptionPlan(scope.companyId,budgetId),prior=await loadOptionRelease(url,key,scope.companyId,budgetId);
-   const next=transitionOptionRelease({companyId:scope.companyId,budgetId,plan,prior,actor:auth.session.username,now:new Date().toISOString(),action:command.action as "release"|"revoke",expectedRevision:command.revision,expectedVersion:command.version,confirmed:command.confirmed});
-   // Fresh evidence before the independent CAS. A subsequent ERP edit invalidates
-   // the release on every read; it never modifies the proposal or acceptance.
-   const fresh=await liveOptionPlan(scope.companyId,budgetId);
+   const companyId=scope.companyId,budgetId=command.budgetId,plan=await liveOptionPlan(companyId,budgetId),master=await loadOptionMaster(url,key,companyId,budgetId),prior=master?.record.release??null;
+   const next=transitionOptionRelease({companyId,budgetId,plan,prior,actor:auth.session.username,now:new Date().toISOString(),action:command.action as "release"|"revoke",expectedRevision:command.revision,expectedVersion:command.version,confirmed:command.confirmed});
+   const fresh=await liveOptionPlan(companyId,budgetId);
    if(fresh.version!==plan.version||command.action==="release"&&!fresh.ready)return reply({error:"As condições mudaram. Confira novamente."},409);
-   if(next.changed){
-    const result=await commitJsonState(databaseFetch,url,headers(key),optionReleaseId(scope.companyId,budgetId),prior as unknown as Record<string,unknown>|null,next.record as unknown as Record<string,unknown>);
-    if(!result.ok)return reply({error:"Liberação não confirmada. Atualize antes de repetir."},result.conflict?409:503);
-    const saved=readOptionRelease(result.payload,scope.companyId,budgetId);
-    if(saved.revision!==next.record.revision||saved.version!==next.record.version||saved.state!==next.record.state||saved.actor!==next.record.actor||saved.at!==next.record.at)return reply({error:"Liberação não confirmada. Atualize antes de repetir."},409);
-   }
-   const final=await liveOptionPlan(scope.companyId,budgetId);
-   return reply(optionReviewView(final,next.record));
+   if(next.changed)await commitOptionMaster(databaseFetch,url,headers(key),optionReleaseId(companyId,budgetId),master,nextOptionMaster(master,next.record,master?.record.link??null));
+   const latest=await loadOptionMaster(url,key,companyId,budgetId);
+   if(!latest||!sameOptionImport(latest.record.release,next.record))throw Error("Liberação mudou. Confira novamente.");
+   const final=await liveOptionPlan(companyId,budgetId);
+   return reply(optionReviewView(final,latest));
   }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível conferir a liberação."},409);}
  }
 
@@ -269,13 +264,13 @@ export async function POST(request:NextRequest){
  const body=await request.json().catch(()=>null) as {token?:string;version?:string;decision?:string;name?:string;comment?:string;confirmed?:boolean;authorizeWorkOrder?:boolean;optionToken?:unknown;releaseRevision?:unknown;selectedTier?:unknown}|null;
  if(body&&Object.hasOwn(body,"optionToken")){
   try{
-   const row=await optionByToken(url,key,body.optionToken);
-   if(!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
-   const {plan,release}=await activeOptionView(url,key,row);
+   const master=await optionByToken(url,key,body.optionToken),row=master?.record.link;
+   if(!master||!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
+   const {plan,release}=await activeOptionView(master);
    const next=decideOptionPublicLink(row,plan,release,body,new Date().toISOString());
-   await activeOptionView(url,key,next.record);
-   const saved=next.changed?await saveOptionLink(url,key,row,next.record):next.record;
-   return reply({saved:true,offer:(await activeOptionView(url,key,saved)).view});
+   const fresh=await liveOptionPlan(row.companyId,row.budgetId);publicOptionView(next.record,fresh,release);
+   const saved=next.changed?await commitOptionMaster(databaseFetch,url,headers(key),optionReleaseId(row.companyId,row.budgetId),master,nextOptionMaster(master,release,next.record)):master;
+   return reply({saved:true,offer:(await activeOptionView(saved)).view});
   }catch(error){return reply({error:error instanceof Error?error.message:"Resposta não confirmada. Atualize a proposta."},409);}
  }
  if(!body||typeof body.token!=="string"||typeof body.version!=="string"||body.confirmed!==true)return reply({error:"Confirme a versão apresentada do orçamento."},422);

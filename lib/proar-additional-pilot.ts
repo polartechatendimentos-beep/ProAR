@@ -5,7 +5,7 @@ import {additionalChannel} from "./whatsapp-channel-identity";
 import {hasLegacyWhatsAppHistory,originMatchesChat,verifiedWhatsAppOrigin,type WhatsAppOrigin} from "./whatsapp-account-origin";
 import {extraEvolutionConfig} from "./evolution-extra-channel";
 import {canReplyToNewInbound} from "./chatdesk-events";
-import {localTriage,pilotReplyPlan,updateServiceIntake} from "./chatdesk-local";
+import {localTriage,pilotReplyPlan,updateServiceIntake,businessHoursNotice} from "./chatdesk-local";
 import {configuredChatGreeting,configuredChatDepartment,companyProfileFaq} from "./chatdesk-company-profile";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "./chatdesk-automatic-hold";
 import {completeChatSend} from "./chatdesk-delivery";
@@ -81,7 +81,9 @@ export async function replyOnAdditionalPilot(companyId:string,phone:string,event
   }
   if(chosen.handoff){next.botPaused=true;next.assistantHandoffAt=at;}
   const intro=chosen.first&&!next.messages.some(m=>m.direction==="out"&&m.actor==="local-assistant"&&m.status==="accepted"&&m.origin?.accountNumber===origin.accountNumber&&Date.now()-Date.parse(m.at)<86400000)?configuredChatGreeting(settings.profile,settings.companyName)+"\n":"";
-  next.messages.push({id:botId,direction:"out",origin,actor:"local-assistant",text:intro+chosen.reply,at,status:"processing",assistantReplyKey:chosen.key,assistantDisposition:chosen.handoff?"handoff":"continue",...(plan===dynamicPlan&&dynamicPlan?.alternatives?{autonomousAlternatives:dynamicPlan.alternatives}:{})});
+  const notice=!recentRisk&&!complaint?businessHoursNotice(settings.businessHours,new Date(at),settings.serviceLevel?.calendar):null;
+  const showNotice=notice&&!next.messages.some(m=>m.hoursNoticeFor===notice.key);
+  next.messages.push({id:botId,direction:"out",origin,actor:"local-assistant",text:intro+(showNotice?notice.text+"\n\n":"")+chosen.reply,at,status:"processing",assistantReplyKey:chosen.key,assistantDisposition:chosen.handoff?"handoff":"continue",...(showNotice?{hoursNoticeFor:notice.key}:{}),...(plan===dynamicPlan&&dynamicPlan?.alternatives?{autonomousAlternatives:dynamicPlan.alternatives}:{})});
   next.updatedAt=at;return next;
  },channel);
  const message=reserved.chat?.messages.find(m=>m.id===botId);

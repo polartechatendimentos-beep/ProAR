@@ -19,10 +19,19 @@ import {runInNewContext} from "node:vm";
 import {originMatchesChat,hasLegacyWhatsAppHistory} from "../lib/whatsapp-account-origin.ts";
 import {authorizeAutomaticDelivery,markAutomaticReplyBlocked} from "../lib/chatdesk-automatic-hold.ts";
 import {completeChatSend} from "../lib/chatdesk-delivery.ts";
+import {businessHoursNotice,chatQueuePriority} from "../lib/chatdesk-local.ts";
+import {chatServiceLevel,validateServiceLevel} from "../lib/chatdesk-service-level.ts";
 import {canReplyToNewInbound} from "../lib/chatdesk-events.ts";
 const source=stripTypeScriptTypes(await readFile(new URL("../lib/proar-additional-pilot.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
-function fixture({blocked=false,wrongAccount=false,takeover=false,unknown=false,echo=false,enabled=true}={}){
+function fixture({blocked=false,wrongAccount=false,takeover=false,unknown=false,echo=false,enabled=true,holidayCallback=false}={}){
  const time=Date.now(),s={...settings,companyId:"fixture",revision:1,botActivatedAt:new Date(time-20000).toISOString()},p={...pilot,revision:1,assistantPilot:{...pilot.assistantPilot,activatedAt:new Date(time-10000).toISOString()}},event={id:"in",direction:"in",origin,at:new Date(time-2000).toISOString(),text:"Teste fictício"};
+ let handoffs=0;
+ if(holidayCallback){
+  s.businessHours=Array.from({length:7},(_,day)=>({day,opens:"00:00",closes:"23:59"}));
+  const date=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(time));
+  s.serviceLevel=validateServiceLevel({calendar:{closedDates:[date]}});
+  event.text="Pode me ligar?";
+ }
  let chat={companyId:s.companyId,phone,channelId:"2",name:"Fixture",revision:1,messages:[event],botPaused:false,assignee:"",optOut:false,stage:"Novo contato",sector:"Geral"},sent=0,jobs=0;
  const changeChat=async(company,to,update,channel)=>{assert.equal(company,s.companyId);assert.equal(to,phone);assert.equal(channel,"2");const next=update(structuredClone(chat));if(next)chat={...next,revision:chat.revision+1};return {chat:structuredClone(chat),changed:Boolean(next)};};
  const fn=runInNewContext(source+"\nreplyOnAdditionalPilot",{
@@ -30,16 +39,16 @@ function fixture({blocked=false,wrongAccount=false,takeover=false,unknown=false,
   chatSettings:async()=>s,readChannelProfile:async()=>p,extraEvolutionConfig:()=>({instance:origin.instance}),verifiedWhatsAppOrigin:async()=>wrongAccount?{...origin,accountNumber:"5517999990001"}:origin,additionalChannel:x=>x,
   originMatchesChat,hasLegacyWhatsAppHistory,pinnedChannelPilot,canReplyToNewInbound,
   readChat:async()=>structuredClone(chat),changeChat,activeTechnicalChatOwner:()=>false,isTechnicalRecipient:()=>false,isMarketingRefusal:()=>false,isWhatsAppContactBlocked:async()=>blocked,
-  localTriage:()=>({sector:"Geral"}),updateServiceIntake:()=>({}),pilotReplyPlan:()=>({key:"fixture",reply:"Resposta fictícia",first:false,handoff:false}),configuredChatGreeting:()=>"Assistente",configuredChatDepartment:(_,x)=>x,companyProfileFaq:()=>null,
+  localTriage:()=>({sector:"Geral"}),updateServiceIntake:()=>({}),businessHoursNotice,pilotReplyPlan:()=>({key:"fixture",reply:holidayCallback?"Vou encaminhar à equipe.":"Resposta fictícia",first:false,handoff:holidayCallback}),configuredChatGreeting:()=>"Assistente",configuredChatDepartment:(_,x)=>x,companyProfileFaq:()=>null,
   authorizeAutomaticDelivery,markAutomaticReplyBlocked,completeChatSend,
   dispatchVerifiedEvolutionJob:async(company,key,sender,to,text,guard)=>{jobs++;assert.equal(company,s.companyId);assert.equal(sender.accountNumber,origin.accountNumber);assert.equal(sender.channel,"2");assert.equal(to,phone);
     if(takeover)chat={...chat,assignee:"operador",botPaused:true,revision:chat.revision+1};
     if(!await guard())return {status:"blocked-context"};sent++;
     if(echo){const revision=chat.revision+1;chat={...chat,revision,botPaused:true,assistantEchoHold:{providerId:"provider",botId:"local:in",revision},messages:[...chat.messages,{id:"provider",direction:"out",origin,providerMessageId:"provider",deliveryStatus:"delivered",at:new Date().toISOString(),text}]};}
     return unknown?{status:"unknown"}:{status:"accepted",messageId:"provider"};
-  },notifyTechnicalHandoff:async()=>{throw Error("No real alerts");}
+  },notifyTechnicalHandoff:async()=>{handoffs++;}
  });
- return {run:(id="in")=>fn(s.companyId,phone,id,origin),get:()=>({chat,sent,jobs}),newInbound:()=>{chat={...chat,messages:[...chat.messages,{...event,id:"in2",at:new Date().toISOString()}]};}};
+ return {run:(id="in")=>fn(s.companyId,phone,id,origin),get:()=>({chat,sent,jobs,handoffs,settings:s}),newInbound:()=>{chat={...chat,messages:[...chat.messages,{...event,id:"in2",at:new Date().toISOString()}]};}};
 }
 test("extra pilot reserves one response, exact provider sender and no duplicate; unknown stays held",async()=>{
  const f=fixture();await f.run();await f.run();assert.equal(f.get().sent,1);assert.equal(f.get().jobs,1);assert.equal(f.get().chat.messages.at(-1).providerMessageId,"provider");
@@ -50,4 +59,13 @@ test("default off, wrong physical account, opt-out and human takeover all block 
 });
 test("only exact provider echo at unchanged revision merges and releases the temporary hold",async()=>{
  const f=fixture({echo:true});await f.run();const c=f.get().chat;assert.equal(c.botPaused,false);assert.equal(c.assistantEchoHold,undefined);assert.equal(c.messages.length,2);assert.equal(c.messages.at(-1).deliveryStatus,"delivered");
+});
+
+test("canal adicional: feriado, solicitação humana e aviso único preservam fila e SLA",async()=>{
+ const f=fixture({holidayCallback:true});await f.run();await f.run();
+ const {chat,sent,handoffs,settings:s}=f.get(),message=chat.messages.at(-1);
+ assert.equal(sent,1);assert.equal(handoffs,1);assert.equal(chat.botPaused,true);
+ assert.ok(message.hoursNoticeFor);assert.match(message.text,/fora do expediente/);assert.equal(message.assistantDisposition,"handoff");
+ assert.equal(chatQueuePriority(chat,Date.now()).waiting,true);
+ assert.equal(chatServiceLevel(chat,Date.now(),s.serviceLevel,s.businessHours).elapsedMinutes,0);
 });

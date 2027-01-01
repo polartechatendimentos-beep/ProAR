@@ -86,3 +86,17 @@ test("novas mensagens e resposta automática não reiniciam primeira espera huma
  assert.equal(chatServiceLevel(answered,at("2026-12-14T12:40:00Z"),defaultServiceLevel,hours).state,"sem pendência");
  assert.equal(chatServiceLevel({...pending,optOut:true},at("2026-12-14T12:31:00Z"),defaultServiceLevel,hours).state,"sem pendência");
 });
+
+import {businessHoursNotice} from "../lib/chatdesk-local.ts";
+test("aviso respeita feriado e intervalo; callback continua aguardando resposta humana no canal principal e adicional",()=>{
+ const day="2027-01-01",start=day+"T12:00:00Z",end=day+"T16:00:00Z";
+ const settings=validateServiceLevel({calendar:{closedDates:[day],breaks:[{day:1,opens:"12:00",closes:"13:00"}]}});
+ const notice=businessHoursNotice(hours,new Date(start),settings.calendar);
+ assert.match(notice.text,/segunda-feira às 08:00/);assert.equal(notice.key,"2027-01-04T08:00");
+ assert.match(businessHoursNotice(hours,new Date("2027-01-04T15:30:00Z"),settings.calendar).text,/hoje às 13:00/);
+ for(const origin of [{channel:"principal",instance:"f1",accountNumber:"5511999999901"},{channel:"2",instance:"f2",accountNumber:"5511999999902"}]){
+  const c=chat({channelId:origin.channel,assistantHandoffAt:start,messages:[{id:"callback",origin,direction:"in",at:start,text:"Pode me ligar?"},{id:"notice",origin,direction:"out",actor:"local-assistant",assistantDisposition:"handoff",assistantReplyKey:"handoff",hoursNoticeFor:notice.key,text:notice.text,status:"accepted",at:day+"T12:01:00Z"}]});
+  assert.equal(chatServiceLevel(c,at(end),settings,hours).elapsedMinutes,0);assert.equal(chatQueueSummary(c).queueActivity.humanUnansweredSince,start);
+  assert.equal(chatServiceLevel(c,at("2027-01-04T11:10:00Z"),settings,hours).elapsedMinutes,10);
+ }
+});
