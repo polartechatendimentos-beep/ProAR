@@ -331,7 +331,47 @@ try{
    await checkHeader("Novo cliente");
    console.log("AUDIT_ERP_SINGLE_HEADER_PASS="+width);
   }
+  // Global compact shell: identity and original appearance controls move into
+  // one keyboard-accessible profile panel in all ERP modules.
+  const profileTrigger=page.getByRole("button",{name:"Perfil e empresa",exact:true});
+  const profilePanel=page.locator("#erp-profile-panel");
+  const shellHeader=page.locator(".erp-compact-shell-header");
+  assert.equal(await page.locator(".proar-company-strip").count(),0);
+  assert.equal(await profileTrigger.getAttribute("aria-expanded"),"false");
+  assert.ok((await shellHeader.boundingBox()).height<=72,"Cabeçalho ERP deve ser compacto");
+  await profileTrigger.click();
+  await profilePanel.waitFor({state:"visible"});
+  const identity=await profilePanel.innerText();
+  assert.match(identity,/Auditoria fictícia/);
+  assert.match(identity,/12\.345\.678\/0001-90/);
+  assert.match(identity,/Exemplo\/SP/);
+  assert.match(identity,/Operador fictício/);
+  assert.match(identity,/Administrador/);
+  assert.equal(await profilePanel.getByRole("link",{name:"Abrir ProAR Mobile",exact:true}).count(),1);
+  assert.equal(await profilePanel.getByRole("button",{name:"Bloquear ou trocar usuário",exact:true}).count(),1);
+  await profilePanel.getByRole("button",{name:"Aparência",exact:true}).click();
+  const theme=profilePanel.getByLabel("Tema do sistema",{exact:true});
+  await theme.waitFor({state:"visible"});
+  await theme.selectOption("light");
+  await page.waitForFunction(()=>document.documentElement.dataset.proarSystemTheme==="light");
+  await theme.selectOption("dark");
+  await page.waitForFunction(()=>document.documentElement.dataset.proarSystemTheme==="dark");
+  await page.keyboard.press("Escape");
+  assert.equal(await profileTrigger.getAttribute("aria-expanded"),"false");
+  assert.equal(await profileTrigger.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await page.locator(".sidebar nav .erp-nav-item[aria-current=page]:visible").count(),1);
+  const inactiveNav=page.locator(".sidebar nav .erp-nav-item:not([aria-current=page]):visible").first();
+  assert.equal(await inactiveNav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+  assert.equal(await inactiveNav.evaluate(el=>getComputedStyle(el).borderTopColor),"rgba(0, 0, 0, 0)");
+  await page.setViewportSize({width:390,height:844});
+  await profileTrigger.waitFor({state:"visible"});
+  await profileTrigger.click();
+  await profilePanel.waitFor({state:"visible"});
+  const profileBox=await profilePanel.boundingBox();
+  assert.ok(profileBox.x>=0&&profileBox.x+profileBox.width<=391,"Perfil deve caber no celular");
+  await profileTrigger.click();
   await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_COMPACT_ERP_SHELL_PASS");
   await navigate("Vendas");
   const tile=page.locator(".pdv-catalog>button").filter({hasText:"SERVIÇO FICTÍCIO"}).first();
   await tile.waitFor({state:"visible"});
