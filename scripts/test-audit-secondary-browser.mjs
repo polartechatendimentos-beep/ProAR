@@ -23,7 +23,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -53,6 +53,12 @@ try{
   }
   if(url.pathname==="/api/operations"&&req.method()==="POST"){
    const command=req.postDataJSON();
+   if(command.action==="crm-acquisition-cost"){
+    assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.period,"2026-12");assert.equal(command.data.source,"Instagram");assert.equal(command.data.amountCents,12500);assert.equal(command.data.expectedPreviousId,null);assert.equal(command.data.confirmed,true);
+    const row={id:"CAC-"+command.idempotencyKey,version:1,period:command.data.period,source:command.data.source,amountCents:command.data.amountCents,evidence:command.data.evidence,reference:command.data.reference,reason:command.data.reason,supersedes:null,recordedBy:auth.username,recordedAt:"2027-01-01T12:00:00Z",operationId:command.idempotencyKey};
+    costFixtureWrites.push(command);modules["Custos gerenciais de aquisição"]=[row];sourceFixtureRevision++;
+    return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+   }
    if(command.action==="crm-source-review"&&command.recordId==="ORC-ORIGEM-FIXTURE"){
     const i=modules.Orçamentos.findIndex(q=>q.id===command.recordId);
     assert.ok(i>=0);assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.customerId,customer.id);assert.equal(command.data.source,"Instagram");assert.equal(command.data.evidence,"Declaração do cliente");assert.equal(command.data.confirmed,true);
@@ -805,6 +811,21 @@ try{
   await acquisitionReview.getByRole("checkbox",{name:/Conferi a evidência/}).check();assert.equal(await acquisitionSubmit.isEnabled(),true);
   await acquisitionSubmit.click();await sourceDetails.getByText(/Origem do orçamento conferida e registrada/).waitFor();
   assert.equal(sourceFixtureWrites.length,1);assert.equal(modules.Orçamentos.find(q=>q.id==="ORC-ORIGEM-FIXTURE").crmAcquisitionSource,"Instagram");console.log("AUDIT_CRM_MANAGED_SOURCE_REVIEW_PASS");
+  const costPanel=page.locator('details[aria-label="Custos gerenciais por canal"]');await costPanel.locator("summary").click();
+  await costPanel.getByLabel("Mês de referência").fill("2026-12");
+  await costPanel.getByText("CAC indisponível:",{exact:false}).waitFor();
+  await costPanel.getByLabel("Canal de aquisição").selectOption("Instagram");
+  const costForm=costPanel.getByRole("region",{name:"Registrar custo conferido"});
+  await costForm.getByLabel("Total conferido (R$)").fill("125,00");
+  await costForm.getByLabel("Comprovante conferido").selectOption("Extrato de campanha conferido");
+  await costForm.getByLabel("Referência de conferência").fill("CAMP-FICTICIO");
+  await costForm.getByLabel("Motivo do registro ou revisão").fill("Valor do extrato fictício conferido.");
+  const saveCost=costForm.getByRole("button",{name:"Salvar custo gerencial"});assert.equal(await saveCost.isEnabled(),false);
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await costPanel.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await page.setViewportSize({width:390,height:844});
+  await costForm.getByRole("checkbox").check();await saveCost.click();await costPanel.getByText(/Custo gerencial registrado/).waitFor();
+  assert.equal(costFixtureWrites.length,1);assert.equal(modules["Custos gerenciais de aquisição"][0].amountCents,12500);
+  console.log("AUDIT_CRM_ACQUISITION_COST_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();

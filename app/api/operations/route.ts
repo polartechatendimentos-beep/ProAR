@@ -28,14 +28,14 @@ export async function POST(request: NextRequest) {
     if(contentLength>262144)return respond({error:"Operação muito grande. Divida a alteração em etapas menores."},{status:413});
     const command = await request.json() as OperationalCommand;
     const categoryByAction: Record<string, string> = {
-      "crm-source-review":"commercial", "os-financial-review":"financial", settle: "financial", reverse: "financial", cancel: "financial", dates: "financial",
+      "crm-acquisition-cost":"commercial","crm-source-review":"commercial", "os-financial-review":"financial", settle: "financial", reverse: "financial", cancel: "financial", dates: "financial",
       receive: "purchases", account: "accounts", stock: "inventory", "stock-transfer": "inventory",
       reconcile: "reconciliation", "approval-decide": "approvals", "pdv-sync-draft":"sales",
     };
     timing.setCategory(categoryByAction[command.action] || "other");
     guardOperationalCommand(inferRuleContext(command as unknown as Record<string,unknown>));
     const managerBilling=command.action==="os-financial-review";
-    const managerSource=command.action==="crm-source-review";
+    const managerSource=command.action==="crm-source-review"||command.action==="crm-acquisition-cost";
     if(managerBilling||managerSource){const scope=sessionCompany(session,command.data?.companyId);if(!scope.ok||!command.data?.companyId||!(session.role==="Administrador"||session.permissions.includes("*")))return respond({error:"A empresa ou a permissão gerencial não corresponde à sessão atual."},{status:403});}
     const primaryId=process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
     const pdv=command.action==="pdv-sync-draft";

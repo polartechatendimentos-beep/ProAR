@@ -174,6 +174,8 @@ import { OperationalFinance } from "@/components/OperationalFinance";
 import { InventoryOperations } from "@/components/InventoryOperations";
 import type { OperationalCommand } from "@/lib/operational-ledger";
 import {BudgetAcquisitionReview,type BudgetAcquisitionContext} from "@/components/BudgetAcquisitionReview";
+import {AcquisitionCostReview} from "@/components/AcquisitionCostReview";
+import {ACQUISITION_COST_MODULE} from "@/lib/crm-acquisition-cost";
 import { ServiceOrderWorkspace, type WorkspaceOrder } from "@/components/ServiceOrderWorkspace";
 import { ServiceReturnEditor } from "@/components/ServiceReturnEditor";
 import type {ServiceReturnLink} from "@/lib/service-return-links";
@@ -2173,6 +2175,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
       </section>
     </> : <>
       {acquisitionContext&&<BudgetAcquisitionReview context={acquisitionContext}/>}
+      {acquisitionContext&&<AcquisitionCostReview context={acquisitionContext}/>}
       <div className="budget-saved panel budget-saved-readable">
         {notice&&<p role="status">{notice}</p>}
         <header><div><span className="section-kicker"><History size={12}/> ACOMPANHAMENTO COMERCIAL</span><h3>Orçamentos salvos</h3></div><small>{budgets.length} {budgets.length===1?"orçamento":"orçamentos"}</small></header>
@@ -7157,6 +7160,10 @@ export default function Home() {
       const rows=result.state.moduleRecords?.Financeiro as ModuleRecord[]|undefined;
       const title=rows?.find(row=>row.id===command.recordId);
       if(result.saved!==true||!title||!Array.isArray(title.settlementHistory)||!title.settlementHistory.some(row=>row.id===`OP-${command.idempotencyKey}`))throw new Error("O banco ainda não confirmou esta baixa. Confira o título antes de repetir.");
+    }
+    if(command.action==="crm-acquisition-cost"){
+      const records=(result.state.moduleRecords?.[ACQUISITION_COST_MODULE]||[]).filter((row:Record<string,unknown>)=>row.id==="CAC-"+command.idempotencyKey);
+      if(result.saved!==true||records.length!==1||records[0].amountCents!==command.data.amountCents||records[0].source!==command.data.source||records[0].period!==command.data.period)throw new Error("O banco não confirmou o custo gerencial. Confira o histórico antes de repetir.");
     }
     if(command.action==="crm-source-review"){
       const quotes=(result.state.moduleRecords?.Orçamentos||[]).filter((row:Record<string,unknown>)=>row.id===command.recordId);
