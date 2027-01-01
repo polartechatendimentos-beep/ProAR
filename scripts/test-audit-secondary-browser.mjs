@@ -23,14 +23,22 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[];
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released";
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
   if(!url.pathname.startsWith("/api/"))return route.continue();
+  const fixtureOffer=()=>({ready:optionFixtureReady,version:"multi-v1-"+"1".repeat(64),releaseRevision:optionFixtureRevision,releaseState:optionFixtureState,options:[{label:"Bom",total:100,status:"ready",reason:null},{label:"Melhor",total:150,status:optionFixtureReady?"ready":"unknown-cost",reason:optionFixtureReady?null:"Há itens sem custo e margem comprovados."}]});
+  if(url.pathname==="/api/budget-link"&&req.method()==="PUT"){
+   const command=req.postDataJSON()?.optionsRelease;
+   if(command?.budgetId==="ORC-OPCOES-FIXTURE"&&command.confirmed===true&&command.version===fixtureOffer().version&&command.revision===optionFixtureRevision&&optionFixtureReady&&["release","revoke"].includes(command.action)){
+    optionFixtureRevision++;optionFixtureState=command.action==="release"?"released":"revoked";
+    return route.fulfill({json:fixtureOffer()});
+   }
+  }
   if(req.method()!=="GET"){mutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: persistência desativada"}});}
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
-  if(url.pathname==="/api/budget-link"&&url.searchParams.get("optionsPreview")==="ORC-OPCOES-FIXTURE")return route.fulfill({json:{ready:false,options:[{label:"Bom",total:100,status:"ready",reason:null},{label:"Melhor",total:150,status:"unknown-cost",reason:"Há itens sem custo e margem comprovados."}]}});
+  if(url.pathname==="/api/budget-link"&&url.searchParams.get("optionsPreview")==="ORC-OPCOES-FIXTURE")return route.fulfill({json:fixtureOffer()});
 
   if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":auditRows}}}});}
   if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
@@ -562,6 +570,21 @@ try{
   assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
   assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
   console.log("AUDIT_BUDGET_OPTION_OFFER_READINESS_PASS");
+  assert.equal(await persisted.getByRole("button",{name:"Liberar versão internamente",exact:true}).count(),0);
+  optionFixtureReady=true;
+  await persisted.getByRole("button",{name:"Conferir alternativas salvas",exact:true}).click();
+  const releaseButton=persisted.getByRole("button",{name:"Liberar versão internamente",exact:true});await releaseButton.waitFor();
+  assert.equal(await releaseButton.isEnabled(),false);
+  await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
+  await releaseButton.click();
+  await persisted.getByText("Versão liberada internamente",{exact:true}).waitFor();
+  assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
+  assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
+  await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
+  await persisted.getByRole("button",{name:"Revogar liberação interna",exact:true}).click();
+  await persisted.getByText("Liberação revogada",{exact:true}).waitFor();
+  console.log("AUDIT_BUDGET_OPTION_RELEASE_INTERNAL_PASS");
+
   await persisted.getByRole("button",{name:"Alterar",exact:true}).click();
   const restoredOptions=page.locator(".budget-options-review");await restoredOptions.locator("summary").click();
   await restoredOptions.locator("[data-tier=melhor]").getByText(/150,00/).waitFor();
