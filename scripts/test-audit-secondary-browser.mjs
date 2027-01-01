@@ -784,7 +784,10 @@ try{
 
 
   modules.Orçamentos.push({id:"ORC-ORIGEM-FIXTURE",name:"Orçamento de origem fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",value:100,createdAt:"2027-01-01T12:00:00Z",crmLeadKey:"a".repeat(64),crmContactKey:"b".repeat(64),crmSourceEventId:"fixture-origin-event",crmOriginChannel:"2",crmOriginAccount:"5511912345670",crmOriginInstance:"fixture",crmAcquisitionSource:"Não informada"});
-  await page.setViewportSize({width:390,height:844});await page.reload();await navigate("Orçamentos");
+  await page.setViewportSize({width:1366,height:900});await page.reload();
+  // Reload keeps the verified Orçamentos route. Do not reopen the mobile navigation drawer.
+  await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
   // Details exposes its summary; scope by the exact accessible label without relying on its platform role.
   const sourceDetails=page.locator('details[aria-label="Conferência gerencial de origem"]');await sourceDetails.locator("summary").click();
   const sourcePick=sourceDetails.getByRole("combobox",{name:"Orçamento a conferir",exact:true});await sourcePick.waitFor();
