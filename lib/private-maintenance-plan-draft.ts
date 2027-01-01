@@ -18,6 +18,7 @@ export function preparePrivatePlanDraft(state:{_companyId?:unknown;_revision?:un
  const draft:PrivateMaintenanceDraft={contractId:key(raw.contractId),customerId:raw.customerId,service:raw.service,scope:raw.scope,equipmentCount:raw.equipmentCount,startDate:raw.startDate,firstDue:raw.firstDue,firstVisit:raw.firstVisit,monthlyCents:raw.monthlyCents,renewalAdjustmentBp:raw.renewalAdjustmentBp};
  const modules=state.moduleRecords||{}, rows=modules[PRIVATE_PLAN_MODULE]??[];
  if(!Array.isArray(rows))throw Error("Histórico de planos inconsistente.");
+ if((modules["Ativações de manutenção"]||[]).some(r=>key(r.contractId)===draft.contractId))throw Error("Plano já ativado. Preserve o histórico.");
  const preview=previewPrivateMaintenancePlan(draft,{customers:state.customers||[],titles:modules.Financeiro||[],orders:state.serviceOrders||[],pmoc:modules.PMOC||[]});
  if(preview.conflicts)throw Error("Este contrato já possui vínculos. Não é possível registrar um novo rascunho.");
  if(preview.otherPlans&&data.pmocReviewed!==true)throw Error("Confirme a conferência dos planos PMOC existentes.");

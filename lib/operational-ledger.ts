@@ -1,3 +1,4 @@
+import {PRIVATE_PLAN_ACTIVATION_MODULE,preparePrivatePlanGeneration,protectPrivateGeneration,confirmPrivateGeneration,type PrivateGeneration} from "./private-maintenance-generation.ts";
 import {PRIVATE_PLAN_REVIEW_MODULE,preparePrivatePlanActivationReview} from "./private-maintenance-activation.ts";
 import {PRIVATE_PLAN_MODULE,privatePlanPermissions,preparePrivatePlanDraft,privatePlanReserved,privatePlanLinkReserved} from "./private-maintenance-plan-draft.ts";
 import {ACQUISITION_COST_MODULE,acquisitionCostPermissions,prepareAcquisitionCost} from "./crm-acquisition-cost.ts";
@@ -167,7 +168,7 @@ function auditChanges(before: ErpRecord[], after: ErpRecord[], module: string, a
 }
 
 /** Validate a complete request against the persisted version, never trusting client totals or audit actors. */
-export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string,validatedManagerBilling?:{id:string;competenceDate:string;dueDate:string},validatedOptionImport?:ErpRecord): ErpState {
+export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string,validatedManagerBilling?:{id:string;competenceDate:string;dueDate:string},validatedOptionImport?:ErpRecord,validatedPrivateGeneration?:PrivateGeneration): ErpState {
   if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.customers) || !Array.isArray(incoming.serviceOrders) || !incoming.moduleRecords || typeof incoming.moduleRecords !== "object" || Array.isArray(incoming.moduleRecords)) throw new OperationError("A base enviada está incompleta.");
   const old: ErpState = previous || { customers: [], serviceOrders: [], moduleRecords: {} };
   const next: ErpState = structuredClone(incoming);
@@ -188,17 +189,18 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   try{assertReturnLinks(list(old.serviceOrders),list(next.serviceOrders));}catch(error){throw new OperationError(error instanceof Error?error.message:"Vínculo de retorno inválido.",409);}
   const creationIdentityIssue=orderCreationIdentityProblem(list(old.serviceOrders),list(next.serviceOrders));
   if(creationIdentityIssue)throw new OperationError(creationIdentityIssue,409,"OS_CREATION_IDENTITY");
-  const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional", ACQUISITION_COST_MODULE, PRIVATE_PLAN_MODULE, PRIVATE_PLAN_REVIEW_MODULE]);
+  const managed = new Set(["Razão financeiro", "Livro de estoque", "Auditoria operacional", ACQUISITION_COST_MODULE, PRIVATE_PLAN_MODULE, PRIVATE_PLAN_REVIEW_MODULE, PRIVATE_PLAN_ACTIVATION_MODULE]);
   if(Object.hasOwn(modules,ACQUISITION_COST_MODULE)&&!same(modules[ACQUISITION_COST_MODULE],oldModules[ACQUISITION_COST_MODULE]))throw new OperationError("Custos de aquisição são registrados exclusivamente pela conferência gerencial.");
   if(oldModules[ACQUISITION_COST_MODULE]!==undefined)modules[ACQUISITION_COST_MODULE]=structuredClone(oldModules[ACQUISITION_COST_MODULE]);
   if(Object.hasOwn(modules,PRIVATE_PLAN_MODULE)&&!same(modules[PRIVATE_PLAN_MODULE],oldModules[PRIVATE_PLAN_MODULE]))throw new OperationError("Planos privados são registrados exclusivamente pela revisão gerencial.");
   if(oldModules[PRIVATE_PLAN_MODULE]!==undefined)modules[PRIVATE_PLAN_MODULE]=structuredClone(oldModules[PRIVATE_PLAN_MODULE]);
   if(Object.hasOwn(modules,PRIVATE_PLAN_REVIEW_MODULE)&&!same(modules[PRIVATE_PLAN_REVIEW_MODULE],oldModules[PRIVATE_PLAN_REVIEW_MODULE]))throw new OperationError("Revisões de ativação são registradas exclusivamente pela conferência gerencial.");
   if(oldModules[PRIVATE_PLAN_REVIEW_MODULE]!==undefined)modules[PRIVATE_PLAN_REVIEW_MODULE]=structuredClone(oldModules[PRIVATE_PLAN_REVIEW_MODULE]);
+  if(Object.hasOwn(modules,PRIVATE_PLAN_ACTIVATION_MODULE)&&!same(modules[PRIVATE_PLAN_ACTIVATION_MODULE],oldModules[PRIVATE_PLAN_ACTIVATION_MODULE]))throw new OperationError("Ativações são registradas exclusivamente pelo gestor.");
+  if(oldModules[PRIVATE_PLAN_ACTIVATION_MODULE]!==undefined)modules[PRIVATE_PLAN_ACTIVATION_MODULE]=structuredClone(oldModules[PRIVATE_PLAN_ACTIVATION_MODULE]);
+  try{protectPrivateGeneration(old,next,validatedPrivateGeneration,now);}catch(error){throw new OperationError(error instanceof Error?error.message:"Vínculo do plano privado inválido.",409);}
   const privatePlans=list(oldModules[PRIVATE_PLAN_MODULE]);
-  for(const [before,after] of [[list(oldModules.Financeiro),list(modules.Financeiro)],[list(old.serviceOrders),list(next.serviceOrders)],[list(oldModules.PMOC),list(modules.PMOC)]]){
-    for(const row of after)if(privatePlanLinkReserved(privatePlans,row)&&!before.some(r=>r.id===row.id&&same(r,row)))throw new OperationError("Identificador reservado por rascunho de plano privado. Confira o plano antes de gerar vínculos.",409);
-  }
+  for(const row of list(modules.PMOC))if(privatePlanLinkReserved(privatePlans,row)&&!list(oldModules.PMOC).some(r=>r.id===row.id&&same(r,row)))throw new OperationError("Identificador reservado por rascunho de plano privado. Confira o plano antes de gerar vínculos.",409);
   for (const module of new Set([...Object.keys(oldModules), ...Object.keys(modules)])) {
     if (managed.has(module) || module === "Auditoria") continue;
     validateRecords(list(oldModules[module]), list(modules[module]), module, actor);
@@ -981,6 +983,8 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   const isAcquisitionCost=command.action==="crm-acquisition-cost";
   const isPrivatePlan=command.action==="private-plan-draft";
   const isPrivatePlanReview=command.action==="private-plan-review";
+  const isPrivatePlanGeneration=command.action==="private-plan-generate";
+  if(isPrivatePlanGeneration){for(const permission of privatePlanPermissions)requireAction(actor,permission);requireAction(actor,"os.editar");}
   if(isPrivatePlan||isPrivatePlanReview)for(const permission of privatePlanPermissions)requireAction(actor,permission);
   if(isAcquisitionCost)for(const permission of acquisitionCostPermissions)requireAction(actor,permission);
   if(isSourceReview){requireAction(actor,"comercial.editar");requireAction(actor,"aprovacoes.aprovar");}
@@ -998,6 +1002,7 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       const order=list(state.serviceOrders).find(r=>r.id===command.recordId);
       if(titles.length!==1||titles[0].value!==command.data.amount||titles[0].customerId!==command.data.customerId||titles[0].status!=="Em aberto"||titles[0].competenceDate!==command.data.competenceDate||titles[0].dueDate!==command.data.dueDate||order?.fieldBilling?.mode!=="confirmed"||order?.total!==command.data.amount)throw new OperationError("A conferência anterior consta no histórico, mas o título mudou. Consulte o financeiro.",409);
     }
+    if(isPrivatePlanGeneration&&!confirmPrivateGeneration(state,"MAN-ACT-"+command.idempotencyKey,command.data.contractId,command.data.draftId,command.data.totalCents,command.data.reviewId))throw new OperationError("Ativação anterior não confirmada. Confira os vínculos antes de repetir.",409);
     if(isPrivatePlanReview){
       const checks=list(state.moduleRecords?.[PRIVATE_PLAN_REVIEW_MODULE]).filter(r=>r.id==="MAN-REVIEW-"+command.idempotencyKey);
       if(checks.length!==1||checks[0].draftId!==command.data.draftId||checks[0].status!=="Conferido para geração")throw new OperationError("Conferência anterior não confirmada. Confira o histórico.",409);
@@ -1018,6 +1023,30 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       throw new OperationError("O envio existe na auditoria, mas o pedido não está no histórico atual. Preserve o rascunho e confira a venda com o responsável.",409,"PDV_DRAFT_RECONCILE");
     }
     return { state, replay: true };
+  }
+  if(isPrivatePlanGeneration){
+    let planned:PrivateGeneration;
+    try{planned=preparePrivatePlanGeneration(state,command.data||{},actor.username,now,command.idempotencyKey);}
+    catch(error){throw new OperationError(error instanceof Error?error.message:"Geração inválida.",409);}
+    const next=structuredClone(state),modules=next.moduleRecords||={};
+    modules.Financeiro=[...list(modules.Financeiro),...planned.titles];
+    next.serviceOrders=[...list(next.serviceOrders),...planned.visits];
+    const prepared=prepareOperationalState(state,next,actor,now,undefined,undefined,undefined,planned);
+    const beforeModules=state.moduleRecords||{},after=prepared.moduleRecords!;
+    const oldTitles=list(beforeModules.Financeiro),oldOrders=list(state.serviceOrders),newTitles=list(after.Financeiro),newOrders=list(prepared.serviceOrders);
+    // Final validation must not change any unrelated business record or money.
+    if(!same(state.customers,prepared.customers)||!same(oldTitles,newTitles.filter(r=>oldTitles.some(o=>o.id===r.id)))||!same(oldOrders,newOrders.filter(r=>oldOrders.some(o=>o.id===r.id)))||newTitles.length!==oldTitles.length+12||newOrders.length!==oldOrders.length+2)throw new OperationError("A base requer conferência antes de gerar o plano; nenhuma alteração foi gravada.",409);
+    for(const name of new Set([...Object.keys(beforeModules),...Object.keys(after)]))if(!["Financeiro","Auditoria operacional"].includes(name)&&!same(list(beforeModules[name]),list(after[name])))throw new OperationError("A geração alteraria registros de "+name+". Confira a base antes de repetir.",409);
+    const oldAudit=list(beforeModules["Auditoria operacional"]),generatedAudit=list(after["Auditoria operacional"]);
+    const createdIds=new Set([...planned.titles,...planned.visits].map(row=>row.id));
+    if(!same(oldAudit,generatedAudit.slice(0,oldAudit.length))||generatedAudit.slice(oldAudit.length).some(a=>!createdIds.has(a.recordId)||!["Financeiro","OS"].includes(a.module)))throw new OperationError("A geração alteraria a auditoria de outros registros.",409);
+    for(const title of newTitles.filter(r=>createdIds.has(r.id)))if(title.status!=="Em aberto"||title.settledValue!==0||list(title.settlementHistory).length||list(title.reversalHistory).length)throw new OperationError("Geração deve criar somente títulos em aberto.",409);
+    for(const order of newOrders.filter(r=>createdIds.has(r.id)))if(order.status!=="Rascunho"||order.date||order.time||order.tech||order.total!==0||order.noCharge!==true)throw new OperationError("As visitas devem permanecer como rascunhos sem horário.",409);
+    after[PRIVATE_PLAN_ACTIVATION_MODULE]=[...list(beforeModules[PRIVATE_PLAN_ACTIVATION_MODULE]),planned.activation];
+    if(!confirmPrivateGeneration(prepared,String(planned.activation.id),planned.activation.contractId,planned.activation.draftId,planned.activation.totalCents,planned.activation.reviewId))throw new OperationError("Os vínculos gerados não correspondem ao plano conferido.",409);
+    after["Auditoria operacional"]=[...generatedAudit,{id:"AUD-"+planned.activation.id,module:PRIVATE_PLAN_ACTIVATION_MODULE,recordId:planned.activation.id,action:"Ativação do plano anual",user:actor.username,displayName:actor.displayName||actor.username,createdAt:now,reason:planned.activation.reason}];
+    prepared._operations={...(state._operations||{}),[command.idempotencyKey]:{fingerprint,createdAt:now,user:actor.username}};
+    return {state:prepared,replay:false};
   }
   if(isPrivatePlanReview){
     let entry:ReturnType<typeof preparePrivatePlanActivationReview>;
@@ -1289,6 +1318,6 @@ export function independentOperationalRows(companyId: string, state: ErpState, p
   });
   append("Clientes", list(state.customers));
   append("OS", list(state.serviceOrders));
-  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas", COST_RATE_MODULE, ORDER_COST_MODULE, PROJECT_COST_MODULE, ACQUISITION_COST_MODULE, PRIVATE_PLAN_MODULE, PRIVATE_PLAN_REVIEW_MODULE]) append(module, list(state.moduleRecords?.[module]));
+  for (const module of ["Financeiro", "Contas financeiras", "Razão financeiro", "Livro de estoque", "Produtos", "Compras", "Equipamentos", "Auditoria operacional", "Aprovações", "Central Fiscal", "Lembretes", "Vendas", COST_RATE_MODULE, ORDER_COST_MODULE, PROJECT_COST_MODULE, ACQUISITION_COST_MODULE, PRIVATE_PLAN_MODULE, PRIVATE_PLAN_REVIEW_MODULE, PRIVATE_PLAN_ACTIVATION_MODULE]) append(module, list(state.moduleRecords?.[module]));
   return result;
 }

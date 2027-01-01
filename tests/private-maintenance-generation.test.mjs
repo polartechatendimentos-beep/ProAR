@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {applyOperationalCommand,prepareOperationalState,financialAccountBalance,independentOperationalRows} from "../lib/operational-ledger.ts";
+import {PRIVATE_PLAN_ACTIVATION_MODULE,confirmPrivateGeneration} from "../lib/private-maintenance-generation.ts";
+import {PRIVATE_PLAN_MODULE} from "../lib/private-maintenance-plan-draft.ts";
+import {PRIVATE_PLAN_REVIEW_MODULE} from "../lib/private-maintenance-activation.ts";
+import {projectOperationalState,mergeOperationalView} from "../lib/state-access.ts";
+const now="2027-01-01T16:00:00Z",manager={username:"gestor",can:()=>true};
+const draft={contractId:"MAN-2027-001",customerId:"CLI-1",service:"Higienização",scope:"Dois splits, higienização conforme acordado.",equipmentCount:2,startDate:"2027-01-01",firstDue:"2027-01-31",firstVisit:"2027-01-31",monthlyCents:10000,renewalAdjustmentBp:null};
+const draftId="MAN-DRAFT-plan-draft-1",reviewId="MAN-REVIEW-plan-review-1",id="MAN-ACT-plan-generate-1";
+const run=(s,action,key,data,actor=manager)=>applyOperationalCommand(s,{action,idempotencyKey:key,data},actor,now).state;
+function fixture(){
+ const initial={_companyId:"fixture",_revision:1,customers:[{id:"CLI-1",name:"CLIENTE TESTE",status:"Ativo"}],serviceOrders:[],moduleRecords:{Financeiro:[],PMOC:[],"Funcionários":[{id:"TEC-1",name:"Técnico Teste",status:"Ativo",workdayStart:"08:00",workdayEnd:"17:00"}]}};
+ const normalized=prepareOperationalState(initial,structuredClone(initial),manager,now);
+ const saved=run(normalized,"private-plan-draft","plan-draft-1",{companyId:"fixture",stateRevision:1,draft,reason:"Conferência do plano anual.",expectedPreviousId:null,confirmed:true});
+ saved._revision=2;
+ const review=run(saved,"private-plan-review","plan-review-1",{companyId:"fixture",stateRevision:2,draftId,draftVersion:1,contractId:draft.contractId,customerId:draft.customerId,totalCents:120000,evidence:"Contrato assinado conferido",reference:"Contrato 2027-001",reason:"Aceite de cliente conferido.",confirmed:true});
+ review._revision=3;return review;
+}
+const data=(s,extra={})=>({companyId:"fixture",stateRevision:s._revision,draftId,reviewId,draftVersion:1,contractId:draft.contractId,customerId:draft.customerId,totalCents:120000,confirmed:true,reason:"Autorizada geração das mensalidades e visitas.",...extra});
+const command=(s,extra={},key="plan-generate-1")=>({action:"private-plan-generate",idempotencyKey:key,data:data(s,extra)});
+function generated(s=fixture()){return applyOperationalCommand(s,command(s),manager,now).state;}
+test("gera 12 recebíveis em aberto + 2 OS rascunho em uma operação sem estoque ou caixa",()=>{
+ const base=fixture(),before=structuredClone(base),result=generated(base),titles=result.moduleRecords.Financeiro,visits=result.serviceOrders,a=result.moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE][0];
+ assert.equal(a.id,id);assert.equal(a.status,"Ativo");assert.equal(titles.length,12);assert.equal(titles.reduce((sum,t)=>sum+t.value,0),1200);
+ assert.ok(titles.every(t=>t.settledValue===0&&t.status==="Em aberto"&&t.transactionType==="Receber"));
+ assert.equal(visits.length,2);assert.ok(visits.every(v=>v.status==="Rascunho"&&!v.date&&!v.time&&!v.tech&&v.noCharge&&v.total===0));assert.deepEqual(visits.map(v=>v.privateMaintenanceTargetDate),["2027-01-31","2027-07-31"]);
+ assert.deepEqual(result.moduleRecords["Razão financeiro"],base.moduleRecords["Razão financeiro"]);assert.deepEqual(result.moduleRecords["Livro de estoque"],base.moduleRecords["Livro de estoque"]);assert.deepEqual(base,before);
+ assert.equal(confirmPrivateGeneration(result,id,draft.contractId,draftId,120000,reviewId),true);
+ assert.equal(applyOperationalCommand(result,command(base),manager,now).replay,true);
+ assert.throws(()=>applyOperationalCommand(result,command(result,{},"plan-generate-2"),manager,now));
+ assert.ok(independentOperationalRows("fixture",result,base).some(r=>r.payload.module===PRIVATE_PLAN_ACTIVATION_MODULE));
+});
+test("bloqueia aceite incoerente, revisão antiga, empresa divergente, permissão e período fechado",()=>{
+ const s=fixture();
+ for(const patch of [{companyId:"outro"},{stateRevision:1},{reviewId:"MAN-OTHER"},{draftVersion:2},{totalCents:1},{confirmed:false},{reason:"x"}])assert.throws(()=>applyOperationalCommand(s,command(s,patch),manager,now));
+ assert.throws(()=>applyOperationalCommand(s,command(s),{username:"gestor",can:p=>p!=="os.editar"},now),/não autorizada/);
+ const modified=structuredClone(s);modified.moduleRecords[PRIVATE_PLAN_REVIEW_MODULE][0].snapshot.titleRows[0].amountCents=1;assert.throws(()=>generated(modified),/conferência não corresponde/);
+ const closed=structuredClone(s);closed.moduleRecords["Fechamento financeiro"]=[{id:"CLOSE",closedThrough:"2027-01"}];assert.throws(()=>generated(closed),/período financeiro fechado/);
+ const customer=structuredClone(s);customer.customers[0].status="Inativo";assert.throws(()=>generated(customer),/inativo/);
+ const pmoc=structuredClone(s);pmoc.moduleRecords.PMOC.push({id:"PMOC-X",customerId:"CLI-1",status:"Ativo"});assert.throws(()=>generated(pmoc),/conferência não corresponde/);
+});
+test("preserva vínculo de cobrança mensal, proíbe duplicação e permite baixa formal sem duplicar",()=>{
+ const s=generated(),title=s.moduleRecords.Financeiro[0],visit=s.serviceOrders[0];
+ for(const mutate of [
+  x=>x.moduleRecords.Financeiro[0].value=1,
+  x=>x.moduleRecords.Financeiro.push({...title,id:"OUTRO"}),
+  x=>x.moduleRecords.Financeiro.push({id:"AVULSO",serviceOrderId:visit.id,value:100}),
+  x=>x.serviceOrders[0].noCharge=false,
+  x=>x.serviceOrders[0].privateMaintenanceVisitKey="OUTRO",
+  x=>x.serviceOrders.pop(),
+  x=>x.moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE][0].status="Cancelado"
+ ]){const bad=structuredClone(s);mutate(bad);assert.throws(()=>prepareOperationalState(s,bad,manager,now));}
+ const cmd={action:"settle",idempotencyKey:"payment-fixture-plan-1",recordId:title.id,data:{principal:100,accountId:"BANK",method:"Pix",paymentDate:"2027-01-01"}};
+ const paid=applyOperationalCommand(s,cmd,manager,now).state;
+ assert.equal(paid.moduleRecords.Financeiro[0].settledValue,100);assert.equal(financialAccountBalance("BANK",paid.moduleRecords["Razão financeiro"]),100);
+ assert.equal(applyOperationalCommand(paid,cmd,manager,now).replay,true);
+ assert.equal(confirmPrivateGeneration(paid,id,draft.contractId,draftId,120000,reviewId),true);
+});
+test("visita só agenda com expediente e endereço reais, conclusão não cria nova cobrança",()=>{
+ const s=generated(),id=s.serviceOrders[0].id;
+ const next=structuredClone(s);Object.assign(next.serviceOrders[0],{status:"Agendada",date:"2027-02-01",time:"18:00",tech:"Técnico Teste",employeeId:"TEC-1",address:"Rua Fictícia, 1"});
+ assert.throws(()=>prepareOperationalState(s,next,manager,now),/fora do expediente/);next.serviceOrders[0].time="10:00";
+ next.serviceOrders[0].date="2028-02-01";assert.throws(()=>prepareOperationalState(s,next,manager,now),/vigência/);next.serviceOrders[0].date="2027-02-01";
+ next.serviceOrders[0].tech="Outro técnico";assert.throws(()=>prepareOperationalState(s,next,manager,now),/técnico cadastrado/);next.serviceOrders[0].tech="Técnico Teste";
+ const scheduled=prepareOperationalState(s,next,manager,now);const completed=structuredClone(scheduled);completed.serviceOrders[0].status="Concluída";
+ const final=prepareOperationalState(scheduled,completed,manager,now);
+ assert.equal(final.moduleRecords.Financeiro.length,12);assert.ok(!final.moduleRecords.Financeiro.some(r=>r.serviceOrderId===id));assert.equal(final.serviceOrders[0].noCharge,true);
+});
+test("recibo protegido não aparece a perfis não gestores e não pode ser sobrescrito no merge",()=>{
+ const s=generated();const admin={username:"gestor",role:"Administrador",permissions:["*"]},staff={username:"financeiro",role:"Financeiro",permissions:["financeiro.visualizar"]};
+ assert.equal(projectOperationalState(s,staff,()=>true).moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE],undefined);
+ const fake=structuredClone(s);fake.moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE]=[];assert.deepEqual(mergeOperationalView(s,fake,admin,()=>true).moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE],s.moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE]);
+ assert.equal(s.moduleRecords[PRIVATE_PLAN_MODULE].length,1);
+});
