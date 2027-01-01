@@ -789,7 +789,10 @@ try{
   await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
   await page.setViewportSize({width:390,height:844});
   // Details exposes its summary; scope by the exact accessible label without relying on its platform role.
-  const sourceDetails=page.locator('details[aria-label="Conferência gerencial de origem"]');await sourceDetails.locator("summary").click();
+  const sourceDetails=page.locator('details[aria-label="Conferência gerencial de origem"]');
+  const sourceReviewTabs=page.getByRole("navigation",{name:"Áreas do orçamento",exact:true});
+  assert.equal(await sourceReviewTabs.evaluate(el=>getComputedStyle(el).position),"static","As abas móveis não podem sobrepor a conferência de origem.");
+  await sourceDetails.locator("summary").click();
   const sourcePick=sourceDetails.getByRole("combobox",{name:"Orçamento a conferir",exact:true});await sourcePick.waitFor();
   await sourcePick.selectOption("ORC-ORIGEM-FIXTURE");
   const acquisitionReview=sourceDetails.getByRole("region",{name:"Revisar origem do orçamento"});
@@ -798,6 +801,7 @@ try{
   await acquisitionReview.getByRole("textbox",{name:"Justificativa interna"}).fill("Cliente confirmou a origem da solicitação.");
   const acquisitionSubmit=acquisitionReview.getByRole("button",{name:"Registrar origem conferida",exact:true});assert.equal(await acquisitionSubmit.isEnabled(),false);
   for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await sourceDetails.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await page.setViewportSize({width:390,height:844});
   await acquisitionReview.getByRole("checkbox",{name:/Conferi a evidência/}).check();assert.equal(await acquisitionSubmit.isEnabled(),true);
   await acquisitionSubmit.click();await sourceDetails.getByText(/Origem do orçamento conferida e registrada/).waitFor();
   assert.equal(sourceFixtureWrites.length,1);assert.equal(modules.Orçamentos.find(q=>q.id==="ORC-ORIGEM-FIXTURE").crmAcquisitionSource,"Instagram");console.log("AUDIT_CRM_MANAGED_SOURCE_REVIEW_PASS");
