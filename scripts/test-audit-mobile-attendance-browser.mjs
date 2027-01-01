@@ -147,7 +147,7 @@ try{
   }
   if(url.pathname==="/api/atendimento/crm"){
    if(url.searchParams.get("report")==="conversion"&&crmMarketingFixture){
-    return route.fulfill({json:{companyId,checkedAt:new Date().toISOString(),revision:7,report:{crmQuotes:3,excluded:0,unpriced:1,converted:2,withOrder:2,withSale:0,withBoth:0,unlinkedConvertedStatus:0,ambiguousLinks:0,closedWithoutLink:0,openWithoutLink:1,quotedCents:15000,convertedQuotedCents:15000,conversionRate:2/3,byService:[{service:"Instalação",quotes:3,converted:2}],attributionReview:0,byAcquisitionSource:[{source:"Instagram",quotes:2,converted:2,unpriced:1,unpricedConverted:1,convertedQuotedCents:15000,customersWithConversion:1,cacCents:null},{source:"Não informada",quotes:1,converted:0,unpriced:0,unpricedConverted:0,convertedQuotedCents:0,customersWithConversion:0,cacCents:null}]}}});
+    return route.fulfill({json:{companyId,checkedAt:new Date().toISOString(),revision:7,report:{crmQuotes:3,excluded:0,unpriced:1,converted:2,withOrder:2,withSale:0,withBoth:0,unlinkedConvertedStatus:0,ambiguousLinks:0,closedWithoutLink:0,openWithoutLink:1,quotedCents:15000,convertedQuotedCents:15000,conversionRate:2/3,byService:[{service:"Instalação",quotes:3,converted:2}],attributionReview:0,byAcquisitionSource:[{source:"Instagram",quotes:2,converted:2,unpriced:1,unpricedConverted:1,convertedQuotedCents:15000,customersWithConversion:1,cacCents:null},{source:"Não informada",quotes:1,converted:0,unpriced:0,unpricedConverted:0,convertedQuotedCents:0,customersWithConversion:0,cacCents:null}]},receiptAttribution:{month:date.slice(0,7),available:true,complete:false,review:1,unattributedReceiptReview:0,rows:[{source:"Instagram",receivedCents:25000,receiptEvents:1,verifiedConversions:1,review:1,costCents:10000,costStatus:"Valor conferido"}]}}});
    }
 
    if(url.searchParams.get("report")==="unified"){
@@ -873,6 +873,8 @@ try{
    assert.match(await acquisitionCard.innerText(),/2 orçamentos · 2 com vínculo/);
    assert.match(await acquisitionCard.innerText(),/150,00.*parcial/);
    assert.match(await acquisition.innerText(),/CAC não disponível/);
+   const receipts=page.getByRole("region",{name:"Recebimentos por origem comercial"});
+   assert.match(await receipts.innerText(),/250,00/);assert.match(await receipts.innerText(),/Custo gerencial:.*100,00/);assert.match(await receipts.innerText(),/Base parcial/);
    assert.ok(await acquisition.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
   }
   await page.setViewportSize({width:1366,height:900});
