@@ -473,6 +473,27 @@ try{
   assert.match(await page.locator(".finance-kpi.receivable").innerText(),/1\.349,97/);
   console.log("AUDIT_FINANCE_AUXILIARY_FAILURE_PASS");
   const financeNav=page.getByRole("navigation",{name:"Áreas do financeiro",exact:true});
+  await financeNav.getByRole("button",{name:"Recorrência",exact:true}).click();
+  const annualPanel=page.locator('details[aria-label="Plano anual de manutenção"]');await annualPanel.locator("summary").click();
+  await annualPanel.getByLabel("Identificador do plano").fill("MAN-FICTICIO");
+  await annualPanel.getByLabel("Cliente do plano").selectOption(customer.id);
+  await annualPanel.getByLabel("Equipamentos por visita").fill("2");
+  await annualPanel.getByLabel("Escopo do serviço").fill("Dois aparelhos fictícios, higienização.");
+  await annualPanel.getByLabel("Início da vigência").fill("2027-01-01");
+  await annualPanel.getByLabel("Primeiro vencimento do plano").fill("2027-01-31");
+  await annualPanel.getByLabel("Primeira visita prevista").fill("2027-01-31");
+  await annualPanel.getByLabel("Mensalidade acordada (R$)").fill("100,00");
+  await annualPanel.getByLabel("Reajuste estimado na renovação (%)").fill("5,00");
+  await annualPanel.getByRole("button",{name:"Simular plano anual"}).click();
+  const annualPreview=annualPanel.getByRole("region",{name:"Prévia do plano anual"});await annualPreview.waitFor();
+  await annualPreview.getByText("Visita 2 · 31/07/2027",{exact:true}).waitFor();
+  await annualPreview.getByText("12/12 · 31/12/2027",{exact:true}).waitFor();
+  assert.match(await annualPreview.innerText(),/1\.200,00/);assert.match(await annualPreview.innerText(),/105,00/);
+  assert.equal(await annualPreview.getByText("Simulação somente. Nenhum registro foi criado.",{exact:true}).count(),1);
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await annualPanel.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  assert.ok(!mutations.includes("/api/operations"));console.log("AUDIT_PRIVATE_ANNUAL_PLAN_PREVIEW_PASS");
+  await page.setViewportSize({width:1366,height:900});
+
   await financeNav.getByRole("button",{name:"Fluxo de caixa",exact:true}).click();
   const cash=page.getByRole("region",{name:"Previsão de caixa com títulos registrados"});
   await cash.getByRole("heading",{name:"Fluxo de caixa • próximos 90 dias",exact:true}).waitFor();
