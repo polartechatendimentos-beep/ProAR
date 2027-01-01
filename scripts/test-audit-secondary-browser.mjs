@@ -559,6 +559,23 @@ try{
   await activation.getByText(/Ativo · 12 títulos gerados e 2 OS vinculadas/).waitFor();
   assert.equal(await activateButton.count(),0);
   console.log("AUDIT_PRIVATE_ANNUAL_PLAN_GENERATE_PASS");
+  const visitId=orders[priorOrders].id;
+  const linkedVisit=activation.getByRole("button",{name:`Abrir visita ${visitId}`,exact:true});
+  assert.equal(await activation.getByText("Sem agendamento confirmado",{exact:true}).count(),2);
+  await linkedVisit.click();
+  const visitDetails=page.locator(".order-detail-modal");
+  await visitDetails.getByText("Inclusa no plano anual",{exact:true}).first().waitFor();
+  assert.ok(await visitDetails.getByText(/Sem agendamento confirmado/).count());
+  const scheduleStatus=visitDetails.getByLabel("Situação",{exact:true}).first();
+  assert.deepEqual(await scheduleStatus.locator("option").allTextContents(),["Rascunho","Agendada","Cancelada"]);
+  for(const width of [320,390,1366]){
+   await page.setViewportSize({width,height:900});
+   assert.ok(await visitDetails.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+  }
+  assert.equal(annualGenerationWrites.length,1);
+  await visitDetails.getByRole("button",{name:"Fechar",exact:true}).first().click();
+  await navigate("Financeiro");
+  console.log("AUDIT_PRIVATE_ANNUAL_VISIT_LINK_PASS");
   // Restore the independent mock financial and agenda fixtures for later checks.
   modules.Financeiro.splice(priorTitles);orders.splice(priorOrders);delete modules["Ativações de manutenção"];sourceFixtureRevision++;
   await page.reload();

@@ -351,7 +351,7 @@ export function ProARFieldMobile() {
               <div className={styles.osTitleRow}><ProarModuleTitle icon={ClipboardList} moduleName="Ordens de serviço" className={styles.title}>{current.id}</ProarModuleTitle><span className={`${styles.status} ${statusTone(current.status)}`}>{current.status || "Sem status"}</span></div>
               <h2 className={styles.osCustomer} data-proar-client-name="">{current.client || "Cliente não informado"}</h2>
               {current.unit&&<p className={styles.osUnit}><MapPin size={15} aria-hidden="true"/> {current.unit}</p>}
-              <p className={styles.osServiceSummary}>{current.service || "Atendimento técnico"}</p><p className={styles.osTimeSummary}>{formatDate(current.date)} · {displayTime(current.time)} {current.tech&&` · ${current.tech}`}</p>
+              <p className={styles.osServiceSummary}>{current.service || "Atendimento técnico"}</p>{current.annualMaintenanceIncluded&&<p className={styles.osServiceSummary}>Inclusa no plano anual · sem cobrança direta</p>}<p className={styles.osTimeSummary}>{formatDate(current.date)} · {displayTime(current.time)} {current.tech&&` · ${current.tech}`}</p>
               {currentAddress&&<div className={styles.osRoute}><p>{currentAddress}</p><a className={styles.secondaryAction} href={mapApp==="waze"?`https://www.waze.com/ul?q=${encodeURIComponent(currentAddress)}&navigate=yes`:`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(currentAddress)}`} target="_blank" rel="noopener noreferrer"><MapPin size={16}/> Abrir rota</a></div>}
               <details className={styles.osDisclosure}><summary>Detalhes da OS</summary>
                 <dl className={styles.detailList}>

@@ -1,4 +1,5 @@
 "use client";
+import {annualMaintenanceVisit} from "../lib/private-maintenance-visit-display";
 import {BrazilianScheduleInput} from "@/components/BrazilianScheduleInput";
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from "react";
 import {createPortal} from "react-dom";
@@ -171,6 +172,7 @@ export function OperationalAgenda<T extends AgendaOrder>({onQuickCustomer,batchS
   const locationContext=[...new Set([order.unit,order.sector,order.room].filter(value=>!isDefaultLocation(value)).map(value=>String(value).trim()))]
    .filter(value=>value!==currentClient&&(compact||value!==address)).join(" • ");
   const service=String(order.service||"").trim()||"Serviço não informado";
+  const annual=annualMaintenanceVisit(order);
   const route=agendaRouteUrl(order.address);
   const contact=canContact?contactFor(order):undefined;
   const whatsapp=contact?agendaWhatsAppUrl(contact.whatsapp||contact.phone):null;
@@ -181,7 +183,7 @@ export function OperationalAgenda<T extends AgendaOrder>({onQuickCustomer,batchS
    <span className={styles.eventTime}><span className={[styles.timeChip,hasAgendaTime(order.time)?"":styles.timeMissing].filter(Boolean).join(" ")}><Clock size={12} aria-hidden="true"/>{order.time||"A definir"}{orderEndTime(order as unknown as Record<string,unknown>)?" – "+orderEndTime(order as unknown as Record<string,unknown>):""}</span><small className={styles.eventOrderRef}>{order.id}</small>{!compact&&mode==="Lista"&&validAgendaDate(order.date)&&<small className={styles.mobileOrderDate}>{label(order.date)}</small>}</span>
    <span className={styles.eventIdentity}>
     {compact&&<strong className={styles.eventClient}>{currentClient}</strong>}
-    <span className={styles.eventService}>{service}</span>
+    <span className={styles.eventService}>{service}</span>{annual&&<small className={styles.eventContext} title={annual.label+" · Alvo "+annual.targetLabel}>{annual.label}{!compact&&" · Alvo "+annual.targetLabel}</small>}
     {locationContext&&<small className={styles.eventContext}>{locationContext}</small>}
     {!compact&&(!locationContext||locationAddress===address)&&<span className={styles.eventAddress}><MapPin size={12} aria-hidden="true"/>{locationAddress}</span>}
    </span>
