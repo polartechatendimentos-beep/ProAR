@@ -1,3 +1,4 @@
+import {validAcquisitionSource} from "./crm-acquisition-source.ts";
 import {managerBillingPermissions,validateManagerBilling} from "./manager-os-billing.ts";
 import {agendaEditHistory} from "./agenda-edit-history.ts";
 import {fieldBillingInput,fieldBillingAmount,fieldBillingScope,fieldPaymentMethods} from "./field-billing.ts";
@@ -329,6 +330,31 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   const pricingCatalog=[...list(modules.Produtos),...list(modules.Serviços)].map(item=>({...item,id:String(item.id)}));
   const oldPricingCatalog=[...list(oldModules.Produtos),...list(oldModules.Serviços)].map(item=>({...item,id:String(item.id)}));
+  // Source of acquisition is frozen when a CRM quote is created. Neither
+  // a later edit to the conversation nor a sale/OS form may rewrite history.
+  const attributionLists=[
+    {before:list(oldModules.Orçamentos),after:list(modules.Orçamentos),quotes:true},
+    {before:list(old.serviceOrders),after:list(next.serviceOrders),quotes:false},
+    {before:list(oldModules.Vendas),after:list(modules.Vendas),quotes:false},
+  ];
+  for(const {before,after,quotes} of attributionLists){
+    const priorById=new Map(before.map(row=>[row.id,row]));
+    for(const row of after){
+      const prior=priorById.get(row.id);
+      if(prior){
+        if(!same(row.crmAcquisitionSource,prior.crmAcquisitionSource)){
+          if(row.crmAcquisitionSource===undefined&&prior.crmAcquisitionSource!==undefined)row.crmAcquisitionSource=prior.crmAcquisitionSource;
+          else throw new OperationError("A origem comercial histórica não pode ser alterada.",409);
+        }
+        if(prior.crmAcquisitionSource!==undefined&&!same(row.sourceBudgetId,prior.sourceBudgetId))throw new OperationError("Preserve o orçamento de origem da venda ou OS.",409);
+      }else if(row.crmAcquisitionSource!==undefined){
+        if(!validAcquisitionSource(row.crmAcquisitionSource))throw new OperationError("Origem comercial inválida.",409);
+        if(quotes){
+          if(typeof row.crmLeadKey!=="string"||!/^([0-9a-f]{64})$/.test(row.crmLeadKey)||typeof row.crmSourceEventId!=="string"||!row.crmSourceEventId.trim())throw new OperationError("Origem comercial sem vínculo CRM.",409);
+        }else if(!row.sourceBudgetId)throw new OperationError("Origem comercial sem orçamento vinculado.",409);
+      }
+    }
+  }
   // Convert only a previously persisted quote whose required approval was actually granted.
   const oldConversions=[...list(old.serviceOrders),...list(oldModules.Vendas)];
   const convertedNow=[...list(next.serviceOrders).filter(row=>!list(old.serviceOrders).some(prior=>prior.id===row.id)),...list(modules.Vendas).filter(row=>!list(oldModules.Vendas).some(prior=>prior.id===row.id))].filter(row=>row.sourceBudgetId);
@@ -340,6 +366,10 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const source=list(oldModules.Orçamentos).find(item=>item.id===sourceId);
     const nextSource=list(modules.Orçamentos).find(item=>item.id===sourceId);
     if(!source||!nextSource||hasPendingBudgetOptions(source)||hasPendingBudgetOptions(nextSource)||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
+    if(source.crmAcquisitionSource!==undefined){
+      if(!validAcquisitionSource(source.crmAcquisitionSource)||row.customerId!==source.customerId||row.crmAcquisitionSource!==undefined&&row.crmAcquisitionSource!==source.crmAcquisitionSource)throw new OperationError("A origem comercial deve corresponder ao orçamento.",409);
+      row.crmAcquisitionSource=source.crmAcquisitionSource;
+    }else if(row.crmAcquisitionSource!==undefined)throw new OperationError("O orçamento de origem não possui atribuição comercial.",409);
     if(["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(source[key],nextSource[key])))throw new OperationError("Salve e aprove as novas condições antes de converter.",409);
     // An OS derived from a budget requires explicit customer acceptance;
     // managerial authorization of price alone is not an acceptance.

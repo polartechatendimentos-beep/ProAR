@@ -2577,3 +2577,8 @@
 .conversationQuoteAction button,.conversationQuoteAction a {max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .conversationQuoteAction button:disabled {opacity:.65;cursor:not-allowed}
 @media(max-width:700px){.conversationQuoteAction summary{min-height:34px}}
+
+/* Attribution amounts and incomplete-cost notices must fit mobile cards. */
+.workspace [data-acquisition-report] .crmSourceRows{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.workspace [data-acquisition-report] .crmSourceRows article{grid-template-columns:minmax(0,1fr);min-width:0}
+.workspace [data-acquisition-report] .crmSourceRows article>b{grid-column:auto;grid-row:auto;overflow-wrap:anywhere}

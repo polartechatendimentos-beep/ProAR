@@ -123,3 +123,27 @@ test("projeção de retorno 48h exige orçamento registrado válido e exclui con
  assert.equal(crmItemsForChat({...state,serviceOrders:[{id:"OS-X",sourceBudgetId:created.budgetId,customerId:customer.id}]},human,caps,later)[0].staffQuoteReview,undefined);
  assert.equal(crmItemsForChat(approve(created,{status:"Enviado",value:0,purchaseItems:[]}),human,caps,later)[0].staffQuoteReview,undefined);
 });
+
+test("snapshot of declared acquisition survives contact source changes and both conversion routes",()=>{
+ const actor={username:"qa",can:()=>true};
+ for(const source of ["Instagram","Indicação",undefined,"desconhecida"]){
+  const conversation={...chat,source},base=clean(),created=draft(base,conversation);
+  const saved=prepareOperationalState(base,created.next,actor,stamp.toISOString());
+  const expected=source==="Instagram"||source==="Indicação"?source:"Não informada";
+  assert.equal(saved.moduleRecords.Orçamentos[0].crmAcquisitionSource,expected);
+  const eligible=approve({...created,next:saved});
+  const changed={...conversation,source:"Facebook"};
+  assert.equal(crmItemsForChat(eligible,changed,caps,stamp)[0].acquisitionSource,expected);
+  const prepared=prepareCrmAction(eligible,changed,{action:"convert",phone,budgetId:created.budgetId},stamp);
+  const after=prepareOperationalState(eligible,prepared.next,actor,stamp.toISOString());
+  assert.equal(after.serviceOrders[0].crmAcquisitionSource,expected);
+  // Existing ERP sale conversion inherits the source server-side without guessing.
+  const sale={id:"VEN-1",sourceBudgetId:created.budgetId,customerId:customer.id,name:"Pedido",status:"Pedido confirmado",value:150};
+  const saleState={...eligible,moduleRecords:{...eligible.moduleRecords,Orçamentos:eligible.moduleRecords.Orçamentos.map(q=>({...q,status:"Convertido em venda"})),Vendas:[sale]}};
+  assert.equal(prepareOperationalState(eligible,saleState,actor,stamp.toISOString()).moduleRecords.Vendas[0].crmAcquisitionSource,expected);
+  const overwritten=structuredClone(after);overwritten.moduleRecords.Orçamentos[0].crmAcquisitionSource="Facebook";
+  assert.throws(()=>prepareOperationalState(after,overwritten,actor,stamp.toISOString()),/origem comercial histórica/i);
+  const mismatched=structuredClone(prepared.next);mismatched.serviceOrders[0].crmAcquisitionSource="Site";
+  assert.throws(()=>prepareOperationalState(eligible,mismatched,actor,stamp.toISOString()),/origem comercial deve corresponder/i);
+ }
+});
