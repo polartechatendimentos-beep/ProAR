@@ -311,6 +311,7 @@ export function ProARFieldMobile() {
       <header className={styles.header} data-proar-section-header="true">
         <div className={styles.brand}><span className={styles.brandIcon}><img src="/brand/proar-mobile.svg?v=20261015" alt="" width={39} height={39}/></span><span><strong>ProAR <b>Mobile</b></strong><small>OPERAÇÃO EM CAMPO</small></span></div>
         <div className={styles.headerRight}>
+          <span id="proar-header-assistant-dock" className={styles.fieldAssistantDock}/>
           <button type="button" className={styles.iconButton} aria-label={sunlightMode ? "Desativar modo sol forte" : "Ativar modo sol forte"} aria-pressed={sunlightMode} title="Modo sol forte" onClick={()=>setSunlightMode(value=>!value)}><span aria-hidden="true">☀</span></button>
           <span className={`${styles.connection} ${serverConnected ? styles.connectionOn : styles.connectionOff}`} aria-label={serverConnected ? "Conectado à internet e sincronizado" : "Sem sincronização confirmada"}>{serverConnected ? <Wifi size={14} aria-hidden="true"/> : <CloudOff size={14} aria-hidden="true"/>}<span>{serverConnected ? "Conectado" : "Sem sincronização"}</span></span>
           <button type="button" className={styles.iconButton} aria-label="Atualizar dados" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={19} className={loading ? styles.spin : ""}/></button>

@@ -204,7 +204,25 @@ try{
   assert.match(await ownerAttendance.innerText(),/Final 6274: 1 aguardando/);
   await ownerAttendance.getByText("Consulta por número",{exact:true}).click();
   console.log("AUDIT_MOBILE_OWNER_ATTENDANCE_PASS");
-  for(const width of [320,390,430]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
+  const fieldAssistant=page.locator("#proar-header-assistant-dock").getByRole("button",{name:"Abrir ProAR IA",exact:true});
+  await fieldAssistant.waitFor({state:"visible"});
+  const fieldNav=page.getByRole("navigation",{name:"Navegação ProAR Mobile"});
+  for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    const launcherBox=await fieldAssistant.boundingBox(),navBox=await fieldNav.boundingBox();
+    assert.ok(launcherBox&&navBox&&launcherBox.y+launcherBox.height<=navBox.y,"Assistente não pode cobrir o menu inferior");
+    assert.ok(launcherBox.x>=0&&launcherBox.x+launcherBox.width<=width+1,"Botão IA deve caber na tela");
+    assert.equal(await page.locator(".proar-assistant-float").getByRole("button",{name:"Abrir ProAR IA",exact:true}).count(),0,"Sem botão flutuante duplicado");
+  }
+  await fieldAssistant.click();
+  const fieldDialog=page.getByRole("dialog",{name:"ProAR IA",exact:true});
+  await fieldDialog.waitFor({state:"visible"});
+  const dialogBox=await fieldDialog.boundingBox(),navBox=await fieldNav.boundingBox();
+  assert.ok(dialogBox.x>=0&&dialogBox.x+dialogBox.width<=431&&dialogBox.y>=0&&dialogBox.y+dialogBox.height<=navBox.y+1,"Painel IA deve respeitar a navegação móvel");
+  await fieldDialog.getByRole("button",{name:"Fechar assistente",exact:true}).click();
+  await fieldAssistant.waitFor({state:"visible"});
+  console.log("AUDIT_FIELD_ASSISTANT_DOCK_PASS");
   await page.screenshot({path:"/tmp/proar-layout-fixtures/mobile-owner-summary.png",fullPage:true});
   delete mobile.ownerSummary;
   const managerBefore=mobile.user.manager,roleBefore=mobile.user.role;
