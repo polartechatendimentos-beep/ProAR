@@ -72,6 +72,10 @@ try{
    return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},saved:true,budgetId:"ORC-FICTICIO",...(extraCrmStage==="converted"?{orderId:"OS-FICTICIA"}:{}),message:extraCrmStage==="converted"?"OS fictícia aberta sem agendamento.":"Rascunho fictício salvo sem preço."}});
   }
   if(req.method()!=="GET"){if(url.pathname.startsWith("/api/whatsapp/web")||["/api/atendimento/integracoes","/api/atendimento/recebimento","/api/atendimento/whatsapp-contas","/api/atendimento"].includes(url.pathname))connectionLearningMutations.push(url.pathname);if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
+  if(url.pathname==="/api/mobile/owner-attendance"){
+   assert.ok(mobile.ownerSummary&&mobile.user.role==="Administrador");assert.equal(req.headers()["x-proar-company-id"],companyId);
+   return route.fulfill({json:{companyId,checkedAt:new Date().toISOString(),queue:{available:true,complete:false,waiting:4,uniqueContacts:3,urgent:1,over30:2,slaUnknown:1,review:2,verified:50,channels:[{channel:"principal",numberSuffix:"2806",state:"partial",waiting:3,review:2,loaded:30},{channel:"2",numberSuffix:"6274",state:"complete",waiting:1,review:0,loaded:20}]},satisfaction:{available:true,complete:true,month:date.slice(0,7),review:0,count:2,average:8.5,score:50}}});
+  }
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
@@ -189,6 +193,17 @@ try{
   assert.match(await ownerPanel.innerText(),/R\$\s*250,00/);
   assert.match(await ownerPanel.innerText(),/R\$\s*450,00/);
   assert.match(await ownerPanel.innerText(),/Base parcial/);
+  const ownerAttendance=ownerPanel.getByRole("region",{name:"Atendimento e satisfação do gestor"});
+  await ownerAttendance.getByText("Conversas sem resposta humana",{exact:true}).waitFor();
+  assert.match(await ownerAttendance.innerText(),/4\s*Conversas sem resposta humana/);
+  assert.match(await ownerAttendance.innerText(),/3\s*Contatos distintos em espera/);
+  assert.match(await ownerAttendance.innerText(),/Fila parcial/);
+  assert.match(await ownerAttendance.innerText(),/8,5\/10/);
+  await ownerAttendance.getByText("Consulta por número",{exact:true}).click();
+  assert.match(await ownerAttendance.innerText(),/Final 2806: 3 aguardando/);
+  assert.match(await ownerAttendance.innerText(),/Final 6274: 1 aguardando/);
+  await ownerAttendance.getByText("Consulta por número",{exact:true}).click();
+  console.log("AUDIT_MOBILE_OWNER_ATTENDANCE_PASS");
   for(const width of [320,390,430]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
   await page.screenshot({path:"/tmp/proar-layout-fixtures/mobile-owner-summary.png",fullPage:true});
   delete mobile.ownerSummary;

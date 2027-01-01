@@ -367,7 +367,7 @@ export function ProARFieldMobile() {
               <p className={styles.eyebrow}>PAINEL OPERACIONAL</p>
               <ProarModuleTitle icon={Home} moduleName="Painel inicial" className={styles.title}>Olá, {firstName}</ProarModuleTitle>
               <p className={styles.subtitle}>Seus atendimentos em aberto conectados ao ProAR.</p>
-              {data.ownerSummary&&<MobileOwnerPanel summary={data.ownerSummary} online={serverConnected}/>}
+              {data.ownerSummary&&<MobileOwnerPanel summary={data.ownerSummary} online={serverConnected} scope={data.user.scope}/>}
               <div className={styles.homeSummary} aria-label="Resumo rápido dos atendimentos">
                 <button type="button" onClick={()=>openFieldOrderFilter("open")}><strong>{openOrders.length}</strong><span>OS abertas</span></button>
                 <button type="button" data-priority="true" onClick={()=>openFieldOrderFilter("overdue")}><strong>{filterFieldOrders(orders,"","overdue",fieldKpiToday).length}</strong><span>Atrasadas</span></button>
