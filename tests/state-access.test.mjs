@@ -5,11 +5,12 @@ import {tenantEmployeeCandidate,employeeStateKeys} from "../lib/tenant-employee-
 const tech={username:"marin",displayName:"Marin",role:"Técnico de Campo",permissions:[]};
 const admin={username:"admin",role:"Administrador",permissions:["*"]};
 const can=p=>["os.visualizar","clientes.visualizar","Serviços","equipamentos.visualizar"].includes(p);
-const state={_revision:7,_companyId:"C1",_mobileFieldOps:{private:"internal"},customers:[{id:"C",name:"Cliente"}],serviceOrders:[{id:"OS1",tech:"Marin",total:900,diagnosis:"Inicial"},{id:"OS2",tech:"Outro",total:1200}],moduleRecords:{"Funcionários":[{id:"F",employeeUsername:"marin",employeePasswordHash:"stored",name:"Marin"}],Financeiro:[{id:"FIN",value:600}],Serviços:[{id:"S",name:"Limpeza",cost:20}],Equipamentos:[{id:"EQ",name:"Split"}],"Credenciais IA":[{id:"KEY",apiKey:"private"}]}};
+const state={_revision:7,_companyId:"C1",_mobileFieldOps:{private:"internal"},customers:[{id:"C",name:"Cliente"}],serviceOrders:[{id:"OS1",tech:"Marin",total:900,fieldBilling:{mode:"confirmed",amount:900,method:"Pix"},diagnosis:"Inicial"},{id:"OS2",tech:"Outro",total:1200}],moduleRecords:{"Funcionários":[{id:"F",employeeUsername:"marin",employeePasswordHash:"stored",name:"Marin"}],Financeiro:[{id:"FIN",value:600}],Serviços:[{id:"S",name:"Limpeza",cost:20}],Equipamentos:[{id:"EQ",name:"Split"}],"Credenciais IA":[{id:"KEY",apiKey:"private"}]}};
 test("technician state excludes other OS, financial modules, internal operations and secrets",()=>{
  const view=projectOperationalState(state,tech,can);
  assert.deepEqual(view.serviceOrders.map(x=>x.id),["OS1"]);
  assert.equal(view.serviceOrders[0].total,undefined);
+ assert.equal(view.serviceOrders[0].fieldBilling,undefined);
  assert.equal(view.moduleRecords.Financeiro,undefined);
  assert.equal(view.moduleRecords["Funcionários"],undefined);
  assert.equal(view.moduleRecords["Credenciais IA"],undefined);
@@ -27,10 +28,12 @@ test("editing a projected OS preserves hidden OS, modules, original amounts and 
  const view=projectOperationalState(state,tech,can);
  view.serviceOrders[0].diagnosis="Atualizado";
  view.serviceOrders[0].total=1;
+ view.serviceOrders[0].fieldBilling={mode:"confirmed",amount:1};
  view.moduleRecords.Financeiro=[{id:"FIN",value:0}];
  const merged=mergeOperationalView(state,view,tech,can);
  assert.equal(merged.serviceOrders.find(x=>x.id==="OS1").diagnosis,"Atualizado");
  assert.equal(merged.serviceOrders.find(x=>x.id==="OS1").total,900);
+ assert.deepEqual(merged.serviceOrders.find(x=>x.id==="OS1").fieldBilling,state.serviceOrders[0].fieldBilling);
  assert.deepEqual(merged.serviceOrders.find(x=>x.id==="OS2"),state.serviceOrders[1]);
  assert.deepEqual(merged.moduleRecords.Financeiro,state.moduleRecords.Financeiro);
  assert.equal(merged.moduleRecords["Funcionários"][0].employeePasswordHash,"stored");

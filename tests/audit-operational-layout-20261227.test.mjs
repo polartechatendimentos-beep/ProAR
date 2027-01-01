@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = p => readFile(new URL("../"+p,import.meta.url),"utf8");
-test("diretório de OS conserva prioridade, revisão, situação e operações em sete colunas",async()=>{
+test("diretório de OS conserva prioridade, revisão, situação e operações em sete colunas operacionais e valor restrito",async()=>{
  const page=await source("app/page.tsx");
  const css=await source("app/audit-visual-layout.css");
  const table=page.slice(page.indexOf('className="table-wrap os-desktop-list os-responsive-directory"'),page.indexOf("<ServiceOrderMobileList",page.indexOf('className="table-wrap os-desktop-list os-responsive-directory"')));
- assert.equal([...table.matchAll(/<th>/g)].length,7);
- assert.equal([...table.matchAll(/<td>/g)].length,7);
+ assert.equal([...table.matchAll(/<th>/g)].length,8);
+ assert.match(table,/showAmount&&<th>VALOR REGISTRADO<\/th>/);
+ assert.equal([...table.matchAll(/<td>/g)].length,8);
+ assert.match(table,/showAmount&&<td><OrderListAmount order=\{order\}/);
  assert.match(table,/order\.priority/);
  assert.match(table,/reviewDate/);
  assert.match(table,/order\.status/);

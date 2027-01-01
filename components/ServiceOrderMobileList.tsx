@@ -1,3 +1,4 @@
+import {OrderListAmount} from "./OrderListAmount";
 import { matchesServiceOrderFilter } from "@/lib/dashboard-order-filters";
 import { orderVisualTone } from "@/lib/proar-visual-status";
 import { orderCardNextStep } from "@/lib/order-card-next-step";
@@ -13,6 +14,7 @@ type OrderSummary = {
   date: string;
   time: string;
   status: string;
+  total?:number;nfseValue?:number;nfseStatus?:string;noCharge?:boolean;certameId?:string;fieldBilling?:unknown;contractId?:string;
 };
 
 export function serviceOrderListDate(date: string, time: string) {
@@ -30,8 +32,9 @@ function orderStatusStyle(value: string) {
   return "neutral";
 }
 
-export function ServiceOrderMobileList<T extends OrderSummary>({orders, today, onOpen, renderActions}: {
+export function ServiceOrderMobileList<T extends OrderSummary>({orders, today, onOpen, renderActions,showAmount=false}: {
   orders: T[];
+  showAmount?:boolean;
   today: string;
   onOpen: (order: T) => void;
   renderActions: (order: T) => ReactNode;
@@ -59,6 +62,7 @@ export function ServiceOrderMobileList<T extends OrderSummary>({orders, today, o
           <span className="os-mobile-tech" data-proar-tone={order.tech ? "violet" : "amber"}><UserRound size={14} aria-hidden="true"/>{order.tech || "Sem técnico"}</span>
           <span className="os-mobile-id" data-proar-tone="neutral">{order.id}</span>
         </span>
+        {showAmount&&<OrderListAmount order={order}/>}
         {next&&<span className="os-mobile-next-step"><strong>Próximo passo:</strong> {next}</span>}
         <ChevronRight className="os-mobile-arrow" size={18} aria-hidden="true"/>
       </button>
