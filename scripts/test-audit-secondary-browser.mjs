@@ -23,7 +23,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];const annualReviewWrites=[];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -53,6 +53,13 @@ try{
   }
   if(url.pathname==="/api/operations"&&req.method()==="POST"){
    const command=req.postDataJSON();
+   if(command.action==="private-plan-review"){
+    const saved=modules["Planos privados de manutenção"][0];
+    assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.draftId,saved.id);assert.equal(command.data.draftVersion,1);assert.equal(command.data.totalCents,120000);assert.equal(command.data.evidence,"Contrato assinado conferido");assert.equal(command.data.confirmed,true);
+    annualReviewWrites.push(command);modules["Revisões de ativação de manutenção"]=[{id:"MAN-REVIEW-"+command.idempotencyKey,operationId:command.idempotencyKey,draftId:saved.id,contractId:saved.contractId,customerId:saved.customerId,draftVersion:1,status:"Conferido para geração",reviewedBy:auth.username,reference:command.data.reference}];
+    sourceFixtureRevision++;
+    return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+   }
    if(command.action==="private-plan-draft"){
     assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.confirmed,true);assert.equal(command.data.expectedPreviousId,null);assert.equal(command.data.draft.contractId,"MAN-FICTICIO");assert.equal(command.data.draft.customerId,customer.id);assert.equal(command.data.draft.monthlyCents,10000);
     annualFixtureWrites.push(command);
@@ -486,15 +493,16 @@ try{
   await annualPanel.getByLabel("Cliente do plano").selectOption(customer.id);
   await annualPanel.getByLabel("Equipamentos por visita").fill("2");
   await annualPanel.getByLabel("Escopo do serviço").fill("Dois aparelhos fictícios, higienização.");
-  await annualPanel.getByLabel("Início da vigência").fill("2027-01-01");
-  await annualPanel.getByLabel("Primeiro vencimento do plano").fill("2027-01-31");
-  await annualPanel.getByLabel("Primeira visita prevista").fill("2027-01-31");
+  const planYear=new Date().getUTCFullYear()+1;
+  await annualPanel.getByLabel("Início da vigência").fill(`${planYear}-01-01`);
+  await annualPanel.getByLabel("Primeiro vencimento do plano").fill(`${planYear}-01-31`);
+  await annualPanel.getByLabel("Primeira visita prevista").fill(`${planYear}-01-31`);
   await annualPanel.getByLabel("Mensalidade acordada (R$)").fill("100,00");
   await annualPanel.getByLabel("Reajuste estimado na renovação (%)").fill("5,00");
   await annualPanel.getByRole("button",{name:"Simular plano anual"}).click();
   const annualPreview=annualPanel.getByRole("region",{name:"Prévia do plano anual"});await annualPreview.waitFor();
-  await annualPreview.getByText("Visita 2 · 31/07/2027",{exact:true}).waitFor();
-  await annualPreview.getByText("12/12 · 31/12/2027",{exact:true}).waitFor();
+  await annualPreview.getByText(`Visita 2 · 31/07/${planYear}`,{exact:true}).waitFor();
+  await annualPreview.getByText(`12/12 · 31/12/${planYear}`,{exact:true}).waitFor();
   assert.match(await annualPreview.innerText(),/1\.200,00/);assert.match(await annualPreview.innerText(),/105,00/);
   assert.equal(await annualPreview.getByText("Simulação somente. Nenhum registro foi criado por simular.",{exact:true}).count(),1);
   for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await annualPanel.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
@@ -513,6 +521,23 @@ try{
   await annualPanel.getByText("Rascunho confirmado. Nenhuma OS ou parcela foi gerada.",{exact:true}).waitFor();
   assert.equal(annualFixtureWrites.length,1);assert.equal(await annualSave.isEnabled(),false);
   console.log("AUDIT_PRIVATE_ANNUAL_PLAN_DRAFT_PASS");
+  const activation=page.locator('details[aria-label="Conferência de ativação anual"]');await activation.locator("summary").click();
+  const savedPlan=modules["Planos privados de manutenção"][0];await activation.getByLabel("Rascunho registrado").selectOption(savedPlan.id);
+  await activation.getByRole("button",{name:"Conferir geração prevista"}).click();
+  const activationPreview=activation.getByRole("region",{name:"Geração prevista do plano"});await activationPreview.waitFor();
+  await activationPreview.getByText("12 títulos a receber (não gerados)",{exact:true}).waitFor();
+  await activationPreview.getByText("2 visitas a programar (não agendadas)",{exact:true}).waitFor();
+  assert.equal(await activationPreview.getByText("FIN-CTR-MAN-FICTICIO-12",{exact:true}).count(),1);
+  const reviewSave=activation.getByRole("button",{name:"Registrar conferência anual",exact:true});assert.equal(await reviewSave.isEnabled(),false);
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await activation.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await activation.getByLabel("Evidência de aceite").selectOption("Contrato assinado conferido");
+  await activation.getByLabel("Referência do aceite").fill("CONTRATO-FIXTURE");
+  await activation.getByLabel("Motivo da conferência").fill("Aceite fictício para homologação.");
+  await activation.getByLabel("Confirmo o aceite e o plano previsto. Registrar somente a conferência.").check();
+  const priorTitles=modules.Financeiro.length,priorOrders=orders.length;await reviewSave.click();
+  await activation.getByText("Conferência registrada. O plano não foi ativado e nenhum título ou OS foi criado.",{exact:true}).waitFor();
+  assert.equal(annualReviewWrites.length,1);assert.equal(modules.Financeiro.length,priorTitles);assert.equal(orders.length,priorOrders);
+  assert.equal(await reviewSave.count(),0);console.log("AUDIT_PRIVATE_ANNUAL_PLAN_ACTIVATION_REVIEW_PASS");
 
   await financeNav.getByRole("button",{name:"Fluxo de caixa",exact:true}).click();
   const cash=page.getByRole("region",{name:"Previsão de caixa com títulos registrados"});
