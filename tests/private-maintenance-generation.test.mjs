@@ -123,3 +123,30 @@ test("revisão não confunde cancelamento, baixa formal ou dados ausentes",async
  const snapshot=privatePlanLifecycleSnapshot(canceled,id);assert.equal(snapshot.canceledCents,10000);assert.equal(snapshot.openCents,110000);assert.equal(snapshot.settledCents,0);
  const changed=structuredClone(s);changed.serviceOrders.pop();assert.throws(()=>privatePlanLifecycleSnapshot(changed,id),/divergentes/);
 });
+
+test("prévia de cancelamento separa parcelas e visitas sem alterar o histórico",async()=>{
+ const {privatePlanLifecycleSnapshot}=await import("../lib/private-maintenance-lifecycle.ts");
+ const {previewPrivatePlanDecision}=await import("../lib/private-maintenance-decision-preview.ts");
+ const s=generated(),p=applyOperationalCommand(s,{action:"settle",idempotencyKey:"partial-decision-1",recordId:s.moduleRecords.Financeiro[5].id,data:{principal:40,accountId:"BANK",method:"Pix",paymentDate:"2027-01-01"}},manager,now).state;
+ // A prévia recebe uma OS executada, outra ainda não programada.
+ p.serviceOrders[0].status="Concluída";p.serviceOrders[0].checkInAt=now;
+ const snapshot=privatePlanLifecycleSnapshot(p,id);
+ const reviewed=run(p,"private-plan-lifecycle-review","life-decision-1",{companyId:"fixture",stateRevision:p._revision,activationId:id,intent:"Cancelamento",evidence:"Contrato ou aditivo conferido",reference:"Contrato 123",reason:"Conferência para simulação.",snapshot,confirmed:true});
+ const before=structuredClone(reviewed),preview=previewPrivatePlanDecision(reviewed,id,"Cancelamento","2027-03-31","2027-01-01");
+ assert.equal(preview.persisted,false);assert.equal(preview.titles.length,12);assert.equal(preview.visits.length,2);
+ assert.equal(preview.titles[2].disposition,"Preservar histórico");assert.equal(preview.titles[5].disposition,"Preservar histórico");
+ assert.equal(preview.titles[6].disposition,"Avaliar cobrança futura");assert.equal(preview.futureOpenCents,80000);assert.equal(preview.protectedOpenCents,36000);
+ assert.equal(preview.visits[0].disposition,"Preservar histórico");assert.equal(preview.visits[1].disposition,"Avaliar visita futura");assert.deepEqual(reviewed,before);
+ assert.throws(()=>previewPrivatePlanDecision(reviewed,id,"Cancelamento","2026-12-31","2027-01-01"),/data atual/);
+ const stale=structuredClone(reviewed);stale.serviceOrders[1].status="Cancelada";
+ assert.throws(()=>previewPrivatePlanDecision(stale,id,"Cancelamento","2027-03-31","2027-01-01"),/última conferência/);
+ assert.throws(()=>previewPrivatePlanDecision(reviewed,id,"Renovação","2028-01-01","2027-01-01"),/última conferência/);
+});
+test("prévia de renovação não sobrepõe vigências nem gera um plano novo",async()=>{
+ const {privatePlanLifecycleSnapshot}=await import("../lib/private-maintenance-lifecycle.ts");
+ const {previewPrivatePlanDecision}=await import("../lib/private-maintenance-decision-preview.ts");
+ const s=generated(),snapshot=privatePlanLifecycleSnapshot(s,id),reviewed=run(s,"private-plan-lifecycle-review","life-renewal-1",{companyId:"fixture",stateRevision:s._revision,activationId:id,intent:"Renovação",evidence:"Contrato ou aditivo conferido",reference:"Contrato 123",reason:"Conferência para renovação.",snapshot,confirmed:true});
+ assert.throws(()=>previewPrivatePlanDecision(reviewed,id,"Renovação","2027-12-31","2027-01-01"),/sobrepor/);
+ const r=previewPrivatePlanDecision(reviewed,id,"Renovação","2028-01-01","2027-01-01");
+ assert.equal(r.nextStart,"2028-01-01");assert.equal(r.futureOpenCents,0);assert.equal(r.protectedOpenCents,120000);assert.ok(r.visits.every(v=>v.disposition==="Preservar histórico"));assert.equal(reviewed.moduleRecords.Financeiro.length,12);assert.equal(reviewed.serviceOrders.length,2);
+});

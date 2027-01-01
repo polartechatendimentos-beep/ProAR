@@ -3,6 +3,7 @@ import {useMemo,useState} from "react";
 import {PRIVATE_PLAN_LIFECYCLE_MODULE,privatePlanLifecycleSnapshot,lifecycleEvidence,lifecycleIntents} from "@/lib/private-maintenance-lifecycle";
 import {sameOptionImport} from "@/lib/budget-option-import";
 import type {OperationalCommand} from "@/lib/operational-ledger";
+import {PrivateMaintenanceDecisionPreview} from "./PrivateMaintenanceDecisionPreview";
 import styles from "./CatalogMarginOverview.module.css";
 type Row=Record<string,unknown>;
 type Snapshot=ReturnType<typeof privatePlanLifecycleSnapshot>;
@@ -41,6 +42,7 @@ export function PrivateMaintenanceLifecycleReview({companyId,stateRevision,dataS
  <button type="button" className="primary-btn" disabled={!allowed} onClick={()=>void save()}>{saving?"Registrando…":"Registrar revisão de vigência"}</button>
  </section>}
  {records.length>0&&<section aria-label="Histórico de revisões de vigência"><h4>Histórico de conferências ({records.length})</h4>{records.slice(0,10).map(r=><details key={String(r.id)}><summary>{String(r.intent)} · {String(r.reviewedBy)} · {new Date(String(r.reviewedAt)).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</summary><p>{String(r.status)} · {String(r.evidence)} · {String(r.reference)}</p><p>{String(r.reason)}</p>{r.snapshot!==null&&typeof r.snapshot==="object"&&<p>Saldo na conferência: {money(Number((r.snapshot as Snapshot).openCents))} · Principal baixado: {money(Number((r.snapshot as Snapshot).settledCents))}</p>}</details>)}</section>}
+ {records.length>0&&<PrivateMaintenanceDecisionPreview activationId={activationId} orders={orders} modules={modules} dataStatus={dataStatus}/>}
  {feedback&&<p role="status">{feedback}</p>}
  </details>;
 }
