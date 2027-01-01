@@ -581,6 +581,26 @@ try{
   assert.ok(modules.Financeiro.slice(priorTitles).every(t=>t.status==="Em aberto"));assert.ok(orders.slice(priorOrders).every(o=>o.status==="Rascunho"));
   await life.getByText("Histórico de conferências (1)",{exact:true}).waitFor();
   console.log("AUDIT_PRIVATE_ANNUAL_LIFECYCLE_REVIEW_PASS");
+  const decision=life.getByLabel("Prévia de decisão de vigência",{exact:true});
+  await decision.locator("summary").click();
+  const decisionBtn=decision.getByRole("button",{name:"Simular decisão",exact:true});
+  assert.equal(await decisionBtn.isEnabled(),false);
+  await decision.getByLabel("Data proposta da decisão").fill(`${planYear}-03-31`);
+  const beforeDecision=annualLifecycleWrites.length;
+  await decisionBtn.click();
+  const sim=decision.getByRole("region",{name:"Resultado da simulação de vigência",exact:true});
+  await sim.waitFor();
+  assert.equal(await sim.getByText(/Avaliar cobrança futura ·/).count(),9);
+  assert.match(await sim.innerText(),/900,00/);
+  assert.equal(await sim.getByText("Avaliar visita futura",{exact:true}).count(),1);
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await decision.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  assert.equal(annualLifecycleWrites.length,beforeDecision);assert.equal(modules.Financeiro.length,priorTitles+12);assert.equal(orders.length,priorOrders+2);
+  await decision.locator("select").selectOption("Renovação");
+  await decision.getByLabel("Data proposta da decisão").fill(`${planYear+1}-01-01`);
+  await decisionBtn.click();await decision.getByRole("alert").waitFor();
+  assert.match(await decision.getByRole("alert").innerText(),/última conferência/);
+  console.log("AUDIT_PRIVATE_ANNUAL_DECISION_PREVIEW_PASS");
+
 
   const visitId=orders[priorOrders].id;
   const linkedVisit=activation.getByRole("button",{name:`Abrir visita ${visitId}`,exact:true});
