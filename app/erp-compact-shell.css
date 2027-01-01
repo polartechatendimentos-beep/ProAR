@@ -1,0 +1,70 @@
+/* ERP only: reclaim the redundant company strip without changing tenant, session or permissions. */
+.erp-compact-shell-header .erp-profile-menu{position:relative;flex:0 0 auto;min-width:0}
+.erp-compact-shell-header .erp-profile-trigger{
+ display:flex!important;align-items:center;gap:6px;min-height:36px;max-width:100%;padding:3px 6px!important;
+ border:1px solid var(--ux-border,#33586b)!important;border-radius:8px!important;background:transparent!important;
+ color:var(--ux-text,#dbeaf3)!important;text-align:left;cursor:pointer;box-shadow:none!important;
+}
+.erp-compact-shell-header .erp-profile-trigger .erp-profile-user{min-width:0;max-width:clamp(85px,10vw,150px)}
+.erp-profile-trigger .erp-profile-user :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.erp-profile-trigger:focus-visible,.erp-profile-panel :is(button,a):focus-visible{outline:2px solid var(--ux-cyan,#38bdf8);outline-offset:2px}
+.erp-compact-shell-header .erp-profile-panel{
+ position:absolute;top:calc(100% + 6px);right:0;z-index:90;width:min(300px,calc(100vw - 24px));max-height:min(70dvh,460px);
+ display:grid;gap:8px;padding:10px;box-sizing:border-box;overflow:auto;border:1px solid var(--ux-border,#34556b);
+ border-radius:10px;background:var(--ux-card,#102737);color:var(--ux-text,#edf7ff);box-shadow:0 14px 28px #0005;
+}
+.erp-profile-panel[hidden]{display:none!important}
+.erp-profile-panel-user,.erp-profile-company>div{display:grid;gap:2px;min-width:0}
+.erp-profile-panel-user,.erp-profile-company{padding:6px 4px;border-bottom:1px solid var(--ux-border,#34556b);overflow-wrap:anywhere}
+.erp-profile-panel-user strong,.erp-profile-company strong{font-size:13px;line-height:1.35}
+.erp-profile-panel-user small,.erp-profile-company small{color:var(--ux-muted,#aac2d2);font-size:11px;line-height:1.35}
+.erp-profile-company{display:flex;align-items:flex-start;gap:8px}
+.erp-profile-company>svg{flex:none;margin-top:2px}
+.erp-profile-panel .erp-profile-action{display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 8px;white-space:normal;overflow-wrap:anywhere;text-align:left;color:var(--ux-text,#edf7ff)!important;text-decoration:none;background:transparent;border:1px solid transparent;border-radius:7px;font-size:12px;font-weight:600}
+.erp-profile-panel .erp-profile-action:hover{border-color:var(--ux-border,#34556b);background:var(--ux-surface,#163446)}
+.erp-profile-panel .proar-appearance-slot{position:static!important;margin:0;width:100%}
+html body .app-shell .erp-profile-panel .proar-appearance-toolbar[data-embedded="true"]{
+ position:static!important;inset:auto!important;width:100%;max-width:none!important;display:block!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;
+}
+html body .app-shell .erp-profile-panel .proar-appearance-toolbar[data-embedded="true"] .appearance-toolbar-trigger{
+ min-height:36px;width:100%;text-align:left;
+}
+html body .app-shell .erp-profile-panel .proar-appearance-toolbar[data-embedded="true"] .appearance-toolbar-controls{
+ position:static!important;inset:auto!important;display:flex;flex-direction:column;align-items:stretch;width:100%;max-width:100%;max-height:none;overflow:visible;margin-top:5px;box-shadow:none;
+}
+@media(min-width:1200px){
+ html body .app-shell.proar-full-system.has-mobile-nav .main>.topbar.erp-compact-shell-header{
+  display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:8px!important;min-height:56px!important;height:auto!important;padding:5px 12px!important;
+ }
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header .headline{min-width:0!important;flex:1 1 0!important}
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header .headline-copy{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:4px!important;min-width:0}
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header .headline-copy h1{min-width:0;font-size:17px!important;white-space:nowrap!important;text-overflow:ellipsis;overflow:hidden}
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header .headline-copy .proar-module-title-text{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header .headline-copy>p,
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header .headline-copy>.eyebrow{display:none!important}
+ html body .app-shell.proar-full-system.has-mobile-nav .erp-compact-shell-header :is(.top-actions.top-actions-user-only,.header-action-group){display:flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;gap:6px!important;max-width:none!important;padding:0!important;align-items:center!important}
+}
+@media(max-width:800px){
+ .erp-compact-shell-header .erp-profile-trigger{min-height:44px;min-width:44px}
+ .erp-compact-shell-header .erp-profile-user{display:none!important}
+ .erp-compact-shell-header .erp-profile-panel{position:fixed;top:clamp(95px,18dvh,155px);right:12px;max-height:calc(100dvh - 170px)}
+ .erp-profile-panel .erp-profile-action{min-height:44px}
+}
+/* Quiet inactive module rows; semantic emphasis reserved for selection, hover and focus. */
+@media(forced-colors:none){
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group>p{
+  text-transform:uppercase;font-size:10px!important;letter-spacing:.075em!important;font-weight:650!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group :is(button.erp-nav-item,a.proar-sidebar-attendance-link):not([aria-current="page"]):not(:hover){
+  border-color:transparent!important;background:transparent!important;background-image:none!important;box-shadow:none!important;color:var(--ux-text)!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group :is(button.erp-nav-item,a.proar-sidebar-attendance-link):not([aria-current="page"]) :is(.nav-icon,.nav-icon svg){
+  background:transparent!important;color:var(--ux-muted)!important;box-shadow:none!important;filter:none!important;
+ }
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group :is(button.erp-nav-item,a.proar-sidebar-attendance-link):not([aria-current="page"]):hover{
+  background:var(--ux-surface)!important;border-color:var(--ux-border)!important;
+ }
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group .erp-nav-item[aria-current="page"]{background:#143c4f!important;border-color:#38bdf8!important;color:#d9f5ff!important}
+ html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group .erp-nav-item[aria-current="page"]{background:#e0f2fe!important;border-color:#0284c7!important;color:#075985!important}
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group .erp-nav-item[aria-current="page"] :is(.nav-icon,.nav-icon svg){color:inherit!important;background:transparent!important}
+}
