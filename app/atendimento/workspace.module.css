@@ -2567,3 +2567,13 @@
 .workspace .queueCard:has([data-inbox-row-attended-action])>.queueDismiss{inset-inline-end:45px!important}
 .workspace .queueCard:has([data-inbox-row-attended-action]>div){min-height:124px;z-index:5}
 @media(max-width:760px){.workspace[data-proar-inbox-focus=true] .queueCard:has([data-inbox-row-attended-action])>.contact{padding-inline-end:47px!important}}
+
+/* Contextual CRM shortcut: collapsed by default, compact in both inboxes. */
+.conversationQuoteAction {min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--surface-soft);font-size:12px;overflow-wrap:anywhere}
+.conversationQuoteAction summary {color:var(--ink);font-weight:650;cursor:pointer;min-height:25px;line-height:1.6}
+.conversationQuoteAction[open] > :not(summary) {margin-top:8px}
+.conversationQuoteAction article {display:grid;gap:6px;min-width:0;padding:8px 0;border-bottom:1px solid var(--line)}
+.conversationQuoteAction label {display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+.conversationQuoteAction button,.conversationQuoteAction a {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.conversationQuoteAction button:disabled {opacity:.65;cursor:not-allowed}
+@media(max-width:700px){.conversationQuoteAction summary{min-height:34px}}

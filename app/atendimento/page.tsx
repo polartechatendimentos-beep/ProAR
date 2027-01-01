@@ -1,4 +1,5 @@
 "use client";
+import {ConversationQuoteAction} from "./ConversationQuoteAction";
 import { SessionLockButton } from "@/components/SessionLockButton";
 import {displayChatContactName} from "@/lib/chatdesk-directory-name";
 
@@ -927,7 +928,7 @@ export default function Atendimento() {
       <aside id="proar-chat-context" className={`${styles.assistant} ${!assistantOpen?styles.assistantCollapsed:""}`} aria-label="Contexto do atendimento"><div className={styles.assistantTitle}><button type="button" className={styles.assistantToggle} aria-label={assistantOpen?"Recolher painel lateral":"Expandir painel lateral"} aria-expanded={assistantOpen} onClick={()=>setAssistantOpen(value=>!value)}><PanelRight size={19}/></button><div><h2>Ficha do cliente</h2></div></div>{chat&&assistantOpen&&<section className={styles.clientSnapshot} aria-label="Resumo do cliente">
         <div className={styles.chatIdentity}><ContactAvatar name={displayChatContactName(chat)} stableKey={chat.phone}/><div><strong data-proar-client-name="">{displayChatContactName(chat)}</strong><small>{chat.intake?.service || chat.sector}{chat.intake?.city ? ` · ${chat.intake.city}` : ""}</small></div></div><InboundCustomerBadge chat={chat} companyId={companyId} channel="principal" accountNumber={principalNumber||undefined}/>
         <button type="button" className={styles.respondToClient} disabled={!canWrite||chat.optOut} onClick={()=>{setEmailPanel(value=>({...value,scope:timelineScope,open:false}));setNote(false);setMobilePane("conversa");requestAnimationFrame(()=>document.getElementById("chat-message")?.focus());}}><MessageSquare size={15} aria-hidden="true"/> Responder cliente</button>
-        <div className={styles.clientErpLinks} aria-label="Ações no ERP"><h3>Ações no ERP</h3>
+        <div className={styles.clientErpLinks} aria-label="Ações no ERP"><h3>Ações no ERP</h3>{canWrite&&principalNumber&&!principalAccount?.conflict&&<ConversationQuoteAction key={JSON.stringify([companyId,principalNumber,chat.phone])} companyId={companyId} channel="principal" accountNumber={principalNumber} phone={chat.phone}/>}
           <button type="button" onClick={()=>setTab("Ações no sistema")}><CalendarDays size={16} aria-hidden="true"/> Agenda e cadastro</button>
           <button type="button" onClick={()=>{setDetailView("Detalhes");setContextTab("OS e agenda");}}><Search size={16} aria-hidden="true"/> Consultar OS</button>
           <Link href="/?tab=orcamento" target="_blank" rel="noopener noreferrer" aria-label="Abrir orçamentos em nova aba"><Tag size={16} aria-hidden="true"/> Orçamentos <ChevronRight size={14} aria-hidden="true"/></Link>

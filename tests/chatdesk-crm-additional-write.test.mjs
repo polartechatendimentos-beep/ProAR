@@ -4,7 +4,8 @@ import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
 import {crmItemsForChat,prepareCrmAction,confirmedCrmAction,canWriteCrmChat,parseCrmAction,CrmError} from "../lib/chatdesk-crm.ts";
-import {crmConversationOrigin} from "../lib/proar-crm-evidence.ts";
+import {crmConversationOrigin,quoteOriginMatches} from "../lib/proar-crm-evidence.ts";
+import {isChatAttended} from "../lib/chatdesk-next-action.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
 import {additionalCrmReview} from "../lib/chatdesk-crm-channel-review.ts";
 import {prepareOperationalState} from "../lib/operational-ledger.ts";
@@ -68,4 +69,29 @@ test("additional endpoint refuses stale revisions, wrong number, duplicate accou
  const conversion={...payload,action:"convert",budgetId:q.id,stateRevision:state._revision,key:q.crmLeadKey};
  role="Técnico";assert.equal((await route.POST(request(conversion))).status,403);role="Atendente";
  const converted=await route.POST(request(conversion));assert.equal(converted.status,200);const saved=await converted.json();assert.equal(state.serviceOrders.length,1);assert.equal(state.serviceOrders[0].id,saved.orderId);assert.equal(state.serviceOrders[0].date,"");assert.equal(state.serviceOrders[0].time,"");assert.equal(state.serviceOrders[0].tech,"");assert.equal(state.serviceOrders[0].whatsappUpdatesEnabled,false);assert.equal(writes,2);assert.ok(readScopes.every(([c,p,ch])=>c===companyId&&p===phone&&ch==="2"));
+});
+
+test("conversation shortcut reviews exact principal or additional contact, creates one unpriced draft only after confirmation",async()=>{
+ const src=stripTypeScriptTypes(await readFile(new URL("../app/api/atendimento/crm/numero/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ for(const selected of [principal,chat]){
+  let state=base(),current=selected,writes=0,allowed=true,duplicate=false;
+  const physical=selected.messages[0].origin,channel=physical.channel;
+  const route=runInNewContext(src+"\n({GET,POST})",{NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},CrmError,parseCrmAction,prepareCrmAction,confirmedCrmAction,canReadChat,canWriteCrmChat,crmConversationOrigin,crmItemsForChat,quoteOriginMatches,isChatAttended,stateSaveOutcome,chatAccess:()=>({companyId,actor,session:{role:"Atendente",companySlug:"fixture"}}),hasPermission:()=>allowed,assertActiveWhatsAppCompany:async()=>{},additionalChannel:v=>v,additionalWhatsAppChannels:["2","3","4"],evolutionConnection:async()=>({config:{instance:"fixture-1"}}),extraEvolutionConfig:(_c,ch)=>({instance:ch}),verifiedWhatsAppOrigin:async(_cfg,ch)=>ch===channel?physical:ch==="3"&&duplicate?{...physical,channel:ch}:null,readChat:async(c,p,ch)=>{assert.equal(c,companyId);assert.equal(ch,channel==="principal"?undefined:channel);return current;},getState:async()=>Response.json({state,canonicalCompanyId:companyId}),putState:async req=>{writes++;const body=await req.json();state={...prepareOperationalState(state,body,{username:"qa",can:()=>true},new Date().toISOString()),_revision:state._revision+1};return Response.json({saved:true,state});}});
+  const url="https://fixture.test/api/atendimento/crm/numero",headers=new Headers({"X-Proar-Company-ID":companyId,"sec-fetch-site":"same-origin",origin:"https://fixture.test"});
+  const get=(account=physical.accountNumber,p=phone)=>route.GET({headers,nextUrl:new URL(url+"?"+new URLSearchParams({channel,account,phone:p}))});
+  const post=body=>route.POST({headers,nextUrl:new URL(url),url,text:async()=>JSON.stringify(body)});
+  assert.equal((await get("5517999990000")).status,409);
+  assert.equal((await get(physical.accountNumber,"5517999990000")).status,403);
+  duplicate=true;assert.equal((await get()).status,409);duplicate=false;
+  allowed=false;assert.equal((await get()).status,403);allowed=true;
+  const response=await get();assert.equal(response.status,200);const review=await response.json();
+  assert.equal(review.phone,phone);assert.equal(review.scope.channel,channel);assert.equal(review.items[0].canDraft,true);assert.equal(writes,0);
+  const payload={action:"draft",mode:"conversation",channel,account:physical.accountNumber,phone,key:review.items[0].key,chatRevision:review.chatRevision,stateRevision:review.stateRevision};
+  current={...selected,revision:3};assert.equal((await post(payload)).status,409);current=selected;
+  const original=state;state={...state,customers:[{...customer,whatsappOptOut:true}]};assert.equal((await (await get()).json()).items[0].canDraft,false);assert.equal((await post(payload)).status,409);state=original;assert.equal(writes,0);
+  const saved=await post(payload);assert.equal(saved.status,200);const result=await saved.json();assert.equal(result.phone,phone);assert.equal(result.scope.channel,channel);assert.equal(writes,1);
+  assert.equal(state.moduleRecords.Orçamentos[0].value,undefined);assert.equal(state.moduleRecords.Orçamentos[0].crmOriginAccount,physical.accountNumber);assert.deepEqual(state.serviceOrders,[]);
+  assert.equal((await (await post(payload)).json()).replay,true);assert.equal(writes,1);
+  const existing=await (await get()).json();assert.equal(existing.items[0].budgetId,result.budgetId);assert.equal(existing.items.some(i=>i.canDraft),false);
+ }
 });
