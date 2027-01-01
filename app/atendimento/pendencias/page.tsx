@@ -31,7 +31,7 @@ function BottleneckCounts({ heading, counts }: { heading: string; counts: Conver
 export default function DailyPendingDigestPage() {
   const { darkMode } = useAttendancePalette();
   const [refresh, setRefresh] = useState(0);
-  const [data, setData] = useState<(DailyActionableDigest & {queue?:ChatdeskQueueSnapshot|null;queueScope?:{label:string;accountNumber:string;channel:string}|null;recentConfirmed?:boolean}) | null>(null);
+  const [data, setData] = useState<(DailyActionableDigest & {queue?:ChatdeskQueueSnapshot|null;queueScope?:{label:string;accountNumber:string;channel:string}|null;recentConfirmed?:boolean;returnSummary?:{pending:number;overdue:number;technicalPending:number;technicalClaimed:number}|null}) | null>(null);
   const [error, setError] = useState("");
   const [filter,setFilter]=useState<"all"|"urgent">("all");
   useEffect(() => {
@@ -68,7 +68,7 @@ export default function DailyPendingDigestPage() {
           <h2>Fila do WhatsApp (todas as datas)</h2>
           {data.queueScope&&<p><strong>{data.queueScope.label}</strong> · {formatWhatsAppNumber(data.queueScope.accountNumber)} · número principal selecionado</p>}
           {data.queue ? <><div className={compact.inlineStats}><span><b>{data.queue.waiting}</b> aguardando resposta humana</span><span><b>{data.queue.unassigned}</b> sem responsável</span><span><b>{data.queue.total}</b> conversas consultadas</span></div><p>{data.queue.complete?"Contagem dos registros autorizados no número principal selecionado.":"Contagem parcial da fila carregada. Há mais conversas a consultar."}</p></>:<p role="status">Não foi possível confirmar os números ou a fila. Abra o Atendimento para conferir.</p>}
-          <Link href="/atendimento?canal=whatsapp&fila=aguardando">Abrir fila de espera</Link>
+          <Link href="/atendimento?canal=whatsapp&fila=aguardando">Abrir fila de espera</Link>{data.returnSummary&&<details className={compact.panelDetails} aria-label="Retornos e encaminhamentos internos"><summary>Retornos e encaminhamentos internos</summary><div className={compact.inlineStats}><span><b>{data.returnSummary.pending}</b> tarefas pendentes</span><span><b>{data.returnSummary.overdue}</b> prazos vencidos</span><span><b>{data.returnSummary.technicalPending}</b> encaminhamentos a conferir</span><span><b>{data.returnSummary.technicalClaimed}</b> técnicos assumiram</span></div><small>Indicadores do número identificado acima, somente registros carregados. Tarefas vencidas não são mensagens enviadas; confira na Central antes de agir.</small></details>}
           <p>As pendências abaixo consideram a janela do dia de hoje, não as conversas antigas.</p>
         </section>
         {!data.recentConfirmed&&<p role="alert">Não foi possível confirmar a consulta das conversas do dia. Orçamentos e visitas continuam disponíveis.</p>}
