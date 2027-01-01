@@ -37,7 +37,7 @@ test("SLA filter reflects sector working-time deadline and does not confuse wait
  const level=chatServiceLevel(chat,now,defaultServiceLevel,hours);
  assert.equal(level.state,"no prazo");
  assert.equal(matchesWorkFilter(chat,"sla",now,false,level.state==="estourado"),false);
- assert.equal(matchesWorkFilter(chat,"sla",now,false,chatServiceLevel(chat,now+60*60_000,defaultServiceLevel).state==="estourado"),true);
+ assert.equal(matchesWorkFilter(chat,"sla",now,false,chatServiceLevel(chat,now+60*60_000,defaultServiceLevel).state==="estourado"),false);
 });
 test("reception diagnosis warns on stale/unknown/partial evidence instead of asserting delivery or outages",()=>{
  const base={connection:"open",webhook:"configured",queueChecked:true,partial:true,checkedAt:new Date(now).toISOString(),lastInbound:at};

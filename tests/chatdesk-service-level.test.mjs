@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { businessMinutesBetween, chatServiceLevel, planQueueDistribution, serviceLevelLabel, validateServiceLevel, defaultServiceLevel } from "../lib/chatdesk-service-level.ts";
-import { applyChatCommand } from "../lib/chatdesk-local.ts";
+import { applyChatCommand, chatQueueSummary } from "../lib/chatdesk-local.ts";
 
 // Segunda a sexta, 08:00–18:00 (horário de São Paulo).
 const hours = [1,2,3,4,5].map(day => ({ day, opens:"08:00", closes:"18:00" }));
@@ -12,7 +12,7 @@ const chat = (extra={}) => ({ companyId:"c", phone:"5517999990000", name:"Client
 test("conta só o horário de atendimento", () => {
   // Sexta 17:30 (20:30Z) até segunda 08:30 (11:30Z): 30 min na sexta + 30 min na segunda.
   assert.equal(businessMinutesBetween(at("2026-12-11T20:30:00Z"), at("2026-12-14T11:30:00Z"), hours), 60);
-  assert.equal(businessMinutesBetween(at("2026-12-14T12:00:00Z"), at("2026-12-14T12:45:00Z"), []), 45);
+  assert.equal(businessMinutesBetween(at("2026-12-14T12:00:00Z"), at("2026-12-14T12:45:00Z"), []), null);
 });
 
 test("SLA fica no prazo, em risco e estourado conforme a meta do setor", () => {
@@ -62,4 +62,27 @@ test("somente a supervisão distribui e não toma conversa de outro atendente", 
 
 test("long SLA values fit the badge without treating 24 useful hours as one working day",()=>{
  assert.equal(serviceLevelLabel({state:"estourado",remainingMinutes:-(348*60+57)}),"SLA estourado há 348h57");
+});
+
+test("SLA não inventa expediente e mantém urgência e espera corrida",()=>{
+ const level=chatServiceLevel(chat({intake:{urgent:true}}),at("2026-12-14T13:00:00Z"),defaultServiceLevel,[]);
+ assert.equal(level.state,"não calculado"); assert.equal(level.elapsedMinutes,null); assert.equal(level.remainingMinutes,null); assert.equal(level.elapsedWallMinutes,60); assert.equal(level.urgent,true);
+ assert.equal(serviceLevelLabel(level),"SLA não calculado");
+});
+test("SLA desconta feriado cadastrado, fim de semana e pausa",()=>{
+ const calendar=validateServiceLevel({calendar:{closedDates:["2026-12-14"],breaks:[{day:2,opens:"12:00",closes:"13:00"}]}}).calendar;
+ assert.equal(businessMinutesBetween(at("2026-12-11T20:55:00Z"),at("2026-12-15T11:10:00Z"),hours,calendar),15);
+ assert.equal(businessMinutesBetween(at("2026-12-15T14:50:00Z"),at("2026-12-15T16:10:00Z"),hours,calendar),20);
+ assert.throws(()=>validateServiceLevel({calendar:{closedDates:["2026-02-30"]}}),/datas válidas/);
+ assert.throws(()=>validateServiceLevel({calendar:{breaks:[{day:2,opens:"13:00",closes:"12:00"}]}}),/Horário inválido/);
+});
+test("novas mensagens e resposta automática não reiniciam primeira espera humana",()=>{
+ const initial=chat();
+ const messages=[...initial.messages,{id:"m2",direction:"out",actor:"local-assistant",assistantReplyKey:"m1",text:"Olá",status:"accepted",at:"2026-12-14T12:05:00Z"},{id:"m3",direction:"in",text:"Também preciso de instalação",at:"2026-12-14T12:29:00Z"}];
+ const pending=chat({messages});
+ assert.equal(chatServiceLevel(pending,at("2026-12-14T12:31:00Z"),defaultServiceLevel,hours).elapsedMinutes,31);
+ assert.equal(chatServiceLevel(chatQueueSummary(pending),at("2026-12-14T12:31:00Z"),defaultServiceLevel,hours).elapsedMinutes,31);
+ const answered=chat({messages:[...messages,{id:"m4",direction:"out",actor:"ana",text:"Vamos verificar",status:"delivered",at:"2026-12-14T12:32:00Z"}]});
+ assert.equal(chatServiceLevel(answered,at("2026-12-14T12:40:00Z"),defaultServiceLevel,hours).state,"sem pendência");
+ assert.equal(chatServiceLevel({...pending,optOut:true},at("2026-12-14T12:31:00Z"),defaultServiceLevel,hours).state,"sem pendência");
 });

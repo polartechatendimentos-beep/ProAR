@@ -1,12 +1,14 @@
-import {isChatAttended} from "./chatdesk-next-action.ts";
+import {isChatAttended, latestChatInbound} from "./chatdesk-next-action.ts";
 // Acordo de nível de serviço (SLA) e distribuição da fila da Central de Atendimento.
 // Referências de mercado: políticas de SLA por prioridade (Zendesk), entitlements/milestones
 // e roteamento por habilidade com menor carga (Salesforce Omni-Channel), atribuição automática
 // de tickets (HubSpot Help Desk). Tudo aqui é cálculo puro: não envia mensagens nem grava dados.
-import { chatQueuePriority, chatSectors, type BusinessDay, type ChatConversation, type ChatSector } from "./chatdesk-local.ts";
+import { chatQueuePriority, chatSectors, validateBusinessHours, firstHumanUnansweredAt, type BusinessDay, type ChatConversation, type ChatSector } from "./chatdesk-local.ts";
 
 export type ServiceLevelAgent = { username: string; displayName: string; sectors: ChatSector[] };
+export type ServiceLevelCalendar = { closedDates: string[]; breaks: BusinessDay[] };
 export type ServiceLevelSettings = {
+  calendar?: ServiceLevelCalendar;
   /** Minutos úteis para a primeira resposta humana, por setor. */
   targets: Record<ChatSector, number>;
   /** Meta para conversas marcadas como urgentes, em qualquer setor. */
@@ -20,14 +22,16 @@ export type ServiceLevelSettings = {
   /** Atendentes que recebem conversas na distribuição automática, com seus setores. */
   agents: ServiceLevelAgent[];
 };
-export type ServiceLevelState = "sem pendência" | "no prazo" | "em risco" | "estourado";
+export type ServiceLevelState = "sem pendência" | "no prazo" | "em risco" | "estourado" | "não calculado";
 export type ChatServiceLevel = {
   state: ServiceLevelState;
   targetMinutes: number;
   /** Minutos dentro do horário de atendimento desde a mensagem do cliente sem resposta. */
-  elapsedMinutes: number;
+  elapsedMinutes: number | null;
+  /** Espera corrida, independente da meta de expediente. */
+  elapsedWallMinutes: number;
   /** Negativo quando o prazo já passou. */
-  remainingMinutes: number;
+  remainingMinutes: number | null;
   urgent: boolean;
 };
 
@@ -47,24 +51,32 @@ const clockMinutes = (value: string) => {
   return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
 };
 
-/**
- * Minutos entre dois instantes contando só o horário de atendimento (fuso de São Paulo).
- * Sem horário cadastrado, conta o tempo corrido.
- */
-export function businessMinutesBetween(startMs: number, endMs: number, hours: readonly BusinessDay[] | undefined) {
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return 0;
-  const days = (hours || []).filter(row => Number.isInteger(row.day) && row.day >= 0 && row.day <= 6 && clockMinutes(row.closes) > clockMinutes(row.opens));
-  if (!days.length) return Math.floor((endMs - startMs) / minute);
+/** Uma configuração ausente ou inválida nunca vira prazo corrido. */
+export function businessMinutesBetween(startMs: number, endMs: number, hours: readonly BusinessDay[] | undefined, calendar?: ServiceLevelCalendar): number | null {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs || endMs-startMs > 3660*86400000) return null;
+  let days: BusinessDay[];
+  try { days = validateBusinessHours(hours); calendar=validateServiceLevelCalendar(calendar); } catch { return null; }
+  if (!days.length) return null;
+  if (endMs === startMs) return 0;
   const offset = SAO_PAULO_OFFSET_MINUTES * minute;
   const localStart = startMs + offset, localEnd = endMs + offset;
   const dayMs = 24 * 60 * minute;
+  const closed = new Set(calendar?.closedDates || []);
   let total = 0;
   for (let dayStart = Math.floor(localStart / dayMs) * dayMs; dayStart < localEnd; dayStart += dayMs) {
-    const weekday = new Date(dayStart).getUTCDay();
+    const date = new Date(dayStart);
+    if (closed.has(date.toISOString().slice(0,10))) continue;
+    const weekday = date.getUTCDay();
     for (const row of days.filter(item => item.day === weekday)) {
       const open = dayStart + clockMinutes(row.opens) * minute, close = dayStart + clockMinutes(row.closes) * minute;
       const from = Math.max(open, localStart), to = Math.min(close, localEnd);
-      if (to > from) total += to - from;
+      if (to <= from) continue;
+      let minutes = to-from;
+      for (const pause of calendar?.breaks.filter(item=>item.day === weekday) || []) {
+        const pauseFrom=dayStart+clockMinutes(pause.opens)*minute, pauseTo=dayStart+clockMinutes(pause.closes)*minute;
+        minutes-=Math.max(0,Math.min(to,pauseTo)-Math.max(from,pauseFrom));
+      }
+      total += Math.max(0,minutes);
     }
   }
   return Math.floor(total / minute);
@@ -75,19 +87,26 @@ export function chatServiceLevel(chat: ChatConversation, nowMs: number, settings
   const urgent = Boolean(priority.urgent);
   const sectorTarget = settings.targets[chat.sector] ?? defaultServiceLevel.targets[chat.sector] ?? 30;
   const targetMinutes = urgent ? Math.min(settings.urgentMinutes, sectorTarget) : sectorTarget;
-  if (!priority.waiting || chat.optOut) return { state: "sem pendência", targetMinutes, elapsedMinutes: 0, remainingMinutes: targetMinutes, urgent };
-  const since = nowMs - priority.waitingMinutes * minute;
-  const elapsedMinutes = businessMinutesBetween(since, nowMs, hours);
+  if (!priority.waiting || chat.optOut) return { state: "sem pendência", targetMinutes, elapsedMinutes: 0, elapsedWallMinutes:0, remainingMinutes: targetMinutes, urgent };
+  const since = Date.parse(chat.queueActivity?.humanUnansweredSince || (!chat.queueActivity ? firstHumanUnansweredAt(chat) : undefined) || latestChatInbound(chat)?.at || "");
+  const elapsedWallMinutes = Number.isFinite(since)&&nowMs>=since ? Math.floor((nowMs-since)/minute) : priority.waitingMinutes;
+  const elapsedMinutes = businessMinutesBetween(since, nowMs, hours, settings.calendar);
+  if (elapsedMinutes === null) return { state:"não calculado", targetMinutes, elapsedMinutes:null, elapsedWallMinutes, remainingMinutes:null, urgent };
   const remainingMinutes = targetMinutes - elapsedMinutes;
   const state: ServiceLevelState = remainingMinutes < 0 ? "estourado" : elapsedMinutes >= targetMinutes * settings.warnRatio ? "em risco" : "no prazo";
-  return { state, targetMinutes, elapsedMinutes, remainingMinutes, urgent };
+  return { state, targetMinutes, elapsedMinutes, elapsedWallMinutes, remainingMinutes, urgent };
 }
 
-/** Texto curto para o selo da fila: "faltam 12 min", "estourado há 1 h 05". */
+const span = (value: number) => value >= 60 ? `${Math.floor(value / 60)}h${String(value % 60).padStart(2, "0")}` : `${value} min`;
 export function serviceLevelLabel(level: ChatServiceLevel) {
   if (level.state === "sem pendência") return "";
-  const span = (value: number) => value >= 60 ? `${Math.floor(value / 60)}h${String(value % 60).padStart(2, "0")}` : `${value} min`;
+  if (level.remainingMinutes === null || level.state === "não calculado") return "SLA não calculado";
   return level.state === "estourado" ? `SLA estourado há ${span(-level.remainingMinutes)}` : `SLA: faltam ${span(level.remainingMinutes)}`;
+}
+export const serviceLevelWallLabel = (level:ChatServiceLevel) => "Espera corrida: "+span(level.elapsedWallMinutes);
+export function serviceLevelDetail(level: ChatServiceLevel) {
+  if (level.state==="sem pendência") return "";
+  return `${serviceLevelWallLabel(level)} · ${level.elapsedMinutes===null?"Expediente ou período sem comprovação":`${span(level.elapsedMinutes)} úteis`}`;
 }
 
 export type QueueAssignment = { phone: string; username: string; displayName: string; sector: ChatSector; reason: string };
@@ -106,7 +125,7 @@ export function planQueueDistribution(chats: readonly ChatConversation[], nowMs:
     .filter(chat => !chat.assignee && !chat.optOut && chat.stage !== "Concluído" && !isChatAttended(chat))
     .map(chat => ({ chat, level: chatServiceLevel(chat, nowMs, settings, hours) }))
     .filter(entry => entry.level.state !== "sem pendência")
-    .sort((a, b) => a.level.remainingMinutes - b.level.remainingMinutes || a.chat.phone.localeCompare(b.chat.phone));
+    .sort((a,b) => Number(b.level.urgent)-Number(a.level.urgent) || (a.level.remainingMinutes!==null&&b.level.remainingMinutes!==null ? a.level.remainingMinutes-b.level.remainingMinutes : b.level.elapsedWallMinutes-a.level.elapsedWallMinutes) || a.chat.phone.localeCompare(b.chat.phone));
   const plan: QueueAssignment[] = [];
   for (const { chat, level } of pending) {
     const candidates = agents.filter(agent => agent.sectors.includes(chat.sector));
@@ -149,7 +168,18 @@ export function validateServiceLevel(input: unknown): ServiceLevelSettings {
   });
   const autoCloseDays = raw.autoCloseDays === undefined || raw.autoCloseDays === null || raw.autoCloseDays === "" ? 0 : Number(raw.autoCloseDays);
   if (!Number.isInteger(autoCloseDays) || autoCloseDays < 0 || autoCloseDays > 60) throw new Error("Encerramento automático: use de 0 (desligado) a 60 dias.");
-  return { targets, urgentMinutes, warnRatio, agents, autoDistribute: raw.autoDistribute === true, autoCloseDays };
+  const calendar = validateServiceLevelCalendar(raw.calendar);
+  return { targets, urgentMinutes, warnRatio, agents, autoDistribute: raw.autoDistribute === true, autoCloseDays, ...(calendar?{calendar}:{}) };
 }
 
 export const isValidAssigneeUsername = (value: string) => usernamePattern.test(value);
+
+export function validateServiceLevelCalendar(input: unknown): ServiceLevelCalendar | undefined {
+  if (input===undefined || input===null) return undefined;
+  if (typeof input!=="object" || Array.isArray(input)) throw new Error("Calendário do SLA inválido.");
+  const raw=input as Record<string,unknown>;
+  const closedDates=raw.closedDates??[];
+  if (!Array.isArray(closedDates)||closedDates.length>366||closedDates.some(date=>typeof date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+"T00:00:00Z"))||new Date(date+"T00:00:00Z").toISOString().slice(0,10)!==date)) throw new Error("Informe datas válidas de feriados e dias fechados.");
+  const breaks=validateBusinessHours(raw.breaks??[]);
+  return {closedDates:[...new Set(closedDates as string[])].sort(),breaks};
+}
