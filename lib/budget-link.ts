@@ -1,5 +1,6 @@
 // Item 37: aprovação do orçamento pelo cliente por link público (aceite com nome, data e versão do orçamento).
 import { createHash } from "node:crypto";
+import {hasPendingBudgetOptions} from "./budget-option-comparison.ts";
 
 type R = Record<string, unknown>;
 export type BudgetDecision = { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string; version: string; openWorkOrder?:true };
@@ -24,7 +25,8 @@ export function budgetVersion(budget: R) {
 export function currentPublicBudget(budgets:readonly R[],customers:readonly R[],id:string,today:string,readConverted=false){
   const rows=budgets.filter(row=>row.id===id);
   if(rows.length!==1)throw Error("Orçamento não encontrado de forma única.");
-  const row=rows[0],customer=customers.filter(c=>c.id===row.customerId&&typeof c.id==="string"&&c.id);
+  const row=rows[0];if(hasPendingBudgetOptions(row))throw Error("As alternativas ainda estão em rascunho. Confirme a proposta antes de gerar o link.");
+  const customer=customers.filter(c=>c.id===row.customerId&&typeof c.id==="string"&&c.id);
   if(customer.length!==1||!/^ativ[oa]$/i.test(String(customer[0].status??"").trim()))throw Error("Confirme o cadastro vinculado ao orçamento.");
   if(!["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado",...(readConverted?["Convertido em OS"]:[])].includes(String(row.status??""))||row.approvalRequired===true&&row.approvalStatus!=="Aprovado")throw Error("Orçamento indisponível ou aguardando aprovação interna.");
   const validUntil=String(row.endDate??"");

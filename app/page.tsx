@@ -201,6 +201,7 @@ import { technicianAbsence } from "@/lib/employee-absence";
 import { holidayName } from "@/lib/brazil-holidays";
 import { OverdueOrdersReview } from "@/components/OverdueOrdersReview";
 import {BudgetOptionComparison} from "@/components/BudgetOptionComparison";
+import {budgetOptionScope,hasPendingBudgetOptions,normalizeStoredBudgetOptions,type OptionDraft,type StoredBudgetOptions} from "@/lib/budget-option-comparison";
 import {prepareOverdueWait,type OverdueWaitRequest} from "@/lib/overdue-order-review";
 import { sidebarPinned, sidebarShowAll, sidebarSearch, sidebarSearchMatches } from "@/lib/sidebar-favorites";
 import { pdvQuickPicks, pdvVisibleCatalog } from "@/lib/pdv-catalog-view";
@@ -569,6 +570,7 @@ async function prepareCatalogImage(file: File): Promise<{dataUrl:string;name:str
 const companyIdFromCnpj = (cnpj: string) => normalizeCnpj(cnpj) || `empresa-${Date.now()}`;
 
 type ModuleRecord = {
+  quoteOptionsDraft?:StoredBudgetOptions<PurchaseItem>|null;
   lossReason?: string;
   clientApproval?: { decision: "Aprovado" | "Recusado"; name: string; comment?: string; at: string };
   sourceBudgetId?: string;
@@ -1826,7 +1828,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
     return()=>controller.abort();
   },[offline]);
   const shareApprovalLink=async(record:ModuleRecord)=>{
-    if(linkBusy)return;
+    if(linkBusy||hasPendingBudgetOptions(record))return;
     setLinkBusy(record.id);setNotice("");
     try{
       const response=await fetch("/api/budget-link",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({budget:record,companyName,companyPhone})});
@@ -1853,6 +1855,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
     finally{budgetSaveLock.current=false;setBudgetSaving(false);}
   };
   const changeBudgetStatus=(record:ModuleRecord,status:string)=>{
+    if(hasPendingBudgetOptions(record)){setNotice("Abra o rascunho para revisar as opções.");return;}
     if(status==="Perdido"){const reason=window.prompt("Motivo da perda (ex.: preço, prazo, fechou com concorrente, desistiu):",record.lossReason||"");if(!reason||reason.trim().length<3)return;void onSave({...record,status,lossReason:reason.trim(),changeReason:`Orçamento perdido: ${reason.trim()}`});return;}
     void onSave({...record,status,changeReason:`Status comercial atualizado para ${status}`});
   };
@@ -1860,6 +1863,8 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
   const [quickCreate, setQuickCreate] = useState<"customer" | "structure" | null>(null);
   const [editingBudgetId,setEditingBudgetId]=useState<string | null>(null);
   const [optionPlanEpoch,setOptionPlanEpoch]=useState(0);
+  const [optionDrafts,setOptionDrafts]=useState<OptionDraft<PurchaseItem>[]>([]);
+  const [optionDraftInvalid,setOptionDraftInvalid]=useState(false);
   const [editingEndDate,setEditingEndDate]=useState<string | null>(null);
   const [budgetSaving,setBudgetSaving]=useState(false);
   const [budgetError,setBudgetError]=useState("");
@@ -1918,10 +1923,11 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
     setSearch("");
   };
   const update = (id: string, changes: Partial<PurchaseItem>) => setCart(current => current.map(item => item.id === id ? { ...item, ...changes } : item));
-  const clearDraft=()=>{setOptionPlanEpoch(value=>value+1);restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
+  const clearDraft=()=>{setOptionDrafts([]);setOptionDraftInvalid(false);setOptionPlanEpoch(value=>value+1);restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
   const editBudget=(record:ModuleRecord, local=false)=>{
     if(budgetSaveLock.current)return;
     setOptionPlanEpoch(value=>value+1);
+    try{const stored=normalizeStoredBudgetOptions(record.quoteOptionsDraft,record);setOptionDrafts((stored?.options||[]) as OptionDraft<PurchaseItem>[]);setOptionDraftInvalid(false);}catch{setOptionDrafts([]);setOptionDraftInvalid(true);}
     restoredBudgetId.current=local?record.id:null;
     newBudgetId.current=local?record.id:null;
     setBudgetError("");
@@ -1947,10 +1953,15 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
     setNotice(local?"Rascunho reaberto deste aparelho. Confira os valores e salve quando tiver conexão.":`Alterando ${record.id}. Salve para confirmar as mudanças.`);
   };
 
+  const optionEndDate=editingEndDate||(()=>{const day=new Date(budgetToday+"T12:00:00Z");day.setUTCDate(day.getUTCDate()+validity);return day.toISOString().slice(0,10);})();
+  const comparisonScope=budgetOptionScope({customerId:budgetCustomerId,structureId:unit,paymentMethod:payment,budgetPriceTable:priceTable,endDate:optionEndDate});
+  const storedComparison=Boolean(editingBudgetId&&hasPendingBudgetOptions(budgets.find(record=>record.id===editingBudgetId)||{}));
   const save = async (status:"Em elaboração"|"Enviado") => {
     if(budgetSaveLock.current)return;
     setNotice("");
     setBudgetError("");
+    if(optionDraftInvalid){setBudgetError("Comparação salva inválida. Confira ou descarte expressamente antes de salvar.");return;}
+    if(status==="Enviado"&&(optionDrafts.length||storedComparison)){setBudgetError("Para finalizar uma proposta única, descarte a comparação e salve o rascunho antes.");return;}
     if (!customer || !cart.length) {
       setBudgetError(!customer?"Selecione o cliente do orçamento.":"Adicione pelo menos um produto ou serviço.");
       const target=!customer?budgetCustomerField.current:budgetItemsField.current;
@@ -1971,7 +1982,6 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
       try { budgetLocation=hierarchySelection(selectedCustomer,customerHierarchy(selectedCustomer,structures,customers),unit); }
       catch(error) { setBudgetError(error instanceof Error?error.message:"Local inválido."); return; }
     }
-    const validUntil = new Date(); validUntil.setDate(validUntil.getDate() + validity);
     const record: ModuleRecord = {
       ...(editingBudgetId ? budgets.find(item => item.id === editingBudgetId) : {}),
       id:editingBudgetId || (newBudgetId.current ??= `ORC-${crypto.randomUUID().replace(/-/g,"").slice(0,12)}`),
@@ -1984,7 +1994,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
       description:`Tabela: ${priceTable} • Condição: ${payment}${reference ? ` • Ref.: ${reference}` : ""}${seller ? ` • Vendedor: ${seller}` : ""}${observations ? ` • ${observations}` : ""}`,
       createdAt:editingBudgetId ? (budgets.find(item=>item.id===editingBudgetId)?.createdAt || new Date().toLocaleString("pt-BR")) : new Date().toLocaleString("pt-BR"),
       date:new Date().toISOString().slice(0,10),
-      endDate:editingEndDate || validUntil.toISOString().slice(0,10),
+      endDate:optionEndDate,
       status,
       approvalStatus:editingBudgetId && budgets.find(item=>item.id===editingBudgetId)?.approvalRequired ? "Pendente" : undefined,
       value:total,
@@ -1999,7 +2009,10 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
       purchaseItems:cart,
       paymentMethod:payment,
       ...(budgetLocation || {}),
+      ...(storedComparison?{quoteOptionsDraft:null}:{}),
     };
+    if(optionDrafts.length&&editingBudgetId&&(budgets.find(item=>item.id===editingBudgetId)?.status!=="Em elaboração"||budgets.find(item=>item.id===editingBudgetId)?.clientApproval)){setBudgetError("Crie uma nova proposta em rascunho para comparar alternativas; preserve o orçamento anterior e seu aceite.");return;}
+    try{if(optionDrafts.length)record.quoteOptionsDraft=normalizeStoredBudgetOptions({version:1,scope:comparisonScope,options:optionDrafts},record) as StoredBudgetOptions<PurchaseItem>;}catch(e){setBudgetError(e instanceof Error?e.message:"Comparação inválida.");return;}
     if(offline){
       try{
         const key=localBudgetPrefix+record.id,data=JSON.stringify(record);
@@ -2033,7 +2046,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
   };
 
   const registerAcceptance = async (record: ModuleRecord) => {
-    if (budgetSaveLock.current || isQuoteApproved(record) || record.approvalRequired&&record.approvalStatus!=="Aprovado" || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")) return;
+    if (budgetSaveLock.current || hasPendingBudgetOptions(record) || isQuoteApproved(record) || record.approvalRequired&&record.approvalStatus!=="Aprovado" || !/^(enviado|em negociação|aguardando retorno)$/i.test(record.status || "")) return;
     if (!window.confirm(`O cliente confirmou o aceite de ${record.id}? Esta ação registra o aceite, mas não cria a OS.`)) return;
     budgetSaveLock.current=true;
     setBudgetSaving(true);
@@ -2119,7 +2132,8 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
           <label>Forma de pagamento<select value={payment} onChange={event => setPayment(event.target.value)}>{["PIX","Dinheiro","Cartão de crédito","Cartão de débito","Boleto","Transferência","A combinar"].map(item => <option key={item}>{item}</option>)}</select></label>
           <label>Desconto geral<input type="number" min="0" max={subtotal} step="0.01" value={discount || ""} onChange={event => setDiscount(Math.max(0,Number(event.target.value)))} placeholder="R$ 0,00"/></label>
           <label>Acréscimo<input type="number" min="0" step="0.01" value={surcharge || ""} onChange={event => setSurcharge(Math.max(0,Number(event.target.value)))} placeholder="R$ 0,00"/></label>
-          <BudgetOptionComparison key={JSON.stringify([offlineScope,optionPlanEpoch,budgetCustomerId,unit,payment,priceTable,validity,editingBudgetId,editingEndDate])} scope={budgetCustomerId?JSON.stringify([offlineScope,optionPlanEpoch,budgetCustomerId,unit,payment,priceTable,validity,editingBudgetId,editingEndDate]):""} items={cart} discount={discount} surcharge={surcharge} catalog={catalog} disabled={budgetSaving} onApply={option=>{setCart(option.items);setDiscount(option.discount);setSurcharge(option.surcharge);setBudgetError("");setNotice("Composição copiada para revisão. Confira a margem e salve somente quando os valores estiverem confirmados.");}}/>
+          <BudgetOptionComparison key={optionPlanEpoch} scope={comparisonScope} items={cart} discount={discount} surcharge={surcharge} catalog={catalog} disabled={budgetSaving||optionDraftInvalid} options={optionDrafts} setOptions={setOptionDrafts} onApply={option=>{setCart(option.items);setDiscount(option.discount);setSurcharge(option.surcharge);setBudgetError("");setNotice("Composição copiada para revisão. Confira a margem e salve somente quando os valores estiverem confirmados.");}}/>
+          {optionDraftInvalid&&<div className="wide" role="alert">Comparação anterior não pôde ser validada. <button type="button" className="outline-btn" onClick={()=>{setOptionDraftInvalid(false);setOptionDrafts([]);setNotice("Descarte preparado. Salve o rascunho para confirmar.");}}>Descartar comparação inválida</button></div>}
           <BudgetPricingPanel cart={cart} catalog={catalog} discount={discount} surcharge={surcharge} total={total} customer={customers.find(item=>item.id===budgetCustomerId)||customers.find(item=>item.name===customer)} onAddObservation={line=>setObservations(current=>current.includes(line)?current:[current.trim(),line].filter(Boolean).join("\n"))}/>
           <label className="wide">Observações<textarea value={observations} onChange={event => setObservations(event.target.value)} placeholder="Prazo, garantia, condições comerciais e observações do orçamento..."/></label>
         </div>
@@ -2128,7 +2142,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
           <div><small>DESCONTO</small><b>- R$ {discount.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></div>
           <div><small>ACRÉSCIMO</small><b>R$ {surcharge.toLocaleString("pt-BR",{minimumFractionDigits:2})}</b></div>
           <div className="budget-grand-total"><small>TOTAL DO ORÇAMENTO</small><strong>R$ {total.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div>
-          <div className="budget-final-actions"><button className="outline-btn" disabled={budgetSaving||(offline&&!canCreateOffline)} onClick={()=>void save("Em elaboração")}><Save size={15}/> {offline?"Guardar neste aparelho":"Salvar rascunho"}</button><button className="primary-btn" disabled={budgetSaving||offline} onClick={()=>void save("Enviado")}><CheckCircle2 size={16}/> {budgetSaving?"Salvando orçamento…":"Finalizar orçamento"}</button></div>
+          <div className="budget-final-actions"><button className="outline-btn" disabled={budgetSaving||(offline&&!canCreateOffline)} onClick={()=>void save("Em elaboração")}><Save size={15}/> {offline?"Guardar neste aparelho":"Salvar rascunho"}</button><button className="primary-btn" disabled={budgetSaving||offline||Boolean(optionDrafts.length)||storedComparison||optionDraftInvalid} onClick={()=>void save("Enviado")}><CheckCircle2 size={16}/> {budgetSaving?"Salvando orçamento…":"Finalizar orçamento"}</button></div>
         </div>
       </section>
     </> : <>
@@ -2143,15 +2157,16 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
           const converted=/convertid/i.test(status)||linkedOrders.length>0;
           const expired=budgetExpiry(record,budgetToday)?.tone==="danger";
           const managerPending=record.approvalRequired===true&&record.approvalStatus!=="Aprovado";
+          const optionPending=hasPendingBudgetOptions(record);
           const convertReason=converted?"Orçamento já convertido. Confira o vínculo.":expired?"Orçamento vencido. Revise a validade e confirme a aprovação antes de gerar a OS.":!isQuoteApproved(record)?"Disponível após aprovação do orçamento":undefined;
           const choices=["Em elaboração","Enviado","Aguardando retorno","Em negociação","Aprovado","Perdido","Cancelado"];
           const tone=/aprovad|convertid/i.test(status)?"emerald":/cancelad|perdid/i.test(status)?"rose":/negocia|aguard/i.test(status)?"amber":/enviado/i.test(status)?"cyan":"neutral";
           return <article id={`budget-record-${record.id}`} tabIndex={focusedId===record.id?0:undefined} aria-current={focusedId===record.id?"true":undefined} key={record.id} onDoubleClick={()=>editBudget(record)} title="Dê dois cliques para alterar este orçamento">
             <div className="budget-saved-identity"><small>{record.id}</small><strong>{record.client || "Consumidor final"}</strong><small>{record.purchaseItems?.length ?? 0} item(ns) • {record.reference ? `Ref. ${record.reference} • ` : ""}{record.endDate ? `Válido até ${new Date(`${record.endDate}T12:00:00`).toLocaleDateString("pt-BR")}` : record.createdAt}</small></div>
-            {(()=>{const expiry=budgetExpiry(record,budgetToday);const link=approvalLinks[record.id];const pending=link?.decision&&!/aprovad|convertid|perdid|cancelad/i.test(status);return <div className="budget-saved-flags">{managerPending&&<span className="budget-flag" data-status-tone="danger">Aguardando aprovação gerencial</span>}{expiry&&<span className="budget-flag" data-status-tone={expiry.tone}>{expiry.label}</span>}{record.lossReason&&/perdid/i.test(status)&&<span className="budget-flag" data-status-tone="danger">Perda: {record.lossReason}</span>}{link&&!link.decision&&<span className="budget-flag" data-status-tone="info">Link enviado, sem resposta</span>}{link?.decision&&<span className="budget-flag" data-status-tone={link.decision.decision==="Aprovado"?"success":"danger"}>{link.decision.decision} pelo cliente ({link.decision.name}, {new Date(link.decision.at).toLocaleDateString("pt-BR")}){link.decision.comment?` — ${link.decision.comment}`:""}</span>}{pending&&link?.decision&&<button type="button" className="outline-btn compact" disabled={budgetSaving} onClick={()=>void applyClientDecision(record,link.decision!)}>Registrar resposta do cliente</button>}</div>;})()}
-            <div className="budget-saved-value"><small>Valor total</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
-            <label className="budget-saved-status" data-proar-tone={tone}><small>Situação</small><select aria-label={`Status do orçamento ${record.id}`} value={status} onChange={event=>changeBudgetStatus(record,event.target.value)}>{!choices.includes(status)&&<option value={status} disabled>{status}</option>}{choices.map(choice=><option key={choice}>{choice}</option>)}</select></label>
-            <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={managerPending||!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")} title={managerPending?"Aguarde a aprovação gerencial":undefined}><ShoppingBag size={14}/> Converter em venda</button>{(!record.approvalRequired||record.approvalStatus==="Aprovado") && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={budgetSaving||converted||!isQuoteApproved(record)} title={convertReason}><ClipboardList size={14}/> Converter em OS</button>{!/convertid|cancelad|perdid/i.test(status)&&!offline&&<button type="button" disabled={managerPending||linkBusy===record.id||!record.purchaseItems?.length} onClick={()=>void shareApprovalLink(record)} title={managerPending?"Aguarde a aprovação gerencial":"Gera o link para o cliente aprovar ou recusar e copia para enviar"}><Link2 size={14}/> {linkBusy===record.id?"Gerando...":approvalLinks[record.id]?"Copiar link de aprovação":"Link de aprovação"}</button>}{linkedOrders.length===1&&<a className="outline-btn" href={"/?tab=os&registro="+encodeURIComponent(linkedOrders[0].id)}><ClipboardList size={14}/> Abrir {linkedOrders[0].id}</a>}{linkedOrders.length>1&&<small role="status">Mais de uma OS vinculada. Confira o histórico.</small>}{!converted&&<details className="budget-secondary-actions"><summary>Mais ações</summary><button type="button" className="danger" aria-label={`Cancelar orçamento ${record.id}`} title="Cancelar mantendo o histórico; exige motivo e confirmação" onClick={()=>onDelete(record)}><Trash2 size={14}/> Cancelar orçamento</button></details>}</div>
+            {(()=>{const expiry=budgetExpiry(record,budgetToday);const link=approvalLinks[record.id];const pending=link?.decision&&!/aprovad|convertid|perdid|cancelad/i.test(status);return <div className="budget-saved-flags">{optionPending&&<span className="budget-flag" data-status-tone="warning">Alternativas em rascunho</span>}{managerPending&&<span className="budget-flag" data-status-tone="danger">Aguardando aprovação gerencial</span>}{expiry&&<span className="budget-flag" data-status-tone={expiry.tone}>{expiry.label}</span>}{record.lossReason&&/perdid/i.test(status)&&<span className="budget-flag" data-status-tone="danger">Perda: {record.lossReason}</span>}{link&&!link.decision&&<span className="budget-flag" data-status-tone="info">Link enviado, sem resposta</span>}{link?.decision&&<span className="budget-flag" data-status-tone={link.decision.decision==="Aprovado"?"success":"danger"}>{link.decision.decision} pelo cliente ({link.decision.name}, {new Date(link.decision.at).toLocaleDateString("pt-BR")}){link.decision.comment?` — ${link.decision.comment}`:""}</span>}{pending&&link?.decision&&<button type="button" className="outline-btn compact" disabled={budgetSaving||optionPending} onClick={()=>void applyClientDecision(record,link.decision!)}>Registrar resposta do cliente</button>}</div>;})()}
+            <div className="budget-saved-value"><small>{optionPending?"Composição em edição":"Valor total"}</small><b>{(record.value ?? 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}</b></div>
+            <label className="budget-saved-status" data-proar-tone={tone}><small>Situação</small><select aria-label={`Status do orçamento ${record.id}`} value={status} disabled={optionPending} onChange={event=>changeBudgetStatus(record,event.target.value)}>{!choices.includes(status)&&<option value={status} disabled>{status}</option>}{choices.map(choice=><option key={choice}>{choice}</option>)}</select></label>
+            <div className="budget-saved-actions"><button className="budget-saved-edit" type="button" onClick={() => editBudget(record)}><Edit3 size={14}/> Alterar</button><button onClick={() => onConvert(record,"Pedido")} disabled={optionPending||managerPending||!/Aprovado|Em negociação|Enviado|Aguardando retorno/i.test(record.status||"")} title={managerPending?"Aguarde a aprovação gerencial":undefined}><ShoppingBag size={14}/> Converter em venda</button>{(!record.approvalRequired||record.approvalStatus==="Aprovado") && /^(enviado|em negociação|aguardando retorno)$/i.test(record.status||"")&&<button type="button" disabled={budgetSaving} onClick={()=>void registerAcceptance(record)}>Registrar aceite</button>}<button onClick={() => onConvert(record,"Ordem de serviço")} disabled={optionPending||budgetSaving||converted||!isQuoteApproved(record)} title={convertReason}><ClipboardList size={14}/> Converter em OS</button>{!/convertid|cancelad|perdid/i.test(status)&&!offline&&<button type="button" disabled={optionPending||managerPending||linkBusy===record.id||!record.purchaseItems?.length} onClick={()=>void shareApprovalLink(record)} title={managerPending?"Aguarde a aprovação gerencial":"Gera o link para o cliente aprovar ou recusar e copia para enviar"}><Link2 size={14}/> {linkBusy===record.id?"Gerando...":approvalLinks[record.id]?"Copiar link de aprovação":"Link de aprovação"}</button>}{linkedOrders.length===1&&<a className="outline-btn" href={"/?tab=os&registro="+encodeURIComponent(linkedOrders[0].id)}><ClipboardList size={14}/> Abrir {linkedOrders[0].id}</a>}{linkedOrders.length>1&&<small role="status">Mais de uma OS vinculada. Confira o histórico.</small>}{!converted&&<details className="budget-secondary-actions"><summary>Mais ações</summary><button type="button" className="danger" aria-label={`Cancelar orçamento ${record.id}`} title="Cancelar mantendo o histórico; exige motivo e confirmação" onClick={()=>onDelete(record)}><Trash2 size={14}/> Cancelar orçamento</button></details>}</div>
           </article>;
         })}</div> : <div className="linked-empty"><FileText size={22}/><h4>{budgets.length?"Nenhum orçamento encontrado neste filtro":"Nenhum orçamento salvo"}</h4></div>}
       </div>
@@ -6452,6 +6467,7 @@ export default function Home() {
     const latest=(moduleRecords.Orçamentos??[]).find(item=>item.id===budget.id);
     if(!latest){setSavedMessage("Orçamento não encontrado. Atualize e tente novamente.");return;}
     budget=latest;
+    if(hasPendingBudgetOptions(budget)){setSavedMessage("Revise as alternativas antes de converter.");return;}
     const linked=serviceOrders.find(item=>item.sourceBudgetId===budget.id);
     if(linked || (moduleRecords.Vendas??[]).some(item=>item.sourceBudgetId===budget.id) || /convertid/i.test(budget.status||"")){setSavedMessage("Este orçamento já foi convertido.");return;}
     if(target==="Ordem de serviço" && !isQuoteApproved(budget)){setSavedMessage("Confirme a aprovação do orçamento antes de gerar a OS.");return;}

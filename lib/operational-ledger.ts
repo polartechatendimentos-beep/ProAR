@@ -18,6 +18,7 @@ import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-cont
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
 import {assertReturnLinks} from "./service-return-links.ts";
+import {hasPendingBudgetOptions,validateBudgetOptionsTransition} from "./budget-option-comparison.ts";
 import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
 import {pdvMarginRequirement,pdvMarginReason,pdvMarginTerms} from "./pdv-margin-approval.ts";
 import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
@@ -337,7 +338,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     convertedIds.add(sourceId);
     const source=list(oldModules.Orçamentos).find(item=>item.id===sourceId);
     const nextSource=list(modules.Orçamentos).find(item=>item.id===sourceId);
-    if(!source||!nextSource||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
+    if(!source||!nextSource||hasPendingBudgetOptions(source)||hasPendingBudgetOptions(nextSource)||/convertid|cancelad/i.test(String(source.status||"")))throw new OperationError("Orçamento de origem indisponível.",409);
     if(["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(source[key],nextSource[key])))throw new OperationError("Salve e aprove as novas condições antes de converter.",409);
     // An OS derived from a budget requires explicit customer acceptance;
     // managerial authorization of price alone is not an acceptance.
@@ -353,6 +354,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
+    if(!same(before,budget)){try{validateBudgetOptionsTransition(before,budget);}catch(error){throw new OperationError(error instanceof Error?error.message:"Alternativas inválidas.",409);}}
     const priceChanged=!before||["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(before[key],budget[key]));
     // Ownership of pricing is supplied by the authenticated actor, never a browser field.
     if(priceChanged)budget.commercialPriceOwner=actor.username;else if(before?.commercialPriceOwner!==undefined)budget.commercialPriceOwner=before.commercialPriceOwner;else delete budget.commercialPriceOwner;
