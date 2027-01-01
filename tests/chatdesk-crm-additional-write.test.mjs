@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
 import {runInNewContext} from "node:vm";
-import {crmItemsForChat,prepareCrmAction,confirmedCrmAction,canWriteCrmChat,parseCrmAction,CrmError} from "../lib/chatdesk-crm.ts";
+import {crmItemsForChat,prepareCrmContactSource,prepareCrmAction,confirmedCrmAction,canWriteCrmChat,parseCrmAction,CrmError} from "../lib/chatdesk-crm.ts";
 import {crmConversationOrigin,quoteOriginMatches} from "../lib/proar-crm-evidence.ts";
 import {isChatAttended} from "../lib/chatdesk-next-action.ts";
 import {canReadChat} from "../lib/chatdesk-local.ts";
@@ -52,7 +52,7 @@ test("read-only or unauthorized projections never expose action keys; attended o
 test("additional endpoint refuses stale revisions, wrong number, duplicate account, and forbidden roles; confirmed draft and OS have no side effects",async()=>{
  const src=stripTypeScriptTypes(await readFile(new URL("../app/api/atendimento/crm/numero/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
  let state=base(),current=chat,duplicate=false,role="Atendente",allowed=true,writes=0,readScopes=[];
- const route=runInNewContext(src+"\n({POST})",{NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},CrmError,parseCrmAction,prepareCrmAction,confirmedCrmAction,canReadChat,canWriteCrmChat,crmConversationOrigin,stateSaveOutcome,chatAccess:()=>({companyId,actor,session:{role,companySlug:"fixture"}}),hasPermission:()=>allowed,assertActiveWhatsAppCompany:async()=>{},additionalChannel:v=>v,additionalWhatsAppChannels:["2","3","4"],evolutionConnection:async()=>({config:{instance:"fixture-1"}}),extraEvolutionConfig:(_c,ch)=>({instance:"fixture-"+ch}),verifiedWhatsAppOrigin:async(_cfg,ch)=>ch==="2"?origin:ch==="principal"&&duplicate?{...origin,channel:ch}:null,readChat:async(c,p,ch)=>{readScopes.push([c,p,ch]);return current;},getState:async()=>Response.json({state,canonicalCompanyId:companyId}),putState:async req=>{writes++;const body=await req.json();if(body._baseRevision!==state._revision)return Response.json({conflict:true},{status:409});state={...prepareOperationalState(state,body,{username:"qa",can:()=>true},new Date().toISOString()),_revision:state._revision+1};return Response.json({saved:true,state});}});
+ const route=runInNewContext(src+"\n({POST})",{NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},CrmError,parseCrmAction,prepareCrmContactSource,prepareCrmAction,confirmedCrmAction,canReadChat,canWriteCrmChat,crmConversationOrigin,stateSaveOutcome,chatAccess:()=>({companyId,actor,session:{role,companySlug:"fixture"}}),hasPermission:()=>allowed,assertActiveWhatsAppCompany:async()=>{},additionalChannel:v=>v,additionalWhatsAppChannels:["2","3","4"],evolutionConnection:async()=>({config:{instance:"fixture-1"}}),extraEvolutionConfig:(_c,ch)=>({instance:"fixture-"+ch}),verifiedWhatsAppOrigin:async(_cfg,ch)=>ch==="2"?origin:ch==="principal"&&duplicate?{...origin,channel:ch}:null,readChat:async(c,p,ch)=>{readScopes.push([c,p,ch]);return current;},getState:async()=>Response.json({state,canonicalCompanyId:companyId}),putState:async req=>{writes++;const body=await req.json();if(body._baseRevision!==state._revision)return Response.json({conflict:true},{status:409});state={...prepareOperationalState(state,body,{username:"qa",can:()=>true},new Date().toISOString()),_revision:state._revision+1};return Response.json({saved:true,state});}});
  const url="https://fixture.test/api/atendimento/crm/numero";
  const request=(body,org="https://fixture.test")=>({headers:new Headers({"X-Proar-Company-ID":companyId,"sec-fetch-site":"same-origin",origin:org}),nextUrl:new URL(url),url,text:async()=>JSON.stringify(body)});
  const payload={...action(state),channel:"2",account:origin.accountNumber,chatRevision:chat.revision,stateRevision:state._revision};
@@ -94,4 +94,37 @@ test("conversation shortcut reviews exact principal or additional contact, creat
   assert.equal((await (await post(payload)).json()).replay,true);assert.equal(writes,1);
   const existing=await (await get()).json();assert.equal(existing.items[0].budgetId,result.budgetId);assert.equal(existing.items.some(i=>i.canDraft),false);
  }
+});
+
+test("declared acquisition source changes are scoped, preserve prior history and cannot operate on stale chat revision",()=>{
+ const current={...chat,source:"Site",messages:[...Array.from({length:310},(_,i)=>({...chat.messages[0],id:"prior-"+i})),...chat.messages]};
+ const after=prepareCrmContactSource(current,actor,"Instagram",current.revision,now);
+ assert.equal(after.source,"Instagram");assert.equal(after.updatedAt,current.updatedAt);
+ assert.deepEqual(after.messages.slice(0,-1),current.messages);assert.equal(after.messages.at(-1).direction,"event");assert.equal(after.messages.at(-1).actor,actor.username);
+ assert.equal(prepareCrmContactSource(current,actor,"Instagram",1,now),null);
+ assert.equal(prepareCrmContactSource(current,actor,"inventada",current.revision,now),null);
+ assert.equal(prepareCrmContactSource({...current,assignee:"other"},actor,"Instagram",current.revision,now),null);
+ const existing=draft(base(),{...chat,source:"Site"}).next;
+ const projected=additionalCrmReview(existing,[{...chat,source:"Instagram"}],companyId,actor,origin,now,{...caps,source:true}).items[0];
+ assert.equal(projected.canSource,true);assert.equal(projected.acquisitionSource,"Site");assert.equal(projected.source,"Instagram");
+ assert.equal(additionalCrmReview(existing,[{...chat,assignee:"other"}],companyId,actor,origin,now,{...caps,source:true}).items[0].canSource,undefined);
+});
+test("source write enforces number, account, exact opportunity and CAS, with no ERP or customer-facing writes",async()=>{
+ const src=stripTypeScriptTypes(await readFile(new URL("../app/api/atendimento/crm/numero/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ let state=base(),current=chat,duplicate=false,allowed=true,race=false,chatWrites=0,erpWrites=0;
+ const route=runInNewContext(src+"\n({POST})",{NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},CrmError,parseCrmAction,prepareCrmContactSource,prepareCrmAction,confirmedCrmAction,canReadChat,canWriteCrmChat,crmConversationOrigin,crmItemsForChat,stateSaveOutcome,chatAccess:()=>({companyId,actor,session:{role:"Atendente",companySlug:"fixture"}}),hasPermission:()=>allowed,assertActiveWhatsAppCompany:async()=>{},additionalChannel:v=>v,additionalWhatsAppChannels:["2","3","4"],evolutionConnection:async()=>({config:{instance:"fixture-1"}}),extraEvolutionConfig:(_c,ch)=>({instance:ch}),verifiedWhatsAppOrigin:async(_cfg,ch)=>ch==="2"?origin:ch==="principal"&&duplicate?{...origin,channel:ch}:null,readChat:async()=>current,
+  changeChat:async(c,p,fn,ch)=>{assert.deepEqual([c,p,ch],[companyId,phone,"2"]);if(race)current={...current,revision:current.revision+1};const proposed=fn(current);if(!proposed)return {changed:false,chat:current};chatWrites++;current={...proposed,revision:current.revision+1};return {changed:true,chat:current};},
+  getState:async()=>Response.json({state,canonicalCompanyId:companyId}),putState:async()=>{erpWrites++;throw Error("No ERP writes permitted");}});
+ const url="https://fixture.test/api/atendimento/crm/numero",headers=new Headers({"X-Proar-Company-ID":companyId,"sec-fetch-site":"same-origin",origin:"https://fixture.test"});
+ const post=body=>route.POST({headers,nextUrl:new URL(url),url,text:async()=>JSON.stringify(body)});
+ const payload={...action(state),action:"source",source:"Instagram",channel:"2",account:origin.accountNumber,chatRevision:chat.revision,stateRevision:state._revision};
+ for(const invalid of [{channel:"principal"},{account:"5517999990000"},{source:"inventada"},{key:"f".repeat(64)},{chatRevision:1},{stateRevision:2}])assert.ok([400,409].includes((await post({...payload,...invalid})).status));
+ duplicate=true;assert.equal((await post(payload)).status,409);duplicate=false;
+ allowed=false;assert.equal((await post(payload)).status,403);allowed=true;
+ race=true;assert.equal((await post(payload)).status,409);race=false;assert.equal(chatWrites,0);
+ const fresh={...payload,chatRevision:current.revision};
+ const result=await post(fresh);assert.equal(result.status,200);assert.equal((await result.json()).source,"Instagram");
+ assert.equal(chatWrites,1);assert.equal(erpWrites,0);assert.equal(current.messages.filter(m=>m.direction==="event").length,1);assert.deepEqual(current.messages.filter(m=>m.direction!=="event"),chat.messages);
+ assert.equal((await post(fresh)).status,409);
+ assert.equal((await (await post({...fresh,chatRevision:current.revision})).json()).replay,true);assert.equal(chatWrites,1);
 });

@@ -41,6 +41,15 @@ const customerFor=(state:ActionState,chat:ChatConversation)=>{
 };
 export const canWriteCrmChat=(actor:ChatActor,chat:ChatConversation)=>actor.admin||(actor.canWrite&&actor.writeSectors.includes(chat.sector)&&(!chat.assignee||chat.assignee===actor.username));
 const recordId=(value:unknown)=>typeof value==="string"&&/^[#a-z0-9][a-z0-9-]{0,95}$/i.test(value)?value:"";
+/** Internal attribution only, preserving history and customer-facing timestamps. */
+export function prepareCrmContactSource(chat:ChatConversation,actor:ChatActor,source:string,expectedRevision:number,now=new Date()):ChatConversation|null{
+ if(!crmAcquisitionSources.some(value=>value===source)||!canWriteCrmChat(actor,chat)||chat.revision!==expectedRevision||chat.source===source)return null;
+ if(chat.messages.length>=1500)throw new CrmError("Histórico no limite. Preserve os registros e solicite revisão da gestão.",409);
+ const at=now.toISOString(),id="crm-source-review-"+String(expectedRevision+1);
+ if(chat.messages.some(message=>message.id===id))throw new CrmError("Referência da revisão já existente. Atualize a conversa.",409);
+ const event:ChatMessage={id,direction:"event",text:"Origem comercial do contato: "+acquisitionSource(chat.source)+" → "+source,at,actor:actor.username};
+ return {...chat,source,messages:[...chat.messages,event]};
+}
 export function parseCrmAction(body:unknown):CrmAction{
  if(!body||typeof body!=="object"||Array.isArray(body))throw new CrmError("Solicitação inválida.",400);
  const row=body as Row;

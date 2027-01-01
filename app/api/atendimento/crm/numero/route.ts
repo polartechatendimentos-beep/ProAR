@@ -1,9 +1,9 @@
 import {NextRequest,NextResponse} from "next/server";
 import {GET as getState,PUT as putState} from "../../../state/route";
-import {chatAccess,readChat} from "@/lib/chatdesk-store";
+import {chatAccess,readChat,changeChat} from "@/lib/chatdesk-store";
 import {isChatAttended} from "@/lib/chatdesk-next-action";
 import {canReadChat} from "@/lib/chatdesk-local";
-import {canWriteCrmChat,parseCrmAction,prepareCrmAction,confirmedCrmAction,crmItemsForChat,CrmError} from "@/lib/chatdesk-crm";
+import {canWriteCrmChat,prepareCrmContactSource,parseCrmAction,prepareCrmAction,confirmedCrmAction,crmItemsForChat,CrmError} from "@/lib/chatdesk-crm";
 import {crmConversationOrigin,quoteOriginMatches} from "@/lib/proar-crm-evidence";
 import {additionalChannel,additionalWhatsAppChannels,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
@@ -65,11 +65,11 @@ export async function POST(request:NextRequest){
   if(Number(request.headers.get("content-length")||0)>2048)return reply({error:"Solicitação muito grande."},413);
   const raw=await request.text();if(raw.length>2048)return reply({error:"Solicitação muito grande."},413);
   let body;try{body=JSON.parse(raw);}catch{return reply({error:"Solicitação inválida."},400);}
-  if(!body||typeof body!=="object"||Array.isArray(body)||!["principal","2","3","4"].includes(body.channel)||typeof body.account!=="string"||!/^[1-9]\d{9,14}$/.test(body.account)||!Number.isSafeInteger(body.chatRevision)||body.chatRevision<0||!Number.isSafeInteger(body.stateRevision)||body.stateRevision<0||!["draft","convert"].includes(body.action)||typeof body.key!=="string")return reply({error:"Confirme o número, a oportunidade e as revisões."},400);
+  if(!body||typeof body!=="object"||Array.isArray(body)||!["principal","2","3","4"].includes(body.channel)||typeof body.account!=="string"||!/^[1-9]\d{9,14}$/.test(body.account)||!Number.isSafeInteger(body.chatRevision)||body.chatRevision<0||!Number.isSafeInteger(body.stateRevision)||body.stateRevision<0||!["draft","convert","source"].includes(body.action)||typeof body.key!=="string"||!/^[a-f0-9]{64}$/.test(body.key))return reply({error:"Confirme o número, a oportunidade e as revisões."},400);
   if(body.channel==="principal"&&(body.mode!=="conversation"||body.action!=="draft"))return reply({error:"Use a conferência de orçamento desta conversa."},400);
   const channel=body.channel==="principal"?"principal":additionalChannel(body.channel),account=body.account;
-  const action=parseCrmAction({action:body.action,phone:body.phone,key:body.key,budgetId:body.budgetId});
-  if(action.action==="source"||!action.key)return reply({error:"Ação inválida."},400);
+  const action=parseCrmAction({action:body.action,phone:body.phone,key:body.key,budgetId:body.budgetId,source:body.source});
+  if(action.action!=="source"&&!action.key)return reply({error:"Ação inválida."},400);
   const role=String(access.session.role||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
   if(action.action==="convert"&&(!hasPermission(access.session,"os.editar")||/^(tecnico|prestador)/i.test(role)))return reply({error:"Seu perfil não permite abrir OS."},403);
   await assertActiveWhatsAppCompany(access.companyId);
@@ -78,6 +78,20 @@ export async function POST(request:NextRequest){
   if(!chat||!permitted(chat))return reply({error:"Conversa indisponível ou sem permissão."},403);
   if(!origin||!crmConversationOrigin(chat,origin))return reply({error:"Origem física não confirmada. Atualize o CRM."},409);
   const state=await operationalState(request,access);
+  if(action.action==="source"){
+   if(channel==="principal"||chat.revision!==body.chatRevision||state._revision!==body.stateRevision)return reply({error:"A conversa ou o ERP mudou desde a conferência. Atualize antes de confirmar."},409);
+   if(!crmItemsForChat(state,chat,{draft:false,convert:false,source:true,originVerified:true}).some(item=>item.key===body.key))return reply({error:"Oportunidade não vinculada ao contato."},409);
+   const scope={channel,accountNumber:account};
+   if(chat.source===action.source)return reply({companyId:access.companyId,scope,phone:action.phone,saved:true,replay:true,source:chat.source});
+   const currentOrigin=await liveOrigin(access.companyId,channel,account);
+   if(!currentOrigin||currentOrigin.instance!==origin.instance||!crmConversationOrigin(chat,currentOrigin))return reply({error:"Número mudou. Atualize o CRM."},409);
+   const changed=await changeChat(access.companyId,action.phone,previous=>{
+    if(!previous||!permitted(previous)||!crmConversationOrigin(previous,currentOrigin))return null;
+    return prepareCrmContactSource(previous,access.actor,action.source,body.chatRevision);
+   },channel);
+   if(!changed.changed||!changed.chat||!permitted(changed.chat)||changed.chat.source!==action.source||changed.chat.revision!==body.chatRevision+1)return reply({error:"Origem não confirmada ou conversa alterada. Atualize antes de repetir."},409);
+   return reply({companyId:access.companyId,scope,phone:action.phone,saved:true,replay:false,source:changed.chat.source,message:"Origem do contato registrada. Orçamentos anteriores preservados."});
+  }
   const prepared=prepareCrmAction(state,chat,action);
   if(!prepared.replay&&body.mode==="conversation"&&action.action==="draft"){
    const proposal=(prepared.next.moduleRecords["Orçamentos"]||[]).find(q=>q.id===prepared.budgetId);

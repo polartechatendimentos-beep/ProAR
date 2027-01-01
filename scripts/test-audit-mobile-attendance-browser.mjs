@@ -32,7 +32,7 @@ try{
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  const shortcutWrites=[],shortcutCreated=new Set();
- let extraCrmStage="qualified";const extraCrmWrites=[];const extraCrmKey="a".repeat(64);
+ let extraCrmStage="qualified", extraCrmSource="Não informada",extraCrmRevision=1;const extraCrmWrites=[],extraSourceWrites=[];const extraCrmKey="a".repeat(64);
  const previewBody="Mensagem útil sem repetir o operador";
  const previewSignature="*Operador Fictício - Polartech ❄️:*";
  const previewProjected=row=>previewFixture?{...row,name:"❄️ ANDRÉA",messages:[...row.messages,{id:"preview-signed",direction:"out",text:previewSignature+"\n"+previewBody,at:new Date().toISOString(),actor:"operador.ficticio",status:"accepted",origin:row.messages[0].origin}]}:row;
@@ -68,7 +68,8 @@ try{
   }
   if(url.pathname==="/api/atendimento/crm/numero"&&req.method()==="POST"){
    const body=req.postDataJSON();
-   assert.equal(body.channel,"2");assert.equal(body.account,"5511912345670");assert.equal(body.phone,fixtureChat.phone);assert.equal(body.key,extraCrmKey);assert.equal(body.chatRevision,1);
+   assert.equal(body.channel,"2");assert.equal(body.account,"5511912345670");assert.equal(body.phone,fixtureChat.phone);assert.equal(body.key,extraCrmKey);assert.equal(body.chatRevision,extraCrmRevision);
+   if(body.action==="source"){assert.equal(body.source,"Instagram");assert.equal(body.stateRevision,7);extraSourceWrites.push(body);extraCrmSource=body.source;extraCrmRevision++;return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},phone:fixtureChat.phone,saved:true,source:extraCrmSource,message:"Origem do contato registrada. Orçamentos anteriores preservados."}});}
    if(extraCrmStage==="qualified"){assert.equal(body.action,"draft");assert.equal(body.stateRevision,7);extraCrmStage="approved";}
    else{assert.equal(extraCrmStage,"approved");assert.equal(body.action,"convert");assert.equal(body.budgetId,"ORC-FICTICIO");assert.equal(body.stateRevision,8);extraCrmStage="converted";}
    extraCrmWrites.push(body);
@@ -158,7 +159,7 @@ try{
    if(url.searchParams.get("report")==="additional"){
     assert.equal(req.method(),"GET");
     assert.equal(url.searchParams.get("channel"),"2");assert.equal(url.searchParams.get("account"),"5511912345670");
-    return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},stateRevision:extraCrmStage==="qualified"?7:extraCrmStage==="approved"?8:9,items:[{key:"2:fixture",phone:fixtureChat.phone,customerName:"CLIENTE CRM SECUNDÁRIO",service:"Instalação",stage:extraCrmStage,source:"WhatsApp",optOut:false,actionKey:extraCrmKey,chatRevision:1,canDraft:extraCrmStage==="qualified",canConvert:extraCrmStage==="approved",...(extraCrmStage!=="qualified"?{budgetId:"ORC-FICTICIO",value:150}:{}),...(extraCrmStage==="converted"?{orderId:"OS-FICTICIA"}:{})}],reviewCount:1,hasMore:false,nextOffset:1}});
+    return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},stateRevision:extraCrmStage==="qualified"?7:extraCrmStage==="approved"?8:9,items:[{key:"2:fixture",phone:fixtureChat.phone,customerName:"CLIENTE CRM SECUNDÁRIO",service:"Instalação",stage:extraCrmStage,source:extraCrmSource,canSource:true,optOut:false,actionKey:extraCrmKey,chatRevision:extraCrmRevision,canDraft:extraCrmStage==="qualified",canConvert:extraCrmStage==="approved",...(extraCrmStage!=="qualified"?{budgetId:"ORC-FICTICIO",value:150}:{}),...(extraCrmStage==="converted"?{orderId:"OS-FICTICIA"}:{})}],reviewCount:1,hasMore:false,nextOffset:1}});
    }
    if(url.searchParams.get("report")==="pipeline"){
     const filtered=url.searchParams.get("source")==="Site";
@@ -888,6 +889,16 @@ try{
   await channelCrm.getByRole("textbox",{name:"Buscar no CRM do número"}).fill("sem correspondência");
   await channelCrm.getByText("Nenhum registro confirmado nesta página.",{exact:true}).waitFor();
   await channelCrm.getByRole("textbox",{name:"Buscar no CRM do número"}).fill("");
+  const sourceSelect=channelCrm.getByRole("combobox",{name:"Origem do contato",exact:true});
+  const sourceReview=channelCrm.getByRole("region",{name:"Conferir ação do CRM por número",exact:true});
+  assert.equal(await sourceSelect.inputValue(),"Não informada");
+  await sourceSelect.selectOption("Instagram");await sourceReview.getByText(/Nova origem:/).waitFor();
+  await sourceReview.getByRole("button",{name:"Cancelar",exact:true}).click();assert.equal(extraSourceWrites.length,0);
+  await sourceSelect.selectOption("Instagram");await sourceReview.getByRole("button",{name:"Confirmar no ProAR",exact:true}).click();
+  await channelCrm.getByText(/Origem do contato registrada/).waitFor();
+  await sourceSelect.locator("option:checked").filter({hasText:"Instagram"}).waitFor({state:"attached"});assert.equal(await sourceSelect.inputValue(),"Instagram");
+  assert.equal(extraSourceWrites.length,1);assert.equal(extraCrmWrites.length,0);
+  console.log("AUDIT_CRM_ADDITIONAL_SOURCE_PASS");
   await channelCrm.getByRole("button",{name:"Criar rascunho",exact:true}).click();
   const extraReview=channelCrm.getByRole("region",{name:"Conferir ação do CRM por número",exact:true});
   await extraReview.getByRole("button",{name:"Cancelar",exact:true}).click();
