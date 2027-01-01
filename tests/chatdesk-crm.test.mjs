@@ -111,3 +111,15 @@ test("unverified or mixed WhatsApp origin never creates or converts a CRM opport
  const other={...chat,messages:chat.messages.map(m=>({...m,origin:{...origin,accountNumber:"5517999990000"}}))};
  assert.throws(()=>prepareCrmAction(s,other,{action:"convert",phone,budgetId:created.budgetId},stamp),/não vinculado/);
 });
+
+test("projeção de retorno 48h exige orçamento registrado válido e exclui conversão e recusa sem enviar",()=>{
+ const created=draft(),state=approve(created,{status:"Enviado",value:150,purchaseItems:[{id:"SRV-1",description:"Instalação",kind:"Serviço",quantity:1,unitValue:150}]});
+ const later=new Date(stamp.getTime()+48*3600000);
+ const consented=grantMarketingConsent({...chat,messages:[...chat.messages,incoming("grant","Aceito receber ofertas e promoções pelo WhatsApp")]},"grant","qa",stamp.toISOString());
+ const human={...consented,assignee:"operador",botPaused:true,messages:[...consented.messages,{id:"sent",direction:"out",text:"Segue orçamento "+created.budgetId,at:stamp.toISOString(),origin,status:"accepted",deliveryStatus:"delivered",providerMessageId:"fixture"}]};
+ const row=crmItemsForChat(state,human,caps,later)[0];
+ assert.equal(row.staffQuoteReview.review,"link-and-consent");
+ assert.match(row.nextAction,/confira aceite no link/);assert.equal(row.followUpOverdue,false);
+ assert.equal(crmItemsForChat({...state,serviceOrders:[{id:"OS-X",sourceBudgetId:created.budgetId,customerId:customer.id}]},human,caps,later)[0].staffQuoteReview,undefined);
+ assert.equal(crmItemsForChat(approve(created,{status:"Enviado",value:0,purchaseItems:[]}),human,caps,later)[0].staffQuoteReview,undefined);
+});

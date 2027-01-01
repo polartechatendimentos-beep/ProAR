@@ -133,7 +133,7 @@ try{
    if(url.searchParams.get("report")==="unified"){
     const depth=Number(url.searchParams.get("depth"));
     const common={phone:fixtureChat.phone,customerId:"CLI-FICTICIO",customerName:"CLIENTE CRM CONSOLIDADO",service:"Instalação",stage:"converted",originVerified:true,budgetId:"ORC-FICTICIO",orderId:"OS-FICTICIA",value:150};
-    return route.fulfill({json:{companyId,depth,channels:[{channel:"principal",accountNumber:"5511912345678",state:"complete",visibleChats:1,reviewCount:0},{channel:"2",accountNumber:"5511912345670",state:depth===2?"partial":"complete",visibleChats:2,reviewCount:1}],items:[{...common,key:"a",channel:"principal",accountNumber:"5511912345678"},{...common,key:"b",channel:"2",accountNumber:"5511912345670"},{key:"c",channel:"2",accountNumber:"5511912345670",phone:"5511999990003",customerId:null,customerName:"CLIENTE DO GERAL FICTÍCIO",service:"Higienização",stage:"contact",originVerified:true}]}});
+    return route.fulfill({json:{companyId,depth,channels:[{channel:"principal",accountNumber:"5511912345678",state:"complete",visibleChats:1,reviewCount:0},{channel:"2",accountNumber:"5511912345670",state:depth===2?"partial":"complete",visibleChats:2,reviewCount:1}],items:[{...common,key:"a",channel:"principal",accountNumber:"5511912345678"},{...common,key:"b",channel:"2",accountNumber:"5511912345670"},{key:"c",channel:"2",accountNumber:"5511912345670",phone:"5511999990003",customerId:null,customerName:"CLIENTE DO GERAL FICTÍCIO",service:"Higienização",stage:"contact",originVerified:true},{key:"staffReview",channel:"2",accountNumber:"5511912345670",phone:fixtureChat.phone,customerId:"CLI-REVIEW",customerName:"PROPOSTA PARA REVISÃO",service:"Higienização",stage:"sent",originVerified:true,budgetId:"ORC-REVISAO",staffQuoteReview:{dueAt:new Date(Date.now()-3600000).toISOString(),review:"link-and-consent"}}]}});
    }
 
    if(url.searchParams.get("report")==="additional"){
@@ -722,6 +722,14 @@ try{
   await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
   await page.getByRole("region",{name:"Funil CRM de todos os canais"}).getByText("CLIENTE DO GERAL FICTÍCIO",{exact:true}).waitFor();
   console.log("AUDIT_CRM_ALL_NUMBERS_PASS");
+  const reviewPanel=allCrm.getByText(/Revisão de propostas após 48h/).first();
+  await reviewPanel.waitFor();await reviewPanel.click();
+  await allCrm.getByRole("button",{name:"Ver propostas para revisão",exact:true}).click();
+  await allCrm.getByText("PROPOSTA PARA REVISÃO",{exact:true}).waitFor();
+  assert.equal(await allCrm.getByText("CLIENTE CRM CONSOLIDADO",{exact:true}).count(),0);
+  assert.equal(await allCrm.getByText("Revisar retorno após 48h · confira o aceite pelo link",{exact:true}).count(),1);
+  await allCrm.getByRole("button",{name:"Ver todas as oportunidades",exact:true}).click();
+  console.log("AUDIT_CRM_STAFF_QUOTE_48H_PASS");
   await page.getByRole("button",{name:"Canal principal",exact:true}).click();
 
   const timeoutMessage=page.getByText("A consulta do funil demorou mais que o esperado. Tente novamente.",{exact:true});

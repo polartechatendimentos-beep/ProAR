@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {crmFollowUp} from "../lib/proar-crm-evidence.ts";
+import {crmFollowUp,crmStaffQuoteReview48h} from "../lib/proar-crm-evidence.ts";
 import {prepareQuoteReviewTask,cancelObsoleteQuoteReview,quoteReviewAlreadyRecorded} from "../lib/proar-crm-review-task.ts";
 import {grantMarketingConsent} from "../lib/chatdesk-marketing-consent.ts";
 const origin={channel:"principal",instance:"fixture",accountNumber:"551721222806"},base=Date.parse("2026-12-21T13:00:00Z"),time=h=>new Date(base+h*3600000);
@@ -54,4 +54,15 @@ test("customer reply, consent revocation or human takeover cancels only generate
  const manual={...inbound,followUpTask:{...inbound.followUpTask,sourceRule:undefined,quoteReview:undefined}};
  assert.equal(cancelObsoleteQuoteReview(manual,time(3)),manual);
  assert.equal(cancelObsoleteQuoteReview(task,time(3)),task);
+});
+
+test("revisão humana de 48h não depende da IA ativa, mas exige entrega, autorização e nenhuma resposta ou tarefa anterior",()=>{
+ const human={...c,botPaused:true,assignee:"operador"};
+ assert.equal(crmStaffQuoteReview48h(human,quote,time(47.99)),null);
+ assert.deepEqual(crmStaffQuoteReview48h(human,quote,time(48)),{dueAt:time(48).toISOString(),review:"link-and-consent"});
+ assert.equal(crmFollowUp(human,quote,time(48)),null,"Não habilita o piloto automático");
+ for(const patch of [{optOut:true},{marketingConsent:undefined},{stage:"Concluído"},{followUpTask:{status:"Pendente"}},{followUpTask:{status:"Concluída",sourceKey:key}},{messages:[...human.messages,{...req,id:"customer-reply",at:time(47).toISOString()}]},{messages:[...human.messages.slice(0,-1),{...proposal,deliveryStatus:"sent"}]}])assert.equal(crmStaffQuoteReview48h({...human,...patch},quote,time(48)),null);
+ assert.equal(crmStaffQuoteReview48h(human,{...quote,clientApproval:{decision:"Recusado"}},time(48)),null);
+ assert.equal(crmStaffQuoteReview48h(human,{...quote,endDate:"2026-12-22"},time(48)),null);
+ assert.equal(crmStaffQuoteReview48h(human,{...quote,crmOriginAccount:"5517999999999"},time(48)),null);
 });

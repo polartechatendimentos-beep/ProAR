@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {groupUnifiedCrm,unifiedCrmIndicators} from "../lib/chatdesk-crm-unified.ts";
+import {groupUnifiedCrm,unifiedCrmIndicators,unifiedStaffQuoteReviews} from "../lib/chatdesk-crm-unified.ts";
 const principal={key:"a",channel:"principal",accountNumber:"551721222806",phone:"5517999990001",customerId:"CLI-1",customerName:"Cliente",service:"Instalação",stage:"qualified",originVerified:true};
 const secondary={...principal,key:"b",channel:"2",accountNumber:"5517996736274"};
 test("same customer and service across channels is flagged without discarding either conversation",()=>{
@@ -59,4 +59,12 @@ test("unified route verifies tenant, physical account, permissions and returns o
  assert.ok(result.channels.find(c=>c.channel==="2").reviewCount===1);
  assert.ok(reads.every(([company])=>company===cid));
  duplicate=true;reads=[];const conflict=await (await GET(req())).json();assert.equal(conflict.items.length,0);assert.equal(reads.length,0);assert.equal(conflict.channels.filter(c=>c.state==="conflict").length,2);
+});
+
+test("visão unificada oferece retorno somente ao número único da proposta e não duplica vínculos incertos",()=>{
+ const a={...principal,stage:"sent",budgetId:"ORC-1",staffQuoteReview:{dueAt:"2027-01-01T13:00:00Z",review:"link-and-consent"}};
+ assert.equal(unifiedStaffQuoteReviews(groupUnifiedCrm([a])).length,1);
+ assert.equal(unifiedStaffQuoteReviews(groupUnifiedCrm([a,{...a,key:"b",channel:"2",accountNumber:secondary.accountNumber}])).length,0);
+ assert.equal(unifiedStaffQuoteReviews(groupUnifiedCrm([{...a,stage:"approved"}])).length,0);
+ assert.equal(unifiedStaffQuoteReviews(groupUnifiedCrm([{...a,originVerified:false}])).length,0);
 });
