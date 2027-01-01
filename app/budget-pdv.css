@@ -153,3 +153,9 @@
 .budget-options-grid [data-margin-state="manager-review"]{color:#fb923c}.budget-options-grid [data-margin-state="unknown-cost"]{color:#fbbf24}
 .budget-options-grid article>div{display:flex;gap:5px;flex-wrap:wrap}
 @media(max-width:850px){.budget-options-grid{grid-template-columns:minmax(0,1fr)}.budget-option-capture{grid-template-columns:minmax(0,1fr)}}
+/* Read-only validation accessible from the saved comparison, without crowding default cards. */
+.budget-option-readiness{min-width:0;display:grid;gap:5px;align-content:start}
+.budget-option-readiness>button{width:100%;white-space:normal}
+.budget-option-readiness>div{border:1px solid var(--border,#29435c);border-radius:8px;padding:8px;min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:1.4}
+.budget-option-readiness ul{margin:5px 0;padding-inline-start:17px}
+.budget-option-readiness small{display:block;overflow-wrap:anywhere}

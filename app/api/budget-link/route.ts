@@ -9,6 +9,7 @@ import { persistedPublicQuoteOrder } from "../../../lib/proar-public-quote-conve
 import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
+import {prepareBudgetOptionsOffer} from "../../../lib/budget-option-offer";
 import {commercialDiscountLimit,validBudgetConversionApproval} from "../../../lib/budget-approval-risk";
 
 export const maxDuration=120;
@@ -59,6 +60,22 @@ async function save(url:string,key:string,id:string,previous:BudgetLinkPayload|n
 export async function GET(request:NextRequest){
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
  try{
+  if(request.nextUrl.searchParams.has("optionsPreview")){
+   const auth=requirePermission(request,"comercial.editar");
+   if(!auth.ok)return reply({error:auth.error},auth.status);
+   if(!roleAllowed(auth.session))return reply({error:"Sem permissão para orçamentos."},403);
+   const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
+   const budgetId=request.nextUrl.searchParams.get("optionsPreview");
+   if(!validId(budgetId))return reply({error:"Orçamento inválido."},422);
+   const company=await companyIdentity(scope.companyId),{state}=await loadAutonomousState(scope.companyId),modules=state.moduleRecords;
+   const budgets=modules["Orçamentos"]||[],matches=budgets.filter(row=>row.id===budgetId);
+   if(matches.length!==1)return reply({error:"Rascunho não encontrado de forma única."},404);
+   const catalog=[...(modules.Produtos||[]),...(modules.Serviços||[])].map(row=>({...row,id:String(row.id)}));
+   try{
+    const plan=prepareBudgetOptionsOffer({company,budgets,customers:state.customers,budgetId,today:brazilDay(),catalog,discountLimit:commercialDiscountLimit(modules.Funcionários||[],matches[0].commercialPriceOwner)});
+    return reply({ready:plan.ready,options:plan.tiers.map(tier=>({label:tier.visible.label,total:tier.visible.total,status:tier.status,reason:tier.reason}))});
+   }catch(error){return reply({error:error instanceof Error?error.message:"Confira as alternativas salvas."},409);}
+  }
   if(request.nextUrl.searchParams.get("list")==="1"){
    const auth=requirePermission(request,"comercial.editar");
    if(!auth.ok)return reply({error:auth.error},auth.status);

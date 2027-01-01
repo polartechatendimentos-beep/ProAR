@@ -30,6 +30,8 @@ try{
   if(!url.pathname.startsWith("/api/"))return route.continue();
   if(req.method()!=="GET"){mutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: persistência desativada"}});}
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
+  if(url.pathname==="/api/budget-link"&&url.searchParams.get("optionsPreview")==="ORC-OPCOES-FIXTURE")return route.fulfill({json:{ready:false,options:[{label:"Bom",total:100,status:"ready",reason:null},{label:"Melhor",total:150,status:"unknown-cost",reason:"Há itens sem custo e margem comprovados."}]}});
+
   if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":auditRows}}}});}
   if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,cnpj:company.cnpj,phone:company.phone,logo_path:company.logo,city:company.city,state:company.state,status:"active"}}});
@@ -554,6 +556,12 @@ try{
   await persisted.getByText("Alternativas em rascunho",{exact:true}).waitFor();
   assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
   assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
+  await persisted.getByRole("button",{name:"Conferir alternativas salvas",exact:true}).click();
+  await persisted.getByText("Há alternativas que precisam de revisão.",{exact:true}).waitFor();
+  await persisted.getByText(/Melhor:.*150,00.*sem custo/).waitFor();
+  assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
+  assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
+  console.log("AUDIT_BUDGET_OPTION_OFFER_READINESS_PASS");
   await persisted.getByRole("button",{name:"Alterar",exact:true}).click();
   const restoredOptions=page.locator(".budget-options-review");await restoredOptions.locator("summary").click();
   await restoredOptions.locator("[data-tier=melhor]").getByText(/150,00/).waitFor();
