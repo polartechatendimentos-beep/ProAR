@@ -4,6 +4,7 @@ import Link from "next/link";
 import styles from "./workspace.module.css";
 import compact from "./CommercialCompact.module.css";
 import {LayoutGrid,List,RefreshCw,Ellipsis,Search} from "lucide-react";
+import {AdditionalCrmReview,type CrmChannelTarget} from "./AdditionalCrmReview";
 import {SellerCommercialReport} from "./SellerCommercialReport";
 import {CrmConversionReport} from "./CrmConversionReport";
 import {postSaleCandidates} from "../../lib/chatdesk-post-sale";
@@ -25,10 +26,10 @@ const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licit
 function displayStage(item:Item){return item.evidenceStage||item.stage;}
 
 
-export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,children}:{companyId:string;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
+export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,accounts=[],onOpenAdditional,children}:{companyId:string;accounts?:Array<{channel:string;accountNumber?:string;label?:string;conflict?:boolean}>;onOpenAdditional?:(target:CrmChannelTarget)=>void;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
  const [pipelineView,setPipelineView]=useState<"auto"|"lista"|"quadro">("auto");
- const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios">("funil");
+ const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios"|"numeros">("funil");
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
  const [busy,setBusy]=useState(false);
@@ -169,7 +170,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,chi
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}><RefreshCw size={16} aria-hidden="true"/> Atualizar funil</button></header>
   {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{status&&<p role="status">{status}</p>}
-  {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
+  {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["numeros","Por número"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
+  {workspaceView==="numeros"&&onOpenAdditional&&<AdditionalCrmReview companyId={companyId} accounts={accounts} onOpen={onOpenAdditional}/>}
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&!denied&&<>

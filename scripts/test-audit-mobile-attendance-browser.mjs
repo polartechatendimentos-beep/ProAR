@@ -105,6 +105,11 @@ try{
    return route.fulfill({json:{revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]}});
   }
   if(url.pathname==="/api/atendimento/crm"){
+   if(url.searchParams.get("report")==="additional"){
+    assert.equal(req.method(),"GET");
+    assert.equal(url.searchParams.get("channel"),"2");assert.equal(url.searchParams.get("account"),"5511912345670");
+    return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},items:[{key:"2:fixture",phone:fixtureChat.phone,customerName:"CLIENTE CRM SECUNDÁRIO",service:"Instalação",stage:"qualified",source:"WhatsApp",optOut:false}],reviewCount:1,hasMore:false,nextOffset:1}});
+   }
    if(url.searchParams.get("report")==="pipeline"){
     const filtered=url.searchParams.get("source")==="Site";
     return route.fulfill({json:{companyId,scope:{channel:"principal",accountNumber:"5511912345678"},summary:{total:filtered?3:43,active:filtered?2:35,sent:1,completed:1,valueCents:123456,complete:!filtered,visibleChats:41}}});
@@ -658,6 +663,24 @@ try{
   }
   await page.setViewportSize({width:1366,height:900});
   console.log("AUDIT_CRM_VISUAL_ONLY_PASS");
+  await page.getByRole("button",{name:"Por número",exact:true}).click();
+  const channelCrm=page.getByRole("region",{name:"CRM por número de WhatsApp",exact:true});
+  await channelCrm.getByRole("combobox",{name:"Número do CRM",exact:true}).selectOption("2:5511912345670");
+  await channelCrm.getByText("CLIENTE CRM SECUNDÁRIO",{exact:true}).waitFor();
+  assert.match(await channelCrm.getByLabel("Indicadores da página do número").innerText(),/ORIGEM A CONFERIR\s+1/);
+  for(const [width,height] of [[1366,900],[390,844],[320,720]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await channelCrm.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await channelCrm.getByRole("textbox",{name:"Buscar no CRM do número"}).fill("sem correspondência");
+  await channelCrm.getByText("Nenhum registro confirmado nesta página.",{exact:true}).waitFor();
+  await channelCrm.getByRole("textbox",{name:"Buscar no CRM do número"}).fill("");
+  await page.setViewportSize({width:1366,height:900});
+  await channelCrm.getByRole("button",{name:"Abrir conversa",exact:true}).click();
+  await page.getByRole("region",{name:"WhatsApp 2",exact:true}).waitFor();
+  await page.getByText("Dia anterior fictício",{exact:true}).first().waitFor();
+  console.log("AUDIT_CRM_ADDITIONAL_CHANNEL_PASS");
   principalFixture=true;largeQueue=true;await page.goto(base+"/atendimento");
   const primaryEmpty=page.getByRole("region",{name:"Conversa",exact:true});
   const primaryQueueEmpty=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
