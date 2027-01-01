@@ -28,7 +28,7 @@ try{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
   if(!url.pathname.startsWith("/api/"))return route.continue();
-  const fixtureOffer=()=>({ready:optionFixtureReady,version:"multi-v1-"+"1".repeat(64),releaseRevision:optionFixtureRevision,releaseState:optionFixtureState,options:[{label:"Bom",total:100,status:"ready",reason:null},{label:"Melhor",total:150,status:optionFixtureReady?"ready":"unknown-cost",reason:optionFixtureReady?null:"Há itens sem custo e margem comprovados."}]});
+  const fixtureOffer=()=>({ready:optionFixtureReady,version:"multi-v1-"+"1".repeat(64),releaseRevision:optionFixtureRevision,releaseState:optionFixtureState,responseRecorded:Boolean(optionFixtureDecision),options:[{label:"Bom",total:100,status:"ready",reason:null},{label:"Melhor",total:150,status:optionFixtureReady?"ready":"unknown-cost",reason:optionFixtureReady?null:"Há itens sem custo e margem comprovados."}]});
   const optionToken="a".repeat(32),publicOffer=()=>({companyName:"Empresa fictícia",client:"CLIENTE FICTÍCIO",reference:"Proposta fictícia",validUntil:"2099-12-31",paymentMethod:"PIX",notes:"Condições fictícias",version:fixtureOffer().version,releaseRevision:optionFixtureRevision,options:[{tier:"bom",label:"Bom",total:100,discount:0,surcharge:0,otherCharges:0,items:[{description:"Serviço básico",quantity:1,unitValue:100,total:100}]},{tier:"melhor",label:"Melhor",total:150,discount:0,surcharge:0,otherCharges:0,items:[{description:"Serviço ampliado",quantity:1,unitValue:150,total:150}]}],decision:optionFixtureDecision});
   if(url.pathname==="/api/budget-link"&&url.searchParams.get("optionToken")===optionToken&&req.method()==="GET")return route.fulfill(optionFixtureState==="released"?{json:{offer:publicOffer()}}:{status:409,json:{error:"Proposta indisponível"}});
   if(url.pathname==="/api/budget-link"&&req.method()==="POST"){
@@ -46,7 +46,8 @@ try{
    if(imported?.budgetId==="ORC-OPCOES-FIXTURE"&&imported.confirmed===true&&imported.version===fixtureOffer().version&&imported.releaseRevision===optionFixtureRevision&&imported.responseRevision===2&&optionFixtureDecision?.decision==="Aprovado"&&optionFixtureState==="released")return route.fulfill({json:{saved:true,imported:true,budgetId:imported.budgetId}});
 
    const command=req.postDataJSON()?.optionsRelease;
-   if(command?.budgetId==="ORC-OPCOES-FIXTURE"&&command.confirmed===true&&command.version===fixtureOffer().version&&command.revision===optionFixtureRevision&&optionFixtureReady&&["release","revoke"].includes(command.action)){
+   if(command?.budgetId==="ORC-OPCOES-FIXTURE"&&optionFixtureDecision)return route.fulfill({status:409,json:{error:"Esta proposta já recebeu resposta. Preserve o histórico."}});
+   if(command?.budgetId==="ORC-OPCOES-FIXTURE"&&command.confirmed===true&&command.version===fixtureOffer().version&&command.revision===optionFixtureRevision&&optionFixtureReady&&!optionFixtureDecision&&["release","revoke"].includes(command.action)){
     optionFixtureRevision++;optionFixtureState=command.action==="release"?"released":"revoked";
     return route.fulfill({json:fixtureOffer()});
    }
@@ -807,6 +808,15 @@ try{
   await persisted.getByText("Versão liberada internamente",{exact:true}).waitFor();
   assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
   assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
+  await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
+  await persisted.getByRole("button",{name:"Revogar liberação interna",exact:true}).click();
+  await persisted.getByText("Liberação revogada",{exact:true}).waitFor();
+  const revokedPage=await context.newPage();await revokedPage.goto(base+"/orcamento/opcoes/"+"a".repeat(32));
+  await revokedPage.getByRole("alert").waitFor();assert.equal(await revokedPage.getByRole("button",{name:"Aprovar alternativa",exact:true}).count(),0);await revokedPage.close();
+  await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
+  await persisted.getByRole("button",{name:"Liberar versão internamente",exact:true}).click();
+  await persisted.getByText("Versão liberada internamente",{exact:true}).waitFor();
+  console.log("AUDIT_BUDGET_OPTION_RELEASE_INTERNAL_PASS");
   const optionLink=persisted.getByRole("button",{name:"Criar ou consultar link das alternativas",exact:true});
   assert.equal(await optionLink.isEnabled(),false);
   await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
@@ -830,6 +840,8 @@ try{
   const importRow=importPage.locator("#budget-record-ORC-OPCOES-FIXTURE");
   await importRow.getByRole("button",{name:"Conferir alternativas salvas",exact:true}).click();
   await importRow.getByText("Versão liberada internamente",{exact:true}).waitFor();
+  await importRow.getByText(/Resposta registrada: a liberação não pode ser revogada/).waitFor();
+  assert.equal(await importRow.getByRole("button",{name:"Revogar liberação interna",exact:true}).count(),0);
   await importRow.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
   await importRow.getByRole("button",{name:"Criar ou consultar link das alternativas",exact:true}).click();
   const importBtn=importRow.getByRole("button",{name:"Registrar alternativa aprovada no ERP",exact:true});await importBtn.waitFor();
@@ -838,12 +850,14 @@ try{
   await importBtn.click();
   await importRow.getByText(/Aceite importado. Atualize a lista/).waitFor();
   await importPage.close();console.log("AUDIT_BUDGET_OPTION_IMPORT_REVIEW_PASS");
+  // Old tab has the pre-answer state; server refuses late revocation.
   await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
   await persisted.getByRole("button",{name:"Revogar liberação interna",exact:true}).click();
-  await persisted.getByText("Liberação revogada",{exact:true}).waitFor();
-  console.log("AUDIT_BUDGET_OPTION_RELEASE_INTERNAL_PASS");
-  const revokedPage=await context.newPage();await revokedPage.goto(base+"/orcamento/opcoes/"+"a".repeat(32));
-  await revokedPage.getByRole("alert").waitFor();assert.equal(await revokedPage.getByRole("button",{name:"Aprovar alternativa",exact:true}).count(),0);await revokedPage.close();
+  await persisted.getByRole("alert").filter({hasText:/já recebeu resposta/}).waitFor();
+  await persisted.getByRole("button",{name:"Conferir alternativas salvas",exact:true}).click();
+  await persisted.getByText(/Resposta registrada: a liberação não pode ser revogada/).waitFor();
+  assert.equal(await persisted.getByRole("button",{name:"Revogar liberação interna",exact:true}).count(),0);
+  console.log("AUDIT_BUDGET_OPTION_MASTER_RESPONSE_LOCK_PASS");
   console.log("AUDIT_BUDGET_OPTION_PUBLIC_CHOICE_PASS");
 
   await persisted.getByRole("button",{name:"Alterar",exact:true}).click();

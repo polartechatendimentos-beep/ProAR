@@ -114,19 +114,30 @@ export function validateBusinessHours(raw:unknown):BusinessDay[] {
   });
 }
 const weekdayLabel=["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
-export function businessHoursNotice(hours:BusinessDay[]|undefined, now=new Date()) {
+export function businessHoursNotice(hours:BusinessDay[]|undefined, now=new Date(), calendar?:import("./chatdesk-service-level.ts").ServiceLevelCalendar) {
   if (!hours?.length || !Number.isFinite(now.getTime())) return null;
+  let windows:BusinessDay[],breaks:BusinessDay[];
+  try{windows=validateBusinessHours(hours);breaks=validateBusinessHours(calendar?.breaks??[]);}catch{return null;}
+  const closed=new Set(calendar?.closedDates??[]);
   const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-  for(let offset=0;offset<=7;offset++){
+  for(let offset=0;offset<=373;offset++){
     const parts=Object.fromEntries(fmt.formatToParts(new Date(now.getTime()+offset*86400000)).map(p=>[p.type,p.value]));
     const date=parts.year+"-"+parts.month+"-"+parts.day;
+    if(closed.has(date))continue;
     const day=new Date(date+"T12:00:00Z").getUTCDay();
     const time=parts.hour+":"+parts.minute;
-    const window=hours.find(row=>row.day===day);
+    const window=windows.find(row=>row.day===day);
     if(!window)continue;
-    if(offset===0 && time>=window.opens && time<window.closes)return null;
-    if(offset===0 && time>=window.opens)continue;
-    return {key:date+"T"+window.opens,text:"A equipe está fora do expediente. O próximo expediente começa "+(offset===0?"hoje":weekdayLabel[day])+" às "+window.opens+". Sua solicitação fica registrada por aqui."};
+    const pause=breaks.find(row=>row.day===day);
+    const intervals=pause&&pause.opens<window.closes&&pause.closes>window.opens
+      ?[{opens:window.opens,closes:pause.opens<window.closes?pause.opens:window.closes},{opens:pause.closes>window.opens?pause.closes:window.opens,closes:window.closes}].filter(row=>row.opens<row.closes)
+      :[window];
+    for(const interval of intervals){
+      if(offset===0&&time>=interval.opens&&time<interval.closes)return null;
+      if(offset===0&&time>=interval.opens)continue;
+      const label=offset===0?"hoje":offset<=7?weekdayLabel[day]:date.split("-").reverse().join("/");
+      return {key:date+"T"+interval.opens,text:"A equipe está fora do expediente. O próximo expediente começa "+label+" às "+interval.opens+". Sua solicitação fica registrada por aqui."};
+    }
   }
   return null;
 }

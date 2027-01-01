@@ -196,7 +196,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ co
         const introduction = settings.botActivatedAt
           ? configuredChatGreeting(settings.profile,settings.companyName)+"\n"
           : `*Assistente automático${settings.companyName ? ` — ${settings.companyName}` : ""}:*\n`;
-        const notice = freshContext && !triage.urgent ? businessHoursNotice(settings.businessHours) : null;
+        const notice = freshContext && !triage.urgent ? businessHoursNotice(settings.businessHours,new Date(),settings.serviceLevel?.calendar) : null;
         const showNotice = notice && !current.messages.some(message=>message.hoursNoticeFor===notice.key);
         const previouslyIntroduced = current.messages.some(message=>message.direction==="out"&&message.actor==="local-assistant"&&message.status==="accepted"&&message.deliveryStatus!=="failed"&&message.origin?.accountNumber===origin.accountNumber&&message.origin?.instance===origin.instance&&message.origin?.channel===origin.channel&&Date.now()-Date.parse(message.at)>=0&&Date.now()-Date.parse(message.at)<24*60*60_000);
         const text = (plan.first && !previouslyIntroduced ? introduction + (settings.greeting ? settings.greeting + "\n\n" : "") : "")
