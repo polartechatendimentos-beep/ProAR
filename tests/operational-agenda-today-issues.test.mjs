@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {runInNewContext} from 'node:vm';
 import * as mobileActions from '../lib/agenda-mobile-actions.ts';
 import * as calendar from '../lib/agenda-calendar.ts';
+import * as annualVisit from '../lib/private-maintenance-visit-display.ts';
 import * as agendaTv from '../lib/agenda-tv.ts';
 import * as insights from '../lib/agenda-insights.ts';
 import * as workspace from '../lib/order-workspace-state.ts';
@@ -25,6 +26,7 @@ const src=readFileSync(new URL('../components/OperationalAgenda.tsx',import.meta
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
 const today='2026-11-27';
 const modules={
+ '../lib/private-maintenance-visit-display':annualVisit,
  '../lib/operational-layout':operationalLayout,
  '../lib/agenda-mobile-actions':mobileActions,
  '../lib/agenda-calendar':{...calendar,agendaToday:()=>today},

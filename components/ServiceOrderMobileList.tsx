@@ -1,3 +1,4 @@
+import {annualMaintenanceVisit} from "@/lib/private-maintenance-visit-display";
 import {OrderListAmount} from "./OrderListAmount";
 import { matchesServiceOrderFilter } from "@/lib/dashboard-order-filters";
 import { orderVisualTone } from "@/lib/proar-visual-status";
@@ -14,7 +15,7 @@ type OrderSummary = {
   date: string;
   time: string;
   status: string;
-  total?:number;nfseValue?:number;nfseStatus?:string;noCharge?:boolean;certameId?:string;fieldBilling?:unknown;contractId?:string;
+  total?:number;nfseValue?:number;nfseStatus?:string;noCharge?:boolean;certameId?:string;fieldBilling?:unknown;contractId?:string;privateMaintenanceActivationId?:string;privateMaintenancePlanId?:string;privateMaintenanceDraftId?:string;privateMaintenanceVisitKey?:string;privateMaintenanceTargetDate?:string;
 };
 
 export function serviceOrderListDate(date: string, time: string) {
@@ -42,6 +43,7 @@ export function ServiceOrderMobileList<T extends OrderSummary>({orders, today, o
   return <ul className="os-mobile-list" aria-label="Lista de ordens de serviço">
     {orders.map(order => {
       const next = orderCardNextStep(order);
+      const annual=annualMaintenanceVisit(order);
       const tone = orderVisualTone(order.status);
       const overdue = matchesServiceOrderFilter(order, "Atrasadas", today);
       const scheduledToday = !overdue && matchesServiceOrderFilter(order, "Hoje", today);
@@ -51,7 +53,7 @@ export function ServiceOrderMobileList<T extends OrderSummary>({orders, today, o
           <strong className="os-mobile-client">{order.client || "Cliente não informado"}</strong>
           <span className="os-mobile-state" data-state={orderStatusStyle(order.status || "")} data-proar-tone={tone}><i aria-hidden="true"/>{order.status || "Sem situação"}</span>
         </span>
-        {order.service && <span className="os-mobile-service">{order.service}</span>}
+        {order.service && <span className="os-mobile-service">{order.service}</span>}{annual&&<span className="os-mobile-unit">{annual.label} · Alvo {annual.targetLabel}</span>}
         {order.unit && !/^unidade principal$/i.test(order.unit.trim()) && <span className="os-mobile-unit">{order.unit}</span>}
         <span className="os-mobile-meta">
           <span className="os-mobile-date" data-proar-tone={overdue ? "rose" : "cyan"}>

@@ -73,3 +73,19 @@ test("recibo protegido não aparece a perfis não gestores e não pode ser sobre
  const fake=structuredClone(s);fake.moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE]=[];assert.deepEqual(mergeOperationalView(s,fake,admin,()=>true).moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE],s.moduleRecords[PRIVATE_PLAN_ACTIVATION_MODULE]);
  assert.equal(s.moduleRecords[PRIVATE_PLAN_MODULE].length,1);
 });
+
+test("visita inclusa conserva a data-alvo, reserva e baixa material uma vez, sem cobrança direta",()=>{
+ const s=generated();s.moduleRecords.Produtos=[{id:"P",name:"Filtro teste",stockCurrent:10,unitOfMeasure:"un"}];
+ const base=prepareOperationalState(s,structuredClone(s),manager,now),visit=base.serviceOrders[0];
+ const next=structuredClone(base);
+ Object.assign(next.serviceOrders[0],{status:"Agendada",date:"2027-02-01",time:"10:00",tech:"Técnico Teste",employeeId:"TEC-1",address:"Rua Fictícia, 1",catalogItems:[{id:"P",kind:"Produto",quantity:3,price:20}],total:0});
+ const scheduled=prepareOperationalState(base,next,manager,now);
+ assert.equal(scheduled.moduleRecords.Produtos[0].stockCurrent,10);
+ assert.equal(scheduled.serviceOrders[0].privateMaintenanceTargetDate,visit.privateMaintenanceTargetDate);
+ const completed=structuredClone(scheduled);completed.serviceOrders[0].status="Concluída";
+ const closed=prepareOperationalState(scheduled,completed,manager,now);
+ assert.equal(closed.moduleRecords.Produtos[0].stockCurrent,7);
+ assert.equal(closed.moduleRecords.Financeiro.length,12);
+ const replay=prepareOperationalState(closed,structuredClone(closed),manager,now);
+ assert.equal(replay.moduleRecords.Produtos[0].stockCurrent,7);
+});
