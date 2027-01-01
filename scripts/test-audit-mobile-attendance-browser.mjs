@@ -194,7 +194,11 @@ try{
  }
  try{
   mobile.ownerSummary={today:date,os:{today:3,overdue:7,completedToday:1,completedUndated:3,unassigned:2},finance:{available:true,ledgerAvailable:true,revenueCents:70000,revenueCount:1,receivedCents:25000,receiptEvents:1,receivableCents:45000,receivableCount:1,review:2,receiptReview:1},quotes:{available:true,won:1,lost:0,review:1}};
+  const upcomingFixture={...example,id:"#OS-PROXIMA-FICTICIA",customerHistoryGroup:"future",date:new Date(Date.now()+2*86400000).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})};
+  const overdueFixture={...example,id:"#OS-ATRASADA-FICTICIA",customerHistoryGroup:"past",status:"Em andamento",date:new Date(Date.now()-2*86400000).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"})};
+  orders.push(upcomingFixture,overdueFixture);
   await page.goto(base+"/mobile");
+  await page.getByText("Painel do gestor · financeiro, operação e atendimento",{exact:true}).click();
   const ownerPanel=page.getByRole("region",{name:"Painel do gestor",exact:true});
   await ownerPanel.waitFor();
   assert.match(await ownerPanel.innerText(),/R\$\s*700,00/);
@@ -233,6 +237,43 @@ try{
   await fieldDialog.getByRole("button",{name:"Fechar assistente",exact:true}).click();
   await fieldAssistant.waitFor({state:"visible"});
   console.log("AUDIT_FIELD_ASSISTANT_DOCK_PASS");
+  // Bright-sun mode must preserve semantic colors and fixed mobile navigation.
+  await page.getByRole("button",{name:"Ativar modo sol forte",exact:true}).click();
+  await readable(ownerAttendance.getByText(/Fila parcial/));
+  await readable(page.getByRole("button",{name:"Abrir atendimento",exact:true}));
+  for(const width of [320,360,390,430,1280]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   const btn=await fieldAssistant.boundingBox(),bar=await fieldNav.boundingBox();
+   assert.ok(btn&&btn.width>=44&&btn.height>=44);
+   assert.ok(bar&&Math.abs(bar.y+bar.height-844)<=2,"Navegação fixa no rodapé");
+  }
+  await fieldNav.getByRole("button",{name:"Central",exact:true}).click();
+  await fieldNav.getByRole("button",{name:"Acervo",exact:true}).click();
+  assert.equal(await fieldNav.locator('[aria-current="page"]').count(),1);
+  assert.equal(await fieldNav.getByRole("button",{name:"Acervo",exact:true}).getAttribute("aria-current"),"page");
+  const search=page.getByRole("searchbox",{name:"Buscar no Acervo Técnico"});
+  await search.waitFor();
+  assert.equal(await search.evaluate(el=>getComputedStyle(el).borderTopWidth),"0px");
+  await search.fill("Gree E4");
+  await readable(page.getByRole("button",{name:"Consultar",exact:true}));
+  await fieldNav.getByRole("button",{name:"Ordens",exact:true}).click();
+  const scheduled=page.getByText("Agendada",{exact:true}).first();
+  await scheduled.waitFor();await readable(scheduled);
+  const more=page.getByRole("button",{name:"Mais filtros",exact:true});
+  await more.click();assert.equal(await page.getByRole("button",{name:"Menos filtros",exact:true}).getAttribute("aria-expanded"),"true");
+  await page.getByRole("button",{name:"Menos filtros",exact:true}).click();
+  await page.getByRole("button",{name:/^Atrasadas/}).click();
+  const overdueCard=page.getByRole("button",{name:/Consultar #OS-ATRASADA-FICTICIA/});
+  await overdueCard.waitFor();await readable(overdueCard.getByText("Atrasada",{exact:true}));
+  await overdueCard.click();
+  const detailLate=page.getByText("Atrasada",{exact:true});
+  await detailLate.waitFor();await readable(detailLate);
+  await page.getByRole("button",{name:"Voltar",exact:true}).click();
+  await fieldNav.getByRole("button",{name:"Início",exact:true}).click();
+  await page.getByRole("button",{name:"Desativar modo sol forte",exact:true}).click();
+  await page.setViewportSize({width:430,height:844});
+  console.log("AUDIT_MOBILE_SUNLIGHT_LAYOUT_PASS");
   const fieldOps=page.locator("[data-field-operations]");
   const fieldOpsSummary=fieldOps.locator("summary").first();
   const fieldSync=fieldOps.getByText(/limite de 8 horas e da sessão/);
@@ -264,6 +305,7 @@ try{
   await page.getByLabel("Conectado à internet e sincronizado",{exact:true}).waitFor({state:"visible"});
   console.log("AUDIT_FIELD_COMPACT_OPERATIONS_PASS");
   await page.screenshot({path:"/tmp/proar-layout-fixtures/mobile-owner-summary.png",fullPage:true});
+  orders.splice(orders.indexOf(upcomingFixture),1);orders.splice(orders.indexOf(overdueFixture),1);
   delete mobile.ownerSummary;
   const managerBefore=mobile.user.manager,roleBefore=mobile.user.role;
   mobile.user.manager=false;mobile.user.role="Técnico";
@@ -296,6 +338,9 @@ try{
   await page.goto(base+"/mobile");
   await page.getByRole("navigation",{name:"Navegação ProAR Mobile"}).getByRole("button",{name:"Agenda",exact:true}).click();
   await page.getByRole("button",{name:/#OS-TESTE-1/}).first().click();
+  await page.getByRole("button",{name:"Ativar modo sol forte",exact:true}).click();
+  await readable(page.getByRole("button",{name:"Preparar check-out",exact:true}));
+  await page.getByRole("button",{name:"Desativar modo sol forte",exact:true}).click();
   await page.getByRole("button",{name:"Preparar check-out",exact:true}).click();
   const fieldReview=page.getByRole("region",{name:"Revisar conclusão",exact:true});
   await fieldReview.waitFor();
