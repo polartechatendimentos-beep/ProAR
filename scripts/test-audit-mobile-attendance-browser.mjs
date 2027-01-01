@@ -261,9 +261,13 @@ try{
   const researchPanel=page.getByRole("tabpanel",{name:"Pesquisas",exact:true});
   await researchPanel.getByText("Pesquisas salvas 1",{exact:true}).waitFor();
   await researchPanel.getByText(/registro\(s\) sem nome/).waitFor();
-  const portfolioTitle=researchPanel.locator("summary").filter({hasText:"Carteira consolidada"});
+  const portfolioTitle=researchPanel.getByRole("button",{name:/Carteira consolidada/});
   await portfolioTitle.waitFor();
   assert.ok(await portfolioTitle.evaluate(el=>{const svg=el.querySelector("svg").getBoundingClientRect(),name=el.querySelector("b").getBoundingClientRect(),count=el.querySelector("span").getBoundingClientRect();return getComputedStyle(el).display==="flex"&&svg.right<=name.left&&name.right<=count.left&&Math.abs(name.y-count.y)<10;}),"Carteira consolidada deve apresentar ícone, título e total na mesma linha.");
+  assert.equal(await portfolioTitle.getAttribute("aria-expanded"),"false");
+  await portfolioTitle.click();assert.equal(await portfolioTitle.getAttribute("aria-expanded"),"true");
+  await researchPanel.getByRole("group",{name:"Filtrar carteira comercial"}).waitFor({state:"visible"});
+  await portfolioTitle.click();assert.equal(await portfolioTitle.getAttribute("aria-expanded"),"false");
 
   assert.ok(await researchPanel.locator("details:visible > summary").evaluateAll(els=>els.every(el=>Boolean(el.textContent.trim()))),"A biblioteca não pode renderizar acordeão sem título");
   await page.getByRole("tab",{name:"Radar comercial",exact:true}).click();
@@ -482,7 +486,8 @@ try{
   await drawer.getByText("CLIENTE FICTÍCIO",{exact:true}).waitFor({state:"visible"});
   assert.equal(await drawer.getByText("CLI-UUID-FICTICIO",{exact:true}).count(),0);
   const afterExtra=await extraQueue.boundingBox();assert.ok(Math.abs(afterExtra.width-beforeExtra.width)<=1,"A ficha não pode comprimir a fila adicional");
-  assert.equal(await drawer.evaluate(el=>getComputedStyle(el).position),"absolute");
+  assert.equal(await drawer.evaluate(el=>getComputedStyle(el).position),"relative");
+  const hBox=await page.getByRole("log").boundingBox(),dBox=await drawer.boundingBox();assert.ok(hBox.x+hBox.width<=dBox.x+1,"Ficha adicional nunca cobre as bolhas");
   const box=await send.boundingBox(),side=await drawer.boundingBox();
   assert.ok(box.y+box.height<=900&&(box.x+box.width<=side.x+1||box.y>=side.y+side.height-1),"Enviar precisa permanecer visível e livre da ficha");
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
@@ -780,7 +785,8 @@ try{
     await page.locator("button[aria-controls=proar-chat-context]").click();
     const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
     const after=await primaryQueue.boundingBox();assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não pode comprimir a fila principal");
-    assert.equal(await contextDrawer.evaluate(el=>getComputedStyle(el).position),"absolute");
+    assert.equal(await contextDrawer.evaluate(el=>getComputedStyle(el).position),"relative");
+    const chatBox=await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox(),drawerBox=await contextDrawer.boundingBox();assert.ok(chatBox.x+chatBox.width<=drawerBox.x+1,"Ficha principal nunca cobre a conversa");
     assert.ok((await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox()).width>=300,"A conversa deve continuar legível");
     await page.locator("button[aria-controls=proar-chat-context]").click();
   }
@@ -811,8 +817,7 @@ try{
       await page.locator("button[aria-controls=proar-chat-context]").click();
       const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
       const after=await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox();
-      assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não comprime a conversa");
-      await fillsRight(page.getByRole("region",{name:"Conversa",exact:true}),width,"Principal com ficha");
+      assert.ok(after.width<before.width&&after.width>=300,"A ficha reserva espaço sem tornar a conversa ilegível");
       const d=await contextDrawer.boundingBox(),b=await send.boundingBox();
       assert.ok(b.y>=d.y+d.height-1||b.x+b.width<=d.x+1,"Ficha não sobrepõe Enviar");
       await page.locator("button[aria-controls=proar-chat-context]").click();
@@ -881,8 +886,8 @@ try{
    const before=await fillsRight(chat,width,"Geral físico 2 conversa selecionada",22);
    if(width>760){
     await preferredBox.getByRole("button",{name:"Ficha do cliente",exact:true}).click();
-    const after=await fillsRight(chat,width,"Geral físico 2 ficha aberta",22);
-    assert.ok(Math.abs(before.width-after.width)<=1,"Ficha não comprime conversa no Geral físico 2");
+    const after=await chat.boundingBox(),drawer=await preferredBox.getByRole("complementary",{name:"Contexto da conversa",exact:true}).boundingBox();
+    assert.ok(after.width<before.width&&after.width>=300&&after.x+after.width<=drawer.x+1,"Ficha física ocupa track separado do chat");
     await preferredBox.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
     await page.getByRole("button",{name:"Ativar modo foco",exact:true}).click();
     const focus=await fillsRight(preferredBox,width,"Geral físico 2 selecionado modo foco");
@@ -923,10 +928,14 @@ try{
   await page.goto(base+"/atendimento");
   await page.setViewportSize({width:390,height:844});
   const qdirect=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
-  const primaryComplete=qdirect.getByRole("button",{name:"Marcar como atendido: CLIENTE PRINCIPAL FICTÍCIO",exact:true});await primaryComplete.waitFor();
-  failDirect=true;await primaryComplete.click();await page.getByText("Chegou uma nova mensagem. Confira antes de concluir.",{exact:true}).waitFor();assert.ok(await primaryComplete.isVisible());assert.equal(await page.locator("#chat-message").isVisible(),false);
-  failDirect=false;await primaryComplete.click();await primaryComplete.waitFor({state:"hidden"});assert.ok(primaryAttended);assert.equal(await page.locator("#chat-message").isVisible(),false);
-  await qdirect.locator("[data-inbox-attended-filter]").click();const reopenDirect=qdirect.getByRole("button",{name:"Reabrir atendimento: CLIENTE PRINCIPAL FICTÍCIO",exact:true});await reopenDirect.click();await reopenDirect.waitFor({state:"hidden"});assert.equal(await page.locator("#chat-message").isVisible(),false);assert.equal(primaryAttended,false);
+  const primaryMenu=qdirect.getByRole("button",{name:"Ações de atendimento: CLIENTE PRINCIPAL FICTÍCIO",exact:true});await primaryMenu.waitFor();
+  const primaryComplete=qdirect.getByRole("button",{name:"Marcar como atendido: CLIENTE PRINCIPAL FICTÍCIO",exact:true});
+  const priorDirect=directCommands.length;
+  await primaryMenu.click();assert.equal(directCommands.length,priorDirect);await primaryComplete.click();
+  await qdirect.getByRole("button",{name:"Desfazer",exact:true}).click();assert.equal(directCommands.length,priorDirect);
+  failDirect=true;await primaryMenu.click();await primaryComplete.click();await page.getByText("Chegou uma nova mensagem. Confira antes de concluir.",{exact:true}).waitFor();assert.ok(await primaryMenu.isVisible());assert.equal(await page.locator("#chat-message").isVisible(),false);
+  failDirect=false;await primaryMenu.click();await primaryComplete.click();await primaryMenu.waitFor({state:"hidden"});assert.ok(primaryAttended);assert.equal(await page.locator("#chat-message").isVisible(),false);
+  await qdirect.locator("[data-inbox-attended-filter]").click();await primaryMenu.click();const reopenDirect=qdirect.getByRole("button",{name:"Reabrir atendimento: CLIENTE PRINCIPAL FICTÍCIO",exact:true});await reopenDirect.click();await primaryMenu.waitFor({state:"hidden"});assert.equal(await page.locator("#chat-message").isVisible(),false);assert.equal(primaryAttended,false);
   await page.getByRole("button",{name:"Abrir menu da central",exact:true}).click();await page.getByRole("button",{name:"Geral secundário fictício",exact:false}).first().click();
   const physical=page.getByRole("region",{name:"WhatsApp 2",exact:true}),physicalQueue=physical.getByRole("complementary",{name:"Caixa de entrada do WhatsApp 2",exact:true});
   await physicalQueue.locator("button[data-pending]").first().waitFor();
@@ -935,13 +944,13 @@ try{
     await physicalQueue.locator("button[data-pending]").first().click();await physical.getByRole("log").waitFor();const h=await physical.getByRole("log").boundingBox();assert.ok(h.height>=height*.50,`Histórico adicional deve ocupar metade do celular: ${h.height}`);
     const sendBox=await physical.getByRole("button",{name:"Enviar",exact:true}).boundingBox();assert.ok(sendBox&&sendBox.y+sendBox.height<=height+1);await physical.getByRole("button",{name:"Mais ações",exact:true}).click();await physical.getByRole("button",{name:"Assumir atendimento",exact:false}).waitFor({state:"visible"});await physical.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();await physical.getByRole("button",{name:"Voltar à lista",exact:true}).click();
   }
-  const extraComplete=physicalQueue.getByRole("button",{name:"Marcar como atendido: CLIENTE FICTÍCIO",exact:true});await extraComplete.waitFor();await extraComplete.click();await extraComplete.waitFor({state:"hidden"});assert.ok(fixtureAttended);assert.equal(await physical.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true}).isVisible(),false);
+  const extraMenu=physicalQueue.getByRole("button",{name:"Ações de atendimento: CLIENTE FICTÍCIO",exact:true});await extraMenu.waitFor();await extraMenu.click();const extraComplete=physicalQueue.getByRole("button",{name:"Marcar como atendido: CLIENTE FICTÍCIO",exact:true});await extraComplete.click();await extraMenu.waitFor({state:"hidden"});assert.ok(fixtureAttended);assert.equal(await physical.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true}).isVisible(),false);
   assert.ok(directCommands.some(c=>c.channel==="principal"&&c.action==="markAttended")&&directCommands.some(c=>c.channel==="2"&&c.action==="markAttended"));
   // Nova entrada altera o marcador de atendimento e retorna automaticamente à fila.
-  extraNewInbound=true;preferredExtraFixture=true;await page.goto(base+"/atendimento");await page.getByRole("region",{name:"WhatsApp 2",exact:true}).getByRole("button",{name:"Marcar como atendido: CLIENTE FICTÍCIO",exact:true}).waitFor();
+  extraNewInbound=true;preferredExtraFixture=true;await page.goto(base+"/atendimento");await page.getByRole("region",{name:"WhatsApp 2",exact:true}).getByRole("button",{name:"Ações de atendimento: CLIENTE FICTÍCIO",exact:true}).waitFor();
   assert.equal(await page.getByRole("region",{name:"WhatsApp 2",exact:true}).getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true}).isVisible(),false);
   extraNewInbound=false;fixtureAttended=false;primaryAttended=false;preferredExtraFixture=false;await page.setViewportSize({width:1366,height:900});await page.goto(base+"/atendimento");await page.getByRole("complementary",{name:"Caixa de entrada",exact:true}).waitFor();
-  console.log("AUDIT_MOBILE_COMPACT_QUEUE_AND_THREAD_PASS");console.log("AUDIT_DIRECT_COMPLETE_REOPEN_PASS");
+  console.log("AUDIT_MOBILE_COMPACT_QUEUE_AND_THREAD_PASS");console.log("AUDIT_DIRECT_COMPLETE_REOPEN_PASS");console.log("AUDIT_SAFE_QUEUE_MENU_AND_DRAWER_PASS");
 
   const adminMenu=page.locator('summary[aria-label="Administração"]');
   await adminMenu.click();

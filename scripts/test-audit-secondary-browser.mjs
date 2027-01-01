@@ -11,9 +11,9 @@ const activityCustomer={id:opaqueCustomerId,name:"CLIENTE DA AUDITORIA",status:"
 const auditRows=[{id:"AUD-FIXTURE",module:"Clientes",recordId:opaqueCustomerId,action:"Cliente atualizado",reason:`Registro vinculado ${opaqueCustomerId}; revisão ${unlinkedId}`,user:"audit-fixture-user",createdAt:"2026-12-28T12:00:00Z",changes:{customerId:{before:unlinkedId,after:opaqueCustomerId},date:{before:"2026-12-27",after:"2026-12-28"},phone:{before:"",after:"1721222806"}}}];
 const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
- {id:"#OS-FISCAL-CONFIRMADA",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
+ {id:"#OS-FISCAL-CONFIRMADA",sourceBudgetId:"ORC-CONVERTIDO",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
 ];
-const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
+const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]},{id:"ORC-CONVERTIDO",name:"Proposta convertida",client:customer.name,customerId:customer.id,status:"Convertido em OS",value:200,purchaseItems:[]},{id:"ORC-VENCIDO",name:"Proposta vencida",client:customer.name,customerId:customer.id,status:"Enviado",endDate:"2020-01-01",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
 const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras"]};
 const browser=await chromium.launch({headless:true});
@@ -130,6 +130,23 @@ try{
   const budgetTabs=page.getByRole("navigation",{name:"Áreas do orçamento"});
   assert.equal(await budgetTabs.getByRole("button",{name:/^Orçamentos/}).getAttribute("aria-pressed"),"true");
   const savedBudget=page.locator("#budget-record-ORC-FICTICIO");
+  const filters=page.getByRole("group",{name:"Filtrar orçamentos"});
+  await filters.getByRole("button",{name:"Vencidos 1",exact:true}).click();
+  const expired=page.locator("#budget-record-ORC-VENCIDO");
+  await expired.waitFor();assert.equal(await savedBudget.count(),0);
+  assert.match(await expired.getByRole("button",{name:"Converter em OS"}).getAttribute("title"),/vencido/i);
+  await filters.getByRole("button",{name:"Convertidos 1",exact:true}).click();
+  const converted=page.locator("#budget-record-ORC-CONVERTIDO");
+  await converted.waitFor();assert.equal(await converted.getByRole("link",{name:/Abrir #OS/}).getAttribute("href"),"/?tab=os&registro=%23OS-FISCAL-CONFIRMADA");
+  assert.equal(await converted.getByRole("button",{name:/Cancelar orçamento/}).count(),0);
+  await filters.getByRole("button",{name:"Todos 3",exact:true}).click();
+  await page.getByRole("textbox",{name:"Buscar orçamento"}).fill("ORC-FICTICIO");
+  assert.equal(await page.locator(".budget-saved-list>article").count(),1);
+  await page.getByRole("textbox",{name:"Buscar orçamento"}).fill("");
+  await savedBudget.locator("summary").click();
+  await savedBudget.getByRole("button",{name:"Cancelar orçamento ORC-FICTICIO",exact:true}).waitFor();
+  await savedBudget.locator("summary").click();
+  console.log("AUDIT_BUDGET_SAFE_FILTERS_PASS");
   await savedBudget.getByRole("button",{name:"Alterar",exact:true}).click();
   await page.getByRole("heading",{name:"Editar orçamento",exact:true}).waitFor();
   assert.equal(await budgetTabs.getByRole("button",{name:"Novo orçamento",exact:true}).getAttribute("aria-pressed"),"true");
@@ -335,7 +352,7 @@ try{
   console.log("AUDIT_ERP_SETTINGS_ADDRESS_PASS");
   // Extend fixtures only after financial/cadastro checks: no write endpoints allowed.
   customer.phone="17912345678";
-  for(let index=1;index<=25;index++)auditRows.push({...auditRows[0],id:"AUD-EXTRA-"+index,action:"Evento fictício "+index,createdAt:new Date(Date.UTC(2026,11,29,0,index)).toISOString(),displayName:"Operador fictício"});
+  for(let index=1;index<=25;index++)auditRows.push({...auditRows[0],id:"AUD-EXTRA-"+index,action:"Evento fictício "+index,createdAt:new Date(Date.UTC(2026,11,29,0,index)).toISOString(),displayName:"Operador fictício",...(index===1?{user:"AUDIT-FIXTURE-USER",module:"CLIENTE DA AUDITORIA"}:{})});
   modules.Compras=[{id:"COMPRA-FICTICIA",name:"COMPRA FICTÍCIA",status:"Pedido enviado",date:"2026-12-28",value:20,purchaseItems:[{id:"ITEM-FICTICIO",productId:"PROD-FICTICIO",description:"COBRE FICTÍCIO",quantity:1,unitValue:20}]}];
   await page.goto(base+"/?tab=clientes");
   const customerSearch=page.locator(".customer-directory .customer-directory-search .list-search");
@@ -357,6 +374,16 @@ try{
   const activityPager=page.locator(".activity-more");
   await activityPager.waitFor();
   assert.equal(await activityHistory.locator(".activity-entry").count(),20);
+  const moduleSelect=page.getByRole("combobox",{name:"Filtrar por módulo"});
+  const userSelect=page.getByRole("combobox",{name:"Filtrar por usuário"});
+  assert.equal(await moduleSelect.locator("option").filter({hasText:"CLIENTE DA AUDITORIA"}).count(),0);
+  await moduleSelect.selectOption("Outros registros");assert.equal(await activityHistory.locator(".activity-entry").count(),1);
+  await moduleSelect.selectOption("Todos");
+  assert.equal(await userSelect.locator("option").count(),2);
+  await userSelect.selectOption("audit-fixture-user");assert.equal(await activityHistory.locator(".activity-entry").count(),20);
+  await userSelect.selectOption("Todos");
+  console.log("AUDIT_ACTIVITY_CANONICAL_FILTERS_PASS");
+
   const firstEvent=await activityHistory.locator(".activity-entry").first().innerText();
   await activityPager.getByRole("button",{name:"Próxima",exact:true}).click();
   assert.equal(await activityHistory.locator(".activity-entry").count(),6);

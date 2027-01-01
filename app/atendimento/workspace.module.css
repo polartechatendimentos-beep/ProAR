@@ -2549,3 +2549,21 @@
  .workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel>strong{padding-inline-end:45px;min-height:36px}
  .workspace[data-mobile-menu-open=true] .inboxRail .inboxRailMenuPanel>.mobileAdminClose{display:grid!important;place-items:center!important;position:absolute;inset-block-start:3px;inset-inline-end:3px;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;font-size:20px!important}
 }
+
+/* Desktop customer context occupies its own grid track; never overlays messages. */
+@media(min-width:1101px){
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:320px minmax(0,1fr) clamp(270px,23vw,340px)!important;gap:8px}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.conversation{margin-inline-end:0!important;min-width:0!important}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.assistant:not(.assistantCollapsed){position:relative!important;grid-column:3!important;inset:auto!important;width:auto!important;max-width:none!important;height:100%!important;max-height:none!important;min-height:0!important;overflow:auto!important;box-shadow:none!important}
+}
+@media(min-width:701px) and (max-width:1100px){
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel)){grid-template-columns:minmax(0,1fr) minmax(220px,38%)!important;gap:8px}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.queue{display:none!important}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.conversation{grid-column:1!important;margin:0!important;min-width:0!important}
+ .workspace.workspace[data-proar-inbox-focus=true] .clearWorkspace .channelLayout[data-email=false] .operationalPane .desk[data-context-open=true]:not(:has(>.compactFunnel))>.assistant:not(.assistantCollapsed){position:relative!important;grid-column:2!important;inset:auto!important;width:auto!important;max-width:none!important;height:100%!important;max-height:none!important;min-height:0!important;overflow:auto!important}
+}
+.workspace .queueCard:has([data-inbox-row-attended-action])>.contact{padding-inline-end:47px!important}
+.workspace .queueCard:has([data-inbox-row-attended-action]):has(.queueDismiss)>.contact{padding-inline-end:81px!important}
+.workspace .queueCard:has([data-inbox-row-attended-action])>.queueDismiss{inset-inline-end:45px!important}
+.workspace .queueCard:has([data-inbox-row-attended-action]>div){min-height:124px;z-index:5}
+@media(max-width:760px){.workspace[data-proar-inbox-focus=true] .queueCard:has([data-inbox-row-attended-action])>.contact{padding-inline-end:47px!important}}
