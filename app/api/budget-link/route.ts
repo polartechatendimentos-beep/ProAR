@@ -10,6 +10,7 @@ import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
 import {optionReleaseId,optionReleaseStatus,readOptionRelease,transitionOptionRelease,type OptionRelease} from "../../../lib/budget-option-release";
+import {decideOptionPublicLink,issueOptionPublicLink,optionPublicLinkId,publicOptionView,readOptionPublicLink,validOptionToken,type OptionPublicLink} from "../../../lib/budget-option-public-link";
 import {prepareBudgetOptionsOffer} from "../../../lib/budget-option-offer";
 import {commercialDiscountLimit,validBudgetConversionApproval} from "../../../lib/budget-approval-risk";
 
@@ -66,6 +67,31 @@ async function loadOptionRelease(url:string,key:string,companyId:string,budgetId
  if(!Array.isArray(rows)||rows.length>1||rows.length===1&&rows[0].id!==id)throw Error("Registro de liberação exige revisão.");
  return rows.length?readOptionRelease(rows[0].payload,companyId,budgetId):null;
 }
+async function loadOptionLink(url:string,key:string,companyId:string,budgetId:string){
+ const id=optionPublicLinkId(companyId,budgetId),rows=await fetchRows(url,key,"id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2");
+ if(rows.length>1||rows.length===1&&rows[0].id!==id)throw Error("Vínculo exige revisão.");
+ return rows.length?readOptionPublicLink(rows[0].payload,companyId,budgetId):null;
+}
+async function optionByToken(url:string,key:string,token:unknown){
+ if(!validOptionToken(token))return null;
+ const rows=await fetchRows(url,key,"id=like.budgetoptionlink-*&payload->>token=eq."+encodeURIComponent(token)+"&select=id,payload&limit=2");
+ if(rows.length!==1)return null;
+ const {id,payload}=rows[0];
+ if(!validId(payload?.companyId)||!validId(payload?.budgetId)||id!==optionPublicLinkId(payload.companyId,payload.budgetId))return null;
+ const row=readOptionPublicLink(payload,payload.companyId,payload.budgetId);
+ return row.token===token?row:null;
+}
+async function activeOptionView(url:string,key:string,row:OptionPublicLink){
+ const plan=await liveOptionPlan(row.companyId,row.budgetId),release=await loadOptionRelease(url,key,row.companyId,row.budgetId);
+ return {plan,release,view:publicOptionView(row,plan,release)};
+}
+async function saveOptionLink(url:string,key:string,prior:OptionPublicLink|null,next:OptionPublicLink){
+ const result=await commitJsonState(databaseFetch,url,headers(key),optionPublicLinkId(next.companyId,next.budgetId),prior as unknown as Record<string,unknown>|null,next as unknown as Record<string,unknown>);
+ if(!result.ok)throw Error("Operação não confirmada. Atualize antes de repetir.");
+ const saved=readOptionPublicLink(result.payload,next.companyId,next.budgetId);
+ if(saved.revision!==next.revision||saved.token!==next.token||saved.releaseRevision!==next.releaseRevision||saved.version!==next.version||Boolean(saved.decision)!==Boolean(next.decision)||["decision","name","at","selectedTier","label","total"].some(field=>saved.decision?.[field as keyof NonNullable<OptionPublicLink["decision"]>]!==next.decision?.[field as keyof NonNullable<OptionPublicLink["decision"]>]))throw Error("Operação não confirmada. Atualize antes de repetir.");
+ return saved;
+}
 const optionReviewView=(plan:Awaited<ReturnType<typeof liveOptionPlan>>,prior:OptionRelease|null)=>({ready:plan.ready,version:plan.version,releaseRevision:prior?.revision??0,releaseState:optionReleaseStatus(prior,plan),releaseActor:prior?.actor,releaseAt:prior?.at,options:plan.tiers.map(tier=>({label:tier.visible.label,total:tier.visible.total,status:tier.status,reason:tier.reason}))});
 function roleAllowed(session: {entitledModules?:unknown;role:string}){
  return (!Array.isArray(session.entitledModules)||session.entitledModules.includes("Orçamentos"))&&!/^(tecnico|prestador)/.test(session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
@@ -77,6 +103,11 @@ async function save(url:string,key:string,id:string,previous:BudgetLinkPayload|n
 export async function GET(request:NextRequest){
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
  try{
+  if(request.nextUrl.searchParams.has("optionToken")){
+   const row=await optionByToken(url,key,request.nextUrl.searchParams.get("optionToken"));
+   if(!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
+   return reply({offer:(await activeOptionView(url,key,row)).view});
+  }
   if(request.nextUrl.searchParams.has("optionsPreview")){
    const auth=requirePermission(request,"comercial.editar");
    if(!auth.ok)return reply({error:auth.error},auth.status);
@@ -135,7 +166,19 @@ export async function PUT(request:NextRequest){
  if(!roleAllowed(auth.session))return reply({error:"Sem permissão para orçamentos."},403);
  const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
- const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>;optionsRelease?:{budgetId?:unknown;action?:unknown;version?:unknown;revision?:unknown;confirmed?:unknown}}|null;
+ const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>;optionsRelease?:{budgetId?:unknown;action?:unknown;version?:unknown;revision?:unknown;confirmed?:unknown};optionsLink?:{budgetId?:unknown;version?:unknown;releaseRevision?:unknown;confirmed?:unknown}}|null;
+ if(body?.optionsLink){
+  const cmd=body.optionsLink;
+  if(!validId(cmd.budgetId)||cmd.confirmed!==true)return reply({error:"Confirme a versão para criar o link."},422);
+  try{
+   const companyId=scope.companyId,budgetId=cmd.budgetId,plan=await liveOptionPlan(companyId,budgetId),release=await loadOptionRelease(url,key,companyId,budgetId),prior=await loadOptionLink(url,key,companyId,budgetId);
+   const next=issueOptionPublicLink({companyId,budgetId,plan,release,prior,version:cmd.version,releaseRevision:cmd.releaseRevision,confirmed:cmd.confirmed,token:randomBytes(24).toString("base64url")});
+   await activeOptionView(url,key,next.record);
+   const saved=next.changed?await saveOptionLink(url,key,prior,next.record):next.record;
+   const final=await activeOptionView(url,key,saved);
+   return reply({saved:true,token:saved.token,version:saved.version,releaseRevision:saved.releaseRevision,decision:final.view.decision});
+  }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível criar o link."},409);}
+ }
  if(body?.optionsRelease){
   const command=body.optionsRelease;
   if(!validId(command.budgetId)||!["release","revoke"].includes(String(command.action))||command.confirmed!==true)return reply({error:"Confirme a operação de liberação."},422);
@@ -177,7 +220,18 @@ export async function PUT(request:NextRequest){
  * unscheduled OS is a separately authorized and default-off test pilot. */
 export async function POST(request:NextRequest){
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
- const body=await request.json().catch(()=>null) as {token?:string;version?:string;decision?:string;name?:string;comment?:string;confirmed?:boolean;authorizeWorkOrder?:boolean}|null;
+ const body=await request.json().catch(()=>null) as {token?:string;version?:string;decision?:string;name?:string;comment?:string;confirmed?:boolean;authorizeWorkOrder?:boolean;optionToken?:unknown;releaseRevision?:unknown;selectedTier?:unknown}|null;
+ if(body&&Object.hasOwn(body,"optionToken")){
+  try{
+   const row=await optionByToken(url,key,body.optionToken);
+   if(!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
+   const {plan,release}=await activeOptionView(url,key,row);
+   const next=decideOptionPublicLink(row,plan,release,body,new Date().toISOString());
+   await activeOptionView(url,key,next.record);
+   const saved=next.changed?await saveOptionLink(url,key,row,next.record):next.record;
+   return reply({saved:true,offer:(await activeOptionView(url,key,saved)).view});
+  }catch(error){return reply({error:error instanceof Error?error.message:"Resposta não confirmada. Atualize a proposta."},409);}
+ }
  if(!body||typeof body.token!=="string"||typeof body.version!=="string"||body.confirmed!==true)return reply({error:"Confirme a versão apresentada do orçamento."},422);
  try{
   const row=await byToken(url,key,body.token);if(!row)return reply({error:"Orçamento não encontrado ou link desativado."},404);
