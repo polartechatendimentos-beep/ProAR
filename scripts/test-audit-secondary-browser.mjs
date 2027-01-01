@@ -566,7 +566,11 @@ try{
   const visitDetails=page.locator(".order-detail-modal");
   await visitDetails.getByText("Inclusa no plano anual",{exact:true}).first().waitFor();
   assert.ok(await visitDetails.getByText(/Sem agendamento confirmado/).count());
-  const scheduleStatus=visitDetails.getByLabel("Situação",{exact:true}).first();
+  // Select the operational status control, not the header status badge or a label wrapper.
+  const scheduleStatus=visitDetails.locator(".os-operation-card select").filter({has:page.locator("option").filter({hasText:/^Rascunho$/})});
+  await scheduleStatus.waitFor({state:"attached"});
+  assert.equal(await scheduleStatus.count(),1);
+  assert.equal(await scheduleStatus.inputValue(),"Rascunho");
   assert.deepEqual(await scheduleStatus.locator("option").allTextContents(),["Rascunho","Agendada","Cancelada"]);
   for(const width of [320,390,1366]){
    await page.setViewportSize({width,height:900});
