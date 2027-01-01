@@ -123,6 +123,12 @@ try{
    return route.fulfill({json:{revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]}});
   }
   if(url.pathname==="/api/atendimento/crm"){
+   if(url.searchParams.get("report")==="unified"){
+    const depth=Number(url.searchParams.get("depth"));
+    const common={phone:fixtureChat.phone,customerId:"CLI-FICTICIO",customerName:"CLIENTE CRM CONSOLIDADO",service:"Instalação",stage:"converted",originVerified:true,budgetId:"ORC-FICTICIO",orderId:"OS-FICTICIA",value:150};
+    return route.fulfill({json:{companyId,depth,channels:[{channel:"principal",accountNumber:"5511912345678",state:"complete",visibleChats:1,reviewCount:0},{channel:"2",accountNumber:"5511912345670",state:depth===2?"partial":"complete",visibleChats:2,reviewCount:1}],items:[{...common,key:"a",channel:"principal",accountNumber:"5511912345678"},{...common,key:"b",channel:"2",accountNumber:"5511912345670"},{key:"c",channel:"2",accountNumber:"5511912345670",phone:"5511999990003",customerId:null,customerName:"CLIENTE DO GERAL FICTÍCIO",service:"Higienização",stage:"contact",originVerified:true}]}});
+   }
+
    if(url.searchParams.get("report")==="additional"){
     assert.equal(req.method(),"GET");
     assert.equal(url.searchParams.get("channel"),"2");assert.equal(url.searchParams.get("account"),"5511912345670");
@@ -647,6 +653,27 @@ try{
   mailConnected=false;await page.goto(base+"/atendimento");
 
   await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
+  const allCrm=page.getByRole("region",{name:"Funil CRM de todos os canais"});
+  await allCrm.getByText("CLIENTE DO GERAL FICTÍCIO",{exact:true}).waitFor();
+  assert.equal(await allCrm.getByRole("combobox",{name:"Canal do funil"}).inputValue(),"all");
+  assert.equal(await allCrm.getByText("CLIENTE CRM CONSOLIDADO",{exact:true}).count(),1);
+  assert.match(await allCrm.getByLabel("Indicadores de todos os canais").innerText(),/150,00/);
+  const allSelect=allCrm.getByRole("combobox",{name:"Canal do funil"});
+  await allSelect.selectOption("principal:5511912345678");assert.equal(await allCrm.getByText("CLIENTE DO GERAL FICTÍCIO",{exact:true}).count(),0);
+  await allSelect.selectOption("2:5511912345670");await allCrm.getByText("CLIENTE DO GERAL FICTÍCIO",{exact:true}).waitFor();
+  await allSelect.selectOption("all");await allCrm.getByRole("button",{name:"Consultar mais registros por número"}).click();
+  await allCrm.getByText("CLIENTE DO GERAL FICTÍCIO",{exact:true}).waitFor();
+  for(const width of [1366,390,320]){await page.setViewportSize({width,height:900});assert.ok(await allCrm.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await page.setViewportSize({width:1366,height:900});
+  const consolidatedCard=allCrm.locator("article").filter({hasText:"CLIENTE CRM CONSOLIDADO"});
+  await consolidatedCard.getByRole("button",{name:/Abrir.*5670/}).click();
+  await page.getByRole("region",{name:"WhatsApp 2",exact:true}).waitFor();
+  await page.getByText("Dia anterior fictício",{exact:true}).first().waitFor();
+  await page.getByRole("button",{name:"Funil (CRM)",exact:true}).click();
+  await page.getByRole("region",{name:"Funil CRM de todos os canais"}).getByText("CLIENTE DO GERAL FICTÍCIO",{exact:true}).waitFor();
+  console.log("AUDIT_CRM_ALL_NUMBERS_PASS");
+  await page.getByRole("button",{name:"Canal principal",exact:true}).click();
+
   const timeoutMessage=page.getByText("A consulta do funil demorou mais que o esperado. Tente novamente.",{exact:true});
   await timeoutMessage.waitFor({timeout:11000});
   const crmRetry=page.getByRole("alert").filter({hasText:"A consulta do funil demorou"}).getByRole("button",{name:"Tentar novamente",exact:true});

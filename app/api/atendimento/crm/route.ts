@@ -15,6 +15,8 @@ import {crmConversionReport} from "@/lib/chatdesk-crm-report";
 import {additionalCrmReview} from "@/lib/chatdesk-crm-channel-review";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
 import {additionalChannel,additionalWhatsAppChannels} from "@/lib/whatsapp-channel-identity";
+import {scanUnifiedChannel,unifiedMaxPages} from "@/lib/chatdesk-unified-scan";
+import type {CrmScanInfo,UnifiedCrmRow} from "@/lib/chatdesk-crm-unified";
 import {scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -58,6 +60,46 @@ export async function GET(request:NextRequest){
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
    return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
+  }
+  if(request.nextUrl.searchParams.get("report")==="unified"){
+   if(!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar"))return reply({error:"Sem permissão para consultar clientes e OS."},403);
+   const depth=Number(request.nextUrl.searchParams.get("depth")||2);
+   if(!Number.isSafeInteger(depth)||depth<1||depth>unifiedMaxPages)return reply({error:"Extensão da consulta inválida."},400);
+   await assertActiveWhatsAppCompany(access.companyId);
+   const [state,connection]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId).then(value=>({value,failed:false})).catch(()=>({value:null,failed:true}))]);
+   const scopes=["principal",...additionalWhatsAppChannels] as const;
+   const candidates=await Promise.all(scopes.map(async channel=>{
+    try{
+     const config=channel==="principal"?connection.value?.config:extraEvolutionConfig(access.companyId,channel);
+     if(!config)return {channel,state:channel==="principal"&&connection.failed?"unavailable" as const:"unconfigured" as const,origin:null};
+     const origin=await verifiedWhatsAppOrigin(config,channel);return {channel,state:origin.accountNumber?"complete" as const:"unavailable" as const,origin};}
+    catch{return {channel,state:"unavailable" as const,origin:null};}
+   }));
+   const now=new Date(),caps=capabilities(access);
+   const scans=await Promise.all(candidates.map(async candidate=>{
+    const {channel,origin}=candidate;
+    const info:CrmScanInfo={channel,state:candidate.state,visibleChats:0,reviewCount:0};
+    const rows:UnifiedCrmRow[]=[];
+    if(!origin?.accountNumber)return {info,rows};
+    info.accountNumber=origin.accountNumber;
+    if(candidates.filter(c=>c.origin?.accountNumber===origin.accountNumber).length!==1){info.state="conflict";return {info,rows};}
+    const snapshot=await scanUnifiedChannel(async offset=>{
+     const page=await listFullVisibleChats(access.companyId,access.actor,offset,50,channel==="principal"?undefined:channel);
+     return {companyId:access.companyId,channel,...page};
+    },access.companyId,channel,depth);
+    info.visibleChats=snapshot.items.length;
+    info.state=snapshot.failed&&!snapshot.pages?"unavailable":snapshot.hasMore||snapshot.failed||snapshot.unstable?"partial":"complete";
+    for(const chat of snapshot.items){
+     if(!canReadChat(access.actor,chat))continue;
+     if(!crmConversationOrigin(chat,origin)){info.reviewCount++;continue;}
+     for(const entry of crmItemsForChat(state,chat,{draft:false,convert:false,source:false,originVerified:true,financeEvidence:caps.financeEvidence,fiscalEvidence:caps.fiscalEvidence},now)){
+      const {key,phone,customerId,customerName,service,stage,source,value,budgetId,orderId,evidenceStage,nextAction,originVerified,followUpOverdue}=entry;
+      rows.push({key,phone,customerId,customerName,service,stage,source,value,budgetId,orderId,evidenceStage,nextAction,originVerified,followUpOverdue,channel,accountNumber:origin.accountNumber});
+     }
+    }
+    return {info,rows};
+   }));
+   return reply({companyId:access.companyId,checkedAt:now.toISOString(),depth,channels:scans.map(s=>s.info),items:scans.flatMap(s=>s.rows)});
   }
   if(request.nextUrl.searchParams.get("report")==="additional"){
    if(!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar"))return reply({error:"Sem permissão para consultar clientes e OS."},403);
