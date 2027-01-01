@@ -52,19 +52,19 @@ html body .app-shell .erp-profile-panel .proar-appearance-toolbar[data-embedded=
 }
 /* Quiet inactive module rows; semantic emphasis reserved for selection, hover and focus. */
 @media(forced-colors:none){
- html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group>p{
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group>p{
   text-transform:uppercase;font-size:10px!important;letter-spacing:.075em!important;font-weight:650!important;
  }
- html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group :is(.erp-nav-item,.proar-sidebar-attendance-link):not([aria-current="page"]){
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group :is(button.erp-nav-item,a.proar-sidebar-attendance-link):not([aria-current="page"]):not(:hover){
   border-color:transparent!important;background:transparent!important;background-image:none!important;box-shadow:none!important;color:var(--ux-text)!important;
  }
- html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group :is(.erp-nav-item,.proar-sidebar-attendance-link):not([aria-current="page"]) :is(.nav-icon,.nav-icon svg){
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group :is(button.erp-nav-item,a.proar-sidebar-attendance-link):not([aria-current="page"]) :is(.nav-icon,.nav-icon svg){
   background:transparent!important;color:var(--ux-muted)!important;box-shadow:none!important;filter:none!important;
  }
- html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group :is(.erp-nav-item,.proar-sidebar-attendance-link):not([aria-current="page"]):hover{
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group :is(button.erp-nav-item,a.proar-sidebar-attendance-link):not([aria-current="page"]):hover{
   background:var(--ux-surface)!important;border-color:var(--ux-border)!important;
  }
- html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group .erp-nav-item[aria-current="page"]{background:#143c4f!important;border-color:#38bdf8!important;color:#d9f5ff!important}
- html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group .erp-nav-item[aria-current="page"]{background:#e0f2fe!important;border-color:#0284c7!important;color:#075985!important}
- html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system .sidebar .nav-group .erp-nav-item[aria-current="page"] :is(.nav-icon,.nav-icon svg){color:inherit!important;background:transparent!important}
+ html[data-proar-system-theme="dark"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group .erp-nav-item[aria-current="page"]{background:#143c4f!important;border-color:#38bdf8!important;color:#d9f5ff!important}
+ html[data-proar-system-theme="light"]:not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group .erp-nav-item[aria-current="page"]{background:#e0f2fe!important;border-color:#0284c7!important;color:#075985!important}
+ html:is([data-proar-system-theme="dark"],[data-proar-system-theme="light"]):not([data-proar-high-contrast="true"]) body .app-shell.proar-full-system.has-mobile-nav #proar-modules-sidebar .nav-group .erp-nav-item[aria-current="page"] :is(.nav-icon,.nav-icon svg){color:inherit!important;background:transparent!important}
 }

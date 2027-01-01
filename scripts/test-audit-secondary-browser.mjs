@@ -369,7 +369,12 @@ try{
   await page.waitForFunction(()=>[...document.querySelectorAll(".sidebar nav .erp-nav-item:not([aria-current=page])")].some(el=>el.matches(":hover")&&getComputedStyle(el).backgroundColor!=="rgba(0, 0, 0, 0)"));
   await profileTrigger.hover();
   assert.equal(await inactiveNav.evaluate(el=>el.matches(":hover")),false);
-  await page.waitForFunction(()=>[...document.querySelectorAll(".sidebar nav .erp-nav-item:not([aria-current=page])")].filter(el=>el.getClientRects().length>0).every(el=>!el.matches(":hover")&&getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)"&&getComputedStyle(el).borderTopColor==="rgba(0, 0, 0, 0)"));
+  try{
+    await page.waitForFunction(()=>[...document.querySelectorAll(".sidebar nav .erp-nav-item:not([aria-current=page])")].filter(el=>el.getClientRects().length>0).every(el=>!el.matches(":hover")&&getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)"&&getComputedStyle(el).borderTopColor==="rgba(0, 0, 0, 0)"),null,{timeout:3000});
+  }catch(error){
+    console.error("AUDIT_ERP_NAV_COMPUTED",await page.locator(".sidebar nav .erp-nav-item:not([aria-current=page]):visible").evaluateAll(rows=>rows.map(el=>({label:el.getAttribute("aria-label"),hover:el.matches(":hover"),bg:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}))));
+    throw error;
+  }
   assert.equal(await inactiveNav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
   assert.equal(await inactiveNav.evaluate(el=>getComputedStyle(el).borderTopColor),"rgba(0, 0, 0, 0)");
   await page.setViewportSize({width:390,height:844});
