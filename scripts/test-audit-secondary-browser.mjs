@@ -582,6 +582,33 @@ try{
   assert.equal(await confirmWait.count(),0);
   await overdueReview.getByRole("button",{name:"Abrir OS #OS-ATRASADA-CHECKIN",exact:true}).waitFor();
   console.log("AUDIT_OVERDUE_REVIEW_SUPERVISED_PASS");
+  const compactService="Instalação fictícia com descrição longa para verificar redução visual e expansão acessível. "+("Conferir infraestrutura, tubulação e equipamentos do ambiente. ".repeat(10));
+  orders.push({id:"#OS-LAYOUT-FICTICIA",client:customer.name,customerId:customer.id,unit:"UNIDADE FICTÍCIA",service:compactService,tech:"TÉCNICO FICTÍCIO",date:"2099-12-30",time:"09:00",status:"Agendada",total:700});
+  await page.reload();await navigate("Ordens de serviço");
+  const osDirectory=page.locator(".os-desktop-list");
+  const compactRow=osDirectory.getByRole("row").filter({hasText:"#OS-LAYOUT-FICTICIA"});await compactRow.waitFor();
+  assert.equal(await page.getByRole("combobox",{name:"Exibir ordens",exact:true}).count(),0);
+  assert.equal(await osDirectory.getByRole("columnheader",{name:"VALOR REGISTRADO",exact:true}).count(),1);
+  assert.match(await compactRow.locator(".os-list-amount").innerText(),/700,00/);
+  const toggleDescription=compactRow.locator("[data-os-service-description]");
+  for(const width of [1280,1366]){
+   await page.setViewportSize({width,height:768});
+   assert.equal(await toggleDescription.getAttribute("aria-expanded"),"false");
+   assert.equal(await toggleDescription.locator("span").evaluate(el=>getComputedStyle(el).webkitLineClamp),"2");
+   const folded=await toggleDescription.boundingBox();
+   await toggleDescription.click();assert.equal(await toggleDescription.getAttribute("aria-expanded"),"true");
+   const unfolded=await toggleDescription.boundingBox();assert.ok(unfolded.height>folded.height+15,"Descrição deve expandir sem abrir OS");
+   await toggleDescription.click();assert.equal(await toggleDescription.getAttribute("aria-expanded"),"false");
+   assert.ok(await osDirectory.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+  }
+  await page.setViewportSize({width:390,height:844});
+  const compactMobile=page.getByRole("list",{name:"Lista de ordens de serviço",exact:true}).locator("li").filter({hasText:"#OS-LAYOUT-FICTICIA"});await compactMobile.waitFor();
+  assert.match(await compactMobile.locator(".os-list-amount").innerText(),/700,00/);
+  assert.equal(await compactMobile.locator(".os-mobile-service").evaluate(el=>getComputedStyle(el).webkitLineClamp),"2");
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_COMPACT_OS_DIRECTORY_PASS");
+
   const optionSaved={id:"ORC-OPCOES-FIXTURE",name:"Comparação fictícia guardada",client:customer.name,customerId:customer.id,status:"Em elaboração",endDate:"2099-12-31",budgetPriceTable:"Padrão",paymentMethod:"PIX",value:100,purchaseItems:[{id:"I-RESTORE",description:"Serviço fictício",quantity:1,unitValue:100,kind:"Serviço"}]};
   const restoreScope=JSON.stringify([optionSaved.customerId,"",optionSaved.paymentMethod,optionSaved.budgetPriceTable,optionSaved.endDate]);
   const makeOption=(tier,price)=>{const items=optionSaved.purchaseItems.map(item=>({...item,unitValue:price}));return {tier,scope:restoreScope,description:"Fictício",items,discount:0,surcharge:0,subtotal:price,total:price,fingerprint:JSON.stringify([restoreScope,items.map(item=>[item.id,item.productId,item.description,item.quantity,item.unitValue,item.discountPercent??0,item.kind,item.unitOfMeasure]),0,0])};};
