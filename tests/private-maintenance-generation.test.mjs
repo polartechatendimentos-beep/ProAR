@@ -89,3 +89,37 @@ test("visita inclusa conserva a data-alvo, reserva e baixa material uma vez, sem
  const replay=prepareOperationalState(closed,structuredClone(closed),manager,now);
  assert.equal(replay.moduleRecords.Produtos[0].stockCurrent,7);
 });
+
+test("revisão de vigência registra somente evidência e situação atual, sem cancelar ou renovar",async()=>{
+ const {privatePlanLifecycleSnapshot,PRIVATE_PLAN_LIFECYCLE_MODULE}=await import("../lib/private-maintenance-lifecycle.ts");
+ const s=generated(),title=s.moduleRecords.Financeiro[0];
+ const paid=applyOperationalCommand(s,{action:"settle",idempotencyKey:"partial-fixture-1",recordId:title.id,data:{principal:40,accountId:"BANK",method:"Pix",paymentDate:"2027-01-01"}},manager,now).state;
+ const snapshot=privatePlanLifecycleSnapshot(paid,id);
+ assert.equal(snapshot.titles.length,12);assert.equal(snapshot.visits.length,2);assert.equal(snapshot.totalCents,120000);assert.equal(snapshot.settledCents,4000);assert.equal(snapshot.openCents,116000);assert.equal(snapshot.titles[0].situation,"Parcial");
+ const args={companyId:"fixture",stateRevision:paid._revision,activationId:id,intent:"Cancelamento",evidence:"Solicitação do cliente conferida",reference:"Solicitação 1",reason:"Conferência antes da decisão.",snapshot,confirmed:true};
+ const command={action:"private-plan-lifecycle-review",idempotencyKey:"life-review-1",data:args};
+ const result=applyOperationalCommand(paid,command,manager,now).state;
+ assert.equal(result.moduleRecords[PRIVATE_PLAN_LIFECYCLE_MODULE][0].status,"Conferido — sem alteração");
+ for(const name of Object.keys(paid.moduleRecords).filter(n=>n!=="Auditoria operacional"))assert.deepEqual(result.moduleRecords[name],paid.moduleRecords[name]);
+ assert.deepEqual(result.serviceOrders,paid.serviceOrders);assert.equal(applyOperationalCommand(result,command,manager,now).replay,true);
+ assert.throws(()=>applyOperationalCommand(result,{...command,idempotencyKey:"life-review-2"},manager,now),/mesma conferência/);
+ assert.throws(()=>applyOperationalCommand(paid,{...command,data:{...args,snapshot:{...snapshot,openCents:0}}},manager,now),/mudaram/);
+ assert.throws(()=>applyOperationalCommand(paid,{...command,data:{...args,stateRevision:99}},manager,now),/revisão alterada/);
+ assert.throws(()=>applyOperationalCommand(paid,command,{username:"operador",can:p=>p!=="os.editar"},now),/não autorizada/);
+ const staff={username:"financeiro",role:"Financeiro",permissions:["financeiro.visualizar"]};
+ assert.equal(projectOperationalState(result,staff,()=>true).moduleRecords[PRIVATE_PLAN_LIFECYCLE_MODULE],undefined);
+ const fake=structuredClone(result);fake.moduleRecords[PRIVATE_PLAN_LIFECYCLE_MODULE]=[];
+ assert.throws(()=>prepareOperationalState(result,fake,manager,now),/exclusivamente/);
+ assert.deepEqual(mergeOperationalView(result,fake,{username:"gestor",role:"Administrador",permissions:["*"]},()=>true).moduleRecords[PRIVATE_PLAN_LIFECYCLE_MODULE],result.moduleRecords[PRIVATE_PLAN_LIFECYCLE_MODULE]);
+ assert.ok(independentOperationalRows("fixture",result,paid).some(r=>r.payload.module===PRIVATE_PLAN_LIFECYCLE_MODULE));
+});
+test("revisão não confunde cancelamento, baixa formal ou dados ausentes",async()=>{
+ const {privatePlanLifecycleSnapshot}=await import("../lib/private-maintenance-lifecycle.ts");
+ const s=generated(),bad=structuredClone(s);bad.moduleRecords.Financeiro[0].settledValue=100;
+ assert.throws(()=>privatePlanLifecycleSnapshot(bad,id),/baixas ou saldo/i);
+ const missing=structuredClone(s);delete missing.moduleRecords.Financeiro[0].settledValue;
+ assert.throws(()=>privatePlanLifecycleSnapshot(missing,id),/baixas ou saldo/i);
+ const canceled=structuredClone(s);canceled.moduleRecords.Financeiro[0].status="Cancelada";
+ const snapshot=privatePlanLifecycleSnapshot(canceled,id);assert.equal(snapshot.canceledCents,10000);assert.equal(snapshot.openCents,110000);assert.equal(snapshot.settledCents,0);
+ const changed=structuredClone(s);changed.serviceOrders.pop();assert.throws(()=>privatePlanLifecycleSnapshot(changed,id),/divergentes/);
+});

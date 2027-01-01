@@ -1,3 +1,4 @@
+import {PRIVATE_PLAN_LIFECYCLE_MODULE} from "./private-maintenance-lifecycle.ts";
 import {PRIVATE_PLAN_ACTIVATION_MODULE} from "./private-maintenance-generation.ts";
 import {PRIVATE_PLAN_REVIEW_MODULE} from "./private-maintenance-activation.ts";
 import {PRIVATE_PLAN_MODULE} from "./private-maintenance-plan-draft.ts";
@@ -24,7 +25,7 @@ const rules:Record<string,string[]>={
  "Aprovações":["aprovacoes.visualizar","aprovacoes.aprovar"],"Auditoria":["auditoria.visualizar"],"Auditoria operacional":["auditoria.visualizar"],
 };
 function moduleVisible(module:string,actor:StateActor,can:Can){
- if(module===ACQUISITION_COST_MODULE||module===PRIVATE_PLAN_MODULE||module===PRIVATE_PLAN_REVIEW_MODULE||module===PRIVATE_PLAN_ACTIVATION_MODULE)return admin(actor);
+ if(module===ACQUISITION_COST_MODULE||module===PRIVATE_PLAN_MODULE||module===PRIVATE_PLAN_REVIEW_MODULE||module===PRIVATE_PLAN_ACTIVATION_MODULE||module===PRIVATE_PLAN_LIFECYCLE_MODULE)return admin(actor);
  if(admin(actor))return true;
  const allowed=can(module)||(rules[module]||[]).some(can);
  if(technician(actor)&&["Controle financeiro de projetos","Apontamentos de custo OS","Referências de custo","Financeiro","Contas financeiras","Razão financeiro","Conciliações","Funcionários","Auditoria","Auditoria operacional"].includes(module))return false;
@@ -74,7 +75,7 @@ export function mergeOperationalView(current:AccessState|null|undefined,incoming
  const visible=projectOperationalState(before,actor,can)!;
  const next:AccessState={...structuredClone(before),moduleRecords:structuredClone(before.moduleRecords||{})};
  for(const [name,records] of Object.entries(incoming.moduleRecords||{})){
-  if(name!==ACQUISITION_COST_MODULE&&name!==PRIVATE_PLAN_MODULE&&name!==PRIVATE_PLAN_REVIEW_MODULE&&name!==PRIVATE_PLAN_ACTIVATION_MODULE&&name!=="Auditoria operacional"&&moduleVisible(name,actor,can)&&Array.isArray(records))next.moduleRecords![name]=restore(rows(records),before.moduleRecords?.[name],actor) as Row[];
+  if(name!==ACQUISITION_COST_MODULE&&name!==PRIVATE_PLAN_MODULE&&name!==PRIVATE_PLAN_REVIEW_MODULE&&name!==PRIVATE_PLAN_ACTIVATION_MODULE&&name!==PRIVATE_PLAN_LIFECYCLE_MODULE&&name!=="Auditoria operacional"&&moduleVisible(name,actor,can)&&Array.isArray(records))next.moduleRecords![name]=restore(rows(records),before.moduleRecords?.[name],actor) as Row[];
  }
  if(Array.isArray(incoming.customers)&&(admin(actor)||can("clientes.visualizar")||visible.customers?.length)){
   const ids=new Set(rows(visible.customers).map(row=>String(row.id)));

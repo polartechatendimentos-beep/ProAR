@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import {preparePrivatePlanActivationReview} from "../lib/private-maintenance-activation.ts";
+import {preparePrivatePlanLifecycleReview} from "../lib/private-maintenance-lifecycle.ts";
 import {preparePrivatePlanGeneration} from "../lib/private-maintenance-generation.ts";
 const base="http://127.0.0.1:3107";
 const company={id:"audit-fixture",legalName:"Empresa fictícia",tradeName:"Auditoria fictícia",cnpj:"12345678000190",city:"Exemplo",state:"SP",phone:"1721222806",email:"",address:"",logo:"/proar-logo.png",status:"Ativa",createdAt:"2026-12-28"};
@@ -25,7 +26,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];const annualReviewWrites=[];const annualGenerationWrites=[];
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];const annualReviewWrites=[];const annualGenerationWrites=[];const annualLifecycleWrites=[];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -56,6 +57,12 @@ try{
   }
   if(url.pathname==="/api/operations"&&req.method()==="POST"){
    const command=req.postDataJSON();
+   if(command.action==="private-plan-lifecycle-review"){
+    const review=preparePrivatePlanLifecycleReview({_companyId:company.id,_revision:sourceFixtureRevision,serviceOrders:orders,moduleRecords:modules},command.data,auth.username,new Date().toISOString(),command.idempotencyKey);
+    assert.equal(review.snapshot.titles.length,12);assert.equal(review.snapshot.visits.length,2);assert.equal(review.snapshot.openCents,120000);
+    annualLifecycleWrites.push(command);modules["Revisões de vigência de manutenção"]=[review];sourceFixtureRevision++;
+    return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+   }
    if(command.action==="private-plan-generate"){
     const planned=preparePrivatePlanGeneration({_companyId:company.id,_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules},command.data,auth.username,new Date().toISOString(),command.idempotencyKey);
     assert.equal(planned.titles.length,12);assert.equal(planned.visits.length,2);
@@ -559,9 +566,27 @@ try{
   await activation.getByText(/Ativo · 12 títulos gerados e 2 OS vinculadas/).waitFor();
   assert.equal(await activateButton.count(),0);
   console.log("AUDIT_PRIVATE_ANNUAL_PLAN_GENERATE_PASS");
+  const life=activation.getByLabel("Revisão de vigência anual",{exact:true});
+  await life.locator("summary").click();
+  const lifeSave=life.getByRole("button",{name:"Registrar revisão de vigência",exact:true});assert.equal(await lifeSave.isEnabled(),false);
+  await life.getByRole("button",{name:"Conferir situação atual",exact:true}).click();
+  await life.locator("select").nth(0).selectOption("Cancelamento");
+  await life.locator("select").nth(1).selectOption("Solicitação do cliente conferida");
+  await life.getByLabel("Referência da evidência").fill("Solicitação fictícia 123");
+  await life.getByLabel("Motivo da revisão").fill("Conferência gerencial antes da decisão.");
+  await life.getByRole("checkbox").check();
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await life.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await lifeSave.click();await life.getByText("Conferência registrada. Nenhuma mensalidade, visita ou vigência foi alterada.",{exact:true}).waitFor();
+  assert.equal(annualLifecycleWrites.length,1);assert.equal(modules.Financeiro.length,priorTitles+12);assert.equal(orders.length,priorOrders+2);
+  assert.ok(modules.Financeiro.slice(priorTitles).every(t=>t.status==="Em aberto"));assert.ok(orders.slice(priorOrders).every(o=>o.status==="Rascunho"));
+  await life.getByText("Histórico de conferências (1)",{exact:true}).waitFor();
+  console.log("AUDIT_PRIVATE_ANNUAL_LIFECYCLE_REVIEW_PASS");
+
   const visitId=orders[priorOrders].id;
   const linkedVisit=activation.getByRole("button",{name:`Abrir visita ${visitId}`,exact:true});
-  assert.equal(await activation.getByText("Sem agendamento confirmado",{exact:true}).count(),2);
+  // Both the live visit list and the lifecycle review have two unscheduled visits.
+  assert.equal(await activation.locator('section[aria-label="Plano anual ativado"] > div').getByText("Sem agendamento confirmado",{exact:true}).count(),2);
+  assert.equal(await life.getByText("Sem agendamento confirmado",{exact:true}).count(),2);
   await linkedVisit.click();
   const visitDetails=page.locator(".order-detail-modal");
   await visitDetails.getByText("Inclusa no plano anual",{exact:true}).first().waitFor();
@@ -581,7 +606,7 @@ try{
   await navigate("Financeiro");
   console.log("AUDIT_PRIVATE_ANNUAL_VISIT_LINK_PASS");
   // Restore the independent mock financial and agenda fixtures for later checks.
-  modules.Financeiro.splice(priorTitles);orders.splice(priorOrders);delete modules["Ativações de manutenção"];sourceFixtureRevision++;
+  modules.Financeiro.splice(priorTitles);orders.splice(priorOrders);delete modules["Ativações de manutenção"];delete modules["Revisões de vigência de manutenção"];sourceFixtureRevision++;
   await page.reload();
 
 

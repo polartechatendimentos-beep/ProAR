@@ -177,6 +177,8 @@ import type { OperationalCommand } from "@/lib/operational-ledger";
 import {BudgetAcquisitionReview,type BudgetAcquisitionContext} from "@/components/BudgetAcquisitionReview";
 import {AcquisitionCostReview} from "@/components/AcquisitionCostReview";
 import {confirmPrivateGeneration} from "@/lib/private-maintenance-generation";
+import {sameOptionImport} from "@/lib/budget-option-import";
+import {PRIVATE_PLAN_LIFECYCLE_MODULE} from "@/lib/private-maintenance-lifecycle";
 import {PRIVATE_PLAN_REVIEW_MODULE} from "@/lib/private-maintenance-activation";
 import {PRIVATE_PLAN_MODULE} from "@/lib/private-maintenance-plan-draft";
 import {ACQUISITION_COST_MODULE} from "@/lib/crm-acquisition-cost";
@@ -7169,6 +7171,10 @@ export default function Home() {
       if(result.saved!==true||!title||!Array.isArray(title.settlementHistory)||!title.settlementHistory.some(row=>row.id===`OP-${command.idempotencyKey}`))throw new Error("O banco ainda não confirmou esta baixa. Confira o título antes de repetir.");
     }
     if(command.action==="private-plan-generate"&&(result.saved!==true||!confirmPrivateGeneration(result.state,"MAN-ACT-"+command.idempotencyKey,command.data.contractId,command.data.draftId,command.data.totalCents,command.data.reviewId)))throw new Error("O banco não confirmou os títulos e as visitas. Confira o histórico antes de repetir.");
+    if(command.action==="private-plan-lifecycle-review"){
+      const rows=(result.state.moduleRecords?.[PRIVATE_PLAN_LIFECYCLE_MODULE]||[]).filter((row:Record<string,unknown>)=>row.id==="MAN-LIFE-"+command.idempotencyKey);
+      if(result.saved!==true||rows.length!==1||rows[0].activationId!==command.data.activationId||rows[0].status!=="Conferido — sem alteração"||!sameOptionImport(rows[0].snapshot,command.data.snapshot)||rows[0].intent!==command.data.intent||rows[0].reference!==command.data.reference||rows[0].reason!==command.data.reason||rows[0].evidence!==command.data.evidence)throw new Error("O banco não confirmou a revisão. Consulte o histórico antes de repetir.");
+    }
     if(command.action==="private-plan-review"){
       const rows=(result.state.moduleRecords?.[PRIVATE_PLAN_REVIEW_MODULE]||[]).filter((row:Record<string,unknown>)=>row.id==="MAN-REVIEW-"+command.idempotencyKey);
       if(result.saved!==true||rows.length!==1||rows[0].draftId!==command.data.draftId||rows[0].status!=="Conferido para geração")throw new Error("O banco não confirmou a conferência. Confira o histórico antes de repetir.");
