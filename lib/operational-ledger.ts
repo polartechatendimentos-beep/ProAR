@@ -194,6 +194,8 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   for (const module of ["Produtos","Serviços"]) for(const record of list(modules[module])) {
     const before=list(oldModules[module]).find(item=>item.id===record.id);
     const keys=["costLines","costTaxPercent","costMarginPercent","costCardFeePercent","costExpensePercent"];
+    // The minimum percentage is management policy, not a per-quote override.
+    if(!same(before?.costMarginPercent,record.costMarginPercent)&&(Number(before?.costMarginPercent)>0||Number(record.costMarginPercent)>0))requireAction(actor,"aprovacoes.aprovar");
     if(keys.every(key=>same(before?.[key],record[key]))||keys.every(key=>record[key]===undefined))continue;
     try {
       for(const key of keys.slice(1))if(record[key]!==undefined&&(!Number.isFinite(record[key])||record[key]<0||record[key]>=100))throw new Error("Percentual de custo inválido.");
@@ -321,6 +323,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     }
   }
   const pricingCatalog=[...list(modules.Produtos),...list(modules.Serviços)].map(item=>({...item,id:String(item.id)}));
+  const oldPricingCatalog=[...list(oldModules.Produtos),...list(oldModules.Serviços)].map(item=>({...item,id:String(item.id)}));
   // Convert only a previously persisted quote whose required approval was actually granted.
   const oldConversions=[...list(old.serviceOrders),...list(oldModules.Vendas)];
   const convertedNow=[...list(next.serviceOrders).filter(row=>!list(old.serviceOrders).some(prior=>prior.id===row.id)),...list(modules.Vendas).filter(row=>!list(oldModules.Vendas).some(prior=>prior.id===row.id))].filter(row=>row.sourceBudgetId);
@@ -351,7 +354,10 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     // Ownership of pricing is supplied by the authenticated actor, never a browser field.
     if(priceChanged)budget.commercialPriceOwner=actor.username;else if(before?.commercialPriceOwner!==undefined)budget.commercialPriceOwner=before.commercialPriceOwner;else delete budget.commercialPriceOwner;
     const limit=commercialDiscountLimit(list(oldModules.Funcionários),budget.commercialPriceOwner),risk=budgetApprovalRequirement(budget,pricingCatalog,limit),changed=!same(before,budget);
-    if(changed && risk.required && !canceled(budget) && !/convertid/i.test(String(budget.status||""))) {
+    const beforeRisk=before?budgetApprovalRequirement(before,oldPricingCatalog,commercialDiscountLimit(list(oldModules.Funcionários),before.commercialPriceOwner)):null;
+    const policyChanged=Boolean(beforeRisk&&beforeRisk.fingerprint!==risk.fingerprint);
+    const activeQuote=!canceled(budget)&&!/convertid|perdid/i.test(String(budget.status||""));
+    if((changed||policyChanged) && risk.required && activeQuote) {
       const approval=ensureApproval("Orçamentos",budget,risk.reason,Number(budget.value||0),risk.fingerprint);
       for(const pending of approvals.filter(item=>item.sourceModule==="Orçamentos"&&item.sourceId===budget.id&&item.status==="Pendente"&&item.id!==approval.id)){pending.status="Cancelado";pending.decidedAt=now;pending.decidedBy="sistema";pending.decisionReason="Substituída por análise atual de rentabilidade ou desconto.";}
     } else if(!risk.required && budget.approvalRequired) {
@@ -996,6 +1002,12 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
     case "approval-decide": {
       requireAction(actor, "aprovacoes.aprovar");
       const decision = data.decision === "Aprovado" ? "Aprovado" : data.decision === "Rejeitado" ? "Rejeitado" : "";
+      if(record?.sourceModule==="Orçamentos"){
+        const quote=list(modules.Orçamentos).find(row=>row.id===record.sourceId);
+        const catalog=[...list(modules.Produtos),...list(modules.Serviços)].map(row=>({...row,id:String(row.id)}));
+        if(!quote||record.status!=="Pendente"||!budgetApprovalRequirement(quote,catalog,commercialDiscountLimit(list(modules.Funcionários),quote.commercialPriceOwner)).required||
+          budgetApprovalRequirement(quote,catalog,commercialDiscountLimit(list(modules.Funcionários),quote.commercialPriceOwner)).fingerprint!==record.controlFingerprint)throw new OperationError("A condição comercial ou a margem mudou. Reabra e salve o orçamento para gerar uma nova análise.",409,"STALE_BUDGET_APPROVAL");
+      }
       if (!decision || !String(data.reason || "").trim()) throw new OperationError("Aprovação exige decisão e justificativa.");
       record!.status=decision; record!.decidedAt=now; record!.decidedBy=actor.username; record!.decisionReason=String(data.reason).trim();
       const sourceModule=String(record!.sourceModule||""); const sourceId=String(record!.sourceId||"");

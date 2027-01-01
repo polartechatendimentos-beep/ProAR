@@ -19,12 +19,25 @@ export function budgetApprovalRequirement(budget:Row,catalog:(CatalogMarginInput
  const gross=valid?lines.reduce((sum,row)=>sum+row.quantity*row.unitPrice,0):0;
  const lineDiscount=valid?lines.reduce((sum,row)=>sum+row.quantity*row.unitPrice*row.discountPercent/100,0):0;
  const discountPercent=Math.max(n(budget.discountPercent),gross>0?100*(lineDiscount+discount)/gross:0);
- const knownLoss=valid&&quoteMarginWarnings(lines,catalog,discount,surcharge).belowCost>0;
+ const computedNet=Math.max(0,gross-lineDiscount-discount+surcharge);
+ // Only the confirmed quote total can support margin; never use a higher
+ // computed price when the declared customer total is lower.
+ const extraDiscount=valid&&typeof budget.value==="number"&&Number.isFinite(budget.value)?Math.max(0,computedNet-value):0;
+ const assessment=valid?quoteMarginWarnings(lines,catalog,discount+extraDiscount,surcharge):null;
+ const knownLoss=Boolean(assessment?.belowCost),belowTarget=Boolean(assessment?.belowTarget);
+ const hasDiscount=discountPercent>1e-8||extraDiscount>0;
+ const configuredReview=Boolean(assessment?.configuredReview&&hasDiscount);
  const terms=JSON.stringify({lines,discount,surcharge,value});
- if(knownLoss)return {required:true,reason:"Orçamento contém item abaixo do equilíbrio estimado. Requer aprovação gerencial.",fingerprint:"budget-loss:"+terms,discountPercent,knownLoss};
+ // Include the actual evidence used for margin approval. A changed cost,
+ // tax, fee, target or composition invalidates prior approval even if total is unchanged.
+ const evidence=[...new Set(lines.map(line=>line.id))].sort().map(id=>[id,catalog.filter(row=>row.id===id).map(row=>[row.cost??null,row.costTaxPercent??null,row.costMarginPercent??null,row.costCardFeePercent??null,row.costExpensePercent??null,Array.isArray(row.costLines)?row.costLines.map(l=>l?[l.id,l.category,l.quantity,l.unitCost]:null):null])]);
+ if(knownLoss||belowTarget||configuredReview){
+  const reason=knownLoss?"Orçamento contém item abaixo do equilíbrio estimado. Requer aprovação gerencial.":belowTarget?"Orçamento abaixo da margem mínima cadastrada. Requer aprovação gerencial.":"Não foi possível comprovar a margem mínima cadastrada com este desconto. Requer conferência e aprovação gerencial.";
+  return {required:true,reason,fingerprint:"budget-margin-v2:"+JSON.stringify({terms,evidence,knownLoss,belowTarget,configuredReview}),discountPercent,knownLoss,belowTarget,configuredReview};
+ }
  const ceiling=validDiscountLimit(limit)?limit:DEFAULT_DISCOUNT_LIMIT;
- if(discountPercent>ceiling+1e-8)return {required:true,reason:`Desconto comercial de ${discountPercent.toFixed(1)}% acima da alçada de ${ceiling.toFixed(2)}%.`,fingerprint:ceiling===DEFAULT_DISCOUNT_LIMIT?`budget-discount:${discountPercent.toFixed(4)}:value:${value.toFixed(2)}`:`budget-limit:${ceiling.toFixed(2)}:${username(budget.commercialPriceOwner)}:${terms}`,discountPercent,knownLoss};
- return {required:false,reason:"",fingerprint:"",discountPercent,knownLoss};
+ if(discountPercent>ceiling+1e-8)return {required:true,reason:`Desconto comercial de ${discountPercent.toFixed(1)}% acima da alçada de ${ceiling.toFixed(2)}%.`,fingerprint:ceiling===DEFAULT_DISCOUNT_LIMIT?`budget-discount:${discountPercent.toFixed(4)}:value:${value.toFixed(2)}`:`budget-limit:${ceiling.toFixed(2)}:${username(budget.commercialPriceOwner)}:${terms}`,discountPercent,knownLoss,belowTarget,configuredReview};
+ return {required:false,reason:"",fingerprint:"",discountPercent,knownLoss,belowTarget,configuredReview};
 }
 export function validBudgetConversionApproval(budget:Row,catalog:(CatalogMarginInput&{id:string})[],approvals:Row[],limit=DEFAULT_DISCOUNT_LIMIT){
  const risk=budgetApprovalRequirement(budget,catalog,limit);
