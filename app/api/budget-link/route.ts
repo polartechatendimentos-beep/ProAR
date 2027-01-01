@@ -9,6 +9,7 @@ import { persistedPublicQuoteOrder } from "../../../lib/proar-public-quote-conve
 import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
+import {optionReleaseId,optionReleaseStatus,readOptionRelease,transitionOptionRelease,type OptionRelease} from "../../../lib/budget-option-release";
 import {prepareBudgetOptionsOffer} from "../../../lib/budget-option-offer";
 import {commercialDiscountLimit,validBudgetConversionApproval} from "../../../lib/budget-approval-risk";
 
@@ -50,6 +51,22 @@ async function liveBudget(companyId:string,budgetId:string,readConverted=false){
  }
  return quote;
 }
+async function liveOptionPlan(companyId:string,budgetId:string){
+ const company=await companyIdentity(companyId),{state}=await loadAutonomousState(companyId),modules=state.moduleRecords;
+ const budgets=modules["Orçamentos"]||[],matches=budgets.filter(row=>row.id===budgetId);
+ if(matches.length!==1)throw Error("Rascunho não encontrado de forma única.");
+ const catalog=[...(modules.Produtos||[]),...(modules.Serviços||[])].map(row=>({...row,id:String(row.id)}));
+ return prepareBudgetOptionsOffer({company,budgets,customers:state.customers,budgetId,today:brazilDay(),catalog,discountLimit:commercialDiscountLimit(modules.Funcionários||[],matches[0].commercialPriceOwner)});
+}
+async function loadOptionRelease(url:string,key:string,companyId:string,budgetId:string){
+ const id=optionReleaseId(companyId,budgetId);
+ const response=await databaseFetch(url+"/rest/v1/proar_state?id=eq."+encodeURIComponent(id)+"&select=id,payload&limit=2",{headers:headers(key),cache:"no-store"});
+ if(!response.ok)throw Error("Base de liberação indisponível.");
+ const rows=await response.json();
+ if(!Array.isArray(rows)||rows.length>1||rows.length===1&&rows[0].id!==id)throw Error("Registro de liberação exige revisão.");
+ return rows.length?readOptionRelease(rows[0].payload,companyId,budgetId):null;
+}
+const optionReviewView=(plan:Awaited<ReturnType<typeof liveOptionPlan>>,prior:OptionRelease|null)=>({ready:plan.ready,version:plan.version,releaseRevision:prior?.revision??0,releaseState:optionReleaseStatus(prior,plan),releaseActor:prior?.actor,releaseAt:prior?.at,options:plan.tiers.map(tier=>({label:tier.visible.label,total:tier.visible.total,status:tier.status,reason:tier.reason}))});
 function roleAllowed(session: {entitledModules?:unknown;role:string}){
  return (!Array.isArray(session.entitledModules)||session.entitledModules.includes("Orçamentos"))&&!/^(tecnico|prestador)/.test(session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
 }
@@ -67,13 +84,9 @@ export async function GET(request:NextRequest){
    const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
    const budgetId=request.nextUrl.searchParams.get("optionsPreview");
    if(!validId(budgetId))return reply({error:"Orçamento inválido."},422);
-   const company=await companyIdentity(scope.companyId),{state}=await loadAutonomousState(scope.companyId),modules=state.moduleRecords;
-   const budgets=modules["Orçamentos"]||[],matches=budgets.filter(row=>row.id===budgetId);
-   if(matches.length!==1)return reply({error:"Rascunho não encontrado de forma única."},404);
-   const catalog=[...(modules.Produtos||[]),...(modules.Serviços||[])].map(row=>({...row,id:String(row.id)}));
    try{
-    const plan=prepareBudgetOptionsOffer({company,budgets,customers:state.customers,budgetId,today:brazilDay(),catalog,discountLimit:commercialDiscountLimit(modules.Funcionários||[],matches[0].commercialPriceOwner)});
-    return reply({ready:plan.ready,options:plan.tiers.map(tier=>({label:tier.visible.label,total:tier.visible.total,status:tier.status,reason:tier.reason}))});
+    const plan=await liveOptionPlan(scope.companyId,budgetId),prior=await loadOptionRelease(url,key,scope.companyId,budgetId);
+    return reply(optionReviewView(plan,prior));
    }catch(error){return reply({error:error instanceof Error?error.message:"Confira as alternativas salvas."},409);}
   }
   if(request.nextUrl.searchParams.get("list")==="1"){
@@ -122,7 +135,28 @@ export async function PUT(request:NextRequest){
  if(!roleAllowed(auth.session))return reply({error:"Sem permissão para orçamentos."},403);
  const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
- const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>}|null;
+ const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>;optionsRelease?:{budgetId?:unknown;action?:unknown;version?:unknown;revision?:unknown;confirmed?:unknown}}|null;
+ if(body?.optionsRelease){
+  const command=body.optionsRelease;
+  if(!validId(command.budgetId)||!["release","revoke"].includes(String(command.action))||command.confirmed!==true)return reply({error:"Confirme a operação de liberação."},422);
+  try{
+   const budgetId=command.budgetId,plan=await liveOptionPlan(scope.companyId,budgetId),prior=await loadOptionRelease(url,key,scope.companyId,budgetId);
+   const next=transitionOptionRelease({companyId:scope.companyId,budgetId,plan,prior,actor:auth.session.username,now:new Date().toISOString(),action:command.action as "release"|"revoke",expectedRevision:command.revision,expectedVersion:command.version,confirmed:command.confirmed});
+   // Fresh evidence before the independent CAS. A subsequent ERP edit invalidates
+   // the release on every read; it never modifies the proposal or acceptance.
+   const fresh=await liveOptionPlan(scope.companyId,budgetId);
+   if(fresh.version!==plan.version||command.action==="release"&&!fresh.ready)return reply({error:"As condições mudaram. Confira novamente."},409);
+   if(next.changed){
+    const result=await commitJsonState(databaseFetch,url,headers(key),optionReleaseId(scope.companyId,budgetId),prior as unknown as Record<string,unknown>|null,next.record as unknown as Record<string,unknown>);
+    if(!result.ok)return reply({error:"Liberação não confirmada. Atualize antes de repetir."},result.conflict?409:503);
+    const saved=readOptionRelease(result.payload,scope.companyId,budgetId);
+    if(saved.revision!==next.record.revision||saved.version!==next.record.version||saved.state!==next.record.state||saved.actor!==next.record.actor||saved.at!==next.record.at)return reply({error:"Liberação não confirmada. Atualize antes de repetir."},409);
+   }
+   const final=await liveOptionPlan(scope.companyId,budgetId);
+   return reply(optionReviewView(final,next.record));
+  }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível conferir a liberação."},409);}
+ }
+
  if(!body?.budget||!validId(body.budget.id))return reply({error:"Orçamento inválido."},422);
  try{
   const company=await companyIdentity(scope.companyId),record=await liveBudget(scope.companyId,body.budget.id);

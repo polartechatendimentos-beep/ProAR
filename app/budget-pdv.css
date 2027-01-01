@@ -159,3 +159,6 @@
 .budget-option-readiness>div{border:1px solid var(--border,#29435c);border-radius:8px;padding:8px;min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:1.4}
 .budget-option-readiness ul{margin:5px 0;padding-inline-start:17px}
 .budget-option-readiness small{display:block;overflow-wrap:anywhere}
+.budget-option-release-check{display:flex;gap:6px;align-items:flex-start;margin:8px 0}
+.budget-option-release-check input{flex:none;width:auto;min-height:0}
+.budget-option-readiness>div>button{white-space:normal;margin-bottom:4px}
