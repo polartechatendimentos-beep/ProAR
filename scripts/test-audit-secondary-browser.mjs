@@ -23,7 +23,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -53,6 +53,13 @@ try{
   }
   if(url.pathname==="/api/operations"&&req.method()==="POST"){
    const command=req.postDataJSON();
+   if(command.action==="private-plan-draft"){
+    assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.confirmed,true);assert.equal(command.data.expectedPreviousId,null);assert.equal(command.data.draft.contractId,"MAN-FICTICIO");assert.equal(command.data.draft.customerId,customer.id);assert.equal(command.data.draft.monthlyCents,10000);
+    annualFixtureWrites.push(command);
+    modules["Planos privados de manutenção"]=[{id:"MAN-DRAFT-"+command.idempotencyKey,operationId:command.idempotencyKey,contractId:"MAN-FICTICIO",customerId:customer.id,customerName:customer.name,status:"Rascunho",version:1,supersedes:null,draft:command.data.draft,reason:command.data.reason,recordedBy:auth.username}];
+    sourceFixtureRevision++;
+    return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+   }
    if(command.action==="crm-acquisition-cost"){
     assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.period,"2026-12");assert.equal(command.data.source,"Instagram");assert.equal(command.data.amountCents,12500);assert.equal(command.data.expectedPreviousId,null);assert.equal(command.data.confirmed,true);
     const row={id:"CAC-"+command.idempotencyKey,version:1,period:command.data.period,source:command.data.source,amountCents:command.data.amountCents,evidence:command.data.evidence,reference:command.data.reference,reason:command.data.reason,supersedes:null,recordedBy:auth.username,recordedAt:"2027-01-01T12:00:00Z",operationId:command.idempotencyKey};
@@ -489,10 +496,23 @@ try{
   await annualPreview.getByText("Visita 2 · 31/07/2027",{exact:true}).waitFor();
   await annualPreview.getByText("12/12 · 31/12/2027",{exact:true}).waitFor();
   assert.match(await annualPreview.innerText(),/1\.200,00/);assert.match(await annualPreview.innerText(),/105,00/);
-  assert.equal(await annualPreview.getByText("Simulação somente. Nenhum registro foi criado.",{exact:true}).count(),1);
+  assert.equal(await annualPreview.getByText("Simulação somente. Nenhum registro foi criado por simular.",{exact:true}).count(),1);
   for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await annualPanel.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
   assert.ok(!mutations.includes("/api/operations"));console.log("AUDIT_PRIVATE_ANNUAL_PLAN_PREVIEW_PASS");
   await page.setViewportSize({width:1366,height:900});
+  const annualSave=annualPanel.getByRole("button",{name:"Salvar rascunho anual",exact:true});
+  assert.equal(await annualSave.isEnabled(),false);
+  await annualPanel.getByLabel("Motivo do registro ou revisão").fill("Registro fictício para homologação.");
+  await annualPanel.getByLabel("Confirmo o cliente, escopo, vigência e valores. Salvar apenas rascunho.").check();
+  await annualPanel.getByLabel("Mensalidade acordada (R$)").fill("101,00");
+  assert.equal(await annualSave.count(),0);
+  await annualPanel.getByLabel("Mensalidade acordada (R$)").fill("100,00");
+  await annualPanel.getByRole("button",{name:"Simular plano anual"}).click();
+  await annualPanel.getByLabel("Confirmo o cliente, escopo, vigência e valores. Salvar apenas rascunho.").check();
+  await annualSave.click();
+  await annualPanel.getByText("Rascunho confirmado. Nenhuma OS ou parcela foi gerada.",{exact:true}).waitFor();
+  assert.equal(annualFixtureWrites.length,1);assert.equal(await annualSave.isEnabled(),false);
+  console.log("AUDIT_PRIVATE_ANNUAL_PLAN_DRAFT_PASS");
 
   await financeNav.getByRole("button",{name:"Fluxo de caixa",exact:true}).click();
   const cash=page.getByRole("region",{name:"Previsão de caixa com títulos registrados"});
