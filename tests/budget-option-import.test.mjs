@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {budgetOptionScope,captureBudgetOption,optionTermsFingerprint} from "../lib/budget-option-comparison.ts";
+import {prepareBudgetOptionsOffer,previewBudgetOptionsOffer,resolveBudgetOptionChoice} from "../lib/budget-option-offer.ts";
+import {budgetVersion,currentPublicBudget} from "../lib/budget-link.ts";
+const row={id:"ORC-F",companyId:"EMP-F",customerId:"C-F",client:"CLIENTE FICTÍCIO",structureId:"U-F",status:"Em elaboração",paymentMethod:"PIX",budgetPriceTable:"Padrão",endDate:"2027-01-15",notes:"Condições confirmadas",purchaseItems:[{id:"X",description:"Origem",quantity:1,unitValue:99}],value:99};
+const scope=budgetOptionScope(row);
+function option(tier,price){
+ const items=[{id:"I",productId:"S",description:"Serviço fictício",quantity:1,unitValue:price,kind:"Serviço"}];
+ return captureBudgetOption({tier,scope,description:"Não divulgar descrição interna",items,discount:0,surcharge:0,confirmedFingerprint:optionTermsFingerprint(scope,items,0,0)}).option;
+}
+const draft={...row,quoteOptionsDraft:{version:1,scope,options:[option("melhor",150),option("bom",100),option("otimo",200)]}};
+const cost={id:"S",cost:30,costTaxPercent:5,costMarginPercent:15,costCardFeePercent:0,costExpensePercent:5};
+const context={company:{id:"EMP-F",name:"Empresa fictícia"},budgets:[draft],customers:[{id:"C-F",status:"Ativo"}],budgetId:row.id,today:"2027-01-01",catalog:[cost],discountLimit:10};
+import {issueOptionPublicLink,publicOptionView,decideOptionPublicLink,optionPublicLinkId,readOptionPublicLink} from "../lib/budget-option-public-link.ts";
+import {transitionOptionRelease} from "../lib/budget-option-release.ts";
+const plan=prepareBudgetOptionsOffer(context),now="2027-01-01T12:00:00Z",token="a".repeat(32);
+const release=transitionOptionRelease({companyId:row.companyId,budgetId:row.id,plan,prior:null,actor:"teste",now,action:"release",expectedVersion:plan.version,expectedRevision:0,confirmed:true}).record;
+const issue={companyId:row.companyId,budgetId:row.id,plan,release,prior:null,version:plan.version,releaseRevision:1,confirmed:true,token};
+const link=issueOptionPublicLink(issue).record;
+const answer={version:plan.version,releaseRevision:1,confirmed:true,decision:"Aprovado",selectedTier:"melhor",name:"Cliente teste"};
+import {planOptionImport,validateOptionImportTransition,sameOptionImport} from "../lib/budget-option-import.ts";
+import {prepareOperationalState} from "../lib/operational-ledger.ts";
+const accepted=decideOptionPublicLink(link,plan,release,answer,now).record;
+const args={budget:draft,plan,release,link:accepted,actor:"gestor.fixture",now,version:plan.version,releaseRevision:1,responseRevision:2,confirmed:true};
+test("importa apenas a alternativa confirmada pelo cliente; aceite exato, valores e condições intactos",()=>{
+ const record=planOptionImport(args);
+ assert.equal(record.status,"Aprovado");assert.equal(record.value,150);assert.equal(record.purchaseItems[0].unitValue,150);assert.equal(record.quoteOptionsDraft,null);
+ assert.equal(record.clientApproval.version,budgetVersion(record));assert.equal(record.optionImportProof.selectedTier,"melhor");assert.equal(record.optionImportProof.acceptedBy,"Cliente teste");
+ assert.equal(record.optionImportProof.importedBy,args.actor);assert.equal(record.optionImportProof.offerVersion,plan.version);
+ assert.equal(validateOptionImportTransition(draft,record,record),true);
+ assert.throws(()=>validateOptionImportTransition(draft,record));
+ assert.throws(()=>validateOptionImportTransition(draft,{...record,value:1},record));
+ assert.throws(()=>validateOptionImportTransition(record,{...record,value:1}));
+ assert.throws(()=>validateOptionImportTransition(record,{...record,optionImportProof:null}));
+ assert.equal(validateOptionImportTransition(record,{...record,status:"Cancelado"}),false);
+ for(const patch of [{version:"outra"},{releaseRevision:2},{responseRevision:1},{confirmed:false},{link},{release:null},{budget:{...draft,companyId:"outra"}}])assert.throws(()=>planOptionImport({...args,...patch}));
+});
+test("ledger não aceita aceite de alternativas forjado na gravação comum; comando dedicado preserva módulos",()=>{
+ const record=planOptionImport(args);
+ const state={customers:context.customers,serviceOrders:[],moduleRecords:{"Orçamentos":[draft],"Serviços":[cost]}};
+ const next={...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[record]}};
+ const actor={username:args.actor,can:p=>p==="comercial.editar"};
+ assert.throws(()=>prepareOperationalState(state,next,actor,now),/Importe a resposta/);
+ const saved=prepareOperationalState(state,next,actor,now,undefined,undefined,record);
+ assert.equal(sameOptionImport(saved.moduleRecords.Orçamentos[0],record),true);
+ assert.equal(saved.serviceOrders.length,0);assert.equal((saved.moduleRecords.Financeiro||[]).length,0);
+ const bad=structuredClone(saved);bad.moduleRecords.Orçamentos[0].optionImportProof=null;
+ assert.throws(()=>prepareOperationalState(saved,bad,actor,now),/Preserve o aceite/);
+ const missing=structuredClone(saved);missing.moduleRecords.Orçamentos=[];
+ assert.throws(()=>prepareOperationalState(saved,missing,actor,now));
+});

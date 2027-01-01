@@ -41,7 +41,9 @@ try{
   }
   if(url.pathname==="/api/budget-link"&&req.method()==="PUT"){
    const link=req.postDataJSON()?.optionsLink;
-   if(link?.budgetId==="ORC-OPCOES-FIXTURE"&&link.confirmed===true&&link.version===fixtureOffer().version&&link.releaseRevision===optionFixtureRevision&&optionFixtureState==="released")return route.fulfill({json:{saved:true,token:optionToken,version:fixtureOffer().version,releaseRevision:optionFixtureRevision,decision:optionFixtureDecision}});
+   if(link?.budgetId==="ORC-OPCOES-FIXTURE"&&link.confirmed===true&&link.version===fixtureOffer().version&&link.releaseRevision===optionFixtureRevision&&optionFixtureState==="released")return route.fulfill({json:{saved:true,token:optionToken,version:fixtureOffer().version,releaseRevision:optionFixtureRevision,decision:optionFixtureDecision,responseRevision:optionFixtureDecision?2:1}});
+   const imported=req.postDataJSON()?.optionsImport;
+   if(imported?.budgetId==="ORC-OPCOES-FIXTURE"&&imported.confirmed===true&&imported.version===fixtureOffer().version&&imported.releaseRevision===optionFixtureRevision&&imported.responseRevision===2&&optionFixtureDecision?.decision==="Aprovado"&&optionFixtureState==="released")return route.fulfill({json:{saved:true,imported:true,budgetId:imported.budgetId}});
 
    const command=req.postDataJSON()?.optionsRelease;
    if(command?.budgetId==="ORC-OPCOES-FIXTURE"&&command.confirmed===true&&command.version===fixtureOffer().version&&command.revision===optionFixtureRevision&&optionFixtureReady&&["release","revoke"].includes(command.action)){
@@ -612,6 +614,18 @@ try{
   await approve.click();await publicPage.getByText(/Alternativa Melhor aprovada:/).waitFor();
   assert.equal(await publicPage.getByRole("button",{name:"Aprovar alternativa",exact:true}).count(),0);
   await publicPage.close();
+  const importPage=await context.newPage();await importPage.goto(page.url());
+  const importRow=importPage.locator("#budget-record-ORC-OPCOES-FIXTURE");
+  await importRow.getByRole("button",{name:"Conferir alternativas salvas",exact:true}).click();
+  await importRow.getByText("Versão liberada internamente",{exact:true}).waitFor();
+  await importRow.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
+  await importRow.getByRole("button",{name:"Criar ou consultar link das alternativas",exact:true}).click();
+  const importBtn=importRow.getByRole("button",{name:"Registrar alternativa aprovada no ERP",exact:true});await importBtn.waitFor();
+  assert.equal(await importBtn.isEnabled(),false);
+  await importRow.getByRole("checkbox",{name:/Confirmo a alternativa escolhida/}).check();
+  await importBtn.click();
+  await importRow.getByText(/Aceite importado. Atualize a lista/).waitFor();
+  await importPage.close();console.log("AUDIT_BUDGET_OPTION_IMPORT_REVIEW_PASS");
   await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
   await persisted.getByRole("button",{name:"Revogar liberação interna",exact:true}).click();
   await persisted.getByText("Liberação revogada",{exact:true}).waitFor();
