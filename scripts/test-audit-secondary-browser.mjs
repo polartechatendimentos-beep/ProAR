@@ -362,6 +362,28 @@ try{
   await page.getByRole("heading",{name:"Comissões do mês",exact:true}).waitFor();
   await page.getByText(/Sem evidência de recebimento, a comissão não é liberada/).waitFor();
   console.log("AUDIT_FINANCE_90_AND_COMMISSION_RULE_PASS");
+  const billingPanel=page.locator('details[aria-label="Fechamento financeiro das ordens de serviço"]');
+  await billingPanel.locator("summary").click();
+  const billingRow=billingPanel.getByRole("row").filter({hasText:"#OS-FISCAL-CONFIRMADA"});
+  await billingRow.getByRole("button",{name:"Conferir valor",exact:true}).click();
+  const review=billingPanel.getByRole("region",{name:"Conferir valor acordado da OS"});
+  await review.waitFor();
+  const register=review.getByRole("button",{name:"Registrar conta a receber",exact:true});
+  assert.equal(await register.isEnabled(),false);
+  const billingDay=new Date().toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
+  await review.getByLabel("Valor acordado (R$)",{exact:true}).fill("200,00");
+  await review.getByLabel("Competência da receita",{exact:true}).fill(billingDay);
+  await review.getByLabel("Vencimento do título",{exact:true}).fill(billingDay);
+  await review.getByLabel("Origem da conferência",{exact:true}).fill("Proposta fictícia confirmada");
+  assert.equal(await register.isEnabled(),false);
+  await review.getByRole("checkbox").check();
+  assert.equal(await register.isEnabled(),true);
+  await review.getByLabel("Valor acordado (R$)",{exact:true}).fill("201,00");
+  assert.equal(await register.isEnabled(),false);
+  await review.getByRole("button",{name:"Cancelar conferência",exact:true}).click();
+  assert.equal(await review.count(),0);
+  assert.ok(!mutations.includes("/api/operations"));
+  console.log("AUDIT_MANAGER_OS_BILLING_REVIEW_PASS");
 
   console.log("AUDIT_DASHBOARD_RECONCILIATION_PASS");
   await navigate("Configurações");

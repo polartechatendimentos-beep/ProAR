@@ -1,3 +1,4 @@
+import {managerBillingPermissions,validateManagerBilling} from "./manager-os-billing.ts";
 import {agendaEditHistory} from "./agenda-edit-history.ts";
 import {fieldBillingInput,fieldBillingAmount,fieldBillingScope,fieldPaymentMethods} from "./field-billing.ts";
 import {budgetVersion} from "./budget-link.ts";
@@ -159,7 +160,7 @@ function auditChanges(before: ErpRecord[], after: ErpRecord[], module: string, a
 }
 
 /** Validate a complete request against the persisted version, never trusting client totals or audit actors. */
-export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string): ErpState {
+export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string,validatedManagerBilling?:{id:string;competenceDate:string;dueDate:string}): ErpState {
   if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.customers) || !Array.isArray(incoming.serviceOrders) || !incoming.moduleRecords || typeof incoming.moduleRecords !== "object" || Array.isArray(incoming.moduleRecords)) throw new OperationError("A base enviada está incompleta.");
   const old: ErpState = previous || { customers: [], serviceOrders: [], moduleRecords: {} };
   const next: ErpState = structuredClone(incoming);
@@ -415,6 +416,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if(!same(priorBilling,order.fieldBilling)){
       if(!concluded||!order.fieldBilling)throw new OperationError("A conferência financeira só muda na conclusão ou em revisão autorizada.");
       if(priorConcluded||priorBilling)requireAction(actor,"aprovacoes.aprovar");
+      if(priorConcluded&&order.fieldBilling.mode==="confirmed"){requireAction(actor,"financeiro.visualizar");requireAction(actor,"financeiro.editar");}
       try{
         const reported=fieldBillingInput(order.fieldBilling.mode==="confirmed"?{mode:"confirmed",amount:order.fieldBilling.amount,method:order.fieldBilling.method}:{mode:order.fieldBilling.mode},order);
         if(reported.mode==="confirmed"){
@@ -432,7 +434,7 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     // A manager may resolve a pending field report by recording a different
     // explicit amount. Unchanged historic totals are never backfilled.
     if(concluded&&priorConcluded&&priorBilling?.mode==="review"&&order.fieldBilling?.mode==="review"&&explicit!==null&&explicit!==oldExplicit){
-      requireAction(actor,"aprovacoes.aprovar");
+      requireAction(actor,"aprovacoes.aprovar");requireAction(actor,"financeiro.visualizar");requireAction(actor,"financeiro.editar");
       const method=fieldPaymentMethods.includes(order.paymentMethod)?order.paymentMethod:"A definir";
       order.fieldBilling={mode:"confirmed",amount:explicit,method,recordedBy:actor.username,recordedAt:now};
     }
@@ -440,14 +442,15 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const direct=fieldBillingScope(order)==="direct";
     const priceConflict=fieldBillingAmount(order.total)!==null&&fieldBillingAmount(order.nfseValue)!==null&&fieldBillingAmount(order.total)!==fieldBillingAmount(order.nfseValue);
     const approvedValue=direct&&!waiting&&!priceConflict?explicit:null;
-    const confirmedNow=concluded&&(!priorConcluded||explicit!==oldExplicit||priorBilling?.mode==="review"&&order.fieldBilling?.mode==="confirmed");
+    const managerConfirmed=validatedManagerBilling?.id===order.id&&order.fieldBilling?.mode==="confirmed";
+    const confirmedNow=concluded&&(!priorConcluded||explicit!==oldExplicit||priorBilling?.mode==="review"&&order.fieldBilling?.mode==="confirmed"||managerConfirmed);
     const valueSource=order.fieldBilling?.mode==="confirmed"?"Valor acordado na OS":"Total da OS";
     // No catalog-derived or zero-value receivable. The price must be entered
     // explicitly, and only the transition or subsequent correction can post.
     if(confirmedNow&&approvedValue!==null){
       const titles=financial.filter(item=>item.serviceOrderId===order.id);
       if(!titles.length){
-        financial.push({id:`FIN-OS-${order.id}`,name:`Conta a receber • ${order.id}`,client:order.client,customerId:order.customerId,serviceOrderId:order.id,transactionType:"Receber",status:"Em aberto",value:approvedValue,date:new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(now)),createdAt:now,valueSyncSource:valueSource,...(order.fieldBilling?.mode==="confirmed"?{paymentMethodExpected:order.fieldBilling.method}:{})});
+        financial.push({id:`FIN-OS-${order.id}`,name:`Conta a receber • ${order.id}`,client:order.client,customerId:order.customerId,serviceOrderId:order.id,transactionType:"Receber",status:"Em aberto",value:approvedValue,date:new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(now)),createdAt:now,valueSyncSource:valueSource,...(managerConfirmed?{date:validatedManagerBilling!.dueDate,dueDate:validatedManagerBilling!.dueDate,competenceDate:validatedManagerBilling!.competenceDate}:{}),...(order.fieldBilling?.mode==="confirmed"?{paymentMethodExpected:order.fieldBilling.method}:{})});
       }else if(titles.length===1){
         const receivable=titles[0];
         if(receivable.transactionType==="Receber"&&String(receivable.id).startsWith("FIN-OS-")&&!list(receivable.settlementHistory).length&&cents(receivable.settledValue)===0&&!/cancelad|recebid/i.test(receivable.status||"")&&cents(receivable.value)!==cents(approvedValue)){
@@ -912,6 +915,8 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   if (!/^[a-zA-Z0-9_-]{8,100}$/.test(command.idempotencyKey || "")) throw new OperationError("Identificador idempotente inválido.");
   const fingerprint = JSON.stringify({ action: command.action, recordId: command.recordId, data: command.data });
   const isPdvSync=command.action==="pdv-sync-draft";
+  const isManagerBilling=command.action==="os-financial-review";
+  if(isManagerBilling)for(const permission of managerBillingPermissions)requireAction(actor,permission);
   if(isPdvSync){
     requireAction(actor,"comercial.editar");
     if(!pdvDraftIdValid(command.recordId)||command.recordId!==command.idempotencyKey)throw new OperationError("Identificador do rascunho inválido.");
@@ -920,10 +925,33 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   const existing = state._operations?.[command.idempotencyKey];
   if (existing) {
     if (existing.fingerprint !== fingerprint) throw new OperationError("Identificador já usado para outra operação.", 409);
+    if(isManagerBilling){
+      const titles=list(state.moduleRecords?.Financeiro).filter(r=>r.serviceOrderId===command.recordId);
+      const order=list(state.serviceOrders).find(r=>r.id===command.recordId);
+      if(titles.length!==1||titles[0].value!==command.data.amount||titles[0].customerId!==command.data.customerId||titles[0].status!=="Em aberto"||titles[0].competenceDate!==command.data.competenceDate||titles[0].dueDate!==command.data.dueDate||order?.fieldBilling?.mode!=="confirmed"||order?.total!==command.data.amount)throw new OperationError("A conferência anterior consta no histórico, mas o título mudou. Consulte o financeiro.",409);
+    }
     if(isPdvSync&&!list(state.moduleRecords?.Vendas).some(row=>row.id===command.recordId)){
       throw new OperationError("O envio existe na auditoria, mas o pedido não está no histórico atual. Preserve o rascunho e confira a venda com o responsável.",409,"PDV_DRAFT_RECONCILE");
     }
     return { state, replay: true };
+  }
+  if(isManagerBilling){
+    let review:ReturnType<typeof validateManagerBilling>;
+    try{review=validateManagerBilling(list(state.serviceOrders),list(state.customers),state.moduleRecords||{},String(command.recordId||""),command.data||{},brazilDay(new Date(now)));}
+    catch(error){throw new OperationError(error instanceof Error?error.message:"Conferência inválida.",409,"OS_BILLING_REVIEW_REQUIRED");}
+    const next=structuredClone(state),order=list(next.serviceOrders).find(o=>o.id===command.recordId)!;
+    Object.assign(order,{total:review.billing.amount,paymentMethod:review.billing.method,fieldBilling:review.billing,changeReason:"Conferência financeira do gestor: "+review.reason});
+    const prepared=prepareOperationalState(state,next,actor,now,undefined,{id:order.id,competenceDate:review.competenceDate,dueDate:review.dueDate});
+    const title=list(prepared.moduleRecords?.Financeiro).filter(r=>r.serviceOrderId===order.id);
+    if(title.length!==1||title[0].id!=="FIN-OS-"+order.id||title[0].value!==review.billing.amount||title[0].customerId!==review.candidate.customerId||title[0].status!=="Em aberto"||cents(title[0].settledValue)!==0||title[0].competenceDate!==review.competenceDate||title[0].dueDate!==review.dueDate)throw new OperationError("O lançamento não pôde ser confirmado de forma única.",409);
+    // Never use this targeted action as a mass repair of payments or stock.
+    if(!same(list(state.moduleRecords?.["Livro de estoque"]),list(prepared.moduleRecords?.["Livro de estoque"]))||list(prepared.moduleRecords?.["Razão financeiro"]).some(r=>!list(state.moduleRecords?.["Razão financeiro"]).some(old=>old.id===r.id)&&!(r.kind==="Abertura"&&cents(r.signedValue)===0)))throw new OperationError("Há movimentos antigos para conferir antes de registrar a OS.",409);
+    const beforeTitles=list(state.moduleRecords?.Financeiro);
+    const otherTitles=list(prepared.moduleRecords?.Financeiro).filter(r=>r.id!==title[0].id);
+    const monetary=(r:ErpRecord)=>[r.id,r.value,r.status,cents(r.settledValue),r.transactionType,r.serviceOrderId,r.competenceDate??r.date,r.dueDate??r.date];
+    if(!same(beforeTitles.map(monetary),otherTitles.map(monetary)))throw new OperationError("Há lançamentos financeiros antigos que precisam de conferência separada.",409);
+    prepared._operations[command.idempotencyKey]={fingerprint,createdAt:now,user:actor.username};
+    return {state:prepared,replay:false};
   }
   const next = structuredClone(state);
   const modules = next.moduleRecords ||= {};
