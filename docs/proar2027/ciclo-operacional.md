@@ -15,3 +15,10 @@ Escopo do gestor: lead → orçamento → OS → reserva/baixa → cobrança →
 | Marketing | origem do CRM, consentimento, histórico e jornadas | Preservar origem na venda/OS, revisar custo por canal com dados reais, CAC/retorno com métricas explícitas. Pesquisa pós-serviço e reativação só com regras de consentimento, envio e deduplicação. |
 
 Ordem incremental: (1) núcleo e agenda; (2) comercial e lead/OS; (3) cobrança/precificação; (4) reserva e baixa localizada; (5) recorrência; (6) comissão e produtividade; (7) marketing e motor único. Em cada pacote: testes de domínio e interface com dados simulados, homologação e autorização antes de publicação. O roteiro visual anterior (menu ERP, topo, descrição OS, semana de 7 dias e polimentos) permanece pendente como pacote separado.
+
+### Reserva localizada em OS (pacote seguinte)
+
+- Situação programada/atendimento: reivindicação por OS, produto e local; usa ficha técnica congelada, deduz consumo já lançado quando a OS é reaberta. Não grava nova movimentação, nem infere quantidade em serviço sem composição.
+- Local da retirada conforme o livro existente: veículo vinculado à OS ou estoque central padrão; sem evidência localizada, nova reserva não pode ser confirmada. Depósitos adicionais e materiais fornecidos pelo cliente dependem de composições/vínculos explícitos.
+- A transação autorizada recusa nova falta ou agravamento de falta em reservas ativas; cancelamento libera a reserva e conclusão contabiliza consumo pela trilha existente. Faltas históricas são exibidas, sem bloquear alterações não relacionadas ou reposição corretiva.
+- Consulta de estoque mostra saldo registrado, reserva e disponibilidade por localização e detalhamento OS, separando falta de evidência. Sem lançamento real nos testes.

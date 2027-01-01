@@ -25,6 +25,7 @@ import {contractReviewError} from "./public-contract-monitor.ts";
 import { validateProcurementData, priceComposition, qualificationReadiness, brazilDay } from "./procurement-readiness.ts";
 import { prepareOrderSignatures, safeSignatureImage } from "./service-order-signatures.ts";
 import { expandTechnicalSheet } from "./catalog-quantity-pricing.ts";
+import { projectOrderStockReservations, newReservationShortfall } from "./order-stock-reservations.ts";
 import {PDV_PRICE_PERMISSION,PdvDraftValidationError,PDV_REVIEW_STATUS,pdvDraftIdValid,pdvNeedsReview,validatePdvProposal,normalizePdvPriceOverrideReason} from "./pdv-offline.ts";
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-assign-module-variable */
 // Dynamic records retain the fields of the historical ERP snapshots.
@@ -830,6 +831,12 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     const consumption = canceled(sale)?[]:expandTechnicalSheet(items,definitions);
     reconcileConsumption(sale,"saleId",consumption,"Estoque central","");
   }
+  // The reservation is a derived claim from the revision-checked OS set, not a
+  // physical movement. Compare deficits so legacy shortages do not block unrelated edits.
+  const priorReservations=projectOrderStockReservations(list(old.serviceOrders),list(oldModules.Produtos),list(oldModules.Serviços),list(oldModules["Livro de estoque"]));
+  const nextReservations=projectOrderStockReservations(list(next.serviceOrders),products,list(modules.Serviços),stock);
+  const shortage=newReservationShortfall(priorReservations.rows,nextReservations.rows);
+  if(shortage)throw new OperationError(`Reserva de estoque indisponível para ${shortage.name} em ${shortage.type}${shortage.locationId?" • "+shortage.locationId:""}. Confira o saldo e as OS já programadas.`,409,"OS_STOCK_RESERVATION_CONFLICT");
   for (const product of products) {
     const balance = stock.filter(item => item.productId === product.id).reduce((sum, item) => sum + Math.round(Number(item.quantity) * 1000), 0) / 1000;
     if (!Number.isFinite(balance) || balance < -0.000001) throw new OperationError(`Estoque insuficiente: ${product.name}.`);

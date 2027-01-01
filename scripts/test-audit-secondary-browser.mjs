@@ -11,7 +11,8 @@ const activityCustomer={id:opaqueCustomerId,name:"CLIENTE DA AUDITORIA",status:"
 const auditRows=[{id:"AUD-FIXTURE",module:"Clientes",recordId:opaqueCustomerId,action:"Cliente atualizado",reason:`Registro vinculado ${opaqueCustomerId}; revisão ${unlinkedId}`,user:"audit-fixture-user",createdAt:"2026-12-28T12:00:00Z",changes:{customerId:{before:unlinkedId,after:opaqueCustomerId},date:{before:"2026-12-27",after:"2026-12-28"},phone:{before:"",after:"1721222806"}}}];
 const orders=[
  {id:"#OS-FISCAL-PENDENTE",client:customer.name,customerId:customer.id,service:"SERVIÇO FICTÍCIO",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:0,catalogItems:[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço"}]},
- {id:"#OS-FISCAL-CONFIRMADA",sourceBudgetId:"ORC-CONVERTIDO",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]}
+ {id:"#OS-FISCAL-CONFIRMADA",sourceBudgetId:"ORC-CONVERTIDO",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]},
+ {id:"#OS-RESERVA-FICTICIA",client:customer.name,customerId:customer.id,service:"RESERVA FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2027-01-12",time:"10:00",status:"Agendada",total:0,catalogItems:[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",quantity:4}]}
 ];
 const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M"}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]},{id:"ORC-CONVERTIDO",name:"Proposta convertida",client:customer.name,customerId:customer.id,status:"Convertido em OS",value:200,purchaseItems:[]},{id:"ORC-VENCIDO",name:"Proposta vencida",client:customer.name,customerId:customer.id,status:"Enviado",endDate:"2020-01-01",value:200,purchaseItems:[]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
@@ -163,6 +164,12 @@ try{
   await productRow.getByRole("button",{name:"Ver histórico",exact:true}).click();
   await page.getByText("Histórico filtrado: COBRE FICTÍCIO",{exact:true}).waitFor();
   assert.ok(await page.getByText("Saldo registrado por localização",{exact:true}).isVisible());
+  const reservation=stockSection.locator("details.stock-location-summary");
+  const reserveRow=reservation.getByRole("row").filter({hasText:"COBRE FICTÍCIO"});
+  assert.deepEqual((await reserveRow.getByRole("cell").allTextContents()).slice(1,4).map(v=>v.trim()),["12,5 M","4 M","8,5 M"]);
+  await reserveRow.getByText("1 OS",{exact:true}).click();
+  assert.ok(await reserveRow.getByText("#OS-RESERVA-FICTICIA • 4 M",{exact:true}).isVisible());
+  console.log("AUDIT_OS_STOCK_RESERVATION_PASS");
   assert.ok(await page.getByRole("row").filter({hasText:"COBRE FICTÍCIO"}).filter({hasText:"28/12/2026"}).getByText("28/12/2026",{exact:true}).isVisible());
   await stockTabs.getByRole("button",{name:"Ferramentas por veículo",exact:true}).click();
   await page.getByText("Cadastrar ferramenta no veículo",{exact:true}).waitFor();
