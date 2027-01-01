@@ -3132,7 +3132,7 @@ function Reports({ modules, customers, serviceOrders, company }: { modules: Reco
 }
 
 function FinancialModule({ billingDataStatus, customers, company, records, modules, serviceOrders = [], onOpen, onOperation, onIssueInvoice, onSaveCostRate, onSaveOrderCost,onSaveProjectCost }: { billingDataStatus?:"synced"|"offline"|"pending"; customers?: Customer[]; company:TenantCompany; records: ModuleRecord[]; modules: Record<string, ModuleRecord[]>; serviceOrders?: ServiceOrder[]; onOpen: (name: string) => void; onOperation: (command: OperationalCommand) => Promise<void>; onIssueInvoice: (record: ModuleRecord, invoiceNumber: string) => Promise<boolean>; onSaveCostRate?:(rate:CostRate)=>Promise<boolean>; onSaveOrderCost?:(entry:OrderCostEntry)=>Promise<boolean>;onSaveProjectCost?:(revision:ProjectCostRevision)=>Promise<boolean> }) {
-  return <OperationalFinance billingDataStatus={billingDataStatus} onSaveProjectCost={onSaveProjectCost} onSaveOrderCost={onSaveOrderCost} onSaveCostRate={onSaveCostRate} customers={customers?.map(row => ({ id: row.id, name: row.name, phone: row.phone, whatsapp: row.whatsapp }))} company={company} records={records} modules={modules} serviceOrders={serviceOrders as never} onOpen={onOpen} onOperation={onOperation} onIssueInvoice={(record, number) => onIssueInvoice(record as ModuleRecord, number)}/>;
+  return <OperationalFinance billingDataStatus={billingDataStatus} onSaveProjectCost={onSaveProjectCost} onSaveOrderCost={onSaveOrderCost} onSaveCostRate={onSaveCostRate} customers={customers?.map(row => ({ id: row.id, name: row.name, phone: row.phone, whatsapp: row.whatsapp }))} company={company} records={records} modules={modules} serviceOrders={serviceOrders as never} onOpen={onOpen} onOperation={command=>onOperation(command.action==="os-financial-review"?{...command,data:{...command.data,companyId:company.id}}:command)} onIssueInvoice={(record, number) => onIssueInvoice(record as ModuleRecord, number)}/>;
 }
 
 function SettingsModule({ companies, activeCompany, onCompaniesChange, onSelectCompany, isAdministrator }: { companies: TenantCompany[]; activeCompany: TenantCompany; onCompaniesChange: (companies: TenantCompany[], alreadyPersisted?: boolean) => void; onSelectCompany: (company: TenantCompany) => void; isAdministrator: boolean }) {
@@ -7106,6 +7106,12 @@ export default function Home() {
       const rows=result.state.moduleRecords?.Financeiro as ModuleRecord[]|undefined;
       const title=rows?.find(row=>row.id===command.recordId);
       if(result.saved!==true||!title||!Array.isArray(title.settlementHistory)||!title.settlementHistory.some(row=>row.id===`OP-${command.idempotencyKey}`))throw new Error("O banco ainda não confirmou esta baixa. Confira o título antes de repetir.");
+    }
+    if(command.action==="os-financial-review"){
+      const orders=result.state.serviceOrders as ServiceOrder[]|undefined;
+      const titles=(result.state.moduleRecords?.Financeiro as (ModuleRecord&{competenceDate?:string;dueDate?:string})[]|undefined)?.filter(row=>row.serviceOrderId===command.recordId);
+      const order=orders?.find(row=>row.id===command.recordId);
+      if(result.saved!==true||!order||order.total!==command.data.amount||titles?.length!==1||titles[0].value!==command.data.amount||titles[0].customerId!==command.data.customerId||titles[0].status!=="Em aberto"||titles[0].competenceDate!==command.data.competenceDate||titles[0].dueDate!==command.data.dueDate)throw new Error("O banco ainda não confirmou o título. Confira antes de repetir.");
     }
     operationalRetryRef.current = null;
     const confirmedCustomers = result.state.customers ?? customerRecords;

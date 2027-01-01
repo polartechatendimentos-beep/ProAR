@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSaveTiming } from "../../../lib/save-timing";
 import { readSession } from "../../../lib/proar-auth";
-import { hasPermission, type Permission } from "../../../lib/permissions";
+import { hasPermission, sessionCompany, type Permission } from "../../../lib/permissions";
 import { resolveTenantDb, tenantHeaders } from "../../../lib/tenant-rest";
 import { databaseFetch, commitNeonOperationalState, PRIMARY_DATABASE_URL } from "../../../lib/supabase-rest";
 import { applyOperationalCommand, independentOperationalRows, OperationError, type ErpState, type OperationalCommand } from "../../../lib/operational-ledger";
@@ -28,12 +28,14 @@ export async function POST(request: NextRequest) {
     if(contentLength>262144)return respond({error:"Operação muito grande. Divida a alteração em etapas menores."},{status:413});
     const command = await request.json() as OperationalCommand;
     const categoryByAction: Record<string, string> = {
-      settle: "financial", reverse: "financial", cancel: "financial", dates: "financial",
+      "os-financial-review":"financial", settle: "financial", reverse: "financial", cancel: "financial", dates: "financial",
       receive: "purchases", account: "accounts", stock: "inventory", "stock-transfer": "inventory",
       reconcile: "reconciliation", "approval-decide": "approvals", "pdv-sync-draft":"sales",
     };
     timing.setCategory(categoryByAction[command.action] || "other");
     guardOperationalCommand(inferRuleContext(command as unknown as Record<string,unknown>));
+    const managerBilling=command.action==="os-financial-review";
+    if(managerBilling){const scope=sessionCompany(session,command.data?.companyId);if(!scope.ok||!command.data?.companyId||!(session.role==="Administrador"||session.permissions.includes("*")))return respond({error:"A empresa ou a permissão gerencial não corresponde à sessão atual."},{status:403});}
     const primaryId=process.env.PROAR_PRIMARY_COMPANY_ID||"polartech-principal";
     const pdv=command.action==="pdv-sync-draft";
     const pdvReceipt=command.action==="settle"&&command.data?.pdvSaleId!==undefined;
@@ -58,7 +60,7 @@ export async function POST(request: NextRequest) {
       if (!response.ok) throw new Error("Falha ao ler a base");
       const rows = await response.json() as { payload: ErpState }[];
       const state = rows[0]?.payload;
-      if(pdvScoped&&state?._companyId&&state._companyId!==company)return respond({error:"Registro de outra empresa."},{status:403});
+      if((pdvScoped||managerBilling)&&state?._companyId&&state._companyId!==company)return respond({error:"Registro de outra empresa."},{status:403});
       if (!state) return respond({ error: "Carregue a base da empresa antes de operar." }, { status: 409 });
       beginPhase("domain_validation");
       const result = applyOperationalCommand(state, command, actor);
