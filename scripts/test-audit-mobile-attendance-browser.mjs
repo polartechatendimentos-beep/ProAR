@@ -188,6 +188,26 @@ try{
   assert.equal(await page.getByRole("button",{name:/#OS-TESTE-3/}).count(),0);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert.equal(overflow,false);
   console.log("AUDIT_MOBILE_UNIT_HISTORY_PASS");
+  // Synthetic complete technical record: review billing without transmitting
+  // a real closure, settlement or fiscal document.
+  const fieldBefore={...orders[0]},canEditBefore=mobile.user.canEdit;
+  Object.assign(orders[0],{checkInAt:new Date().toISOString(),status:"Em andamento",diagnosis:"Diagnóstico fictício",executedService:"Serviço realizado fictício",evidence:{before:true,after:true,equipmentLabel:true,signature:true},photoCounts:{before:1,after:1,equipmentLabel:1},billing:{scope:"direct",registeredAmount:700,reviewPending:false}});
+  mobile.user.canEdit=true;
+  await page.goto(base+"/mobile");
+  await page.getByRole("navigation",{name:"Navegação ProAR Mobile"}).getByRole("button",{name:"Agenda",exact:true}).click();
+  await page.getByRole("button",{name:/#OS-TESTE-1/}).first().click();
+  await page.getByRole("button",{name:"Preparar check-out",exact:true}).click();
+  const fieldReview=page.getByRole("region",{name:"Revisar conclusão",exact:true});
+  await fieldReview.waitFor();
+  const fieldBillingSelect=fieldReview.getByRole("combobox",{name:"Conferência do valor",exact:true});assert.equal(await fieldBillingSelect.inputValue(),"review");
+  await fieldBillingSelect.selectOption("confirmed");
+  await fieldReview.getByRole("textbox",{name:"Valor acordado (R$)",exact:true}).fill("700,00");
+  await fieldReview.getByRole("combobox",{name:"Forma prevista de pagamento",exact:true}).selectOption("Pix");
+  assert.ok(await fieldReview.getByText("Informe apenas valor acordado com o cliente. Nenhum recebimento será confirmado nem nota emitida neste passo.",{exact:true}).isVisible());
+  await fieldBillingSelect.selectOption("review");
+  await fieldReview.getByRole("button",{name:"Voltar para editar",exact:true}).click();
+  Object.assign(orders[0],fieldBefore);delete orders[0].billing;delete orders[0].photoCounts;mobile.user.canEdit=canEditBefore;
+  console.log("AUDIT_FIELD_BILLING_REVIEW_PASS");
   await page.setViewportSize({width:1366,height:900});
   await page.goto(base+"/atendimento");
   await page.getByText("Supervisor técnico",{exact:true}).waitFor({state:"visible"});

@@ -70,3 +70,14 @@ test('selfies are encrypted per tenant and altered ciphertext cannot be decoded'
   assert.throws(()=>decryptWorkSelfie(encrypted.cipher,'test-only-secret','tenant-b'));
   assert.throws(()=>encryptWorkSelfie('data:image/svg+xml;base64,aGVsbG8=','test-only-secret','tenant-a'));
 });
+
+test("conclusão registra condição financeira sem confirmar pagamento nem expor preço privado",()=>{
+ const image="data:image/png;base64,aGVsbG8=";const order={id:"OS-1",tech:"tecnico",status:"Em andamento",service:"Manutenção",fieldVersion:0,equipmentIds:["EQ-1"],checkInAt:now,diagnosis:"Inspecionado",executedService:"Realizado",photos:{before:[image],after:[image],Etiqueta:[image]},customerSignature:image};
+ const session={username:"tecnico",role:"Técnico"};const checklist=Object.fromEntries(mobileChecklist(order.service).map(item=>[item.key,true]));
+ const cmd={requestId:"billing-test",action:"finish",orderId:order.id,expectedVersion:0,checklist,billing:{mode:"confirmed",amount:700,method:"Pix"}};
+ const done=applyFieldOrder(order,cmd,session,now);assert.equal(done.total,700);assert.equal(done.fieldBilling.mode,"confirmed");assert.equal(done.fieldBilling.recordedBy,"tecnico");assert.equal(done.paymentMethod,"Pix");assert.equal(done.settledValue,undefined);
+ assert.throws(()=>applyFieldOrder({...order,total:750},cmd,session,now),/Valor diferente/);
+ const reviewed=applyFieldOrder({...order,total:750},{...cmd,billing:{mode:"review"}},session,now);assert.equal(reviewed.fieldBilling.mode,"review");assert.equal(reviewed.total,750);
+ assert.throws(()=>applyFieldOrder({...order,certameId:"CT-1"},cmd,session,now),/contrato/);
+ assert.throws(()=>applyFieldOrder(order,{...cmd,action:"save"},session,now),/apenas na conclusão/);
+});

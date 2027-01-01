@@ -1,4 +1,5 @@
 import {agendaEditHistory} from "./agenda-edit-history.ts";
+import {fieldBillingInput,fieldBillingAmount,fieldBillingScope,fieldPaymentMethods} from "./field-billing.ts";
 import {budgetVersion} from "./budget-link.ts";
 import {isQuoteApproved} from "./operational-follow-through.ts";
 import { closedThrough, isLockedDate, lockedFinancialChange, LOCK_MODULE } from "./financial-lock.ts";
@@ -409,48 +410,57 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       if (!order.rescheduleHistory.length) delete order.rescheduleHistory;
       if (!order.rescheduleCount) delete order.rescheduleCount;
     } else delete order.agendaEditHistory;
-    if (/conclu[ií]da/i.test(order.status || "") && !/conclu[ií]da/i.test(before?.status || "") && order.noCharge !== true && !order.certameId && !financial.some(item => item.serviceOrderId === order.id)) {
-      financial.push({ id: `FIN-OS-${order.id}`, name: `Conta a receber • ${order.id}`, client: order.client, serviceOrderId: order.id, transactionType: "Receber", status: "Em aberto", value: Number(order.total || order.nfseValue || 0), date: now.slice(0, 10), createdAt: now });
+    const concluded=/conclu[ií]da/i.test(order.status||""),priorConcluded=/conclu[ií]da/i.test(before?.status||"");
+    const priorBilling=before?.fieldBilling;
+    if(!same(priorBilling,order.fieldBilling)){
+      if(!concluded||!order.fieldBilling)throw new OperationError("A conferência financeira só muda na conclusão ou em revisão autorizada.");
+      if(priorConcluded||priorBilling)requireAction(actor,"aprovacoes.aprovar");
+      try{
+        const reported=fieldBillingInput(order.fieldBilling.mode==="confirmed"?{mode:"confirmed",amount:order.fieldBilling.amount,method:order.fieldBilling.method}:{mode:order.fieldBilling.mode},order);
+        if(reported.mode==="confirmed"){
+          if(fieldBillingAmount(order.total)!==reported.amount)throw Error("O valor confirmado difere do total da OS.");
+          const priorAmount=fieldBillingAmount(before?.total);
+          if(priorAmount!==null&&priorAmount!==reported.amount)requireAction(actor,"aprovacoes.aprovar");
+          order.paymentMethod=reported.method;
+        }
+        order.fieldBilling={...reported,recordedBy:actor.username,recordedAt:now};
+      }catch(error){if(error instanceof OperationError)throw error;throw new OperationError(error instanceof Error?error.message:"Conferência financeira inválida.");}
     }
-    // OS concluída antes de os serviços serem lançados gera título de R$ 0,00.
-    // Enquanto o título não tiver baixa nem estiver cancelado, o valor acompanha o total da OS,
-    // e a preparação fiscal nasce quando o total deixa de ser zero.
-    // OS concluída pelo celular pode chegar com os serviços do catálogo e sem total gravado:
-    // nesse caso o valor vem do preço de cadastro de cada item (quantidade 1 quando ausente),
-    // marcado como "Catálogo — conferir" para revisão antes da nota.
-    const catalogValue = (row: ErpRecord | undefined) => {
-      const items = list(row?.catalogItems);
-      if (!items.length) return 0;
-      let totalCents = 0;
-      for (const item of items) {
-        const source = list(item.kind === "Produto" ? modules.Produtos : modules["Serviços"]).find(entry => entry.id === item.id) || list(modules["Serviços"]).concat(list(modules.Produtos)).find(entry => entry.id === item.id);
-        const unit = Number(item.price) > 0 ? Number(item.price) : Number(source?.value ?? source?.price ?? 0); // preço 0 = item incluído em campo sem valor aprovado
-        const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
-        if (!(unit > 0)) return 0; // sem preço confiável para algum item: não estima
-        totalCents += Math.round(unit * 100 * quantity);
-      }
-      return cash(totalCents);
-    };
-    const explicitValue = Number(order.total || order.nfseValue || 0);
-    const orderValue = explicitValue > 0 ? explicitValue : catalogValue(order);
-    const valueSource = explicitValue > 0 ? "Total da OS" : "Catálogo — conferir";
-    const previousExplicit = Number(before?.total || before?.nfseValue || 0);
-    const previousOrderValue = previousExplicit > 0 ? previousExplicit : catalogValue(before);
-    const concluded = /conclu[ií]da/i.test(order.status || "");
-    let receivableFilled = false;
-    if (concluded && order.noCharge!==true && orderValue > 0) {
-      const receivable = financial.find(item => item.serviceOrderId === order.id && item.transactionType === "Receber" && String(item.id).startsWith("FIN-OS-"));
-      if (receivable && !list(receivable.settlementHistory).length && !/cancelad/i.test(receivable.status || "") && cents(receivable.value) !== cents(orderValue)) {
-        receivableFilled = cents(receivable.value) === 0;
-        receivable.value = orderValue;
-        receivable.valueSyncedAt = now;
-        receivable.valueSyncSource = valueSource;
-      }
+    const oldExplicit=fieldBillingAmount(before?.total)||fieldBillingAmount(before?.nfseValue);
+    const explicit=fieldBillingAmount(order.total)||fieldBillingAmount(order.nfseValue);
+    if(concluded&&order.fieldBilling?.mode==="confirmed"&&explicit!==order.fieldBilling.amount)throw new OperationError("O valor acordado mudou. Confirme a nova condição financeira com o gestor.",409,"OS_BILLING_REVIEW_REQUIRED");
+    // A manager may resolve a pending field report by recording a different
+    // explicit amount. Unchanged historic totals are never backfilled.
+    if(concluded&&priorConcluded&&priorBilling?.mode==="review"&&order.fieldBilling?.mode==="review"&&explicit!==null&&explicit!==oldExplicit){
+      requireAction(actor,"aprovacoes.aprovar");
+      const method=fieldPaymentMethods.includes(order.paymentMethod)?order.paymentMethod:"A definir";
+      order.fieldBilling={mode:"confirmed",amount:explicit,method,recordedBy:actor.username,recordedAt:now};
     }
-    const valueArrived = concluded && /conclu[ií]da/i.test(before?.status || "") && ((previousOrderValue <= 0 && orderValue > 0) || receivableFilled);
-    if ((concluded && !/conclu[ií]da/i.test(before?.status || "")) || valueArrived) {
-      const fiscalQueue = modules["Central Fiscal"] ||= [];
-      if (order.noCharge!==true && orderValue > 0 && !fiscalQueue.some(item=>item.serviceOrderId===order.id)) fiscalQueue.push({ id:`FISC-OS-${order.id}`, name:`Preparar documento fiscal • ${order.id}`, client:order.client, serviceOrderId:order.id, status:"Pendente", category:"NFS-e", value:orderValue, valueSource, createdAt:now, automation:"OS concluída → preparar fiscal" });
+    const waiting=order.fieldBilling?.mode==="review";
+    const direct=fieldBillingScope(order)==="direct";
+    const priceConflict=fieldBillingAmount(order.total)!==null&&fieldBillingAmount(order.nfseValue)!==null&&fieldBillingAmount(order.total)!==fieldBillingAmount(order.nfseValue);
+    const approvedValue=direct&&!waiting&&!priceConflict?explicit:null;
+    const confirmedNow=concluded&&(!priorConcluded||explicit!==oldExplicit||priorBilling?.mode==="review"&&order.fieldBilling?.mode==="confirmed");
+    const valueSource=order.fieldBilling?.mode==="confirmed"?"Valor acordado na OS":"Total da OS";
+    // No catalog-derived or zero-value receivable. The price must be entered
+    // explicitly, and only the transition or subsequent correction can post.
+    if(confirmedNow&&approvedValue!==null){
+      const titles=financial.filter(item=>item.serviceOrderId===order.id);
+      if(!titles.length){
+        financial.push({id:`FIN-OS-${order.id}`,name:`Conta a receber • ${order.id}`,client:order.client,customerId:order.customerId,serviceOrderId:order.id,transactionType:"Receber",status:"Em aberto",value:approvedValue,date:new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(now)),createdAt:now,valueSyncSource:valueSource,...(order.fieldBilling?.mode==="confirmed"?{paymentMethodExpected:order.fieldBilling.method}:{})});
+      }else if(titles.length===1){
+        const receivable=titles[0];
+        if(receivable.transactionType==="Receber"&&String(receivable.id).startsWith("FIN-OS-")&&!list(receivable.settlementHistory).length&&cents(receivable.settledValue)===0&&!/cancelad|recebid/i.test(receivable.status||"")&&cents(receivable.value)!==cents(approvedValue)){
+          receivable.value=approvedValue;receivable.valueSyncedAt=now;receivable.valueSyncSource=valueSource;
+        }
+      }
+      const linked=financial.filter(item=>item.serviceOrderId===order.id&&item.transactionType==="Receber"&&!/cancelad/i.test(item.status||""));
+      const reconciled=linked.length===1&&cents(linked[0].value)===cents(approvedValue);
+      const fiscalQueue=modules["Central Fiscal"] ||= [];
+      const existingDocument=Boolean(order.nfseNumber||order.nfseVerificationCode||/autorizad|emitid|transmitind|processand/i.test(String(order.nfseStatus||""))||[...list(modules["Documentos Fiscais"]),...list(modules["Notas Fiscais"])].some(item=>item.serviceOrderId===order.id));
+      if(reconciled&&!existingDocument&&!fiscalQueue.some(item=>item.serviceOrderId===order.id))fiscalQueue.push({id:`FISC-OS-${order.id}`,name:`Preparar documento fiscal • ${order.id}`,client:order.client,serviceOrderId:order.id,status:"Pendente",category:"NFS-e",value:approvedValue,valueSource,createdAt:now,automation:"OS concluída → preparar fiscal"});
+    }
+    if(concluded&&!priorConcluded){
       const reminders = modules.Lembretes ||= [];
       const reminderDate = String(order.reminderDate || order.nextMaintenanceDate || "").slice(0,10);
       if (reminderDate && !reminders.some(item=>item.serviceOrderId===order.id && item.date===reminderDate)) reminders.push({ id:`REM-OS-${order.id}-${reminderDate}`, name:`Retorno preventivo • ${order.client}`, client:order.client, serviceOrderId:order.id, status:"Pendente", date:reminderDate, description:order.reminderMessage || "Entrar em contato para manutenção preventiva / pós-venda.", createdAt:now, automation:"OS concluída → lembrete futuro" });

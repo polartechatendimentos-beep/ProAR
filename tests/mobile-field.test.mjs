@@ -17,6 +17,7 @@ test("field technician only sees assigned OS and not unrelated tenants or users"
   assert.ok(!JSON.stringify(orders).includes("private-id"));
   assert.ok(!JSON.stringify(orders).includes("sigilo"));
   assert.ok(!JSON.stringify(orders).includes("900"));
+  assert.equal(orders[0].billing.registeredAmount,null);
   assert.ok(!JSON.stringify(orders).includes("passwordHash"));
   assert.ok(!JSON.stringify(orders).includes("must never leak"));
 });
@@ -26,8 +27,9 @@ test("manager can see all OS but only allowlisted fields", () => {
   assert.equal(canSeeAllMobileOrders(technician), false);
   const orders = mobileFieldOrders(records, manager);
   assert.equal(orders.length, 4);
+  assert.equal(orders[0].billing.registeredAmount,900);
   assert.deepEqual(Object.keys(orders[0]).sort(), [
-    "address","appliedMaterials","appliedServices","attendancePaused","checkInAt","client","date","delay","diagnosis","equipmentIds","equipmentLabelAbsent","equipmentLabelAbsentReason","estimatedDurationMinutes","events","evidence","executedService","fieldExceptions","fieldVersion","id","measurements","mobileChecklist","observations","photoCounts","requests","service","status","tech","technicianAssigned","time","unit","warranty",
+    "address","appliedMaterials","appliedServices","attendancePaused","billing","checkInAt","client","date","delay","diagnosis","equipmentIds","equipmentLabelAbsent","equipmentLabelAbsentReason","estimatedDurationMinutes","events","evidence","executedService","fieldExceptions","fieldVersion","id","measurements","mobileChecklist","observations","photoCounts","requests","service","status","tech","technicianAssigned","time","unit","warranty",
   ]);
 });
 

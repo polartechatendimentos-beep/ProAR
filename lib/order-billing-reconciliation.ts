@@ -42,7 +42,8 @@ export function orderBillingReconciliation(orders:Row[],modules:Record<string,Ro
   const previousFiscal=candidates.some(r=>fiscalReview(r.status)||Boolean(r.id&&!confirmed(r.status)&&!fiscalInProgress(r.status)))||/^faturad[ao]$/.test(norm(order.status))&&!documented;
   const fiscalConflict=authorized.length>0&&(!documented||previousFiscal||processing);
   const explicit=positive(order.total),nfse=positive(order.nfseValue);
-  const expected=explicit??nfse;
+  const fieldReview=Boolean(order.fieldBilling&&typeof order.fieldBilling==="object"&&(order.fieldBilling as Row).mode==="review");
+  const expected=fieldReview?null:explicit??nfse;
   const priceConflict=explicit!==null&&nfse!==null&&explicit!==nfse;
   const valueMissing=expected===null||priceConflict;
   const reasons:string[]=[];
@@ -62,7 +63,7 @@ export function orderBillingReconciliation(orders:Row[],modules:Record<string,Ro
    state=reasons.length?"review":"contract";
    if(!reasons.length)reasons.push(matches.length?"Conferir execução e etapa do empenho no módulo Licitações.":"Conferir saldo e vínculo do empenho no módulo Licitações.");
   }else{
-   if(valueMissing)reasons.push(priceConflict?"Total da OS diverge do valor fiscal registrado.":"Valor aprovado não informado na OS.");
+   if(valueMissing)reasons.push(fieldReview?"Equipe de campo encaminhou o valor para conferência financeira.":priceConflict?"Total da OS diverge do valor fiscal registrado.":"Valor aprovado não informado na OS.");
    if(!finValid)reasons.push("Título financeiro inválido, duplicado ou com tipo divergente.");
    if(finValid&&!exactInstallments(receivables))reasons.push("Mais de um título direto sem parcelas identificadas; confira a origem.");
    if(finValue!==null&&receivables.length&&expected!==null&&finValue!==expected)reasons.push("Valor dos títulos difere do valor informado na OS.");

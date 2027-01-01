@@ -19,7 +19,7 @@ const sortedIds=(values:string[]|undefined)=>[...new Set(values||[])].sort();
 /** Opening an existing OS is a read, not an edit. Keep every explicit new attachment
  * and pending idempotent operation, and compare editable fields including removals. */
 export function hasFieldDraftChanges(draft:OrderDraft,order:MobileFieldOrder) {
-  return Boolean(draft.pendingSubmission||draft.before||draft.after||draft.signature||draft.signerName||
+  return Boolean(draft.billingDraft?.mode==="confirmed"||draft.pendingSubmission||draft.before||draft.after||draft.signature||draft.signerName||
     draft.beforePhotos?.length||draft.afterPhotos?.length||draft.equipmentLabelPhotos?.length||
     draft.report!==(order.executedService||"")||draft.diagnosis!==(order.diagnosis||"")||
     (draft.observations||"")!==(order.observations||"")||

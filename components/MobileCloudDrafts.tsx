@@ -41,7 +41,7 @@ export function MobileCloudDrafts({scope,drafts,orderIds,canEdit,online,onResume
   const local=await loadOrderDraft(scope,copy.orderId);
   if(local?.pendingSubmission)throw new Error("Existe um envio pendente neste aparelho. Revise a confirmação antes de recuperar outra cópia.");
   if(!window.confirm("Recuperar o texto de "+copy.orderId+" salvo em "+fieldDateTime(copy.savedAt)+"? O texto local será substituído para revisão. Fotos locais serão preservadas."))return;
-  const value:OrderDraft={...body.draft,before:local?.before||"",after:local?.after||"",signature:local?.signature||"",signerName:local?.signerName||"",beforePhotos:local?.beforePhotos||[],afterPhotos:local?.afterPhotos||[],equipmentLabelPhotos:local?.equipmentLabelPhotos||[],equipmentLabelAbsent:local?.equipmentLabelAbsent??body.draft.equipmentLabelAbsent,equipmentLabelAbsentReason:local?.equipmentLabelAbsentReason??body.draft.equipmentLabelAbsentReason};
+  const value:OrderDraft={...body.draft,billingDraft:local?.billingDraft,before:local?.before||"",after:local?.after||"",signature:local?.signature||"",signerName:local?.signerName||"",beforePhotos:local?.beforePhotos||[],afterPhotos:local?.afterPhotos||[],equipmentLabelPhotos:local?.equipmentLabelPhotos||[],equipmentLabelAbsent:local?.equipmentLabelAbsent??body.draft.equipmentLabelAbsent,equipmentLabelAbsentReason:local?.equipmentLabelAbsentReason??body.draft.equipmentLabelAbsentReason};
   await saveOrderDraft(scope,copy.orderId,value);onRefresh();onResume(value);
  }
  return <details className={styles.journeyPanel}><summary>Cópias de texto em nuvem • recuperar em outro aparelho</summary>
