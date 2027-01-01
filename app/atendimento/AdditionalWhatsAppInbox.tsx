@@ -40,9 +40,11 @@ import {InboxQueueTitle,InboxQueueSearch,InboxQuickFilters,InboxAttendedFilter,I
 import {chatOperationalStep,operationalStepCounts,type OperationalStepFilter} from "../../lib/chatdesk-operational-next-step";
 import type {MultiWhatsAppRow} from "@/lib/whatsapp-multi-inbox";
 
+import {attendanceAvatar,attendancePreviewText} from "./attendance-visual";
+
 const channels=["2","3","4"] as const;
-const contactInitials=(name:string)=>name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]?.toUpperCase()).join("")||"?";
-const previewMessage=(message?:ChatConversation["messages"][number])=>message?.mediaKind?`${message.mediaKind.slice(0,1).toUpperCase()+message.mediaKind.slice(1)}${message.mediaFileName?" · "+message.mediaFileName:""}`:message?.text==="Mensagem sem texto. Consulte o anexo no WhatsApp."?"Anexo no WhatsApp · tipo não identificado":message?.text||"Sem mensagens";
+const contactInitials=(name:string)=>attendanceAvatar(name,name).initials;
+const previewMessage=(message?:ChatConversation["messages"][number])=>message?.mediaKind?`${message.mediaKind.slice(0,1).toUpperCase()+message.mediaKind.slice(1)}${message.mediaFileName?" · "+message.mediaFileName:""}`:message?.text==="Mensagem sem texto. Consulte o anexo no WhatsApp."?"Anexo no WhatsApp · tipo não identificado":attendancePreviewText(message)||"Sem mensagens";
 const dayKey=(value:string)=>{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"}):"";};
 const shortTime=(value:string)=>{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";};
 type Connection={review?:{count:number;partial:boolean}|null;accountNumber?:string;configured:boolean;state:"open"|"connecting"|"close";exists?:boolean;qr?:string};

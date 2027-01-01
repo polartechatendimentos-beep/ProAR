@@ -18,7 +18,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false, preferredExtraFixture=false;
+ let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false, preferredExtraFixture=false, previewFixture=false;
  const readOnlyMutations=[], connectionLearningMutations=[];
  const checkedAt=new Date().toISOString(), primaryInbound=new Date(Date.now()-60000).toISOString(), secondaryInbound=new Date(Date.now()-3600000).toISOString();
  const operationalPreviews=[];
@@ -33,8 +33,11 @@ try{
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  const shortcutWrites=[],shortcutCreated=new Set();
  let extraCrmStage="qualified";const extraCrmWrites=[];const extraCrmKey="a".repeat(64);
- const primaryProjected=()=>primaryAttended?{...principalChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:principalChat;
- const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,followUpTask:extraTask,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:{...fixtureChat,followUpTask:extraTask};return extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row;};
+ const previewBody="Mensagem útil sem repetir o operador";
+ const previewSignature="*Operador Fictício - Polartech ❄️:*";
+ const previewProjected=row=>previewFixture?{...row,name:"❄️ ANDRÉA",messages:[...row.messages,{id:"preview-signed",direction:"out",text:previewSignature+"\n"+previewBody,at:new Date().toISOString(),actor:"operador.ficticio",status:"accepted",origin:row.messages[0].origin}]}:row;
+ const primaryProjected=()=>previewProjected(primaryAttended?{...principalChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:principalChat);
+ const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,followUpTask:extraTask,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:{...fixtureChat,followUpTask:extraTask};return previewProjected(extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row);};
  const syntheticQueue=(first)=>[first,...Array.from({length:49},(_,i)=>({...first,phone:"551188888"+String(i).padStart(4,"0"),name:"CLIENTE FICTÍCIO FILA "+String(i+2).padStart(2,"0"),updatedAt:new Date(Date.parse(checkedAt)-(i+1)*60000).toISOString(),messages:first.messages.map(m=>({...m,id:m.id+"-"+i}))}))];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -1132,6 +1135,31 @@ try{
   extraNewInbound=true;preferredExtraFixture=true;await page.goto(base+"/atendimento");await page.getByRole("region",{name:"WhatsApp 2",exact:true}).getByRole("button",{name:"Ações de atendimento: CLIENTE FICTÍCIO",exact:true}).waitFor();
   assert.equal(await page.getByRole("region",{name:"WhatsApp 2",exact:true}).getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true}).isVisible(),false);
   extraNewInbound=false;fixtureAttended=false;primaryAttended=false;preferredExtraFixture=false;await page.setViewportSize({width:1366,height:900});await page.goto(base+"/atendimento");await page.getByRole("complementary",{name:"Caixa de entrada",exact:true}).waitFor();
+  // Both physical account queues show useful text, not the automatic operator header.
+  previewFixture=true;largeQueue=false;
+  for(const additional of [false,true]){
+    preferredExtraFixture=additional;
+    await page.setViewportSize({width:390,height:844});await page.goto(base+"/atendimento");
+    const scope=page.getByRole("complementary",{name:additional?"Caixa de entrada do WhatsApp 2":"Caixa de entrada",exact:true});
+    const row=scope.getByRole("button").filter({hasText:"ANDRÉA"}).filter({hasText:previewBody}).first();
+    await row.waitFor();
+    for(const [width,height] of [[320,640],[390,844],[430,932]]){
+      await page.setViewportSize({width,height});
+      assert.ok(await row.isVisible());
+      assert.equal(await row.locator("[class*=contactAvatar]").innerText(),"A");
+      assert.ok(!(await row.innerText()).includes("Polartech ❄️"));
+      assert.ok(await row.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+      await row.click();
+      const history=additional?page.getByRole("region",{name:"WhatsApp 2",exact:true}).getByRole("log"):page.getByLabel("Histórico da conversa",{exact:true});
+      await history.waitFor();
+      await history.getByText(/Operador Fictício - Polartech/).waitFor();
+      await page.getByRole("button",{name:"Voltar à lista",exact:true}).click();
+    }
+  }
+  previewFixture=false;preferredExtraFixture=false;largeQueue=true;
+  await page.setViewportSize({width:1366,height:900});await page.goto(base+"/atendimento");
+  await page.getByRole("complementary",{name:"Caixa de entrada",exact:true}).waitFor();
+  console.log("AUDIT_QUEUE_PREVIEW_UNICODE_PASS");
   console.log("AUDIT_MOBILE_COMPACT_QUEUE_AND_THREAD_PASS");console.log("AUDIT_DIRECT_COMPLETE_REOPEN_PASS");console.log("AUDIT_SAFE_QUEUE_MENU_AND_DRAWER_PASS");
 
   const adminMenu=page.locator('summary[aria-label="Administração"]');
