@@ -12,6 +12,9 @@ import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-c
 import {sellerCommercialReport} from "@/lib/seller-commercial-report";
 import {agendaToday,validAgendaDate} from "@/lib/agenda-calendar";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
+import {additionalCrmReview} from "@/lib/chatdesk-crm-channel-review";
+import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
+import {additionalChannel,additionalWhatsAppChannels} from "@/lib/whatsapp-channel-identity";
 import {scanCrmPipeline} from "@/lib/chatdesk-crm-pipeline-summary";
 export const runtime="nodejs";
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -55,6 +58,23 @@ export async function GET(request:NextRequest){
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
    return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
+  }
+  if(request.nextUrl.searchParams.get("report")==="additional"){
+   if(!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar"))return reply({error:"Sem permissão para consultar clientes e OS."},403);
+   const params=request.nextUrl.searchParams,selected=params.get("channel"),account=params.get("account"),offset=Number(params.get("offset")||0);
+   if(!selected||!["2","3","4"].includes(selected)||!account||!/^[1-9]\d{9,14}$/.test(account)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return reply({error:"Número ou página inválida."},400);
+   const channel=additionalChannel(selected);
+   await assertActiveWhatsAppCompany(access.companyId);
+   const principal=(await evolutionConnection(access.companyId))?.config;
+   const origins=await Promise.all((["principal",...additionalWhatsAppChannels] as const).map(async id=>{
+    const config=id==="principal"?principal:extraEvolutionConfig(access.companyId,id);
+    return config?verifiedWhatsAppOrigin(config,id):null;
+   }));
+   const origin=origins.find(o=>o?.channel===channel);
+   if(!origin||origin.accountNumber!==account||origins.filter(o=>o?.accountNumber===account).length!==1)return reply({error:"Número não confirmado ou em conflito. Atualize as conexões."},409);
+   const [state,page]=await Promise.all([operationalState(request,access),listFullVisibleChats(access.companyId,access.actor,offset,20,channel)]);
+   const review=additionalCrmReview(state,page.items,access.companyId,access.actor,origin);
+   return reply({companyId:access.companyId,scope:{channel,accountNumber:account},...review,hasMore:page.hasMore,nextOffset:page.nextOffset});
   }
   if(request.nextUrl.searchParams.get("report")==="pipeline"){
    const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";

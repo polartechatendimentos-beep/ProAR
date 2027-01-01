@@ -47,7 +47,7 @@ type Connection={review?:{count:number;partial:boolean}|null;accountNumber?:stri
 type Page={items:ChatConversation[];hasMore:boolean;nextOffset:number;visibleSectors?:ChatSector[]};
 type Thread={chat:ChatConversation;canReply:boolean;canManage:boolean;canMarkAnswered:boolean};
 type DraftProps={operator:string;agentName:string;writeSectors:ChatSector[];draftStore:ExtraDraftStore;setDraftStore:Dispatch<SetStateAction<ExtraDraftStore>>;settings?:LocalChatSettings;serviceLevel:ServiceLevelSettings};
-type Props=DraftProps&{initialWaiting?:boolean;compact?:boolean;companyId:string;accounts:{channel:string;accountNumber?:string;conflict?:boolean;label?:string}[];onAccountsChanged:()=>void;initialChannel?:AdditionalWhatsAppChannel|"all";defaultAccountNumber?:string;admin:boolean;onMain:(phone?:string)=>void};
+type Props=DraftProps&{initialContact?:string;initialWaiting?:boolean;compact?:boolean;companyId:string;accounts:{channel:string;accountNumber?:string;conflict?:boolean;label?:string}[];onAccountsChanged:()=>void;initialChannel?:AdditionalWhatsAppChannel|"all";defaultAccountNumber?:string;admin:boolean;onMain:(phone?:string)=>void};
 function ChannelInbox({companyId,admin,channel,onProfile,initialPhone,initialWaiting=false,operator,agentName,writeSectors,draftStore,setDraftStore,settings,serviceLevel}:DraftProps&{companyId:string;admin:boolean;channel:AdditionalWhatsAppChannel;onProfile:(profile:ChannelProfile)=>void;initialPhone:string;initialWaiting?:boolean}){
   const [profile,setProfile]=useState<ChannelProfile|null>(null);
   const [editProfile,setEditProfile]=useState<ChannelProfile|null>(null);
@@ -244,9 +244,9 @@ function ChannelInbox({companyId,admin,channel,onProfile,initialPhone,initialWai
     </div><small className={styles.footnote}><ShieldCheck size={13}/> Atendimento manual · Mensagens e arquivos enviados exclusivamente pelo número selecionado.</small>
   </section>;
 }
-export function AdditionalWhatsAppInbox({companyId,accounts,onAccountsChanged,initialChannel="all",defaultAccountNumber,admin,onMain,compact=false,initialWaiting=false,operator,agentName,writeSectors,draftStore,setDraftStore,settings,serviceLevel}:Props){
+export function AdditionalWhatsAppInbox({companyId,accounts,onAccountsChanged,initialChannel="all",defaultAccountNumber,admin,onMain,compact=false,initialWaiting=false,initialContact="",operator,agentName,writeSectors,draftStore,setDraftStore,settings,serviceLevel}:Props){
   const [channel,setChannel]=useState<AdditionalWhatsAppChannel|"all">(initialChannel);
-  const [initialPhone,setInitialPhone]=useState("");
+  const [initialPhone,setInitialPhone]=useState(initialContact);
   const [profiles,setProfiles]=useState<Partial<Record<AdditionalWhatsAppChannel,ChannelProfile>>>({});
   const updateProfile=useCallback((profile:ChannelProfile)=>setProfiles(previous=>({...previous,[profile.channelId]:profile})),[]);
   useEffect(()=>{

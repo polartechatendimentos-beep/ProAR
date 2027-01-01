@@ -38,6 +38,7 @@ const recordId=(value:unknown)=>typeof value==="string"&&/^[#a-z0-9][a-z0-9-]{0,
 export function parseCrmAction(body:unknown):CrmAction{
  if(!body||typeof body!=="object"||Array.isArray(body))throw new CrmError("Solicitação inválida.",400);
  const row=body as Row;
+ if(row.channel!==undefined&&row.channel!=="principal")throw new CrmError("Este número está disponível apenas para consulta no CRM.",400);
  if(typeof row.phone!=="string"||row.phone.length>28||!/^[+0-9 ()-]+$/.test(row.phone))throw new CrmError("Informe um telefone brasileiro com DDD.",400);
  let phone:string;
  try{phone=actionPhone(row.phone);}catch{throw new CrmError("Informe um telefone brasileiro com DDD.",400);}
