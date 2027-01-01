@@ -643,3 +643,7 @@
   .app[data-mobile-theme="light"]:not(.sunlightMode) .orderCard .fieldTime{color:#6243a4}
 }
 @media(forced-colors:active){.osUnit,.agendaModes button{forced-color-adjust:auto}}
+.ownerMetrics{display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0}
+.ownerMetrics article{display:grid;gap:4px;padding:12px;border:1px solid var(--field-border,#24374d);border-radius:10px;min-width:0}
+.ownerMetrics article strong{font-size:clamp(18px,5vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ownerMetrics article small{font-size:12px;line-height:1.4}

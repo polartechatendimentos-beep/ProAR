@@ -1,7 +1,9 @@
 import {isOpenMobileOrder} from "./mobile-field.ts";
 import type {MobileFieldOrder} from "./mobile-field";
 export const OFFLINE_LEASE_KEY="proar-mobile-offline-lease-v1";
-export type MobileDayData={connected:boolean;stateFound:boolean;mode:"operational";user:{displayName:string;role:string;canEdit:boolean;canApprove:boolean;scope:string;linkedEmployee:boolean;employeeId?:string;employeeName?:string;manager:boolean};orders:MobileFieldOrder[];summary:{today:number;inProgress:number;pending:number};lastReadAt:string;notice:string;offlineAccessUntil?:number};
+import type {MobileOwnerSummary} from "./mobile-owner-summary.ts";
+const fieldOnly=(data:MobileDayData)=>{const copy={...data};delete copy.ownerSummary;return copy;};
+export type MobileDayData={connected:boolean;stateFound:boolean;mode:"operational";user:{displayName:string;role:string;canEdit:boolean;canApprove:boolean;scope:string;linkedEmployee:boolean;employeeId?:string;employeeName?:string;manager:boolean};orders:MobileFieldOrder[];summary:{today:number;inProgress:number;pending:number};lastReadAt:string;notice:string;offlineAccessUntil?:number;ownerSummary?:MobileOwnerSummary};
 export type CachedHistory={id:string;date:string;service:string;diagnosis:string;report:string;unit?:string};
 export type MobileDayPackage={version:1;scope:string;day:string;preparedAt:number;validUntil:number;truncated:boolean;selectedOrderIds?:string[];data:MobileDayData;histories:Record<string,CachedHistory[]>};
 export const mobileCivilDay=(now=Date.now())=>new Date(now).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
@@ -15,7 +17,7 @@ export function createDayPackage(data:MobileDayData,now=Date.now(),selectedIds?:
   const eligible=data.orders.filter(o=>selected?selected.has(o.id)&&isOpenMobileOrder(o.status):o.date===day||Boolean(o.checkInAt));
   const orders=eligible.slice(0,200);
   return {version:1,scope,day,preparedAt:now,validUntil:Math.min(Number(data.offlineAccessUntil),now+8*3600000,midnight),truncated:eligible.length>200,...(selected?{selectedOrderIds:orders.map(o=>o.id)}:{}),
-    data:{...data,orders,summary:{today:orders.filter(o=>o.date===day).length,inProgress:orders.filter(o=>Boolean(o.checkInAt)).length,pending:orders.filter(o=>!o.checkInAt).length}},histories:{}};
+    data:{...fieldOnly(data),orders,summary:{today:orders.filter(o=>o.date===day).length,inProgress:orders.filter(o=>Boolean(o.checkInAt)).length,pending:orders.filter(o=>!o.checkInAt).length}},histories:{}};
 }
 export function validDayPackage(value:MobileDayPackage|null,scope:string,now=Date.now()):value is MobileDayPackage{
   return Boolean(value&&value.version===1&&value.scope===scope&&value.data?.user?.scope===scope&&value.day===mobileCivilDay(now)&&Number.isFinite(value.preparedAt)&&value.preparedAt<=now&&Number.isFinite(value.validUntil)&&value.validUntil>now&&value.validUntil<=Number(value.data.offlineAccessUntil)&&value.validUntil<=value.preparedAt+8*3600000&&Array.isArray(value.data.orders));
@@ -32,7 +34,7 @@ export type MobileOfflineSnapshot={version:1;scope:string;preparedAt:number;vali
 export function createOfflineSnapshot(data:MobileDayData,now=Date.now()):MobileOfflineSnapshot{
   const scope=data.user?.scope;
   if(data.mode!=="operational"||!scope||scope.length>240||!Array.isArray(data.orders)||!Number.isFinite(data.offlineAccessUntil)||Number(data.offlineAccessUntil)<=now)throw new Error("Sessão online válida necessária para preparar as OS.");
-  return {version:1,scope,preparedAt:now,validUntil:Math.min(Number(data.offlineAccessUntil),now+8*3600000),data:{...data,orders:[...data.orders]}};
+  return {version:1,scope,preparedAt:now,validUntil:Math.min(Number(data.offlineAccessUntil),now+8*3600000),data:{...fieldOnly(data),orders:[...data.orders]}};
 }
 export function validOfflineSnapshot(value:MobileOfflineSnapshot|null,scope:string,now=Date.now()):value is MobileOfflineSnapshot{
   return Boolean(value&&value.version===1&&value.scope===scope&&value.data?.user?.scope===scope&&scope.length<=240&&Number.isFinite(value.preparedAt)&&value.preparedAt<=now&&Number.isFinite(value.validUntil)&&value.validUntil>now&&value.validUntil<=Number(value.data.offlineAccessUntil)&&value.validUntil<=value.preparedAt+8*3600000&&Array.isArray(value.data.orders));
