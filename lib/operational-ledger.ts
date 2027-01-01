@@ -18,6 +18,7 @@ import {PROJECT_COST_MODULE,verifyProjectCostRevision} from "./project-cost-cont
 import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts";
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
 import {assertReturnLinks} from "./service-return-links.ts";
+import {validateOptionImportTransition} from "./budget-option-import.ts";
 import {hasPendingBudgetOptions,validateBudgetOptionsTransition} from "./budget-option-comparison.ts";
 import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
 import {pdvMarginRequirement,pdvMarginReason,pdvMarginTerms} from "./pdv-margin-approval.ts";
@@ -161,7 +162,7 @@ function auditChanges(before: ErpRecord[], after: ErpRecord[], module: string, a
 }
 
 /** Validate a complete request against the persisted version, never trusting client totals or audit actors. */
-export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string,validatedManagerBilling?:{id:string;competenceDate:string;dueDate:string}): ErpState {
+export function prepareOperationalState(previous: ErpState | null, incoming: ErpState, actor: Actor, now = new Date().toISOString(), validatedPendingPdvId?:string,validatedManagerBilling?:{id:string;competenceDate:string;dueDate:string},validatedOptionImport?:ErpRecord): ErpState {
   if (!incoming || typeof incoming !== "object" || !Array.isArray(incoming.customers) || !Array.isArray(incoming.serviceOrders) || !incoming.moduleRecords || typeof incoming.moduleRecords !== "object" || Array.isArray(incoming.moduleRecords)) throw new OperationError("A base enviada está incompleta.");
   const old: ErpState = previous || { customers: [], serviceOrders: [], moduleRecords: {} };
   const next: ErpState = structuredClone(incoming);
@@ -352,12 +353,14 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
     if(!Number.isFinite(Number(source.value))||!Number.isFinite(Number(row.total??row.value))||Math.abs(Number(source.value)-Number(row.total??row.value))>0.005)throw new OperationError("Valor da conversão diverge do orçamento aprovado.",409);
     if(!validBudgetConversionApproval(source,pricingCatalog,list(oldModules["Aprovações"]),commercialDiscountLimit(list(oldModules.Funcionários),source.commercialPriceOwner)))throw new OperationError("Este orçamento depende de aprovação gerencial válida antes da conversão.",409);
   }
+  for(const prior of list(oldModules.Orçamentos).filter(row=>row.optionImportProof))if(list(modules.Orçamentos).filter(row=>row.id===prior.id).length!==1)throw new OperationError("Preserve o histórico do aceite da alternativa.",409);
   for(const budget of list(modules.Orçamentos)){
     const before=list(oldModules.Orçamentos).find(item=>item.id===budget.id);
-    if(!same(before,budget)){try{validateBudgetOptionsTransition(before,budget);}catch(error){throw new OperationError(error instanceof Error?error.message:"Alternativas inválidas.",409);}}
+    let imported=false;
+    if(!same(before,budget)){try{imported=validateOptionImportTransition(before,budget,validatedOptionImport);if(!imported)validateBudgetOptionsTransition(before,budget);}catch(error){throw new OperationError(error instanceof Error?error.message:"Alternativas inválidas.",409);}}
     const priceChanged=!before||["purchaseItems","value","discount","discountPercent","surcharge"].some(key=>!same(before[key],budget[key]));
     // Ownership of pricing is supplied by the authenticated actor, never a browser field.
-    if(priceChanged)budget.commercialPriceOwner=actor.username;else if(before?.commercialPriceOwner!==undefined)budget.commercialPriceOwner=before.commercialPriceOwner;else delete budget.commercialPriceOwner;
+    if(priceChanged&&!imported)budget.commercialPriceOwner=actor.username;else if(before?.commercialPriceOwner!==undefined)budget.commercialPriceOwner=before.commercialPriceOwner;else delete budget.commercialPriceOwner;
     const limit=commercialDiscountLimit(list(oldModules.Funcionários),budget.commercialPriceOwner),risk=budgetApprovalRequirement(budget,pricingCatalog,limit),changed=!same(before,budget);
     const beforeRisk=before?budgetApprovalRequirement(before,oldPricingCatalog,commercialDiscountLimit(list(oldModules.Funcionários),before.commercialPriceOwner)):null;
     const policyChanged=Boolean(beforeRisk&&beforeRisk.fingerprint!==risk.fingerprint);

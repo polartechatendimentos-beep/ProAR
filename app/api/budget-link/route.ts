@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { databaseFetch, masterDatabaseConfig, supabaseRest } from "../../../lib/supabase-rest";
+import { databaseFetch, masterDatabaseConfig, supabaseRest,commitNeonOperationalState,PRIMARY_DATABASE_URL } from "../../../lib/supabase-rest";
 import { requirePermission, sessionCompany } from "../../../lib/permissions";
 import { budgetLinkId, budgetLinkPayload, budgetVersion, checkBudgetSnapshot, currentPublicBudget, decideBudget, type BudgetLinkPayload } from "../../../lib/budget-link";
 import { loadAutonomousState } from "../../../lib/proar-autonomous-store";
@@ -11,6 +11,8 @@ import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
 import {optionReleaseId,optionReleaseStatus,readOptionRelease,transitionOptionRelease,type OptionRelease} from "../../../lib/budget-option-release";
 import {decideOptionPublicLink,issueOptionPublicLink,optionPublicLinkId,publicOptionView,readOptionPublicLink,validOptionToken,type OptionPublicLink} from "../../../lib/budget-option-public-link";
+import {planOptionImport,sameOptionImport} from "../../../lib/budget-option-import";
+import {prepareOperationalState,independentOperationalRows} from "../../../lib/operational-ledger";
 import {prepareBudgetOptionsOffer} from "../../../lib/budget-option-offer";
 import {commercialDiscountLimit,validBudgetConversionApproval} from "../../../lib/budget-approval-risk";
 
@@ -44,6 +46,7 @@ async function liveBudget(companyId:string,budgetId:string,readConverted=false){
  const {state}=await loadAutonomousState(companyId);
  const modules=state.moduleRecords;
  const quote=currentPublicBudget(modules["Orçamentos"]||[],state.customers,budgetId,brazilDay(),readConverted);
+ if(quote.optionImportProof)throw Error("Este aceite foi registrado pelo link de alternativas.");
  // Recheck against current cost/margin evidence, not only a stale status badge.
  // Already-converted customer receipts remain available; no new approval proceeds on them.
  if(!readConverted){
@@ -52,8 +55,8 @@ async function liveBudget(companyId:string,budgetId:string,readConverted=false){
  }
  return quote;
 }
-async function liveOptionPlan(companyId:string,budgetId:string){
- const company=await companyIdentity(companyId),{state}=await loadAutonomousState(companyId),modules=state.moduleRecords;
+async function liveOptionPlan(companyId:string,budgetId:string,storage?:Awaited<ReturnType<typeof loadAutonomousState>>){
+ const company=await companyIdentity(companyId),{state}=storage??await loadAutonomousState(companyId),modules=state.moduleRecords;
  const budgets=modules["Orçamentos"]||[],matches=budgets.filter(row=>row.id===budgetId);
  if(matches.length!==1)throw Error("Rascunho não encontrado de forma única.");
  const catalog=[...(modules.Produtos||[]),...(modules.Serviços||[])].map(row=>({...row,id:String(row.id)}));
@@ -81,6 +84,15 @@ async function optionByToken(url:string,key:string,token:unknown){
  const row=readOptionPublicLink(payload,payload.companyId,payload.budgetId);
  return row.token===token?row:null;
 }
+async function importedOptionReceipt(row:OptionPublicLink){
+ if(row.decision?.decision!=="Aprovado")return null;
+ const {state}=await loadAutonomousState(row.companyId),matches=(state.moduleRecords["Orçamentos"]||[]).filter(b=>b.id===row.budgetId);
+ if(matches.length!==1||!matches[0].optionImportProof)return null;
+ const budget=matches[0],proof=budget.optionImportProof as Record<string,unknown>,d=row.decision;
+ if(proof.offerVersion!==row.version||proof.releaseRevision!==row.releaseRevision||proof.responseRevision!==row.revision||proof.selectedTier!==d.selectedTier||proof.label!==d.label||proof.total!==d.total||proof.acceptedAt!==d.at||proof.acceptedBy!==d.name||proof.budgetVersion!==budgetVersion(budget)||budget.value!==d.total)return null;
+ const company=await companyIdentity(row.companyId),p=budgetLinkPayload(budget,company,"");
+ return {companyName:p.companyName,companyPhone:p.companyPhone,companyCnpj:p.companyCnpj,client:p.client,reference:p.reference,validUntil:p.validUntil,paymentMethod:p.paymentMethod,notes:p.notes,version:row.version,releaseRevision:row.releaseRevision,options:[{tier:d.selectedTier,label:d.label,total:p.total,discount:p.discount??0,surcharge:p.surcharge??0,otherCharges:p.otherCharges??0,items:p.items}],decision:d,imported:true};
+}
 async function activeOptionView(url:string,key:string,row:OptionPublicLink){
  const plan=await liveOptionPlan(row.companyId,row.budgetId),release=await loadOptionRelease(url,key,row.companyId,row.budgetId);
  return {plan,release,view:publicOptionView(row,plan,release)};
@@ -106,7 +118,7 @@ export async function GET(request:NextRequest){
   if(request.nextUrl.searchParams.has("optionToken")){
    const row=await optionByToken(url,key,request.nextUrl.searchParams.get("optionToken"));
    if(!row)return reply({error:"Proposta não encontrada ou link desativado."},404);
-   return reply({offer:(await activeOptionView(url,key,row)).view});
+   const receipt=await importedOptionReceipt(row);return reply({offer:receipt??(await activeOptionView(url,key,row)).view});
   }
   if(request.nextUrl.searchParams.has("optionsPreview")){
    const auth=requirePermission(request,"comercial.editar");
@@ -166,7 +178,41 @@ export async function PUT(request:NextRequest){
  if(!roleAllowed(auth.session))return reply({error:"Sem permissão para orçamentos."},403);
  const scope=sessionCompany(auth.session);if(!scope.ok)return reply({error:scope.error},scope.status);
  const {url,key}=masterDatabaseConfig();if(!url||!key)return reply({error:"Base de dados indisponível."},503);
- const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>;optionsRelease?:{budgetId?:unknown;action?:unknown;version?:unknown;revision?:unknown;confirmed?:unknown};optionsLink?:{budgetId?:unknown;version?:unknown;releaseRevision?:unknown;confirmed?:unknown}}|null;
+ const body=await request.json().catch(()=>null) as {budget?:Record<string,unknown>;optionsRelease?:{budgetId?:unknown;action?:unknown;version?:unknown;revision?:unknown;confirmed?:unknown};optionsLink?:{budgetId?:unknown;version?:unknown;releaseRevision?:unknown;confirmed?:unknown};optionsImport?:{budgetId?:unknown;version?:unknown;releaseRevision?:unknown;responseRevision?:unknown;confirmed?:unknown}}|null;
+ if(body?.optionsImport){
+  const cmd=body.optionsImport;
+  if(!validId(cmd.budgetId)||cmd.confirmed!==true)return reply({error:"Confirme a resposta para importar."},422);
+  try{
+   const companyId=scope.companyId,budgetId=cmd.budgetId,storage=await loadAutonomousState(companyId),state=storage.state,rows=state.moduleRecords["Orçamentos"]||[];
+   const matches=rows.filter(row=>row.id===budgetId);
+   if(matches.length!==1)throw Error("Orçamento não encontrado de forma única.");
+   const link=await loadOptionLink(url,key,companyId,budgetId);if(!link)throw Error("Não há resposta registrada.");
+   const prior=matches[0];
+   // A retry after a confirmed import cannot create another order, receipt or mutation.
+   if(prior.optionImportProof){
+    const proof=prior.optionImportProof as Record<string,unknown>;
+    if(proof.offerVersion===cmd.version&&proof.releaseRevision===cmd.releaseRevision&&proof.responseRevision===cmd.responseRevision&&proof.offerVersion===link.version&&proof.releaseRevision===link.releaseRevision&&proof.responseRevision===link.revision&&proof.budgetVersion===budgetVersion(prior)&&proof.selectedTier===link.decision?.selectedTier&&proof.total===link.decision?.total)return reply({saved:true,imported:true,budgetId});
+    throw Error("O aceite importado exige conferência.");
+   }
+   const plan=await liveOptionPlan(companyId,budgetId,storage),release=await loadOptionRelease(url,key,companyId,budgetId),now=new Date().toISOString();
+   const row=planOptionImport({budget:prior,plan,release,link,actor:auth.session.username,now,version:cmd.version,releaseRevision:cmd.releaseRevision,responseRevision:cmd.responseRevision,confirmed:cmd.confirmed});
+   const next={...state,moduleRecords:{...state.moduleRecords,"Orçamentos":rows.map(item=>item.id===budgetId?row:item)}};
+   const validated=prepareOperationalState(state,next,{username:auth.session.username,displayName:auth.session.displayName,can:p=>p==="comercial.editar"},now,undefined,undefined,row);
+   // No other business module, OS, customer or financial record may change.
+   const checked=(validated.moduleRecords?.["Orçamentos"]||[]).filter(item=>item.id===budgetId);
+   if(checked.length!==1||!sameOptionImport(checked[0],row)||!sameOptionImport(validated.serviceOrders,state.serviceOrders)||!sameOptionImport(validated.customers,state.customers))throw Error("A importação exige revisão da base.");
+   for(const key of new Set([...Object.keys(state.moduleRecords),...Object.keys(validated.moduleRecords||{})]))if(!["Orçamentos","Auditoria operacional"].includes(key)&&!sameOptionImport(state.moduleRecords[key]??[],validated.moduleRecords?.[key]??[]))throw Error("A importação alteraria outros módulos.");
+   const [fresh,latestRelease,latestLink]=await Promise.all([liveOptionPlan(companyId,budgetId),loadOptionRelease(url,key,companyId,budgetId),loadOptionLink(url,key,companyId,budgetId)]);
+   if(!latestLink||!sameOptionImport(link,latestLink)||!sameOptionImport(release,latestRelease)||fresh.version!==plan.version||!fresh.ready)throw Error("A resposta ou a liberação mudou. Confira novamente.");
+   const revision=Number(state._revision),payload={...validated,_companyId:companyId,_revision:revision+1,_updatedAt:now};
+   const saved=storage.db.url===PRIMARY_DATABASE_URL?await commitNeonOperationalState(storage.id,revision,payload,independentOperationalRows(companyId,payload,state)):await (async()=>{
+    const r=await databaseFetch(storage.url+"?id=eq."+encodeURIComponent(storage.id)+"&payload->>_revision=eq."+revision+"&select=payload",{method:"PATCH",headers:{...storage.headers,Prefer:"return=representation"},body:JSON.stringify({payload,updated_at:now})});if(!r.ok)return null;const records=await r.json();return Array.isArray(records)&&records.length===1?records[0].payload:null;
+   })();
+   const confirmed=(saved?.moduleRecords?.["Orçamentos"]||[]).filter((item:Record<string,unknown>)=>item.id===budgetId);
+   if(confirmed.length!==1||!sameOptionImport(confirmed[0],row))throw Error("Gravação não confirmada. Consulte o orçamento antes de repetir.");
+   return reply({saved:true,imported:true,budgetId});
+  }catch(error){return reply({error:error instanceof Error?error.message:"Importação não confirmada."},409);}
+ }
  if(body?.optionsLink){
   const cmd=body.optionsLink;
   if(!validId(cmd.budgetId)||cmd.confirmed!==true)return reply({error:"Confirme a versão para criar o link."},422);
@@ -176,7 +222,7 @@ export async function PUT(request:NextRequest){
    await activeOptionView(url,key,next.record);
    const saved=next.changed?await saveOptionLink(url,key,prior,next.record):next.record;
    const final=await activeOptionView(url,key,saved);
-   return reply({saved:true,token:saved.token,version:saved.version,releaseRevision:saved.releaseRevision,decision:final.view.decision});
+   return reply({saved:true,token:saved.token,version:saved.version,releaseRevision:saved.releaseRevision,decision:final.view.decision,responseRevision:saved.revision});
   }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível criar o link."},409);}
  }
  if(body?.optionsRelease){
