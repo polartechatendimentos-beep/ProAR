@@ -524,3 +524,10 @@
 .proar-ui-field [data-proar-field-state][data-proar-tone="rose"]::before{content:"!"}
 .app-shell :is(.service-orders .status,.os-mobile-state)[data-proar-tone="cyan"]::before,
 .proar-ui-field [data-proar-field-state][data-proar-tone="cyan"]::before{content:"•"}
+.proar-full-system .budget-list-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.proar-full-system .budget-list-filters>.list-search{flex:1 1 220px;min-width:0}
+.proar-full-system .budget-list-filters>[role=group]{display:flex;flex-wrap:wrap;gap:5px}
+.proar-full-system .budget-list-filters button,.proar-full-system .budget-secondary-actions>summary{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid var(--ux-border2);border-radius:8px;min-height:36px;cursor:pointer;background:var(--ux-surface);color:var(--ux-text);font-size:12px}
+.proar-full-system .budget-list-filters button[aria-pressed=true]{outline:2px solid #38bdf8;outline-offset:-2px}
+.proar-full-system .budget-secondary-actions{display:grid;gap:5px;min-width:0}
+.proar-full-system .budget-secondary-actions>button{display:flex;align-items:center;gap:5px;padding:7px;color:var(--proar-rose);border:1px solid var(--ux-border2);border-radius:8px;background:var(--ux-surface)}
