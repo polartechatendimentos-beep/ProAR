@@ -651,3 +651,18 @@
 .ownerAttendanceTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
 .ownerAttendanceTitle h3{min-width:0;margin:0}
 .ownerAttendanceTitle button{flex-shrink:0;padding:7px 10px;border-radius:8px;border:1px solid var(--line,#35526a);background:var(--surface-soft,#183244);color:var(--ink,#e2e8f0);font-size:12px;font-weight:650}
+
+/* A dedicated header control keeps the assistant off the field navigation
+   and off job cards. Header actions remain usable on small displays. */
+.app .fieldAssistantDock{display:flex;flex:none;align-items:center;min-width:0}
+.app .fieldAssistantDock:empty{display:none}
+.app .fieldAssistantDock :global(.header-tool-button){
+ display:inline-grid!important;place-items:center;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;padding:0!important;
+ border:1px solid var(--field-border,#315674)!important;border-radius:9px!important;background:var(--field-card,#142f49)!important;color:var(--field-text,#e6f4ff)!important;box-shadow:none!important;
+}
+.app .fieldAssistantDock :global(.header-tool-button):focus-visible{outline:2px solid var(--field-accent,#39d9ed);outline-offset:2px}
+@media (max-width:600px){
+ .app .header{height:auto;min-height:0;flex-wrap:wrap;gap:6px}
+ .app .headerRight{flex:0 1 auto;justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%;gap:5px}
+ .app .fieldAssistantDock :global(.header-tool-button){width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}
+}

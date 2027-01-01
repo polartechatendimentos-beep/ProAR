@@ -438,6 +438,15 @@ try{
     assert.ok(gap>=6,"Resultado previsto sobrepõe a pílula: "+gap);
     console.log("AUDIT_ERP_FINANCE_CARD_PASS="+width);
   }
+  for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:844});
+    const finance=await dashboardFinance.boundingBox();
+    const actions=await page.locator(".dashboard-operational-grid .panel.alerts").boundingBox();
+    assert.ok(finance&&actions&&Math.abs(finance.x-actions.x)<2&&Math.abs(finance.width-actions.width)<2&&actions.y>=finance.y+finance.height-1,"Resumo financeiro e próximas ações devem ocupar linhas completas");
+    assert.ok(finance.x>=0&&finance.x+finance.width<=width+1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  }
+  console.log("AUDIT_ERP_MOBILE_DASHBOARD_STACK_PASS");
   await page.setViewportSize({width:1366,height:900});
   const dashboardTotal=await page.getByRole("group",{name:"Prioridades das ações"}).getByRole("button",{name:/^Todas/}).innerText();
   await navigate("Central de pendências");

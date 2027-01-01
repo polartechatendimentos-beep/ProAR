@@ -72,3 +72,9 @@
 .budgetPreviewLine{padding:8px 0;border-bottom:1px solid #294864;display:grid;gap:3px}.budgetPreviewLine small{color:#a5c7e1}.budgetPreviewLine span{color:#6ee7b7;font-weight:600}.trainingField input{width:100%;box-sizing:border-box;background:#0c1b2d;border:1px solid #375878;color:#e8f2ff;border-radius:8px;padding:9px;font:inherit}.internalModes button{padding-inline:4px;overflow-wrap:anywhere}
 
 .copilot{border:1px solid #8b5cf688;background:#8b5cf614;border-radius:10px;padding:8px;margin:6px 0;min-width:0;max-width:100%;font-size:13px}.copilot summary{display:flex;align-items:center;gap:6px;font-weight:700;color:#a78bfa;cursor:pointer}.copilotBody{display:grid;gap:6px;padding:8px 0 0;white-space:normal;overflow-wrap:anywhere}.copilotBody p{margin:0}.copilotBody blockquote{margin:0;border-left:3px solid #8b5cf6;padding:8px;background:#8b5cf60d}.copilotBody button{border:1px solid #8b5cf6;color:inherit;background:#8b5cf622;border-radius:6px;padding:7px;cursor:pointer}.copilotBody button:disabled{opacity:.5;cursor:not-allowed}.copilotBody a{color:#0ea5e9;text-decoration:underline}
+
+/* Only the field app: a docked opener has no floating footprint; the open
+   panel leaves the sticky navigation reachable, including safe-area insets. */
+:global(body.proar-mobile-route) .root{right:12px;bottom:calc(96px + env(safe-area-inset-bottom))}
+:global(body.proar-mobile-route) .root:empty{display:none}
+:global(body.proar-mobile-route) .panel{width:min(410px,calc(100vw - 24px));height:min(620px,calc(100dvh - 116px - env(safe-area-inset-bottom)))}
