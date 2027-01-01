@@ -22,3 +22,7 @@ Ordem incremental: (1) núcleo e agenda; (2) comercial e lead/OS; (3) cobrança/
 - Local da retirada conforme o livro existente: veículo vinculado à OS ou estoque central padrão; sem evidência localizada, nova reserva não pode ser confirmada. Depósitos adicionais e materiais fornecidos pelo cliente dependem de composições/vínculos explícitos.
 - A transação autorizada recusa nova falta ou agravamento de falta em reservas ativas; cancelamento libera a reserva e conclusão contabiliza consumo pela trilha existente. Faltas históricas são exibidas, sem bloquear alterações não relacionadas ou reposição corretiva.
 - Consulta de estoque mostra saldo registrado, reserva e disponibilidade por localização e detalhamento OS, separando falta de evidência. Sem lançamento real nos testes.
+
+### Proteção da margem comercial (orçamentos)
+
+A alçada de desconto existente continua válida. A margem percentual cadastrada no markup passa a ser limite de aprovação gerencial; desconto com margem configurada mas composição incompleta exige conferência e aprovação, sem supor custo ausente. Custos, taxas, encargos e margem são reavaliados na conversão e no link público, com aprovação ligada à versão de condições e evidência de custo. Somente perfil com privilégio de aprovação pode configurar ou reduzir margem positiva. Registros de aprovação anteriores permanecem na trilha; um novo custo invalida a autorização antiga para nova conversão. O PDV avulso, política de aprovação por venda e valores de catálogo comercial ainda precisam de pacote separado; nada foi publicado ou enviado.

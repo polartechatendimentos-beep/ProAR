@@ -35,7 +35,8 @@ test('simulador de lances rejeita campos obrigatórios vazios e overflow',()=>{
 });
 test('ledger preserva composições e bloqueia gravação inválida e sem permissão',()=>{
  const before={customers:[],serviceOrders:[],moduleRecords:{}};const record={id:'service-test',name:'Serviço teste',cost:200,value:307.7,costLines:lines,costTaxPercent:10,costMarginPercent:20,costCardFeePercent:5};
- const next={...before,moduleRecords:{'Serviços':[record]}};const actor={username:'gestor',can:p=>p==='catalogo.editar'};
+ const next={...before,moduleRecords:{'Serviços':[record]}};const actor={username:'gestor',can:p=>['catalogo.editar','aprovacoes.aprovar'].includes(p)};
+ assert.throws(()=>prepareOperationalState(before,next,{username:'catalogo',can:p=>p==='catalogo.editar'}),e=>e.status===403);
  const saved=prepareOperationalState(before,next,actor);assert.deepEqual(saved.moduleRecords['Serviços'][0].costLines,lines);
  assert.throws(()=>prepareOperationalState(before,next,{username:'tecnico',can:()=>false}),e=>e.status===403);
  for(const patch of [{costTaxPercent:null},{costMarginPercent:100},{costLines:[{...lines[0],quantity:-1}]},{costLines:{invalid:true}}])assert.throws(()=>prepareOperationalState(before,{...next,moduleRecords:{'Serviços':[{...record,...patch}]}},actor));

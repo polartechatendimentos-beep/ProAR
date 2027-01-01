@@ -33,15 +33,15 @@ export function replaceCostGroup(lines:CostLine[],next:CostLine[],prefix:string)
 export function quoteMarginWarnings(lines:{id?:string;quantity:number;unitPrice:number;discountPercent?:number}[],catalog:(CatalogMarginInput&{id:string})[],discount:number,surcharge=0){
  const gross=lines.reduce((sum,l)=>sum+Math.max(0,l.quantity)*Math.max(0,l.unitPrice)*(1-Math.min(100,Math.max(0,l.discountPercent||0))/100),0);
  const net=Math.max(0,gross-Math.max(0,discount)+Math.max(0,surcharge)),factor=gross>0?net/gross:0;
- let belowCost=0,belowTarget=0,unknown=0;
+ let belowCost=0,belowTarget=0,unknown=0,configuredReview=0;
  for(const line of lines){
   if(line.quantity<=0)continue;
   const candidates=catalog.filter(item=>item.id===line.id);const row=candidates.length===1?candidates[0]:undefined;
-  if(!row){unknown++;continue;}
+  if(!row){unknown++;if(candidates.some(item=>typeof item.costMarginPercent==="number"&&Number.isFinite(item.costMarginPercent)&&item.costMarginPercent>0&&item.costMarginPercent<100))configuredReview++;continue;}
   const price=Math.floor(Math.max(0,line.unitPrice)*(1-Math.min(100,Math.max(0,line.discountPercent||0))/100)*factor*100+1e-8)/100;
   if(price===0&&typeof row.cost==="number"&&row.cost>0){belowCost++;continue;}
   const result=auditCatalogMargin({...row,value:price});
-  if(result.state==="below-cost")belowCost++;else if(result.state==="below-target")belowTarget++;else if(result.state!=="healthy")unknown++;
+  if(result.state==="below-cost")belowCost++;else if(result.state==="below-target")belowTarget++;else if(result.state!=="healthy"){unknown++;if(typeof row.costMarginPercent==="number"&&Number.isFinite(row.costMarginPercent)&&row.costMarginPercent>0&&row.costMarginPercent<100)configuredReview++;}
  }
- return {belowCost,belowTarget,unknown};
+ return {belowCost,belowTarget,unknown,configuredReview};
 }

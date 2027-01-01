@@ -9,6 +9,7 @@ import { persistedPublicQuoteOrder } from "../../../lib/proar-public-quote-conve
 import { createBudgetPdf } from "../../../lib/proar-budget-pdf";
 import { parseCompanyReportLogo } from "../../../lib/company-report-logo";
 import { commitJsonState } from "../../../lib/state-commit";
+import {commercialDiscountLimit,validBudgetConversionApproval} from "../../../lib/budget-approval-risk";
 
 export const maxDuration=120;
 const headers=(key:string)=>({apikey:key,Authorization:`Bearer ${key}`,"Content-Type":"application/json"});
@@ -38,7 +39,15 @@ async function companyIdentity(companyId:string){
 }
 async function liveBudget(companyId:string,budgetId:string,readConverted=false){
  const {state}=await loadAutonomousState(companyId);
- return currentPublicBudget(state.moduleRecords["Orçamentos"]||[],state.customers,budgetId,brazilDay(),readConverted);
+ const modules=state.moduleRecords;
+ const quote=currentPublicBudget(modules["Orçamentos"]||[],state.customers,budgetId,brazilDay(),readConverted);
+ // Recheck against current cost/margin evidence, not only a stale status badge.
+ // Already-converted customer receipts remain available; no new approval proceeds on them.
+ if(!readConverted){
+  const catalog=[...(modules.Produtos||[]),...(modules.Serviços||[])].map(row=>({...row,id:String(row.id)}));
+  if(!validBudgetConversionApproval(quote,catalog,modules["Aprovações"]||[],commercialDiscountLimit(modules.Funcionários||[],quote.commercialPriceOwner)))throw Error("Orçamento aguardando aprovação gerencial atualizada.");
+ }
+ return quote;
 }
 function roleAllowed(session: {entitledModules?:unknown;role:string}){
  return (!Array.isArray(session.entitledModules)||session.entitledModules.includes("Orçamentos"))&&!/^(tecnico|prestador)/.test(session.role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase());
