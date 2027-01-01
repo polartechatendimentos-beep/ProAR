@@ -11,6 +11,7 @@ import {stateSaveOutcome,type ConfirmedState} from "../../../../lib/state-save-c
 
 import {sellerCommercialReport} from "@/lib/seller-commercial-report";
 import {agendaToday,validAgendaDate} from "@/lib/agenda-calendar";
+import {crmReceiptAttribution} from "@/lib/crm-receipt-attribution";
 import {crmConversionReport} from "@/lib/chatdesk-crm-report";
 import {additionalCrmReview} from "@/lib/chatdesk-crm-channel-review";
 import {extraEvolutionConfig} from "@/lib/evolution-extra-channel";
@@ -59,7 +60,9 @@ export async function GET(request:NextRequest){
    if(!access.actor.admin)return reply({error:"Relatório restrito à administração."},403);
    await assertActiveWhatsAppCompany(access.companyId);
    const state=await operationalState(request,access);
-   return reply({companyId:access.companyId,revision:state._revision,checkedAt:new Date().toISOString(),report:crmConversionReport(state)});
+   const now=new Date();
+   const financeAllowed=["financeiro.visualizar","clientes.visualizar","os.visualizar","comercial.editar"].every(p=>hasPermission(access.session,p as Parameters<typeof hasPermission>[1]));
+   return reply({companyId:access.companyId,revision:state._revision,checkedAt:now.toISOString(),report:crmConversionReport(state),...(financeAllowed?{receiptAttribution:crmReceiptAttribution(state,now)}:{})});
   }
   if(request.nextUrl.searchParams.get("report")==="unified"){
    if(!hasPermission(access.session,"clientes.visualizar")||!hasPermission(access.session,"os.visualizar"))return reply({error:"Sem permissão para consultar clientes e OS."},403);

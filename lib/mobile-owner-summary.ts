@@ -12,7 +12,7 @@ const validRows=(v:unknown):v is Row[]=>Array.isArray(v)&&rows(v).length===v.len
 const positive=(v:unknown)=>{const c=financeCents(v);return c!==null&&c>0?c:null;};
 const origin=(r:Row)=>r.serviceOrderId?"os:"+r.serviceOrderId:r.saleId?(r.sourceType==="PDV à vista"?"cash:":"sale:")+r.saleId:r.empenhoId?"empenho:"+r.empenhoId:r.contractId?"contract:"+r.contractId:r.sourceId?"source:"+r.sourceType+":"+r.sourceId:"manual:"+str(r.id);
 export function ownerSummaryAllowed(session:MobileFieldSession,financePermission:boolean){return financePermission&&canSeeAllMobileOrders(session);}
-function paymentProof(t:Row,ledger:Map<string,Row[]>,today:string){
+export function paymentProof(t:Row,ledger:Map<string,Row[]>,today:string){
  const ss=rows(t.settlementHistory),rr=rows(t.reversalHistory),total=positive(t.value),id=str(t.id);
  if(total===null||t._settlementOpening!==undefined&&financeCents(t._settlementOpening)!==0||t.settlementHistory!==undefined&&!validRows(t.settlementHistory)||t.reversalHistory!==undefined&&!validRows(t.reversalHistory))return null;
  const sc=idCounts(ss),rc=idCounts(rr);if(ss.some(s=>sc.get(str(s.id))!==1)||rr.some(r=>rc.get(str(r.id))!==1||!ss.some(s=>s.id===r.settlementId))||new Set(rr.map(r=>r.settlementId)).size!==rr.length)return null;
@@ -37,6 +37,11 @@ function paymentProof(t:Row,ledger:Map<string,Row[]>,today:string){
  if(canceled(t)?principal!==0:principal===total?status!=="recebida":principal>0?status!=="recebida parcialmente":!["em aberto","vencida"].includes(status))return null;
  return {principal,net,events};
 }
+export function ownerLedgerIndex(value:unknown){
+ const ledger=new Map<string,Row[]>();
+ for(const m of rows(value)){for(const k of [str(m.id),m.reversesMovementId?"reverse:"+m.reversesMovementId:"",m.titleId?"title:"+m.titleId:""].filter(Boolean))ledger.set(k,[...(ledger.get(k)||[]),m]);}
+ return ledger;
+}
 /** Aggregate, read-only and tenant scoped. Receipts are not inferred from a paid status.
  * Missing or inconsistent evidence remains visible as a review count. */
 export function mobileOwnerSummary(orders:Row[],modules:Record<string,unknown>,today:string,commercial:boolean){
@@ -48,8 +53,7 @@ export function mobileOwnerSummary(orders:Row[],modules:Record<string,unknown>,t
   else{const d=localDay(o.checkOutAt);if(d===today)os.completedToday++;else if(!d)os.completedUndated++;}
  }
  const financeAvailable=validRows(modules.Financeiro),ledgerAvailable=validRows(modules["Razão financeiro"]);
- const titles=rows(modules.Financeiro).filter(t=>t.transactionType==="Receber"),ids=idCounts(rows(modules.Financeiro)),ledger=new Map<string,Row[]>(),groups=new Map<string,Row[]>();
- for(const m of rows(modules["Razão financeiro"])){for(const k of [str(m.id),m.reversesMovementId?"reverse:"+m.reversesMovementId:"",m.titleId?"title:"+m.titleId:""].filter(Boolean))ledger.set(k,[...(ledger.get(k)||[]),m]);}
+ const titles=rows(modules.Financeiro).filter(t=>t.transactionType==="Receber"),ids=idCounts(rows(modules.Financeiro)),ledger=ownerLedgerIndex(modules["Razão financeiro"]),groups=new Map<string,Row[]>();
  for(const t of titles.filter(t=>!canceled(t))){const k=origin(t);groups.set(k,[...(groups.get(k)||[]),t]);}
  let revenue=0,revenueCount=0,received=0,receiptEvents=0,receivable=0,receivableCount=0,review=0,receiptReview=0;
  for(const t of titles){
