@@ -11,6 +11,7 @@ import { databaseFetch } from "../../../../lib/supabase-rest";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { dailyActionableDigest, digestDayStart } from "../../../../lib/daily-actionable-digest";
 import { loadedChatdeskQueue } from "@/lib/chatdesk-summary";
+import {followUpOverview} from "@/lib/chatdesk-followup-operational";
 import type { ChatConversation } from "../../../../lib/chatdesk-local";
 import type { AccessState } from "../../../../lib/state-access";
 
@@ -59,6 +60,8 @@ export async function GET(request: NextRequest) {
     const result: { state?: AccessState } = await stateResponse.json();
     if (!stateResponse.ok || !result.state) return reply({ error: "Não foi possível conferir orçamento e agenda da empresa." }, 503);
     let queue:null|ReturnType<typeof loadedChatdeskQueue>=null;
+    let returnSummary:ReturnType<typeof followUpOverview>|null=null;
+    const summarize=(items:ChatConversation[],hasMore:boolean)=>({queue:loadedChatdeskQueue(items,now.getTime(),hasMore),returns:followUpOverview(items,now.getTime())});
     let recent:{chats:ChatConversation[];complete:boolean}={chats:[],complete:false};
     let queueScope:{label:string;accountNumber:string;channel:InboxWhatsAppChannel}|null=null;
     let recentConfirmed=false;
@@ -71,14 +74,14 @@ export async function GET(request: NextRequest) {
       if(account?.accountNumber){
         queueScope={label:account.label||"WhatsApp",accountNumber:account.accountNumber,channel:account.channel};
         const [q,r]=await Promise.allSettled([
-          channel?listFullVisibleChats(access.companyId,access.actor,0,50,channel).then(page=>loadedChatdeskQueue(page.items.map(chatQueueSummary),now.getTime(),page.hasMore)):listChats(access.companyId,access.actor,0,pageSize).then(page=>loadedChatdeskQueue(page.items,now.getTime(),page.hasMore)),
+          channel?listFullVisibleChats(access.companyId,access.actor,0,50,channel).then(page=>summarize(page.items.map(chatQueueSummary),page.hasMore)):listChats(access.companyId,access.actor,0,pageSize).then(page=>summarize(page.items,page.hasMore)),
           readRecentChats(access.companyId,digestDayStart(now),channel),
         ]);
-        if(q.status==="fulfilled")queue=q.value;
+        if(q.status==="fulfilled"){queue=q.value.queue;returnSummary=q.value.returns;}
         if(r.status==="fulfilled"){recent=r.value;recentConfirmed=true;}
       }
     }
-    return reply({...dailyActionableDigest({ ...recent, pilotPhone: settings.botTestPhone, orders: result.state.serviceOrders || [], quotes: result.state.moduleRecords?.["Orçamentos"] || [], sales: result.state.moduleRecords?.["Vendas"] || [] },now),queue,queueScope,recentConfirmed});
+    return reply({...dailyActionableDigest({ ...recent, pilotPhone: settings.botTestPhone, orders: result.state.serviceOrders || [], quotes: result.state.moduleRecords?.["Orçamentos"] || [], sales: result.state.moduleRecords?.["Vendas"] || [] },now),queue,returnSummary,queueScope,recentConfirmed});
   } catch {
     return reply({ error: "Não foi possível conferir todas as pendências da empresa agora." }, 503);
   }
