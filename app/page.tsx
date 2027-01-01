@@ -200,6 +200,7 @@ import { EmployeeComplianceEditor } from "@/components/EmployeeComplianceEditor"
 import { technicianAbsence } from "@/lib/employee-absence";
 import { holidayName } from "@/lib/brazil-holidays";
 import { OverdueOrdersReview } from "@/components/OverdueOrdersReview";
+import {BudgetOptionComparison} from "@/components/BudgetOptionComparison";
 import {prepareOverdueWait,type OverdueWaitRequest} from "@/lib/overdue-order-review";
 import { sidebarPinned, sidebarShowAll, sidebarSearch, sidebarSearchMatches } from "@/lib/sidebar-favorites";
 import { pdvQuickPicks, pdvVisibleCatalog } from "@/lib/pdv-catalog-view";
@@ -1858,6 +1859,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
   const funnel=budgetFunnel(budgets,`${budgetToday.slice(0,7)}-01`);
   const [quickCreate, setQuickCreate] = useState<"customer" | "structure" | null>(null);
   const [editingBudgetId,setEditingBudgetId]=useState<string | null>(null);
+  const [optionPlanEpoch,setOptionPlanEpoch]=useState(0);
   const [editingEndDate,setEditingEndDate]=useState<string | null>(null);
   const [budgetSaving,setBudgetSaving]=useState(false);
   const [budgetError,setBudgetError]=useState("");
@@ -1916,9 +1918,10 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
     setSearch("");
   };
   const update = (id: string, changes: Partial<PurchaseItem>) => setCart(current => current.map(item => item.id === id ? { ...item, ...changes } : item));
-  const clearDraft=()=>{restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
+  const clearDraft=()=>{setOptionPlanEpoch(value=>value+1);restoredBudgetId.current=null;newBudgetId.current=null;setBudgetError("");setCart([]);setDiscount(0);setSurcharge(0);setObservations("");setUnit("");setReference("");setSearch("");setEditingBudgetId(null);setEditingEndDate(null);};
   const editBudget=(record:ModuleRecord, local=false)=>{
     if(budgetSaveLock.current)return;
+    setOptionPlanEpoch(value=>value+1);
     restoredBudgetId.current=local?record.id:null;
     newBudgetId.current=local?record.id:null;
     setBudgetError("");
@@ -2116,6 +2119,7 @@ function BudgetPDV({ initialAssistantSeed,customers, structures, catalog, budget
           <label>Forma de pagamento<select value={payment} onChange={event => setPayment(event.target.value)}>{["PIX","Dinheiro","Cartão de crédito","Cartão de débito","Boleto","Transferência","A combinar"].map(item => <option key={item}>{item}</option>)}</select></label>
           <label>Desconto geral<input type="number" min="0" max={subtotal} step="0.01" value={discount || ""} onChange={event => setDiscount(Math.max(0,Number(event.target.value)))} placeholder="R$ 0,00"/></label>
           <label>Acréscimo<input type="number" min="0" step="0.01" value={surcharge || ""} onChange={event => setSurcharge(Math.max(0,Number(event.target.value)))} placeholder="R$ 0,00"/></label>
+          <BudgetOptionComparison key={JSON.stringify([offlineScope,optionPlanEpoch,budgetCustomerId,unit,payment,priceTable,validity,editingBudgetId,editingEndDate])} scope={budgetCustomerId?JSON.stringify([offlineScope,optionPlanEpoch,budgetCustomerId,unit,payment,priceTable,validity,editingBudgetId,editingEndDate]):""} items={cart} discount={discount} surcharge={surcharge} catalog={catalog} disabled={budgetSaving} onApply={option=>{setCart(option.items);setDiscount(option.discount);setSurcharge(option.surcharge);setBudgetError("");setNotice("Composição copiada para revisão. Confira a margem e salve somente quando os valores estiverem confirmados.");}}/>
           <BudgetPricingPanel cart={cart} catalog={catalog} discount={discount} surcharge={surcharge} total={total} customer={customers.find(item=>item.id===budgetCustomerId)||customers.find(item=>item.name===customer)} onAddObservation={line=>setObservations(current=>current.includes(line)?current:[current.trim(),line].filter(Boolean).join("\n"))}/>
           <label className="wide">Observações<textarea value={observations} onChange={event => setObservations(event.target.value)} placeholder="Prazo, garantia, condições comerciais e observações do orçamento..."/></label>
         </div>

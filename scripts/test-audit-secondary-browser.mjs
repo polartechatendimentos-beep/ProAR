@@ -158,6 +158,25 @@ try{
   await savedBudget.getByRole("button",{name:"Alterar",exact:true}).click();
   await page.getByRole("heading",{name:"Editar orçamento",exact:true}).waitFor();
   assert.equal(await budgetTabs.getByRole("button",{name:"Novo orçamento",exact:true}).getAttribute("aria-pressed"),"true");
+  const optionPanel=page.locator(".budget-options-review");
+  await optionPanel.locator("summary").click();
+  const capture=optionPanel.getByRole("button",{name:"Guardar opção com itens atuais",exact:true});
+  assert.equal(await capture.isEnabled(),false);
+  await page.getByPlaceholder("Digite código, produto ou serviço...",{exact:true}).fill("COBRE FICTÍCIO");
+  await page.locator(".budget-item-results").getByRole("button",{name:/COBRE FICTÍCIO/}).click();
+  const optionPrice=page.getByRole("spinbutton",{name:"Valor unitário COBRE FICTÍCIO",exact:true});
+  await optionPrice.fill("100");
+  const confirmPrices=optionPanel.getByRole("checkbox",{name:/Conferi preços, quantidades/});
+  await confirmPrices.check();assert.equal(await capture.isEnabled(),true);
+  await optionPrice.fill("110");assert.equal(await capture.isEnabled(),false);
+  await optionPrice.fill("100");await confirmPrices.check();await capture.click();
+  await optionPanel.getByRole("combobox",{name:"Opção comercial",exact:true}).selectOption("melhor");
+  await optionPrice.fill("150");await confirmPrices.check();await capture.click();
+  await optionPanel.getByRole("button",{name:"Usar Bom no orçamento",exact:true}).click();
+  assert.equal(await optionPrice.inputValue(),"100");
+  assert.equal(await optionPanel.locator("[data-tier=melhor]").getByText(/150,00/).count(),1);
+  console.log("AUDIT_BUDGET_OPTION_COMPARISON_PASS");
+
   await budgetTabs.getByRole("button",{name:/^Orçamentos/}).click();
   await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
   console.log("AUDIT_BUDGET_LIST_FIRST_PASS");
