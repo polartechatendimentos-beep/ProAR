@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import {preparePrivatePlanActivationReview} from "../lib/private-maintenance-activation.ts";
+import {preparePrivatePlanGeneration} from "../lib/private-maintenance-generation.ts";
 const base="http://127.0.0.1:3107";
 const company={id:"audit-fixture",legalName:"Empresa fictícia",tradeName:"Auditoria fictícia",cnpj:"12345678000190",city:"Exemplo",state:"SP",phone:"1721222806",email:"",address:"",logo:"/proar-logo.png",status:"Ativa",createdAt:"2026-12-28"};
 const customer={id:"CLI-FISCAL",name:"CLIENTE FICTÍCIO",doc:"12.345.678/0001-90",address:"Rua de Teste, 12",status:"Ativo",personType:"PJ"};
@@ -23,7 +25,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];const annualReviewWrites=[];
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];const costFixtureWrites=[];const annualFixtureWrites=[];const annualReviewWrites=[];const annualGenerationWrites=[];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -54,10 +56,17 @@ try{
   }
   if(url.pathname==="/api/operations"&&req.method()==="POST"){
    const command=req.postDataJSON();
+   if(command.action==="private-plan-generate"){
+    const planned=preparePrivatePlanGeneration({_companyId:company.id,_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules},command.data,auth.username,new Date().toISOString(),command.idempotencyKey);
+    assert.equal(planned.titles.length,12);assert.equal(planned.visits.length,2);
+    assert.ok(planned.titles.every(t=>t.status==="Em aberto"&&t.settledValue===0));assert.ok(planned.visits.every(v=>v.status==="Rascunho"&&!v.date&&!v.time&&!v.tech));
+    annualGenerationWrites.push(command);modules.Financeiro.push(...planned.titles);orders.push(...planned.visits);modules["Ativações de manutenção"]=[planned.activation];sourceFixtureRevision++;
+    return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+   }
    if(command.action==="private-plan-review"){
     const saved=modules["Planos privados de manutenção"][0];
     assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.draftId,saved.id);assert.equal(command.data.draftVersion,1);assert.equal(command.data.totalCents,120000);assert.equal(command.data.evidence,"Contrato assinado conferido");assert.equal(command.data.confirmed,true);
-    annualReviewWrites.push(command);modules["Revisões de ativação de manutenção"]=[{id:"MAN-REVIEW-"+command.idempotencyKey,operationId:command.idempotencyKey,draftId:saved.id,contractId:saved.contractId,customerId:saved.customerId,draftVersion:1,status:"Conferido para geração",reviewedBy:auth.username,reference:command.data.reference}];
+    annualReviewWrites.push(command);modules["Revisões de ativação de manutenção"]=[preparePrivatePlanActivationReview({_companyId:company.id,_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules},command.data,auth.username,new Date().toISOString(),command.idempotencyKey)];
     sourceFixtureRevision++;
     return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
    }
@@ -539,6 +548,21 @@ try{
   await activation.getByText("Conferência registrada. O plano não foi ativado e nenhum título ou OS foi criado.",{exact:true}).waitFor();
   assert.equal(annualReviewWrites.length,1);assert.equal(modules.Financeiro.length,priorTitles);assert.equal(orders.length,priorOrders);
   assert.equal(await reviewSave.count(),0);console.log("AUDIT_PRIVATE_ANNUAL_PLAN_ACTIVATION_REVIEW_PASS");
+  const activateButton=activation.getByRole("button",{name:"Ativar plano e gerar títulos e OS",exact:true});
+  await activateButton.waitFor();assert.equal(await activateButton.isEnabled(),false);
+  await activation.getByRole("button",{name:"Conferir geração prevista"}).click();
+  await activation.getByLabel("Motivo da ativação").fill("Geração fictícia autorizada na homologação.");
+  await activation.getByLabel(/Confirmo a ativação:/).check();
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await activation.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await activateButton.click();await activation.getByText(/Plano ativado: 12 títulos em aberto e duas OS/).waitFor();
+  assert.equal(annualGenerationWrites.length,1);assert.equal(modules.Financeiro.length,priorTitles+12);assert.equal(orders.length,priorOrders+2);
+  await activation.getByText(/Ativo · 12 títulos gerados e 2 OS vinculadas/).waitFor();
+  assert.equal(await activateButton.count(),0);
+  console.log("AUDIT_PRIVATE_ANNUAL_PLAN_GENERATE_PASS");
+  // Restore the independent mock financial and agenda fixtures for later checks.
+  modules.Financeiro.splice(priorTitles);orders.splice(priorOrders);delete modules["Ativações de manutenção"];sourceFixtureRevision++;
+  await page.reload();
+
 
   await financeNav.getByRole("button",{name:"Fluxo de caixa",exact:true}).click();
   const cash=page.getByRole("region",{name:"Previsão de caixa com títulos registrados"});
