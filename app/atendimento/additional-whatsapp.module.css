@@ -446,8 +446,8 @@
  .root .contactTitle time{font-size:10px!important}
  .root .contactCard[data-unread=true] .contactTitle time:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#38bdf8;margin-inline-end:3px}
  .root .contactMeta{gap:2px!important}
- .root .contactMeta>small:not([data-sla],[data-origin-review],[data-draft]){display:none}
- .root .contactMeta:has(.pending) small[data-sla]{display:none}
+ .root .contactMeta>small:not([data-sla],[data-origin-review],[data-draft],[data-wait-alert],[data-wait-clock]){display:none}
+ .root .contactMeta:has(.pending) small[data-sla="no prazo"]{display:none}
  .root .contactMeta :is(small,.pending){font-size:10px!important;line-height:1.2;padding:2px 4px!important}
  .root .thread>header{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px!important;padding:3px 5px!important}
  .root .thread>header>.threadIdentity{grid-column:1/-1;gap:5px;min-width:0}
@@ -525,3 +525,5 @@
 }
 .root .contactRow>[data-inbox-row-attended-action]{flex:0 0 44px!important}
 .root .contactRow:has([data-inbox-row-attended-action]>div){min-height:124px;z-index:5}
+
+.root .contactMeta [data-wait-alert]{border-radius:4px;padding:2px 5px;background:#f59e0b20;color:#fbbf24;font-weight:600}

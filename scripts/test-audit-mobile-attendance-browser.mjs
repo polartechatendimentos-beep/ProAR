@@ -518,6 +518,10 @@ try{
   assert.equal(await additionalSummary.locator("article").count(),4);
   assert.ok(await additionalSummary.evaluate(el=>[2,4].includes(getComputedStyle(el).gridTemplateColumns.split(" ").length)));
   console.log("AUDIT_CHANNEL_SUMMARY_PARITY_PASS");
+  const extraSla=page.locator("button[data-pending]").filter({hasText:"CLIENTE FICTÍCIO"}).first();
+  await extraSla.getByText("SLA não calculado",{exact:true}).waitFor();
+  assert.equal(await extraSla.locator('[data-sla="estourado"]').count(),0,"Sem expediente não há atraso de SLA");
+
 
   await page.locator("button[data-pending]").filter({hasText:"CLIENTE FICTÍCIO"}).first().click();
   const composer=page.getByRole("textbox",{name:"Mensagem pelo WhatsApp 2",exact:true});
@@ -823,6 +827,11 @@ try{
   await page.setViewportSize({width:1366,height:900});
   const primaryStep=primaryQueueEmpty.getByRole("combobox",{name:"Filtrar próxima ação",exact:true});await primaryStep.selectOption("resolution");await primaryQueueEmpty.getByText("Nenhum resultado",{exact:true}).waitFor();await primaryStep.selectOption("all");
   console.log("AUDIT_PRIMARY_OPERATIONAL_STEP_PASS");
+  const primarySla=primaryQueueEmpty.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first();
+  await primarySla.getByText("SLA não calculado",{exact:true}).waitFor();
+  assert.equal(await primarySla.locator('[data-sla="estourado"]').count(),0);
+  assert.match(await primarySla.innerText(),/Espera corrida:/);
+  console.log("AUDIT_SLA_BUSINESS_CALENDAR_PASS");
   await primaryQueueEmpty.getByRole("button",{name:/CLIENTE PRINCIPAL FICTÍCIO/}).first().click();
   const message=page.getByRole("textbox",{name:"Mensagem ao cliente",exact:true});
   await message.waitFor();
