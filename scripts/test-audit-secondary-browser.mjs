@@ -584,7 +584,9 @@ try{
 
   const visitId=orders[priorOrders].id;
   const linkedVisit=activation.getByRole("button",{name:`Abrir visita ${visitId}`,exact:true});
-  assert.equal(await activation.getByText("Sem agendamento confirmado",{exact:true}).count(),2);
+  // Both the live visit list and the lifecycle review have two unscheduled visits.
+  assert.equal(await activation.locator('section[aria-label="Plano anual ativado"] > div').getByText("Sem agendamento confirmado",{exact:true}).count(),2);
+  assert.equal(await life.getByText("Sem agendamento confirmado",{exact:true}).count(),2);
   await linkedVisit.click();
   const visitDetails=page.locator(".order-detail-modal");
   await visitDetails.getByText("Inclusa no plano anual",{exact:true}).first().waitFor();
