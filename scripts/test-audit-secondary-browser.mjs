@@ -23,13 +23,26 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released";
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null;
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
   if(!url.pathname.startsWith("/api/"))return route.continue();
   const fixtureOffer=()=>({ready:optionFixtureReady,version:"multi-v1-"+"1".repeat(64),releaseRevision:optionFixtureRevision,releaseState:optionFixtureState,options:[{label:"Bom",total:100,status:"ready",reason:null},{label:"Melhor",total:150,status:optionFixtureReady?"ready":"unknown-cost",reason:optionFixtureReady?null:"Há itens sem custo e margem comprovados."}]});
+  const optionToken="a".repeat(32),publicOffer=()=>({companyName:"Empresa fictícia",client:"CLIENTE FICTÍCIO",reference:"Proposta fictícia",validUntil:"2099-12-31",paymentMethod:"PIX",notes:"Condições fictícias",version:fixtureOffer().version,releaseRevision:optionFixtureRevision,options:[{tier:"bom",label:"Bom",total:100,discount:0,surcharge:0,otherCharges:0,items:[{description:"Serviço básico",quantity:1,unitValue:100,total:100}]},{tier:"melhor",label:"Melhor",total:150,discount:0,surcharge:0,otherCharges:0,items:[{description:"Serviço ampliado",quantity:1,unitValue:150,total:150}]}],decision:optionFixtureDecision});
+  if(url.pathname==="/api/budget-link"&&url.searchParams.get("optionToken")===optionToken&&req.method()==="GET")return route.fulfill(optionFixtureState==="released"?{json:{offer:publicOffer()}}:{status:409,json:{error:"Proposta indisponível"}});
+  if(url.pathname==="/api/budget-link"&&req.method()==="POST"){
+   const body=req.postDataJSON();
+   if(body?.optionToken===optionToken&&body.confirmed===true&&body.version===fixtureOffer().version&&body.releaseRevision===optionFixtureRevision&&body.decision==="Aprovado"&&body.selectedTier==="melhor"&&optionFixtureState==="released"&&!optionFixtureDecision){
+    assert.equal(Object.hasOwn(body,"total"),false);
+    optionFixtureDecision={decision:"Aprovado",name:body.name,at:"2027-01-01T12:00:00Z",selectedTier:"melhor",label:"Melhor",total:150};
+    return route.fulfill({json:{saved:true,offer:publicOffer()}});
+   }
+  }
   if(url.pathname==="/api/budget-link"&&req.method()==="PUT"){
+   const link=req.postDataJSON()?.optionsLink;
+   if(link?.budgetId==="ORC-OPCOES-FIXTURE"&&link.confirmed===true&&link.version===fixtureOffer().version&&link.releaseRevision===optionFixtureRevision&&optionFixtureState==="released")return route.fulfill({json:{saved:true,token:optionToken,version:fixtureOffer().version,releaseRevision:optionFixtureRevision,decision:optionFixtureDecision}});
+
    const command=req.postDataJSON()?.optionsRelease;
    if(command?.budgetId==="ORC-OPCOES-FIXTURE"&&command.confirmed===true&&command.version===fixtureOffer().version&&command.revision===optionFixtureRevision&&optionFixtureReady&&["release","revoke"].includes(command.action)){
     optionFixtureRevision++;optionFixtureState=command.action==="release"?"released":"revoked";
@@ -580,10 +593,32 @@ try{
   await persisted.getByText("Versão liberada internamente",{exact:true}).waitFor();
   assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
   assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
+  const optionLink=persisted.getByRole("button",{name:"Criar ou consultar link das alternativas",exact:true});
+  assert.equal(await optionLink.isEnabled(),false);
+  await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
+  await optionLink.click();
+  const linkField=persisted.getByRole("textbox",{name:"Link das alternativas"});await linkField.waitFor();
+  const publicPage=await context.newPage();await publicPage.setViewportSize({width:390,height:844});
+  await publicPage.goto(await linkField.inputValue());
+  const approve=publicPage.getByRole("button",{name:"Aprovar alternativa",exact:true});
+  await approve.waitFor();assert.equal(await approve.isEnabled(),false);
+  assert.equal(await publicPage.locator('input[type="radio"]:checked').count(),0);
+  await publicPage.getByRole("textbox",{name:"Seu nome"}).fill("Cliente fictício");
+  await publicPage.getByRole("radio",{name:"Melhor",exact:true}).check();
+  assert.equal(await approve.isEnabled(),false);
+  await publicPage.getByRole("checkbox",{name:/Li os valores/}).check();
+  assert.equal(await approve.isEnabled(),true);
+  assert.equal(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+  await approve.click();await publicPage.getByText(/Alternativa Melhor aprovada:/).waitFor();
+  assert.equal(await publicPage.getByRole("button",{name:"Aprovar alternativa",exact:true}).count(),0);
+  await publicPage.close();
   await persisted.getByRole("checkbox",{name:/Confirmo esta versão/}).check();
   await persisted.getByRole("button",{name:"Revogar liberação interna",exact:true}).click();
   await persisted.getByText("Liberação revogada",{exact:true}).waitFor();
   console.log("AUDIT_BUDGET_OPTION_RELEASE_INTERNAL_PASS");
+  const revokedPage=await context.newPage();await revokedPage.goto(base+"/orcamento/opcoes/"+"a".repeat(32));
+  await revokedPage.getByRole("alert").waitFor();assert.equal(await revokedPage.getByRole("button",{name:"Aprovar alternativa",exact:true}).count(),0);await revokedPage.close();
+  console.log("AUDIT_BUDGET_OPTION_PUBLIC_CHOICE_PASS");
 
   await persisted.getByRole("button",{name:"Alterar",exact:true}).click();
   const restoredOptions=page.locator(".budget-options-review");await restoredOptions.locator("summary").click();
