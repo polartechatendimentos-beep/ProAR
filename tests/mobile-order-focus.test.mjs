@@ -83,6 +83,9 @@ test("o editor real renderiza a etapa de chegada ou execução conforme o check-
  }
  assert.match(first,/disabled="">2\. Execução/);
  assert.match(primaryBar(render("2026-11-26T19:00:00Z",{},{"initialStep":"conclusao"})),/>Concluir<\/button>/);
- assert.match(primaryBar(render("2026-11-26T19:00:00Z",{},{online:false})),/Sem conexão: continue com o rascunho/);
+ const offline=render("2026-11-26T19:00:00Z",{},{online:false});
+ assert.match(offline,/<p class="osNextHint">Sem conexão: o rascunho fica no aparelho.<\/p>/);
+ assert.doesNotMatch(primaryBar(offline),/Sem conexão/);
+ assert.match(primaryBar(offline),/>Registrar execução<\/button>/);
  assert.match(primaryBar(render(undefined,{},{initialStep:"conclusao"})),/>Ir para check-in<\/button>/);
 });
