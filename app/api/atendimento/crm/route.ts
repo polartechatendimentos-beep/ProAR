@@ -93,8 +93,8 @@ export async function GET(request:NextRequest){
      if(!canReadChat(access.actor,chat))continue;
      if(!crmConversationOrigin(chat,origin)){info.reviewCount++;continue;}
      for(const entry of crmItemsForChat(state,chat,{draft:false,convert:false,source:false,originVerified:true,financeEvidence:caps.financeEvidence,fiscalEvidence:caps.fiscalEvidence},now)){
-      const {key,phone,customerId,customerName,service,stage,source,value,budgetId,orderId,evidenceStage,nextAction,originVerified,followUpOverdue}=entry;
-      rows.push({key,phone,customerId,customerName,service,stage,source,value,budgetId,orderId,evidenceStage,nextAction,originVerified,followUpOverdue,channel,accountNumber:origin.accountNumber});
+      const {key,phone,customerId,customerName,service,stage,source,value,budgetId,orderId,evidenceStage,nextAction,originVerified,followUpOverdue,staffQuoteReview}=entry;
+      rows.push({key,phone,customerId,customerName,service,stage,source,value,budgetId,orderId,evidenceStage,nextAction,originVerified,followUpOverdue,staffQuoteReview,channel,accountNumber:origin.accountNumber});
      }
     }
     return {info,rows};

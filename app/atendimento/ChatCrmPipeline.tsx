@@ -18,7 +18,7 @@ import {filterJourneyCandidates} from "../../lib/chatdesk-journey-conditions";
 import {journeyPlan} from "../../lib/chatdesk-journey-plan";
 import {journeyPreferences} from "../../lib/chatdesk-journey-preferences";
 
-type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;lossEvidence?:{kind:"staff"|"client";label:string}};
+type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;staffQuoteReview?:{dueAt:string;review:"link-and-consent"};lossEvidence?:{kind:"staff"|"client";label:string}};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
@@ -282,7 +282,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
     {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
      <div className={compact.leadHead}><span className={compact.avatar} aria-hidden="true">{(item.customerName||"Contato").trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()}</span><div><strong>{item.customerName||"Contato do WhatsApp"}</strong><small>{item.accountLabel||"Origem a conferir"}</small></div>{typeof item.value==="number"&&<small className={`${styles.crmLeadValue} ${compact.leadValue}`}>{money(item.value)}</small>}</div>{typeof item.leadScore==="number"&&<small title={item.leadReasons?.join(" • ")}>Prioridade comercial: {item.leadScore}/100</small>}{item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
      {item.service&&<small>{item.service}</small>}
-     {item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
+     {item.staffQuoteReview?<small className={styles.crmFollowUpAlert}>Revisar após 48h · conferir aceite pelo link</small>:item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
      <div className={compact.leadActions}><button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button><details className={compact.leadDetails}><summary><Ellipsis size={16} aria-hidden="true"/> Detalhes e ações</summary>
      {board.capabilities.source&&<label className={styles.crmSource}>Origem
       <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
@@ -297,7 +297,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
      {item.budgetId&&<Link href={"/?tab=orcamento&registro="+encodeURIComponent(item.budgetId)}>Orçamento {item.budgetId}</Link>}
      {item.orderId&&<Link href={"/?tab=os&registro="+encodeURIComponent(item.orderId)}>OS {item.orderId}</Link>}{item.orderStatus&&<small>Situação da OS: {item.orderStatus}</small>}{item.nextAction&&!["draft","convert"].includes(item.nextAction)&&<small>{item.nextAction}</small>}
      <div className={styles.crmCardActions}>
-      {recoveryKeys.has(item.key)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
+      {(recoveryKeys.has(item.key)||item.staffQuoteReview)&&onOpenFollowUp&&<button type="button" onClick={()=>onOpenFollowUp(item.phone)}>Revisar tarefa de retorno</button>}
       {board.capabilities.draft&&(item.nextAction==="draft"||item.canDraft===true)&&<button type="button" onClick={()=>setConfirmation({item,action:"draft"})}>Criar rascunho</button>}
       {board.capabilities.convert&&(item.nextAction==="convert"||item.canConvert===true)&&item.budgetId&&!item.orderId&&<button type="button" onClick={()=>setConfirmation({item,action:"convert"})}>Gerar OS aberta</button>}
      </div></details></div>

@@ -1,6 +1,6 @@
-import {crmConversationOrigin,crmSourceMessage,quoteOriginMatches,crmLeadPriority,crmFollowUp,crmLossEvidence,crmOrderStage} from "./proar-crm-evidence.ts";
+import {crmConversationOrigin,crmSourceMessage,quoteOriginMatches,crmLeadPriority,crmFollowUp,crmStaffQuoteReview48h,crmLossEvidence,crmOrderStage} from "./proar-crm-evidence.ts";
 import {quoteReviewAlreadyRecorded} from "./proar-crm-review-task.ts";
-import {budgetVersion} from "./budget-link.ts";
+import {budgetVersion,currentPublicBudget} from "./budget-link.ts";
 import {createHash} from "node:crypto";
 import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
@@ -12,7 +12,7 @@ export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean;origin
 export type CrmItem={
  key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;
- budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;lossEvidence?:{kind:"staff"|"client";label:string};
+ budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;staffQuoteReview?:{dueAt:string;review:"link-and-consent"};lossEvidence?:{kind:"staff"|"client";label:string};
 };
 export type CrmAction={action:"draft";phone:string;key?:string}|{action:"convert";phone:string;budgetId:string;key?:string}|{action:"source";phone:string;source:string};
 export class CrmError extends Error {
@@ -135,10 +135,15 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const candidate=stage==="sent"&&!convertedElsewhere&&customer?.whatsappOptOut!==true?crmFollowUp(chat,quote,now):null;
   const followUp=candidate&&!quoteReviewAlreadyRecorded(chat,String(quote.crmLeadKey),candidate.hours)?candidate:null;
   const followUpOverdue=Boolean(followUp);
-  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(followUpOverdue?"Retorno elegível pela cadência de "+followUp?.hours+"h. Confira antes de preparar tarefa.":"Acompanhar o retorno do orçamento."):
+  let staffQuoteReview:CrmItem["staffQuoteReview"];
+  if(stage==="sent"&&!convertedElsewhere&&!isChatAttended(chat)&&customer?.whatsappOptOut!==true){
+   try{currentPublicBudget(quotes(state),state.customers,String(quote.id),agendaToday(now));staffQuoteReview=crmStaffQuoteReview48h(chat,quote,now)??undefined;}catch{/* incomplete or expired quote is not a return candidate */}
+  }
+
+  const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(staffQuoteReview?"Revisão interna após 48h: confira aceite no link, versão e consentimento antes de falar com o cliente.":followUpOverdue?"Retorno elegível pela cadência de "+followUp?.hours+"h. Confira antes de preparar tarefa.":"Acompanhar o retorno do orçamento."):
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
   const loss=crmLossEvidence(quote);
-  return {...base,...(order?{evidenceStage:crmOrderStage(state,order,chat,{finance:caps.financeEvidence,fiscal:caps.fiscalEvidence},now)}:{}),...(loss?{lossEvidence:loss}:{}),...(followUp?{followUpHours:followUp.hours}:{}),key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
+  return {...base,...(order?{evidenceStage:crmOrderStage(state,order,chat,{finance:caps.financeEvidence,fiscal:caps.fiscalEvidence},now)}:{}),...(loss?{lossEvidence:loss}:{}),...(followUp?{followUpHours:followUp.hours}:{}),...(staffQuoteReview?{staffQuoteReview}:{}),key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   const priority=crmLeadPriority(chat,customer,newDemand.message);

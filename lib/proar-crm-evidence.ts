@@ -57,6 +57,25 @@ export function crmFollowUp(chat:ChatConversation,quote:ActionRow,now:Date){
  if(hours===2&&sent.length!==1)return null;
  return {hours,dueAt:new Date(at+hours*3600000).toISOString(),anchorId:first.id,consentEvidenceId:consent.evidenceId};
 }
+/**
+ * Staff-only review after 48 elapsed hours. The native pilot keeps its own
+ * cadence and is never invoked by this projection. An assigned or bot-paused
+ * conversation remains eligible for its responsible human only; no send.
+ * A public-link decision/version may not yet be imported, so the result
+ * always asks staff to verify the live proposal before taking any action.
+ */
+export function crmStaffQuoteReview48h(chat:ChatConversation,quote:ActionRow,now:Date){
+ const key=String(quote.crmLeadKey??"");
+ if(!/^[a-f0-9]{64}$/.test(key)||chat.followUpTask?.status==="Pendente"||chat.followUpTask?.sourceKey===key||chat.messages.some(m=>String(m.id??"").startsWith("crm-review-"+key+"-")))return null;
+ const evidence=crmFollowUp({...chat,assignee:"",botPaused:false},quote,now);
+ if(!evidence)return null;
+ const anchor=chat.messages.find(m=>m.id===evidence.anchorId);
+ const last=chat.messages.findLast(m=>m.direction==="in"||m.direction==="out");
+ if(!anchor||last?.id!==anchor.id)return null;
+ const at=Date.parse(anchor.at),dueAt=at+48*3600000;
+ if(!Number.isFinite(dueAt)||now.getTime()<dueAt)return null;
+ return {dueAt:new Date(dueAt).toISOString(),review:"link-and-consent" as const};
+}
 export function crmLossEvidence(quote:ActionRow){
  if(norm(quote.status)!=="perdido")return null;
  const approval=quote.clientApproval as ActionRow|undefined;

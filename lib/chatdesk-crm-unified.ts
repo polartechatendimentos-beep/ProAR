@@ -1,7 +1,7 @@
 import type {CrmItem} from "./chatdesk-crm.ts";
 import type {InboxWhatsAppChannel} from "./whatsapp-multi-inbox.ts";
 export type CrmNumber={channel:InboxWhatsAppChannel;accountNumber:string};
-export type UnifiedCrmRow=Pick<CrmItem,"key"|"phone"|"customerId"|"customerName"|"service"|"stage"|"source"|"value"|"budgetId"|"orderId"|"evidenceStage"|"nextAction"|"originVerified"|"followUpOverdue">&CrmNumber;
+export type UnifiedCrmRow=Pick<CrmItem,"key"|"phone"|"customerId"|"customerName"|"service"|"stage"|"source"|"value"|"budgetId"|"orderId"|"evidenceStage"|"nextAction"|"originVerified"|"followUpOverdue"|"staffQuoteReview">&CrmNumber;
 export type CrmScanInfo={channel:InboxWhatsAppChannel;accountNumber?:string;state:"complete"|"partial"|"unavailable"|"conflict"|"unconfigured";visibleChats:number;reviewCount:number};
 export type UnifiedCrmGroup={key:string;customerName:string;service:string;stage:string;value?:number;budgetId?:string;orderId?:string;possibleDuplicate:boolean;conflictingRecord:boolean;rows:UnifiedCrmRow[]};
 const norm=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLocaleLowerCase("pt-BR");
@@ -41,4 +41,9 @@ export function unifiedCrmIndicators(groups:UnifiedCrmGroup[]){
  return {total:groups.length,customers:uniqueCustomers,negotiation:groups.filter(g=>["sent","approved"].includes(g.stage)).length,
   valueCents:groups.reduce((sum,g)=>sum+(typeof g.value==="number"?Math.round(g.value*100):0),0),
   review:groups.filter(g=>g.possibleDuplicate||g.conflictingRecord).length};
+}
+
+/** One confirmed origin per active proposal. Conflicts are not follow-up candidates. */
+export function unifiedStaffQuoteReviews(groups:UnifiedCrmGroup[]){
+ return groups.flatMap(group=>group.stage==="sent"&&!group.possibleDuplicate&&!group.conflictingRecord&&group.budgetId&&group.rows.length===1&&group.rows[0].staffQuoteReview?[group.rows[0]]:[]);
 }
