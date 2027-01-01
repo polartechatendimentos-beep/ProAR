@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {stripTypeScriptTypes} from "node:module";
+import {runInNewContext} from "node:vm";
+import {crmItemsForChat,prepareCrmAction,confirmedCrmAction,canWriteCrmChat,parseCrmAction,CrmError} from "../lib/chatdesk-crm.ts";
+import {crmConversationOrigin} from "../lib/proar-crm-evidence.ts";
+import {canReadChat} from "../lib/chatdesk-local.ts";
+import {additionalCrmReview} from "../lib/chatdesk-crm-channel-review.ts";
+import {prepareOperationalState} from "../lib/operational-ledger.ts";
+import {stateSaveOutcome} from "../lib/state-save-confirmation.ts";
+const companyId="fixture-company",phone="5517999991234",now=new Date("2027-01-01T04:00:00Z"),origin={channel:"2",instance:"fixture-2",accountNumber:"551721222806"};
+const actor={username:"qa",admin:false,canWrite:true,sectors:["Comercial"],writeSectors:["Comercial"]};
+const chat={companyId,channelId:"2",phone,name:"Cliente",sector:"Comercial",stage:"Novo contato",assignee:"",requests:[],messages:[{id:"shared-id",direction:"in",text:"Orçamento para instalar um ar",at:now.toISOString(),origin}],revision:2,botPaused:true,optOut:false,updatedAt:now.toISOString()};
+const principal={...chat,channelId:undefined,messages:[{...chat.messages[0],origin:{channel:"principal",instance:"fixture-1",accountNumber:"5517996736274"}}]};
+const customer={id:"CLI-1",name:"CLIENTE CADASTRADO",status:"Ativo",phone:"(17) 99999-1234"};
+const base=()=>({customers:[customer],serviceOrders:[],moduleRecords:{},_revision:3,_companyId:companyId});
+const caps={draft:true,convert:true,source:false};
+const action=(state,c=chat)=>({action:"draft",phone,key:crmItemsForChat(state,c,caps,now)[0].key});
+const draft=(state=base(),c=chat)=>prepareCrmAction(state,c,action(state,c),now);
+test("physical account contributes to keys and budget IDs, existing principal IDs stay stable",()=>{
+ const first=draft(),p=draft(base(),principal);
+ assert.notEqual(first.budgetId,p.budgetId);
+ assert.notEqual(first.next.moduleRecords.Orçamentos[0].crmContactKey,p.next.moduleRecords.Orçamentos[0].crmContactKey);
+ assert.equal(first.next.moduleRecords.Orçamentos[0].value,undefined);
+ assert.equal(first.next.moduleRecords.Orçamentos[0].crmOriginAccount,origin.accountNumber);
+ assert.equal(prepareCrmAction(first.next,chat,action(first.next),now).replay,true);
+ assert.throws(()=>prepareCrmAction(first.next,principal,action(first.next,principal),now),/outro número/);
+ assert.throws(()=>prepareCrmAction(p.next,chat,action(p.next,chat),now),/outro número/);
+ assert.throws(()=>prepareCrmAction(base(),chat,{action:"draft",phone},now),/oportunidade exata/);
+});
+test("legacy additional quote never reused unless number provenance matches",()=>{
+ const old=draft(base(),principal).next.moduleRecords.Orçamentos[0];
+ const exact={...old,crmOriginChannel:"2",crmOriginAccount:origin.accountNumber,crmOriginInstance:origin.instance};
+ const state={...base(),moduleRecords:{"Orçamentos":[exact]}};
+ assert.equal(crmItemsForChat(state,chat,caps,now)[0].budgetId,exact.id);
+ assert.equal(prepareCrmAction(state,chat,{action:"draft",phone,key:exact.crmLeadKey},now).replay,true);
+ const foreign={...exact,crmOriginAccount:"5517999990000"};
+ assert.equal(crmItemsForChat({...base(),moduleRecords:{"Orçamentos":[foreign]}},chat,caps,now)[0].budgetId,undefined);
+});
+test("read-only or unauthorized projections never expose action keys; attended or opt-out blocks new draft",()=>{
+ const ready=additionalCrmReview(base(),[chat],companyId,actor,origin,now,caps).items[0];
+ assert.equal(ready.canDraft,true);assert.equal(ready.chatRevision,2);
+ assert.equal(additionalCrmReview(base(),[{...chat,assignee:"other"}],companyId,actor,origin,now,caps).items[0].actionKey,undefined);
+ assert.equal(additionalCrmReview(base(),[chat],companyId,actor,origin,now).items[0].actionKey,undefined);
+ for(const blocked of [{...chat,optOut:true},{...chat,stage:"Concluído"}]){
+  assert.equal(crmItemsForChat(base(),blocked,caps,now)[0].canDraft,false);
+  assert.throws(()=>draft(base(),blocked),/interrupção|Reabra/);
+ }
+});
+test("additional endpoint refuses stale revisions, wrong number, duplicate account, and forbidden roles; confirmed draft and OS have no side effects",async()=>{
+ const src=stripTypeScriptTypes(await readFile(new URL("../app/api/atendimento/crm/numero/route.ts",import.meta.url),"utf8")).replace(/^import .*;$/gm,"").replace(/^export /gm,"");
+ let state=base(),current=chat,duplicate=false,role="Atendente",allowed=true,writes=0,readScopes=[];
+ const route=runInNewContext(src+"\n({POST})",{NextResponse:{json:Response.json},NextRequest:Request,Headers,URL,process:{env:{}},CrmError,parseCrmAction,prepareCrmAction,confirmedCrmAction,canReadChat,canWriteCrmChat,crmConversationOrigin,stateSaveOutcome,chatAccess:()=>({companyId,actor,session:{role,companySlug:"fixture"}}),hasPermission:()=>allowed,assertActiveWhatsAppCompany:async()=>{},additionalChannel:v=>v,additionalWhatsAppChannels:["2","3","4"],evolutionConnection:async()=>({config:{instance:"fixture-1"}}),extraEvolutionConfig:(_c,ch)=>({instance:"fixture-"+ch}),verifiedWhatsAppOrigin:async(_cfg,ch)=>ch==="2"?origin:ch==="principal"&&duplicate?{...origin,channel:ch}:null,readChat:async(c,p,ch)=>{readScopes.push([c,p,ch]);return current;},getState:async()=>Response.json({state,canonicalCompanyId:companyId}),putState:async req=>{writes++;const body=await req.json();if(body._baseRevision!==state._revision)return Response.json({conflict:true},{status:409});state={...prepareOperationalState(state,body,{username:"qa",can:()=>true},new Date().toISOString()),_revision:state._revision+1};return Response.json({saved:true,state});}});
+ const url="https://fixture.test/api/atendimento/crm/numero";
+ const request=(body,org="https://fixture.test")=>({headers:new Headers({"X-Proar-Company-ID":companyId,"sec-fetch-site":"same-origin",origin:org}),nextUrl:new URL(url),url,text:async()=>JSON.stringify(body)});
+ const payload={...action(state),channel:"2",account:origin.accountNumber,chatRevision:chat.revision,stateRevision:state._revision};
+ assert.equal((await route.POST(request({...payload,channel:"principal"}))).status,400);
+ assert.equal((await route.POST(request({...payload,account:"5517999990000"}))).status,409);
+ duplicate=true;assert.equal((await route.POST(request(payload))).status,409);duplicate=false;
+ current={...chat,revision:3};assert.equal((await route.POST(request(payload))).status,409);current=chat;
+ assert.equal((await route.POST(request({...payload,stateRevision:1}))).status,409);
+ allowed=false;assert.equal((await route.POST(request(payload))).status,403);allowed=true;
+ assert.equal(writes,0);
+ const first=await route.POST(request(payload));assert.equal(first.status,200);const result=await first.json();assert.equal(result.scope.channel,"2");assert.equal(state.moduleRecords.Orçamentos.length,1);assert.equal(writes,1);
+ assert.equal((await (await route.POST(request(payload))).json()).replay,true);assert.equal(writes,1);
+ const q=state.moduleRecords.Orçamentos[0];state={...state,_revision:state._revision+1,moduleRecords:{...state.moduleRecords,"Orçamentos":[{...q,status:"Aprovado",endDate:"2099-12-31",value:150,purchaseItems:[{id:"SRV-1",description:"Instalação",kind:"Serviço",quantity:1}]}]}};
+ const conversion={...payload,action:"convert",budgetId:q.id,stateRevision:state._revision,key:q.crmLeadKey};
+ role="Técnico";assert.equal((await route.POST(request(conversion))).status,403);role="Atendente";
+ const converted=await route.POST(request(conversion));assert.equal(converted.status,200);const saved=await converted.json();assert.equal(state.serviceOrders.length,1);assert.equal(state.serviceOrders[0].id,saved.orderId);assert.equal(state.serviceOrders[0].date,"");assert.equal(state.serviceOrders[0].time,"");assert.equal(state.serviceOrders[0].tech,"");assert.equal(state.serviceOrders[0].whatsappUpdatesEnabled,false);assert.equal(writes,2);assert.ok(readScopes.every(([c,p,ch])=>c===companyId&&p===phone&&ch==="2"));
+});

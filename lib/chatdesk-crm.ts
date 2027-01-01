@@ -4,6 +4,7 @@ import {budgetVersion} from "./budget-link.ts";
 import {createHash} from "node:crypto";
 import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
 import {actionPhone,uniqueAppointmentCustomer,type ActionRow as Row,type ActionState} from "./chatdesk-actions.ts";
+import {isChatAttended} from "./chatdesk-next-action.ts";
 import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage} from "./chatdesk-local.ts";
 
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
@@ -21,8 +22,11 @@ export class CrmError extends Error {
 const bounded=(value:unknown,max=120)=>typeof value==="string"?value.trim().slice(0,max):"";
 const normal=(value:unknown)=>bounded(value,500).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const key=(parts:string[])=>createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-const contactKey=(chat:ChatConversation)=>key([chat.companyId,chat.phone]);
-const leadKey=(chat:ChatConversation,sourceId:string)=>key([chat.companyId,chat.phone,sourceId]);
+const legacyContactKey=(chat:ChatConversation)=>key([chat.companyId,chat.phone]);
+const legacyLeadKey=(chat:ChatConversation,sourceId:string)=>key([chat.companyId,chat.phone,sourceId]);
+const numberScope=(chat:ChatConversation)=>{const origin=crmConversationOrigin(chat);return [chat.companyId,chat.channelId||"principal",origin?.accountNumber||"",origin?.instance||"",chat.phone];};
+const contactKey=(chat:ChatConversation)=>chat.channelId?key(numberScope(chat)):legacyContactKey(chat);
+const leadKey=(chat:ChatConversation,sourceId:string)=>chat.channelId?key([...numberScope(chat),sourceId]):legacyLeadKey(chat,sourceId);
 const quotes=(state:ActionState)=>state.moduleRecords["Orçamentos"]||[];
 const terminalQuote=(status:unknown)=>/^(convertid|cancelad|recusad|rejeitad|expirad|perdid)/.test(normal(status));
 const customerApproved=(quote:Row)=>["aprovado","aceito pelo cliente","aprovado pelo cliente"].includes(normal(quote.status));
@@ -70,8 +74,10 @@ const sourceMessages=(chat:ChatConversation)=>{const origin=crmConversationOrigi
  return demand?[{...demand,message,id:leadKey(chat,message.id)}]:[];
 }).sort((a,b)=>Date.parse(a.message.at)-Date.parse(b.message.at));};
 const linkedQuotes=(state:ActionState,chat:ChatConversation,customer:Row)=>quotes(state)
- .filter(quote=>quote.crmContactKey===contactKey(chat)&&quote.customerId===customer.id&&typeof quote.crmSourceEventId==="string"
-  &&quote.crmLeadKey===leadKey(chat,quote.crmSourceEventId)&&recordId(quote.id)&&quotes(state).filter(q=>q.id===quote.id).length===1&&(!quote.crmOriginAccount||quoteOriginMatches(quote,chat)))
+ .filter(quote=>quote.customerId===customer.id&&typeof quote.crmSourceEventId==="string"&&recordId(quote.id)&&quotes(state).filter(q=>q.id===quote.id).length===1
+  &&(chat.channelId?quoteOriginMatches(quote,chat):(!quote.crmOriginAccount||quoteOriginMatches(quote,chat)))
+  &&((quote.crmContactKey===contactKey(chat)&&quote.crmLeadKey===leadKey(chat,quote.crmSourceEventId))
+    ||(Boolean(chat.channelId)&&quoteOriginMatches(quote,chat)&&quote.crmContactKey===legacyContactKey(chat)&&quote.crmLeadKey===legacyLeadKey(chat,quote.crmSourceEventId))))
  .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
 function linkedOrder(state:ActionState,quote:Row,customer:Row){
  const matches=state.serviceOrders.filter(order=>order.sourceBudgetId===quote.id);
@@ -90,6 +96,15 @@ const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
   return {id:String(order.id),date:bounded(order.date||order.createdAt,40),service:bounded(order.service,180),status:bounded(order.status,80),unit:bounded(order.unit||order.sector||order.room,100),equipment:bounded(order.equipment||order.equipmentModel||order.model,100),pmocDue:nextPmoc};
  }).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,4):[]
 });
+// When the same customer requests the same service in two numbers, require
+// internal review of an open CRM quote rather than silently creating a second.
+function otherNumberDemand(state:ActionState,chat:ChatConversation,customer:Row,service:string){
+ return quotes(state).some(q=>q.customerId===customer.id&&q.crmLeadKey&&normal(q.crmService)===normal(service)&&!terminalQuote(q.status)&&!quoteOriginMatches(q,chat)&&
+ (q.crmOriginAccount||q.crmOriginChannel||q.crmContactKey===legacyContactKey(chat)));
+}
+function additionalWriteBlocked(chat:ChatConversation,customer:Row|undefined){
+ return Boolean(chat.channelId&&(chat.optOut||customer?.whatsappOptOut===true));
+}
 function availableDemand(chat:ChatConversation,existing:Row[],state:ActionState,customer?:Row){
  const sources=sourceMessages(chat);
  if(!existing.length)return sources[0];
@@ -114,8 +129,9 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  const newDemand=origin?availableDemand(chat,existing,state,customer):undefined;
  const rows:CrmItem[]=existing.slice(0,5).map(quote=>{
   const order=linkedOrder(state,quote,customer!);
-  const stage=quoteStage(quote,order),canConvert=caps.convert&&stage==="approved"&&quoteOriginMatches(quote,chat)&&commercialEligibility(quote,now)&&!chat.optOut;
+  const stage=quoteStage(quote,order);
   const convertedElsewhere=state.serviceOrders.some(o=>o.sourceBudgetId===quote.id)||(state.moduleRecords.Vendas??[]).some(v=>v.sourceBudgetId===quote.id);
+  const canConvert=caps.convert&&stage==="approved"&&!convertedElsewhere&&quoteOriginMatches(quote,chat)&&commercialEligibility(quote,now)&&!chat.optOut&&!additionalWriteBlocked(chat,customer);
   const candidate=stage==="sent"&&!convertedElsewhere&&customer?.whatsappOptOut!==true?crmFollowUp(chat,quote,now):null;
   const followUp=candidate&&!quoteReviewAlreadyRecorded(chat,String(quote.crmLeadKey),candidate.hours)?candidate:null;
   const followUpOverdue=Boolean(followUp);
@@ -126,8 +142,10 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   const priority=crmLeadPriority(chat,customer,newDemand.message);
-  rows.push({...base,...(priority?{leadScore:priority.score,leadReasons:priority.reasons}:{}),key:newDemand.id,service:newDemand.service,stage:"qualified",canDraft:Boolean(customer&&caps.draft&&!chat.optOut),
-   nextAction:!customer?"Confira se o telefone pertence a um único cliente ativo no ProAR.":chat.optOut?"Contato solicitou interrupção.":"Criar rascunho interno, sem preço nem envio."});
+  const crossNumber=Boolean(customer&&otherNumberDemand(state,chat,customer,newDemand.service));
+  const blocked=additionalWriteBlocked(chat,customer)||Boolean(chat.channelId&&(isChatAttended(chat)||chat.stage==="Concluído"));
+  rows.push({...base,...(priority?{leadScore:priority.score,leadReasons:priority.reasons}:{}),key:newDemand.id,service:newDemand.service,stage:"qualified",canDraft:Boolean(customer&&caps.draft&&!chat.optOut&&!blocked&&!crossNumber),
+   nextAction:crossNumber?"Há um orçamento CRM aberto deste serviço em outro número ou sem origem confirmada. Confira antes de criar outro.":blocked?"Atendimento encerrado ou contato bloqueado. Confira antes de criar rascunho.":!customer?"Confira se o telefone pertence a um único cliente ativo no ProAR.":chat.optOut?"Contato solicitou interrupção.":"Criar rascunho interno, sem preço nem envio."});
  }
  if(!rows.length){
   const order=explicitChatOrder(state,chat,customer);
@@ -141,6 +159,7 @@ type Prepared={next:ActionState;budgetId:string;orderId?:string;replay:boolean};
 export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:CrmAction,now=new Date()):Prepared{
  if(action.action==="source")throw new CrmError("A origem é salva no atendimento, sem alterar o ERP.");
  if(action.phone!==chat.phone)throw new CrmError("Conversa não encontrada.",404);
+ if(chat.channelId&&!action.key)throw new CrmError("Selecione a oportunidade exata deste número.",400);
  const origin=crmConversationOrigin(chat);if(!origin)throw new CrmError("Origem física da conversa não comprovada.");
  const customer=customerFor(state,chat);
  if(!customer)throw new CrmError("Vincule o WhatsApp a um único cadastro ativo no ProAR antes de continuar.");
@@ -148,9 +167,11 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  if(action.action==="draft"){
   const replay=action.key?previous.find(quote=>quote.crmLeadKey===action.key):previous[0];
   if(replay){if(!quoteOriginMatches(replay,chat))throw new CrmError("Origem do orçamento anterior não comprovada. Confira no ERP.");return {next:state,budgetId:String(replay.id),replay:true};}
-  if(chat.optOut)throw new CrmError("O contato solicitou interrupção. Revise o atendimento.");
+  if(chat.optOut||additionalWriteBlocked(chat,customer))throw new CrmError("O contato solicitou interrupção. Revise o atendimento.");
+  if(chat.channelId&&(isChatAttended(chat)||chat.stage==="Concluído"))throw new CrmError("Reabra o atendimento antes de criar outro orçamento.");
   const source=availableDemand(chat,previous,state,customer);
   if(!source||action.key&&source.id!==action.key)throw new CrmError("A conversa mudou ou não há uma nova solicitação de serviço identificável. Atualize a fila.");
+  if(otherNumberDemand(state,chat,customer,source.service))throw new CrmError("Há um orçamento CRM aberto deste serviço em outro número ou sem origem confirmada. Confira no ERP.");
   // A second request on this contact requires the distinct opportunity selected by the operator.
   if(previous.length&&!action.key)throw new CrmError("Selecione a nova oportunidade antes de criar outro rascunho.");
   const budgetId="ORC-CRM-"+source.id.slice(0,24).toUpperCase();
@@ -168,7 +189,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  const prior=linkedOrder(state,quote,customer);
  if(prior)return {next:state,budgetId,orderId:String(prior.id),replay:true};
  if(state.serviceOrders.some(order=>order.sourceBudgetId===budgetId)||(state.moduleRecords.Vendas||[]).some(sale=>sale.sourceBudgetId===budgetId)||terminalQuote(quote.status))throw new CrmError("O orçamento já foi convertido ou encerrado. Confira o registro no ERP.");
- if(chat.optOut)throw new CrmError("O contato solicitou interrupção. Revise o atendimento.");
+ if(chat.optOut||additionalWriteBlocked(chat,customer))throw new CrmError("O contato solicitou interrupção. Revise o atendimento.");
  if(!commercialEligibility(quote,now))throw new CrmError("É necessário o aceite explícito do cliente, orçamento vigente e alçada aprovada quando aplicável.");
  if(typeof quote.value!=="number"||!Number.isFinite(quote.value)||quote.value<0||!Array.isArray(quote.purchaseItems))throw new CrmError("Revise os itens e o valor aprovado antes de abrir a OS.");
  const items=quote.purchaseItems.filter(row=>row&&typeof row==="object"&&row.kind!=="Custo adicional");
