@@ -361,6 +361,15 @@ try{
   assert.equal(await profileTrigger.evaluate(el=>document.activeElement===el),true);
   assert.equal(await page.locator(".sidebar nav .erp-nav-item[aria-current=page]:visible").count(),1);
   const inactiveNav=page.locator(".sidebar nav .erp-nav-item:not([aria-current=page]):visible").first();
+  // A transient hover from the preceding browser interactions legitimately
+  // highlights a row. Exercise both states explicitly and wait for its
+  // background transition to finish rather than sampling a moving target.
+  await inactiveNav.hover();
+  assert.equal(await inactiveNav.evaluate(el=>el.matches(":hover")),true);
+  await page.waitForFunction(()=>[...document.querySelectorAll(".sidebar nav .erp-nav-item:not([aria-current=page])")].some(el=>el.matches(":hover")&&getComputedStyle(el).backgroundColor!=="rgba(0, 0, 0, 0)"));
+  await profileTrigger.hover();
+  assert.equal(await inactiveNav.evaluate(el=>el.matches(":hover")),false);
+  await page.waitForFunction(()=>[...document.querySelectorAll(".sidebar nav .erp-nav-item:not([aria-current=page])")].filter(el=>el.getClientRects().length>0).every(el=>!el.matches(":hover")&&getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)"&&getComputedStyle(el).borderTopColor==="rgba(0, 0, 0, 0)"));
   assert.equal(await inactiveNav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
   assert.equal(await inactiveNav.evaluate(el=>getComputedStyle(el).borderTopColor),"rgba(0, 0, 0, 0)");
   await page.setViewportSize({width:390,height:844});
