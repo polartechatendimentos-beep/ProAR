@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { runInNewContext } from "node:vm";
 import { humanWaitingChats,loadedChatdeskQueue } from "../lib/chatdesk-summary.ts";
 import { chatQueueSummary } from "../lib/chatdesk-local.ts";
+import { followUpOverview } from "../lib/chatdesk-followup-operational.ts";
 import { chatServiceLevel,defaultServiceLevel } from "../lib/chatdesk-service-level.ts";
 import { matchesWorkFilter } from "../lib/chatdesk-work-filter.ts";
 import { inboxReceptionSignal, receptionHealth } from "../lib/chatdesk-reception-health.ts";
@@ -63,12 +64,12 @@ test("daily endpoint keeps current-day backlog independent of loaded general que
   chatSettings:async id=>{assert.equal(id,"a");return {};},
   chatDb:async id=>{assert.equal(id,"a");return {url:"https://db.fixture",key:"fixture"};},
   chatPrefix:id=>"prefix:"+id+":",tenantHeaders:()=>({}),databaseFetch:async()=>({ok:true,json:async()=>[]}),
-  digestDayStart,dailyActionableDigest,loadedChatdeskQueue,
+  digestDayStart,dailyActionableDigest,loadedChatdeskQueue,followUpOverview,
   listFullVisibleChats:async(id,actor,offset,limit,channel)=>{extraCalls++;assert.equal(id,"a");assert.equal(actor,access.actor);assert.equal(offset,0);assert.equal(limit,50);assert.equal(channel,"2");return {items:[row(phone(1),{channelId:"2"})],hasMore:false};},
   listChats:async(id,actor,offset,limit)=>{calls++;assert.equal(id,"a");assert.equal(actor,access.actor);assert.equal(offset,0);assert.equal(limit,100);if(queueFail)throw Error("indisponível");return {items:[chatQueueSummary(row(phone(1)))],hasMore:true};}
  });
  const valid=await handle({});
- assert.equal(valid.status,200);assert.equal(valid.body.queue.waiting,1);assert.equal(valid.body.queue.complete,false);assert.equal(valid.body.conversations.total,0);
+ assert.equal(valid.status,200);assert.equal(valid.body.queue.waiting,1);assert.equal(valid.body.queue.complete,false);assert.equal(valid.body.conversations.total,0);assert.equal(valid.body.returnSummary.pending,0);assert.equal(valid.body.returnSummary.technicalPending,0);
  assert.doesNotMatch(JSON.stringify(valid),/Solicitação fictícia|5517999990001/);
  queueFail=true;
  assert.equal((await handle({})).body.queue,null);

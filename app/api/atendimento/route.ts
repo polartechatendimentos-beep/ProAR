@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       return reply({ settings, saved: true });
     }
     const phone = String(body.phone || "");
-    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined };
+    const command = { requestId: String(body.requestId || ""), action: String(body.action || ""), text: String(body.text || ""), sector: String(body.sector || ""), stage: String(body.stage || ""), paused: body.paused, orderId: String(body.orderId || ""), inboundId: typeof body.inboundId === "string" ? body.inboundId : undefined, dueAt: typeof body.dueAt === "string" ? body.dueAt : undefined, taskId:typeof body.taskId==="string"?body.taskId:undefined };
     if (command.action === "linkOrder") {
       if (!hasPermission(access.session, "os.visualizar")) return reply({ error: "Sem permissão para consultar OS." }, 403);
       const db = await chatDb(access.companyId);
@@ -142,6 +142,12 @@ export async function POST(request: NextRequest) {
         return next;
       });
       return reply({ status, message: status === "accepted" ? "Mensagem aceita pelo servidor. A entrega depende da confirmação do WhatsApp." : status==="blocked-context"?"Número de origem não confirmado. Nenhuma mensagem enviada.":"Envio sem confirmação. Confira o WhatsApp e o histórico antes de reenviar." });
+    }
+    if(command.action==="followUp"||command.action==="completeFollowUp"){
+      const task=committed.chat?.followUpTask;
+      const confirmed=command.action==="followUp"?task?.id===command.requestId&&task.status==="Pendente":Boolean(task?.status==="Concluída"&&(!command.taskId||task.id===command.taskId));
+      if(!confirmed)return reply({error:"Alteração da tarefa não confirmada. Confira o histórico antes de repetir."},409);
+      return reply({saved:true,message:command.action==="followUp"?"Tarefa de retorno salva. Nenhuma mensagem enviada.":"Tarefa de retorno concluída."});
     }
     return reply({ saved: true });
   } catch (error) { return reply({ error: error instanceof Error ? error.message : "Não foi possível salvar o atendimento." }, error instanceof ChatPendingChanged ? 409 : 400); }

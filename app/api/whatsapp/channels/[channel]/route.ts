@@ -6,7 +6,7 @@ import {unresolvedMessageSummary} from "@/lib/chatdesk-unresolved-inbox";
 import {originMatchesChat,verifiedWhatsAppOrigin,manualWhatsAppOriginAllowed,hasLegacyWhatsAppHistory} from "@/lib/whatsapp-account-origin";
 import {NextRequest,NextResponse} from "next/server";
 import {chatAccess,readChat,changeChat,listFullVisibleChats,chatSettings} from "@/lib/chatdesk-store";
-import {chatQueueSummary,canReadChat,applyChatCommand,canMarkChatAnswered,visibleChatSectors} from "@/lib/chatdesk-local";
+import {chatQueueSummary,canReadChat,applyChatCommand,ChatPendingChanged,canMarkChatAnswered,visibleChatSectors} from "@/lib/chatdesk-local";
 import {assertActiveWhatsAppCompany} from "@/lib/evolution-tenant";
 import {extraEvolutionConfig,extraConnectionState,provisionExtraConnection} from "@/lib/evolution-extra-channel";
 import {additionalChannel,additionalChannelScope,type AdditionalWhatsAppChannel} from "@/lib/whatsapp-channel-identity";
@@ -92,7 +92,7 @@ export async function POST(request:NextRequest,context:Context){
       if(!access.actor.admin)return reply({error:"Somente a gestão configura canais."},403);
       return reply({profile:await saveChannelProfile(access.companyId,channel,body.profile)});
     }
-    if(["claim","transfer","stage","note","markAnswered","markAttended","reopenAttended","pinChat","unpinChat","readChat","unreadChat","bot"].includes(body.action)){
+    if(["claim","transfer","stage","note","markAnswered","markAttended","reopenAttended","pinChat","unpinChat","readChat","unreadChat","bot","followUp","completeFollowUp"].includes(body.action)){
       if(!validPhone(body.phone)||typeof body.requestId!=="string")return reply({error:"Operação inválida."},400);
       let releaseOrigin:Awaited<ReturnType<typeof verifiedWhatsAppOrigin>>|undefined;
       if(body.action==="bot"&&body.paused===false){
@@ -105,7 +105,8 @@ export async function POST(request:NextRequest,context:Context){
       const result=await changeChat(access.companyId,body.phone,current=>{
         if(!current)throw new Error("Atendimento indisponível.");
         if(releaseOrigin&&(!originMatchesChat(current,releaseOrigin)||hasLegacyWhatsAppHistory(current)||current.optOut))throw new Error("Histórico ou autorização não comprovados.");
-        const command=applyChatCommand(current,access.actor,{action:body.action,requestId:body.requestId,text:body.text,sector:body.sector,stage:body.stage,inboundId:body.inboundId,paused:body.paused},new Date().toISOString());
+        if(body.action==="completeFollowUp"&&typeof body.taskId!=="string")throw new Error("Informe a tarefa a concluir.");
+        const command=applyChatCommand(current,access.actor,{action:body.action,requestId:body.requestId,text:body.text,sector:body.sector,stage:body.stage,inboundId:body.inboundId,paused:body.paused,dueAt:typeof body.dueAt==="string"?body.dueAt:undefined,taskId:typeof body.taskId==="string"?body.taskId:undefined},new Date().toISOString());
         return command.replay?null:command.chat;
       },channel);
       return reply({saved:result.changed});
@@ -173,5 +174,5 @@ export async function POST(request:NextRequest,context:Context){
       return next;
     },channel);
     return reply({status,message:status==="accepted"?"Mensagem aceita pelo servidor.":status==="blocked-context"?"Envio bloqueado.":"Envio sem confirmação. Confira a conversa antes de repetir."});
-  }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível executar a operação."},400);}
+  }catch(error){return reply({error:error instanceof Error?error.message:"Não foi possível executar a operação."},error instanceof ChatPendingChanged?409:400);}
 }

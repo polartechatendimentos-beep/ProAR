@@ -28,10 +28,11 @@ try{
  const mailEntries=Array.from({length:18},(_,i)=>({uid:i+1,from:"Remetente fictício "+(i+1),subject:"Assunto fictício "+(i+1),date:new Date(Date.UTC(2026,11,30,12,i)).toISOString(),unread:i%2===0}));
  let attendedRequested=0, fixtureAttended=false, primaryAttended=false, failDirect=false, extraNewInbound=false;
  const directCommands=[];
+ let extraTask;const taskCommands=[];
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
  const primaryProjected=()=>primaryAttended?{...principalChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:principalChat;
- const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:fixtureChat;return extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row;};
+ const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,followUpTask:extraTask,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:{...fixtureChat,followUpTask:extraTask};return extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row;};
  const syntheticQueue=(first)=>[first,...Array.from({length:49},(_,i)=>({...first,phone:"551188888"+String(i).padStart(4,"0"),name:"CLIENTE FICTÍCIO FILA "+String(i+2).padStart(2,"0"),updatedAt:new Date(Date.now()-(i+1)*60000).toISOString(),messages:first.messages.map(m=>({...m,id:m.id+"-"+i}))}))];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
@@ -41,6 +42,8 @@ try{
   if(url.pathname==="/api/auth"&&req.method()==="POST"){fixtureLoginRequests.push(req.postDataJSON());return route.fulfill({status:401,json:{error:"Credencial fictícia recusada."}});}
   if(url.pathname==="/api/whatsapp/channels/2"&&req.method()==="POST"){
    const payload=req.postDataJSON();
+   if(payload.action==="followUp"&&payload.phone===fixtureChat.phone){taskCommands.push(payload);assert.match(payload.text,/técnico fictício/);extraTask={id:payload.requestId,dueAt:payload.dueAt,note:payload.text,status:"Pendente",ownerUsername:"fixture",ownerName:"Operador fictício",createdAt:new Date().toISOString()};return route.fulfill({json:{saved:true}});}
+   if(payload.action==="completeFollowUp"&&payload.phone===fixtureChat.phone&&payload.taskId===extraTask?.id){taskCommands.push(payload);extraTask={...extraTask,status:"Concluída",completedAt:new Date().toISOString(),completedBy:"fixture"};return route.fulfill({json:{saved:true}});}
    if(["markAttended","reopenAttended"].includes(payload.action)&&payload.phone===fixtureChat.phone&&payload.inboundId==="in-fictitious"){directCommands.push({channel:"2",...payload});if(failDirect)return route.fulfill({status:409,json:{error:"Chegou uma nova mensagem. Confira antes de concluir."}});attendedRequested++;fixtureAttended=payload.action==="markAttended";return route.fulfill({json:{saved:true}});}
   }
   if(req.method()==="POST"&&url.pathname==="/api/atendimento"){
@@ -463,6 +466,20 @@ try{
   await page.getByRole("button",{name:"Mais ações",exact:true}).click();
   assert.ok(await drawer.isVisible());
   assert.equal(await composer.inputValue(),"Rascunho fictício, não enviar");
+  await drawer.getByText("Tarefa de retorno",{exact:true}).click();
+  const returnPanel=drawer.getByRole("region",{name:"Tarefa de retorno deste número",exact:true});
+  const dueDate=new Date(Date.now()+86400000).toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"});
+  await returnPanel.getByLabel("Data do retorno",{exact:true}).fill(dueDate);
+  await returnPanel.getByLabel("Horário do retorno",{exact:true}).fill("09:00");
+  await returnPanel.getByLabel("Descrição do retorno",{exact:true}).fill("Conferir aceite do técnico fictício");
+  await returnPanel.getByRole("button",{name:"Criar tarefa de retorno",exact:true}).click();
+  await returnPanel.getByRole("button",{name:"Concluir tarefa",exact:true}).waitFor({state:"visible"});
+  assert.equal(taskCommands[0].dueAt,new Date(dueDate.split("/").reverse().join("-")+"T09:00:00-03:00").toISOString());
+  await returnPanel.getByRole("button",{name:"Concluir tarefa",exact:true}).click();
+  await returnPanel.getByText(/Último retorno concluído em/).waitFor({state:"visible"});
+  assert.equal(taskCommands.length,2);assert.equal(taskCommands[1].taskId,taskCommands[0].requestId);
+  assert.equal(await composer.inputValue(),"Rascunho fictício, não enviar");
+  console.log("AUDIT_EXTRA_FOLLOWUP_PASS");
   const actionBox=await send.boundingBox(), actionDrawer=await drawer.boundingBox();
   assert.ok((actionBox.x+actionBox.width<=actionDrawer.x+1||actionBox.y>=actionDrawer.y+actionDrawer.height-1),"Mais ações não pode cobrir Enviar");
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();

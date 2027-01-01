@@ -770,7 +770,7 @@ export function chatUnread(chat:ChatConversation):boolean {
 export function comparePinnedChats(a:ChatConversation,b:ChatConversation):number {
   return Number(Boolean(b.pinnedAt))-Number(Boolean(a.pinnedAt));
 }
-export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string }, now: string) {
+export function applyChatCommand(chat: ChatConversation, actor: ChatActor, command: { requestId: string; action: string; text?: string; sector?: string; stage?: string; paused?: boolean; orderId?: string; inboundId?: string; dueAt?: string; taskId?: string }, now: string) {
   if (!canReadChat(actor, chat) || (!actor.admin && !actor.writeSectors.includes(chat.sector))) throw new Error("Acesso negado para este atendimento.");
   if (!/^[a-f0-9-]{36}$/i.test(command.requestId)) throw new Error("Identificação de operação inválida.");
   if (chat.requests.includes(command.requestId)) return { chat, replay: true };
@@ -840,6 +840,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     }
     case "stage": if (!chatStages.includes(command.stage as ChatStage)) throw new Error("Etapa inválida."); next.stage = command.stage as ChatStage; if (next.stage === "Concluído") delete next.assistantHandoffAt; event(`Etapa alterada para ${next.stage} por ${actor.displayName}.`); break;
     case "followUp": {
+      if(next.optOut||next.stage==="Concluído"||isChatAttended(next))throw new ChatPendingChanged("Este atendimento está concluído ou bloqueado. Confira antes de criar um retorno.");
       const due = Date.parse(String(command.dueAt || ""));
       const created = Date.parse(now);
       const note = String(command.text || "").trim();
@@ -853,6 +854,7 @@ export function applyChatCommand(chat: ChatConversation, actor: ChatActor, comma
     case "completeFollowUp": {
       const task = next.followUpTask;
       if (!task || task.status !== "Pendente") throw new Error("Não há tarefa de retorno pendente nesta conversa.");
+      if(command.taskId!==undefined&&command.taskId!==task.id)throw new ChatPendingChanged("A tarefa de retorno mudou. Atualize antes de concluir.");
       const assignedTeam=task.ownerUsername==="team:"+next.sector&&actor.writeSectors.includes(next.sector);
       if (!actor.admin && task.ownerUsername !== actor.username && !assignedTeam) throw new Error("Somente o responsável, a equipe responsável ou a gestão pode concluir esta tarefa.");
       next.followUpTask = { ...task, status: "Concluída", completedAt: now, completedBy: actor.username };
