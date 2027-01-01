@@ -22,7 +22,7 @@ export function MobileOwnerAttendance({scope}:{scope:string}){
   return()=>{active=false;window.clearTimeout(timer);controller.abort();};
  },[company,refresh]);
  const count=(v:number|null)=>v===null?"—":String(v);
- const q=data?.queue,s=data?.satisfaction;
+ const q=data?.queue,s=data?.satisfaction,c=data?.coverage;
  return <section aria-label="Atendimento e satisfação do gestor">
   <div className={styles.ownerAttendanceTitle}><h3>Atendimento e satisfação</h3><button type="button" disabled={busy} onClick={()=>{setBusy(true);setData(null);setError("");setRefresh(v=>v+1);}}>{busy?"Consultando…":"Atualizar"}</button></div>
   {busy&&<p role="status">Consultando números de WhatsApp e avaliações…</p>}{error&&<p role="alert">{error}</p>}
@@ -39,6 +39,15 @@ export function MobileOwnerAttendance({scope}:{scope:string}){
    <h4>Satisfação no mês</h4>{s.available?<><div className={styles.metrics}><div><strong>{s.count}</strong><span>Respostas válidas</span></div><div><strong>{s.average===null?"—":s.average.toLocaleString("pt-BR")+"/10"}</strong><span>Nota média</span></div><div><strong>{count(s.score)}</strong><span>NPS (−100 a 100)</span></div></div>
     {!s.complete&&<p className={styles.warning}>Avaliações parciais: {s.review} vínculo(s) a conferir.</p>}{s.count===0&&<p className={styles.subtitle}>Sem nota comprovada no mês.</p>}
    </>:<p role="status">Fonte das avaliações indisponível.</p>}
+   <h4>Cobertura das pesquisas nas OS concluídas no mês</h4>
+   {c?.available?<><div className={styles.metrics}>
+    <div><strong>{count(c.completed)}</strong><span>OS concluídas com data comprovada</span></div>
+    <div><strong>{count(c.enabled)}</strong><span>Pesquisas habilitadas e verificadas</span></div>
+    <div><strong>{count(c.answered)}</strong><span>OS desse grupo avaliadas</span></div>
+    <div><strong>{c.coveragePct===null?"—":c.coveragePct+"%"}</strong><span>Cobertura das pesquisas</span></div>
+    <div><strong>{c.responsePct===null?"—":c.responsePct+"%"}</strong><span>Taxa de resposta das pesquisas habilitadas</span></div>
+   </div>{!c.complete&&<p className={styles.warning}>Base parcial: {c.review} vínculo(s) ou data(s) a conferir. Percentuais não calculados.</p>}
+   <p className={styles.subtitle}>Considera a data real de conclusão, não a data agendada. Pesquisa habilitada não significa convite enviado.</p></>:<p role="status">Cobertura indisponível: base de OS não confirmada.</p>}
    <small className={styles.subtitle}>Consulta em {new Date(data.checkedAt).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}. Avaliações internas pelo link da OS, não avaliações do Google.</small>
   </>}
  </section>;

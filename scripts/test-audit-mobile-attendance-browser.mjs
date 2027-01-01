@@ -78,7 +78,7 @@ try{
   if(req.method()!=="GET"){if(url.pathname.startsWith("/api/whatsapp/web")||["/api/atendimento/integracoes","/api/atendimento/recebimento","/api/atendimento/whatsapp-contas","/api/atendimento"].includes(url.pathname))connectionLearningMutations.push(url.pathname);if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
   if(url.pathname==="/api/mobile/owner-attendance"){
    assert.ok(mobile.ownerSummary&&mobile.user.role==="Administrador");assert.equal(req.headers()["x-proar-company-id"],companyId);
-   return route.fulfill({json:{companyId,checkedAt:new Date().toISOString(),queue:{available:true,complete:false,waiting:4,uniqueContacts:3,urgent:1,over30:2,slaUnknown:1,review:2,verified:50,channels:[{channel:"principal",numberSuffix:"2806",state:"partial",waiting:3,review:2,loaded:30},{channel:"2",numberSuffix:"6274",state:"complete",waiting:1,review:0,loaded:20}]},satisfaction:{available:true,complete:true,month:date.slice(0,7),review:0,count:2,average:8.5,score:50}}});
+   return route.fulfill({json:{companyId,checkedAt:new Date().toISOString(),queue:{available:true,complete:false,waiting:4,uniqueContacts:3,urgent:1,over30:2,slaUnknown:1,review:2,verified:50,channels:[{channel:"principal",numberSuffix:"2806",state:"partial",waiting:3,review:2,loaded:30},{channel:"2",numberSuffix:"6274",state:"complete",waiting:1,review:0,loaded:20}]},satisfaction:{available:true,complete:true,month:date.slice(0,7),review:0,count:2,average:8.5,score:50},coverage:{available:true,complete:true,month:date.slice(0,7),review:0,completed:4,enabled:2,answered:1,coveragePct:50,responsePct:50}}});
   }
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
   // An invalid successful response from an auxiliary service must not crash the whole Mobile.
@@ -207,6 +207,8 @@ try{
   assert.match(await ownerAttendance.innerText(),/3\s*Contatos distintos em espera/);
   assert.match(await ownerAttendance.innerText(),/Fila parcial/);
   assert.match(await ownerAttendance.innerText(),/8,5\/10/);
+  assert.match(await ownerAttendance.innerText(),/4\s*OS concluídas com data comprovada/);
+  assert.match(await ownerAttendance.innerText(),/50%\s*Taxa de resposta das pesquisas habilitadas/);
   await ownerAttendance.getByText("Consulta por número",{exact:true}).click();
   assert.match(await ownerAttendance.innerText(),/Final 2806: 3 aguardando/);
   assert.match(await ownerAttendance.innerText(),/Final 6274: 1 aguardando/);
