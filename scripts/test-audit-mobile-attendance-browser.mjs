@@ -31,6 +31,7 @@ try{
  let extraTask;const taskCommands=[];
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
+ const shortcutWrites=[],shortcutCreated=new Set();
  let extraCrmStage="qualified";const extraCrmWrites=[];const extraCrmKey="a".repeat(64);
  const primaryProjected=()=>primaryAttended?{...principalChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:principalChat;
  const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,followUpTask:extraTask,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:{...fixtureChat,followUpTask:extraTask};return extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row;};
@@ -54,6 +55,13 @@ try{
     const payload=req.postDataJSON();if(payload.review)throw Error("Fixture não deve executar operação");
     operationalPreviews.push(payload.command);
     return route.fulfill({json:{review:"REVISÃO-FICTÍCIA",kind:"schedule",summary:"Revisão fictícia de agendamento, não gravar."}});
+  }
+  if(url.pathname==="/api/atendimento/crm/numero"&&(req.method()==="GET"||req.postDataJSON()?.mode==="conversation")){
+   const body=req.method()==="GET"?Object.fromEntries(url.searchParams):req.postDataJSON(),isPrimary=body.channel==="principal",expected=isPrimary?principalChat:fixtureChat,account=isPrimary?"5511912345678":"5511912345670",key=(isPrimary?"b":"c").repeat(64),budgetId="ORC-CRM-"+key.slice(0,24).toUpperCase();
+   assert.equal(body.channel,isPrimary?"principal":"2");assert.equal(body.account,account);assert.equal(body.phone,expected.phone);
+   const scope={companyId,scope:{channel:body.channel,accountNumber:account},phone:expected.phone};
+   if(req.method()==="GET")return route.fulfill({json:{...scope,chatRevision:1,stateRevision:19,items:[{key,customerName:expected.name,service:"Instalação",stage:shortcutCreated.has(body.channel)?"draft":"qualified",canDraft:!shortcutCreated.has(body.channel),...(shortcutCreated.has(body.channel)?{budgetId}:{})}]}});
+   assert.equal(body.key,key);assert.equal(body.action,"draft");assert.equal(body.chatRevision,1);assert.equal(body.stateRevision,19);shortcutWrites.push(body);shortcutCreated.add(body.channel);return route.fulfill({json:{...scope,saved:true,budgetId}});
   }
   if(url.pathname==="/api/atendimento/crm/numero"&&req.method()==="POST"){
    const body=req.postDataJSON();
@@ -564,6 +572,16 @@ try{
   assert.equal(taskCommands.length,2);assert.equal(taskCommands[1].taskId,taskCommands[0].requestId);
   assert.equal(await composer.inputValue(),"Rascunho fictício, não enviar");
   console.log("AUDIT_EXTRA_FOLLOWUP_PASS");
+  await drawer.locator('summary').filter({hasText:"Ações no ERP"}).click();
+  await drawer.getByText("Orçamento desta conversa",{exact:true}).click();
+  await drawer.getByRole("button",{name:"Consultar orçamento da conversa",exact:true}).click();
+  const extraQuoteConfirm=drawer.getByRole("button",{name:"Confirmar criação do rascunho",exact:true});
+  await extraQuoteConfirm.waitFor();assert.ok(await extraQuoteConfirm.isDisabled());assert.equal(shortcutWrites.length,0);
+  await drawer.getByRole("radio",{name:"Selecionar solicitação para criar rascunho"}).check();await extraQuoteConfirm.click();
+  await drawer.getByText("Rascunho confirmado.",{exact:false}).waitFor();assert.equal(shortcutWrites.length,1);assert.equal(shortcutWrites[0].channel,"2");assert.ok((await drawer.getByRole("link",{name:"Abrir orçamento no ERP",exact:true}).getAttribute("href")).includes("registro=ORC-CRM-"));
+  await drawer.getByText("Orçamento desta conversa",{exact:true}).click();
+  await drawer.locator('summary').filter({hasText:"Ações no ERP"}).click();
+  assert.equal(await composer.inputValue(),"Rascunho fictício, não enviar");
   const actionBox=await send.boundingBox(), actionDrawer=await drawer.boundingBox();
   assert.ok((actionBox.x+actionBox.width<=actionDrawer.x+1||actionBox.y>=actionDrawer.y+actionDrawer.height-1),"Mais ações não pode cobrir Enviar");
   await drawer.getByRole("button",{name:"Fechar contexto da conversa",exact:true}).click();
@@ -875,6 +893,17 @@ try{
     await page.locator("button[aria-controls=proar-chat-context]").click();
     const contextDrawer=page.getByRole("complementary",{name:"Contexto do atendimento",exact:true});
     const after=await primaryQueue.boundingBox();assert.ok(Math.abs(before.width-after.width)<=1,"A ficha não pode comprimir a fila principal");
+    if(width===1280){
+     await contextDrawer.getByText("Orçamento desta conversa",{exact:true}).click();
+     await contextDrawer.getByRole("button",{name:"Consultar orçamento da conversa",exact:true}).click();
+     const confirm=contextDrawer.getByRole("button",{name:"Confirmar criação do rascunho",exact:true});await confirm.waitFor();assert.ok(await confirm.isDisabled());assert.equal(shortcutWrites.length,1);
+     await contextDrawer.getByRole("radio",{name:"Selecionar solicitação para criar rascunho"}).check();await confirm.click();
+     await contextDrawer.getByText("Rascunho confirmado.",{exact:false}).waitFor();assert.equal(shortcutWrites.length,2);assert.equal(shortcutWrites[1].channel,"principal");
+     await contextDrawer.getByRole("button",{name:"Consultar orçamento da conversa",exact:true}).click();
+     await contextDrawer.getByRole("link",{name:/Abrir ORC-CRM-/}).waitFor();assert.equal(await confirm.count(),0);
+     await contextDrawer.getByText("Orçamento desta conversa",{exact:true}).click();
+     console.log("AUDIT_CONVERSATION_QUOTE_SHORTCUT_PASS");
+    }
     assert.equal(await contextDrawer.evaluate(el=>getComputedStyle(el).position),"relative");
     const chatBox=await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox(),drawerBox=await contextDrawer.boundingBox();assert.ok(chatBox.x+chatBox.width<=drawerBox.x+1,"Ficha principal nunca cobre a conversa");
     assert.ok((await page.getByRole("region",{name:"Conversa",exact:true}).boundingBox()).width>=300,"A conversa deve continuar legível");
