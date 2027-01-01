@@ -94,8 +94,6 @@
 .formLabel input,.formLabel textarea,.formLabel select{min-height:44px}.formLabel textarea{line-height:1.6}
 .checkLabel input{accent-color:#5ed8af;min-width:20px;min-height:20px}
 .journeyPanel{background:linear-gradient(110deg,#172b4e,#152a40);border-left:4px solid #a99bff}.journeyPanel summary{min-height:24px;color:#d8ceff}
-.navItem:nth-child(1){--tab-accent:#67d5f1}.navItem:nth-child(2){--tab-accent:#bfa9ff}.navItem:nth-child(3){--tab-accent:#79c7ff}.navItem:nth-child(4){--tab-accent:#ffa9bd}.navItem:nth-child(5){--tab-accent:#86e4c2}.navItem:nth-child(6){--tab-accent:#82cfff}
-.navItem svg{color:var(--tab-accent)}.navActive{color:var(--tab-accent);background:#213754;border-radius:12px;box-shadow:inset 0 3px var(--tab-accent)}
 .syncBanner{padding:10px 12px;border:1px solid #467a97;border-radius:10px;background:#17374e;color:#ceecff!important}
 .progressPanel{background:#112f48;border:1px solid #347390;border-radius:14px;padding:14px;margin:16px 0}.progressPanel progress{width:100%;height:12px;accent-color:#53d8ad}.progressPanel .secondaryAction{min-height:42px;justify-content:flex-start;text-align:left;border-color:#a07637;background:#49371f;color:#ffe4b0}
 .successPanel,.pendingPanel,.reviewPanel,.receiptPanel{border-radius:16px;padding:18px;margin:16px 0;border:1px solid;overflow-wrap:anywhere}
@@ -389,21 +387,17 @@
 }
 
 
-/* Navegação do app de campo: tons semânticos também aparecem nas abas inativas. */
-.app .bottomNav .navItem:nth-child(5n + 1) { --nav-active: var(--nav-cyan); }
-.app .bottomNav .navItem:nth-child(5n + 2) { --nav-active: var(--nav-violet); }
-.app .bottomNav .navItem:nth-child(5n + 3) { --nav-active: var(--nav-emerald); }
-.app .bottomNav .navItem:nth-child(5n + 4) { --nav-active: var(--nav-amber); }
-.app .bottomNav .navItem:nth-child(5n) { --nav-active: var(--nav-rose); }
-.app .bottomNav .navItem { color: var(--field-muted); transition: color .18s ease, background-color .18s ease; }
-.app .bottomNav .navItem > svg { color: var(--nav-active, var(--field-accent)); stroke: currentColor; }
-.app .bottomNav .navItem.navActive {
-  color: var(--nav-active, var(--field-accent)) !important;
-  background: color-mix(in srgb, var(--nav-active, var(--field-accent)) 13%, var(--field-card));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nav-active, var(--field-accent)) 35%, transparent);
+/* Navegação neutra e uma única cor de ação. A seleção também é textual. */
+.app:not(.sunlightMode) .bottomNav .navItem { color:var(--field-muted);transition:color .18s ease,background-color .18s ease; }
+.app .bottomNav .navItem > svg {color:currentColor;stroke:currentColor}
+.app:not(.sunlightMode) .bottomNav .navItem.navActive {
+  color:var(--field-accent)!important;
+  background:color-mix(in srgb,var(--field-accent) 13%,var(--field-card));
+  border-radius:10px;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--field-accent) 35%,transparent);
 }
-.app .bottomNav .navItem:focus-visible { outline: 2px solid var(--nav-active, var(--field-accent)); outline-offset: 1px; }
-
+.app .bottomNav .navItem:focus-visible {outline:2px solid var(--field-accent);outline-offset:1px}
+.app.sunlightMode .bottomNav .navItem.navActive {outline:2px solid currentColor;outline-offset:-2px}
 
 /* Base visual compartilhada com o ERP: cartões, campos e foco acessível. */
 .app :is(.orderCard,.detailCard,.profile,.dayPicker,.journeyPanel,.empty,.progressPanel,.syncBanner,.reviewPanel) { border-radius:14px; }
@@ -519,13 +513,9 @@
 .app:not([data-proar-accessible="true"]):not(.sunlightMode) .homeSummary button:not([data-priority="true"]) strong{color:#22d3ee}
 .app:not([data-proar-accessible="true"]):not(.sunlightMode) .homeSummary button[data-priority="true"]{border-color:#b7791f;background:linear-gradient(135deg,rgba(251,191,36,.2),rgba(251,146,60,.1))}
 .app:not([data-proar-accessible="true"]):not(.sunlightMode) .homeSummary button[data-priority="true"] strong{color:#fbbf24}
-.app:not([data-proar-accessible="true"]):not(.sunlightMode) .syncShortcut{border-color:color-mix(in srgb,#c4b5fd 45%,transparent)!important;background:linear-gradient(135deg,rgba(196,181,253,.16),rgba(165,180,252,.06))!important}
 .app:not([data-proar-accessible="true"]):not(.sunlightMode) .journeyPanel{border-left:4px solid #4ade80!important;background:linear-gradient(90deg,rgba(74,222,128,.1),transparent 60%)}
 .app:not([data-proar-accessible="true"]):not(.sunlightMode) .journeyPanel>summary{color:#86efac}
 .app:not([data-proar-accessible="true"]):not(.sunlightMode) .nextAppointment{border-color:rgba(34,211,238,.45);background:linear-gradient(160deg,rgba(34,211,238,.12),rgba(167,139,250,.08))}
-.app:not([data-proar-accessible="true"]):not(.sunlightMode) .bottomNav .navItem[data-proar-brand]{--nav-active:var(--brand-ink)}
-.app:not([data-proar-accessible="true"]):not(.sunlightMode) .bottomNav .navItem[data-proar-brand]:not(.navActive)>svg{color:var(--brand-ink)!important}
-.app:not([data-proar-accessible="true"]):not(.sunlightMode) .bottomNav .navItem[data-proar-brand]:not(.navActive)>span{color:color-mix(in srgb,var(--brand-ink) 70%,#e2e8f0)}
 
 /* Últimos atendimentos do cliente (item 168) e resumo do dia (item 163) */
 .historyList{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
@@ -666,3 +656,21 @@
  .app .headerRight{flex:0 1 auto;justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%;gap:5px}
  .app .fieldAssistantDock :global(.header-tool-button){width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}
 }
+
+/* Informação rotineira em um único controle; alertas de sessão, rede e
+   envios pendentes continuam fora dele, no fluxo normal da página. */
+.app .fieldOperations{margin:0 0 10px;padding:0 10px;border-left-width:1px!important;background:var(--field-card,#102944)}
+.app:not([data-proar-accessible="true"]):not(.sunlightMode) .journeyPanel.fieldOperations{border-left:1px solid var(--field-line)!important;background:var(--field-card)}
+.app .fieldOperations>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;cursor:pointer;list-style:none;padding:4px 0;color:var(--field-text)}
+.app:not([data-proar-accessible="true"]):not(.sunlightMode) .journeyPanel.fieldOperations>summary{color:var(--field-text)}
+.app.sunlightMode .fieldOperations>summary,.app.sunlightMode .fieldOperations>summary small,.app.sunlightMode .fieldOperations>summary svg{color:#000!important;background:#fff}
+.app .fieldOperations>summary::-webkit-details-marker{display:none}
+.app .fieldOperations>summary>span{display:grid;min-width:0;gap:1px}
+.app .fieldOperations>summary strong{font-size:.92em;font-weight:750}
+.app .fieldOperations>summary small{color:var(--field-muted);font-size:11px;font-weight:500;line-height:1.25}
+.app .fieldOperations>summary svg{flex:none;color:var(--field-accent)}
+.app .fieldOperations[open]>summary svg{transform:rotate(90deg)}
+.app .fieldOperations>summary:focus-visible{outline:2px solid var(--field-accent);outline-offset:2px}
+.app .fieldOperationsBody{display:grid;gap:8px;padding:8px 0 10px}
+.app .fieldOperationsBody>.journeyPanel,.app .fieldOperationsBody>.syncBanner,.app .fieldOperationsBody>.secondaryAction{margin:0}
+.app .fieldOperationsBody>.secondaryAction{min-height:44px}

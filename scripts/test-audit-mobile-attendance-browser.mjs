@@ -223,6 +223,36 @@ try{
   await fieldDialog.getByRole("button",{name:"Fechar assistente",exact:true}).click();
   await fieldAssistant.waitFor({state:"visible"});
   console.log("AUDIT_FIELD_ASSISTANT_DOCK_PASS");
+  const fieldOps=page.locator("[data-field-operations]");
+  const fieldOpsSummary=fieldOps.locator("summary").first();
+  const fieldSync=fieldOps.getByText(/limite de 8 horas e da sessão/);
+  await fieldOpsSummary.waitFor({state:"visible"});
+  for(const width of [320,390,430]){
+    await page.setViewportSize({width,height:844});
+    const box=await fieldOpsSummary.boundingBox();
+    assert.ok(box&&box.height>=44&&box.height<=64&&box.x>=0&&box.x+box.width<=width+1,"Controles de campo compactos e acessíveis");
+    assert.equal(await fieldOps.getAttribute("open"),null);
+    assert.equal(await fieldSync.isVisible(),false,"Aviso rotineiro não deve ocupar toda a tela");
+    const colors=await fieldNav.locator("button").evaluateAll(buttons=>buttons.map(button=>({active:button.getAttribute("aria-current")==="page",icon:getComputedStyle(button.querySelector("svg")).color,label:getComputedStyle(button).color})));
+    assert.equal(colors.length,6);
+    assert.equal(colors.filter(c=>c.active).length,1);
+    assert.equal(new Set(colors.filter(c=>!c.active).map(c=>c.icon)).size,1,"Ícones inativos devem compartilhar uma cor neutra");
+    assert.notEqual(colors.find(c=>c.active).icon,colors.find(c=>!c.active).icon,"Aba selecionada precisa de destaque");
+  }
+  await fieldOpsSummary.click();
+  await fieldOps.getByRole("region",{name:"Ponto e jornada",exact:true}).waitFor({state:"visible"});
+  await fieldSync.waitFor({state:"visible"});
+  await fieldOps.getByText("Acompanhamento de rota • GPS informado e visível",{exact:true}).waitFor({state:"visible"});
+  await fieldOps.getByRole("button",{name:"Central de sincronização • pacote offline e rascunhos",exact:true}).waitFor({state:"visible"});
+  await fieldOpsSummary.click();
+  await context.setOffline(true);
+  try {
+    const warning=page.getByText(/^Sem conexão\. Você pode preencher o rascunho da OS/);
+    await warning.waitFor({state:"visible"});
+    assert.equal(await fieldOps.getAttribute("open"),null,"Alerta de rede deve aparecer mesmo sem abrir controles");
+  } finally { await context.setOffline(false); }
+  await page.getByLabel("Conectado à internet e sincronizado",{exact:true}).waitFor({state:"visible"});
+  console.log("AUDIT_FIELD_COMPACT_OPERATIONS_PASS");
   await page.screenshot({path:"/tmp/proar-layout-fixtures/mobile-owner-summary.png",fullPage:true});
   delete mobile.ownerSummary;
   const managerBefore=mobile.user.manager,roleBefore=mobile.user.role;
