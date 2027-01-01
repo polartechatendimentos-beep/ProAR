@@ -73,8 +73,8 @@ export async function GET(request:NextRequest){
    const origin=origins.find(o=>o?.channel===channel);
    if(!origin||origin.accountNumber!==account||origins.filter(o=>o?.accountNumber===account).length!==1)return reply({error:"Número não confirmado ou em conflito. Atualize as conexões."},409);
    const [state,page]=await Promise.all([operationalState(request,access),listFullVisibleChats(access.companyId,access.actor,offset,20,channel)]);
-   const review=additionalCrmReview(state,page.items,access.companyId,access.actor,origin);
-   return reply({companyId:access.companyId,scope:{channel,accountNumber:account},...review,hasMore:page.hasMore,nextOffset:page.nextOffset});
+   const review=additionalCrmReview(state,page.items,access.companyId,access.actor,origin,new Date(),capabilities(access));
+   return reply({companyId:access.companyId,scope:{channel,accountNumber:account},stateRevision:state._revision,...review,hasMore:page.hasMore,nextOffset:page.nextOffset});
   }
   if(request.nextUrl.searchParams.get("report")==="pipeline"){
    const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";

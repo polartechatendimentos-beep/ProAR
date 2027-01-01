@@ -31,6 +31,7 @@ try{
  let extraTask;const taskCommands=[];
  let lockRequested=0, fixtureAuthLocked=false;const fixtureLoginRequests=[];
  const principalChat={...fixtureChat,channelId:undefined,phone:"5511999990002",name:"CLIENTE PRINCIPAL FICTÍCIO",messages:fixtureChat.messages.map(m=>({...m,origin:{...m.origin,accountNumber:"5511912345678",channel:"principal"}}))};
+ let extraCrmStage="qualified";const extraCrmWrites=[];const extraCrmKey="a".repeat(64);
  const primaryProjected=()=>primaryAttended?{...principalChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:principalChat;
  const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,followUpTask:extraTask,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:{...fixtureChat,followUpTask:extraTask};return extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row;};
  const syntheticQueue=(first)=>[first,...Array.from({length:49},(_,i)=>({...first,phone:"551188888"+String(i).padStart(4,"0"),name:"CLIENTE FICTÍCIO FILA "+String(i+2).padStart(2,"0"),updatedAt:new Date(Date.now()-(i+1)*60000).toISOString(),messages:first.messages.map(m=>({...m,id:m.id+"-"+i}))}))];
@@ -53,6 +54,14 @@ try{
     const payload=req.postDataJSON();if(payload.review)throw Error("Fixture não deve executar operação");
     operationalPreviews.push(payload.command);
     return route.fulfill({json:{review:"REVISÃO-FICTÍCIA",kind:"schedule",summary:"Revisão fictícia de agendamento, não gravar."}});
+  }
+  if(url.pathname==="/api/atendimento/crm/numero"&&req.method()==="POST"){
+   const body=req.postDataJSON();
+   assert.equal(body.channel,"2");assert.equal(body.account,"5511912345670");assert.equal(body.phone,fixtureChat.phone);assert.equal(body.key,extraCrmKey);assert.equal(body.chatRevision,1);
+   if(extraCrmStage==="qualified"){assert.equal(body.action,"draft");assert.equal(body.stateRevision,7);extraCrmStage="approved";}
+   else{assert.equal(extraCrmStage,"approved");assert.equal(body.action,"convert");assert.equal(body.budgetId,"ORC-FICTICIO");assert.equal(body.stateRevision,8);extraCrmStage="converted";}
+   extraCrmWrites.push(body);
+   return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},saved:true,budgetId:"ORC-FICTICIO",...(extraCrmStage==="converted"?{orderId:"OS-FICTICIA"}:{}),message:extraCrmStage==="converted"?"OS fictícia aberta sem agendamento.":"Rascunho fictício salvo sem preço."}});
   }
   if(req.method()!=="GET"){if(url.pathname.startsWith("/api/whatsapp/web")||["/api/atendimento/integracoes","/api/atendimento/recebimento","/api/atendimento/whatsapp-contas","/api/atendimento"].includes(url.pathname))connectionLearningMutations.push(url.pathname);if(url.pathname.startsWith("/api/atendimento/grupos")||url.pathname.startsWith("/api/atendimento/webmail"))readOnlyMutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: writes disabled"}});}
   if(url.pathname==="/api/mobile/bootstrap")return route.fulfill({json:mobile});
@@ -117,7 +126,7 @@ try{
    if(url.searchParams.get("report")==="additional"){
     assert.equal(req.method(),"GET");
     assert.equal(url.searchParams.get("channel"),"2");assert.equal(url.searchParams.get("account"),"5511912345670");
-    return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},items:[{key:"2:fixture",phone:fixtureChat.phone,customerName:"CLIENTE CRM SECUNDÁRIO",service:"Instalação",stage:"qualified",source:"WhatsApp",optOut:false}],reviewCount:1,hasMore:false,nextOffset:1}});
+    return route.fulfill({json:{companyId,scope:{channel:"2",accountNumber:"5511912345670"},stateRevision:extraCrmStage==="qualified"?7:extraCrmStage==="approved"?8:9,items:[{key:"2:fixture",phone:fixtureChat.phone,customerName:"CLIENTE CRM SECUNDÁRIO",service:"Instalação",stage:extraCrmStage,source:"WhatsApp",optOut:false,actionKey:extraCrmKey,chatRevision:1,canDraft:extraCrmStage==="qualified",canConvert:extraCrmStage==="approved",...(extraCrmStage!=="qualified"?{budgetId:"ORC-FICTICIO",value:150}:{}),...(extraCrmStage==="converted"?{orderId:"OS-FICTICIA"}:{})}],reviewCount:1,hasMore:false,nextOffset:1}});
    }
    if(url.searchParams.get("report")==="pipeline"){
     const filtered=url.searchParams.get("source")==="Site";
@@ -685,6 +694,21 @@ try{
   await channelCrm.getByRole("textbox",{name:"Buscar no CRM do número"}).fill("sem correspondência");
   await channelCrm.getByText("Nenhum registro confirmado nesta página.",{exact:true}).waitFor();
   await channelCrm.getByRole("textbox",{name:"Buscar no CRM do número"}).fill("");
+  await channelCrm.getByRole("button",{name:"Criar rascunho",exact:true}).click();
+  const extraReview=channelCrm.getByRole("region",{name:"Conferir ação do CRM por número",exact:true});
+  await extraReview.getByRole("button",{name:"Cancelar",exact:true}).click();
+  assert.equal(extraCrmWrites.length,0);
+  await channelCrm.getByRole("button",{name:"Criar rascunho",exact:true}).click();
+  await extraReview.getByRole("button",{name:"Confirmar no ProAR",exact:true}).click();
+  await channelCrm.getByText(/Rascunho fictício salvo sem preço/).waitFor();
+  await channelCrm.getByRole("button",{name:"Gerar OS aberta",exact:true}).click();
+  await extraReview.getByText(/Orçamento ORC-FICTICIO/).waitFor();
+  await extraReview.getByRole("button",{name:"Confirmar no ProAR",exact:true}).click();
+  await channelCrm.getByText(/OS fictícia aberta sem agendamento/).waitFor();
+  assert.equal(extraCrmWrites.length,2);
+  await channelCrm.getByRole("button",{name:"Gerar OS aberta",exact:true}).waitFor({state:"hidden"});
+  await channelCrm.getByText("OS OS-FICTICIA",{exact:true}).waitFor();
+  console.log("AUDIT_CRM_ADDITIONAL_WRITE_PASS");
   await page.setViewportSize({width:1366,height:900});
   await channelCrm.getByRole("button",{name:"Abrir conversa",exact:true}).click();
   await page.getByRole("region",{name:"WhatsApp 2",exact:true}).waitFor();
