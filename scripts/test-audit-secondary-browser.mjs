@@ -23,7 +23,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:1366,height:900},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(company=>{localStorage.setItem("proar-v4-companies",JSON.stringify([company]));localStorage.setItem("proar-v4-active-company",company.id);localStorage.setItem("proar-system-theme","dark");},company);
- let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null;
+ let mutations=[],optionFixtureReady=false,optionFixtureRevision=0,optionFixtureState="not-released",optionFixtureDecision=null,sourceFixtureRevision=1;const sourceFixtureWrites=[];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -51,12 +51,21 @@ try{
     return route.fulfill({json:fixtureOffer()});
    }
   }
+  if(url.pathname==="/api/operations"&&req.method()==="POST"){
+   const command=req.postDataJSON();
+   if(command.action==="crm-source-review"&&command.recordId==="ORC-ORIGEM-FIXTURE"){
+    const i=modules.Orçamentos.findIndex(q=>q.id===command.recordId);
+    assert.ok(i>=0);assert.equal(command.data.companyId,company.id);assert.equal(command.data.stateRevision,sourceFixtureRevision);assert.equal(command.data.customerId,customer.id);assert.equal(command.data.source,"Instagram");assert.equal(command.data.evidence,"Declaração do cliente");assert.equal(command.data.confirmed,true);
+    sourceFixtureWrites.push(command);modules.Orçamentos[i]={...modules.Orçamentos[i],crmAcquisitionSource:command.data.source,crmAcquisitionReview:{version:1,source:command.data.source,operationId:command.idempotencyKey}};
+    sourceFixtureRevision++;return route.fulfill({json:{saved:true,state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+   }
+  }
   if(req.method()!=="GET"){mutations.push(url.pathname);return route.fulfill({status:403,json:{error:"Fixture: persistência desativada"}});}
   if(url.pathname==="/api/auth")return route.fulfill({json:auth});
   if(url.pathname==="/api/budget-link"&&url.searchParams.get("optionsPreview")==="ORC-OPCOES-FIXTURE")return route.fulfill({json:fixtureOffer()});
 
   if(url.pathname==="/api/state"&&url.searchParams.get("include")==="audit"){await new Promise(resolve=>setTimeout(resolve,1200));return route.fulfill({json:{state:{moduleRecords:{"Auditoria operacional":auditRows}}}});}
-  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:1,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
+  if(url.pathname==="/api/state")return route.fulfill({json:{state:{_revision:sourceFixtureRevision,customers:[customer,activityCustomer],serviceOrders:orders,moduleRecords:modules}}});
   if(url.pathname==="/api/trial/company")return route.fulfill({json:{company:{id:company.id,legal_name:company.legalName,trade_name:company.tradeName,cnpj:company.cnpj,phone:company.phone,logo_path:company.logo,city:company.city,state:company.state,status:"active"}}});
   if(url.pathname==="/api/fiscal-config")return route.fulfill({json:config});
   if(url.pathname==="/api/work-projects"&&url.searchParams.get("summary")==="1")return route.fulfill({json:{projectCount:1}});
@@ -774,6 +783,28 @@ try{
   console.log("AUDIT_BUDGET_OPTION_DRAFT_STORAGE_PASS");
 
 
+  modules.Orçamentos.push({id:"ORC-ORIGEM-FIXTURE",name:"Orçamento de origem fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",value:100,createdAt:"2027-01-01T12:00:00Z",crmLeadKey:"a".repeat(64),crmContactKey:"b".repeat(64),crmSourceEventId:"fixture-origin-event",crmOriginChannel:"2",crmOriginAccount:"5511912345670",crmOriginInstance:"fixture",crmAcquisitionSource:"Não informada"});
+  await page.setViewportSize({width:1366,height:900});await page.reload();
+  // Reload keeps the verified Orçamentos route. Do not reopen the mobile navigation drawer.
+  await page.getByRole("heading",{name:"Orçamentos salvos",exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  // Details exposes its summary; scope by the exact accessible label without relying on its platform role.
+  const sourceDetails=page.locator('details[aria-label="Conferência gerencial de origem"]');
+  const sourceReviewTabs=page.getByRole("navigation",{name:"Áreas do orçamento",exact:true});
+  assert.equal(await sourceReviewTabs.evaluate(el=>getComputedStyle(el).position),"static","As abas móveis não podem sobrepor a conferência de origem.");
+  await sourceDetails.locator("summary").click();
+  const sourcePick=sourceDetails.getByRole("combobox",{name:"Orçamento a conferir",exact:true});await sourcePick.waitFor();
+  await sourcePick.selectOption("ORC-ORIGEM-FIXTURE");
+  const acquisitionReview=sourceDetails.getByRole("region",{name:"Revisar origem do orçamento"});
+  await acquisitionReview.getByRole("combobox",{name:"Origem confirmada"}).selectOption("Instagram");
+  await acquisitionReview.getByRole("combobox",{name:"Evidência conferida"}).selectOption("Declaração do cliente");
+  await acquisitionReview.getByRole("textbox",{name:"Justificativa interna"}).fill("Cliente confirmou a origem da solicitação.");
+  const acquisitionSubmit=acquisitionReview.getByRole("button",{name:"Registrar origem conferida",exact:true});assert.equal(await acquisitionSubmit.isEnabled(),false);
+  for(const width of [320,390,1366]){await page.setViewportSize({width,height:900});assert.ok(await sourceDetails.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));}
+  await page.setViewportSize({width:390,height:844});
+  await acquisitionReview.getByRole("checkbox",{name:/Conferi a evidência/}).check();assert.equal(await acquisitionSubmit.isEnabled(),true);
+  await acquisitionSubmit.click();await sourceDetails.getByText(/Origem do orçamento conferida e registrada/).waitFor();
+  assert.equal(sourceFixtureWrites.length,1);assert.equal(modules.Orçamentos.find(q=>q.id==="ORC-ORIGEM-FIXTURE").crmAcquisitionSource,"Instagram");console.log("AUDIT_CRM_MANAGED_SOURCE_REVIEW_PASS");
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}
  await context.close();

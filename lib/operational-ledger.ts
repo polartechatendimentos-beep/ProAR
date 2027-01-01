@@ -1,3 +1,4 @@
+import {prepareAcquisitionReview} from "./crm-acquisition-review.ts";
 import {validAcquisitionSource} from "./crm-acquisition-source.ts";
 import {managerBillingPermissions,validateManagerBilling} from "./manager-os-billing.ts";
 import {agendaEditHistory} from "./agenda-edit-history.ts";
@@ -339,15 +340,27 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   ];
   for(const {before,after,quotes} of attributionLists){
     const priorById=new Map(before.map(row=>[row.id,row]));
+    if(quotes)for(const prior of before.filter(row=>row.crmAcquisitionReview!==undefined))if(after.filter(row=>row.id===prior.id).length!==1)throw new OperationError("Preserve o histórico da revisão comercial; cancele em vez de excluir.",409);
     for(const row of after){
       const prior=priorById.get(row.id);
       if(prior){
+        if(!same(row.crmAcquisitionReview,prior.crmAcquisitionReview)){
+          if(row.crmAcquisitionReview===undefined&&prior.crmAcquisitionReview!==undefined)row.crmAcquisitionReview=prior.crmAcquisitionReview;
+          else throw new OperationError("A conferência gerencial da origem não pode ser alterada.",409);
+        }
         if(!same(row.crmAcquisitionSource,prior.crmAcquisitionSource)){
           if(row.crmAcquisitionSource===undefined&&prior.crmAcquisitionSource!==undefined)row.crmAcquisitionSource=prior.crmAcquisitionSource;
           else throw new OperationError("A origem comercial histórica não pode ser alterada.",409);
         }
         if(prior.crmAcquisitionSource!==undefined&&!same(row.sourceBudgetId,prior.sourceBudgetId))throw new OperationError("Preserve o orçamento de origem da venda ou OS.",409);
-      }else if(row.crmAcquisitionSource!==undefined){
+      }else{
+        if(row.crmAcquisitionReview!==undefined){
+          const source=list(oldModules.Orçamentos).find(q=>q.id===row.sourceBudgetId);
+          if(quotes||!source||!same(row.crmAcquisitionReview,source.crmAcquisitionReview)||row.crmAcquisitionSource!==source.crmAcquisitionSource)throw new OperationError("Use a conferência gerencial para revisar a origem desconhecida.",409);
+          // A sale form may copy all quote fields; only the source itself inherits.
+          delete row.crmAcquisitionReview;
+        }
+        if(row.crmAcquisitionSource===undefined)continue;
         if(!validAcquisitionSource(row.crmAcquisitionSource))throw new OperationError("Origem comercial inválida.",409);
         if(quotes){
           if(typeof row.crmLeadKey!=="string"||!/^([0-9a-f]{64})$/.test(row.crmLeadKey)||typeof row.crmSourceEventId!=="string"||!row.crmSourceEventId.trim())throw new OperationError("Origem comercial sem vínculo CRM.",409);
@@ -951,6 +964,8 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
   const fingerprint = JSON.stringify({ action: command.action, recordId: command.recordId, data: command.data });
   const isPdvSync=command.action==="pdv-sync-draft";
   const isManagerBilling=command.action==="os-financial-review";
+  const isSourceReview=command.action==="crm-source-review";
+  if(isSourceReview){requireAction(actor,"comercial.editar");requireAction(actor,"aprovacoes.aprovar");}
   if(isManagerBilling)for(const permission of managerBillingPermissions)requireAction(actor,permission);
   if(isPdvSync){
     requireAction(actor,"comercial.editar");
@@ -965,10 +980,25 @@ export function applyOperationalCommand(state: ErpState, command: OperationalCom
       const order=list(state.serviceOrders).find(r=>r.id===command.recordId);
       if(titles.length!==1||titles[0].value!==command.data.amount||titles[0].customerId!==command.data.customerId||titles[0].status!=="Em aberto"||titles[0].competenceDate!==command.data.competenceDate||titles[0].dueDate!==command.data.dueDate||order?.fieldBilling?.mode!=="confirmed"||order?.total!==command.data.amount)throw new OperationError("A conferência anterior consta no histórico, mas o título mudou. Consulte o financeiro.",409);
     }
+    if(isSourceReview){
+      const quote=list(state.moduleRecords?.Orçamentos).filter(row=>row.id===command.recordId);
+      if(quote.length!==1||quote[0].crmAcquisitionSource!==command.data.source||quote[0].crmAcquisitionReview?.operationId!==command.idempotencyKey)throw new OperationError("A revisão anterior não consta no orçamento. Confira antes de repetir.",409);
+    }
     if(isPdvSync&&!list(state.moduleRecords?.Vendas).some(row=>row.id===command.recordId)){
       throw new OperationError("O envio existe na auditoria, mas o pedido não está no histórico atual. Preserve o rascunho e confira a venda com o responsável.",409,"PDV_DRAFT_RECONCILE");
     }
     return { state, replay: true };
+  }
+  if(isSourceReview){
+    let plan:ReturnType<typeof prepareAcquisitionReview>;
+    try{plan=prepareAcquisitionReview(state,String(command.recordId||""),command.data||{},actor.username,now,command.idempotencyKey);}
+    catch(error){throw new OperationError(error instanceof Error?error.message:"Revisão comercial inválida.",409);}
+    const next=structuredClone(state),modules=next.moduleRecords||{},quote=list(modules.Orçamentos).find(row=>row.id===command.recordId)!;
+    quote.crmAcquisitionSource=plan.review.source;quote.crmAcquisitionReview=plan.review;
+    const audit=list(modules["Auditoria operacional"]);
+    modules["Auditoria operacional"]=[...audit,{id:"AUD-CRM-ORIGEM-"+command.idempotencyKey,module:"Orçamentos",recordId:quote.id,action:"Conferência de origem comercial",user:actor.username,displayName:actor.displayName||actor.username,createdAt:now,reason:plan.review.reason,changes:{crmAcquisitionSource:{before:plan.review.previous,after:plan.review.source}}}];
+    next._operations={...(state._operations||{}),[command.idempotencyKey]:{fingerprint,createdAt:now,user:actor.username}};
+    return {state:next,replay:false};
   }
   if(isManagerBilling){
     let review:ReturnType<typeof validateManagerBilling>;
