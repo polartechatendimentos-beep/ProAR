@@ -419,3 +419,11 @@ html[data-proar-system-theme] .app-shell .houses-app .houses-public-share :is(b,
  }
  .app-shell #proar-modules-sidebar.sidebar.open .proar-nav-search-empty{display:block;padding:10px;font-size:14px;color:inherit}
 }
+
+.overdue-review-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.overdue-review-row label{min-width:0;overflow-wrap:anywhere}
+.overdue-review-row [data-review-category]{color:var(--accent,#7dd3fc);font-weight:600}
+.overdue-review-row [data-review-category="Conferir execução"]{color:#fbbf24}
+.overdue-review-row [data-review-category="Dados incompletos"]{color:#fb923c}
+.overdue-review-actions label{min-width:0;max-width:100%}
+@media(max-width:640px){.overdue-review-row{grid-template-columns:minmax(0,1fr)}.overdue-review-row>button{justify-self:end}.overdue-review-actions{align-items:stretch}}

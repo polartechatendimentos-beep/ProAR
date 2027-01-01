@@ -14,6 +14,7 @@ const orders=[
  {id:"#OS-FISCAL-CONFIRMADA",sourceBudgetId:"ORC-CONVERTIDO",client:customer.name,customerId:customer.id,service:"MANUTENÇÃO FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2026-12-28",time:"13:00",status:"Concluída",total:200,catalogItems:[]},
  {id:"#OS-RESERVA-FICTICIA",client:customer.name,customerId:customer.id,service:"RESERVA FICTÍCIA",tech:"TÉCNICO FICTÍCIO",date:"2027-01-12",time:"10:00",status:"Agendada",total:0,catalogItems:[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",quantity:4}]}
 ];
+orders.push({id:"#OS-ATRASADA-REVISAR",client:customer.name,customerId:customer.id,service:"Serviço antigo fictício",tech:"TÉCNICO FICTÍCIO",address:"Rua de Teste, 12",date:"2026-01-01",time:"09:00",status:"Agendada"},{id:"#OS-ATRASADA-CHECKIN",client:customer.name,customerId:customer.id,service:"Execução a conferir",tech:"TÉCNICO FICTÍCIO",address:"Rua de Teste, 12",date:"2026-01-02",time:"09:00",checkInAt:"2026-01-02T12:00:00Z",status:"Em andamento"});
 const modules={"Produtos":[{id:"PROD-FICTICIO",name:"COBRE FICTÍCIO",kind:"Produto",status:"Ativo",stockCurrent:12.5,stockMin:3,unitOfMeasure:"M",value:95,cost:60,costTaxPercent:10,costMarginPercent:20,costCardFeePercent:5,costExpensePercent:5}],"Livro de estoque":[{id:"MOV-FICTICIO",productId:"PROD-FICTICIO",kind:"Entrada",quantity:12.5,createdAt:"2026-12-28T12:00:00Z",destinationType:"Estoque central"}],"Orçamentos":[{id:"ORC-FICTICIO",name:"Proposta fictícia",client:customer.name,customerId:customer.id,status:"Em elaboração",date:"2026-12-28",value:200,purchaseItems:[]},{id:"ORC-CONVERTIDO",name:"Proposta convertida",client:customer.name,customerId:customer.id,status:"Convertido em OS",value:200,purchaseItems:[]},{id:"ORC-VENCIDO",name:"Proposta vencida",client:customer.name,customerId:customer.id,status:"Enviado",endDate:"2020-01-01",value:200,purchaseItems:[]},{id:"ORC-MARGEM",name:"Proposta com margem pendente",client:customer.name,customerId:customer.id,status:"Enviado",approvalRequired:true,approvalStatus:"Pendente",value:95,purchaseItems:[{id:"PROD-FICTICIO",productId:"PROD-FICTICIO",description:"Cobre",quantity:1,unitValue:95,kind:"Produto"}]}],"Financeiro":[{id:"FIN-FICTICIO",name:"Conta a receber fictícia",serviceOrderId:orders[0].id,transactionType:"Receber",client:customer.name,status:"Em aberto",date:"2026-08-01",value:1349.97},{id:"FIN-PAGAR-FICTICIO",name:"Conta a pagar fictícia",transactionType:"Pagar",status:"Em aberto",value:2453.50,date:"2026-08-01"}],"Serviços":[{id:"SRV-FICTICIO",name:"SERVIÇO FICTÍCIO",kind:"Serviço",status:"Ativo",value:1349.97}],"Funcionários":[{id:"FUN-FICTICIO",name:"TÉCNICO FICTÍCIO",employeeRole:"Técnico de Campo",status:"Em férias"}]};
 const config={company:{municipalRegistration:"123",stateRegistration:"123",environment:"Homologação"},nfse:{municipalityCode:"3509502",serviceCode:"01.01"},certificate:{status:"Válido",daysToExpiry:100}};
 const auth={authenticated:true,username:"audit-fixture-user",displayName:"Operador fictício",role:"Administrador",permissions:["*"],companyId:company.id,companySlug:"audit-fixture",entitledModules:["Fiscal","Ordens de serviço","Agenda","Clientes","Base Técnica","PMOC e conformidade","Relatórios","Funcionários","Obras","Configurações","Diagnósticos","Licitações","Central de pendências","Painel inicial","Vendas","Atividades","Financeiro","Orçamentos","Estoque","Produtos","Serviços","Compras"]};
@@ -506,6 +507,24 @@ try{
   assert.notEqual(await page.locator(".operation-action").first().innerText(),first);
   assert.ok((await page.locator(".operation-action").count())<=12);
   console.log("AUDIT_PENDING_PAGINATION_PASS");
+  await navigate("Ordens de serviço");
+  await page.getByRole("navigation",{name:"Situação das ordens de serviço"}).getByRole("button",{name:/Atrasadas/}).click();
+  const overdueReview=page.locator(".overdue-review");await overdueReview.waitFor();
+  const reviewRow=overdueReview.getByRole("checkbox",{name:"Selecionar #OS-ATRASADA-REVISAR",exact:true});
+  const executionRow=overdueReview.getByRole("checkbox",{name:"Selecionar #OS-ATRASADA-CHECKIN",exact:true});
+  assert.equal(await executionRow.isEnabled(),false,"Com check-in exige revisão individual");
+  await reviewRow.check();
+  const confirmWait=overdueReview.getByRole("button",{name:"Confirmar aguardando retorno",exact:true});
+  assert.equal(await confirmWait.isEnabled(),false);
+  await overdueReview.getByLabel("Motivo real da espera").fill("Cliente pediu retorno para confirmar a visita.");
+  await overdueReview.getByRole("checkbox",{name:/Conferi cada OS selecionada/}).check();
+  assert.equal(await confirmWait.isEnabled(),true);
+  await overdueReview.getByLabel("Motivo real da espera").fill("Outro motivo confirmado com cliente.");
+  assert.equal(await confirmWait.isEnabled(),false,"Editar motivo invalida confirmação anterior");
+  await overdueReview.getByRole("button",{name:/Limpar seleção/}).click();
+  assert.equal(await confirmWait.count(),0);
+  await overdueReview.getByRole("button",{name:"Abrir OS #OS-ATRASADA-CHECKIN",exact:true}).waitFor();
+  console.log("AUDIT_OVERDUE_REVIEW_SUPERVISED_PASS");
 
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}

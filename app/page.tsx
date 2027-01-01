@@ -200,6 +200,7 @@ import { EmployeeComplianceEditor } from "@/components/EmployeeComplianceEditor"
 import { technicianAbsence } from "@/lib/employee-absence";
 import { holidayName } from "@/lib/brazil-holidays";
 import { OverdueOrdersReview } from "@/components/OverdueOrdersReview";
+import {prepareOverdueWait,type OverdueWaitRequest} from "@/lib/overdue-order-review";
 import { sidebarPinned, sidebarShowAll, sidebarSearch, sidebarSearchMatches } from "@/lib/sidebar-favorites";
 import { pdvQuickPicks, pdvVisibleCatalog } from "@/lib/pdv-catalog-view";
 import { OperationsActionCenter } from "@/components/OperationsActionCenter";
@@ -1151,7 +1152,7 @@ async function quickPrintServiceOrder(order: ServiceOrder, company: TenantCompan
   } catch { window.alert("Não foi possível gerar o PDF da OS. Tente novamente."); }
 }
 
-function ServiceOrders({ headerPrimary=false,onQuickCustomer, onOpen, onSelect, onDelete, onUpdate, onBulkUpdate, serviceOrders: sourceServiceOrders, customers, company, role, dashboardScope }: {headerPrimary?:boolean;onQuickCustomer?:(id:string)=>void;onBulkUpdate?: (orders: ServiceOrder[]) => Promise<boolean>; dashboardScope?:DashboardOrderScope; onOpen: (name: string) => void; onSelect: (order: ServiceOrder) => void; onDelete: (order: ServiceOrder) => void; onUpdate: (order: ServiceOrder) => Promise<ServiceOrder|null>; serviceOrders: ServiceOrder[]; customers: Customer[]; company: TenantCompany; role?: string }) {
+function ServiceOrders({ headerPrimary=false,onQuickCustomer, onOpen, onSelect, onDelete, onUpdate, onBulkUpdate, serviceOrders: sourceServiceOrders, customers, company, role, dashboardScope }: {headerPrimary?:boolean;onQuickCustomer?:(id:string)=>void;onBulkUpdate?: (request: OverdueWaitRequest) => Promise<boolean>; dashboardScope?:DashboardOrderScope; onOpen: (name: string) => void; onSelect: (order: ServiceOrder) => void; onDelete: (order: ServiceOrder) => void; onUpdate: (order: ServiceOrder) => Promise<ServiceOrder|null>; serviceOrders: ServiceOrder[]; customers: Customer[]; company: TenantCompany; role?: string }) {
   const [query, setQuery] = useState("");
   const [filtersOpen,setFiltersOpen]=useState(false);
   const [techFilter,setTechFilter]=useState("");
@@ -1296,7 +1297,7 @@ function ServiceOrders({ headerPrimary=false,onQuickCustomer, onOpen, onSelect, 
     {!technicianMode&&<nav className="premium-status-tabs" aria-label="Situação das ordens de serviço">{(["Todas","Em aberto","Programadas","Em andamento","Concluídas","Atrasadas","Canceladas","Hoje"] as const).map((item,index)=><button type="button" key={item} data-proar-tone={["neutral","cyan","cyan","violet","emerald","rose","neutral","cyan"][index]} aria-pressed={!activeScope&&visibility===item} onClick={()=>setVisibility(item)}>{item}<span>{sourceServiceOrders.filter(order=>matchesServiceOrderFilter(order,item,todayIso)).length}</span></button>)}</nav>}
     {!technicianMode&&<OperationalFilterChips count={visibleOrders.length} chips={[{label:"Busca",value:query.trim(),clear:()=>setQuery("")},{label:"Técnico",value:techFilter==="__none"?"Sem técnico":techFilter,clear:()=>setTechFilter("")},{label:"Prioridade",value:priorityFilter==="__none"?"Não informada":priorityFilter,clear:()=>setPriorityFilter("")},{label:"De",value:fromDate?formatBrazilDate(fromDate,fromDate):"",clear:()=>setFromDate("")},{label:"Até",value:toDate?formatBrazilDate(toDate,toDate):"",clear:()=>setToDate("")}]} />}
     {activeScope&&<div className="os-dashboard-filter" role="status"><span>Filtro do Início: <strong>{activeScope.filters}</strong>{activeScope.filters!=="Atrasadas"&&` • ${activeScope.since.split("-").reverse().join("/")} a ${activeScope.today.split("-").reverse().join("/")}`}{activeScope.technician!=="Todos"&&` • Técnico: ${activeScope.technician}`}{activeScope.status!=="Todos"&&` • Situação: ${activeScope.status}`}</span><button type="button" className="outline-btn" onClick={()=>setVisibility("Todas")}>Limpar filtros do Início</button></div>}
-    {!technicianMode&&onBulkUpdate&&!activeScope&&visibility==="Atrasadas"&&<OverdueOrdersReview orders={sourceServiceOrders.filter(order=>matchesServiceOrderFilter(order,"Atrasadas",todayIso))} canEdit onApply={onBulkUpdate}/>}
+    {!technicianMode&&onBulkUpdate&&!activeScope&&visibility==="Atrasadas"&&<OverdueOrdersReview key={company.id} orders={sourceServiceOrders.filter(order=>matchesServiceOrderFilter(order,"Atrasadas",todayIso))} canEdit onApply={onBulkUpdate} onOpen={onSelect}/>}
     {!technicianMode&&<details className="os-operations-details"><summary><span><ClipboardList size={15} aria-hidden="true"/> Indicadores e gestão</span><span>{billedCount} faturadas · {Math.max(0,stageOrders.completed.length-billedCount)} aguardam faturamento <ChevronDown size={14} aria-hidden="true"/></span></summary>
     {!technicianMode&&!activeScope&&(()=>{const indicators=serviceIndicators(sourceServiceOrders as never,todayIso.slice(0,7));return <div className="service-indicators" aria-label="Indicadores de atendimento do mês"><span><small>ATENDIDAS NO MÊS</small><b>{indicators.concluded}</b></span><span><small>ABERTURA → ATENDIMENTO</small><b>{indicators.averageLeadDays===null?"—":`${indicators.averageLeadDays.toLocaleString("pt-BR")} dia${indicators.averageLeadDays===1?"":"s"}`}</b></span><span><small>RESOLVIDAS NA 1ª VISITA</small><b>{indicators.firstVisitRate===null?"—":`${indicators.firstVisitRate}%`}</b></span><span><small>REAGENDADAS NO MÊS</small><b>{indicators.rescheduled}</b></span><span title={indicators.cancelReasons.map(([reason,count])=>`${reason}: ${count}`).join("\n")}><small>CANCELADAS NO MÊS</small><b>{indicators.cancelled}</b>{indicators.cancelReasons[0]&&<em>{indicators.cancelReasons[0][0]}</em>}</span></div>;})()}
     {!technicianMode&&!activeScope&&<ServiceQualityPanel orders={sourceServiceOrders as never} today={todayIso}/>}
@@ -6278,11 +6279,14 @@ export default function Home() {
     }
     wasOnline.current=online;
   },[online,localScope,authenticatedUser]);
-  const bulkUpdateOrders = async (changed: ServiceOrder[]) => {
-    const byId = new Map(changed.map(order => [order.id, order]));
+  const bulkUpdateOrders = async (request: OverdueWaitRequest) => {
+    if(!hasAction("Ordens de serviço","Editar")||!navigator.onLine||databaseMode!=="online"){showFeedback("Atualize a base online antes de revisar em lote.","error",5000);return false;}
+    const result=prepareOverdueWait(serviceOrders,request);
+    if(!result.ok){showFeedback(result.error,"error",5000);return false;}
+    const byId = new Map(result.changed.map(order => [order.id, order]));
     const nextOrders = serviceOrders.map(order => byId.get(order.id) ?? order);
-    const ok = await persistSharedState(customerRecords, nextOrders, moduleRecords);
-    if (ok) showFeedback(`${changed.length} OS atualizada${changed.length === 1 ? "" : "s"}.`, "success", 3000);
+    const ok = await persistSharedState(customerRecords, nextOrders, moduleRecords,false,state=>result.changed.every(expected=>state.serviceOrders.filter(saved=>saved.id===expected.id&&saved.status===expected.status&&saved.changeReason===expected.changeReason).length===1));
+    if (ok) showFeedback(`${result.changed.length} OS atualizada(s).`, "success", 3000);
     return Boolean(ok);
   };
   const updateServiceOrder = async (updatedOrder: ServiceOrder,showSuccess=true) => {
