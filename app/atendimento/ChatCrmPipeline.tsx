@@ -4,6 +4,7 @@ import Link from "next/link";
 import styles from "./workspace.module.css";
 import compact from "./CommercialCompact.module.css";
 import {LayoutGrid,List,RefreshCw,Ellipsis,Search} from "lucide-react";
+import {UnifiedCrmPipeline} from "./UnifiedCrmPipeline";
 import {AdditionalCrmReview,type CrmChannelTarget} from "./AdditionalCrmReview";
 import {SellerCommercialReport} from "./SellerCommercialReport";
 import {CrmConversionReport} from "./CrmConversionReport";
@@ -29,7 +30,7 @@ function displayStage(item:Item){return item.evidenceStage||item.stage;}
 export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,accounts=[],onOpenAdditional,children}:{companyId:string;accounts?:Array<{channel:string;accountNumber?:string;label?:string;conflict?:boolean}>;onOpenAdditional?:(target:CrmChannelTarget)=>void;onOpenConversation:(phone:string)=>void;onOpenFollowUp?:(phone:string,draft?:{due:string;note:string;time?:string})=>void;children?:ReactNode}){
  const [board,setBoard]=useState<Board|null>(null);
  const [pipelineView,setPipelineView]=useState<"auto"|"lista"|"quadro">("auto");
- const [workspaceView,setWorkspaceView]=useState<"funil"|"carteira"|"jornadas"|"relatorios"|"numeros">("funil");
+ const [workspaceView,setWorkspaceView]=useState<"unificado"|"funil"|"carteira"|"jornadas"|"relatorios"|"numeros">("unificado");
  const [error,setError]=useState("");
  const [status,setStatus]=useState("");
  const [busy,setBusy]=useState(false);
@@ -54,6 +55,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
  useEffect(()=>{try{const raw=localStorage.getItem(preferenceKey);const p=journeyPreferences(raw?JSON.parse(raw):null);setJourneyDelay(p.delay);setJourneyTime(p.time);setDailyLimit(p.dailyLimit);setBusinessDays(p.businessDays);setExcludedDates(p.excludedDates);}catch{setPreferenceStatus("Não foi possível ler as preferências locais.");}},[preferenceKey]);
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>{
+  if(workspaceView!=="funil")return;
   let active=true,controller:AbortController|null=null;
   const query=new URLSearchParams({report:"pipeline",search,source:sourceFilter,recovery:recoveryOnly?"1":"0"});
   async function load(){
@@ -71,7 +73,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
   const initial=window.setTimeout(()=>void load(),350);
   const timer=window.setInterval(()=>{if(!document.hidden)void load();},60000);
   return()=>{active=false;window.clearTimeout(initial);window.clearInterval(timer);controller?.abort();};
- },[companyId,search,sourceFilter,recoveryOnly,refresh]);
+ },[companyId,search,sourceFilter,recoveryOnly,refresh,workspaceView]);
 
  const [offsets,setOffsets]=useState([0]);
  const [denied,setDenied]=useState(false);
@@ -83,7 +85,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
  const live=useRef(true);
  useEffect(()=>{live.current=true;return ()=>{live.current=false;writeRequest.current?.abort();};},[]);
  useEffect(()=>{
-  if(busy)return;
+  if(busy||workspaceView==="unificado"||workspaceView==="numeros")return;
   let active=true;
   async function read(){
    if(readRequest.current)return;
@@ -106,7 +108,7 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
   void read();
   const timer=window.setInterval(()=>{if(!document.hidden)void read();},20000);
   return ()=>{active=false;window.clearInterval(timer);readRequest.current?.abort();readRequest.current=null;};
- },[companyId,refresh,busy,offset]);
+ },[companyId,refresh,busy,offset,workspaceView]);
 
  async function saveSource(item:Item,source:string){
   if(!board?.capabilities.source||source===item.source||sourceBusy)return;
@@ -170,7 +172,12 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
   <header className={styles.crmPipelineHeader}><div><h2>Funil comercial</h2><p>Os cartões avançam conforme o orçamento e a ordem de serviço registrados no ProAR. Abrir uma OS não reserva horário.</p></div>
    <button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}><RefreshCw size={16} aria-hidden="true"/> Atualizar funil</button></header>
   {error&&<div role="alert" className={styles.crmReadError}><span>{error}</span>{!denied&&<button type="button" disabled={busy} onClick={()=>{setError("");setRefresh(v=>v+1);}}>Tentar novamente</button>}</div>}{status&&<p role="status">{status}</p>}
-  {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["funil","Funil comercial"],["numeros","Por número"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
+  {!denied&&<nav className={styles.crmViews} aria-label="Áreas do CRM">{([["unificado","Funil comercial"],["funil","Canal principal"],["numeros","Por número"],["carteira","Carteira e triagem"],["jornadas","Jornadas"],["relatorios","Indicadores"]] as const).map(([view,label])=><button key={view} type="button" disabled={busy||Boolean(confirmation)} aria-pressed={workspaceView===view} onClick={()=>setWorkspaceView(view)}>{label}</button>)}</nav>}
+  {workspaceView==="unificado"&&<UnifiedCrmPipeline companyId={companyId} accounts={accounts} refresh={refresh} onNumber={()=>setWorkspaceView("numeros")} onOpen={target=>{
+   if(!accounts.some(a=>a.channel===target.channel&&a.accountNumber===target.accountNumber&&!a.conflict))return;
+   if(target.channel==="principal")onOpenConversation(target.phone);
+   else onOpenAdditional?.({...target,channel:target.channel});
+  }}/>}
   {workspaceView==="numeros"&&onOpenAdditional&&<AdditionalCrmReview companyId={companyId} accounts={accounts} onOpen={onOpenAdditional}/>}
   <div className={styles.crmViewBody} hidden={workspaceView!=="carteira"}>{!denied&&children}</div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
