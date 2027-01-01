@@ -501,3 +501,12 @@
 .returnFilter small{font-size:11px;line-height:1.3}
 .unifiedList [data-return-state=overdue]{color:var(--status-error,#f87171);font-weight:700}
 @media(max-width:760px){.returnFilter select{min-height:44px}}
+.unifiedFilters{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));align-items:start;gap:7px;min-width:0}
+.unifiedFilters>button{align-self:start}
+.unifiedCoverage{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft);font-size:12px;min-width:0}
+.unifiedCoverage span,.unifiedCoverage small{min-width:0;overflow-wrap:anywhere}
+.unifiedCoverage small{color:var(--muted);font-size:11px}
+.unifiedCoverage button{min-height:36px;white-space:normal;margin-left:auto}
+@media(max-width:760px){.unifiedFilters{grid-template-columns:minmax(0,1fr)}.unifiedCoverage{align-items:stretch}.unifiedCoverage button{width:100%;min-height:44px;margin:0}}
+.unifiedUrgent{color:#fecaca!important;background:#7f1d1d!important;border-radius:6px;padding:2px 5px;font-size:11px;font-weight:700}
+.root .unifiedList>button[data-urgent=true]{border-top-color:#ef4444!important;box-shadow:inset 0 2px #ef4444}

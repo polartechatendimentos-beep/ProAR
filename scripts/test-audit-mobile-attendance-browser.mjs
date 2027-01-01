@@ -63,6 +63,15 @@ try{
    if(url.searchParams.get("phone")===principalChat.phone&&principalFixture)return route.fulfill({json:{chat:primaryProjected()}});
    return route.fulfill({json:principalFixture?{...queue,items:largeQueue?syntheticQueue(primaryProjected()):[primaryProjected()]}:queue});
   }
+  if(url.pathname==="/api/atendimento/fila"){
+   assert.equal(req.method(),"GET");
+   const channel=url.searchParams.get("channel"),depth=Number(url.searchParams.get("depth"));
+   assert.ok([2,4].includes(depth));
+   const deep={...fixtureChat,name:"CLIENTE ORÇAMENTO NA SEGUNDA PÁGINA",stage:"Orçamento",queueAttended:undefined,followUpTask:undefined,messages:[{id:"quote-fixture",direction:"out",actor:"fixture",status:"accepted",text:"Orçamento fictício enviado",at:new Date(Date.now()-86400000).toISOString()}]};
+   const third={...deep,phone:"5511999999998",name:"CLIENTE OS NA TERCEIRA PÁGINA",stage:"Em atendimento",orderId:"OS-FICTICIA"};
+   const items=channel==="2"?[...syntheticQueue(fixtureChat).slice(1).map(c=>({...c,queueAttended:undefined,followUpTask:undefined})),{...fixtureChat,phone:"5511999999997",name:"CLIENTE FILA 50"},deep,...(depth>=4?[third]:[])]:channel==="principal"?[principalChat]:[];
+   return route.fulfill({json:{companyId,channel,items,pages:channel==="2"?(depth>=4?3:2):1,hasMore:channel==="2"&&depth===2,failed:false,unstable:false}});
+  }
   if(url.pathname==="/api/atendimento/pendencias")return route.fulfill({json:{today:date,tomorrow:date,generatedAt:new Date().toISOString(),complete:true,recentConfirmed:true,queue:{waiting:9,unassigned:7,total:23,complete:true},queueScope:{label:"Geral fictício",accountNumber:"5511912345678",channel:"2"},conversations:{total:0,items:[]},quotes:{total:0,items:[]},visits:{total:0,items:[]}}});
   if(url.pathname==="/api/atendimento/whatsapp-contas")return route.fulfill({json:{accounts:[{channel:"principal",accountNumber:"5511912345678",label:"Geral"},{channel:"2",accountNumber:"5511912345670",label:"Geral secundário fictício",pilotStatus:"server_disabled"}],defaultAccountNumber:preferredExtraFixture?"5511912345670":"5511912345678"}});
   if(url.pathname==="/api/whatsapp/web")return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345678",automationAvailable:true,automationEnabled:false}});
@@ -681,6 +690,27 @@ try{
   await page.getByRole("region",{name:"WhatsApp 2",exact:true}).waitFor();
   await page.getByText("Dia anterior fictício",{exact:true}).first().waitFor();
   console.log("AUDIT_CRM_ADDITIONAL_CHANNEL_PASS");
+  await page.locator('summary[aria-label="Administração"]').click();
+  await page.getByRole("navigation",{name:"Ferramentas administrativas",exact:true}).getByRole("button",{name:"Contas de WhatsApp",exact:true}).click();
+  const unified=page.getByRole("region",{name:"Fila unificada de WhatsApps",exact:true});
+  await unified.getByText(/52 conversas consultadas/).waitFor();
+  await unified.getByRole("combobox",{name:"Filtrar próxima ação em todos os WhatsApps",exact:true}).selectOption("quote");
+  await unified.getByText("CLIENTE ORÇAMENTO NA SEGUNDA PÁGINA",{exact:true}).waitFor();
+  assert.equal(await unified.locator('[data-channel="2"][data-waiting]').count(),1);
+  await unified.getByRole("button",{name:"Carregar mais conversas por número",exact:true}).click();
+  await unified.getByText(/53 conversas consultadas/).waitFor();
+  await unified.getByRole("combobox",{name:"Filtrar próxima ação em todos os WhatsApps",exact:true}).selectOption("scheduled");
+  await unified.getByText("CLIENTE OS NA TERCEIRA PÁGINA",{exact:true}).waitFor();
+  for(const [width,height] of [[1366,900],[390,844],[320,720]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  await unified.getByRole("combobox",{name:"Filtrar próxima ação em todos os WhatsApps",exact:true}).selectOption("quote");
+  await unified.getByRole("button",{name:/CLIENTE ORÇAMENTO NA SEGUNDA PÁGINA/}).click();
+  await page.getByRole("region",{name:"WhatsApp 2",exact:true}).waitFor();
+  await page.getByText("Dia anterior fictício",{exact:true}).first().waitFor();
+  console.log("AUDIT_UNIFIED_QUEUE_DEEP_SCAN_PASS");
   principalFixture=true;largeQueue=true;await page.goto(base+"/atendimento");
   const primaryEmpty=page.getByRole("region",{name:"Conversa",exact:true});
   const primaryQueueEmpty=page.getByRole("complementary",{name:"Caixa de entrada",exact:true});
