@@ -424,3 +424,10 @@ html[data-proar-system-theme="light"] .app-shell .sidebar .nav-group .proar-side
 html[data-proar-system-theme="light"] .app-shell .sidebar .nav-group .proar-sidebar-attendance-link:hover{background:#dcecf7}
 @media(min-width:1025px){html[data-proar-sidebar-compact="true"] .app-shell .sidebar .nav-group .proar-sidebar-attendance-link{justify-content:center;padding:6px 0}html[data-proar-sidebar-compact="true"] .proar-sidebar-attendance-link .nav-label{display:none}}
 @media(max-width:800px){.app-shell .sidebar .nav-group .proar-sidebar-attendance-link{min-height:44px}}
+.customer-contact-audit{padding:12px 14px}
+.customer-contact-audit .panel-head{margin-bottom:8px}
+.customer-contact-audit .customer-directory-tabs{gap:5px}
+.customer-contact-evidence{display:grid;gap:6px;padding:8px;border:1px solid var(--ux-border);border-radius:8px}
+.customer-contact-evidence h4,.customer-contact-evidence p{margin:0;min-width:0}
+.customer-contact-evidence p{display:grid;gap:2px;overflow-wrap:anywhere;font-size:12px}
+.customer-contact-evidence small,.customer-contact-evidence span{color:var(--ux-muted);font-size:11px}

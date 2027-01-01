@@ -453,7 +453,7 @@ try{
   }
   console.log("AUDIT_ERP_SETTINGS_ADDRESS_PASS");
   // Extend fixtures only after financial/cadastro checks: no write endpoints allowed.
-  customer.phone="17912345678";
+  customer.phone="17912345678";activityCustomer.phone="a conferir";activityCustomer.contacts=[{id:"CONTACT-FIXTURE",name:"Responsável fictício",role:"Comercial",phone:"+55 (17) 91234-5678"}];
   for(let index=1;index<=25;index++)auditRows.push({...auditRows[0],id:"AUD-EXTRA-"+index,action:"Evento fictício "+index,createdAt:new Date(Date.UTC(2026,11,29,0,index)).toISOString(),displayName:"Operador fictício",...(index===1?{user:"AUDIT-FIXTURE-USER",module:"CLIENTE DA AUDITORIA"}:{})});
   modules.Compras=[{id:"COMPRA-FICTICIA",name:"COMPRA FICTÍCIA",status:"Pedido enviado",date:"2026-12-28",value:20,purchaseItems:[{id:"ITEM-FICTICIO",productId:"PROD-FICTICIO",description:"COBRE FICTÍCIO",quantity:1,unitValue:20}]}];
   await page.goto(base+"/?tab=clientes");
@@ -467,6 +467,19 @@ try{
   await fixtureCustomer.locator(".customer-directory-person").click();
   assert.match(await page.getByRole("complementary",{name:"Resumo do cliente"}).innerText(),/\(17\) 91234-5678/);
   console.log("AUDIT_ERP_CUSTOMER_DIRECTORY_PASS");
+  await page.getByRole("navigation",{name:"Situação dos clientes"}).getByRole("button",{name:/Contato a revisar/}).click();
+  const contactReviewPanel=page.getByRole("region",{name:"Revisão de contatos",exact:true});await contactReviewPanel.waitFor();
+  await contactReviewPanel.getByRole("button",{name:/Número em outros cadastros/}).click();
+  await fixtureCustomer.waitFor();const linkedCustomer=page.getByRole("row").filter({hasText:activityCustomer.name});await linkedCustomer.waitFor();
+  await contactReviewPanel.getByRole("button",{name:/Formato a conferir/}).click();
+  await linkedCustomer.waitFor();assert.equal(await fixtureCustomer.count(),0);
+  await linkedCustomer.locator(".customer-directory-person").click();
+  const contactReviewEvidence=page.getByRole("region",{name:"Evidências da revisão",exact:true});await contactReviewEvidence.waitFor();
+  assert.match(await contactReviewEvidence.innerText(),/Contato · Responsável fictício/);assert.match(await contactReviewEvidence.innerText(),/Mesmo número em 1 outro/);
+  await contactReviewPanel.getByRole("button",{name:/Contato\/unidade com número/}).click();await linkedCustomer.waitFor();assert.equal(await fixtureCustomer.count(),0);
+  await contactReviewPanel.getByRole("button",{name:/Sem número principal válido/}).click();await linkedCustomer.waitFor();
+  await page.getByRole("navigation",{name:"Situação dos clientes"}).getByRole("button",{name:/Todos/}).click();
+  console.log("AUDIT_CUSTOMER_CONTACT_REVIEW_PASS");
   await navigate("Atividades");
   const activityHistory=page.getByLabel("Histórico de atividades");
   await activityHistory.waitFor();
