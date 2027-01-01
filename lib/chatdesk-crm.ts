@@ -1,5 +1,6 @@
 import {crmConversationOrigin,crmSourceMessage,quoteOriginMatches,crmLeadPriority,crmFollowUp,crmStaffQuoteReview48h,crmLossEvidence,crmOrderStage} from "./proar-crm-evidence.ts";
 import {quoteReviewAlreadyRecorded} from "./proar-crm-review-task.ts";
+import {hasPendingBudgetOptions} from "./budget-option-comparison.ts";
 import {budgetVersion,currentPublicBudget} from "./budget-link.ts";
 import {createHash} from "node:crypto";
 import {agendaToday,validAgendaDate} from "./agenda-calendar.ts";
@@ -32,7 +33,7 @@ const terminalQuote=(status:unknown)=>/^(convertid|cancelad|recusad|rejeitad|exp
 const customerApproved=(quote:Row)=>["aprovado","aceito pelo cliente","aprovado pelo cliente"].includes(normal(quote.status));
 const released=(quote:Row)=>quote.approvalRequired!==true||normal(quote.approvalStatus)==="aprovado";
 const activeQuote=(quote:Row,now:Date)=>typeof quote.endDate==="string"&&validAgendaDate(quote.endDate)&&quote.endDate>=agendaToday(now);
-const commercialEligibility=(quote:Row,now:Date)=>customerApproved(quote)&&released(quote)&&activeQuote(quote,now)&&(!quote.clientApproval||(quote.clientApproval as Row).decision==="Aprovado"&&(quote.clientApproval as Row).version===budgetVersion(quote));
+const commercialEligibility=(quote:Row,now:Date)=>!hasPendingBudgetOptions(quote)&&customerApproved(quote)&&released(quote)&&activeQuote(quote,now)&&(!quote.clientApproval||(quote.clientApproval as Row).decision==="Aprovado"&&(quote.clientApproval as Row).version===budgetVersion(quote));
 const customerFor=(state:ActionState,chat:ChatConversation)=>{
  const customer=uniqueAppointmentCustomer(state.customers,chat.phone);
  return customer&&typeof customer.id==="string"&&bounded(customer.name)&&/^ativ[oa]$/.test(normal(customer.status))&&state.customers.filter(c=>c.id===customer.id).length===1?customer:undefined;

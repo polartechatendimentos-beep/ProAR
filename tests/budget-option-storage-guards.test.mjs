@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {budgetOptionScope,captureBudgetOption,optionTermsFingerprint} from "../lib/budget-option-comparison.ts";
+import {currentPublicBudget} from "../lib/budget-link.ts";
+import {prepareOperationalState} from "../lib/operational-ledger.ts";
+const now="2027-01-01T12:00:00Z",actor={username:"qa",can:()=>true},customer={id:"C1",name:"CLIENTE FICTÍCIO",status:"Ativo"};
+const lines=[{id:"I1",description:"Serviço",quantity:1,unitValue:100,kind:"Serviço"}];
+const record={id:"ORC-1",name:"Orçamento fictício",client:customer.name,customerId:customer.id,paymentMethod:"PIX",budgetPriceTable:"Padrão",endDate:"2027-01-15",status:"Em elaboração",purchaseItems:lines,value:100};
+const scope=budgetOptionScope(record);
+const option=captureBudgetOption({tier:"bom",scope,description:"Alternativa",items:lines,discount:0,surcharge:0,confirmedFingerprint:optionTermsFingerprint(scope,lines,0,0)}).option;
+const draft={...record,quoteOptionsDraft:{version:1,scope,options:[option]}};
+const state=(quote=record)=>({customers:[customer],serviceOrders:[],moduleRecords:{Orçamentos:[quote]}});
+test("servidor guarda comparação interna sem emitir títulos e bloqueia publicação, aceite ou conversão",()=>{
+ const saved=prepareOperationalState(state(),state(draft),actor,now);
+ assert.equal(saved.moduleRecords.Orçamentos[0].quoteOptionsDraft.options[0].total,100);
+ assert.equal(saved.serviceOrders.length,0);
+ assert.equal(saved.moduleRecords.Financeiro.length,0);
+ assert.throws(()=>currentPublicBudget(saved.moduleRecords.Orçamentos,saved.customers,record.id,"2027-01-01"),/rascunho/);
+ assert.throws(()=>prepareOperationalState(saved,{...saved,moduleRecords:{...saved.moduleRecords,Orçamentos:[{...draft,status:"Aprovado"}]}},actor,now),/rascunho/);
+ assert.throws(()=>prepareOperationalState(saved,{...saved,moduleRecords:{...saved.moduleRecords,Orçamentos:[{...draft,status:"Convertido em pedido"}],Vendas:[{id:"VEN-1",sourceBudgetId:record.id,value:100}]}},actor,now),/origem indisponível/);
+ const cleared=prepareOperationalState(saved,{...saved,moduleRecords:{...saved.moduleRecords,Orçamentos:[{...draft,quoteOptionsDraft:null}]}},actor,now);
+ assert.equal(cleared.moduleRecords.Orçamentos[0].quoteOptionsDraft,null);
+ assert.equal(currentPublicBudget(cleared.moduleRecords.Orçamentos,cleared.customers,record.id,"2027-01-01").value,100);
+});

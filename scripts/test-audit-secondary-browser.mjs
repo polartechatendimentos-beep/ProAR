@@ -544,6 +544,24 @@ try{
   assert.equal(await confirmWait.count(),0);
   await overdueReview.getByRole("button",{name:"Abrir OS #OS-ATRASADA-CHECKIN",exact:true}).waitFor();
   console.log("AUDIT_OVERDUE_REVIEW_SUPERVISED_PASS");
+  const optionSaved={id:"ORC-OPCOES-FIXTURE",name:"Comparação fictícia guardada",client:customer.name,customerId:customer.id,status:"Em elaboração",endDate:"2099-12-31",budgetPriceTable:"Padrão",paymentMethod:"PIX",value:100,purchaseItems:[{id:"I-RESTORE",description:"Serviço fictício",quantity:1,unitValue:100,kind:"Serviço"}]};
+  const restoreScope=JSON.stringify([optionSaved.customerId,"",optionSaved.paymentMethod,optionSaved.budgetPriceTable,optionSaved.endDate]);
+  const makeOption=(tier,price)=>{const items=optionSaved.purchaseItems.map(item=>({...item,unitValue:price}));return {tier,scope:restoreScope,description:"Fictício",items,discount:0,surcharge:0,subtotal:price,total:price,fingerprint:JSON.stringify([restoreScope,items.map(item=>[item.id,item.productId,item.description,item.quantity,item.unitValue,item.discountPercent??0,item.kind,item.unitOfMeasure]),0,0])};};
+  optionSaved.quoteOptionsDraft={version:1,scope:restoreScope,options:[makeOption("bom",100),makeOption("melhor",150)]};
+  modules.Orçamentos.push(optionSaved);
+  await page.reload();await navigate("Orçamentos");
+  const persisted=page.locator("#budget-record-ORC-OPCOES-FIXTURE");
+  await persisted.getByText("Alternativas em rascunho",{exact:true}).waitFor();
+  assert.equal(await persisted.getByRole("button",{name:"Link de aprovação",exact:true}).isEnabled(),false);
+  assert.equal(await persisted.getByRole("button",{name:"Converter em OS",exact:true}).isEnabled(),false);
+  await persisted.getByRole("button",{name:"Alterar",exact:true}).click();
+  const restoredOptions=page.locator(".budget-options-review");await restoredOptions.locator("summary").click();
+  await restoredOptions.locator("[data-tier=melhor]").getByText(/150,00/).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Finalizar orçamento",exact:true}).isEnabled(),false);
+  await restoredOptions.getByRole("button",{name:"Descartar comparação",exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:"Finalizar orçamento",exact:true}).isEnabled(),false,"O descarte ainda precisa de gravação como rascunho.");
+  console.log("AUDIT_BUDGET_OPTION_DRAFT_STORAGE_PASS");
+
 
   assert.ok(!mutations.includes("/api/state"),"Fixture tentou persistir dados");
  }catch(error){await page.screenshot({path:"/tmp/proar-layout-fixtures/audit-secondary-failure.png"});console.error("AUDIT_SECONDARY_FAILURE",(await page.locator("body").innerText()).slice(0,2500));throw error;}

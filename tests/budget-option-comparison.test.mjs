@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {captureBudgetOption,compareBudgetOptions,optionTermsFingerprint,reviewBudgetOptionMargin} from "../lib/budget-option-comparison.ts";
+import {captureBudgetOption,compareBudgetOptions,optionTermsFingerprint,reviewBudgetOptionMargin,budgetOptionScope,normalizeStoredBudgetOptions,validateBudgetOptionsTransition,hasPendingBudgetOptions} from "../lib/budget-option-comparison.ts";
 const scope="empresa/cliente/unidade/PIX";
 const line={id:"I1",productId:"S1",description:"Serviço confirmado",quantity:1,unitValue:100,kind:"Serviço"};
 const input=(tier="bom",items=[line],discount=0,surcharge=0,extra={})=>({tier,scope,description:"Proposta interna",items,discount,surcharge,confirmedFingerprint:optionTermsFingerprint(scope,items,discount,surcharge),...extra});
@@ -32,4 +32,27 @@ test("cada composição usa custos atuais, não concede aprovação e não presu
  const prior=reviewBudgetOptionMargin(option,[{...cost[0],cost:30}]);
  assert.equal(prior.state,"estimated");
  assert.equal(reviewBudgetOptionMargin(option,cost).state,"manager-review");
+});
+
+test("rascunhos têm versão e escopo persistido; servidor recalcula cada composição e rejeita preço adulterado",()=>{
+ const record={id:"ORC-1",customerId:"C1",structureId:"U1",paymentMethod:"PIX",budgetPriceTable:"Padrão",endDate:"2027-01-15",status:"Em elaboração"};
+ const scoped=budgetOptionScope(record);
+ const option=captureBudgetOption({...input(),scope:scoped,confirmedFingerprint:optionTermsFingerprint(scoped,[line],0,0)}).option;
+ const data={version:1,scope:scoped,options:[option]};
+ const parsed=normalizeStoredBudgetOptions(data,record);
+ assert.equal(parsed.options[0].total,100);
+ assert.throws(()=>normalizeStoredBudgetOptions({...data,options:[{...option,total:900}]},record),/Preço/);
+ assert.throws(()=>normalizeStoredBudgetOptions({...data,options:[option,option]},record),/repetida/);
+ for(const patch of [{customerId:"C2"},{structureId:"U2"},{paymentMethod:"Cartão"},{budgetPriceTable:"Outra"},{endDate:"2027-01-16"}])assert.throws(()=>normalizeStoredBudgetOptions(data,{...record,...patch}),/outro cliente/);
+ const draft={...record,quoteOptionsDraft:data};
+ validateBudgetOptionsTransition(undefined,draft);
+ assert.equal(hasPendingBudgetOptions(draft),true);
+ assert.throws(()=>validateBudgetOptionsTransition({...record,status:"Enviado"},draft),/nova proposta/);
+ assert.throws(()=>validateBudgetOptionsTransition(undefined,{...draft,clientApproval:{decision:"Aprovado"}}),/nova proposta/);
+ assert.throws(()=>validateBudgetOptionsTransition(draft,{...draft,status:"Enviado"}),/rascunho/);
+ assert.throws(()=>validateBudgetOptionsTransition(draft,{...record}),/descarte explícito/);
+ const cleared={...record,quoteOptionsDraft:null};
+ validateBudgetOptionsTransition(draft,cleared);
+ validateBudgetOptionsTransition(cleared,{...cleared,status:"Enviado"});
+ assert.equal(hasPendingBudgetOptions(cleared),false);
 });

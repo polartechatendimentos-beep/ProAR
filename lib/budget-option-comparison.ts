@@ -35,3 +35,50 @@ export function reviewBudgetOptionMargin<T extends OptionLine>(option:OptionDraf
  const risk=budgetApprovalRequirement({purchaseItems:option.items,discount:option.discount,surcharge:option.surcharge,value:option.total},catalog);
  return {state:risk.required?"manager-review":warnings.unknown?"unknown-cost":"estimated" as const,reason:risk.reason,unknownCount:warnings.unknown};
 }
+
+type Row=Record<string,unknown>;
+export type StoredBudgetOptions<T extends OptionLine=OptionLine>={version:1;scope:string;options:OptionDraft<T>[]};
+/** Scope uses persisted identity and terms, not browser/session/temporary state. Tenant access is enforced by the ERP state route. */
+export function budgetOptionScope(record:Row){
+ const required=[record.customerId,record.paymentMethod,record.budgetPriceTable,record.endDate];
+ if(required.some(value=>typeof value!=="string"||!value.trim())||typeof record.endDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(record.endDate)||!Number.isFinite(Date.parse(record.endDate+"T00:00:00Z"))||new Date(record.endDate+"T00:00:00Z").toISOString().slice(0,10)!==record.endDate)return "";
+ return JSON.stringify([record.customerId,record.structureId||"",record.paymentMethod,record.budgetPriceTable,record.endDate]);
+}
+export const hasPendingBudgetOptions=(record:{quoteOptionsDraft?:unknown})=>record.quoteOptionsDraft!==undefined&&record.quoteOptionsDraft!==null;
+function safeLine(raw:unknown):OptionLine{
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Item de opção inválido.");
+ const row=raw as Row;
+ const str=(value:unknown,max:number,required=false)=>{
+  if(value===undefined&&!required)return undefined;
+  if(typeof value!=="string"||value.length>max||required&&!value.trim()||/[\u0000-\u001f\u007f]/.test(value))throw Error("Texto de item inválido.");
+  return value;
+ };
+ const kind=str(row.kind,30);
+ if(kind!==undefined&&!["Produto","Serviço","Custo adicional"].includes(kind))throw Error("Tipo de item inválido.");
+ const result={id:str(row.id,150,true)!,description:str(row.description,300,true)!,productId:str(row.productId,150),quantity:row.quantity as number,unitValue:row.unitValue as number,discountPercent:row.discountPercent as number|undefined,kind,unitOfMeasure:str(row.unitOfMeasure,25)};
+ return result;
+}
+export function normalizeStoredBudgetOptions(raw:unknown,record:Row):StoredBudgetOptions|null{
+ if(raw===undefined||raw===null)return null;
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||JSON.stringify(raw).length>160000)throw Error("Comparação de orçamento inválida.");
+ const draft=raw as Row,scope=budgetOptionScope(record);
+ if(!scope||draft.version!==1||draft.scope!==scope||!Array.isArray(draft.options)||draft.options.length<1||draft.options.length>3)throw Error("As alternativas pertencem a outro cliente, unidade, condições ou versão.");
+ const options:OptionDraft[]=[];
+ for(const rawOption of draft.options){
+  if(!rawOption||typeof rawOption!=="object"||Array.isArray(rawOption))throw Error("Alternativa inválida.");
+  const row=rawOption as Row;
+  if(row.scope!==scope||!Array.isArray(row.items)||row.items.length<1||row.items.length>200||typeof row.description!=="string"||typeof row.fingerprint!=="string"||options.some(option=>option.tier===row.tier))throw Error("Alternativa inválida ou repetida.");
+  const result=captureBudgetOption({tier:row.tier as OptionTier,scope,description:row.description,items:row.items.map(safeLine),discount:row.discount as number,surcharge:row.surcharge as number,confirmedFingerprint:row.fingerprint});
+  if(!result.ok||result.option.total!==row.total||result.option.subtotal!==row.subtotal)throw Error("Preço ou composição da alternativa mudou. Confira novamente.");
+  options.push(result.option);
+ }
+ return {version:1,scope,options};
+}
+/** Explicitly remove comparison in an ordinary draft save before finalizing single-price quote. Never implicitly strip or convert it. */
+export function validateBudgetOptionsTransition(before:Row|undefined,next:Row){
+ const had=Boolean(before&&hasPendingBudgetOptions(before)),has=hasPendingBudgetOptions(next);
+ if((had||has)&&next.status!=="Em elaboração")throw Error("Salve as alternativas como rascunho. Para finalizar uma proposta única, descarte a comparação e salve o rascunho antes.");
+ if(had&&!has&&next.quoteOptionsDraft!==null)throw Error("A comparação existente não pode desaparecer sem descarte explícito.");
+ if(has&&(next.clientApproval||before?.clientApproval||before&&before.status!=="Em elaboração"))throw Error("Crie uma nova proposta em rascunho para comparar alternativas; preserve o orçamento anterior e seu aceite.");
+ if(has)next.quoteOptionsDraft=normalizeStoredBudgetOptions(next.quoteOptionsDraft,next);
+}
