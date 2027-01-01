@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from "next/server";
 import {GET as getState,PUT as putState} from "../../state/route";
 import {chatAccess,listFullVisibleChats,readChat,changeChat} from "../../../../lib/chatdesk-store";
 import {canReadChat} from "../../../../lib/chatdesk-local";
-import {canWriteCrmChat,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,type CrmCapabilities} from "../../../../lib/chatdesk-crm";
+import {canWriteCrmChat,prepareCrmContactSource,parseCrmAction,prepareCrmAction,crmItemsForChat,confirmedCrmAction,CrmError,type CrmCapabilities} from "../../../../lib/chatdesk-crm";
 import {hasPermission} from "../../../../lib/permissions";
 import {crmConversationOrigin} from "@/lib/proar-crm-evidence";
 import {verifiedWhatsAppOrigin} from "@/lib/whatsapp-account-origin";
@@ -161,12 +161,10 @@ export async function POST(request:NextRequest){
   if(!crmConversationOrigin(chat,live))return reply({error:"Origem física da conversa não comprovada."},409);
   if(action.action==="source"){
    const changed=await changeChat(access.companyId,action.phone,previous=>{
-    if(!previous||!canWriteCrmChat(access.actor,previous)||!crmConversationOrigin(previous,live)||previous.source===action.source)return null;
-    const at=new Date().toISOString();
-    const event={id:"crm-source-"+Date.now().toString(36),direction:"event" as const,text:"Origem do contato atualizada para "+action.source,at,actor:access.actor.username};
-    return {...previous,source:action.source,updatedAt:at,messages:[...previous.messages.slice(-299),event]};
+    if(!previous||!crmConversationOrigin(previous,live))return null;
+    return prepareCrmContactSource(previous,access.actor,action.source,chat.revision);
    });
-   if(changed.chat?.source!==action.source)return reply({error:"Origem não confirmada. Atualize a conversa."},409);
+   if(!changed.chat||changed.chat.source!==action.source||!canWriteCrmChat(access.actor,changed.chat)||!crmConversationOrigin(changed.chat,live))return reply({error:"Origem não confirmada. Atualize a conversa."},409);
    return reply({saved:true,source:changed.chat.source});
   }
   const state=await operationalState(request,access);
