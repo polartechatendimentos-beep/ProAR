@@ -17,6 +17,7 @@ import {ORDER_COST_MODULE,verifyNewOrderCostEntry} from "./order-cost-entries.ts
 import {snapshotOrderCost} from "./order-cost-evidence.ts";
 import {assertReturnLinks} from "./service-return-links.ts";
 import {budgetApprovalRequirement,validBudgetConversionApproval,commercialDiscountLimit,validDiscountLimit} from "./budget-approval-risk.ts";
+import {pdvMarginRequirement,pdvMarginReason,pdvMarginTerms} from "./pdv-margin-approval.ts";
 import {COST_RATE_MODULE,validCostRate} from "./company-cost-rates.ts";
 import { calculateCatalogPrice } from "./catalog-cost-engine.ts";
 import { validateTracking, pipelineRecordId } from "./tender-pipeline.ts";
@@ -781,6 +782,11 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
   }
   for (const sale of list(modules.Vendas)) {
     const before = list(oldModules.Vendas).find(item=>item.id===sale.id);
+    // Proof is server-owned and append-only. Drafts and unrelated edits cannot
+    // submit a forged approval, and old confirmed sales are never recalculated.
+    const marginReason=sale.pdvMarginApprovalReason,marginBasis=sale.pdvMarginApprovalBasis;delete sale.pdvMarginApprovalReason;delete sale.pdvMarginApprovalBasis;
+    const priorMarginProof=list(before?.pdvMarginApprovals);
+    if(priorMarginProof.length)sale.pdvMarginApprovals=structuredClone(priorMarginProof);else delete sale.pdvMarginApprovals;
     if (pdvNeedsReview(sale.status) && sale.pdvPayments !== undefined && !same(before,sale)) {
       throw new OperationError("O pedido ainda aguarda conferência. Registre os pagamentos na confirmação online.");
     }
@@ -822,6 +828,17 @@ export function prepareOperationalState(previous: ErpState | null, incoming: Erp
       }catch(error){
         if(error instanceof PdvDraftValidationError)throw new OperationError(error.message,422,error.code);
         throw error;
+      }
+    }
+    const commercialChange=newPdv||confirmsPending||Boolean(before&&before.category==="Venda PDV"&&!pdvNeedsReview(before.status)&&pdvMarginTerms(sale)!==pdvMarginTerms(before));
+    if(commercialChange&&!canceled(sale)&&!pdvNeedsReview(sale.status)){
+      const margin=pdvMarginRequirement(sale,[...products,...list(modules.Serviços)].map(row=>({...row,id:String(row.id)})));
+      if(margin.required){
+        requireAction(actor,"aprovacoes.aprovar");
+        const reason=pdvMarginReason(marginReason);
+        if(!reason)throw new OperationError("Informe o motivo da autorização gerencial da margem (10 a 240 caracteres).",422,"PDV_MARGIN_APPROVAL_REQUIRED");
+        if(marginBasis!==margin.fingerprint)throw new OperationError("A margem, o custo ou as condições da venda mudaram. Atualize e confirme a autorização.",409,"PDV_MARGIN_APPROVAL_STALE");
+        sale.pdvMarginApprovals=[...priorMarginProof,{id:"APR-PDV-"+crypto.randomUUID(),approvedBy:actor.username,approvedAt:now,reason,fingerprint:margin.fingerprint,rule:margin.reason}];
       }
     }
     // Historical sales without ledger entries must not consume stock retroactively.

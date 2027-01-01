@@ -26,3 +26,9 @@ Ordem incremental: (1) núcleo e agenda; (2) comercial e lead/OS; (3) cobrança/
 ### Proteção da margem comercial (orçamentos)
 
 A alçada de desconto existente continua válida. A margem percentual cadastrada no markup passa a ser limite de aprovação gerencial; desconto com margem configurada mas composição incompleta exige conferência e aprovação, sem supor custo ausente. Custos, taxas, encargos e margem são reavaliados na conversão e no link público, com aprovação ligada à versão de condições e evidência de custo. Somente perfil com privilégio de aprovação pode configurar ou reduzir margem positiva. Registros de aprovação anteriores permanecem na trilha; um novo custo invalida a autorização antiga para nova conversão. O PDV avulso, política de aprovação por venda e valores de catálogo comercial ainda precisam de pacote separado; nada foi publicado ou enviado.
+
+### Proteção da margem comercial (PDV avulso)
+
+- Antes de confirmar venda nova ou rascunho sincronizado, revalidar preço, descontos, custo e política de margem sobre as linhas da venda. Para preço ajustado, considerar referência de catálogo validada pelo servidor. Quando a margem estiver abaixo do mínimo/equilíbrio ou política configurada não puder ser comprovada com desconto, bloquear o operador e solicitar autorização explícita em sessão do gestor com motivo.
+- Autorizações são registradas pelo servidor (identidade autenticada, data, motivo, evidência de condições); campos enviados pelo navegador não servem como prova. Reabertura de rascunho não guarda autorização nem confirma recebimento; se houver edição comercial posterior, reavaliar e preservar autorizações anteriores. Nenhuma mudança automática nos preços.
+- A interface exibe aviso no carrinho sem perder os itens; testes usam somente fixtures. Aprovação assíncrona remota por outro funcionário permanece pendente.
