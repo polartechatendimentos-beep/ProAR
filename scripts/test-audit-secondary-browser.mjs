@@ -536,6 +536,13 @@ try{
   // Append operational fixtures only after unrelated finance and fiscal assertions.
   const day=new Date(Date.now()-86400000).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"});
   for(let index=1;index<=15;index++)orders.push({...orders[1],id:"#OS-ATRASO-"+String(index).padStart(2,"0"),client:"CLIENTE COM NOME COMPLETO FICTÍCIO "+index,date:day,status:"Em andamento",tech:"TÉCNICO FICTÍCIO"});
+  const weekStart=new Date(day+"T12:00:00Z");
+  weekStart.setUTCDate(weekStart.getUTCDate()-((weekStart.getUTCDay()+6)%7));
+  const weekendIds=["#OS-SABADO-FICTICIA","#OS-DOMINGO-FICTICIA"];
+  for(const [index,id] of weekendIds.entries()){
+    const date=new Date(weekStart);date.setUTCDate(date.getUTCDate()+5+index);
+    orders.push({id,client:"CLIENTE FICTÍCIO FIM DE SEMANA",service:"Higienização",tech:"TÉCNICO FICTÍCIO",address:"Rua de Teste, 12",date:date.toISOString().slice(0,10),time:"10:00",status:"Agendada"});
+  }
   await page.goto(base+"/?tab=agenda");
   const reference=page.getByLabel("Data de referência",{exact:true});
   await reference.waitFor({state:"visible"});
@@ -552,8 +559,29 @@ try{
   assert.ok(await week.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   for(const width of [1280,1366]){
     await page.setViewportSize({width,height:900});
-    assert.equal(await week.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),4);
+    const geometry=await week.evaluate(el=>{
+      const box=el.getBoundingClientRect(),wrapper=el.parentElement;
+      return {columns:getComputedStyle(el).gridTemplateColumns.split(" ").length,
+        fits:wrapper.scrollWidth<=wrapper.clientWidth+1&&el.scrollWidth<=el.clientWidth+1,
+        days:[...el.children].map(day=>{const r=day.getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,contained:r.left>=box.left-1&&r.right<=box.right+1&&r.right<=innerWidth+1}})};
+    });
+    assert.equal(geometry.columns,7);
+    assert.ok(geometry.fits,"Semana não pode exigir rolagem horizontal em desktop");
+    assert.ok(geometry.days.every(day=>day.contained&&Math.abs(day.top-geometry.days[0].top)<1),"Os sete dias devem caber na mesma linha");
+    for(const [index,id] of weekendIds.entries()){
+      const event=week.locator(":scope > section").nth(5+index).getByRole("button",{name:new RegExp("Abrir "+id)});
+      await event.waitFor({state:"visible"});
+      assert.match(await event.innerText(),/10:00/);
+      assert.match(await event.innerText(),/CLIENTE FICTÍCIO FIM DE SEMANA/);
+      assert.match(await event.innerText(),/Agendada|Agendado/);
+    }
+    assert.equal(await page.locator('[data-agenda-period="Semana"]').evaluate(el=>getComputedStyle(el).textTransform),"none");
   }
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await week.locator(":scope > section").count(),7);
+  assert.ok(await week.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Semana móvel continua adaptativa");
+  await page.setViewportSize({width:1366,height:900});
+  orders.splice(orders.findIndex(order=>order.id===weekendIds[0]),2);
   console.log("AUDIT_AGENDA_WEEK_BR_PASS");
   await navigate("Central de pendências");
   const pagination=page.locator(".operations-pagination");
