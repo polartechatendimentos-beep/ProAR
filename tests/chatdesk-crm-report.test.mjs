@@ -11,3 +11,11 @@ test("excludes duplicated leads or quote ids and refuses ambiguous active links"
  const s=crmConversionReport({customers:[{id:"c"}],serviceOrders:[order("o1","q3"),order("o2","q3")],moduleRecords:{"Orçamentos":[q("q1",1),q("q2",1),q("q3",3),q("q4",4),q("q4",5)]}});
  assert.equal(s.excluded,4);assert.equal(s.crmQuotes,1);assert.equal(s.converted,0);assert.equal(s.ambiguousLinks,1);
 });
+
+test("attribution uses only frozen declared source; missing pricing and acquisition cost never fabricate CAC",()=>{
+ const state={customers:[{id:"c"}],serviceOrders:[order("os1","q1",{crmAcquisitionSource:"Instagram"}),order("os2","q2",{crmAcquisitionSource:"Instagram"}),order("os3","q3",{crmAcquisitionSource:"Facebook"})],moduleRecords:{"Orçamentos":[q("q1",1,{crmAcquisitionSource:"Instagram"}),q("q2",2,{crmAcquisitionSource:"Instagram",value:undefined}),q("q3",3,{crmAcquisitionSource:"Site"}),q("q4",4,{source:"WhatsApp"})],Vendas:[]}};
+ const r=crmConversionReport(state),instagram=r.byAcquisitionSource.find(v=>v.source==="Instagram"),unknown=r.byAcquisitionSource.find(v=>v.source==="Não informada");
+ assert.deepEqual([instagram.quotes,instagram.converted,instagram.customersWithConversion,instagram.convertedQuotedCents,instagram.unpricedConverted,instagram.cacCents],[2,2,1,10000,1,null]);
+ assert.deepEqual([unknown.quotes,unknown.converted,unknown.cacCents,r.attributionReview],[2,1,null,1]);
+ assert.equal(r.byAcquisitionSource.some(v=>v.source==="WhatsApp"),false);assert.equal(r.byAcquisitionSource.some(v=>v.source==="Site"),false);
+});

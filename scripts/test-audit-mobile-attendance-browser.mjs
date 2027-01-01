@@ -18,7 +18,7 @@ await mkdir("/tmp/proar-layout-fixtures",{recursive:true});
 try{
  const context=await browser.newContext({viewport:{width:390,height:844},locale:"en-US",serviceWorkers:"block"});
  await context.addInitScript(()=>{localStorage.setItem("proar-mobile-theme","dark");localStorage.setItem("proar-chatdesk-theme","dark");localStorage.setItem("proar-system-theme","dark");});
- let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false, preferredExtraFixture=false, previewFixture=false;
+ let groupAsk=0, crmAsk=0, crmVisualFixture=false, principalFixture=false, largeQueue=false, mailConnected=false, preferredExtraFixture=false, previewFixture=false, crmMarketingFixture=false;
  const readOnlyMutations=[], connectionLearningMutations=[];
  const checkedAt=new Date().toISOString(), primaryInbound=new Date(Date.now()-60000).toISOString(), secondaryInbound=new Date(Date.now()-3600000).toISOString();
  const operationalPreviews=[];
@@ -145,6 +145,10 @@ try{
    return route.fulfill({json:{revision:1,plans:[plan,{...plan,id:"fixture-empty-name",name:" "}]}});
   }
   if(url.pathname==="/api/atendimento/crm"){
+   if(url.searchParams.get("report")==="conversion"&&crmMarketingFixture){
+    return route.fulfill({json:{companyId,checkedAt:new Date().toISOString(),revision:7,report:{crmQuotes:3,excluded:0,unpriced:1,converted:2,withOrder:2,withSale:0,withBoth:0,unlinkedConvertedStatus:0,ambiguousLinks:0,closedWithoutLink:0,openWithoutLink:1,quotedCents:15000,convertedQuotedCents:15000,conversionRate:2/3,byService:[{service:"Instalação",quotes:3,converted:2}],attributionReview:0,byAcquisitionSource:[{source:"Instagram",quotes:2,converted:2,unpriced:1,unpricedConverted:1,convertedQuotedCents:15000,customersWithConversion:1,cacCents:null},{source:"Não informada",quotes:1,converted:0,unpriced:0,unpricedConverted:0,convertedQuotedCents:0,customersWithConversion:0,cacCents:null}]}}});
+   }
+
    if(url.searchParams.get("report")==="unified"){
     const depth=Number(url.searchParams.get("depth"));
     const common={phone:fixtureChat.phone,customerId:"CLI-FICTICIO",customerName:"CLIENTE CRM CONSOLIDADO",service:"Instalação",stage:"converted",originVerified:true,budgetId:"ORC-FICTICIO",orderId:"OS-FICTICIA",value:150};
@@ -162,7 +166,7 @@ try{
    }
    crmAsk++;
    if(crmAsk===1){await new Promise(resolve=>setTimeout(resolve,9300));try{await route.fulfill({json:{companyId,reportAllowed:false,items:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});}catch{};return;}
-   return route.fulfill({json:{companyId,reportAllowed:false,items:crmVisualFixture?crmCards:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
+   return route.fulfill({json:{companyId,reportAllowed:crmMarketingFixture,items:crmVisualFixture?crmCards:[],capabilities:{draft:false,convert:false,source:false},hasMore:false,nextOffset:0}});
 
   }
   if(url.pathname==="/api/atendimento/ia-homologacao")return route.fulfill({json:{rows:[{id:"SRV-TESTE",name:"Serviço fictício",active:true,price:180,selectable:true,bookingReady:false,duration:null,blockReason:null}]}});
@@ -855,6 +859,22 @@ try{
   }
   await page.setViewportSize({width:1366,height:900});
   console.log("AUDIT_CRM_VISUAL_ONLY_PASS");
+  crmMarketingFixture=true;await page.getByRole("button",{name:"Atualizar funil",exact:true}).click();
+  await page.getByRole("button",{name:"Indicadores",exact:true}).click();
+  await page.getByRole("button",{name:"Gerar relatório consolidado",exact:true}).click();
+  const acquisition=page.getByRole("region",{name:"Origem comercial registrada"});
+  await acquisition.getByText("Instagram",{exact:true}).waitFor();
+  const acquisitionCard=acquisition.locator("article").filter({hasText:"Instagram"});
+  for(const width of [1366,390,320]){
+   await page.setViewportSize({width,height:900});
+   assert.match(await acquisitionCard.innerText(),/2 orçamentos · 2 com vínculo/);
+   assert.match(await acquisitionCard.innerText(),/150,00.*parcial/);
+   assert.match(await acquisition.innerText(),/CAC não disponível/);
+   assert.ok(await acquisition.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+  }
+  await page.setViewportSize({width:1366,height:900});
+  console.log("AUDIT_CRM_ACQUISITION_REPORT_PASS");
+
   await page.getByRole("button",{name:"Por número",exact:true}).click();
   const channelCrm=page.getByRole("region",{name:"CRM por número de WhatsApp",exact:true});
   await channelCrm.getByRole("combobox",{name:"Número do CRM",exact:true}).selectOption("2:5511912345670");

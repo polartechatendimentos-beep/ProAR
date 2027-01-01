@@ -120,7 +120,7 @@ export async function GET(request:NextRequest){
   }
   if(request.nextUrl.searchParams.get("report")==="pipeline"){
    const search=(request.nextUrl.searchParams.get("search")||"").trim().slice(0,120),source=request.nextUrl.searchParams.get("source")||"Todas";
-   if(!["Todas","WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))return reply({error:"Origem inválida."},400);
+   if(!["Todas","Não informada","WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))return reply({error:"Origem inválida."},400);
    await assertActiveWhatsAppCompany(access.companyId);
    const [state,live]=await Promise.all([operationalState(request,access),evolutionConnection(access.companyId).then(connection=>connection?verifiedWhatsAppOrigin(connection.config,"principal"):null)]);
    const caps=capabilities(access),now=new Date();

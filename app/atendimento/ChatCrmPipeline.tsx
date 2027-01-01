@@ -18,12 +18,13 @@ import {filterJourneyCandidates} from "../../lib/chatdesk-journey-conditions";
 import {journeyPlan} from "../../lib/chatdesk-journey-plan";
 import {journeyPreferences} from "../../lib/chatdesk-journey-preferences";
 
-type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;staffQuoteReview?:{dueAt:string;review:"link-and-consent"};lossEvidence?:{kind:"staff"|"client";label:string}};
+type Item={key:string;phone:string;customerId?:string|null;customerName?:string;service?:string;stage:string;source?:string;acquisitionSource?:string;value?:number;history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;staffQuoteReview?:{dueAt:string;review:"link-and-consent"};lossEvidence?:{kind:"staff"|"client";label:string}};
 type Board={reportAllowed?:boolean;items:Item[];capabilities:{draft:boolean;convert:boolean;source:boolean};hasMore?:boolean;nextOffset?:number;companyId?:string};
 type Confirmation={item:Item;action:"draft"|"convert"};
 const stageLabels:Record<string,string>={contact:"Novo contato",qualified:"Qualificação",draft:"Orçamento em rascunho",sent:"Orçamento enviado",approved:"Orçamento aprovado",converted:"OS aberta",scheduled:"OS agendada",executing:"OS em execução",completed:"OS concluída",invoiced:"OS faturada",paid:"OS paga",closed:"Encerrado"};
 const knownStages=Object.keys(stageLabels);
 const leadSources=["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"];
+const allLeadSources=["Não informada",...leadSources];
 function displayStage(item:Item){return item.evidenceStage||item.stage;}
 
 
@@ -162,8 +163,8 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
  const quoteValue=visibleItems.reduce((sum,item)=>sum+(typeof item.value==="number"&&Number.isFinite(item.value)?item.value:0),0);
  const sentCount=visibleItems.filter(item=>["sent","approved"].includes(displayStage(item))).length;
  const completedCount=visibleItems.filter(item=>["completed","invoiced","paid"].includes(displayStage(item))).length;
- const sourceSummary=leadSources.map(source=>{
-  const opportunities=visibleItems.filter(item=>(item.source||"WhatsApp")===source);
+ const sourceSummary=allLeadSources.map(source=>{
+  const opportunities=visibleItems.filter(item=>(item.source||"Não informada")===source);
   const converted=opportunities.filter(item=>Boolean(item.orderId)).length;
   return {source,count:opportunities.length,converted,rate:opportunities.length?Math.round(converted*100/opportunities.length):0};
  }).filter(item=>item.count>0);
@@ -258,15 +259,15 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="relatorios"}>
   {board?.reportAllowed&&<><CrmConversionReport key={companyId} companyId={companyId}/><SellerCommercialReport key={"seller:"+companyId} companyId={companyId}/></>}
-  {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Conversão por origem nesta página">
-   <h3>Conversão por origem <small>página atual</small></h3>
+  {board&&sourceSummary.length>0&&<section className={styles.crmSourceSummary} aria-label="Origem atual dos contatos nesta página">
+   <h3>Origem atual dos contatos <small>página atual</small></h3>
    <div className={styles.crmSourceRows}>{sourceSummary.map(row=><article key={row.source}><strong>{row.source}</strong><span>{row.count} oportunidade(s)</span><span>{row.converted} com OS</span><b>{row.rate}%</b></article>)}</div>
   </section>}
   </div>
   <div className={styles.crmViewBody} hidden={workspaceView!=="funil"}>
   {board&&<div className={`${styles.crmFilters} ${compact.filters}`}>
    <label><span><Search size={14} aria-hidden="true"/> Buscar nesta página</span><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Cliente, telefone ou serviço"/></label>
-   <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{leadSources.map(source=><option key={source}>{source}</option>)}</select></label>
+   <label>Origem<select value={sourceFilter} onChange={event=>setSourceFilter(event.target.value)}><option>Todas</option>{allLeadSources.map(source=><option key={source}>{source}</option>)}</select></label>
    <small>Os cartões são paginados; os indicadores consultam os mesmos filtros além desta página quando disponíveis.</small>{recoveryOnly&&<button type="button" onClick={()=>setRecoveryOnly(false)}>Limpar filtro de recuperação</button>}
   </div>}
   {!board&&!error&&<p role="status">Consultando o funil desta empresa…</p>}
@@ -281,12 +282,12 @@ export function ChatCrmPipeline({companyId,onOpenConversation,onOpenFollowUp,acc
    {stages.map(stage=><section key={stage} data-stage-tone={["completed","invoiced","paid","closed"].includes(stage)?"green":["draft","sent"].includes(stage)?"amber":["approved","converted","scheduled","executing"].includes(stage)?"purple":"cyan"} aria-label={stageLabels[stage]||stage}><h3>{stageLabels[stage]||stage} <small>{visibleItems.filter(entry=>displayStage(entry)===stage).length}</small></h3>
     {visibleItems.filter(entry=>displayStage(entry)===stage).map(item=><article key={item.key}>
      <div className={compact.leadHead}><span className={compact.avatar} aria-hidden="true">{(item.customerName||"Contato").trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()}</span><div><strong>{item.customerName||"Contato do WhatsApp"}</strong><small>{item.accountLabel||"Origem a conferir"}</small></div>{typeof item.value==="number"&&<small className={`${styles.crmLeadValue} ${compact.leadValue}`}>{money(item.value)}</small>}</div>{typeof item.leadScore==="number"&&<small title={item.leadReasons?.join(" • ")}>Prioridade comercial: {item.leadScore}/100</small>}{item.lossEvidence&&<small>Perda ({item.lossEvidence.kind==="client"?"cliente":"registro da equipe"}): {item.lossEvidence.label}</small>}
-     {item.service&&<small>{item.service}</small>}
+     {item.service&&<small>{item.service}</small>}{item.budgetId&&<small>Origem do orçamento: {item.acquisitionSource||"Não informada"}</small>}
      {item.staffQuoteReview?<small className={styles.crmFollowUpAlert}>Revisar após 48h · conferir aceite pelo link</small>:item.followUpOverdue&&<small className={styles.crmFollowUpAlert}>Retorno elegível · {item.followUpHours??"?"} h</small>}
      <div className={compact.leadActions}><button type="button" onClick={()=>onOpenConversation(item.phone)}>Abrir conversa</button><details className={compact.leadDetails}><summary><Ellipsis size={16} aria-hidden="true"/> Detalhes e ações</summary>
-     {board.capabilities.source&&<label className={styles.crmSource}>Origem
-      <select value={item.source||"WhatsApp"} disabled={sourceBusy===item.key||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
-       {leadSources.map(source=><option key={source}>{source}</option>)}
+     {board.capabilities.source&&<label className={styles.crmSource}>Origem do contato (para próximos orçamentos)
+      <select value={item.source||"Não informada"} disabled={sourceBusy===item.key||item.originVerified===false} onChange={event=>void saveSource(item,event.target.value)}>
+       <option disabled>Não informada</option>{leadSources.map(source=><option key={source}>{source}</option>)}
       </select>
      </label>}
      

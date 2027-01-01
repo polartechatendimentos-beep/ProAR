@@ -1,3 +1,4 @@
+import {acquisitionSource,crmAcquisitionSources} from "./crm-acquisition-source.ts";
 import {crmConversationOrigin,crmSourceMessage,quoteOriginMatches,crmLeadPriority,crmFollowUp,crmStaffQuoteReview48h,crmLossEvidence,crmOrderStage} from "./proar-crm-evidence.ts";
 import {quoteReviewAlreadyRecorded} from "./proar-crm-review-task.ts";
 import {hasPendingBudgetOptions} from "./budget-option-comparison.ts";
@@ -11,7 +12,7 @@ import {detectChatIntents,type ChatActor,type ChatConversation,type ChatMessage}
 export type CrmStage="contact"|"qualified"|"draft"|"sent"|"approved"|"converted"|"closed";
 export type CrmCapabilities={draft:boolean;convert:boolean;source:boolean;originVerified?:boolean;financeEvidence?:boolean;fiscalEvidence?:boolean};
 export type CrmItem={
- key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;value?:number;
+ key:string;phone:string;customerId:string|null;customerName:string;service:string;stage:CrmStage;source?:string;acquisitionSource?:string;value?:number;
  history?:Array<{id:string;date:string;service:string;status:string;unit:string;equipment:string;pmocDue:string}>;followUpOverdue?:boolean;
  budgetId?:string;orderId?:string;orderStatus?:string;nextAction?:string;canDraft?:boolean;canConvert?:boolean;postSaleReviewAllowed?:boolean;originVerified?:boolean;accountLabel?:string;leadScore?:number;leadReasons?:string[];evidenceStage?:string;followUpHours?:number;staffQuoteReview?:{dueAt:string;review:"link-and-consent"};lossEvidence?:{kind:"staff"|"client";label:string};
 };
@@ -51,7 +52,7 @@ export function parseCrmAction(body:unknown):CrmAction{
  const sourceKey=row.key as string|undefined;
  if(row.action==="source"){
   const source=bounded(row.source,32);
-  if(!["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(source))throw new CrmError("Selecione uma origem válida.",400);
+  if(!crmAcquisitionSources.some(value=>value===source))throw new CrmError("Selecione uma origem válida.",400);
   return {action:"source",phone,source};
  }
  if(row.action==="draft")return {action:"draft",phone,key:sourceKey};
@@ -89,7 +90,7 @@ const explicitChatOrder=(state:ActionState,chat:ChatConversation,customer?:Row)=
  ?state.serviceOrders.find(order=>order.id===chat.orderId&&order.customerId===customer.id&&recordId(order.id)&&state.serviceOrders.filter(o=>o.id===order.id).length===1):undefined;
 const rowBase=(state:ActionState,chat:ChatConversation,customer?:Row)=>({
  phone:chat.phone,customerId:customer?String(customer.id):null,customerName:bounded(customer?.name)||bounded(chat.name)||"Contato do WhatsApp",
- source:["WhatsApp","Indicação","Site","Instagram","Facebook","Licitação","Prospecção ativa","Outro"].includes(String(chat.source))?String(chat.source):"WhatsApp",
+ source:acquisitionSource(chat.source),
  history:customer?state.serviceOrders.filter(order=>order.customerId===customer.id&&recordId(order.id)&&state.serviceOrders.filter(o=>o.id===order.id).length===1).map(order=>{
   const pmoc=order.pmoc&&typeof order.pmoc==="object"?order.pmoc as Row:{};
   const executions=Array.isArray(order.pmocExecutions)?order.pmocExecutions as Row[]:[];
@@ -144,7 +145,7 @@ export function crmItemsForChat(state:ActionState,chat:ChatConversation,caps:Crm
   const nextAction=stage==="draft"?"Completar itens e valores no orçamento.":stage==="sent"?(staffQuoteReview?"Revisão interna após 48h: confira aceite no link, versão e consentimento antes de falar com o cliente.":followUpOverdue?"Retorno elegível pela cadência de "+followUp?.hours+"h. Confira antes de preparar tarefa.":"Acompanhar o retorno do orçamento."):
    stage==="approved"?(canConvert?"Abrir OS sem reservar horário.":"Confira validade, alçada e permissões."):order?"Acompanhar a OS no ProAR.":undefined;
   const loss=crmLossEvidence(quote);
-  return {...base,...(order?{evidenceStage:crmOrderStage(state,order,chat,{finance:caps.financeEvidence,fiscal:caps.fiscalEvidence},now)}:{}),...(loss?{lossEvidence:loss}:{}),...(followUp?{followUpHours:followUp.hours}:{}),...(staffQuoteReview?{staffQuoteReview}:{}),key:String(quote.crmLeadKey),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
+  return {...base,...(order?{evidenceStage:crmOrderStage(state,order,chat,{finance:caps.financeEvidence,fiscal:caps.fiscalEvidence},now)}:{}),...(loss?{lossEvidence:loss}:{}),...(followUp?{followUpHours:followUp.hours}:{}),...(staffQuoteReview?{staffQuoteReview}:{}),key:String(quote.crmLeadKey),acquisitionSource:acquisitionSource(quote.crmAcquisitionSource),service:bounded(quote.crmService),stage,value:typeof quote.value==="number"&&Number.isFinite(quote.value)?quote.value:undefined,budgetId:String(quote.id),orderId:order?String(order.id):undefined,orderStatus:bounded(order?.status)||undefined,nextAction,followUpOverdue,canConvert};
  });
  if(newDemand&&(!rows.length||!chat.optOut)){
   const priority=crmLeadPriority(chat,customer,newDemand.message);
@@ -186,7 +187,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
   const budget={id:budgetId,name:"Orçamento • "+bounded(customer.name),client:bounded(customer.name),customerId:customer.id,
    status:"Em elaboração",category:"Produtos e serviços",description:"Rascunho interno do Atendimento. Revise o serviço, os itens e os valores no módulo Orçamentos.",
    reference:"Atendimento • "+source.service,purchaseItems:[],date,createdAt:now.toISOString(),
-   crmContactKey:contactKey(chat),crmLeadKey:source.id,crmSourceEventId:source.message.id,crmService:source.service,crmOriginChannel:origin.channel,crmOriginAccount:origin.accountNumber,crmOriginInstance:origin.instance};
+   crmAcquisitionSource:acquisitionSource(chat.source),crmContactKey:contactKey(chat),crmLeadKey:source.id,crmSourceEventId:source.message.id,crmService:source.service,crmOriginChannel:origin.channel,crmOriginAccount:origin.accountNumber,crmOriginInstance:origin.instance};
   return {next:{...state,moduleRecords:{...state.moduleRecords,"Orçamentos":[budget,...quotes(state)]}},budgetId,replay:false};
  }
  const quote=previous.find(row=>row.id===action.budgetId&&(!action.key||row.crmLeadKey===action.key));
@@ -211,7 +212,7 @@ export function prepareCrmAction(state:ActionState,chat:ChatConversation,action:
  },15499)+1;
  if(!Number.isSafeInteger(sequence))throw new CrmError("Confira a sequência de OS da empresa.");
  const orderId=`#OS-${String(sequence).padStart(5,"0")}`;
- const order={id:orderId,sourceBudgetId:budgetId,customerId:customer.id,client:bounded(customer.name),
+ const order={id:orderId,sourceBudgetId:budgetId,...(quote.crmAcquisitionSource!==undefined?{crmAcquisitionSource:acquisitionSource(quote.crmAcquisitionSource)}:{}),customerId:customer.id,client:bounded(customer.name),
   service:items.filter(item=>item.kind==="Serviço").map(item=>bounded(item.description,120)).join(", ").slice(0,250),status:"Aberta",tone:"blue",
   unit:bounded(quote.unit)||bounded(location?.name)||"Unidade principal",structureId:quote.structureId,unitId:quote.unitId,sector:quote.sector,sectorId:quote.sectorId,room:quote.room,roomId:quote.roomId,
   address:location?bounded(location.address,240):bounded(customer.address,240),date:"",time:"",tech:"",
@@ -226,5 +227,8 @@ export function confirmedCrmAction(state:ActionState, prepared:Prepared,chat:Cha
  const customer=customerFor(state,chat);
  if(!customer)return false;
  const quote=linkedQuotes(state,chat,customer).find(row=>row.id===prepared.budgetId);
- return Boolean(quote&&quoteOriginMatches(quote,chat)&&(prepared.orderId?quote.status==="Convertido em OS"&&linkedOrder(state,quote,customer)?.id===prepared.orderId:true));
+ const expected=quotes(prepared.next).find(row=>row.id===prepared.budgetId);
+ if(!quote||!expected||quote.crmAcquisitionSource!==expected.crmAcquisitionSource||!quoteOriginMatches(quote,chat))return false;
+ const order=linkedOrder(state,quote,customer);
+ return Boolean(prepared.orderId?quote.status==="Convertido em OS"&&order?.id===prepared.orderId&&order.crmAcquisitionSource===quote.crmAcquisitionSource:true);
 }
