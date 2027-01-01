@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sessionFromRequest, hasPermission, sessionCompany } from "../../../../lib/permissions";
 import { tenantHeaders } from "../../../../lib/tenant-rest";
 import { databaseFetch } from "../../../../lib/supabase-rest";
+import { mobileOwnerSummary,ownerSummaryAllowed } from "@/lib/mobile-owner-summary";
 import { mobileFieldOrders, mobileFieldSummary } from "../../../../lib/mobile-field";
 import { routeContext } from "../../../../lib/work-route-store";
 import { fieldOrderFingerprint, eligibleFieldEquipment } from "../../../../lib/mobile-workday";
@@ -88,6 +89,7 @@ export async function GET(request: NextRequest) {
       mode: "operational",
       user: { displayName: session.displayName || session.username, role: session.role, canEdit:hasPermission(session,"os.editar"), canApprove:hasPermission(session,"aprovacoes.aprovar"), scope:`${company.companyId}:${session.username}`, linkedEmployee:Boolean(employeeContext.actor), employeeId:employeeContext.actor?.employeeId, employeeName:employeeContext.actor?.employeeName, manager:hasPermission(session,"rotas.visualizar") },
       orders,
+      ...(ownerSummaryAllowed(session,hasPermission(session,"financeiro.visualizar"))?{ownerSummary:mobileOwnerSummary([...records.values()],state.moduleRecords||{},today,hasPermission(session,"comercial.editar"))}:{}),
       summary: mobileFieldSummary(orders, today),
       notice: "OS reais. Técnicos precisam de jornada ativa para atuar nos atendimentos.",
     };

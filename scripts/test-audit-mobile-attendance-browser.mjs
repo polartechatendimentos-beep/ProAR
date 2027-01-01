@@ -173,6 +173,25 @@ try{
   });assert.ok(ratio>=minimum,"Contraste insuficiente: "+ratio);
  }
  try{
+  mobile.ownerSummary={today:date,os:{today:3,overdue:7,completedToday:1,completedUndated:3,unassigned:2},finance:{available:true,ledgerAvailable:true,revenueCents:70000,revenueCount:1,receivedCents:25000,receiptEvents:1,receivableCents:45000,receivableCount:1,review:2,receiptReview:1},quotes:{available:true,won:1,lost:0,review:1}};
+  await page.goto(base+"/mobile");
+  const ownerPanel=page.getByRole("region",{name:"Painel do gestor",exact:true});
+  await ownerPanel.waitFor();
+  assert.match(await ownerPanel.innerText(),/R\$\s*700,00/);
+  assert.match(await ownerPanel.innerText(),/R\$\s*250,00/);
+  assert.match(await ownerPanel.innerText(),/R\$\s*450,00/);
+  assert.match(await ownerPanel.innerText(),/Base parcial/);
+  for(const width of [320,390,430]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);}
+  await page.screenshot({path:"/tmp/proar-layout-fixtures/mobile-owner-summary.png",fullPage:true});
+  delete mobile.ownerSummary;
+  const managerBefore=mobile.user.manager,roleBefore=mobile.user.role;
+  mobile.user.manager=false;mobile.user.role="Técnico";
+  await page.goto(base+"/mobile");
+  await page.getByRole("navigation",{name:"Navegação ProAR Mobile"}).waitFor();
+  assert.equal(await ownerPanel.count(),0);
+  mobile.user.manager=managerBefore;mobile.user.role=roleBefore;
+  await page.setViewportSize({width:390,height:844});
+  console.log("AUDIT_MOBILE_OWNER_SUMMARY_PASS");
   await page.goto(base+"/mobile");
   await page.getByRole("navigation",{name:"Navegação ProAR Mobile"}).getByRole("button",{name:"Agenda",exact:true}).click();
   const card=page.getByRole("button",{name:/Consultar #OS-TESTE-1/});
