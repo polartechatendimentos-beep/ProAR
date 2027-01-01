@@ -34,7 +34,7 @@ try{
  let extraCrmStage="qualified";const extraCrmWrites=[];const extraCrmKey="a".repeat(64);
  const primaryProjected=()=>primaryAttended?{...principalChat,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:principalChat;
  const extraProjected=()=>{const row=fixtureAttended?{...fixtureChat,followUpTask:extraTask,queueAttended:{at:new Date().toISOString(),by:"fixture",inboundId:"in-fictitious"}}:{...fixtureChat,followUpTask:extraTask};return extraNewInbound?{...row,messages:[...row.messages,{...row.messages.at(-1),id:"in-new-fixture",text:"Nova mensagem fictícia",at:new Date().toISOString()}]}:row;};
- const syntheticQueue=(first)=>[first,...Array.from({length:49},(_,i)=>({...first,phone:"551188888"+String(i).padStart(4,"0"),name:"CLIENTE FICTÍCIO FILA "+String(i+2).padStart(2,"0"),updatedAt:new Date(Date.now()-(i+1)*60000).toISOString(),messages:first.messages.map(m=>({...m,id:m.id+"-"+i}))}))];
+ const syntheticQueue=(first)=>[first,...Array.from({length:49},(_,i)=>({...first,phone:"551188888"+String(i).padStart(4,"0"),name:"CLIENTE FICTÍCIO FILA "+String(i+2).padStart(2,"0"),updatedAt:new Date(Date.parse(checkedAt)-(i+1)*60000).toISOString(),messages:first.messages.map(m=>({...m,id:m.id+"-"+i}))}))];
  await context.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin!==base)return route.abort();
@@ -69,8 +69,12 @@ try{
   if(url.pathname==="/api/work-routes")return route.fulfill({json:{}});
   if(url.pathname==="/api/auth")return fixtureAuthLocked?route.fulfill({status:401,json:{authenticated:false}}):route.fulfill({json:auth});
   if(url.pathname==="/api/atendimento"){
-   if(url.searchParams.get("phone")===principalChat.phone&&principalFixture)return route.fulfill({json:{chat:primaryProjected()}});
-   return route.fulfill({json:principalFixture?{...queue,items:largeQueue?syntheticQueue(primaryProjected()):[primaryProjected()]}:queue});
+   const entries=principalFixture?(largeQueue?syntheticQueue(primaryProjected()):[primaryProjected()]):[];
+   if(url.searchParams.has("phone")&&principalFixture){
+    const selected=entries.find(row=>row.phone===url.searchParams.get("phone"));
+    return selected?route.fulfill({json:{chat:selected}}):route.fulfill({status:404,json:{error:"Conversa fictícia não encontrada."}});
+   }
+   return route.fulfill({json:principalFixture?{...queue,items:entries}:queue});
   }
   if(url.pathname==="/api/atendimento/fila"){
    assert.equal(req.method(),"GET");
@@ -95,9 +99,12 @@ try{
   if(url.pathname==="/api/whatsapp/channels/2"){
    if(url.searchParams.has("profile"))return route.fulfill({json:{profile:{channelId:"2",name:"Geral secundário fictício",department:"Geral",revision:1}}});
    if(url.searchParams.has("connection"))return route.fulfill({json:{configured:true,state:"open",accountNumber:"5511912345670"}});
-   const projected=extraProjected();
-   if(url.searchParams.has("phone"))return route.fulfill({json:{chat:projected,canReply:true,canManage:true,canMarkAnswered:!fixtureAttended}});
-   return route.fulfill({json:{items:largeQueue?syntheticQueue(projected):[projected],hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
+   const projected=extraProjected(),entries=largeQueue?syntheticQueue(projected):[projected];
+   if(url.searchParams.has("phone")){
+    const selected=entries.find(row=>row.phone===url.searchParams.get("phone"));
+    return selected?route.fulfill({json:{chat:selected,canReply:true,canManage:true,canMarkAnswered:!selected.queueAttended}}):route.fulfill({status:404,json:{error:"Conversa fictícia não encontrada."}});
+   }
+   return route.fulfill({json:{items:entries,hasMore:false,nextOffset:0,visibleSectors:["Geral","Financeiro","Técnico","PMOC"]}});
   }
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("contextPhone"))return route.fulfill({json:{context:{customer:{id:"CLI-UUID-FICTICIO",name:"CLIENTE FICTÍCIO",address:"Rua de Teste"},ambiguous:false,orderCount:0,equipmentCount:0,orders:[],upcoming:[],units:[],equipmentOptions:[],filteredOrderCount:0,equipment:[]}}});
   if(url.pathname==="/api/atendimento/acoes"&&url.searchParams.has("catalogQuery"))return route.fulfill({json:{catalog:[{id:"SRV-FIXTURE",name:"Instalação fictícia",kind:"Serviço",unit:"un",unitPrice:999,stock:null,quantity:1,priceRule:"Referência fictícia",total:999}],checkedAt:new Date().toISOString()}});

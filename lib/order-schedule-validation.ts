@@ -1,4 +1,5 @@
 import {closedAgendaOrder,validAgendaDate} from "./agenda-calendar.ts";
+import {absenceOn} from "./employee-absence.ts";
 type Row=Record<string,unknown>;
 const text=(value:unknown)=>String(value??"").trim();
 const nameKey=(value:unknown)=>text(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+/g," ");
@@ -12,6 +13,28 @@ const durationOf=(row:Row)=>text(row.estimatedDurationMinutes)||text(row.duratio
 export class OrderScheduleConflict extends Error {
  readonly code="OS_SCHEDULE_CONFLICT";
  constructor(){super("Conflito de horário para o técnico selecionado. Escolha outro horário ou responsável.");}
+}
+
+export class OrderScheduleAvailability extends Error {
+ readonly code="OS_SCHEDULE_UNAVAILABLE";
+ constructor(message:string){super(message);}
+}
+const timeMinutes=(value:unknown)=>{const m=text(value).match(timePattern);return m?Number(m[1])*60+Number(m[2]):-1;};
+/** A known employee's real registered work window and absence calendar, not a
+ * guessed opening time. Manual legacy records with no window stay reviewable;
+ * unattended proposals must never invent availability. */
+export function employeeScheduleProblem(employee:Row|undefined,date:string,time:string,duration:number,requireKnown=false){
+ if(!employee)return requireKnown?"Técnico ou expediente não confirmado. Confira o cadastro.":null;
+ const name=text(employee.name||employee.employeeName)||"Técnico";
+ const status=nameKey(employee.status);
+ if(/inativ|desligad|afastad|ferias|bloquead/.test(status))return name+" não está disponível para agendamento.";
+ if(absenceOn(employee,date))return name+" possui afastamento, folga ou ausência registrada nesta data.";
+ const hasStart=Boolean(text(employee.workdayStart)),hasEnd=Boolean(text(employee.workdayEnd));
+ if(!hasStart&&!hasEnd)return requireKnown?"Expediente não cadastrado para "+name+".":null;
+ const from=timeMinutes(employee.workdayStart),to=timeMinutes(employee.workdayEnd),start=timeMinutes(time);
+ if(from<0||to<=from)return "Corrija o expediente cadastrado de "+name+" antes de agendar.";
+ if(start<from||start+duration>to)return "Atendimento fora do expediente de "+name+" ("+text(employee.workdayStart)+"–"+text(employee.workdayEnd)+").";
+ return null;
 }
 
 /** Validate against the full authorized proposed state, immediately before its revision-checked save. */
@@ -42,6 +65,14 @@ export function assertOrderScheduleChanges(previous:Row[],incoming:Row[],staff:R
   const validDuration=Number.isInteger(minutes)&&minutes>0&&minutes<=1440;
   if(changed&&raw&&!validDuration)throw new Error("Informe uma duração válida para programar a OS.");
   if(changed&&validDuration&&from+minutes>1440)throw new Error("A duração do atendimento precisa terminar no mesmo dia.");
+  if(changed){
+   const matched=ids.length?staff.filter(employee=>ids.includes(text(employee.id))):staff.filter(employee=>nameKey(employee.name||employee.employeeName)===tech);
+   if(matched.length===1){
+    const issue=employeeScheduleProblem(matched[0],date,time,validDuration?minutes:legacyMinutes);
+    if(issue)throw new OrderScheduleAvailability(issue);
+   }else if(matched.length>1&&matched.some(employee=>text(employee.workdayStart)||text(employee.workdayEnd)||absenceOn(employee,date)))throw new OrderScheduleAvailability("Existem cadastros de técnicos ambíguos. Selecione o responsável pelo ID para validar o expediente.");
+  }
+
   const entries=byDate.get(date)||[];
   entries.push({id,changed,ids,names,from,to:Math.min(1440,from+(validDuration?minutes:legacyMinutes))});
   byDate.set(date,entries);
@@ -82,7 +113,9 @@ export function exploreOrderSchedule<T extends Row>(orders:readonly T[], staff:r
  const overlaps=intervals.filter(({from,to})=>start<to&&from<start+minutes).map(x=>x.order);
  if(!overlaps.length)return empty;
  // Don't recommend times outside the standard daytime search window; staff can still pick a custom time.
- const dayEnd=18*60;
+ const employee=staff.filter(row=>nameKey(row.name)===tech);
+ const registeredEnd=employee.length===1?timeMinutes(employee[0].workdayEnd):-1;
+ const dayEnd=registeredEnd>=0?registeredEnd:18*60;
  let slot=Math.ceil(start/15)*15;
  for(const {from,to} of intervals){
   if(to<=slot)continue;
@@ -90,5 +123,5 @@ export function exploreOrderSchedule<T extends Row>(orders:readonly T[], staff:r
   slot=Math.ceil(to/15)*15;
  }
  const nextTime=slot+minutes<=dayEnd ? [Math.floor(slot/60),slot%60].map(v=>String(v).padStart(2,"0")).join(":") : null;
- return {overlaps,nextTime};
+ return {overlaps,nextTime:nextTime&&employee.length===1&&employeeScheduleProblem(employee[0],input.date,nextTime,minutes)?null:nextTime};
 }

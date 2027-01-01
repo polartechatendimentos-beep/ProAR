@@ -1,3 +1,4 @@
+import {employeeScheduleProblem} from "./order-schedule-validation.ts";
 import { uppercaseRegistrationText } from "./registration-uppercase.ts";
 import { isWaitingOnThirdParty } from "./order-guards.ts";
 import { equipmentWarranty } from "./chatdesk-equipment-warranty.ts";
@@ -93,6 +94,7 @@ export function prepareDeskAction(state: ActionState, action: DeskAction, reques
   const minute = (value: unknown) => { const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || "")); return match ? Number(match[1])*60 + Number(match[2]) : NaN; };
   const from = minute(time), to = from + durationMinutes;
   if (to > 1440) throw new Error("O atendimento precisa terminar no mesmo dia.");
+  const availability=employeeScheduleProblem(employee,date,time,durationMinutes);if(availability)throw new Error(availability);
   const uniqueCustomerName = next.customers.filter(row => normalize(row.name) === normalize(customer.name)).length === 1;
   const sameCustomer = (row: ActionRow) => row.customerId ? row.customerId === customerId : uniqueCustomerName && normalize(row.client) === normalize(customer.name);
   if (!moving) {

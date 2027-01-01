@@ -328,6 +328,20 @@ try{
   await page.getByText("Consulta indisponível",{exact:true}).waitFor({state:"visible"});
   assert.match(await page.locator(".finance-kpi.receivable").innerText(),/1\.349,97/);
   console.log("AUDIT_FINANCE_AUXILIARY_FAILURE_PASS");
+  const financeNav=page.getByRole("navigation",{name:"Áreas do financeiro",exact:true});
+  await financeNav.getByRole("button",{name:"Fluxo de caixa",exact:true}).click();
+  const cash=page.getByRole("region",{name:"Previsão de caixa com títulos registrados"});
+  await cash.getByRole("heading",{name:"Fluxo de caixa • próximos 90 dias",exact:true}).waitFor();
+  await cash.getByText("Consultar valores diários",{exact:true}).click();
+  assert.equal(await cash.locator("tbody tr").count(),90);
+  const cashPeriod=cash.getByRole("combobox",{name:"Período do fluxo de caixa"});
+  await cashPeriod.selectOption("30");assert.equal(await cash.locator("tbody tr").count(),30);
+  await cashPeriod.selectOption("60");assert.equal(await cash.locator("tbody tr").count(),60);
+  await financeNav.getByRole("button",{name:"Gestão",exact:true}).click();
+  await page.getByRole("heading",{name:"Comissões do mês",exact:true}).waitFor();
+  await page.getByText(/Sem evidência de recebimento, a comissão não é liberada/).waitFor();
+  console.log("AUDIT_FINANCE_90_AND_COMMISSION_RULE_PASS");
+
   console.log("AUDIT_DASHBOARD_RECONCILIATION_PASS");
   await navigate("Configurações");
   const cnpj=page.getByLabel("CNPJ",{exact:true});

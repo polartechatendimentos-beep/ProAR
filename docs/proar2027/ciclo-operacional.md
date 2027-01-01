@@ -1,0 +1,17 @@
+# Ciclo operacional PolarTech / ProAR — 01/01/2027
+
+Escopo do gestor: lead → orçamento → OS → reserva/baixa → cobrança → comissão → pesquisa → reativação. Este roteiro distingue os recursos encontrados no código, as correções desta revisão e o trabalho ainda necessário. Nenhuma ativação ou mudança de produção é feita por este documento.
+
+| Módulo | Base encontrada | Regra/validação a fechar |
+| --- | --- | --- |
+| Cadastro, perfis, histórico | clientes, catálogo, `state-access`, `permissions`, auditoria operacional e controle de revisão do estado | Manter ID único, empresa e permissões; preservar registros legados e verificar identidade antes de vincular. |
+| Agenda e OS | `order-schedule-validation`, `agenda-batch`, agenda, app técnico, evidências | Guardar conflito e duração no servidor; neste pacote validar expediente cadastrado, ausências e técnico indisponível. Quando não há expediente, não oferecer automaticamente; formulário manual sinaliza conferência. Não inferir horários ou dias de trabalho. |
+| Comercial | `chatdesk-crm`, CRM por número, revisão de propostas, `chatdesk-follow-up-plan` | Aprovação válida/versão correta gera OS aberta, não horário; rever lembrete de 2 dias sem resposta, consentimento e janela do canal, pedido de interrupção, deduplicação e aprovação de ativação. O motor existente deve ser reutilizado, sem criar segundo disparador. |
+| Financeiro | `operational-ledger` cria conta a receber por OS concluída sem duplicar; DRE e baixas formalizadas | Cobrança interna deve distinguir valor confirmado de catálogo a conferir; não emitir cobrança externa com valor não confirmado. Neste pacote ampliar previsão visual 30/60/90 dias com agrupamento semanal; conferir valores diários. |
+| Precificação | `budget-pricing`, `protected-margin`, `budget-approval-risk` | Verificar regras por custo/serviço, deslocamento, mão de obra, imposto e margem mínima na gravação; exigir decisão por alçada, bloquear preço não confirmado em mensagens. |
+| Estoque e compras | `operational-ledger`, compra/recebimento, `predictive-stock`, `purchase-demand-readiness`, estoque localizado de obra | Projetar reserva por OS e depósito/veículo com saldo físico comprovado. Não baixar na reserva nem duplicar movimentos; contabilizar consumo efetivo na conclusão, estornar com trilha quando aplicável. |
+| Contratos | `automation-recurring-billing-preview`, contratos, PMOC repetitivo, ledgers | Definir vigência/reajuste e regra por período; geração única idempotente de OS/cobrança, sem agendar fora do expediente ou emitir fiscal/cobrança indevida. |
+| Equipe | `work-routes`, ponto, produtividade e `commissions` | Separar previsão de produção e comissão elegível por quitação integral vinculada. Neste pacote verificar título, baixas, razão, estorno e data do pagamento; não pagar, lançar ou emitir comissão. |
+| Marketing | origem do CRM, consentimento, histórico e jornadas | Preservar origem na venda/OS, revisar custo por canal com dados reais, CAC/retorno com métricas explícitas. Pesquisa pós-serviço e reativação só com regras de consentimento, envio e deduplicação. |
+
+Ordem incremental: (1) núcleo e agenda; (2) comercial e lead/OS; (3) cobrança/precificação; (4) reserva e baixa localizada; (5) recorrência; (6) comissão e produtividade; (7) marketing e motor único. Em cada pacote: testes de domínio e interface com dados simulados, homologação e autorização antes de publicação. O roteiro visual anterior (menu ERP, topo, descrição OS, semana de 7 dias e polimentos) permanece pendente como pacote separado.

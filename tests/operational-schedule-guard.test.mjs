@@ -149,3 +149,25 @@ test('PUT /api/state verifies new work cost revisions against the current compan
   else{assert.equal(response.status,409);assert.equal(writes,0);assert.match((await response.json()).error,/Obra não confirmada/);}
  }
 });
+
+test("canonical validation rejects entire visits outside a registered work window and recorded absence",()=>{
+ const employees=[{id:"TEC-A",name:"João Silva",status:"Ativo",workdayStart:"08:00",workdayEnd:"17:00"}];
+ const previous={...state(),moduleRecords:{"Funcionários":employees}};
+ const attempt=changes=>prepareOperationalState(previous,{...previous,serviceOrders:[row("OS-NEW",{employeeId:"TEC-A",...changes})]},actor);
+ assert.throws(()=>attempt({time:"07:45",estimatedDurationMinutes:30}),e=>e.code==="OS_SCHEDULE_UNAVAILABLE"&&/fora do expediente/.test(e.message));
+ assert.throws(()=>attempt({time:"16:30",estimatedDurationMinutes:60}),e=>e.code==="OS_SCHEDULE_UNAVAILABLE");
+ assert.doesNotThrow(()=>attempt({time:"16:30",estimatedDurationMinutes:30}));
+ employees[0].employeeAbsences=[{id:"FOLGA",kind:"Folga",from:"2026-11-28",to:"2026-11-28"}];
+ assert.throws(()=>attempt({time:"09:00",estimatedDurationMinutes:30}),e=>e.code==="OS_SCHEDULE_UNAVAILABLE");
+ const old=row("LEGADA",{employeeId:"TEC-A",time:"07:00"});
+ assert.doesNotThrow(()=>assertOrderScheduleChanges([old],[{...old,diagnosis:"Revisão sem reagendar"}],employees));
+});
+test("availability guard never invents an employee's workday and automatic suggestions reject absence",async()=>{
+ const {employeeScheduleProblem}=await import("../lib/order-schedule-validation.ts");
+ const {candidateQuickSlots}=await import("../lib/quick-schedule-local.ts");
+ const emp={id:"T1",name:"Técnico fictício",status:"Ativo",employeeRole:"Técnico",workdayStart:"08:00",workdayEnd:"17:00",employeeAbsences:[{id:"A",kind:"Folga",from:"2027-01-04",to:"2027-01-04"}]};
+ assert.equal(candidateQuickSlots([],[emp],"2027-01-04","09:00",new Date("2027-01-01T12:00:00Z")).length,0);
+ assert.match(employeeScheduleProblem({...emp,employeeAbsences:[],workdayStart:"",workdayEnd:""},"2027-01-05","09:00",60,true),/Expediente não cadastrado/);
+ assert.equal(employeeScheduleProblem({...emp,employeeAbsences:[],workdayStart:"",workdayEnd:""},"2027-01-05","09:00",60),null);
+ assert.match(employeeScheduleProblem({...emp,employeeAbsences:[],workdayEnd:""},"2027-01-05","09:00",60),/Corrija o expediente/);
+});
