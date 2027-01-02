@@ -1,5 +1,6 @@
 import {brazilDay} from "./procurement-readiness.ts";
 import {orderCostEvidence} from "./order-cost-evidence.ts";
+import {recordedVisitMinutes} from "./agenda-visit-timing.ts";
 export const PROJECT_COST_MODULE="Controle financeiro de projetos";
 type Row=Record<string,unknown>;
 export type ProjectCostRevision={id:string;scope:"work"|"contract";projectId:string;supersedesId:string|null;plannedRevenue:number|null;costBudget:number|null;remainingCost:number|null;manualActualCost:number|null;manualEarnedRevenue:number|null;remainingConfirmed:boolean;reason:string;asOf:string;createdAt:string;status:"Ativo"};
@@ -31,12 +32,28 @@ export function verifyProjectCostRevision(row:Row,prior:Row[],contracts:Row[],no
  const previous=projectCostHistory(prior,row.scope,row.projectId);
  if(previous.conflict||row.supersedesId!==(previous.latest?.id??null))throw Error("Controle financeiro atualizado. Recarregue para revisar a última versão.");
 }
-export function contractCostEvidence(id:string,orders:Row[],catalog:Row[],stock:Row[],costEntries:Row[]){
- const linked=orders.filter(o=>o.certameId===id&&!/cancelad/i.test(String(o.status||"")));
- const concluded=linked.filter(o=>/conclu[ií]d/i.test(String(o.status||"")));
- const results=concluded.map(o=>orderCostEvidence(o,catalog,stock,costEntries));
- const known=results.filter(e=>e.complete);
- return {count:concluded.length,complete:known.length,open:linked.length-concluded.length,knownCost:money(known.reduce((sum,e)=>sum+e.identified,0)),costComplete:known.length===concluded.length,knownRevenue:money(known.reduce((sum,e)=>sum+(e.revenue??0),0)),revenueComplete:known.length===concluded.length&&known.every(e=>e.revenue!==null)};
+// Consultive only: one unambiguous OS ID per source; no payroll or financial posting.
+export function contractCostEvidence(id:string,orders:Row[],catalog:Row[],stock:Row[],costEntries:Row[],now=Date.now()){
+ const orderId=(o:Row)=>typeof o.id==="string"&&o.id.length>0&&o.id.trim()===o.id?o.id:null;
+ const counts=new Map<string,number>();
+ for(const o of orders){const key=orderId(o);if(key)counts.set(key,(counts.get(key)??0)+1);}
+ const linked=orders.filter(o=>id.trim()&&o.certameId===id&&!/cancelad/i.test(String(o.status||"")));
+ const unique=linked.filter(o=>{const key=orderId(o);return key!==null&&counts.get(key)===1;});
+ const ambiguous=linked.length-unique.length;
+ const concluded=unique.filter(o=>/conclu[ií]d|finalizad/i.test(String(o.status||"")));
+ const results=concluded.map(o=>({e:orderCostEvidence(o,catalog,stock,costEntries),minutes:recordedVisitMinutes({
+  id:String(o.id),date:String(o.date??""),status:String(o.status??""),checkInAt:typeof o.checkInAt==="string"?o.checkInAt:undefined,checkOutAt:typeof o.checkOutAt==="string"?o.checkOutAt:undefined
+ },now)}));
+ const known=results.filter(r=>r.e.complete),timed=results.filter(r=>r.minutes!==null),paired=timed.filter(r=>r.e.labor!==null&&!r.e.entryConflict);
+ const pairedMinutes=paired.reduce((sum,r)=>sum+(r.minutes??0),0);
+ const pairedLabor=money(paired.reduce((sum,r)=>sum+(r.e.labor??0),0));
+ const sourceComplete=ambiguous===0;
+ return {count:concluded.length,complete:known.length,open:unique.length-concluded.length,ambiguous,
+  knownCost:money(known.reduce((sum,r)=>sum+r.e.identified,0)),costComplete:sourceComplete&&known.length===concluded.length,
+  knownRevenue:money(known.reduce((sum,r)=>sum+(r.e.revenue??0),0)),revenueComplete:sourceComplete&&known.length===concluded.length&&known.every(r=>r.e.revenue!==null),
+  measured:timed.length,recordedMinutes:timed.length?Math.round(timed.reduce((sum,r)=>sum+(r.minutes??0),0)):null,
+  paired:paired.length,pairedLabor:paired.length?pairedLabor:null,
+  laborPerVisitHour:pairedMinutes>0?money(pairedLabor*60/pairedMinutes):null};
 }
 export function projectCostForecast(revision:ProjectCostRevision|null,actualCost:number|null,complete:boolean,earnedRevenue:number|null){
  const budget=revision?.costBudget??null,plannedRevenue=revision?.plannedRevenue??null,remaining=revision?.remainingCost??null;
