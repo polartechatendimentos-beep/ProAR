@@ -669,7 +669,7 @@
 /* Mobile 2027: accessible sunlight palette, compact controls and stable navigation. */
 .app.sunlightMode{
  --field-bg:#fff;--field-base:#fff;--field-card:#fff;--field-soft:#edf5fa;--field-text:#102032;--field-muted:#334155;--field-line:#64748b;--field-control:#475569;--field-border:#64748b;--field-accent:#075985;
- --field-sun-action:#075985;--field-sun-on-action:#fff;--field-sun-warn-bg:#fff4cf;--field-sun-warn-text:#663b06;--field-sun-alert-bg:#ffe3e5;--field-sun-alert-text:#842029;--field-sun-ok-bg:#ddf5e5;--field-sun-ok-text:#14532d;--field-sun-info-bg:#e0f2fe;--field-sun-info-text:#0c4a6e;
+ --field-sun-action:#8be2fa;--field-sun-on-action:#102032;--field-sun-warn-bg:#fff4cf;--field-sun-warn-text:#663b06;--field-sun-alert-bg:#ffe3e5;--field-sun-alert-text:#842029;--field-sun-ok-bg:#ddf5e5;--field-sun-ok-text:#14532d;--field-sun-info-bg:#e0f2fe;--field-sun-info-text:#0c4a6e;
  background:var(--field-bg);color:var(--field-text);color-scheme:light;
 }
 .app.sunlightMode :is(.shell,.header,.footer,.bottomNav,.orderCard,.detailCard,.profile,.dayPicker,.search,.librarySearch,.journeyPanel,.empty,.osIdentity,.osActions,.editorFields,.orderEditor,.libraryTable,.metrics>div,.ownerMetrics article,.fieldJourneyAction,.nextAppointment,.homeSummary button,.homeKpis button,.libraryTiles button,.osDisclosure,.ownerDisclosure){
@@ -684,7 +684,7 @@
 .app.sunlightMode :is(.warning,.error,.pendingPanel,.successPanel,.receiptPanel,.reviewPanel,.progressPanel) :is(p,strong,span,small,h2,h3,h4,svg){color:inherit!important}
 .app.sunlightMode :is(.metrics strong,.homeSummary strong,.homeKpis strong,.orderTop strong,.brand b,.eyebrow,.titleAccent,.sectionHeading button,.back,.libraryTiles svg,.librarySearch svg,.nextAppointmentMeta svg){color:var(--field-accent)!important}
 .app.sunlightMode :is(.primaryAction,.nextAppointment>button,.agendaModes button[aria-pressed="true"],.filterChips button[aria-pressed="true"],.osStepNav button[aria-current="step"]){background:var(--field-sun-action)!important;color:var(--field-sun-on-action)!important;border-color:var(--field-sun-action)!important}
-.app.sunlightMode .finishAction{background:#166534!important;color:#fff!important;border-color:#14532d!important}
+.app.sunlightMode .finishAction{background:#bbf7d0!important;color:#102032!important;border-color:#166534!important}
 .app.sunlightMode :is(.secondaryAction,.iconButton,.osQuietAction,.osPhotoButton,.filterChips button:not([aria-pressed="true"]),.filterToggle,.orderToolbar button,.agendaModes button:not([aria-pressed="true"]),.ownerAttendanceTitle button,.nextAppointmentEmpty button){background:var(--field-soft)!important;color:var(--field-text)!important;border-color:var(--field-control)!important}
 .app.sunlightMode :is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid #075985!important;outline-offset:2px}
 .app.sunlightMode :is(input:not([type=checkbox]):not([type=radio]),textarea,select){background:#fff!important;color:var(--field-text)!important;border-color:var(--field-control)!important;color-scheme:light}
@@ -725,3 +725,6 @@
 .ownerDisclosure>summary{font-size:13px;font-weight:750;min-height:44px;display:flex;align-items:center;cursor:pointer}
 .ownerDisclosure .detailCard{margin:0;border:none;padding:8px;box-shadow:none}
 @media(forced-colors:active){.app.sunlightMode *{forced-color-adjust:auto}}
+
+/* Keep action controls readable even under the global high-contrast text override. */
+.app.sunlightMode .nextAppointment>button:not(:disabled),.app.sunlightMode .libraryQuestion>button:not(:disabled){background:#8be2fa!important;color:#102032!important;border-color:#075985!important;}
