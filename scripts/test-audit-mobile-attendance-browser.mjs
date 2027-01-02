@@ -273,11 +273,13 @@ try{
   await detailLate.waitFor();await readable(detailLate);
   await page.getByRole("button",{name:"Voltar",exact:true}).click();
   await fieldNav.getByRole("button",{name:"Início",exact:true}).click();
+  await fieldNav.locator('[aria-current="page"]').filter({hasText:"Início"}).waitFor();
+  assert.equal(await fieldNav.locator('[aria-current="page"]').count(),1);
   await page.getByRole("button",{name:"Desativar modo sol forte",exact:true}).click();
   await page.setViewportSize({width:430,height:844});
   console.log("AUDIT_MOBILE_SUNLIGHT_LAYOUT_PASS");
   const fieldOps=page.locator("[data-field-operations]");
-  const fieldOpsSummary=fieldOps.locator("summary").first();
+  const fieldOpsSummary=fieldOps.locator(":scope > summary").filter({hasText:"Ponto, jornada e sincronização"});
   const fieldSync=fieldOps.getByText(/limite de 8 horas e da sessão/);
   await fieldOpsSummary.waitFor({state:"visible"});
   for(const width of [320,390,430]){
