@@ -106,16 +106,6 @@
 @media(prefers-reduced-motion:reduce){.spin{animation:none}.app *{scroll-behavior:auto!important}}
 
 /* Field sunlight mode: opt-in, local to the Mobile app, no persisted customer data. */
-.sunlightMode { background: #fff !important; color: #000 !important; }
-.sunlightMode :is(header, main, section, article, button, input, textarea, select, nav) { color: #000 !important; border-color: #000 !important; }
-.sunlightMode :is(header, main, section, article, nav, div) { background: #fff !important; }
-.sunlightMode :is(button, input, textarea, select) { background-color: #fff !important; }
-.sunlightMode :is(button, a):focus-visible { outline: 3px solid #000 !important; outline-offset: 2px; }
-.sunlightMode :is(p, span, small, label, strong, h1, h2, h3, dt, dd) { color: #000 !important; }
-
-
-.brandIcon img{display:block;width:100%;height:100%;border-radius:inherit}
-
 /* Appearance remains inside the mobile root; sunlight overrides it explicitly. */
 .app[data-mobile-theme="light"]:not(.sunlightMode){background:var(--field-bg);color:var(--field-text);color-scheme:light}
 .app[data-mobile-theme="light"]:not(.sunlightMode) :is(.shell,.header,.bottomNav,.footer){background:var(--field-base);color:var(--field-text);border-color:var(--field-line)}
@@ -674,3 +664,67 @@
 .app .fieldOperationsBody{display:grid;gap:8px;padding:8px 0 10px}
 .app .fieldOperationsBody>.journeyPanel,.app .fieldOperationsBody>.syncBanner,.app .fieldOperationsBody>.secondaryAction{margin:0}
 .app .fieldOperationsBody>.secondaryAction{min-height:44px}
+
+
+/* Mobile 2027: accessible sunlight palette, compact controls and stable navigation. */
+.app.sunlightMode{
+ --field-bg:#fff;--field-base:#fff;--field-card:#fff;--field-soft:#edf5fa;--field-text:#102032;--field-muted:#334155;--field-line:#64748b;--field-control:#475569;--field-border:#64748b;--field-accent:#075985;
+ --field-sun-action:#8be2fa;--field-sun-on-action:#102032;--field-sun-warn-bg:#fff4cf;--field-sun-warn-text:#663b06;--field-sun-alert-bg:#ffe3e5;--field-sun-alert-text:#842029;--field-sun-ok-bg:#ddf5e5;--field-sun-ok-text:#14532d;--field-sun-info-bg:#e0f2fe;--field-sun-info-text:#0c4a6e;
+ background:var(--field-bg);color:var(--field-text);color-scheme:light;
+}
+.app.sunlightMode :is(.shell,.header,.footer,.bottomNav,.orderCard,.detailCard,.profile,.dayPicker,.search,.librarySearch,.journeyPanel,.empty,.osIdentity,.osActions,.editorFields,.orderEditor,.libraryTable,.metrics>div,.ownerMetrics article,.fieldJourneyAction,.nextAppointment,.homeSummary button,.homeKpis button,.libraryTiles button,.osDisclosure,.ownerDisclosure){
+ background:var(--field-card)!important;color:var(--field-text)!important;border-color:var(--field-control)!important;
+}
+.app.sunlightMode :is(.warning,.pendingPanel,.customerAccessNote){background:var(--field-sun-warn-bg)!important;color:var(--field-sun-warn-text)!important;border-color:#a16207!important}
+.app.sunlightMode :is(.error,.statusAlert){background:var(--field-sun-alert-bg)!important;color:var(--field-sun-alert-text)!important;border-color:#9f1239!important}
+.app.sunlightMode :is(.successPanel,.receiptPanel,.statusDone,.statusScheduled,.osUnit){background:var(--field-sun-ok-bg)!important;color:var(--field-sun-ok-text)!important;border-color:#166534!important}
+.app.sunlightMode :is(.syncBanner,.reviewPanel,.progressPanel,.statusActive,.fieldJourneyIcon,.avatar,.brandIcon){background:var(--field-sun-info-bg)!important;color:var(--field-sun-info-text)!important;border-color:#075985!important}
+.app.sunlightMode .statusPending{background:var(--field-sun-warn-bg)!important;color:var(--field-sun-warn-text)!important}
+.app.sunlightMode :is(.subtitle,.detailCard p,.orderMuted,.orderBottom,.orderClient,.detailList dt,.profile span,.brand small,.metrics span,.disclaimer,.nextAppointmentMeta,.nextAppointmentService,.nextAppointmentHead,.nextAppointmentEmpty,.footer,.ownerMetrics small,.libraryTiles small){color:var(--field-muted)!important}
+.app.sunlightMode :is(.warning,.error,.pendingPanel,.successPanel,.receiptPanel,.reviewPanel,.progressPanel) :is(p,strong,span,small,h2,h3,h4,svg){color:inherit!important}
+.app.sunlightMode :is(.metrics strong,.homeSummary strong,.homeKpis strong,.orderTop strong,.brand b,.eyebrow,.titleAccent,.sectionHeading button,.back,.libraryTiles svg,.librarySearch svg,.nextAppointmentMeta svg){color:var(--field-accent)!important}
+.app.sunlightMode :is(.primaryAction,.nextAppointment>button,.agendaModes button[aria-pressed="true"],.filterChips button[aria-pressed="true"],.osStepNav button[aria-current="step"]){background:var(--field-sun-action)!important;color:var(--field-sun-on-action)!important;border-color:var(--field-sun-action)!important}
+.app.sunlightMode .finishAction{background:#bbf7d0!important;color:#102032!important;border-color:#166534!important}
+.app.sunlightMode :is(.secondaryAction,.iconButton,.osQuietAction,.osPhotoButton,.filterChips button:not([aria-pressed="true"]),.filterToggle,.orderToolbar button,.agendaModes button:not([aria-pressed="true"]),.ownerAttendanceTitle button,.nextAppointmentEmpty button){background:var(--field-soft)!important;color:var(--field-text)!important;border-color:var(--field-control)!important}
+.app.sunlightMode :is(button,a,input,textarea,select,summary):focus-visible{outline:3px solid #075985!important;outline-offset:2px}
+.app.sunlightMode :is(input:not([type=checkbox]):not([type=radio]),textarea,select){background:#fff!important;color:var(--field-text)!important;border-color:var(--field-control)!important;color-scheme:light}
+.app.sunlightMode :is(input,textarea)::placeholder{color:var(--field-muted)!important;opacity:1}
+.app.sunlightMode .connectionOn{color:#14532d!important}.app.sunlightMode .connectionOff{color:#663b06!important}
+.app.sunlightMode .bottomNav .navItem{color:var(--field-muted)!important;background:transparent!important}
+.app.sunlightMode .bottomNav .navItem[aria-current="page"]{background:var(--field-sun-info-bg)!important;color:var(--field-sun-info-text)!important;box-shadow:inset 0 2px #075985}
+.app.sunlightMode :is(.nextAppointment>button,.primaryAction,.finishAction):disabled{opacity:1;background:#e2e8f0!important;color:#334155!important;border-color:#64748b!important}
+.app.sunlightMode .fieldAssistantDock :global(.header-tool-button){background:#edf5fa!important;color:#102032!important;border-color:#475569!important}
+.app .shell[data-field-nav-visible="true"]{padding-bottom:calc(69px + env(safe-area-inset-bottom));box-sizing:border-box}
+.app .bottomNav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,820px);box-sizing:border-box;z-index:20;padding:5px 6px calc(6px + env(safe-area-inset-bottom))}
+@media(max-width:1024px){.app .bottomNav{width:100%}}
+.app .bottomNav .navItem{min-width:0;min-height:52px;padding:4px 1px;font-size:11px;line-height:1.2;justify-content:center}
+.app:not(.sunlightMode) .bottomNav .navItem:not([aria-current="page"]){color:var(--field-muted)!important;background:transparent;box-shadow:none;text-decoration:none;border-color:transparent}
+.app .fieldAssistantDock :global(.header-tool-button),.app .header .iconButton{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}
+.app :is(.eyebrow,.status,.connection,.brand small,.nextAppointmentHead,.nextAppointmentMeta,.detailList dt,.footer){font-size:11px}
+.app .osTitleRow{align-items:start}
+.osStatusGroup{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:55%}
+.osStatusGroup .status{white-space:normal}
+.app .orderScreen .osActions{gap:0;padding:5px 3px calc(5px + env(safe-area-inset-bottom));margin-top:8px}
+.app .orderScreen .osNextHint:empty{display:none}
+.app .orderScreen :is(input,textarea,select,button,summary,[tabindex]){scroll-margin-top:96px;scroll-margin-bottom:88px}
+.app .orderScreen .orderEditor{padding-bottom:12px}
+.app :is(.librarySearch,.search) input[type="search"]{border:0!important;box-shadow:none!important;outline:none!important;background:transparent!important;padding:8px 0;min-width:0}
+.app :is(.librarySearch,.search):focus-within{outline:2px solid var(--field-accent);outline-offset:2px}
+.app .libraryQuestion{margin-bottom:14px;gap:8px}
+.app .libraryQuestion+.libraryTiles,.app .libraryTiles{margin-top:10px}
+.app .filterChips{flex-wrap:wrap;overflow:visible;gap:6px;margin-bottom:6px}
+.app .filterChips button{min-height:44px;flex:0 1 auto;max-width:100%}
+.filterToggle{display:block;min-height:44px;padding:6px 12px;margin:4px 0 10px;background:var(--field-card);color:var(--field-text);border:1px solid var(--field-control);border-radius:9px;font-weight:700}
+.app .orderToolbar :is(button,select){min-height:44px;box-sizing:border-box}
+.app .sectionHeading h2{padding-inline:4px}
+.app .agendaModes button{min-height:44px}
+.app:not(.sunlightMode) .agendaModes button[aria-pressed="true"][data-agenda-mode="week"]{background:#114f68;border-color:#65d8ee;color:#e9faff}
+.app[data-mobile-theme="light"]:not(.sunlightMode) .agendaModes button[aria-pressed="true"][data-agenda-mode="week"]{background:#d7f2fb;border-color:#52a4c5;color:#17516d}
+.app .metrics>div:last-child:nth-child(odd),.app .checklistGrid>label:last-child:nth-child(odd){grid-column:1/-1}
+.ownerDisclosure{border:1px solid var(--field-line);border-radius:12px;padding:8px;margin:12px 0}
+.ownerDisclosure>summary{font-size:13px;font-weight:750;min-height:44px;display:flex;align-items:center;cursor:pointer}
+.ownerDisclosure .detailCard{margin:0;border:none;padding:8px;box-shadow:none}
+@media(forced-colors:active){.app.sunlightMode *{forced-color-adjust:auto}}
+
+/* Keep action controls readable even under the global high-contrast text override. */
+.app.sunlightMode .nextAppointment>button:not(:disabled),.app.sunlightMode .libraryQuestion>button:not(:disabled){background:#8be2fa!important;color:#102032!important;border-color:#075985!important;}
