@@ -1,232 +1,172 @@
 import {
-  ArrowRight,
-  BarChart3,
-  BriefcaseBusiness,
-  Building2,
-  CheckCircle2,
-  ClipboardCheck,
-  FileText,
-  HardHat,
-  PackageSearch,
-  ReceiptText,
-  ShieldCheck,
-  Smartphone,
-  Users,
-  WalletCards,
-  Wrench,
-  Zap,
-  Clock3,
-  Database,
-  LockKeyhole,
-  Headphones,
-  Workflow,
+  ArrowRight, BarChart3, BriefcaseBusiness, CalendarDays,
+  CheckCircle2, ClipboardCheck, Database, FileText, HardHat,
+  Headphones, LayoutDashboard, LockKeyhole, MessageCircle, PackageSearch,
+  ReceiptText, ShieldCheck, Smartphone, Users, WalletCards, Workflow,
+  Zap, ChevronDown, MapPin, TrendingUp, Check,
 } from "lucide-react";
 import "./site.css";
 
-const modules = [
-  { icon: Users, title: "Clientes e equipamentos", text: "Cadastro completo, histórico, unidades, equipamentos, responsáveis, documentos e vínculos por cliente." },
-  { icon: ClipboardCheck, title: "Ordens de serviço", text: "Agenda, técnicos, checklists, fotos, assinatura, materiais, serviços executados, relatórios e faturamento." },
-  { icon: HardHat, title: "Gestão de obras", text: "Obras, quadras, casas, etapas, equipes, fotos, pendências, perdas, medições e acompanhamento da execução." },
-  { icon: BriefcaseBusiness, title: "CRM, vendas e orçamentos", text: "Propostas, aprovações, funil comercial, conversão em venda ou OS e histórico do relacionamento com o cliente." },
-  { icon: PackageSearch, title: "Compras e estoque", text: "Solicitações, compras, entradas, saídas, reservas, inventário, estoque mínimo, custos e rastreabilidade de materiais." },
-  { icon: WalletCards, title: "Financeiro", text: "Contas a pagar e receber, caixa, vencimentos, conciliação, centros de custo, margem e vínculo com a operação." },
-  { icon: ReceiptText, title: "Fiscal", text: "Central fiscal preparada para NFS-e, NF-e e NFC-e, validações, XML, DANFE/DANFSe e tratamento de rejeições." },
-  { icon: BarChart3, title: "Indicadores e integridade", text: "Dashboards, Central de Pendências, Test Lab, saúde do sistema, auditoria e códigos de erro padronizados." },
-  { icon: FileText, title: "Relatórios profissionais", text: "Relatórios, laudos, PMOC, fotos, assinaturas e documentos com identidade da empresa." },
-];
+const trialUrl = "https://teste.proar.online";
 
-const segments = [
-  "Climatização e HVAC",
-  "Manutenção técnica",
-  "Construção e obras",
-  "Prestadores de serviços",
-  "Comércio e assistência técnica",
-  "Operações com equipes externas",
+const modules = [
+  { icon: MessageCircle, title: "Atendimento e CRM", text: "WhatsApp, funil comercial, histórico e acompanhamento de oportunidades em uma central.", tone: "blue" },
+  { icon: Users, title: "Clientes e equipamentos", text: "Cadastros, unidades, setores, responsáveis, equipamentos e histórico do cliente.", tone: "cyan" },
+  { icon: BriefcaseBusiness, title: "Orçamentos e vendas", text: "Propostas, aprovações, pedidos, conversão em OS e acompanhamento comercial.", tone: "violet" },
+  { icon: ClipboardCheck, title: "Ordens de serviço e agenda", text: "Agenda, técnicos, checklist, fotos, assinatura, produtos e serviços executados.", tone: "green" },
+  { icon: HardHat, title: "Gestão de obras", text: "Etapas, equipes, medições, evidências, pendências e acompanhamento da execução.", tone: "amber" },
+  { icon: PackageSearch, title: "Compras e estoque", text: "Solicitações, compras, reservas, inventário, custos e rastreabilidade de materiais.", tone: "cyan" },
+  { icon: WalletCards, title: "Financeiro", text: "Contas a pagar e receber, caixa, vencimentos, conciliação e centros de custo.", tone: "green" },
+  { icon: ReceiptText, title: "Fiscal", text: "Central fiscal preparada para NFS-e, NF-e e NFC-e, documentos e validações.", tone: "violet" },
+  { icon: BarChart3, title: "Indicadores e auditoria", text: "Painéis de gestão, central de pendências, histórico de alterações e integridade.", tone: "blue" },
+  { icon: FileText, title: "Relatórios e PMOC", text: "Laudos, relatórios, planos de manutenção, fotos e documentos com sua identidade.", tone: "amber" },
 ];
 
 const steps = [
-  ["1", "Cadastre sua empresa", "Informe os dados básicos da empresa e do responsável pelo ambiente."],
-  ["2", "O ProAR cria seu ambiente", "Sua empresa recebe endereço próprio e estrutura separada dos demais clientes."],
-  ["3", "Teste por 30 dias", "Use os módulos na operação, com dados de demonstração opcionais e acesso pelo computador ou celular."],
-  ["4", "Continue no plano ideal", "Ao final do período, a equipe ProAR pode converter o ambiente para o plano contratado sem recriar seu cadastro."],
+  ["01", "Cadastre sua empresa", "Informe os dados básicos e do responsável pelo ambiente."],
+  ["02", "Receba seu ambiente", "O ProAR prepara um endereço exclusivo para a sua empresa."],
+  ["03", "Explore por 30 dias", "Conheça os módulos no computador ou celular, com dados de demonstração opcionais."],
+  ["04", "Escolha seu plano", "Continue com seu cadastro quando contratar o plano adequado."],
 ];
 
 const plans = [
-  { name:"Essencial", text:"Para empresas que querem organizar atendimento, clientes, OS, produtos, estoque e operação.", featured:false },
-  { name:"Profissional", text:"Para operações que precisam também de financeiro, fiscal, obras, integridade, aprovações e diagnósticos.", featured:true },
-  { name:"Enterprise", text:"Para estruturas maiores, com módulos avançados, licitações, maior capacidade e configuração comercial personalizada.", featured:false },
+  { name: "Essencial", label: "Organize a operação", text: "Atendimento, clientes, OS, produtos e estoque.", features: ["Atendimento e clientes", "Ordens de serviço", "Produtos e estoque"], featured: false },
+  { name: "Profissional", label: "Integre toda a empresa", text: "Para quem também precisa de financeiro, fiscal, obras e aprovações.", features: ["Operação e comercial", "Financeiro e fiscal", "Obras e aprovações"], featured: true },
+  { name: "Enterprise", label: "Escale sua gestão", text: "Módulos avançados, licitações e configuração comercial personalizada.", features: ["Módulos avançados", "Licitações", "Configuração personalizada"], featured: false },
 ];
+
+const segments = ["Climatização e HVAC", "Manutenção técnica", "Construção e obras", "Prestadores de serviços", "Comércio e assistência técnica", "Equipes externas"];
+
+const navLinks = [
+  ["#funcionalidades", "Funcionalidades"], ["#como-funciona", "Como funciona"],
+  ["#planos", "Planos"], ["#seguranca", "Segurança"],
+];
+
+function Brand() {
+  return <a className="pp-brand" href="#inicio" aria-label="ProAR — início"><span className="pp-brand-mark">P</span><span><strong>ProAR</strong><small>Gestão de Serviços · BY TAV&apos;s</small></span></a>;
+}
+
+function DashboardDemo() {
+  return (
+    <figure className="pp-demo" aria-label="Exemplo ilustrativo de painel gerencial do ProAR">
+      <div className="pp-demo-top"><span><i/><i/><i/></span><b>proar.online</b><span className="pp-demo-tag">Demonstração</span></div>
+      <div className="pp-demo-app">
+        <div className="pp-demo-rail" aria-hidden="true">
+          <span className="pp-demo-logo">P</span>
+          {[LayoutDashboard, MessageCircle, CalendarDays, ClipboardCheck, WalletCards, PackageSearch].map((Icon, i)=><span key={i} className={i===0?"pp-rail-active":""}><Icon size={17}/></span>)}
+        </div>
+        <div className="pp-demo-content">
+          <div className="pp-demo-heading"><div><small>VISÃO DA OPERAÇÃO</small><h2>Painel gerencial</h2></div><span><i/> Hoje</span></div>
+          <div className="pp-metrics">
+            {[
+              {title:"OS abertas", value:"38", extra:"8 para hoje", Icon:ClipboardCheck, tone:"blue"},
+              {title:"Orçamentos", value:"24", extra:"Em negociação", Icon:BriefcaseBusiness, tone:"violet"},
+              {title:"A receber", value:"R$ 42,8 mil", extra:"6 vencimentos", Icon:WalletCards, tone:"green"},
+              {title:"Obras", value:"12", extra:"74% de execução", Icon:HardHat, tone:"amber"},
+            ].map(({title,value,extra,Icon,tone})=><div className="pp-metric" key={title}><span className={`pp-metric-icon pp-tone-${tone}`}><Icon size={14}/></span><small>{title}</small><strong>{value}</strong><span>{extra}</span></div>)}
+          </div>
+          <div className="pp-demo-lower">
+            <div className="pp-chart">
+              <div><b>Serviços da semana</b><TrendingUp size={15}/></div>
+              <div className="pp-chart-bars" aria-hidden="true">{[42,65,50,82,72,93,58].map((h,i)=><span key={i}><i style={{height:`${h}%`}}/><small>{["S","T","Q","Q","S","S","D"][i]}</small></span>)}</div>
+            </div>
+            <div className="pp-demo-agenda">
+              <b>Próximos serviços</b>
+              {[["09:00","Manutenção preventiva"],["10:30","Instalação"],["13:00","Higienização"]].map(([time,title])=><div key={time}><span>{time}</span><strong>{title}</strong></div>)}
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>Interface ilustrativa · indicadores fictícios</figcaption>
+    </figure>
+  );
+}
 
 export default function ProARInstitutionalSite() {
   return (
-    <main className="marketing-page">
-      <header className="marketing-nav">
-        <a className="brand" href="#inicio" aria-label="ProAR - início">
-          <span className="brand-mark">P</span>
-          <span><strong>ProAR</strong><small>Gestão de Serviços · BY TAV&apos;s</small></span>
-        </a>
-        <nav className="nav-links" aria-label="Navegação principal">
-          <a href="#funcionalidades">Funcionalidades</a>
-          <a href="#como-funciona">Como funciona</a>
-          <a href="#planos">Planos</a>
-          <a href="#seguranca">Segurança</a>
-          <a className="nav-login" href="https://teste.proar.online">Teste grátis por 30 dias</a>
-        </nav>
-      </header>
+    <main className="proar-public">
+      <header className="pp-header"><div className="pp-container pp-nav">
+        <Brand/>
+        <nav className="pp-desktop-nav" aria-label="Navegação principal">{navLinks.map(([href,label])=><a key={href} href={href}>{label}</a>)}</nav>
+        <a className="pp-btn pp-nav-cta" href={trialUrl}>Teste grátis <ArrowRight size={17}/></a>
+        <details className="pp-mobile-nav"><summary aria-label="Abrir menu">Menu <ChevronDown size={16}/></summary><nav aria-label="Navegação móvel">{navLinks.map(([href,label])=><a key={href} href={href}>{label}</a>)}</nav></details>
+      </div></header>
 
-      <section id="inicio" className="hero-section">
-        <div className="hero-glow hero-glow-one" />
-        <div className="hero-glow hero-glow-two" />
-        <div className="hero-content">
-          <span className="eyebrow"><Zap size={16} /> Plataforma de gestão para empresas de serviços</span>
-          <h1>Da primeira oportunidade ao financeiro, <span>tudo conectado.</span></h1>
-          <p className="hero-copy">O ProAR reúne clientes, equipamentos, CRM, orçamentos, vendas, ordens de serviço, obras, estoque, compras, financeiro, fiscal e gestão técnica em uma única plataforma.</p>
-          <div className="hero-actions">
-            <a className="primary-button" href="https://teste.proar.online">Criar teste grátis por 30 dias <ArrowRight size={18} /></a>
-            <a className="secondary-button" href="#funcionalidades">Ver portfólio do sistema</a>
+      <section id="inicio" className="pp-hero">
+        <div className="pp-container pp-hero-grid">
+          <div className="pp-hero-copy">
+            <div className="pp-kicker"><Zap size={15}/> Gestão inteligente para empresas de serviços</div>
+            <h1>Da primeira oportunidade ao <em>resultado.</em></h1>
+            <p>Atendimento, orçamentos, ordens de serviço, equipes, estoque e financeiro conectados em uma única plataforma.</p>
+            <div className="pp-actions">
+              <a className="pp-btn" href={trialUrl}>Criar teste grátis por 30 dias <ArrowRight size={19}/></a>
+              <a className="pp-btn pp-btn-outline" href="#funcionalidades">Explorar o sistema</a>
+            </div>
+            <div className="pp-trust"><span><CheckCircle2 size={16}/> Ambiente exclusivo</span><span><CheckCircle2 size={16}/> Web e celular</span><span><CheckCircle2 size={16}/> Instalação como aplicativo</span></div>
           </div>
-          <div className="hero-trust">
-            <span><CheckCircle2 size={17} /> Ambiente exclusivo por empresa</span>
-            <span><CheckCircle2 size={17} /> Instalação como aplicativo</span>
-            <span><CheckCircle2 size={17} /> Acesso web, computador e celular</span>
-          </div>
-        </div>
-
-        <div className="hero-dashboard" aria-label="Exemplo de painel do ProAR">
-          <div className="dash-top"><span>Painel gerencial</span><span className="live-dot">● Online</span></div>
-          <div className="dash-grid">
-            <article><small>OS abertas</small><strong>38</strong><span>8 para hoje</span></article>
-            <article><small>Orçamentos</small><strong>24</strong><span>R$ 68,4 mil</span></article>
-            <article><small>A receber</small><strong>R$ 42,8k</strong><span>6 vencimentos</span></article>
-            <article><small>Obras</small><strong>12</strong><span>74% execução</span></article>
-          </div>
-          <div className="activity-card">
-            <div className="activity-title"><span>Operação de hoje</span><small>Atualizado agora</small></div>
-            <div className="progress-line"><span style={{ width: "78%" }} /></div>
-            <div className="activity-row"><span><Wrench size={16}/> Serviços em andamento</span><strong>17</strong></div>
-            <div className="activity-row"><span><Building2 size={16}/> Equipes em campo</span><strong>6</strong></div>
-            <div className="activity-row"><span><ShieldCheck size={16}/> Pendências críticas</span><strong>3</strong></div>
-          </div>
+          <DashboardDemo/>
         </div>
       </section>
 
-      <section className="stats-strip" aria-label="Diferenciais do sistema">
-        <div><strong>30 dias</strong><span>Teste gratuito</span></div>
-        <div><strong>360°</strong><span>Visão da empresa</span></div>
-        <div><strong>1</strong><span>Plataforma integrada</span></div>
-        <div><strong>Multiempresa</strong><span>Ambientes isolados</span></div>
+      <section className="pp-band" aria-label="Diferenciais do sistema"><div className="pp-container pp-band-grid">
+        <div><CalendarDays/><span><strong>30 dias</strong><small>Teste gratuito</small></span></div>
+        <div><Workflow/><span><strong>360°</strong><small>Visão integrada</small></span></div>
+        <div><ShieldCheck/><span><strong>Multiempresa</strong><small>Ambientes isolados</small></span></div>
+        <div><Smartphone/><span><strong>Multidispositivo</strong><small>Escritório e campo</small></span></div>
+      </div></section>
+
+      <section id="funcionalidades" className="pp-section pp-container">
+        <div className="pp-section-head"><span className="pp-label">Portfólio ProAR</span><h2>Uma plataforma. <em>Toda a sua operação.</em></h2><p>Do primeiro atendimento ao resultado financeiro, acompanhe os processos da sua empresa sem espalhar informações entre ferramentas.</p></div>
+        <div className="pp-module-grid">{modules.map(({icon:Icon,title,text,tone})=><article className="pp-module" key={title}><span className={`pp-icon pp-tone-${tone}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div>
+        <div className="pp-flow"><div><span className="pp-label">Fluxo integrado</span><h3>Da venda à execução.</h3></div><ol>{["Atendimento","Orçamento","OS e agenda","Execução","Financeiro"].map((s,i)=><li key={s}><span>{i+1}</span>{s}</li>)}</ol></div>
       </section>
 
-      <section id="funcionalidades" className="section-shell modules-section">
-        <div className="section-heading">
-          <span className="eyebrow dark"><BarChart3 size={16}/> Portfólio ProAR</span>
-          <h2>Uma plataforma completa para administrar a operação inteira.</h2>
-          <p>Os módulos compartilham o mesmo fluxo de dados para reduzir retrabalho, duplicidade de cadastro e informações perdidas entre setores.</p>
-        </div>
-        <div className="modules-grid">
-          {modules.map(({ icon: Icon, title, text }) => (
-            <article className="module-card" key={title}>
-              <span className="module-icon"><Icon size={23}/></span>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section id="como-funciona" className="section-shell trial-journey">
-        <div className="section-heading">
-          <span className="eyebrow dark"><Clock3 size={16}/> Teste sem complicação</span>
-          <h2>Crie sua empresa e use o ProAR por 30 dias.</h2>
-          <p>O cadastro é feito online e o ambiente é criado para sua empresa. Depois, o ProAR pode ser instalado como aplicativo compatível no dispositivo.</p>
-        </div>
-        <div className="journey-grid">
-          {steps.map(([number,title,text])=><article key={number}><span>{number}</span><h3>{title}</h3><p>{text}</p></article>)}
-        </div>
-        <div className="journey-cta">
-          <a className="primary-button blue" href="https://teste.proar.online">Cadastrar minha empresa <ArrowRight size={18}/></a>
-          <small>O período de 30 dias é controlado pelo servidor e vinculado ao cadastro da empresa.</small>
-        </div>
-      </section>
-
-      <section id="beneficios" className="feature-band">
-        <div className="feature-panel">
-          <div className="section-heading align-left">
-            <span className="eyebrow light"><Smartphone size={16}/> Feito para a rotina real</span>
-            <h2>Escritório e equipe de campo trabalhando no mesmo sistema.</h2>
-            <p>Atendimento, comercial, técnicos, compras, estoque, financeiro e gestão acompanham a mesma operação, com permissões por perfil.</p>
-          </div>
-          <div className="highlight-list">
-            <span><CheckCircle2 size={19}/> Sistema responsivo para computador, tablet e celular</span>
-            <span><CheckCircle2 size={19}/> Instalação como PWA quando suportado pelo navegador</span>
-            <span><CheckCircle2 size={19}/> Subdomínio exclusivo por empresa</span>
-            <span><CheckCircle2 size={19}/> Central de Pendências e fluxos automáticos</span>
-            <span><CheckCircle2 size={19}/> Auditoria das alterações importantes</span>
-            <span><CheckCircle2 size={19}/> Test Lab e monitoramento de integridade</span>
-          </div>
-        </div>
-        <div className="phone-demo">
-          <div className="phone-shell">
-            <div className="phone-notch" />
-            <div className="phone-header"><span className="mini-logo">P</span><span><b>ProAR</b><small>Serviços de hoje</small></span></div>
-            <div className="phone-summary"><small>Em andamento</small><strong>8 OS</strong><span>3 equipes em campo</span></div>
-            {["OS #1058 · Manutenção preventiva", "OS #1060 · Instalação", "OS #1062 · Higienização"].map((text, i) => (
-              <div className="phone-item" key={text}><span className={`status-ball s${i}`}/><div><b>{text}</b><small>{i === 0 ? "Cliente Alpha · 09:00" : i === 1 ? "Obra Residencial · 10:30" : "Empresa Beta · 13:00"}</small></div></div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section-shell segments-section">
-        <div className="section-heading">
-          <span className="eyebrow dark"><Building2 size={16}/> Para quem é o ProAR</span>
-          <h2>Projetado para empresas que vivem de operação e atendimento.</h2>
-        </div>
-        <div className="segment-grid">{segments.map(item=><span key={item}><CheckCircle2 size={18}/>{item}</span>)}</div>
-      </section>
-
-      <section id="seguranca" className="section-shell company-section">
-        <div className="company-card">
+      <section id="beneficios" className="pp-field">
+        <div className="pp-container pp-field-grid">
           <div>
-            <span className="eyebrow dark"><ShieldCheck size={16}/> Arquitetura multiempresa</span>
-            <h2>Seu ProAR, sua empresa, seu ambiente.</h2>
-            <p>Cada cliente possui identificação própria, domínio exclusivo e resolução de banco separada. O ProAR Manager controla licença, provisionamento, saúde e bloqueio do ambiente.</p>
-            <div className="domain-example"><span>Exemplo</span><strong>suaempresa.proar.online</strong></div>
+            <div className="pp-kicker"><Smartphone size={15}/> Gestão em movimento</div>
+            <h2>O escritório e a equipe de campo no <em>mesmo sistema.</em></h2>
+            <p>Acompanhe a rotina, organize a agenda, registre evidências e mantenha a gestão próxima da operação.</p>
+            <ul className="pp-checks">{["Acesso no computador, tablet e celular","Instalação como aplicativo quando suportada","Ordens, fotos e assinaturas","Central de pendências e automações","Permissões por perfil e histórico das alterações"].map(item=><li key={item}><CheckCircle2 size={19}/>{item}</li>)}</ul>
           </div>
-          <div className="company-points">
-            <span><Database size={20}/><div><b>Banco por tenant</b><small>Estrutura preparada para isolamento dos dados de cada cliente.</small></div></span>
-            <span><LockKeyhole size={20}/><div><b>Perfis e permissões</b><small>Acesso definido pela função de cada usuário.</small></div></span>
-            <span><Workflow size={20}/><div><b>Auditoria e integridade</b><small>Rastreabilidade, Test Lab e health checks do sistema.</small></div></span>
-          </div>
+          <figure className="pp-phone-demo" aria-label="Exemplo ilustrativo de aplicativo móvel">
+            <div className="pp-phone"><div className="pp-phone-top"><span>09:41</span><span>ProAR</span><span>●</span></div><div className="pp-phone-head"><small>Boa tarde, equipe</small><h3>Agenda de hoje</h3><span><MapPin size={13}/> Equipe técnica</span></div><div className="pp-phone-summary"><strong>3</strong><div><b>Serviços agendados</b><small>Exemplo de agenda</small></div><CalendarDays size={22}/></div>
+              {[["09:00","Manutenção preventiva","Agendada"],["10:30","Instalação","Em andamento"],["13:00","Higienização","Agendada"]].map(([time,title,status],i)=><div key={time} className="pp-phone-item"><small>{time}</small><strong>{title}</strong><span className={i===1?"pp-phone-active":""}>{status}</span></div>)}
+              <div className="pp-phone-nav" aria-hidden="true"><LayoutDashboard/><CalendarDays/><ClipboardCheck/><Users/></div>
+            </div><figcaption>Visual ilustrativo do ProAR Mobile</figcaption>
+          </figure>
         </div>
       </section>
 
-      <section id="planos" className="section-shell plans-section">
-        <div className="section-heading">
-          <span className="eyebrow dark"><BriefcaseBusiness size={16}/> Planos ProAR</span>
-          <h2>Comece no plano adequado à sua operação.</h2>
-          <p>O teste de 30 dias permite conhecer a plataforma antes da definição comercial definitiva.</p>
+      <section className="pp-section pp-container">
+        <div className="pp-section-head"><span className="pp-label">Para quem é o ProAR</span><h2>Feito para empresas que vivem de serviços.</h2></div>
+        <div className="pp-segments">{segments.map(s=><span key={s}><CheckCircle2 size={18}/>{s}</span>)}</div>
+      </section>
+
+      <section id="como-funciona" className="pp-light-section">
+        <div className="pp-section pp-container">
+          <div className="pp-section-head"><span className="pp-label">Teste sem complicação</span><h2>Comece em quatro etapas.</h2><p>Experimente por 30 dias antes de definir o plano ideal para seu negócio.</p></div>
+          <div className="pp-steps">{steps.map(([n,title,text])=><article key={n}><span>{n}</span><h3>{title}</h3><p>{text}</p></article>)}</div>
+          <div className="pp-centered"><a className="pp-btn" href={trialUrl}>Cadastrar minha empresa <ArrowRight size={18}/></a><small>O período de teste é controlado pelo servidor e vinculado à empresa.</small></div>
         </div>
-        <div className="plans-grid">{plans.map(plan=><article key={plan.name} className={plan.featured?"featured":""}>{plan.featured&&<span className="plan-badge">Mais completo para operação</span>}<h3>{plan.name}</h3><p>{plan.text}</p><a href="https://teste.proar.online">Testar por 30 dias <ArrowRight size={16}/></a></article>)}</div>
       </section>
 
-      <section className="support-strip">
-        <Headphones size={24}/>
-        <div><b>Implantação e suporte ProAR</b><span>O cliente conta com a equipe ProAR para ativação, configuração do ambiente e continuidade após o período de teste.</span></div>
+      <section id="seguranca" className="pp-section pp-container pp-security">
+        <div><span className="pp-label">Arquitetura multiempresa</span><h2>Seu ProAR. <em>Seu ambiente.</em></h2><p>Identidade, endereço e configurações próprias, com resolução de banco separada por empresa e controle de acesso por perfil.</p><div className="pp-domain"><LockKeyhole size={19}/><span>suaempresa.proar.online</span></div></div>
+        <div className="pp-security-list">
+          {[[Database,"Dados isolados","Estrutura preparada para separar os dados de cada empresa."],[LockKeyhole,"Perfis e permissões","Acesso de acordo com a função do usuário."],[Workflow,"Auditoria e integridade","Histórico de alterações e verificações do sistema."]].map(([Icon,title,description])=>{const SecurityIcon=Icon as typeof Database;return <div key={String(title)}><span><SecurityIcon size={23}/></span><div><h3>{String(title)}</h3><p>{String(description)}</p></div></div>})}
+        </div>
       </section>
 
-      <section className="cta-section">
-        <span className="eyebrow light"><Zap size={16}/> Comece agora</span>
-        <h2>30 dias para colocar o ProAR na rotina da sua empresa.</h2>
-        <p>Cadastre sua empresa, receba seu ambiente e teste os principais recursos antes de contratar.</p>
-        <a className="cta-button" href="https://teste.proar.online">Criar meu teste gratuito de 30 dias <ArrowRight size={19}/></a>
+      <section id="planos" className="pp-light-section">
+        <div className="pp-section pp-container"><div className="pp-section-head"><span className="pp-label">Planos ProAR</span><h2>O plano certo para cada fase.</h2><p>Conheça a plataforma no teste gratuito e defina as condições comerciais com a equipe.</p></div>
+        <div className="pp-plans">{plans.map(plan=><article key={plan.name} className={plan.featured?"pp-plan pp-plan-featured":"pp-plan"}>{plan.featured&&<span className="pp-recommend">Mais completo para operação</span>}<span className="pp-plan-label">{plan.label}</span><h3>{plan.name}</h3><p>{plan.text}</p><ul>{plan.features.map(f=><li key={f}><Check size={17}/>{f}</li>)}</ul><a className={`pp-btn ${plan.featured?"":"pp-btn-plan"}`} href={trialUrl}>Testar por 30 dias <ArrowRight size={17}/></a></article>)}</div>
+        <div className="pp-support"><Headphones size={25}/><div><strong>Implantação e suporte ProAR</strong><p>A equipe orienta a ativação, configuração do ambiente e continuidade após o período de teste.</p></div></div></div>
       </section>
 
-      <footer className="marketing-footer">
-        <div className="footer-brand"><span className="brand-mark small">P</span><div><strong>ProAR Gestão de Serviços</strong><small>BY TAV&apos;s · Sistema de Gestão Operacional, Comercial e Financeira</small></div></div>
-        <div className="footer-links"><a href="/termos">Termos de Uso</a><a href="/privacidade">Privacidade</a><a href="https://teste.proar.online">Teste de 30 dias</a></div>
-        <p>© 2026 TAV&apos;s. Todos os direitos reservados.</p>
-      </footer>
+      <section className="pp-final"><div className="pp-container"><span className="pp-kicker"><Zap size={16}/> Comece agora</span><h2>Sua gestão merece estar <em>conectada.</em></h2><p>Cadastre sua empresa e descubra o ProAR na prática por 30 dias.</p><a className="pp-btn" href={trialUrl}>Criar meu teste gratuito de 30 dias <ArrowRight size={19}/></a></div></section>
+
+      <footer className="pp-footer"><div className="pp-container"><div className="pp-footer-row"><Brand/><nav aria-label="Links legais"><a href="/termos">Termos de Uso</a><a href="/privacidade">Privacidade</a><a href={trialUrl}>Teste de 30 dias</a></nav></div><p>© 2027 TAV&apos;s · ProAR Gestão de Serviços. Todos os direitos reservados.</p></div></footer>
     </main>
   );
 }
