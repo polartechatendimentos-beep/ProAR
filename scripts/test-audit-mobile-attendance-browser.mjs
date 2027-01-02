@@ -278,10 +278,12 @@ try{
   await page.getByRole("button",{name:"Desativar modo sol forte",exact:true}).click();
   await page.setViewportSize({width:430,height:844});
   console.log("AUDIT_MOBILE_SUNLIGHT_LAYOUT_PASS");
-  const fieldOps=page.locator("[data-field-operations]");
+  // React preserves the previously visited view offscreen. Exactly one field control may be visible.
+  const fieldOps=page.locator("[data-field-operations]:visible");
   const fieldOpsSummary=fieldOps.locator(":scope > summary").filter({hasText:"Ponto, jornada e sincronização"});
   const fieldSync=fieldOps.getByText(/limite de 8 horas e da sessão/);
   await fieldOpsSummary.waitFor({state:"visible"});
+  assert.equal(await fieldOps.count(),1,"Apenas um controle de campo visível");
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
     const box=await fieldOpsSummary.boundingBox();
