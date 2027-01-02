@@ -249,7 +249,9 @@ try{
    assert.ok(bar&&Math.abs(bar.y+bar.height-844)<=2,"Navegação fixa no rodapé");
   }
   await fieldNav.getByRole("button",{name:"Central",exact:true}).click();
+  await fieldNav.locator('[aria-current="page"]').filter({hasText:"Central"}).waitFor();
   await fieldNav.getByRole("button",{name:"Acervo",exact:true}).click();
+  await fieldNav.locator('[aria-current="page"]').filter({hasText:"Acervo"}).waitFor();
   assert.equal(await fieldNav.locator('[aria-current="page"]').count(),1);
   assert.equal(await fieldNav.getByRole("button",{name:"Acervo",exact:true}).getAttribute("aria-current"),"page");
   const search=page.getByRole("searchbox",{name:"Buscar no Acervo Técnico"});
@@ -261,7 +263,7 @@ try{
   const scheduled=page.getByText("Agendada",{exact:true}).first();
   await scheduled.waitFor();await readable(scheduled);
   const more=page.getByRole("button",{name:"Mais filtros",exact:true});
-  await more.click();assert.equal(await page.getByRole("button",{name:"Menos filtros",exact:true}).getAttribute("aria-expanded"),"true");
+  await more.click();await page.getByRole("button",{name:"Menos filtros",exact:true}).waitFor();assert.equal(await page.getByRole("button",{name:"Menos filtros",exact:true}).getAttribute("aria-expanded"),"true");
   await page.getByRole("button",{name:"Menos filtros",exact:true}).click();
   await page.getByRole("button",{name:/^Atrasadas/}).click();
   const overdueCard=page.getByRole("button",{name:/Consultar #OS-ATRASADA-FICTICIA/});
